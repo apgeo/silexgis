@@ -76,6 +76,14 @@ public sealed class RenderNodeLimitsTests : IAsyncLifetime, IDisposable, IClassF
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         await db.ProcessingJobs.Where(j => j.Kind == ProcessingJobKinds.BlenderRender).ExecuteDeleteAsync();
         await db.FlybyRenders.ExecuteDeleteAsync();
+
+        // In fast mode the class's tests take turns on one application and one file store, so the
+        // files an earlier test stored are still there when this one counts. Their records went
+        // with the renders above; the files go too, and what the test counts is its own.
+        foreach (var leftover in StoredFiles())
+        {
+            System.IO.File.Delete(leftover);
+        }
     }
 
     public ValueTask DisposeAsync()
@@ -468,12 +476,16 @@ public sealed class RenderNodeLimitsTests : IAsyncLifetime, IDisposable, IClassF
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-        var store = scope.ServiceProvider.GetRequiredService<IFileStore>();
+        // Compared by the path under the store's root, which is what a row holds. In fast mode the
+        // test's own directory is a link to the class's store, so the absolute path of a file
+        // found through it is not the absolute path the store gives for the same file.
         var named = (await db.FlybyRenders.Where(r => r.BundlePath != null).Select(r => r.BundlePath!).ToListAsync())
             .Concat(await db.FlybyRenderFiles.Select(f => f.StoragePath).ToListAsync())
-            .Select(p => Path.GetFullPath(store.GetAbsolutePath(p)))
+            .Select(p => p.Replace('\\', '/'))
             .ToHashSet();
-        StoredFiles().Select(Path.GetFullPath).ShouldAllBe(file => named.Contains(file));
+        StoredFiles()
+            .Select(file => Path.GetRelativePath(filesRoot, file).Replace('\\', '/'))
+            .ShouldAllBe(file => named.Contains(file));
     }
 
     private IReadOnlyList<string> StoredFiles() =>
