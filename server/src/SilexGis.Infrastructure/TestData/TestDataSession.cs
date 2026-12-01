@@ -47,6 +47,15 @@ public sealed class TestDataSession(Guid runId, Guid ownerUserId, TestDataWorldP
 
     public Dictionary<int, Guid> Expeditions { get; } = [];
 
+    /// <summary>The shelf each club's documents are filed on, by the club's plan index.</summary>
+    public Dictionary<int, Guid> ClubCabinets { get; } = [];
+
+    /// <summary>The photographs written so far: the cave they show, their document, the day they were taken.</summary>
+    public List<(int Cave, Guid Document, DateOnly Day)> CavePhotos { get; } = [];
+
+    /// <summary>The survey notes to be given the run's own document type once written.</summary>
+    public List<(Guid Document, string Cave, decimal Length, string Title)> TypedDocuments { get; } = [];
+
     /// <summary>The survey model written for a cave, by the cave's plan index.</summary>
     public Dictionary<int, Guid> SurveyModels { get; } = [];
 
@@ -95,7 +104,8 @@ public sealed class TestDataSession(Guid runId, Guid ownerUserId, TestDataWorldP
         "cave_surveys", "survey_models", "survey_sources", "cave_depth_places", "cave_level_bands",
         "documents", "document_versions", "files",
         "trip_logs", "res_links", "expeditions", "events", "checklists", "trip_participant_roles", "expedition_roster_roles",
-        "res_link_relation_types", "map_views", "saved_filters", "report_templates", "cave_potential_models", "caving_group_announcements", "cave_types", "entrance_types", "rock_types", "feature_types",
+        "res_link_relation_types", "map_views", "saved_filters", "report_templates", "cave_potential_models", "caving_group_announcements",
+        "albums", "feature_sets", "cabinets", "cave_types", "entrance_types", "rock_types", "feature_types",
     };
 
     /// <summary>

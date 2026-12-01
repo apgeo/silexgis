@@ -22,7 +22,7 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
 {
     /// <summary>Registry tables this removal knows how to remove; a run that lists another one is refused.</summary>
     public static IReadOnlySet<string> RemovableTables { get; } =
-        new HashSet<string>(TestDataSession.SelfListedTables.Concat(["features", "tags", "users", "trip_types"]), StringComparer.Ordinal);
+        new HashSet<string>(TestDataSession.SelfListedTables.Concat(["features", "tags", "users", "trip_types", "document_types", "upload_batches"]), StringComparer.Ordinal);
 
     private const int Chunk = 50;
 

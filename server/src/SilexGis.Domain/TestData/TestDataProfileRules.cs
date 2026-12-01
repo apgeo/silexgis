@@ -103,6 +103,19 @@ public static class TestDataProfileRules
             problems.Add("timeline.expeditionYears must be between 0 and 60.");
         }
 
+        var documents = profile.Documents;
+        if (documents.PhotosPerCaveMax is < 0 or > 50 || documents.DocumentsPerCaveMax is < 0 or > 20)
+        {
+            problems.Add("documents.photosPerCaveMax must be between 0 and 50, and documents.documentsPerCaveMax between 0 and 20.");
+        }
+
+        if (documents.PhotoWidth is < 200 or > 6000)
+        {
+            problems.Add("documents.photoWidth must be between 200 and 6000 pixels.");
+        }
+
+        Percent(problems, "documents.tripReportPercent", documents.TripReportPercent);
+
         var access = profile.Access;
         var v = access.VisibilityPercent;
         foreach (var (name, value) in new[]

@@ -201,6 +201,17 @@ public static class TestDataPeopleRemoval
         var tripTypes = await Free("trip_types", Long);
         db.TripTypes.RemoveRange(await db.TripTypes.Where(x => tripTypes.Contains(x.Id)).ToListAsync(ct));
         await db.SaveChangesAsync(ct);
+        // Documents are gone by now, so a cabinet or a batch is used only by somebody else's rows.
+        var batches = await Free("upload_batches", Guid.Parse);
+        await db.UploadBatches.Where(x => batches.Contains(x.Id)).ExecuteDeleteAsync(ct);
+        var documentTypes = await Free("document_types", Long);
+        db.DocumentTypes.RemoveRange(await db.DocumentTypes.Where(x => documentTypes.Contains(x.Id)).ToListAsync(ct));
+        await db.SaveChangesAsync(ct);
+        var cabinets = await Free("cabinets", Guid.Parse);
+        db.Cabinets.RemoveRange(await db.Cabinets.Where(x => cabinets.Contains(x.Id) && x.ParentId != null).ToListAsync(ct));
+        await db.SaveChangesAsync(ct);
+        db.Cabinets.RemoveRange(await db.Cabinets.Where(x => cabinets.Contains(x.Id)).ToListAsync(ct));
+        await db.SaveChangesAsync(ct);
         var checklists = await Free("checklists", Guid.Parse);
         db.Checklists.RemoveRange(await db.Checklists.Where(x => checklists.Contains(x.Id)).ToListAsync(ct));
         await db.SaveChangesAsync(ct);

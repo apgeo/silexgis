@@ -40,6 +40,10 @@ public static class TestDataActivityRemoval
             await db.SaveChangesAsync(ct);
         }
 
+        var albums = Guids(listed["albums"]);
+        db.Albums.RemoveRange(await db.Albums.Where(a => albums.Contains(a.Id)).ToListAsync(ct));
+        var sets = Guids(listed["feature_sets"]);
+        db.FeatureSets.RemoveRange(await db.FeatureSets.Where(s => sets.Contains(s.Id)).ToListAsync(ct));
         var views = Guids(listed["map_views"]);
         db.MapViews.RemoveRange(await db.MapViews.Where(v => views.Contains(v.Id)).ToListAsync(ct));
         var filters = Guids(listed["saved_filters"]);

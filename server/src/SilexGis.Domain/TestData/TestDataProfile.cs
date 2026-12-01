@@ -26,6 +26,8 @@ public sealed record TestDataProfile
 
     public TestDataTimelineProfile Timeline { get; init; } = new();
 
+    public TestDataDocumentsProfile Documents { get; init; } = new();
+
     public TestDataAccessProfile Access { get; init; } = new();
 
     public TestDataMarkingProfile Marking { get; init; } = new();
@@ -97,6 +99,22 @@ public sealed record TestDataPeopleProfile
 
     /// <summary>Share of club members on a second club's roster as well.</summary>
     public double TwoClubsPercent { get; init; } = 10;
+}
+
+/// <summary>The documents and media a run writes: photographs, written documents and recordings.</summary>
+public sealed record TestDataDocumentsProfile
+{
+    /// <summary>The most photographs of one cave; a long cave has up to this many, others up to half.</summary>
+    public int PhotosPerCaveMax { get; init; } = 4;
+
+    /// <summary>The most written documents (notes, articles, permits) about one cave.</summary>
+    public int DocumentsPerCaveMax { get; init; } = 2;
+
+    /// <summary>Share of past trips with a written report attached, in percent.</summary>
+    public double TripReportPercent { get; init; } = 5;
+
+    /// <summary>The width of a generated photograph in pixels; its height is two thirds of it.</summary>
+    public int PhotoWidth { get; init; } = 1280;
 }
 
 /// <summary>What the run's people did over the years: trips, camps and the clubs' events.</summary>
