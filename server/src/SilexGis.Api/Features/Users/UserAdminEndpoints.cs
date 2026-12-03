@@ -221,16 +221,16 @@ public static class UserAdminEndpoints
         var query = db.Users.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var pattern = $"%{q.Trim()}%";
+            var pattern = LikePatterns.Containing(q.Trim());
             query = query.Where(u =>
-                (u.Email != null && EF.Functions.ILike(u.Email, pattern))
-                || (u.UserName != null && EF.Functions.ILike(u.UserName, pattern))
+                (u.Email != null && EF.Functions.ILike(u.Email, pattern, LikePatterns.Escape))
+                || (u.UserName != null && EF.Functions.ILike(u.UserName, pattern, LikePatterns.Escape))
                 || (u.DisplayName != null
-                    && EF.Functions.ILike(EF.Functions.Unaccent(u.DisplayName), EF.Functions.Unaccent(pattern)))
+                    && EF.Functions.ILike(EF.Functions.Unaccent(u.DisplayName), EF.Functions.Unaccent(pattern), LikePatterns.Escape))
                 || (u.FirstName != null
-                    && EF.Functions.ILike(EF.Functions.Unaccent(u.FirstName), EF.Functions.Unaccent(pattern)))
+                    && EF.Functions.ILike(EF.Functions.Unaccent(u.FirstName), EF.Functions.Unaccent(pattern), LikePatterns.Escape))
                 || (u.LastName != null
-                    && EF.Functions.ILike(EF.Functions.Unaccent(u.LastName), EF.Functions.Unaccent(pattern))));
+                    && EF.Functions.ILike(EF.Functions.Unaccent(u.LastName), EF.Functions.Unaccent(pattern), LikePatterns.Escape)));
         }
 
         var (pageNumber, size) = Paging.Normalize(page, pageSize);

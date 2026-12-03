@@ -108,6 +108,7 @@ public static class MeDataExportEndpoints
         IUserContextAccessor userAccessor,
         SilexGisDbContext db,
         IFileStore fileStore,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var user = await userAccessor.GetAsync(ct);
@@ -123,7 +124,7 @@ public static class MeDataExportEndpoints
             return ApiProblems.NotFound("me.export_not_found");
         }
 
-        if (export.ExpiresAt is { } expiry && expiry <= DateTimeOffset.UtcNow)
+        if (export.ExpiresAt is { } expiry && expiry <= clock.GetUtcNow())
         {
             return ApiProblems.NotFound("me.export_expired");
         }

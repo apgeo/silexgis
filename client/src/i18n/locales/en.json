@@ -3412,6 +3412,7 @@
     "action": "Action",
     "entityType": "Entity",
     "entityId": "Entity id",
+    "record": "Record",
     "actions": {
       "created": "Created",
       "updated": "Changed",

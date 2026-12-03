@@ -3412,6 +3412,7 @@
     "action": "Acțiune",
     "entityType": "Entitate",
     "entityId": "Id entitate",
+    "record": "Înregistrare",
     "actions": {
       "created": "Creat",
       "updated": "Modificat",

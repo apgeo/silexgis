@@ -300,6 +300,23 @@ public sealed class FeatureListFilterTests : IAsyncLifetime, IDisposable, IClass
         (await csv.Content.ReadAsStringAsync()).ShouldNotContain(lineName);
     }
 
+    /// <summary>
+    /// The file's search is read as typed: a "%" in it is a percent sign the name must hold, not a
+    /// wildcard that lets every name of the same length or longer through.
+    /// </summary>
+    [Fact]
+    public async Task A_percent_sign_in_the_export_search_matches_only_a_name_that_has_one()
+    {
+        await CreateAsync("100% dry", sinkholeTypeId, tagged: false);
+        await CreateAsync("100 x dry", sinkholeTypeId, tagged: false);
+
+        var exported = await ExportedNamesAsync(reader, $"search={Uri.EscapeDataString($"100% dry {tag}")}");
+        exported.ShouldBe([Name("100% dry")]);
+
+        var underscore = await ExportedNamesAsync(reader, $"search={Uri.EscapeDataString($"100_x dry {tag}")}");
+        underscore.ShouldBeEmpty();
+    }
+
     // ---------- fixture ----------
 
     /// <summary>Tagged sinkholes of this run: kind, type, tag and name — the list's controls.</summary>

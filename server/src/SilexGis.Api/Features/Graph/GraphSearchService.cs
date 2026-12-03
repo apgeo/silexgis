@@ -178,9 +178,9 @@ internal sealed class GraphSearchService(
             return [];
         }
 
-        var pattern = $"%{query}%";
+        var pattern = LikePatterns.Containing(query);
         var ids = await db.Tags.AsNoTracking()
-            .Where(x => EF.Functions.ILike(EF.Functions.Unaccent(x.Name), EF.Functions.Unaccent(pattern)))
+            .Where(x => EF.Functions.ILike(EF.Functions.Unaccent(x.Name), EF.Functions.Unaccent(pattern), LikePatterns.Escape))
             .OrderBy(x => x.Name)
             .ThenBy(x => x.Id)
             .Take(limit)

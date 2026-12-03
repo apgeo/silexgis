@@ -743,7 +743,7 @@ export const full = [
 // slice the guard is filed under.
 export const routeTableWalks = {
   triggers: ['server/src/SilexGis.Api/Features/'],
-  classes: ['RequestValidationCoverageTests'],
+  classes: ['AnonymousSurfaceTests', 'EnumBindingTests', 'RequestValidationCoverageTests'],
 };
 
 // The access walk and location protection are asserted suite-wide, not slice-wide: a change

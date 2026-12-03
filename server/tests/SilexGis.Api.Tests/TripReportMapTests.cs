@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Identity;
 using SilexGis.Infrastructure.Persistence;
 using W = DocumentFormat.OpenXml.Wordprocessing;
@@ -107,7 +108,8 @@ public sealed class TripReportMapTests : IAsyncLifetime, IDisposable, IClassFixt
         using var response = await owner.PostAsync(DownloadUrl(tripId), Form(Map(600, 400)));
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         response.Content.Headers.ContentType!.MediaType.ShouldBe(DocxMediaType);
-        response.Content.Headers.ContentDisposition!.FileName.ShouldNotBeNull().ShouldContain("trip-report");
+        TripReportNaming.IsGenerated(tripId, response.Content.Headers.ContentDisposition!.FileName.ShouldNotBeNull().Trim('"'))
+            .ShouldBeTrue();
 
         var after = DateOnly.FromDateTime(DateTime.UtcNow);
         using var document = Open(await response.Content.ReadAsByteArrayAsync());

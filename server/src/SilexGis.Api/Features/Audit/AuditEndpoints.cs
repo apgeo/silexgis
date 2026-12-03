@@ -22,7 +22,13 @@ public sealed record AuditEntryDto(
     string? RootEntityType,
     string? RootEntityId,
     /// <summary>Per-property diff: { "prop": { "old": …, "new": … } }.</summary>
-    JsonElement? Changes);
+    JsonElement? Changes,
+    /// <summary>
+    /// The record's name as this reader may be shown it: a feature's or camp's name, a trip's,
+    /// event's or document's title. Null when the reader may not read the record, when it is gone,
+    /// or for a kind of record that has no page to name.
+    /// </summary>
+    string? RecordName);
 
 public static class AuditEndpoints
 {
@@ -111,6 +117,8 @@ public static class AuditEndpoints
         var labels = await ProfileDirectory.ResolveLabelsAsync(
             db, user, rows.Where(r => r.UserId is not null).Select(r => r.UserId!.Value), ct);
 
+        var names = await AuditRecordNames.ResolveAsync(db, ctx, rows, ct);
+
         var items = rows.Select(x => new AuditEntryDto(
             x.Id,
             x.At,
@@ -121,7 +129,8 @@ public static class AuditEndpoints
             x.EntityId,
             x.RootEntityType,
             x.RootEntityId,
-            x.Changes is null ? null : JsonSerializer.Deserialize<JsonElement>(x.Changes))).ToList();
+            x.Changes is null ? null : JsonSerializer.Deserialize<JsonElement>(x.Changes),
+            AuditRecordNames.Of(names, x))).ToList();
 
         return TypedResults.Ok(new PagedResult<AuditEntryDto>(items, p, size, total));
     }

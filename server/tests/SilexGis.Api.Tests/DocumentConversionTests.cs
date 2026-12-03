@@ -344,6 +344,73 @@ public sealed class DocumentConversionTests : IAsyncLifetime, IDisposable, IClas
         (await db.StoredFiles.CountAsync(f => f.ConvertedFromFileId == fileId)).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task A_conversion_and_a_reading_the_queue_gives_up_on_stop_reading_pending()
+    {
+        var wordId = await UploadAsync("abandoned.doc", WordDocument(), WordMediaType);
+        var textId = await UploadAsync("abandoned.txt", "Notes from a trip that went nowhere.\n"u8.ToArray(), "text/plain");
+        var settledId = await UploadAsync("settled.txt", "Notes already read.\n"u8.ToArray(), "text/plain");
+
+        var conversion = await QueuedConversionAsync(wordId);
+        var reading = await QueuedReadingAsync(textId);
+        var settledReading = await QueuedReadingAsync(settledId);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.StoredFiles.AsNoTracking().SingleAsync(f => f.Id == wordId)).Conversion
+                .ShouldBe(ConversionState.Pending);
+            (await db.StoredFiles.AsNoTracking().SingleAsync(f => f.Id == textId)).TextExtraction
+                .ShouldBe(TextExtractionState.Pending);
+
+            // A reading that settled on its own while its job was still counted as running: the
+            // sweep giving that job up must not write over the outcome it already recorded.
+            await db.StoredFiles.Where(f => f.Id == settledId).ExecuteUpdateAsync(u => u
+                .SetProperty(f => f.TextExtraction, TextExtractionState.NoText));
+        }
+
+        // The processes working on each died under them on the last attempt the queue allows.
+        await StaleJobSweep.LoseOnLastAttemptAsync(factory.Services, conversion.Id);
+        await StaleJobSweep.LoseOnLastAttemptAsync(factory.Services, reading.Id);
+        await StaleJobSweep.LoseOnLastAttemptAsync(factory.Services, settledReading.Id);
+        await StaleJobSweep.SweepAsync(
+            factory.Services, ProcessingJobKinds.DocumentConversion, ProcessingJobKinds.TextExtraction);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.ProcessingJobs.AsNoTracking().SingleAsync(j => j.Id == conversion.Id)).Status
+                .ShouldBe(ProcessingJobStatus.Failed);
+
+            // Not the document's fault, so not "failed": deferred, which a sweep started by hand
+            // picks up again.
+            (await db.StoredFiles.AsNoTracking().SingleAsync(f => f.Id == wordId)).Conversion
+                .ShouldBe(ConversionState.Deferred);
+
+            var text = await db.StoredFiles.AsNoTracking().SingleAsync(f => f.Id == textId);
+            text.TextExtraction.ShouldBe(TextExtractionState.Failed);
+            text.TextExtractionError.ShouldBe("It was interrupted on every attempt it was allowed, and was stopped.");
+
+            var settled = await db.StoredFiles.AsNoTracking().SingleAsync(f => f.Id == settledId);
+            settled.TextExtraction.ShouldBe(TextExtractionState.NoText);
+            settled.TextExtractionError.ShouldBeNull();
+        }
+    }
+
+    private async Task<ProcessingJob> QueuedReadingAsync(Guid fileId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var jobs = await db.ProcessingJobs.AsNoTracking()
+            .Where(j => j.Kind == ProcessingJobKinds.TextExtraction)
+            .ToListAsync();
+        return jobs
+            .Where(j => JsonSerializer.Deserialize<TextExtractionPayload>(j.Payload, JsonSerializerOptions.Web)?.FileId
+                == fileId)
+            .ToList()
+            .ShouldHaveSingleItem("the upload queues exactly one reading naming its own file");
+    }
+
     private Task<Guid> UploadAsync(string name, byte[] bytes, string contentType) =>
         UploadAsync(owner, name, bytes, contentType);
 

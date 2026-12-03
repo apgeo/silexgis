@@ -56,13 +56,19 @@ public sealed record UploadDestination(
 /// The document holding identical content that caused this to be skipped. Only ever set when
 /// the uploader may actually read that document.
 /// </param>
+/// <param name="StoredDespiteDuplicateOf">
+/// The document holding identical content when the uploader was shown it and stored this copy
+/// anyway. It lets the drop's report replace the line that recorded the refused first attempt,
+/// so one file has one outcome; it is not written to the report itself.
+/// </param>
 public sealed record IngestOutcome(
     UploadItemOutcome Outcome,
     string? Reason = null,
     DocumentFile? Content = null,
     Guid? DocumentId = null,
     Guid? CabinetId = null,
-    Guid? DuplicateOfDocumentId = null);
+    Guid? DuplicateOfDocumentId = null,
+    Guid? StoredDespiteDuplicateOf = null);
 
 /// <summary>
 /// The one path from "bytes are in the store" to "a document exists, filed and tagged where
@@ -386,7 +392,8 @@ public sealed class UploadIngestService(
             UploadItemOutcome.Stored,
             Content: stored,
             DocumentId: document.Id,
-            CabinetId: cabinetId);
+            CabinetId: cabinetId,
+            StoredDespiteDuplicateOf: visibleDuplicate);
     }
 
     /// <summary>

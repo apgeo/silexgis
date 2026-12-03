@@ -1030,6 +1030,108 @@ public sealed class UploadLimitsAndResumeTests : IAsyncLifetime, IDisposable, IC
         (await StoredHashAsync(finishedId)).ShouldBe(Convert.ToHexStringLower(SHA256.HashData(finishedBytes)));
     }
 
+    [Fact]
+    public async Task The_sweep_never_deletes_bytes_a_stored_file_is_using_even_from_an_expired_session_naming_them()
+    {
+        var kept = RandomNumberGenerator.GetBytes(600);
+        var finishing = await OpenSessionAsync(owner, "kept.bin", kept.Length);
+        await AppendAsync(owner, finishing, 0, kept);
+        var keptBlob = await BlobPathAsync(finishing);
+        var keptId = await CompleteAsync(owner, finishing);
+
+        var stale = await OpenSessionAsync(owner, "stale.bin", 2000);
+        await AppendAsync(owner, stale, 0, RandomNumberGenerator.GetBytes(500));
+        var staleBlob = await BlobPathAsync(stale);
+
+        // A session row left naming the bytes a document now owns — what a defect anywhere between
+        // staging and adoption would leave. Its expiry must not take the document's file with it.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var keptPath = await db.StoredFiles.AsNoTracking()
+                .Where(f => f.Id == keptId).Select(f => f.StoragePath).SingleAsync();
+            await db.UploadSessions.Where(s => s.Id == stale)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.StoragePath, keptPath));
+        }
+
+        await SetExpiryAsync(stale, DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var handler = new UploadSessionSweepHandler(
+                scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(),
+                scope.ServiceProvider.GetRequiredService<IFileStore>(),
+                scope.ServiceProvider.GetRequiredService<ThumbnailService>(),
+                NullLogger<UploadSessionSweepHandler>.Instance);
+            await handler.ExecuteAsync(
+                new ProcessingJob { Kind = ProcessingJobKinds.UploadSessionSweep }, CancellationToken.None);
+
+            // The expired session itself is still collected.
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.UploadSessions.AsNoTracking().AnyAsync(s => s.Id == stale)).ShouldBeFalse();
+        }
+
+        File.Exists(keptBlob).ShouldBeTrue();
+        (await StoredHashAsync(keptId)).ShouldBe(Convert.ToHexStringLower(SHA256.HashData(kept)));
+
+        // The session's own partial bytes were no longer named by anything; they are left stranded
+        // rather than guessed at.
+        File.Exists(staleBlob).ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// The storage page's reclaim of expired uploads collects the same rows as the hourly sweep,
+    /// and keeps the same promise: a session row naming bytes a stored file uses goes, the bytes
+    /// stay. An ordinary expired session beside it is still collected, bytes and all.
+    /// </summary>
+    [Fact]
+    public async Task Reclaiming_expired_uploads_never_deletes_bytes_a_stored_file_is_using()
+    {
+        var kept = RandomNumberGenerator.GetBytes(700);
+        var finishing = await OpenSessionAsync(owner, "kept-by-reclaim.bin", kept.Length);
+        await AppendAsync(owner, finishing, 0, kept);
+        var keptBlob = await BlobPathAsync(finishing);
+        var keptId = await CompleteAsync(owner, finishing);
+
+        var naming = await OpenSessionAsync(owner, "naming.bin", 2000);
+        await AppendAsync(owner, naming, 0, RandomNumberGenerator.GetBytes(300));
+
+        var ordinary = await OpenSessionAsync(owner, "ordinary.bin", 2000);
+        await AppendAsync(owner, ordinary, 0, RandomNumberGenerator.GetBytes(400));
+        var ordinaryBlob = await BlobPathAsync(ordinary);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var keptPath = await db.StoredFiles.AsNoTracking()
+                .Where(f => f.Id == keptId).Select(f => f.StoragePath).SingleAsync();
+            await db.UploadSessions.Where(s => s.Id == naming)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.StoragePath, keptPath));
+        }
+
+        await SetExpiryAsync(naming, DateTimeOffset.UtcNow.AddMinutes(-1));
+        await SetExpiryAsync(ordinary, DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        var adminEmail = $"lim-adm-{Guid.NewGuid():N}"[..20] + "@t.local";
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, adminEmail);
+        using var admin = await AuthHelper.BearerClientAsync(factory, adminEmail);
+        using var reclaimed = await admin.PostAsJsonAsync(
+            $"/api/v1/admin/storage/reclaim/{SilexGis.Domain.Storage.StorageReclaimGroups.ExpiredUploads}",
+            new { confirm = true });
+        reclaimed.StatusCode.ShouldBe(HttpStatusCode.OK, await reclaimed.Content.ReadAsStringAsync());
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.UploadSessions.AsNoTracking().AnyAsync(s => s.Id == naming || s.Id == ordinary))
+                .ShouldBeFalse();
+        }
+
+        File.Exists(keptBlob).ShouldBeTrue();
+        (await StoredHashAsync(keptId)).ShouldBe(Convert.ToHexStringLower(SHA256.HashData(kept)));
+        File.Exists(ordinaryBlob).ShouldBeFalse();
+    }
+
     private async Task SetExpiryAsync(Guid session, DateTimeOffset expiresAt)
     {
         await using var scope = factory.Services.CreateAsyncScope();

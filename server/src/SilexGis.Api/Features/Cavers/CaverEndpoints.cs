@@ -182,8 +182,9 @@ public static class CaverEndpoints
         var rows = db.Cavers.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{query.Search.Trim()}%";
-            rows = rows.Where(c => EF.Functions.ILike(EF.Functions.Unaccent(c.FullName), EF.Functions.Unaccent(pattern)));
+            var pattern = LikePatterns.Containing(query.Search.Trim());
+            rows = rows.Where(c =>
+                EF.Functions.ILike(EF.Functions.Unaccent(c.FullName), EF.Functions.Unaccent(pattern), LikePatterns.Escape));
         }
 
         if (query.Unlinked == true)

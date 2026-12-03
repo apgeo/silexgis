@@ -58,32 +58,8 @@ public sealed class UploadSessionSweepHandler(
 
         foreach (var session in expired)
         {
-            // Re-checked against the expiry, so a session whose retention moved since it was read
-            // is not claimed; zero rows means somebody else took it — an upload that adopted the
-            // bytes, or another sweep — and its blob is not this pass's to delete.
-            var claimed = await db.UploadSessions
-                .Where(s => s.Id == session.Id && s.ExpiresAt <= now)
-                .ExecuteDeleteAsync(ct);
-            if (claimed == 0)
-            {
-                continue;
-            }
-
-            try
-            {
-                await fileStore.DeleteAsync(session.StoragePath, ct);
-
-                // Bytes a held line kept may have been rendered for a reviewer, under the staged
-                // upload's own id; the renderings go with the bytes they were drawn from.
-                thumbnails.Purge(session.Id);
-            }
-            catch (IOException e)
-            {
-                // A blob that will not delete is a stranded file an operator can sweep; the row
-                // is gone already, so the same failure is not retried for ever.
-                logger.LogWarning(
-                    e, "Could not delete the partial content of upload session {SessionId}", session.Id);
-            }
+            await ExpiredUploadSessions.CollectAsync(
+                db, fileStore, thumbnails, logger, session.Id, session.StoragePath, now, ct);
         }
     }
 }

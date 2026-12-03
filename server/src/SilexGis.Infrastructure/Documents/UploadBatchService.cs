@@ -72,10 +72,35 @@ public sealed class UploadBatchService(SilexGisDbContext db)
             return;
         }
 
+        var path = Fit(sourcePath);
+
+        // A duplicate is refused first and stored only when the uploader, shown the copy it
+        // collides with, sends it again on purpose. Both attempts reach here, but they are one
+        // file: the stored line takes the place of the refusal rather than standing beside it,
+        // or the report would count four outcomes for three files. Matched on the same name and
+        // the same copy collided with, which together mean the same bytes sent twice.
+        if (outcome.Outcome == UploadItemOutcome.Stored && outcome.StoredDespiteDuplicateOf is { } duplicateOf)
+        {
+            var refused = await db.UploadBatchItems
+                .Where(i => i.UploadBatchId == batchId
+                    && i.Outcome == UploadItemOutcome.Skipped
+                    && i.Reason == UploadItemReasons.Duplicate
+                    && i.DuplicateOfDocumentId == duplicateOf
+                    && i.SourcePath == path)
+                .OrderByDescending(i => i.Id)
+                .FirstOrDefaultAsync(ct);
+            if (refused is not null)
+            {
+                db.UploadBatchItems.Remove(refused);
+                batch.TotalCount--;
+                batch.SkippedCount--;
+            }
+        }
+
         db.UploadBatchItems.Add(new UploadBatchItem
         {
             UploadBatchId = batchId,
-            SourcePath = Fit(sourcePath),
+            SourcePath = path,
             SizeBytes = sizeBytes,
             Outcome = outcome.Outcome,
             DocumentId = outcome.DocumentId,

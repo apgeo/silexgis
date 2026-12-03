@@ -402,6 +402,36 @@ public sealed class UploadDestinationTests : IAsyncLifetime, IDisposable, IClass
     }
 
     [Fact]
+    public async Task A_duplicate_sent_again_on_purpose_replaces_its_skipped_line_in_the_drops_report()
+    {
+        var batch = await OpenBatchAsync();
+        var bytes = Encoding.UTF8.GetBytes($"same bytes {Guid.NewGuid()}");
+        var other = Encoding.UTF8.GetBytes($"other bytes {Guid.NewGuid()}");
+
+        // Both already held outside the drop, so their first attempts inside it are refused.
+        (await PostBytesAsync(owner, "held.txt", bytes, "?allowDuplicate=true")).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await PostBytesAsync(owner, "kept.txt", other, "?allowDuplicate=true")).StatusCode.ShouldBe(HttpStatusCode.Created);
+        await UploadAsync(owner, "fresh.txt", batchId: batch);
+        (await PostBytesAsync(owner, "again.txt", bytes, $"?batchId={batch}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await PostBytesAsync(owner, "kept.txt", other, $"?batchId={batch}")).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        // Only the line for the same file and the same bytes is replaced; the other refusal stands.
+        (await PostBytesAsync(owner, "again.txt", bytes, $"?batchId={batch}&allowDuplicate=true"))
+            .StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var summary = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/upload-batches/{batch}");
+        summary.GetProperty("totalCount").GetInt32().ShouldBe(3);
+        summary.GetProperty("storedCount").GetInt32().ShouldBe(2);
+        summary.GetProperty("skippedCount").GetInt32().ShouldBe(1);
+
+        var items = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/upload-batches/{batch}/items");
+        var lines = items.GetProperty("items").EnumerateArray()
+            .Select(i => $"{i.GetProperty("sourcePath").GetString()}:{i.GetProperty("outcome").GetString()}")
+            .ToList();
+        lines.ShouldBe(["fresh.txt:stored", "kept.txt:skipped", "again.txt:stored"], ignoreOrder: true);
+    }
+
+    [Fact]
     public async Task A_drop_is_the_uploaders_own_and_takes_nothing_once_closed()
     {
         var batch = await OpenBatchAsync();
@@ -707,6 +737,15 @@ public sealed class UploadDestinationTests : IAsyncLifetime, IDisposable, IClass
 
         // Awaited inside the using: returning the task would dispose the form before the
         // request body had been read off it.
+        return await client.PostAsync($"/api/v1/files/{query}", form);
+    }
+
+    private static async Task<HttpResponseMessage> PostBytesAsync(
+        HttpClient client, string fileName, byte[] bytes, string query)
+    {
+        var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new("text/plain");
+        using var form = new MultipartFormDataContent { { content, "file", fileName } };
         return await client.PostAsync($"/api/v1/files/{query}", form);
     }
 
