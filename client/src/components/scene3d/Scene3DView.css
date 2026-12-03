@@ -90,19 +90,29 @@ html[data-theme='dark'] .scene3d-canvas .cesium-widget-credits {
   }
 }
 
-/* Quiet notices about what the server held back, over the bottom-right of the scene. Kept out of
-   the way of the attribution strip in the opposite corner, and never covering the middle of the
-   view, which is where the caves are. */
+/* Quiet notices about what the server held back, over the bottom-right of the scene, never
+   covering the middle of the view, which is where the caves are.
+
+   They stand above the engine's attribution strip by its measured height (kept on the wrapper as
+   it changes): in a scene as narrow as a phone or the pane beside the map the strip wraps across
+   the whole bottom edge, and the notices printed over it — two texts on top of each other, one of
+   them the licence. */
 .scene3d-data-state {
   position: absolute;
   right: 8px;
-  bottom: 8px;
+  bottom: calc(var(--scene3d-credits-height, 0px) + 12px);
   display: flex;
   flex-direction: column;
   gap: 4px;
   align-items: flex-end;
   max-width: min(60%, 420px);
   pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .scene3d-data-state {
+    max-width: calc(100% - 16px);
+  }
 }
 
 .scene3d-notice {
