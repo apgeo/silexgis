@@ -9779,7 +9779,7 @@ export interface paths {
         };
         /**
          * The latest storage report: totals by kind, cave and account, the largest files, growth, and what could be deleted.
-         * @description Written once a day by a scheduled job; 404 storage.report_missing before the first. Full administrators only: the report names caves, files and their owners across the whole installation, unfiltered, so a grant over the settings domain alone is not enough. Usable by an operator's monitoring, signed in as a full administrator, as it is.
+         * @description Written once a day by a scheduled job; an empty 204 before the first has been written. Full administrators only: the report names caves, files and their owners across the whole installation, unfiltered, so a grant over the settings domain alone is not enough. Usable by an operator's monitoring, signed in as a full administrator, as it is.
          */
         get: operations["storageReportLatest"];
         put?: never;
@@ -10461,6 +10461,7 @@ export interface components {
             rootEntityType: null | string;
             rootEntityId: null | string;
             changes: null | components["schemas"]["JsonElement"];
+            recordName: null | string;
         };
         AuthConfigDto: {
             openRegistration: boolean;
@@ -48598,6 +48599,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StorageReportDto"];
                 };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

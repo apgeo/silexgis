@@ -53,15 +53,15 @@ export function useStorageRoom({ addingBytes, scan = false, processing = false }
 const reportKey = ['storage-report'] as const;
 
 /**
- * The latest storage report. Answers `null` before the first has been written (the server says
- * 404 `storage.report_missing`), so the page can offer to measure now rather than show an error.
+ * The latest storage report. Answers `null` before the first has been written (the server answers
+ * an empty 204), so the page can offer to measure now rather than show an error.
  */
 export function useStorageReport() {
   return useQuery({
     queryKey: reportKey,
     queryFn: async () => {
       const { data, error, response } = await api.GET('/api/v1/admin/storage/report');
-      if (response.status === 404 && (error as { code?: string } | undefined)?.code === 'storage.report_missing') {
+      if (response.status === 204) {
         return null;
       }
       return unwrap(Promise.resolve({ data, error, response }));

@@ -89,6 +89,28 @@ public sealed class StorageReportTests : IAsyncLifetime, IDisposable, IClassFixt
     }
 
     [Fact]
+    public async Task Before_the_first_report_the_answer_is_empty_rather_than_missing()
+    {
+        // The class owns its database, and its tests run one after another, so clearing the
+        // snapshots here is the installation before its first daily run.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.StorageReportSnapshots.ExecuteDeleteAsync();
+        }
+
+        var none = await admin.GetAsync("/api/v1/admin/storage/report");
+        none.StatusCode.ShouldBe(HttpStatusCode.NoContent, await none.Content.ReadAsStringAsync());
+        (await none.Content.ReadAsByteArrayAsync()).ShouldBeEmpty();
+
+        // Still the administrator's alone while there is nothing to read.
+        await ShouldBeForbiddenAsync(await editor.GetAsync("/api/v1/admin/storage/report"));
+
+        (await admin.PostAsync("/api/v1/admin/storage/report", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await admin.GetAsync("/api/v1/admin/storage/report")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Only_an_administrator_reads_the_report_or_deletes_from_it()
     {
         using var anonymous = factory.CreateClient();
