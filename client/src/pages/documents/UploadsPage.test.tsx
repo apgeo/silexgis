@@ -33,7 +33,9 @@ function batch(status: 'running' | 'completed' | 'failed', error: string | null 
 
 const page = <T,>(items: T[]) => ({ items, page: 1, pageSize: 50, totalItems: items.length });
 
-let current = batch('running');
+let current: ReturnType<typeof batch> = batch('running');
+/** The cabinets the reader may see, for the tests that name a batch by where it was filed. */
+let cabinets: unknown[] = [];
 let gets: string[] = [];
 /** Paths whose read answers a server error, for the tests about a failed read. */
 let failing: string[] = [];
@@ -43,6 +45,7 @@ const record = (reason: unknown) => unhandled.push(reason);
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   current = batch('running');
+  cabinets = [];
   gets = [];
   fullAdmin = false;
   failing = [];
@@ -61,7 +64,7 @@ beforeEach(() => {
           : path === '/api/v1/upload-batches/import-roots'
             ? { roots: ['/srv/import'] }
             : path === '/api/v1/cabinets'
-              ? []
+              ? cabinets
               : page([]);
     return Promise.resolve({ data, error: undefined, response: new Response(null, { status: 200 }) });
   }) as never);
@@ -90,6 +93,21 @@ const count = (path: string) => gets.filter((p) => p === path).length;
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe('UploadsPage', () => {
+  it('names a batch nobody named by when it arrived and where it was filed, under a Batch heading', async () => {
+    cabinets = [
+      { id: 'c-1', name: 'Club archive', parentId: null, ancestorIds: ['c-1'] },
+      { id: 'c-2', name: 'Shelf two', parentId: 'c-1', ancestorIds: ['c-1', 'c-2'] },
+    ];
+    current = { ...batch('completed'), label: null as never, cabinetId: 'c-2' as never };
+    show();
+
+    expect(await screen.findByRole('columnheader', { name: 'Batch' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Filed into' })).toBeInTheDocument();
+    const when = new Date('2026-07-15T10:00:00Z').toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+    expect(await screen.findByText(`${when} → Club archive / Shelf two`)).toBeInTheDocument();
+    expect(screen.queryByText('Upload')).toBeNull();
+  });
+
   it('follows a running batch file by file, and stops asking once it has settled', async () => {
     show();
     fireEvent.click(await screen.findByText('Sample import'));
@@ -140,6 +158,16 @@ describe('UploadsPage', () => {
 
     expect(await screen.findByTestId('upload-batches-load-failed')).toBeInTheDocument();
     expect(screen.queryByText(i18n.t('uploads.batchesEmpty'))).not.toBeInTheDocument();
+  });
+
+  it('says where the batches were filed could not be read, rather than that they were filed nowhere', async () => {
+    failing = ['/api/v1/cabinets'];
+    current = { ...batch('completed'), label: null as never, cabinetId: 'c-2' as never };
+    show();
+
+    expect(await screen.findByTestId('upload-cabinets-load-failed')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('uploads.filedIntoUnread'))).toBeInTheDocument();
+    expect(screen.queryByText('—')).toBeNull();
   });
 
   it('says the import directories could not be read, rather than that none are configured', async () => {

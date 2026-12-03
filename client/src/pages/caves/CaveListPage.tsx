@@ -371,6 +371,10 @@ export default function CaveListPage() {
   const sortOrder = (field: string) =>
     address.sort === field ? ('ascend' as const) : address.sort === `-${field}` ? ('descend' as const) : null;
 
+  // An answer of no caves has nothing to draw, export or group: those actions are offered only
+  // once the list has said it holds something (not while it is still being read).
+  const answeredEmpty = data?.totalItems === 0;
+
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" gap={8} wrap style={{ marginBottom: 16 }}>
@@ -383,6 +387,7 @@ export default function CaveListPage() {
           <Button
             icon={<AimOutlined />}
             data-testid="cave-registry-show-on-map"
+            disabled={answeredEmpty}
             onClick={() => navigate(mapAddressForList(token))}
           >
             {t('tableMap.showOnMap')}
@@ -396,6 +401,7 @@ export default function CaveListPage() {
             data-testid="cave-registry-select-all"
           />
           <Dropdown
+            disabled={answeredEmpty}
             menu={{
               items: [
                 ...exportFormats.map((format) => ({
@@ -431,7 +437,9 @@ export default function CaveListPage() {
               ],
             }}
           >
-            <Button icon={<DownloadOutlined />}>{t('common.export')}</Button>
+            <Button icon={<DownloadOutlined />} disabled={answeredEmpty}>
+              {t('common.export')}
+            </Button>
           </Dropdown>
           {canRestore && (
             <Button
@@ -693,11 +701,13 @@ export default function CaveListPage() {
       />
       {/* The panel is handed the same narrowing the list ran, so it can tell whether a
           registry-wide grouping may honestly be laid over these caves. */}
-      <CaveDistributionPanel
-        caves={data?.items ?? []}
-        typeName={typeName}
-        scope={distributionScope}
-      />
+      {!answeredEmpty && (
+        <CaveDistributionPanel
+          caves={data?.items ?? []}
+          typeName={typeName}
+          scope={distributionScope}
+        />
+      )}
       <KarstLinkExportModal
         open={karstLinkOpen}
         onClose={() => setKarstLinkOpen(false)}

@@ -84,6 +84,24 @@ describe('UploadDrawer', () => {
     }
   });
 
+  it('on a phone asks to tap rather than drop, and puts its buttons under the title rather than beside it', () => {
+    mobile = true;
+    try {
+      renderDrawer();
+      expect(screen.getByTestId('upload-files').textContent).toContain('Tap to choose files');
+      const done = screen.getByTestId('upload-done');
+      expect(done.closest('.ant-drawer-extra')).toBeNull();
+      expect(done.closest('.ant-drawer-body')).not.toBeNull();
+    } finally {
+      mobile = false;
+    }
+  });
+
+  it('closes with a plain button beside the drawer\'s own cross, not a second primary action', () => {
+    renderDrawer();
+    expect(screen.getByTestId('upload-done').className).not.toContain('ant-btn-primary');
+  });
+
   it('takes down a notice left from before it opened, which would cover its own title', () => {
     // The notices the page shows and the ones the drawer takes down are one queue: the
     // application's. What is asserted is that opening the drawer empties it (the notice's own
