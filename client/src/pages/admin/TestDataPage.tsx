@@ -118,6 +118,11 @@ const COUNT_KEYS: Record<string, string> = {
   reportTemplates: 'testData.counts.reportTemplates',
   cavePotentialModels: 'testData.counts.cavePotentialModels',
   cavingGroupAnnouncements: 'testData.counts.cavingGroupAnnouncements',
+  albums: 'testData.counts.albums',
+  featureSets: 'testData.counts.featureSets',
+  cabinets: 'testData.counts.cabinets',
+  documentTypes: 'testData.counts.documentTypes',
+  uploadBatches: 'testData.counts.uploadBatches',
 };
 
 /** The parts of the generator a planned table waits for; a part this client has no wording for is shown by its code. */

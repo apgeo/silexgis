@@ -153,7 +153,7 @@ public static class TestDataDocumentsWriter
                         IsPrimary = p == 0,
                         AddedBy = session.OwnerUserId,
                     });
-                    if (visit is not null && session.Trips.TryGetValue(visit.Index, out var tripId) && rng.Chance(0.5))
+                    if (visit is { Deleted: false } && session.Trips.TryGetValue(visit.Index, out var tripId) && rng.Chance(0.5))
                     {
                         db.Attachments.Add(new Attachment { FileId = file.File.Id, EntityType = AttachedEntityType.TripLog, EntityId = tripId, Role = AttachmentRole.PhotoInterior, AddedBy = session.OwnerUserId });
                     }
@@ -237,11 +237,12 @@ public static class TestDataDocumentsWriter
 
                 var cave = session.Plan.Caves[trip.CaveIndices[0]];
                 var guest = trip.Members.Select(m => session.Plan.People.Cavers[m.CaverIndex]).FirstOrDefault(c => c.ForeignGuest);
-                var title = TestDataCorpusRo.DocumentTitle(rng, trip.ExpeditionIndex is null ? TestDataDocumentKind.TripReport : TestDataDocumentKind.ExpeditionReport, cave.Name, trip.Date.Year);
+                var kind = trip.ExpeditionIndex is null ? TestDataDocumentKind.TripReport : TestDataDocumentKind.ExpeditionReport;
+                var title = TestDataCorpusRo.DocumentTitle(rng, kind, cave.Name, trip.Date.Year);
                 var people = trip.Members.Select(m => session.Plan.People.Cavers[m.CaverIndex].FullName).ToList();
                 var body = guest is not null
                     ? TestDataCorpusRo.EnglishGuestReport(rng, cave.Name, trip.Date.Year)
-                    : TestDataCorpusRo.DocumentBody(rng, TestDataDocumentKind.TripReport, cave.Name, Massif(session, cave), trip.Date.Year, people);
+                    : TestDataCorpusRo.DocumentBody(rng, kind, cave.Name, Massif(session, cave), trip.Date.Year, people);
                 var file = await StoreAsync(services, stored, services.Docx.Write(Blocks(title, Footer(session, body))), Tag.Slugify(title) + ".docx",
                     services.Docx.ContentType, title, Owner(session, trip), trip.Date, trip.ClubIndex is { } c ? session.Clubs[c] : null, ct);
                 db.Attachments.Add(new Attachment { FileId = file.File.Id, EntityType = AttachedEntityType.TripLog, EntityId = session.Trips[trip.Index], Role = AttachmentRole.Report, AddedBy = session.OwnerUserId });
@@ -422,7 +423,7 @@ public static class TestDataDocumentsWriter
         // Held to the length a comment may have, as a person's is.
         static string Body(string text)
         {
-            var body = DocumentCommentRules.Normalize(text);
+            var body = DocumentCommentRules.Normalize(text) ?? "—";
             return body.Length > 4000 ? body[..4000] : body;
         }
     }

@@ -203,6 +203,17 @@ survey trips watched from the surface; the links, map views and filters people k
 is announced — no message goes to anybody because a generated trip or camp was written. The
 default profile takes about four minutes.
 
+Last, it adds documents and media, each stored through the same intake an upload goes through:
+photographs of entrances, passages and the ground above — drawn shapes, never a real picture —
+carrying the camera record a phone writes, so the outside ones are placed and dated by it; notes,
+articles and permits as Word, PDF and text files, with comments; trip reports on some trips (a
+foreign guest's in English); a sound recording in some of the largest caves; a cabinet for each
+club with its equipment inventory as a spreadsheet; an album for each photographed camp; and an
+upload batch. The survey notes carry a document type of the run's own, with a metadata form. The
+text is extracted in the background afterwards. Removal deletes these documents and their stored
+files with the rest. The amounts are set under `documents` in the profile (`photosPerCaveMax`,
+`documentsPerCaveMax`, `tripReportPercent`, `photoWidth`).
+
 ## Running a test installation (public demo logins)
 
 An installation meant for strangers to try — a public demo, a place to show the application

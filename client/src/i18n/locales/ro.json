@@ -10463,7 +10463,12 @@
       "savedFilters": "filtre salvate",
       "reportTemplates": "șabloane de raport",
       "cavePotentialModels": "modele de potențial carstic",
-      "cavingGroupAnnouncements": "anunțuri ale cluburilor"
+      "cavingGroupAnnouncements": "anunțuri ale cluburilor",
+      "albums": "albume",
+      "featureSets": "seturi de obiecte",
+      "cabinets": "dulapuri",
+      "documentTypes": "tipuri de documente",
+      "uploadBatches": "loturi de încărcare"
     },
     "cancel": "Anulează",
     "cancelFailed": "Rularea nu a putut fi anulată.",

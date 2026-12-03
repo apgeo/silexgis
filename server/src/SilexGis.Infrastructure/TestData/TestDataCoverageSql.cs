@@ -93,6 +93,20 @@ public static class TestDataCoverageSql
         new("report_templates", "report_templates", "id"),
         new("cave_potential_models", "cave_potential_models", "id"),
         new("caving_group_announcements", "caving_group_announcements", "id"),
+        new("document_comments", "documents", "document_id"),
+        new("photo_details", "documents", "document_id"),
+        new("attachments", "files", "file_id"),
+        new("cabinets", "cabinets", "id"),
+        new("cabinet_documents", "cabinets", "cabinet_id"),
+        new("albums", "albums", "id"),
+        new("album_items", "albums", "album_id"),
+        new("album_shares", "albums", "album_id"),
+        new("feature_sets", "feature_sets", "id"),
+        new("feature_set_members", "feature_sets", "feature_set_id"),
+        new("document_types", "document_types", "id", "bigint"),
+        new("document_type_schemas", "document_types", "document_type_id", "bigint"),
+        new("upload_batches", "upload_batches", "id"),
+        new("upload_batch_items", "upload_batches", "upload_batch_id"),
     ];
 
     public static async Task<IReadOnlyList<TestDataTableCoverage>> MeasureAsync(

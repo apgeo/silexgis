@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using ImageMagick;
+using ImageMagick.Drawing;
 using SilexGis.Domain.TestData;
 
 namespace SilexGis.Infrastructure.TestData;
@@ -71,13 +72,13 @@ public static class TestDataPictures
                 var x = rng.Between(0, width);
                 var length = rng.Between(height / 10, height / 2);
                 var half = rng.Between(width / 200, width / 60);
-                draw.FillColor(new MagickColor((ushort)(52000 + rng.Next(8000)), (ushort)(46000 + rng.Next(8000)), (ushort)(38000 + rng.Next(8000))))
+                draw.FillColor(new MagickColor((byte)(200 + rng.Next(31)), (byte)(178 + rng.Next(31)), (byte)(148 + rng.Next(31))))
                     .Polygon(new PointD(x - half, 0), new PointD(x + half, 0), new PointD(x, length));
             }
         }
         else if (scene == TestDataPictureScene.Entrance)
         {
-            draw.FillColor(new MagickColor(4000, 3500, 3000)).Ellipse(width / 2.0, height * 0.6, width * rng.Between(0.08, 0.2), height * rng.Between(0.12, 0.3), 0, 360);
+            draw.FillColor(new MagickColor((byte)16, (byte)14, (byte)12)).Ellipse(width / 2.0, height * 0.6, width * rng.Between(0.08, 0.2), height * rng.Between(0.12, 0.3), 0, 360);
         }
 
         draw.Draw(image);
@@ -170,8 +171,8 @@ public static class TestDataPictures
 
     private static MagickColor Shade(TestDataRng rng, TestDataPictureScene scene)
     {
-        var (low, high) = scene == TestDataPictureScene.Interior ? (4000, 30000) : (15000, 55000);
-        return new MagickColor((ushort)rng.Between(low, high), (ushort)rng.Between(low, high), (ushort)rng.Between(low, high), (ushort)rng.Between(9000, 40000));
+        var (low, high) = scene == TestDataPictureScene.Interior ? (16, 117) : (58, 214);
+        return new MagickColor((byte)rng.Between(low, high), (byte)rng.Between(low, high), (byte)rng.Between(low, high), (byte)rng.Between(35, 156));
     }
 
     private static Rational[] Dms(double degrees)

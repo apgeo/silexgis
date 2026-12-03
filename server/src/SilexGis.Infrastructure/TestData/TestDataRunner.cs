@@ -41,6 +41,7 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
         public const string Trips = "trips";
         public const string Events = "events";
         public const string Links = "links";
+        public const string Documents = "documents";
         public const string Verify = "verify";
     }
 
@@ -71,7 +72,7 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
                 session.Note(run.AccountPasswordHash is null ? TestDataNotes.AccountsWithoutPassword : TestDataNotes.AccountsSharePassword);
             }
 
-            var total = 8 + plan.Activity.Trips.Count + holders.Count + plan.People.Cavers.Count + plan.Regions.Count + plan.Caves.Count
+            var total = 11 + plan.Activity.Trips.Count + plan.Caves.Count + holders.Count + plan.People.Cavers.Count + plan.Regions.Count + plan.Caves.Count
                 + plan.Caves.Count(c => c.WithSurvey);
             var done = 0;
             await ProgressAsync(session, Phases.Plan, done, total, ct);
@@ -171,6 +172,34 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
             }, ct);
             await ProgressAsync(session, Phases.Links, ++done, total, ct);
 
+            // Documents and media. The document type writer keeps a transaction of its own.
+            long documentType = 0;
+            await InScopeAsync(session, async (services, db) => documentType = await TestDataDocumentsWriter.EnsureDocumentTypeAsync(
+                db, services.GetRequiredService<Documents.DocumentTypeWriteService>(), session, ct), ct, transactional: false);
+            await InScopeAsync(session, (services, db) => TestDataDocumentsWriter.WriteCabinetsAsync(
+                db, services.GetRequiredService<Documents.CabinetWriteService>(), session, ct), ct);
+            await ProgressAsync(session, Phases.Documents, ++done, total, ct);
+            foreach (var chunk in plan.Caves.Chunk(TestDataDocumentsWriter.CaveChunk))
+            {
+                await ThrowIfCancelRequestedAsync(run.Id, ct);
+                await InScopeAsync(session, (services, db) => TestDataDocumentsWriter.WriteCavesAsync(db, DocumentServices(services), session, chunk, ct), ct);
+                done += chunk.Length;
+                await ProgressAsync(session, Phases.Documents, done, total, ct);
+            }
+
+            foreach (var chunk in plan.Activity.Trips.Chunk(TestDataActivityWriter.TripChunk))
+            {
+                await ThrowIfCancelRequestedAsync(run.Id, ct);
+                await InScopeAsync(session, (services, db) => TestDataDocumentsWriter.WriteTripReportsAsync(db, DocumentServices(services), session, chunk, ct), ct);
+            }
+
+            await InScopeAsync(session, (services, db) => TestDataDocumentsWriter.WriteCollectionsAsync(db, DocumentServices(services), session, ct), ct);
+            await InScopeAsync(session, (services, _) => TestDataDocumentsWriter.TypeDocumentsAsync(
+                services.GetRequiredService<Documents.DocumentWriteService>(), session, documentType, ct), ct);
+            await InScopeAsync(session, (services, db) => TestDataDocumentsWriter.WriteUploadBatchAsync(
+                db, services.GetRequiredService<Documents.UploadBatchService>(), session, ct), ct);
+            await ProgressAsync(session, Phases.Documents, ++done, total, ct);
+
             await FinishAsync(session, TestDataRunStatus.Succeeded, error: null, total, ct);
             logger.LogInformation("Test-data run {RunId} wrote {Counts}", run.Id, JsonSerializer.Serialize(session.Counts));
         }
@@ -246,6 +275,15 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
         await work(scope.ServiceProvider, db);
         await transaction.CommitAsync(ct);
     }
+
+    private static TestDataDocumentServices DocumentServices(IServiceProvider services) => new(
+        services.GetRequiredService<Documents.DocumentWriteService>(),
+        services.GetRequiredService<Files.ContentIntake>(),
+        services.GetRequiredService<IFileStore>(),
+        services.GetRequiredService<Documents.IDocumentWriter>(),
+        services.GetRequiredService<Documents.ISpreadsheetWriter>(),
+        services.GetRequiredService<Documents.AlbumWriteService>(),
+        services.GetRequiredService<Documents.CabinetWriteService>());
 
     private async Task ThrowIfCancelRequestedAsync(Guid runId, CancellationToken ct)
     {
