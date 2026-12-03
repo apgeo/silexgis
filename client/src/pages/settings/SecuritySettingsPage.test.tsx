@@ -77,6 +77,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the security page’s sign-in methods', () => {
+  it('leaves the section heading to the settings shell, as every other section does', async () => {
+    answer(true);
+    await show();
+    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
+  });
+
   it('shows the password card only once the account is known to hold a password', async () => {
     answer(true);
     await show();

@@ -139,6 +139,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the list of processing profiles', () => {
+  it('leaves the section heading to the settings shell, as every other section does', () => {
+    show();
+    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
+  });
+
   it('sorts one step by scope, built-ins first, and leaves other steps out', () => {
     const byScope = profilesByScope(
       [profileOf({ id: 'a', name: 'B' }), profileOf({ id: 'b', name: 'A' }), profileOf({ id: 'c', name: 'Z', builtIn: true })],

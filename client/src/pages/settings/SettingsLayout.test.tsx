@@ -35,6 +35,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('SettingsLayout', () => {
+  it('heads every section the same way: one level-four heading naming it, above the section', () => {
+    // Each section page used to choose its own opening — a heading with an icon on one, a grey
+    // hint line on another, a card title on a third — so no two read alike.
+    for (const [path, name] of [
+      ['/settings/emails', 'Emails'],
+      ['/settings/profile', 'Profile'],
+      ['/settings/advanced', 'Advanced'],
+    ] as const) {
+      for (const phone of [false, true]) {
+        mobile = phone;
+        renderShell(path);
+        const heading = screen.getByRole('heading', { level: 4 });
+        expect(heading).toHaveTextContent(name);
+        expect(heading.compareDocumentPosition(screen.getByText(/section$/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        cleanup();
+      }
+    }
+  });
+
   it('marks the section the URL is showing', () => {
     renderShell();
 
