@@ -157,10 +157,20 @@ public static partial class SelfHostedBasemap
 
     /// <summary>
     /// The file an extract is kept in: the build it was cut from, and the moment it was cut, to the
-    /// second. The name without its extension is the address its tiles are served under.
+    /// millisecond. The name without its extension is the address its tiles are served under.
     /// </summary>
+    /// <remarks>
+    /// To the millisecond because a small extract from a nearby source can be cut, published and
+    /// followed by the next one inside a single second, and two extracts of one build named alike
+    /// would share a name: the second could not be put in place, and the first's record would be
+    /// written over with the second's. Names cut to the second by earlier versions still read.
+    /// </remarks>
     public static string FileName(string build, DateTimeOffset extractedAt) =>
-        $"{FilePrefix}{build}-{extractedAt.UtcDateTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)}{FileExtension}";
+        $"{FilePrefix}{build}-{extractedAt.UtcDateTime.ToString(MomentFormat, CultureInfo.InvariantCulture)}{FileExtension}";
+
+    private const string MomentFormat = "yyyyMMddHHmmssfff";
+
+    private const string LegacyMomentFormat = "yyyyMMddHHmmss";
 
     /// <summary>The build and the moment of cutting a file name says, or null for a file that is not an extract.</summary>
     public static (string Build, DateTimeOffset ExtractedAt)? ParseFileName(string fileName)
@@ -169,7 +179,7 @@ public static partial class SelfHostedBasemap
         if (!match.Success
             || !IsBuild(match.Groups["build"].Value)
             || !DateTime.TryParseExact(
-                match.Groups["at"].Value, "yyyyMMddHHmmss", CultureInfo.InvariantCulture,
+                match.Groups["at"].Value, [MomentFormat, LegacyMomentFormat], CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at))
         {
             return null;
@@ -247,7 +257,7 @@ public static partial class SelfHostedBasemap
             : null;
     }
 
-    [GeneratedRegex(@"^basemap-(?<build>\d{8})-(?<at>\d{14})\.pmtiles$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^basemap-(?<build>\d{8})-(?<at>\d{14}(?:\d{3})?)\.pmtiles$", RegexOptions.CultureInvariant)]
     private static partial Regex FileNamePattern();
 
     [GeneratedRegex(@"archive size of (?<value>\d+(?:\.\d+)?)\s*(?<unit>[kKMGT]?B)", RegexOptions.CultureInvariant)]

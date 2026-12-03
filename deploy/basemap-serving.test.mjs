@@ -66,8 +66,13 @@ describe('serving the installation’s own basemap', () => {
     assert.notEqual(start, -1, 'the web image must pass tile requests to the tile server');
     // To the block's own closing line: its pattern holds braces of its own.
     const block = packaged.slice(start, packaged.indexOf('\n    }\n', start));
-    // Only an extract's name as the application writes it, then z/x/y.
-    assert.match(block, /basemap-\[0-9\]\{8\}-\[0-9\]\{14\}/);
+    // Only an extract's name as the application writes it — cut to the millisecond, or to the
+    // second by an earlier version — then z/x/y.
+    const pattern = new RegExp(/location ~ "([^"]+)"/.exec(block)[1].replace(/\(\?<\w+>/g, '('));
+    assert.match('/basemap/tiles/basemap-20261024-20261024112444120/7/70/45', pattern);
+    assert.match('/basemap/tiles/basemap-20261024-20261024112444/7/70/45', pattern);
+    assert.doesNotMatch('/basemap/tiles/basemap-20261024-202610241124441/7/70/45', pattern);
+    assert.doesNotMatch('/basemap/tiles/romania/7/70/45', pattern);
     assert.match(block, /proxy_pass http:\/\/silexgis_basemap\/\$basemap_extract\/\$basemap_z\/\$basemap_x\/\$basemap_y;/);
     assert.match(block, /Cache-Control "public, max-age=31536000, immutable"/);
     // Everything else under /basemap/ answers 404 rather than reaching the tile server.
