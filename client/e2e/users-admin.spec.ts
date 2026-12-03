@@ -75,8 +75,10 @@ test('an administrator invites somebody, who sets a password and signs in, then 
   await expect(page.getByText(`${name} is locked out.`)).toBeVisible({ timeout: 15_000 });
   await expect(row.getByText('Locked')).toBeVisible();
 
-  await row.getByRole('button', { name: 'Delete' }).click();
-  const confirm = page.getByRole('tooltip').filter({ hasText: `Delete the account of ${name}?` });
+  // Delete is the last entry of the row's actions menu, and asks in a dialog.
+  await row.getByRole('button', { name: /More actions/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  const confirm = page.getByRole('dialog').filter({ hasText: `Delete the account of ${name}?` });
   await expect(confirm).toBeVisible();
   await confirmOk(page, { scope: confirm, name: 'Delete' });
   await expect(page.getByText(`The account of ${name} was deleted.`)).toBeVisible({ timeout: 15_000 });

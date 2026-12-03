@@ -27,16 +27,22 @@ test('an administrator marks an account so its uploads are held, and clears the 
   await expect(row).toHaveCount(1, { timeout: 30_000 });
   await expect(row.getByTestId('user-upload-review-mark')).toHaveCount(0);
 
-  await row.getByTestId('user-upload-review-toggle').click();
+  // The switch is in the row's actions menu, which opens outside the row.
+  const toggle = page.getByTestId('user-upload-review-toggle');
+  await row.getByTestId('user-more-actions').click();
+  await expect(toggle).toHaveText('Hold uploads for review');
+  await toggle.click();
   await expect(row.getByTestId('user-upload-review-mark')).toBeVisible();
-  await expect(row.getByTestId('user-upload-review-toggle')).toHaveText('Stop holding uploads');
+  await row.getByTestId('user-more-actions').click();
+  await expect(toggle).toHaveText('Stop holding uploads');
   await expect
     .poll(async () => (await asPerson<{ uploadsNeedReview: boolean }>(page, 'GET', `/api/v1/users/${account.id}`)).uploadsNeedReview)
     .toBe(true);
 
-  await row.getByTestId('user-upload-review-toggle').click();
+  await toggle.click();
   await expect(row.getByTestId('user-upload-review-mark')).toHaveCount(0);
-  await expect(row.getByTestId('user-upload-review-toggle')).toHaveText('Hold uploads for review');
+  await row.getByTestId('user-more-actions').click();
+  await expect(toggle).toHaveText('Hold uploads for review');
   await expect
     .poll(async () => (await asPerson<{ uploadsNeedReview: boolean }>(page, 'GET', `/api/v1/users/${account.id}`)).uploadsNeedReview)
     .toBe(false);

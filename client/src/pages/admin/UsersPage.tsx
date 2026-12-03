@@ -6,6 +6,7 @@ import {
   KeyOutlined,
   LockOutlined,
   MailOutlined,
+  MoreOutlined,
   UnlockOutlined,
   UserAddOutlined,
   UserOutlined,
@@ -13,11 +14,11 @@ import {
 import {
   Alert,
   App,
+  Dropdown,
   Flex,
   Form,
   Input,
   Modal,
-  Popconfirm,
   Result,
   Space,
   Table,
@@ -103,7 +104,7 @@ function fieldErrors(error: unknown): { name: keyof InviteValues; errors: string
  */
 export default function UsersPage() {
   const { t, i18n } = useTranslation();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [form] = Form.useForm<InviteValues>();
 
   const [searchInput, setSearchInput] = useState('');
@@ -344,8 +345,61 @@ export default function UsersPage() {
               // account; the server refuses it as well (a locked one is not flagged here, so for
               // that case the refusal is what the operator sees).
               const withinReach = !user.isFullAdministrator || callerIsFullAdministrator;
+              // Lock is the action an operator reaches for most, so it stays on the row; the rest
+              // go into one menu with Delete last. Side by side, the Romanian labels made the
+              // column wider than a 1440px screen and pushed Delete out of sight on every row.
+              const menuItems = [
+                ...(canWrite && withinReach
+                  ? [
+                      {
+                        key: 'uploadReview',
+                        icon: <AuditOutlined />,
+                        label: user.uploadsNeedReview
+                          ? t('admin.users.uploadReviewClear')
+                          : t('admin.users.uploadReviewMark'),
+                        'data-testid': 'user-upload-review-toggle',
+                      },
+                    ]
+                  : []),
+                ...(canWrite && !user.hasPassword
+                  ? [{ key: 'sendAgain', icon: <MailOutlined />, label: t('admin.users.sendAgain') }]
+                  : []),
+                ...(canWrite && !self && user.twoFactorEnabled && withinReach
+                  ? [{ key: 'resetTwoFactor', icon: <KeyOutlined />, label: t('admin.users.resetTwoFactor') }]
+                  : []),
+                ...(canDelete && !self && withinReach
+                  ? [{ key: 'delete', icon: <DeleteOutlined />, label: t('admin.users.delete'), danger: true }]
+                  : []),
+              ];
+              const choose = (key: string) => {
+                if (key === 'uploadReview') {
+                  void toggleUploadReview(user);
+                } else if (key === 'sendAgain') {
+                  void sendAgain(user);
+                } else if (key === 'resetTwoFactor') {
+                  modal.confirm({
+                    title: t('admin.users.resetTwoFactorConfirm', { name: user.label }),
+                    content: t('admin.users.resetTwoFactorConfirmDetail'),
+                    okText: t('admin.users.resetTwoFactor'),
+                    okButtonProps: { danger: true },
+                    onOk: () => resetSecondFactor(user),
+                  });
+                } else if (key === 'delete') {
+                  modal.confirm({
+                    title: t('admin.users.deleteConfirm', { name: user.label }),
+                    content: t('admin.users.deleteConfirmDetail'),
+                    okText: t('admin.users.delete'),
+                    okButtonProps: { danger: true },
+                    onOk: () => deleteUser(user),
+                  });
+                }
+              };
+              const busy =
+                (setUploadReview.isPending && setUploadReview.variables?.id === user.id) ||
+                (reinvite.isPending && reinvite.variables === user.id) ||
+                (resetTwoFactor.isPending && resetTwoFactor.variables === user.id);
               return (
-                <Space size={4} wrap>
+                <Space size={4}>
                   {canWrite && !self && withinReach && (
                     <Button
                       size="small"
@@ -356,63 +410,19 @@ export default function UsersPage() {
                       {user.isLockedOut ? t('admin.users.unlock') : t('admin.users.lock')}
                     </Button>
                   )}
-                  {canWrite && withinReach && (
-                    <Button
-                      size="small"
-                      icon={<AuditOutlined />}
-                      loading={setUploadReview.isPending && setUploadReview.variables?.id === user.id}
-                      onClick={() => void toggleUploadReview(user)}
-                      data-testid="user-upload-review-toggle"
+                  {menuItems.length > 0 && (
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{ items: menuItems, onClick: ({ key }) => choose(key) }}
                     >
-                      {user.uploadsNeedReview ? t('admin.users.uploadReviewClear') : t('admin.users.uploadReviewMark')}
-                    </Button>
-                  )}
-                  {canWrite && !user.hasPassword && (
-                    <Button
-                      size="small"
-                      icon={<MailOutlined />}
-                      loading={reinvite.isPending && reinvite.variables === user.id}
-                      onClick={() => void sendAgain(user)}
-                    >
-                      {t('admin.users.sendAgain')}
-                    </Button>
-                  )}
-                  {canWrite &&
-                    !self &&
-                    user.twoFactorEnabled &&
-                    withinReach && (
-                      <Popconfirm
-                        title={t('admin.users.resetTwoFactorConfirm', { name: user.label })}
-                        description={
-                          <Typography.Paragraph style={{ maxWidth: 360, margin: 0 }}>
-                            {t('admin.users.resetTwoFactorConfirmDetail')}
-                          </Typography.Paragraph>
-                        }
-                        okText={t('admin.users.resetTwoFactor')}
-                        okButtonProps={{ danger: true }}
-                        onConfirm={() => resetSecondFactor(user)}
-                      >
-                        <Button
-                          size="small"
-                          icon={<KeyOutlined />}
-                          loading={resetTwoFactor.isPending && resetTwoFactor.variables === user.id}
-                        >
-                          {t('admin.users.resetTwoFactor')}
-                        </Button>
-                      </Popconfirm>
-                    )}
-                  {canDelete && !self && withinReach && (
-                    <Popconfirm
-                      title={t('admin.users.deleteConfirm', { name: user.label })}
-                      description={t('admin.users.deleteConfirmDetail')}
-                      okText={t('admin.users.delete')}
-                      okButtonProps={{ danger: true }}
-                      onConfirm={() => deleteUser(user)}
-                    >
-                      <Button size="small" danger icon={<DeleteOutlined />}>
-                        {t('admin.users.delete')}
-                      </Button>
-                    </Popconfirm>
+                      <Button
+                        size="small"
+                        icon={<MoreOutlined />}
+                        loading={busy}
+                        aria-label={t('admin.users.moreActions', { name: user.label })}
+                        data-testid="user-more-actions"
+                      />
+                    </Dropdown>
                   )}
                 </Space>
               );
