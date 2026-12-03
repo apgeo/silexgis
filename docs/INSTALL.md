@@ -200,8 +200,7 @@ person's trip goes through, with rosters, links to the caves visited, invitation
 planned ones; the trips that drew each survey, on the survey's own days and with its lengths; summer
 camps with their rosters and trips; each club's weekly meetings, trainings and gear checks; a few
 survey trips watched from the surface; the links, map views and filters people keep. Nothing of it
-is announced — no message goes to anybody because a generated trip or camp was written. The
-default profile takes about four minutes.
+is announced — no message goes to anybody because a generated trip or camp was written.
 
 Last, it adds documents and media, each stored through the same intake an upload goes through:
 photographs of entrances, passages and the ground above — drawn shapes, never a real picture —
@@ -212,7 +211,9 @@ club with its equipment inventory as a spreadsheet; an album for each photograph
 upload batch. The survey notes carry a document type of the run's own, with a metadata form. The
 text is extracted in the background afterwards. Removal deletes these documents and their stored
 files with the rest. The amounts are set under `documents` in the profile (`photosPerCaveMax`,
-`documentsPerCaveMax`, `tripReportPercent`, `photoWidth`).
+`documentsPerCaveMax`, `tripReportPercent`, `photoWidth`). The default profile takes about twelve
+minutes in all — about two thousand files, most of the time spent on the documents — and removal
+about a minute.
 
 ## Running a test installation (public demo logins)
 
