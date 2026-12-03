@@ -91,13 +91,13 @@ function fakeController(over: Partial<EditState> = {}): MapEditController {
 
 let controller: MapEditController;
 
-function renderToolbar(over: Partial<EditState> = {}, mayModify = true, rightsPending = false) {
+function renderToolbar(over: Partial<EditState> = {}, mayModify = true, rightsPending = false, compact = false) {
   const map = new OlMap({ view: new View({ center: [0, 0], zoom: 2 }) });
   controller = fakeController(over);
   return render(
     <MapContext.Provider value={map}>
       <App>
-        <EditToolbar controller={controller} mayModify={mayModify} rightsPending={rightsPending} />
+        <EditToolbar controller={controller} mayModify={mayModify} rightsPending={rightsPending} compact={compact} />
       </App>
     </MapContext.Provider>,
   );
@@ -122,6 +122,13 @@ describe('EditToolbar', () => {
     expect(screen.queryByTestId('edit-tool-strip')).not.toBeInTheDocument();
     expect(screen.queryByTestId('edit-save-cluster')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save/ })).toBeInTheDocument();
+  });
+
+  it('takes the scrolling strip in a narrow desktop pane too, rather than wrapping to rows over the map', () => {
+    renderToolbar({}, true, false, true);
+
+    expect(screen.getByTestId('edit-tool-strip')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-save-cluster')).toBeInTheDocument();
   });
 
   it('splits into a scrolling tool strip and a save cluster on mobile', () => {
