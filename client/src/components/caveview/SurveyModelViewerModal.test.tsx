@@ -216,8 +216,8 @@ describe('SurveyModelViewerModal', () => {
     // a model its first map — declaring one needs only what being here proves (a
     // signed-in reader of the model), which is the same floor the server's link create
     // asks for.
-    expect(screen.getByRole('tab', { name: '3D' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'LochViewer (trial)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Survey model' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Alternative viewer (trial)' })).toBeInTheDocument();
     expect(screen.getAllByRole('tab')).toHaveLength(2);
     expect(screen.getByTestId('rastermap-add-map')).toBeInTheDocument();
     expect(screen.queryByTestId('fake-declare-map')).not.toBeInTheDocument();
@@ -255,13 +255,13 @@ describe('SurveyModelViewerModal', () => {
     expect(screen.queryByTestId('dankez-caveview-frame')).not.toBeInTheDocument();
     expect(fetched).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'LochViewer (trial)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Alternative viewer (trial)' }));
     const frame = screen.getByTestId('dankez-caveview-frame');
     // The viewer is handed the bytes; its own address carries nothing of where they came from.
     expect(frame.getAttribute('src')).not.toContain('files.local');
     expect(fetched).toHaveBeenCalledWith('http://files.local/model');
 
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
     // Its drawing context is given back the moment it is off screen…
     expect(screen.queryByTestId('dankez-caveview-frame')).not.toBeInTheDocument();
     // …and the embedded viewer was never taken down to make room for it.
@@ -282,9 +282,9 @@ describe('SurveyModelViewerModal', () => {
     expect(panelLifecycle.unmounts).toBe(0);
 
     // …and back, twice, for good measure.
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
     fireEvent.click(screen.getByRole('tab', { name: /Plan sheet/ }));
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
 
     expect(panelLifecycle.mounts).toBe(1);
     expect(panelLifecycle.unmounts).toBe(0);
@@ -398,7 +398,7 @@ describe('the paired define mode', () => {
 
     // To the 3D pane and back: the mode and the armed station both hold, because the 3D
     // pane is half of the paired mode.
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
     expect(screen.getByTestId('rastermap-armed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Plan sheet/ }));
     expect(screen.getByTestId('fake-map-pane-link-a')).toHaveAttribute('data-defining', 'true');

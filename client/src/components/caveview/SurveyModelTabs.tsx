@@ -27,7 +27,7 @@ export default function SurveyModelTabs({
         activeTab,
         height,
         panel,
-        label3d: t('rastermap.tab3d'),
+        label3d: t('caveview.surveyModelTab'),
         labelDankez: t('caveview.dankezCaveView.tab'),
       })}
     />

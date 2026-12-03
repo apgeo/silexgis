@@ -173,7 +173,7 @@ test('a declared map is a tab beside the 3D view, and switching never remounts t
   const caveCanvas = dialog.getByTestId('caveview-container').locator('canvas').first();
   await expect(caveCanvas).toBeAttached({ timeout: 30_000 });
   await expect(dialog.getByTestId('caveview-loading')).toHaveCount(0, { timeout: 30_000 });
-  await expect(dialog.getByRole('tab', { name: '3D' })).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByRole('tab', { name: 'Survey model' })).toBeVisible({ timeout: 15_000 });
   const mapTab = dialog.getByRole('tab', { name: new RegExp(mapName) });
   await expect(mapTab).toBeVisible({ timeout: 15_000 });
 
@@ -207,7 +207,7 @@ test('a declared map is a tab beside the 3D view, and switching never remounts t
   await expect(dialog.locator('canvas[data-rastermap-probe="alive"]')).toBeAttached();
 
   // …and back on the 3D tab it is the same element, with no loading pass restarted.
-  await dialog.getByRole('tab', { name: '3D' }).click();
+  await dialog.getByRole('tab', { name: 'Survey model' }).click();
   await expect(dialog.locator('canvas[data-rastermap-probe="alive"]')).toBeAttached();
   await expect(dialog.getByTestId('caveview-loading')).toHaveCount(0);
 

@@ -269,7 +269,7 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
                 model,
                 activeTab,
                 height: '70vh',
-                label3d: t('rastermap.tab3d'),
+                label3d: t('caveview.surveyModelTab'),
                 labelDankez: t('caveview.dankezCaveView.tab'),
                 panel: {
                   surveyModelId: model.id,

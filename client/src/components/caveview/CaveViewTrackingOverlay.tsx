@@ -302,6 +302,16 @@ export default function CaveViewTrackingOverlay({
         // A stretch keeps both names even in the one line a row has: dropping the second would
         // turn "between A and B" into "at A", which is a different report.
         if (position.toStation === undefined) {
+          // A depth reported with the station leads: "98" alone tells a reader nothing about how
+          // far in somebody is. The station follows, because it is what the drawing labels.
+          if (position.depthM !== undefined) {
+            return (
+              <>
+                {t('trips.metres', { value: position.depthM })}
+                <span className="caveview-tracking-person-station">{shortNameOf(position.station)}</span>
+              </>
+            );
+          }
           return shortNameOf(position.station);
         }
         return (

@@ -71,6 +71,21 @@ afterEach(() => {
 });
 
 describe('CaveViewTrackingOverlay', () => {
+  it('leads a row with the depth reported at a station and keeps the station after it', () => {
+    // "98" alone tells a reader nothing; how deep the person is does. The station stays, because
+    // it is what the drawing labels.
+    render(
+      <Harness
+        cavers={[caver({ caverId: 'a', position: { kind: 'station', station: 'p8.p8.98', depthM: 1234.5 } })]}
+      />,
+    );
+    const row = screen.getByTestId('caveview-caver-a');
+    const place = row.querySelector('.caveview-tracking-person-place')!;
+    expect(place).toHaveTextContent(/^1,234\.5 m/);
+    expect(place).toHaveTextContent('98');
+    expect(place).not.toHaveTextContent('NaN');
+  });
+
   it('lists a withheld position as withheld rather than leaving the person out', () => {
     // The rule this surface exists to keep: somebody whose position was kept from this reader has
     // no marker, so the list is the only place they appear at all — and an absence there would

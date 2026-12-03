@@ -96,6 +96,13 @@ describe('what a viewer is built with', () => {
     expect(askedPath(0)).toBe('/api/v1/crs/31700.proj4');
   });
 
+  it('draws the dials and the colour key on a phone at no less than half their full size', () => {
+    // Left to itself the viewer draws them at a quarter on a phone, about fifteen pixels across:
+    // the reader's only sense of which way the model is turned, too small to read.
+    const scale = caveViewerOptions('en').hudScale;
+    expect(typeof scale === 'object' && scale !== null ? scale.mobile : scale).toBeGreaterThanOrEqual(0.5);
+  });
+
   it('names the language by its two letters, which is all the viewer keys a catalogue on', () => {
     // The viewer asks for `lib/lang-<code>.json` with whatever it is given, so a regional form
     // would be a request for a file that does not exist rather than for the language's catalogue.
