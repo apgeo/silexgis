@@ -166,6 +166,12 @@ vi.mock('../../components/import/PhotoCandidateMap.tsx', () => ({
   default: () => <div data-testid="photo-candidate-map" />,
 }));
 
+let coarse = false;
+vi.mock('../../hooks/useCoarsePointer.ts', async (original) => ({
+  ...(await original<typeof import('../../hooks/useCoarsePointer.ts')>()),
+  useCoarsePointer: () => coarse,
+}));
+
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
   return {
@@ -205,6 +211,21 @@ describe('PhotoImportWorkspacePage', () => {
     previewCalls.length = 0;
     previewFailure = null;
     preview = fullPreview;
+    coarse = false;
+  });
+
+  it('asks a finger to tap for photographs, since there is nothing on a phone to drop', () => {
+    coarse = true;
+    show();
+    expect(screen.getByTestId('photo-import-dropzone').textContent).toContain('Tap to choose photographs');
+    expect(screen.getByTestId('photo-import-dropzone').textContent).not.toContain('Drop');
+  });
+
+  it('says near the top what the chosen photographs came to, before the table far below', async () => {
+    show();
+    expect((await screen.findByTestId('photo-import-status')).textContent).toBe(
+      '3 photographs, 2 places — review them below.',
+    );
   });
 
   it('shows one row per place rather than one per picture', async () => {

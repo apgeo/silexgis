@@ -90,6 +90,17 @@ const rowCheckbox = (sourceId: number) =>
 afterEach(cleanup);
 
 describe('the import review table', () => {
+  it('keeps the tick and the decision in view while the wide middle scrolls, and lets a long rule name wrap', () => {
+    renderTable({ items: [candidate(1, { ruleName: 'Sample rule with a long name for a narrow column' })] });
+
+    // A column pinned at each edge is antd's own sign that the table scrolls sideways: the edge
+    // shadows show only while something is hidden beyond them.
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers[0].className).toContain('ant-table-cell-fix');
+    expect(headers.at(-1)!.className).toContain('ant-table-cell-fix');
+    expect(within(row(1)).getByText('Sample rule with a long name for a narrow column').className).toContain('tag-wraps');
+  });
+
   it('lets a row be selected only once something says what it becomes', () => {
     const { selections } = renderTable({
       items: [candidate(1), candidate(2, { proposedKind: null })],
@@ -148,6 +159,8 @@ describe('the import review table', () => {
         }),
         candidate(5),
       ],
+      // Ticked, so the Decision column shows what is decided for it; an unticked row says Skip.
+      initialSelected: [4],
     });
 
     expect(within(row(4)).getByText(/Sample entrance/)).toHaveTextContent('12 m away');
@@ -234,5 +247,23 @@ describe('the import review table', () => {
     fireEvent.click(await screen.findByText('None'));
 
     expect(selections.at(-1)).toEqual([]);
+  });
+});
+
+describe('the Decision column of the import review', () => {
+  // The column says what confirming will do to the row. A row that is not ticked is not written
+  // at all, so it cannot say "Create" — that is the outcome only a ticked row gets.
+  const decisionCell = (sourceId: number) => row(sourceId).querySelector<HTMLElement>('td:last-child')!;
+
+  it('follows the tick: a ticked row is created, an unticked one is left out', () => {
+    renderTable({ items: [candidate(1), candidate(2)], initialSelected: [1] });
+    expect(decisionCell(1)).toHaveTextContent('Create');
+    expect(decisionCell(2)).toHaveTextContent('Skip');
+    expect(decisionCell(2)).not.toHaveTextContent('Create');
+
+    fireEvent.click(rowCheckbox(2));
+    expect(decisionCell(2)).toHaveTextContent('Create');
+    fireEvent.click(rowCheckbox(1));
+    expect(decisionCell(1)).toHaveTextContent('Skip');
   });
 });

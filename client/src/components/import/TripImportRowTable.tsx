@@ -63,6 +63,9 @@ export default function TripImportRowTable({
       title: t('tripImport.columns.take'),
       key: 'take',
       width: 90,
+      // Pinned, with the warnings at the other edge: antd shades a pinned edge while columns are
+      // scrolled out of sight beyond it, the sign that a row wider than its card goes on.
+      fixed: 'left',
       render: (_, row) => (
         <Switch
           size="small"
@@ -95,6 +98,7 @@ export default function TripImportRowTable({
     {
       title: t('tripImport.columns.title'),
       key: 'title',
+      width: 260,
       render: (_, row) => (
         <Space orientation="vertical" size={0}>
           <Typography.Text strong>{row.title ?? t('tripImport.untitledRow')}</Typography.Text>
@@ -124,40 +128,55 @@ export default function TripImportRowTable({
     {
       title: t('tripImport.columns.places'),
       key: 'places',
-      render: (_, row) =>
-        (row.resolution?.caves ?? []).map((cave) => (
-          <Tag key={cave.source} color={cave.state === 'matched' ? 'green' : cave.willCreate ? 'blue' : 'default'}>
-            {cave.name ?? cave.source}
-          </Tag>
-        )),
+      width: 240,
+      render: (_, row) => (
+        <Flex wrap gap={4}>
+          {(row.resolution?.caves ?? []).map((cave) => (
+            <Tag
+              key={cave.source}
+              className="tag-wraps"
+              color={cave.state === 'matched' ? 'green' : cave.willCreate ? 'blue' : 'default'}
+            >
+              {cave.name ?? cave.source}
+            </Tag>
+          ))}
+        </Flex>
+      ),
     },
     {
       title: t('tripImport.columns.people'),
       key: 'people',
+      width: 240,
       render: (_, row) => {
         const people = [...(row.resolution?.proposers ?? []), ...(row.resolution?.participants ?? [])];
-        return people.map((person, index) => (
-          <Tag
-            key={`${person.source}-${index}`}
-            color={
-              person.state === 'matched'
-                ? 'green'
-                : person.state === 'ambiguous'
-                  ? 'gold'
-                  : person.willCreate
-                    ? 'blue'
-                    : 'red'
-            }
-          >
-            {person.name ?? person.source}
-          </Tag>
-        ));
+        return (
+          <Flex wrap gap={4}>
+            {people.map((person, index) => (
+              <Tag
+                key={`${person.source}-${index}`}
+                className="tag-wraps"
+                color={
+                  person.state === 'matched'
+                    ? 'green'
+                    : person.state === 'ambiguous'
+                      ? 'gold'
+                      : person.willCreate
+                        ? 'blue'
+                        : 'red'
+                }
+              >
+                {person.name ?? person.source}
+              </Tag>
+            ))}
+          </Flex>
+        );
       },
     },
     {
       title: t('tripImport.columns.warnings'),
       key: 'warnings',
       width: 120,
+      fixed: 'right',
       render: (_, row) =>
         row.warnings.length === 0 ? null : (
           <Tooltip title={row.warnings.map((w) => t(`tripImport.problems.${w.code}`)).join(' · ')}>

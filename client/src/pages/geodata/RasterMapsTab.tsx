@@ -24,6 +24,7 @@ import {
 } from 'antd';
 import Button from '../../components/Button.tsx';
 import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
+import { rasterUploadLine } from '../../components/geodata/uploadFollowUp.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
@@ -222,7 +223,7 @@ export default function RasterMapsTab() {
           prompt={t('geodata.rasterUploadPrompt')}
           hint={t('geodata.rasterUploadHint')}
           upload={(file, onProgress) => upload.mutateAsync({ file, onProgress })}
-          doneText={(name) => t('geodata.uploadQueued', { name })}
+          doneText={(created) => rasterUploadLine(t, created, data?.items)}
         />
       )}
 

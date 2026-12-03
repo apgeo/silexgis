@@ -111,6 +111,9 @@ vi.mock('../../api/hooks.ts', () => ({
   useSpeologieBasins: () => ({ data: basins, isPending: false }),
 }));
 
+let fullAdmin = false;
+vi.mock('../../components/reslinks/permissions.ts', () => ({ useIsFullAdmin: () => fullAdmin }));
+
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
   return { ...actual, useNavigate: () => navigate };
@@ -133,6 +136,7 @@ afterEach(cleanup);
 describe('SpeologieSearchPage', () => {
   beforeEach(() => {
     configured = true;
+    fullAdmin = false;
     statusFails = false;
     searchCalls.length = 0;
     navigate.mockReset();
@@ -149,13 +153,34 @@ describe('SpeologieSearchPage', () => {
     };
   });
 
-  it('says nothing can be searched when the installation has no key, and disables the search', () => {
+  it('says nothing can be searched when the installation has no key, disables the search and draws no empty table', () => {
     configured = false;
     searchResult = { isFetching: false };
     show();
 
     expect(screen.getByTestId('speologie-not-configured')).toBeTruthy();
+    // The search stays, switched off, so the feature reads as present and unconfigured; an empty
+    // results table and paging under "this screen can show nothing" say nothing at all.
     expect(screen.getByTestId('speologie-search').closest('button')?.disabled).toBe(true);
+    expect(screen.queryByTestId('speologie-results')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+    expect(screen.getByTestId('speologie-not-configured').textContent).toContain(
+      'Ask an administrator of this installation',
+    );
+  });
+
+  it('tells a full administrator where the missing key is set', () => {
+    configured = false;
+    fullAdmin = true;
+    searchResult = { isFetching: false };
+    show();
+
+    expect(screen.getByTestId('speologie-not-configured').textContent).toContain('SILEXGIS__Speologie__ApiKey');
+  });
+
+  it('keeps the page off the window edge, as its neighbours do', () => {
+    show();
+    expect(screen.getByTestId('speologie-search-page').style.padding).toBe('24px');
   });
 
   it('says why Search is off when the status could not be read', () => {

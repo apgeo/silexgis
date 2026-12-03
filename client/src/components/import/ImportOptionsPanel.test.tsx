@@ -49,3 +49,19 @@ describe('what the points no rule claimed become', () => {
     );
   });
 });
+
+describe('the import settings on a narrow screen and at a glance', () => {
+  it('puts every label above its field, so the card fits a phone', () => {
+    const { container } = render(<ImportOptionsPanel options={options} isDelimited={false} onChange={() => {}} />);
+    const items = container.querySelectorAll('.ant-form-item');
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of Array.from(items)) expect(item).toHaveClass('ant-form-item-vertical');
+  });
+
+  it('shows the distance the duplicate search uses, with its unit, without hovering the handle', () => {
+    render(<ImportOptionsPanel options={{ ...options, duplicateRadiusMeters: 75 }} isDelimited={false} onChange={() => {}} />);
+    const slider = screen.getByRole('slider', { name: i18n.t('vectorImport.duplicateRadius') });
+    expect(slider).toHaveAttribute('aria-valuetext', '75 m');
+    expect(screen.getByTestId('import-duplicate-radius-value')).toHaveTextContent('75 m');
+  });
+});

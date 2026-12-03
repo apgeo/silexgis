@@ -23,6 +23,7 @@ import ReviewSaveFailed from '../../components/import/ReviewSaveFailed.tsx';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { uploadErrorText } from '../../components/geodata/uploadErrorText.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
+import { useCoarsePointer } from '../../hooks/useCoarsePointer.ts';
 import { useSavedReview } from './useSavedReview.ts';
 
 /** What a review starts from before the server's session has arrived. */
@@ -193,6 +194,8 @@ export default function PhotoImportWorkspacePage() {
     }
   };
 
+  // A finger has nothing to drop: on a touch screen the zone is a button to choose with.
+  const touch = useCoarsePointer();
   const items = answer?.items ?? [];
   const unreadable = answer?.unreadableFileIds ?? [];
 
@@ -244,10 +247,21 @@ export default function PhotoImportWorkspacePage() {
           <p className="ant-upload-drag-icon">
             <InboxOutlined />
           </p>
-          <p className="ant-upload-text">{t('photoImport.dropTitle')}</p>
+          <p className="ant-upload-text">{t(touch ? 'photoImport.dropTitleTouch' : 'photoImport.dropTitle')}</p>
           <p className="ant-upload-hint">{t('photoImport.dropHint')}</p>
         </Upload.Dragger>
       </div>
+
+      {/* Said here, under the zone the photographs went into: the places they came to are in a
+          table below the options, out of sight on a phone and easy to miss on a short screen. */}
+      {answer && fileIds.length > 0 && (
+        <Typography.Paragraph type="secondary" style={{ marginTop: -8 }} data-testid="photo-import-status">
+          {t('photoImport.chosenStatus', {
+            count: fileIds.length,
+            places: t('photoImport.placeCount', { count: answer.totalItems }),
+          })}
+        </Typography.Paragraph>
+      )}
 
       {session.isError && (
         <Alert
@@ -331,6 +345,7 @@ export default function PhotoImportWorkspacePage() {
             <PhotoCandidateTable
               items={items}
               defaultKind={options.defaultKind}
+              defaultFeatureTypeCode={options.defaultFeatureTypeCode}
               decisions={decisions}
               selected={selected}
               selectableKeys={answer?.selectableKeys ?? []}

@@ -107,3 +107,57 @@ describe("a place's name in the photo review", () => {
     expect(input.value).toBe('Sample place');
   });
 });
+
+describe('the Decision column of the photo review', () => {
+  function Ticked({
+    initiallyTicked,
+    defaultKind = 'caveEntrance',
+    defaultFeatureTypeCode = null,
+  }: {
+    initiallyTicked: boolean;
+    defaultKind?: 'cave' | 'caveEntrance' | 'surfaceFeature';
+    defaultFeatureTypeCode?: string | null;
+  }) {
+    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(initiallyTicked ? ['file-1'] : []));
+    return (
+      <PhotoCandidateTable
+        items={[place]}
+        defaultKind={defaultKind}
+        defaultFeatureTypeCode={defaultFeatureTypeCode}
+        decisions={{}}
+        selected={selected}
+        selectableKeys={['file-1']}
+        onSelectedChange={setSelected}
+        onDecision={vi.fn()}
+        onFocus={vi.fn()}
+        page={1}
+        pageSize={25}
+        total={1}
+        onPageChange={vi.fn()}
+      />
+    );
+  }
+  const decisionCell = () => document.querySelector<HTMLElement>('tr[data-row-key="file-1"] td:last-child')!;
+
+  it('says a place that is not ticked is left out, and a ticked one is created', () => {
+    render(<Ticked initiallyTicked={false} />);
+    expect(decisionCell()).toHaveTextContent('Skip');
+    fireEvent.click(
+      document.querySelector<HTMLInputElement>('tr[data-row-key="file-1"] .ant-table-selection-column input')!,
+    );
+    expect(decisionCell()).toHaveTextContent('Create');
+  });
+
+  it('says a ticked surface feature with no kind chosen still needs one, rather than that it will be created', () => {
+    // A cave or an entrance with no type is created as the installation's default; a surface
+    // feature has no default, and the confirmation would refuse it.
+    render(<Ticked initiallyTicked defaultKind="surfaceFeature" />);
+    expect(decisionCell()).toHaveTextContent('Needs a type');
+    expect(decisionCell()).not.toHaveTextContent('Create');
+  });
+
+  it('lets a surface feature be created when the import names a default kind for it', () => {
+    render(<Ticked initiallyTicked defaultKind="surfaceFeature" defaultFeatureTypeCode="spring" />);
+    expect(decisionCell()).toHaveTextContent('Create');
+  });
+});
