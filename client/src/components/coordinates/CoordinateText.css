@@ -1,0 +1,15 @@
+/* A position breaks only at its spaces: the containers it sits in set break-word or anywhere, which
+   would otherwise split "45.53120°N" into "45.53120°" and "N". */
+.coordinate-text {
+  word-break: normal;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.coordinate-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}

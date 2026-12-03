@@ -301,6 +301,18 @@ describe('the shared detail panel', () => {
     }
   });
 
+  it('keeps each half of a position whole, with the other formats under it rather than beside', async () => {
+    renderPanel({ kind: 'entrance', entranceId: 'entrance-a', caveId: 'cave-1' });
+
+    // The text sits in the one element that may break only between latitude and longitude: the
+    // descriptions cell breaks words anywhere, which in a narrow panel split "45.21°" from its "N".
+    const position = await screen.findByText(/°N .*°E$/);
+    expect(position).toHaveClass('coordinate-text');
+    const stack = position.parentElement!;
+    expect(stack).toHaveClass('coordinate-stack');
+    expect(stack.lastElementChild!.textContent).toMatch(/other formats/i);
+  });
+
   it('moves it to a cave entrance', async () => {
     renderPanel({ kind: 'entrance', entranceId: 'entrance-a', caveId: 'cave-1' });
 

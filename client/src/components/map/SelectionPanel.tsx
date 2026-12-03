@@ -51,6 +51,8 @@ import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import type { PanelScope } from '../../stores/panelPrefs.ts';
 import { parsePropertiesSchema } from '../typedProperties/propertiesSchema.ts';
 import { typedFieldLabel, typedValueText } from '../geology/lithology.ts';
+import { formatFigure } from '../../i18n/numberFormat.ts';
+import { CoordinateStack, CoordinateText } from '../coordinates/CoordinateText.tsx';
 
 /**
  * The panel beside the map: what is selected, in the sections this person arranged.
@@ -314,7 +316,7 @@ function CaveCard({
   const { t, i18n } = useTranslation();
   // Lengths and depths in the page's language, as the map's scale beside them is written: a Romanian
   // page that groups thousands with a dot cannot also use the dot as the decimal point.
-  const measure = (value: number) => value.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
+  const measure = (value: number) => formatFigure(value, i18n.language, 2);
   const formatPosition = useCoordinateFormatter();
   const navigate = useNavigate();
   const { data: cave, isPending, isError, error, refetch } = useCave(selection.caveId);
@@ -378,12 +380,20 @@ function CaveCard({
         <Descriptions.Item label={t('caves.entrances')}>{cave.entranceCount}</Descriptions.Item>
         {entrance && (
           <Descriptions.Item label={t('entrances.coordinates')}>
-            {formatPosition(
-              entrance.geom.coordinates[0],
-              entrance.geom.coordinates[1],
-              entrance.approximateLocation ? 'approximate' : undefined,
-            )}
-            <OtherFormats lon={entrance.geom.coordinates[0]} lat={entrance.geom.coordinates[1]} approximate={entrance.approximateLocation} />
+            <CoordinateStack>
+              <CoordinateText>
+                {formatPosition(
+                  entrance.geom.coordinates[0],
+                  entrance.geom.coordinates[1],
+                  entrance.approximateLocation ? 'approximate' : undefined,
+                )}
+              </CoordinateText>
+              <OtherFormats
+                lon={entrance.geom.coordinates[0]}
+                lat={entrance.geom.coordinates[1]}
+                approximate={entrance.approximateLocation}
+              />
+            </CoordinateStack>
           </Descriptions.Item>
         )}
         <Descriptions.Item label={t('caves.visibility')}>
