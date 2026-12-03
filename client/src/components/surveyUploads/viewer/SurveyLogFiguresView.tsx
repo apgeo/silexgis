@@ -3,7 +3,7 @@ import { Alert, Descriptions, Empty, Flex, Table, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { SurveyLogExtent, SurveyLogFigures } from '../../../api/hooks.ts';
 import LoopClosureChart from '../../statistics/LoopClosureChart.tsx';
-import { formatFigure } from './formatFigure.ts';
+import { formatFigure } from '../../../i18n/numberFormat.ts';
 
 const OUTCOME_COLOR = { succeeded: 'success', succeededWithWarnings: 'warning', failed: 'error' } as const;
 

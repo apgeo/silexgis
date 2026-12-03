@@ -49,6 +49,36 @@ describe('PageHeader', () => {
     expect(title.style.overflowWrap).toBe('break-word');
   });
 
+  it('keeps a destructive action at the far end, out of the wrapping buttons, on every width', () => {
+    for (const width of [390, 1440]) {
+      window.innerWidth = width;
+      render(
+        <PageHeader
+          title="Raft"
+          actions={
+            <>
+              <Button>One</Button>
+              <Button>Two</Button>
+            </>
+          }
+          destructive={<Button danger>Delete</Button>}
+        />,
+      );
+      const actions = screen.getByTestId('page-header-actions');
+      const destructive = screen.getByTestId('page-header-destructive');
+      // Last in the bar and a sibling of the wrapping group, not one of the wrapped buttons, so
+      // the other buttons wrapping onto more lines never carries it to a line of its own.
+      expect(actions.lastElementChild).toBe(destructive);
+      expect(screen.getByRole('button', { name: 'One' }).closest('[data-testid="page-header-destructive"]')).toBeNull();
+      expect(destructive.style.flex).toBe('0 0 auto');
+      // Set apart from the button before it by a rule and a wider gap than the buttons keep
+      // between themselves, so Delete is never one mis-tap from Edit.
+      expect(destructive.style.borderInlineStartWidth || destructive.style.borderInlineStart).toBeTruthy();
+      expect(parseInt(destructive.style.paddingInlineStart, 10)).toBeGreaterThanOrEqual(12);
+      cleanup();
+    }
+  });
+
   it('keeps the level of a heading that heads a pane rather than the page', () => {
     render(<PageHeader title="Raft" titleTestId="pane-title" level={4} />);
     expect(screen.getByTestId('pane-title').tagName).toBe('H4');

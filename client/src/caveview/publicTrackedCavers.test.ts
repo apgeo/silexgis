@@ -90,6 +90,14 @@ describe('a published trip, folded into people a model can draw', () => {
     expect(cavers.map((caver) => caver.teamTitle)).toEqual(['Advance', null, null]);
   });
 
+  it('keeps the depth reported beside a station, so the station is not all a reader is told', () => {
+    const cavers = publicTrackedCavers(
+      envelope({ participants: [participant({ ordinal: 1, stationName: 'p.g.7', depthM: 85.5 })] }),
+      unnamed,
+    );
+    expect(cavers[0].position).toEqual({ kind: 'station', station: 'p.g.7', depthM: 85.5 });
+  });
+
   it('places somebody at a station, and says a depth in words rather than placing it', () => {
     const cavers = publicTrackedCavers(
       envelope({

@@ -72,8 +72,8 @@ test('a cave system page shows the highest and lowest entrance across its member
     const card = page.getByTestId('area-system-figures');
     await expect(card).toBeVisible({ timeout: 30_000 });
     await expect(card.getByText('Highest entrance of the system')).toBeVisible();
-    await expect(card.getByText('1300.0 m')).toBeVisible();
-    await expect(card.getByText('1100.0 m')).toBeVisible();
+    await expect(card.getByText('1,300.0 m')).toBeVisible();
+    await expect(card.getByText('1,100.0 m')).toBeVisible();
     // The sentence about who is counted is load-bearing: without it the figures read as the
     // system's own, when they are the system as far as this reader may place it.
     await expect(card.getByText(/closed to you adds nothing here/)).toBeVisible();

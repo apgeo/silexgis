@@ -317,32 +317,34 @@ export default function TripLogDetailPage() {
                     {t('trips.edit')}
                   </Button>
                 )}
-                {canDelete && (
-                  // Not offered while the answer about restoring is still on its way. A confirmation
-                  // opened before it would gain its second sentence a moment later, and gaining it
-                  // widens the box and carries its buttons sideways — measured, 271 pixels — so a
-                  // press already aimed at OK lands on nothing and the trip is still there. Once the
-                  // asking is over the delete is offered whatever came of it: with the sentence, or
-                  // without one where the installation could not be asked.
-                  <Popconfirm
-                    title={t('trips.deleteConfirm')}
-                    description={restoreHint}
-                    disabled={retentionOutstanding}
-                    onConfirm={() => void onDelete()}
-                  >
-                    <Button
-                      danger
-                      icon={<DeleteOutlined />}
-                      disabled={retentionOutstanding}
-                      data-testid="trip-delete"
-                    >
-                      {t('features.delete')}
-                    </Button>
-                  </Popconfirm>
-                )}
               </>
             )}
           </>
+        }
+        destructive={
+          canDelete && (
+            // Not offered while the answer about restoring is still on its way. A confirmation
+            // opened before it would gain its second sentence a moment later, and gaining it
+            // widens the box and carries its buttons sideways — measured, 271 pixels — so a
+            // press already aimed at OK lands on nothing and the trip is still there. Once the
+            // asking is over the delete is offered whatever came of it: with the sentence, or
+            // without one where the installation could not be asked.
+            <Popconfirm
+              title={t('trips.deleteConfirm')}
+              description={restoreHint}
+              disabled={retentionOutstanding}
+              onConfirm={() => void onDelete()}
+            >
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                disabled={retentionOutstanding}
+                data-testid="trip-delete"
+              >
+                {t('features.delete')}
+              </Button>
+            </Popconfirm>
+          )
         }
       />
 

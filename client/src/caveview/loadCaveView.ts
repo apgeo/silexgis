@@ -709,6 +709,11 @@ export interface CaveViewerOptions {
   crsLookup: (code: string) => Promise<string | null>;
   /** Colours and sizes to draw with in place of the viewer's own, by the names its theme uses. */
   theme?: Record<string, unknown>;
+  /**
+   * How large the viewer draws its dials and colour key, as a share of their full size: one
+   * number for every surface, or one per size class the viewer sorts a surface into.
+   */
+  hudScale?: number | Partial<Record<'large' | 'medium' | 'small' | 'mobile', number>>;
 }
 
 export interface Cv2Namespace extends CaveViewShadingConstants, CaveViewCameraConstants, CaveViewViewConstants {
@@ -831,5 +836,13 @@ export function caveViewerOptions(
   language: string,
   crsLookup: (code: string) => Promise<string | null> = makeCrsLookup(),
 ): CaveViewerOptions {
-  return { home: CAVEVIEW_HOME, language: language.slice(0, 2), crsLookup };
+  return {
+    home: CAVEVIEW_HOME,
+    language: language.slice(0, 2),
+    crsLookup,
+    // On a phone the viewer draws its dials and colour key at a quarter of their size, about
+    // fifteen pixels across — the reader's only sense of which way the model is turned, and too
+    // small to read. Half is what a small desktop surface gets, and still leaves the model room.
+    hudScale: { mobile: 0.5 },
+  };
 }

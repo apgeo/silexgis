@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Card, Flex, Spin, Typography } from 'antd';
+import { Alert, Flex, Spin, Typography } from 'antd';
 import Button from '../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { authTransportProblem, fetchOrNull } from '../auth/authTransportProblem.ts';
+import AuthCardFrame from './AuthCardFrame.tsx';
 
 /**
  * `failed` is the server's verdict on the link; `undelivered` is no verdict at all (no connection, a
@@ -56,8 +57,7 @@ export default function ConfirmEmailPage() {
   }, [confirm]);
 
   return (
-    <Flex align="center" justify="center" style={{ minHeight: '100%' }}>
-      <Card style={{ width: 400, maxWidth: '100%' }}>
+    <AuthCardFrame main={false}>
         <Typography.Title level={3} style={{ textAlign: 'center' }}>
           {t('auth.confirmEmailTitle')}
         </Typography.Title>
@@ -97,7 +97,6 @@ export default function ConfirmEmailPage() {
             </Button>
           </Link>
         )}
-      </Card>
-    </Flex>
+    </AuthCardFrame>
   );
 }

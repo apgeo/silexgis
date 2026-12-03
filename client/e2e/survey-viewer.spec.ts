@@ -115,8 +115,8 @@ test('the signed-in page of results shows the model in both viewers, copies its 
 
   const tabs = page.getByTestId('survey-model-tabs').getByRole('tab');
   await expect(tabs).toHaveCount(2);
-  await expect(tabs.nth(0)).toHaveText('3D');
-  await expect(tabs.nth(1)).toHaveText('LochViewer (trial)');
+  await expect(tabs.nth(0)).toHaveText('Survey model');
+  await expect(tabs.nth(1)).toHaveText('Alternative viewer (trial)');
 
   await expect(page.getByTestId('survey-viewer-copy-link')).toBeVisible();
   // The upload has a public link, so that is what is copied.

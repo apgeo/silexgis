@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import i18next from 'i18next';
 import type { StorageLevel, StorageLimit } from '../../api/hooks.ts';
+import { formatFigure } from '../../i18n/numberFormat.ts';
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
 
@@ -8,7 +10,10 @@ const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
  * The attachment lists stop at megabytes, which is right for a photo and wrong for a store where
  * a single scan run takes gigabytes — "9216.0 MB" makes the reader do the division.
  */
+// One argument only, read in the page's language: it is handed straight to table columns as their
+// cell writer, which would pass the row as a second argument.
 export function formatBytes(bytes: number): string {
+  const language = i18next.language || 'en';
   if (!Number.isFinite(bytes) || bytes <= 0) {
     return '0 B';
   }
@@ -21,7 +26,7 @@ export function formatBytes(bytes: number): string {
   if (unit === 0) {
     return `${Math.round(value)} B`;
   }
-  return unit === 1 ? `${Math.max(1, Math.round(value))} KB` : `${value.toFixed(1)} ${UNITS[unit]}`;
+  return unit === 1 ? `${Math.max(1, Math.round(value))} KB` : `${formatFigure(value, language, 1, 1)} ${UNITS[unit]}`;
 }
 
 /** How much of a cap is used, in whole percent; null without a cap. Never below 0; may pass 100. */

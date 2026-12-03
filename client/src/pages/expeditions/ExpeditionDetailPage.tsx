@@ -14,12 +14,14 @@ import {
   Descriptions,
   Flex,
   Popconfirm,
+  Select,
   Spin,
   Tabs,
   Tag,
   Typography,
 } from 'antd';
 import Button from '../../components/Button.tsx';
+import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import PageHeader from '../../components/PageHeader.tsx';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { versionReadWith } from '../../api/readingVersion.ts';
@@ -65,6 +67,17 @@ import ExpeditionWatchTab from './ExpeditionWatchTab.tsx';
 const TAB_KEYS = ['trips', 'watch', 'map', 'leads', 'roster', 'photos', 'files', 'history'] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 const DEFAULT_TAB: TabKey = 'trips';
+/** Each section's name, for its tab and for the picker a phone gets in place of the strip. */
+const TAB_LABELS: Record<TabKey, string> = {
+  trips: 'expeditions.tabTrips',
+  watch: 'expeditions.tabWatch',
+  map: 'expeditions.tabMap',
+  leads: 'expeditions.tabLeads',
+  roster: 'expeditions.tabRoster',
+  photos: 'expeditions.tabPhotos',
+  files: 'expeditions.tabFiles',
+  history: 'expeditions.tabHistory',
+};
 
 const isTabKey = (value: string | null): value is TabKey =>
   value !== null && (TAB_KEYS as readonly string[]).includes(value);
@@ -84,6 +97,7 @@ export default function ExpeditionDetailPage() {
   const { message } = App.useApp();
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isMobile = useIsMobile();
   const { data: camp, isPending, isError, error, refetch } = useExpedition(id);
   const { data: cavingGroups } = useCavingGroups();
   // Per-object capabilities once the answer arrives; the coarse domain-level check only bridges
@@ -287,15 +301,34 @@ export default function ExpeditionDetailPage() {
         onChange={(key) =>
           setSearchParams(key === DEFAULT_TAB ? {} : { tab: key }, { replace: true })
         }
+        // Eight sections do not fit a phone's width, and the strip the library falls back to there
+        // scrolls under a finger with no sign that it holds more: Photos, Files and History were
+        // found only by somebody who thought to swipe. A picker names every one of them.
+        renderTabBar={
+          isMobile
+            ? () => (
+                <Select
+                  value={activeTab}
+                  onChange={(key: TabKey) =>
+                    setSearchParams(key === DEFAULT_TAB ? {} : { tab: key }, { replace: true })
+                  }
+                  options={TAB_KEYS.map((key) => ({ value: key, label: t(TAB_LABELS[key]) }))}
+                  aria-label={t('expeditions.tabPicker')}
+                  style={{ width: '100%', marginBottom: 12 }}
+                  data-testid="expedition-tab-picker"
+                />
+              )
+            : undefined
+        }
         items={[
           {
             key: 'trips',
-            label: t('expeditions.tabTrips'),
+            label: t(TAB_LABELS.trips),
             children: <ExpeditionTripsTab expeditionId={camp.id} />,
           },
           {
             key: 'watch',
-            label: t('expeditions.tabWatch'),
+            label: t(TAB_LABELS.watch),
             // Directly after the trips it counts, and told when it is the pane on screen for a
             // reason of its own: it asks the server again every half minute while a party is
             // underground, and a pane that stays mounted behind another must not go on asking.
@@ -303,7 +336,7 @@ export default function ExpeditionDetailPage() {
           },
           {
             key: 'map',
-            label: t('expeditions.tabMap'),
+            label: t(TAB_LABELS.map),
             // The map is told when its pane is the one on screen. A map built against a
             // container that is not being shown measures nothing and draws a blank tile grid
             // which never repairs itself, and the strip keeps a pane mounted once it has been
@@ -313,12 +346,12 @@ export default function ExpeditionDetailPage() {
           },
           {
             key: 'leads',
-            label: t('expeditions.tabLeads'),
+            label: t(TAB_LABELS.leads),
             children: <ExpeditionLeadsTab expeditionId={camp.id} />,
           },
           {
             key: 'roster',
-            label: t('expeditions.tabRoster'),
+            label: t(TAB_LABELS.roster),
             // Keeping the roster takes the right to write the camp and nothing of its own, so
             // the tab is told the one answer this page already holds about that — and, with it,
             // the camp's days, which a new stay starts out as.
@@ -333,12 +366,12 @@ export default function ExpeditionDetailPage() {
           },
           {
             key: 'photos',
-            label: t('expeditions.tabPhotos'),
+            label: t(TAB_LABELS.photos),
             children: <ExpeditionPhotosTab expeditionId={camp.id} />,
           },
           {
             key: 'files',
-            label: t('expeditions.tabFiles'),
+            label: t(TAB_LABELS.files),
             children: (
               <ExpeditionFilesTab
                 expeditionId={camp.id}
@@ -349,7 +382,7 @@ export default function ExpeditionDetailPage() {
           },
           {
             key: 'history',
-            label: t('expeditions.tabHistory'),
+            label: t(TAB_LABELS.history),
             children: <HistoryPanel entityType="expedition" entityId={camp.id} variant="bare" />,
           },
         ]}

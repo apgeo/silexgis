@@ -193,6 +193,27 @@ describe('the camp page', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it('reaches every one of its sections on a phone from a picker, not only the ones that fit', async () => {
+    // Eight tabs do not fit a phone: four showed, and the rest could be found only by swiping a
+    // strip with nothing saying there was more of it.
+    const desktopWidth = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      renderPage();
+      const picker = screen.getByRole('combobox', { name: 'Section of the camp' });
+      fireEvent.mouseDown(picker);
+      await screen.findAllByRole('option');
+      const options = Array.from(document.querySelectorAll('.ant-select-item-option'));
+      expect(options.map((option) => option.textContent)).toEqual([
+        'Trips', 'Who is underground', 'Map', 'Leads', 'Who was there', 'Photographs', 'Files', 'History',
+      ]);
+      fireEvent.click(within(document.body).getAllByText('History').at(-1)!);
+      expect(await screen.findByText('history for expedition')).toBeTruthy();
+    } finally {
+      window.innerWidth = desktopWidth;
+    }
+  });
+
   it('opens on its own tab, and reads the tab out of the address', () => {
     renderPage();
     expect(screen.getByText('the trips gathered into the camp')).toBeTruthy();

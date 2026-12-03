@@ -3416,7 +3416,13 @@
     "tabPhotos": "Fotografii",
     "noPhotographs": "Nicio fotografie nu este atașată acestei tabere sau turelor din ea pe care le poți citi.",
     "photosUnavailable": "Fotografiile acestei tabere nu au putut fi citite acum. Asta nu spune nimic despre ce fotografii sunt atașate aici.",
-    "galleryVisibleToYou": "Fotografiile pe care le poți vedea, din tabără și din turele ei pe care le poți citi. Altcineva poate vedea mai multe sau mai puține."
+    "galleryVisibleToYou": "Fotografiile pe care le poți vedea, din tabără și din turele ei pe care le poți citi. Altcineva poate vedea mai multe sau mai puține.",
+    "tabPicker": "Secțiunea taberei",
+    "mapLegend": {
+      "area": "Zona de lucru",
+      "trip": "Schița turei",
+      "entrance": "Intrare de peșteră"
+    }
   },
   "tags": {
     "title": "Etichete",
@@ -4059,7 +4065,6 @@
     "createFailed": "Grupul de speologie nu a putut fi adăugat."
   },
   "security": {
-    "title": "Securitatea contului",
     "password": {
       "title": "Parolă",
       "intro": "Schimbă parola cu care te autentifici. Ai nevoie de cea pe care o folosești acum.",
@@ -4322,7 +4327,9 @@
     "downloadFailedTitle": "Vizualizarea 3D nu s-a descărcat complet",
     "downloadFailedHint": "Vizualizarea 3D este o descărcare mare (aproximativ un megaoctet), iar conexiunea a fost prea lentă sau s-a întrerupt înainte să ajungă. Harta și datele nu au nicio problemă. Încearcă din nou sau reîncarcă pagina dacă SilexGIS a fost actualizat de când ai deschis-o.",
     "downloadFailedRetry": "Încearcă din nou",
-    "centerlinesFlat": "{{count}} drumuiri desenate la suprafață — pentru ele nu au fost disponibile adâncimi topografiate.",
+    "centerlinesFlat_one": "{{count}} drumuire este desenată la suprafață, pentru că nu are adâncimi topografiate.",
+    "centerlinesFlat": "{{count}} drumuiri sunt desenate la suprafață, pentru că nu au adâncimi topografiate.",
+    "dismissNotice": "Ascunde",
     "surfaceTitle": "Terenul de deasupra peșterii",
     "surfaceOverlay": "Arată peștera prin el",
     "surfaceOverlayHint": "Drumuirea este desenată peste teren și rămâne vizibilă din orice unghi. Cât de adâncă este o galerie se vede din culoarea liniei, nu din ce o acoperă.",
@@ -4462,7 +4469,7 @@
   },
   "caveview": {
     "dankezCaveView": {
-      "tab": "LochViewer (de probă)",
+      "tab": "Vizualizator alternativ (de probă)",
       "trialNotice": "Un al doilea vizualizator, de probă, care arată același fișier. Este o aplicație separată: setările, măsurătorile și partajarea lui sunt ale lui și nu se salvează aici. Dacă rama de mai jos rămâne goală, această instalare nu permite încadrarea lui: deschide-l într-o fereastră nouă.",
       "openWindow": "Deschide într-o fereastră nouă",
       "sending": "Se predă topografia vizualizatorului…",
@@ -4826,7 +4833,8 @@
       "percent": "{{value}} %",
       "zScaleHelp": "×1, la marcaj, este înălțimea reală."
     },
-    "labelSizeShort": "Etichete"
+    "labelSizeShort": "Etichete",
+    "surveyModelTab": "Model topografic"
   },
   "surveyModels": {
     "loadFailed": "Modelele 3D ale acestei peșteri nu au putut fi citite acum. Asta nu spune nimic despre dacă a fost încărcat vreunul.",
@@ -5048,7 +5056,6 @@
       "preferencesBusy": "Preferințele tale se salvează chiar acum din altă fereastră sau de pe alt dispozitiv. Încearcă din nou peste câteva clipe."
     },
     "scanProfiles": {
-      "title": "Profiluri de procesare",
       "intro": "Seturi de setări cu nume după care rulează un pas de procesare a scanărilor. Le poți păstra pentru tine, pentru un grup speologic sau pentru toată instalarea, poți alege unul când încarci o înregistrare și poți aduce sau scoate fișierele de parametri ale HDMapping.",
       "stepLabel": "Pas de procesare",
       "step": {
@@ -5501,6 +5508,7 @@
       "handOverDone": "L-am copiat",
       "statusTwoFactor": "Al doilea factor activ",
       "statusUploadReview": "Încărcările necesită verificare",
+      "moreActions": "Mai multe acțiuni pentru {{name}}",
       "uploadReviewMark": "Ține încărcările pentru verificare",
       "uploadReviewClear": "Nu mai ține încărcările",
       "uploadReviewSet": "Tot ce încarcă {{name}} va aștepta acum un verificator.",
@@ -7075,7 +7083,7 @@
         "malformed": "Filtrul nu a putut fi citit. Reîncarcă pagina sau reconstruiește condiția și aplic-o din nou.",
         "unreadable": "Filtrul salvat nu poate fi citit cu accesul tău, deci nu a fost aplicat."
       },
-      "sort": "Ordine",
+      "sort": "Sortează după",
       "descending": "Descrescător",
       "ascending": "Crescător",
       "spatial": {

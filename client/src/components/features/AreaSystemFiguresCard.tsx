@@ -3,6 +3,7 @@ import { Alert, Card, Descriptions, Empty, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import { useAreaSystemFigures } from '../../api/hooks/systemFigures.ts';
+import { formatFigure } from '../../i18n/numberFormat.ts';
 
 /**
  * The depth and height of a cave system — or of any karst area — taken across the caves filed
@@ -24,7 +25,7 @@ export default function AreaSystemFiguresCard({
   featureId: string;
   featureTypeCode: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const enabled =
     featureTypeCode === 'cave_system' ||
@@ -39,7 +40,7 @@ export default function AreaSystemFiguresCard({
   const metres = (value: number | null | undefined) =>
     value === null || value === undefined
       ? dash
-      : t('areaSystemFigures.unitMetres', { value: (Math.round(value * 10) / 10).toFixed(1) });
+      : t('areaSystemFigures.unitMetres', { value: formatFigure(value, i18n.language, 1, 1) });
 
   const body = () => {
     if (isLoading || !data) return <Empty description={t('areaSystemFigures.loading')} />;

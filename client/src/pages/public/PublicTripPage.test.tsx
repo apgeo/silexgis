@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import '../../i18n';
+import i18n from '../../i18n';
 import { ApiError } from '../../api/client.ts';
 import type { PublicTripEnvelope, PublicTripParticipant } from '../../api/hooks.ts';
 import type { TrackedCaver } from '../../caveview/trackedCavers.ts';
@@ -1172,6 +1172,55 @@ describe('the drawing on a followed page', () => {
     expect(within(card).queryByTestId('public-trip-place-1')).toBeNull();
     expect(within(card).queryByTestId('public-trip-place-station-1')).toBeNull();
     expect(document.body).not.toHaveTextContent('Sala Mare');
+  });
+
+  it('leads with the reported depth and keeps an unnamed station as the secondary detail', () => {
+    // A bare survey code ("p.g.7") tells a reader nothing; the depth the party reported with it
+    // does. The station stays under it, because it is what the drawing labels.
+    ready({
+      model: { ...model, places: null },
+      participants: [
+        participant({ ordinal: 1, label: 'Ana', teamId: TEAM_A, stationName: 'p.g.7', depthM: 85, in: true, lastRecordedAt: '2026-09-14T09:00:00Z' }),
+        participant({ ordinal: 2, label: 'Ion', teamId: TEAM_A, stationName: 'p.g.9', in: true, lastRecordedAt: '2026-09-14T09:00:00Z' }),
+      ],
+    });
+    render(<PublicTripPage />);
+
+    const ana = screen.getByTestId('public-trip-caver-1');
+    expect(within(ana).getByTestId('public-trip-place-1')).toHaveTextContent('85 m');
+    expect(within(ana).getByTestId('public-trip-place-station-1')).toHaveTextContent('p.g.7');
+    // Without a depth there is nothing better to say than the station, so it stays alone.
+    const ion = screen.getByTestId('public-trip-caver-2');
+    expect(ion).toHaveTextContent('p.g.9');
+    expect(within(ion).queryByTestId('public-trip-place-2')).toBeNull();
+  });
+
+  it('writes a fractional or a four-figure depth in the page language, never as NaN', async () => {
+    // The depth goes to the text as a number and the text writes it; a figure written once
+    // already would be read back as a number and come out as "NaN m".
+    ready({
+      model: { ...model, places: null },
+      participants: [
+        participant({ ordinal: 1, label: 'Ana', teamId: TEAM_A, stationName: 'p.g.7', depthM: 85.5, in: true, lastRecordedAt: '2026-09-14T09:00:00Z' }),
+        participant({ ordinal: 2, label: 'Ion', teamId: TEAM_A, stationName: 'p.g.9', depthM: 1234.5, in: true, lastRecordedAt: '2026-09-14T09:00:00Z' }),
+      ],
+    });
+    const { unmount } = render(<PublicTripPage />);
+    expect(screen.getByTestId('public-trip-place-1')).toHaveTextContent('85.5 m');
+    expect(screen.getByTestId('public-trip-place-2')).toHaveTextContent('1,234.5 m');
+    unmount();
+    await act(async () => {
+      await i18n.changeLanguage('ro');
+    });
+    try {
+      render(<PublicTripPage />);
+      expect(screen.getByTestId('public-trip-place-1')).toHaveTextContent('85,5 m');
+      expect(screen.getByTestId('public-trip-place-1')).not.toHaveTextContent('NaN');
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
   });
 
   it('keeps the station and its warning, unnamed, where the drawing does not hold it', () => {

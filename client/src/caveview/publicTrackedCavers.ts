@@ -102,7 +102,9 @@ export function publicPlaceReported(row: PublicReportedPlace): TrackedCaverPosit
     return { kind: 'otherModel' };
   }
   if (row.stationName !== null && row.stationName.length > 0) {
-    return { kind: 'station', station: row.stationName };
+    return row.depthM !== null
+      ? { kind: 'station', station: row.stationName, depthM: row.depthM }
+      : { kind: 'station', station: row.stationName };
   }
   // A depth is a position and is not a station: somewhere on a line the model does not draw, so
   // it is said in words rather than placed at a station it might not be at.

@@ -58,16 +58,26 @@ interface EditToolbarProps {
    * one that just took hold of its vertex.
    */
   rightsPending?: boolean;
+  /**
+   * Laid out as on a phone — one scrolling strip of tools beside a pinned save cluster — in a
+   * pane too narrow for the wrapping desktop row, which there ran to four rows over the map.
+   */
+  compact?: boolean;
 }
 
 /** Pinned shortcuts beyond this many stay reachable through the palette only. */
 const MAX_PINNED_BUTTONS = 8;
 
 /** Dispatches edit intents to the MapEditController; owns no OL objects itself. */
-export default function EditToolbar({ controller, mayModify = true, rightsPending = false }: EditToolbarProps) {
+export default function EditToolbar({
+  controller,
+  mayModify = true,
+  rightsPending = false,
+  compact = false,
+}: EditToolbarProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobile() || compact;
   const { data: featureTypes } = useGenericFeatureTypes();
   const [state, setState] = useState<EditState>({
     mode: 'none', snap: true, canUndo: false, canRedo: false, dirty: 0, created: 0, sketchActive: false,

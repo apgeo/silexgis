@@ -422,6 +422,10 @@
 @media (max-width: 767px) {
   .caveview-panel-label-scale {
     top: 110px;
+    /* On the left: down the right edge at this height the viewer draws its colour key, and the
+       control stood over the key's top figure. The left edge below the toolbar holds nothing. */
+    right: auto;
+    left: 8px;
   }
 }
 

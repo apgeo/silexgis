@@ -84,7 +84,7 @@ export const specs = {
   events: ['events.spec.ts', 'calendar.spec.ts'],
   expeditions: [
     'expeditions.spec.ts', 'expedition-sharing.spec.ts', 'calendar.spec.ts',
-    'expedition-watch.spec.ts', 'expedition-watch-mobile.spec.ts',
+    'expedition-watch.spec.ts', 'expedition-watch-mobile.spec.ts', 'expedition-sections-phone.spec.ts',
   ],
   exports: [
     'karstlink-export.spec.ts', 'registry-statistics.spec.ts', 'trip-list.spec.ts',
@@ -97,6 +97,7 @@ export const specs = {
     'attachment-default-set.spec.ts', 'place-map.spec.ts',
   ],
   filters: [
+    'filter-editor-row-layout.spec.ts',
     'trip-list.spec.ts', 'trip-map.spec.ts', 'registry-statistics.spec.ts',
     'cave-registry-filters.spec.ts', 'gallery-filters.spec.ts', 'reslinks.spec.ts',
     'map-filters.spec.ts', 'table-map.spec.ts', 'filter-spatial.spec.ts',
@@ -137,6 +138,7 @@ export const specs = {
   ],
   jobs: ['survey-extraction.spec.ts', 'documents.spec.ts'],
   map: [
+    'map-workspace-narrow-pane.spec.ts',
     'map-editing.spec.ts', 'cave-clustering.spec.ts', 'karst-density.spec.ts', 'karst-autocorrelation.spec.ts',
     'karst-layers.spec.ts', 'geology.spec.ts', 'passage-depth-layer.spec.ts', 'trip-map.spec.ts', 'panel.spec.ts', 'mobile.spec.ts', 'mobile-ios.spec.ts',
     'accessibility.spec.ts', 'workspace-state.spec.ts', 'map-filters.spec.ts', 'table-map.spec.ts',
@@ -183,6 +185,7 @@ export const specs = {
     'place-station.spec.ts',
   ],
   scene: [
+    'scene3d-details-layout.spec.ts',
     'scene3d.spec.ts', 'scene3d-walls.spec.ts', 'scene3d-cutaway.spec.ts', 'scene3d-mobile.spec.ts', 'survey-photos.spec.ts', 'scene3d-backgrounds.spec.ts',
     // A tiled scan drawn in the scene and opened in the local viewer.
     'point-clouds.spec.ts',
@@ -262,6 +265,7 @@ export const specs = {
     'area-terrain-statistics.spec.ts',
   ],
   trips: [
+    'page-header-delete-place.spec.ts', 'public-trip-viewer-furniture.spec.ts',
     'trips.spec.ts', 'trip-list.spec.ts', 'trip-stats.spec.ts', 'trip-map.spec.ts', 'trip-two-sessions.spec.ts',
     'trip-import.spec.ts', 'trip-restore.spec.ts', 'trip-report-map.spec.ts',
     'trip-tracking-writes.spec.ts', 'trip-tracking-writes-mobile.spec.ts', 'my-trips.spec.ts',
@@ -280,7 +284,7 @@ export const specs = {
   proximity: ['vector-import.spec.ts', 'photo-import.spec.ts', 'trip-import.spec.ts'],
   uploads: ['uploads.spec.ts'],
   users: [
-    'settings.spec.ts', 'permission-groups.spec.ts', 'users-admin.spec.ts', 'account-identity.spec.ts',
+    'settings.spec.ts', 'permission-groups.spec.ts', 'users-admin.spec.ts', 'users-admin-row-actions.spec.ts', 'account-identity.spec.ts',
     'two-factor-sign-in.spec.ts',
     // The application's frame on a phone: the header's account button and navigation button.
     'phone-header.spec.ts',

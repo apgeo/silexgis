@@ -54,7 +54,7 @@ export default function CoordinateSettingsPage() {
 
   return (
     <Flex vertical gap={16}>
-      <Card title={t('coordinates.settings.title')}>
+      <Card size="small" title={t('coordinates.settings.title')}>
         <Flex vertical gap={16}>
           <Typography.Text type="secondary">{t('coordinates.settings.intro')}</Typography.Text>
           <Flex gap={12} align="center" wrap>
@@ -79,7 +79,7 @@ export default function CoordinateSettingsPage() {
         </Flex>
       </Card>
 
-      <Card title={t('coordinates.settings.reading.title')}>
+      <Card size="small" title={t('coordinates.settings.reading.title')}>
         <Flex vertical gap={12}>
           <Typography.Text type="secondary">{t('coordinates.settings.reading.intro')}</Typography.Text>
           {(Object.keys(READING_RULE_CHOICES) as (keyof ReadingRules)[]).map((rule) => (
@@ -105,7 +105,7 @@ export default function CoordinateSettingsPage() {
         </Flex>
       </Card>
 
-      <Card title={t('coordinates.settings.listed')}>
+      <Card size="small" title={t('coordinates.settings.listed')}>
         <Flex vertical gap={12}>
           <Typography.Text type="secondary">{t('coordinates.settings.listedHint')}</Typography.Text>
           <Checkbox.Group
@@ -129,7 +129,7 @@ export default function CoordinateSettingsPage() {
         </Flex>
       </Card>
 
-      <Card title={t('coordinates.settings.perFormat')}>
+      <Card size="small" title={t('coordinates.settings.perFormat')}>
         <Flex vertical gap={20}>
           {FORMAT_IDS.map((id) => (
             <FormatSettingsRow

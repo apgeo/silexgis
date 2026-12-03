@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import '../../i18n';
+import i18n from '../../i18n';
 import type { AreaTerrainStatistics } from '../../api/hooks/karstProfiles.ts';
 
 const { statsSpy } = vi.hoisted(() => ({ statsSpy: vi.fn() }));
@@ -53,6 +53,18 @@ function show(data: AreaTerrainStatistics | undefined, isError = false, type: st
 afterEach(cleanup);
 
 describe('AreaTerrainStatisticsCard', () => {
+  it('writes the ratio with the page language\'s decimal comma on a Romanian page', async () => {
+    await i18n.changeLanguage('ro');
+    try {
+      show(stats);
+      const text = screen.getByTestId('area-terrain-statistics').textContent ?? '';
+      expect(text).toContain('1,33');
+      expect(text).not.toContain('1.33');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('shows each class with its ratio against the ground', () => {
     show(stats);
     const text = screen.getByTestId('area-terrain-statistics').textContent ?? '';

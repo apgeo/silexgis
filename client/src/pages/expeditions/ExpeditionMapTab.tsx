@@ -1,55 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from 'react';
-import { Alert, Empty, Spin, Typography } from 'antd';
-import type { FeatureLike } from 'ol/Feature';
+import { Alert, Empty, Flex, Spin, Typography } from 'antd';
 import GeoJSON from 'ol/format/GeoJSON';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
-import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
 import { useTranslation } from 'react-i18next';
 import { useExpeditionMap } from '../../api/hooks.ts';
 import Button from '../../components/Button.tsx';
 import { useSmallMap } from '../../components/map/useSmallMap.ts';
-import { tripPalette as palette } from '../../map/markerPalette.ts';
+import { LEGEND_KEYS, MARK_KINDS, SWATCH, styleFor } from './expeditionMapStyle.ts';
 
 /** Braşov: the middle of the karst this application was written for. */
 const DEFAULT_CENTER = [25.6, 45.65] as const;
-
-const AREA_COLOUR = '#7a5195';
-
-const areaStyle = new Style({
-  stroke: new Stroke({ color: AREA_COLOUR, width: 2, lineDash: [6, 6] }),
-  fill: new Fill({ color: 'rgba(122, 81, 149, 0.12)' }),
-});
-
-const tripStyle = new Style({
-  image: new CircleStyle({
-    radius: 6,
-    fill: new Fill({ color: palette.sketch }),
-    stroke: new Stroke({ color: palette.stroke, width: 2 }),
-  }),
-  stroke: new Stroke({ color: palette.sketch, width: 3 }),
-  fill: new Fill({ color: palette.sketchFill }),
-});
-
-const entranceStyle = new Style({
-  image: new CircleStyle({
-    radius: 5,
-    fill: new Fill({ color: palette.meeting }),
-    stroke: new Stroke({ color: '#fff', width: 2 }),
-  }),
-});
-
-const styleFor = (feature: FeatureLike): Style => {
-  switch (feature.get('kind')) {
-    case 'area':
-      return areaStyle;
-    case 'entrance':
-      return entranceStyle;
-    default:
-      return tripStyle;
-  }
-};
 
 interface Props {
   expeditionId: string;
@@ -105,6 +67,11 @@ export default function ExpeditionMapTab({ expeditionId, active, height = 420 }:
   }, [data, ready, source, map, frame, expeditionId]);
 
   const nothingToDraw = !isPending && data?.features.length === 0;
+  // Only the kinds this answer holds: a legend naming a mark the map does not show would send the
+  // reader looking for it.
+  const kindsShown = MARK_KINDS.filter((kind) =>
+    data?.features.some((feature) => (feature.properties as { kind?: string } | null)?.kind === kind),
+  );
   // A read that failed leaves nothing on the map; the empty frame is hidden and the failure said,
   // so a blank map is never read as a camp that went nowhere.
   const readFailed = isError && !data;
@@ -131,6 +98,19 @@ export default function ExpeditionMapTab({ expeditionId, active, height = 420 }:
         data-testid="expedition-map"
         style={{ width: '100%', height, display: nothingToDraw || readFailed ? 'none' : undefined }}
       />
+      {kindsShown.length > 0 && !readFailed && (
+        <Flex gap={16} wrap style={{ marginTop: 8 }} data-testid="expedition-map-legend">
+          {kindsShown.map((kind) => (
+            <Flex key={kind} gap={6} align="center">
+              <span
+                aria-hidden
+                style={{ display: 'inline-block', width: 12, height: 12, boxSizing: 'border-box', ...SWATCH[kind] }}
+              />
+              <Typography.Text>{t(LEGEND_KEYS[kind])}</Typography.Text>
+            </Flex>
+          ))}
+        </Flex>
+      )}
       {/* A yes or no and never a number: how many entrances were left off would say how many
           caves the camp reached, which for a protected cave is exactly what is withheld. */}
       {data?.truncated && (

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { AreaCaveExtreme, AreaKarstStatistics, KarstificationComponent } from '../../api/hooks.ts';
 import { useAreaKarstStatistics } from '../../api/hooks.ts';
 import AreaLithologySection from '../geology/AreaLithologySection.tsx';
+import { formatFigure } from '../../i18n/numberFormat.ts';
 
 /**
  * What one karst area adds up to: how many caves are in it, how thickly they sit, how much passage
@@ -32,7 +33,9 @@ export default function AreaKarstStatisticsCard({
   featureId: string;
   featureTypeCode: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const format = (value: number | null | undefined, digits: number, absent: string) =>
+    figureOr(value, digits, absent, i18n.language);
 
   // Only the kinds that stand for a tract of karst. A building or a marker has an outline too, and
   // caves per square kilometre of a building is not a reading anybody wants offered.
@@ -104,7 +107,7 @@ export default function AreaKarstStatisticsCard({
           value={
             data.karstification.score === null || data.karstification.score === undefined
               ? t('karstArea.indexUnknown')
-              : data.karstification.score.toFixed(2)
+              : formatFigure(data.karstification.score, i18n.language, 2, 2)
           }
           suffix={<Tag>{t(`karstArea.class.${data.karstification.class}`)}</Tag>}
         />
@@ -119,8 +122,8 @@ export default function AreaKarstStatisticsCard({
                 {component.value === null || component.value === undefined
                   ? t('karstArea.componentAbsent')
                   : t('karstArea.componentPresent', {
-                      value: component.value.toFixed(3),
-                      reference: component.reference.toFixed(3),
+                      value: formatFigure(component.value, i18n.language, 3, 3),
+                      reference: formatFigure(component.reference, i18n.language, 3, 3),
                     })}
               </Typography.Text>
             </List.Item>
@@ -164,6 +167,7 @@ function ExtremeList({
   caves: readonly AreaCaveExtreme[];
   unit: string;
 }) {
+  const { i18n } = useTranslation();
   if (caves.length === 0) return null;
 
   return (
@@ -175,7 +179,7 @@ function ExtremeList({
         dataSource={caves as AreaCaveExtreme[]}
         renderItem={(cave) => (
           <List.Item>
-            {cave.name} — {Math.round(cave.value)} {unit}
+            {cave.name} — {formatFigure(cave.value, i18n.language, 0)} {unit}
           </List.Item>
         )}
       />
@@ -183,7 +187,10 @@ function ExtremeList({
   );
 }
 
-/** A number, or the words that say why there is none — never a zero standing in for a gap. */
-function format(value: number | null | undefined, digits: number, absent: string): string {
-  return value === null || value === undefined ? absent : value.toFixed(digits);
+/**
+ * A number in the page language, or the words that say why there is none — never a zero standing
+ * in for a gap.
+ */
+function figureOr(value: number | null | undefined, digits: number, absent: string, language: string): string {
+  return value === null || value === undefined ? absent : formatFigure(value, language, digits, digits);
 }

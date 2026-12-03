@@ -23,6 +23,7 @@ import ReadFailedResult from '../../components/ReadFailedResult.tsx';
 import { readFailureEndsPage } from '../../components/readFailure.ts';
 import FieldsNeedAttention from '../../components/FieldsNeedAttention.tsx';
 import { useFieldsNeedingAttention } from '../../components/useFieldsNeedingAttention.ts';
+import { scrollMainToTop } from '../../components/mainScroll.ts';
 
 type CaveFormValues = Omit<CaveWrite, 'cavingGroupId'>;
 
@@ -154,6 +155,7 @@ export default function CaveFormPage() {
         : await createCave.mutateAsync(body);
       message.success(t('common.saved'));
       forgetTyping();
+      scrollMainToTop();
       navigate(`/caves/${saved.id}`);
     } catch (error) {
       // A stale version is worded once, by the application's conflict warning; a refusal worded

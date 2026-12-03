@@ -937,7 +937,16 @@ export default function PublicTripPage() {
       //
       // <b>The station stays, under the name.</b> It is what the drawing labels and what a link
       // to this moment carries, and a reader told only "Sala Mare" could find neither.
-      const called = placeLabelFor(participant.stationName, view?.model?.places);
+      //
+      // <b>A bare code is not a reading.</b> Where the cave has not named the station but the
+      // report came with a depth, the depth leads and the code goes under it the same way: a
+      // reader told "p8.p8.98" learns nothing, told "85 m" learns how deep. Only what this answer
+      // carries is shown — the depth beside a station is withheld with the station.
+      const called =
+        placeLabelFor(participant.stationName, view?.model?.places) ??
+        (participant.depthM !== null
+          ? t('trips.metres', { value: participant.depthM })
+          : null);
       if (called !== null) {
         return {
           shown: (

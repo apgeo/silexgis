@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
+import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import ro from '../../i18n/locales/ro.json';
 import {
@@ -22,6 +24,16 @@ function lookup(bundle: unknown, key: string): unknown {
 }
 
 describe('formatBytes', () => {
+  it('writes the figure in the page language, so a Romanian page takes a comma for the decimal point', async () => {
+    await i18next.changeLanguage('ro');
+    try {
+      expect(formatBytes(9.5 * 1024 ** 3)).toBe('9,5 GB');
+      expect(formatBytes(9 * 1024 ** 3)).toBe('9,0 GB');
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+
   it('says gigabytes as gigabytes', () => {
     expect(formatBytes(9 * 1024 ** 3)).toBe('9.0 GB');
     expect(formatBytes(1.5 * 1024 ** 2)).toBe('1.5 MB');

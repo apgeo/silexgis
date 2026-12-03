@@ -120,6 +120,16 @@ html[data-theme='dark'] .map-workspace-panel {
   --map-popout-reserve: 0px;
 }
 
+/* A desktop pane as narrow as a phone (the map beside the 3D scene): search keeps the desktop's
+   row of pane buttons, so it takes the full width on the line under them rather than the scrap of
+   width beside them, where it was squeezed to a magnifier with the buttons drawn over it. */
+.map-search-overlay-narrow {
+  top: 52px;
+  right: 12px;
+  max-width: none;
+  --map-popout-reserve: 0px;
+}
+
 /* The quick-filter chips take a row of their own under search and the selector, led by the
    "list what is in view" button. */
 .map-filter-row {

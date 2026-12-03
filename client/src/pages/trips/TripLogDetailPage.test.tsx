@@ -401,6 +401,13 @@ describe('the trip page', () => {
 
     beforeEach(() => canSpy.mockReturnValue(true));
 
+    it('keeps Delete in the fixed place at the far end of the header, apart from Edit', () => {
+      renderPage();
+      const destructive = screen.getByTestId('page-header-destructive');
+      expect(destructive).toContainElement(screen.getByTestId('trip-delete'));
+      expect(screen.getByTestId('page-header-actions').lastElementChild).toBe(destructive);
+    });
+
     it('says the trip can be restored and for how long, as the server reported it', async () => {
       configSpy.mockReturnValue({ data: { deletedRetentionDays: 7 } });
       renderPage();

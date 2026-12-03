@@ -4,7 +4,7 @@ import { theme, Typography } from 'antd';
 import type { EChartsOption } from 'echarts';
 import { useTranslation } from 'react-i18next';
 import type { SurveyLogLoop } from '../../api/hooks.ts';
-import { formatFigure } from '../surveyUploads/viewer/formatFigure.ts';
+import { formatFigure } from '../../i18n/numberFormat.ts';
 import { axisStyle, paletteFor, themedTooltip } from './chartTheme.ts';
 import { useECharts } from './useECharts.ts';
 

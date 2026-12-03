@@ -126,6 +126,12 @@ html[data-theme='dark'] .caveview-tracking-card {
   opacity: 0.75;
 }
 
+/* The station after a depth: kept, but quieter than the reading it follows. */
+.caveview-tracking-person-station {
+  margin-inline-start: 4px;
+  opacity: 0.75;
+}
+
 /* Somebody reported out, said on their own row.
 
    Drawn as a chip rather than as a third grey word on a row that already has two, where it would

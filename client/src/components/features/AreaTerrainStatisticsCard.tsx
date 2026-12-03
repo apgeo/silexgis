@@ -5,14 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { useAreaTerrainStatistics, type TerrainMeasure } from '../../api/hooks/karstProfiles.ts';
 import { TerrainClassBars, TerrainFacingRose } from '../statistics/TerrainClassCharts.tsx';
 import { terrainClassKey } from '../statistics/terrainClassLabels.ts';
+import { formatFigure } from '../../i18n/numberFormat.ts';
 
 type ClassRow = TerrainMeasure['classes'][number];
 
 const percent = (share: number | null | undefined) =>
   share === null || share === undefined ? '—' : `${Math.round(share * 100)} %`;
 
-const ratio = (value: number | null | undefined) =>
-  value === null || value === undefined ? '—' : value.toFixed(2);
 
 /**
  * Where in the ground an area's entrances and sinkholes sit: one figure and one table per measure
@@ -36,7 +35,8 @@ export default function AreaTerrainStatisticsCard({
   /** The feature's GeoJSON geometry type, or null when it carries none. */
   geometryType: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const ratio = (value: number | null | undefined) => formatFigure(value, i18n.language, 2, 2);
   const enabled = geometryType === 'Polygon' || geometryType === 'MultiPolygon';
   const { data, isLoading, isError } = useAreaTerrainStatistics(featureId, enabled);
 
