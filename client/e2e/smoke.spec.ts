@@ -476,15 +476,16 @@ test('layer composer: entrance heatmap toggle and per-base opacity', async ({ pa
     expect(await viewportCanvases.count()).toBe(canvasesBefore);
   }).toPass({ timeout: 10_000 });
 
-  // Each base row carries its own opacity slider; dimming the active base (OSM)
-  // drops its handle below 100% — the base is not radio-only anymore.
+  // The drawn base (OSM) carries an opacity slider; dimming it drops its handle below 100%.
+  // The bases not drawn carry none, so exactly one slider is in the base list.
   // Found by its radio's exact name: the rows of the other OpenStreetMap sources contain that
-  // text too, and their sliders are just as much at 100%.
+  // text too.
   const osmRow = page
     .locator('.base-layer-row')
     .filter({ has: page.getByRole('radio', { name: 'OpenStreetMap', exact: true }) });
   const handle = osmRow.locator('.ant-slider-handle');
   await expect(handle).toHaveAttribute('aria-valuenow', '100');
+  await expect(page.locator('.base-layer-opacity')).toHaveCount(1);
   await handle.click();
   await page.keyboard.press('ArrowLeft');
   await expect(handle).toHaveAttribute('aria-valuenow', '99');

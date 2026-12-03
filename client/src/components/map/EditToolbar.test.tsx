@@ -11,7 +11,7 @@ import Point from 'ol/geom/Point';
 import { Translate } from 'ol/interaction';
 import { TranslateEvent } from 'ol/interaction/Translate';
 import { fromLonLat } from 'ol/proj';
-import '../../i18n';
+import i18n from '../../i18n';
 import { createFeature, fetchFeature, fetchFeatureVersion, updateFeature } from '../../api/hooks.ts';
 import { ApiError } from '../../api/client.ts';
 import { getSurfaceFeatureSource, SAVE_REFUSED } from '../../map/featureLayer.ts';
@@ -150,6 +150,30 @@ describe('EditToolbar', () => {
     const saveCluster = screen.getByTestId('edit-save-cluster');
     expect(within(saveCluster).getByText('3')).toBeInTheDocument();
     expect(within(saveCluster).getByRole('button', { name: /Save/ })).toBeEnabled();
+  });
+});
+
+describe('EditToolbar while a placing tool is armed', () => {
+  // The cave and entrance tools wait for one click on the map. Their only sign used to be a
+  // pressed button in a crowded strip, so somebody who armed one and looked away clicked the map
+  // later and got a create dialog they did not expect.
+  it('says on the map what the next click will do, and offers a way out', () => {
+    renderToolbar({ mode: 'add-cave' });
+    const bar = screen.getByTestId('map-placing-bar');
+    expect(bar).toHaveTextContent(i18n.t('mapEdit.placingCave'));
+    expect(bar).toHaveTextContent(i18n.t('mapEdit.placingEscape'));
+    fireEvent.click(within(bar).getByRole('button', { name: i18n.t('common.cancel') }));
+    expect(controller.setMode).toHaveBeenCalledWith('none');
+  });
+
+  it('names the entrance tool for what it places', () => {
+    renderToolbar({ mode: 'add-entrance' });
+    expect(screen.getByTestId('map-placing-bar')).toHaveTextContent(i18n.t('mapEdit.placingEntrance'));
+  });
+
+  it('shows no such bar while nothing is armed', () => {
+    renderToolbar({ mode: 'none' });
+    expect(screen.queryByTestId('map-placing-bar')).not.toBeInTheDocument();
   });
 });
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState } from 'react';
 import { unByKey } from 'ol/Observable';
-import { attachHoverTooltip } from '../../map/hoverTooltip.ts';
+import { attachHoverTooltip, setHoverLabelsSuppressed } from '../../map/hoverTooltip.ts';
 import { attachUrlHash } from '../../map/urlHash.ts';
 import { attachGeofilePopup } from '../../map/geofilePopup.ts';
 import {
@@ -212,6 +212,12 @@ export function useMapMount() {
       map.setTarget(undefined);
     };
   }, [setSelection]);
+
+  // The hover label would sit over the context menu's entries, so it is held back while the menu
+  // is open.
+  useEffect(() => {
+    setHoverLabelsSuppressed(getWorkspaceMap(), contextTarget !== null);
+  }, [contextTarget]);
 
   // A scene opening beside the map starts on the ground the map is showing rather than on its own
   // default view of the Carpathians. It is said once, when the pane opens, rather than being

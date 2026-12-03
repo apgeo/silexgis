@@ -427,6 +427,18 @@ describe('the basemap groups of the layer panel', () => {
     base(5, 'Satellite Base', 'Imagery'),
   ];
 
+  it('offers an opacity slider only on the basemap that is drawn, the others being only choices', () => {
+    // The drawn base sits in an open group beside another base of the same group, and the loose
+    // base is listed too: all three rows are on screen, only one of them is drawn.
+    renderPanel({ layers: catalogue, activeBaseId: 2 });
+    expect(screen.getByText('Plain Base')).toBeTruthy();
+    expect(screen.getByText('Loose Base')).toBeTruthy();
+    expect(screen.getByRole('slider', { name: /Street Base/ })).toBeTruthy();
+    expect(screen.queryByRole('slider', { name: /Plain Base/ })).toBeNull();
+    expect(screen.queryByRole('slider', { name: /Loose Base/ })).toBeNull();
+    expect(document.querySelectorAll('.base-layer-opacity')).toHaveLength(1);
+  });
+
   it('opens the group holding the drawn basemap even when the basemap is chosen after the catalogue arrives', () => {
     // The order the map page really goes through: the catalogue lands with nothing chosen yet, and
     // the default is picked out of it on the next render. A panel that only read its opening state

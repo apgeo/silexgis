@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type Map from 'ol/Map';
 import type MapBrowserEvent from 'ol/MapBrowserEvent';
+import type { ObjectEvent } from 'ol/Object';
 import Overlay from 'ol/Overlay';
 import { ENTRANCE_LAYER_ID } from './entranceLayer.ts';
 import { entranceLabel, surfaceFeatureLabel } from './featureLabels.ts';
@@ -9,6 +10,16 @@ import { GEOFILE_LAYER_PREFIX } from './geofileLayers.ts';
 import { geofileLabel } from './geofileProperties.ts';
 import { isHitTestable } from './hitTesting.ts';
 import { KARST_INDEX_LAYER_ID, setKarstIndexHovered } from './karstIndexLayer.ts';
+
+const SUPPRESSED_KEY = 'hoverLabelsSuppressed';
+
+/**
+ * Holds the hover label back (and takes down one already showing) while something else owns the
+ * spot under the cursor — the map's context menu, whose entries the label would otherwise cover.
+ */
+export function setHoverLabelsSuppressed(map: Map, suppressed: boolean): void {
+  map.set(SUPPRESSED_KEY, suppressed);
+}
 
 /**
  * Name/type tooltip near the cursor for entrances and features,
@@ -20,8 +31,15 @@ export function attachHoverTooltip(map: Map): () => void {
   const overlay = new Overlay({ element, offset: [12, 0], positioning: 'center-left' });
   map.addOverlay(overlay);
 
+  const onSuppressedChange = (event: ObjectEvent) => {
+    if (event.key === SUPPRESSED_KEY && map.get(SUPPRESSED_KEY) === true) {
+      overlay.setPosition(undefined);
+    }
+  };
+  map.on('propertychange', onSuppressedChange);
+
   const handler = (event: MapBrowserEvent) => {
-    if (event.dragging) {
+    if (event.dragging || map.get(SUPPRESSED_KEY) === true) {
       overlay.setPosition(undefined);
       setKarstIndexHovered(null);
       return;
@@ -88,6 +106,7 @@ export function attachHoverTooltip(map: Map): () => void {
   map.on('pointermove', handler);
   return () => {
     map.un('pointermove', handler);
+    map.un('propertychange', onSuppressedChange);
     map.removeOverlay(overlay);
     setKarstIndexHovered(null);
     map.getTargetElement()?.style.removeProperty('cursor');

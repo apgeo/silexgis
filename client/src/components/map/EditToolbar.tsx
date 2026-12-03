@@ -322,6 +322,23 @@ export default function EditToolbar({ controller, mayModify = true, rightsPendin
     </div>
   );
 
+  // A placing tool waits for one click anywhere on the map, so while it is armed the map says so
+  // and offers the way out; the pressed button alone is easy to forget about.
+  const placing = state.mode === 'add-cave' || state.mode === 'add-entrance';
+  const placingBar = placing && (
+    <div className="map-placing-bar" data-testid="map-placing-bar" role="status">
+      <Space size={8} wrap>
+        <span>
+          {t(state.mode === 'add-cave' ? 'mapEdit.placingCave' : 'mapEdit.placingEntrance')}
+          {!touch && <> {t('mapEdit.placingEscape')}</>}
+        </span>
+        <Button size="small" icon={<CloseOutlined />} onClick={() => controller.setMode('none')}>
+          {t('common.cancel')}
+        </Button>
+      </Space>
+    </div>
+  );
+
   const toolStrip = (
     <Space size={4} wrap={!isMobile}>
       <FeaturePalette featureTypes={featureTypes ?? []} value={typeId} onChange={armType} />
@@ -555,6 +572,7 @@ export default function EditToolbar({ controller, mayModify = true, rightsPendin
   if (isMobile) {
     return (
       <>
+        {placingBar}
         {sketchBar}
         <div className="map-edit-toolbar map-edit-toolbar-mobile">
           <div className="map-edit-tools" data-testid="edit-tool-strip">
@@ -571,6 +589,7 @@ export default function EditToolbar({ controller, mayModify = true, rightsPendin
 
   return (
     <>
+      {placingBar}
       {sketchBar}
       <div className="map-edit-toolbar">
         {toolStrip}

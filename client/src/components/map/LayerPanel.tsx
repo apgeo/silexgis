@@ -360,17 +360,21 @@ export default function LayerPanel({
     return (
       <div key={id} className="base-layer-row">
         <Radio value={id}>{l.name}</Radio>
-        <Slider
-          className="base-layer-opacity"
-          min={0}
-          max={100}
-          value={Math.round((baseOpacity[id] ?? 1) * 100)}
-          onChange={(value) => onBaseOpacityChange(id, (value as number) / 100)}
-          tooltip={{ formatter: (value) => `${value ?? 0}%` }}
-          // On the handle: that is the element with the slider role, and antd does not pass a
-          // plain aria-label down to it.
-          ariaLabelForHandle={t('map.baseOpacity', { name: l.name })}
-        />
+        {/* Only the drawn base has a slider: a slider on a base that is not drawn moves nothing
+            on screen and reads as broken. */}
+        {id === activeBaseId && (
+          <Slider
+            className="base-layer-opacity"
+            min={0}
+            max={100}
+            value={Math.round((baseOpacity[id] ?? 1) * 100)}
+            onChange={(value) => onBaseOpacityChange(id, (value as number) / 100)}
+            tooltip={{ formatter: (value) => `${value ?? 0}%` }}
+            // On the handle: that is the element with the slider role, and antd does not pass a
+            // plain aria-label down to it.
+            ariaLabelForHandle={t('map.baseOpacity', { name: l.name })}
+          />
+        )}
       </div>
     );
   };
@@ -495,8 +499,8 @@ export default function LayerPanel({
     <div style={{ padding: 12, overflow: 'auto', height: '100%' }}>
       {notice}
       <Typography.Text strong>{t('map.baseLayers')}</Typography.Text>
-      {/* Each base keeps its own opacity slider (like overlays); only the active base
-          is visible, so switching to a dimmed base restores its opacity. */}
+      {/* Each base keeps its own opacity, but only the drawn base shows its slider; switching
+          back to a dimmed base restores the opacity it was left at. */}
       <Radio.Group
         style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8, width: '100%' }}
         value={activeBaseId}

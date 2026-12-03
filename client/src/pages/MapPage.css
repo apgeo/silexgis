@@ -211,6 +211,19 @@ html[data-theme='dark'] .map-workspace-panel {
   height: 40px;
 }
 
+/* An armed placing tool: what the next click does, above the tools. */
+.map-placing-bar {
+  display: flex;
+  justify-content: center;
+  text-align: center;
+}
+
+/* The placing cursor outranks the inline cursor the hover handler sets on every pointer move. */
+.map-placing,
+.map-placing .ol-viewport {
+  cursor: crosshair !important;
+}
+
 /* Phone: a full-width bottom bar rather than a centred island. */
 .map-edit-overlay-mobile {
   left: 8px;
