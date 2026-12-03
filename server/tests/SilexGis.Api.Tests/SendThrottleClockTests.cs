@@ -8,7 +8,9 @@ using Shouldly;
 using SilexGis.Api.Auth;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Settings;
+using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
 
@@ -17,7 +19,8 @@ namespace SilexGis.Api.Tests;
 /// operator's test text — is measured on the application's clock. Each test sends once, is refused
 /// just inside the interval and let through just past it, on a clock the test moves. A path still
 /// reading the system clock stays refused after the move and fails here, where otherwise only a
-/// wall-clock wait would show it.
+/// wall-clock wait would show it. The address-change gap and an account export's expiry are held
+/// to the same clock here, for the same reason.
 /// </summary>
 /// <remarks>
 /// Its own class because the host runs on a clock that stands still unless a test moves it, which
@@ -131,6 +134,69 @@ public sealed class SendThrottleClockTests : IAsyncLifetime, IClassFixture<Postg
         clock.Now = start + interval + TimeSpan.FromSeconds(1);
         var later = await send();
         later.StatusCode.ShouldBe(HttpStatusCode.OK, await later.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task An_address_change_can_be_asked_for_again_once_the_minute_has_passed()
+    {
+        var email = $"thr-addr-{suffix}@t.local";
+        _ = await AuthHelper.CreateUserAsync(host, GlobalRoles.Editor, email);
+        using var owner = await AuthHelper.BearerClientAsync(host, email);
+        var start = clock.Now;
+
+        (await owner.PostAsJsonAsync("/api/v1/me/email/change", new { newEmail = $"thr-addr-a-{suffix}@t.local" }))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        // The gap between address-change messages is a fixed minute.
+        clock.Now = start + TimeSpan.FromSeconds(58);
+        var early = await owner.PostAsJsonAsync("/api/v1/me/email/change", new { newEmail = $"thr-addr-b-{suffix}@t.local" });
+        early.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await early.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("code").GetString().ShouldBe("me.email_resend_too_soon");
+
+        clock.Now = start + TimeSpan.FromSeconds(61);
+        (await owner.PostAsJsonAsync("/api/v1/me/email/change", new { newEmail = $"thr-addr-c-{suffix}@t.local" }))
+            .StatusCode.ShouldBe(HttpStatusCode.Accepted);
+    }
+
+    [Fact]
+    public async Task An_account_export_past_its_expiry_on_the_applications_clock_is_no_longer_handed_out()
+    {
+        var email = $"thr-export-{suffix}@t.local";
+        var userId = await AuthHelper.CreateUserAsync(host, GlobalRoles.Editor, email);
+        using var owner = await AuthHelper.BearerClientAsync(host, email);
+
+        // A finished export that expires half a minute from now. The expiry is checked before the
+        // stored bytes are opened and the path names nothing on disk, so before the expiry the answer
+        // is that the bytes are missing, and after it that the export has expired.
+        var export = new AccountDataExport
+        {
+            UserId = userId,
+            Status = AccountExportStatus.Ready,
+            StoragePath = $"exports/thr-{suffix}.zip",
+            SizeBytes = 1,
+            ExpiresAt = clock.Now.AddSeconds(30),
+            CompletedAt = clock.Now,
+            CreatedAt = clock.Now,
+            UpdatedAt = clock.Now,
+        };
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.AccountDataExports.Add(export);
+            await db.SaveChangesAsync();
+        }
+
+        var before = await owner.GetAsync($"/api/v1/me/data-export/{export.Id}/download");
+        before.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await before.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("code").GetString().ShouldBe("me.export_not_found");
+
+        clock.Now = clock.Now.AddSeconds(60);
+        var after = await owner.GetAsync($"/api/v1/me/data-export/{export.Id}/download");
+        after.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await after.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("code").GetString().ShouldBe("me.export_expired");
     }
 
     /// <summary>
