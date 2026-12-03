@@ -196,6 +196,12 @@ export default function TripLogListPage() {
       ? t('trips.emptyFiltered')
       : t('trips.empty');
 
+  // A column every row on the page leaves empty is width taken from the ones that say something.
+  // While nothing has been read yet, every column is drawn, so the header does not jump twice.
+  const rows = data?.items ?? [];
+  const anyReadiness = rows.length === 0 || rows.some((trip) => !!trip.checklistReadiness);
+  const anyLocation = rows.length === 0 || rows.some((trip) => !!trip.locationText?.trim());
+
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" gap={8} wrap style={{ marginBottom: 16 }}>
@@ -393,13 +399,17 @@ export default function TripLogListPage() {
               return label ? <Tag>{label}</Tag> : null;
             },
           },
-          {
-            title: t('trips.checklist'),
-            key: 'readiness',
-            width: 140,
-            render: (_, trip) => <TripReadinessTag readiness={trip.checklistReadiness} />,
-          },
-          { title: t('trips.location'), dataIndex: 'locationText', width: 200 },
+          ...(anyReadiness
+            ? [
+                {
+                  title: t('trips.checklist'),
+                  key: 'readiness',
+                  width: 140,
+                  render: (_: unknown, trip: TripLogInfo) => <TripReadinessTag readiness={trip.checklistReadiness} />,
+                },
+              ]
+            : []),
+          ...(anyLocation ? [{ title: t('trips.location'), dataIndex: 'locationText', width: 200 }] : []),
           {
             title: t('trips.participants'),
             key: 'participants',
@@ -408,9 +418,10 @@ export default function TripLogListPage() {
             render: (_, trip) => countPeople(trip.participants),
           },
           {
+            // No fixed width: the longest value ("Authenticated users") was cut off at one, and
+            // the table already scrolls sideways when its columns need more than the page has.
             title: t('features.visibility'),
             dataIndex: 'visibility',
-            width: 130,
             render: (value: string) => <Tag>{t(`caves.visibilityValues.${value}`)}</Tag>,
           },
         ]}

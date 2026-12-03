@@ -124,6 +124,38 @@ beforeEach(() => {
 });
 
 describe('the trip listing', () => {
+  it('leaves out the checklist and place columns when no trip on the page has either', () => {
+    show();
+    expect(screen.queryByRole('columnheader', { name: 'Checklist' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Location' })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Visibility' })).toBeTruthy();
+  });
+
+  it('draws the checklist and place columns as soon as one trip on the page has a value', () => {
+    listSpy.mockReturnValue({
+      data: {
+        items: [trip(), trip({ id: 'b', locationText: 'Padis', checklistReadiness: { ticked: 1, total: 3 } } as never)],
+        page: 1,
+        pageSize: 20,
+        totalItems: 2,
+      },
+      isFetching: false,
+      isError: false,
+    });
+    show();
+    expect(screen.getByRole('columnheader', { name: 'Checklist' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Location' })).toBeTruthy();
+  });
+
+  it('lets the visibility column take the width its words need, rather than cutting them off', () => {
+    show();
+    const header = screen.getByRole('columnheader', { name: 'Visibility' });
+    const table = header.closest('table')!;
+    const cols = Array.from(table.querySelectorAll('colgroup col'));
+    const index = Array.from(header.parentElement!.children).indexOf(header);
+    expect(cols[index]?.getAttribute('style') ?? '').not.toMatch(/width/);
+  });
+
   it('takes its whole filter from the address, so a narrowed listing is a link', () => {
     show('/trip-logs?q=coiba&types=3&states=done&hadIncident=true&participantIds=p1,p2&sort=title');
 

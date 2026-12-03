@@ -244,11 +244,12 @@ test('a camp is made from the list, renamed, announced, opened for its permissio
   await confirmOk(page);
   await expect(page.getByTestId('expedition-name')).toHaveText(renamed, { timeout: 15_000 });
 
-  // Announced. Confirmed first, as a trip's is, in the camp's own words — nobody is notified —
+  // Published. Confirmed first, as a trip's is, in the camp's own words — nobody is notified —
   // and the move shows twice over: the draft notice goes, and the state tag reads the new state.
   await page.getByRole('button', { name: /Publish/ }).click();
-  await confirmOk(page, { name: 'Announce', exact: true });
-  await expect(page.getByText('Announced.')).toBeVisible({ timeout: 15_000 });
+  // The question's OK now reads "Publish" like the header button, so it is found inside the question.
+  await confirmOk(page, { scope: page.locator('.ant-popconfirm:visible'), name: 'Publish', exact: true });
+  await expect(page.getByText('Published.', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('expedition-draft-notice')).toBeHidden({ timeout: 15_000 });
   await expect(page.locator('.ant-tag', { hasText: 'Published' }).first()).toBeVisible();
 

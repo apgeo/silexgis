@@ -99,7 +99,9 @@ function PersonTag({
       ? `${person.entryTime?.slice(0, 5) ?? '—'} – ${person.exitTime?.slice(0, 5) ?? '—'}`
       : null;
   return (
-    <Tag>
+    // Wraps its own words: a name, a role, two times and a note do not always fit across a
+    // narrow card, and a one-line tag ran past its edge.
+    <Tag className="tag-wraps">
       {person.name}
       {named && ` · ${participantRoleLabel(role, t)}`}
       {times && ` · ${times}`}
