@@ -396,7 +396,11 @@ export function defaultFields(diffs: readonly FieldDiff[]): string[] {
   return changed.length > 0 ? changed : diffs.map((d) => d.field);
 }
 
-/** A short text for a value in a field comparison. */
+/**
+ * A short text for a value in a field comparison. A reviewer reads it, so a structured value is
+ * said in words — a list's items, a structure's named parts — and never shown in the JSON it
+ * travels in; an empty structure says nothing, as an empty field does.
+ */
 export function shortValue(value: unknown): string {
   if (value === undefined || value === null || value === '') {
     return '';
@@ -407,7 +411,18 @@ export function shortValue(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value);
   }
-  return canonical(value);
+  if (Array.isArray(value)) {
+    return value.map(shortValue).filter((text) => text !== '').join(', ');
+  }
+  if (isObject(value)) {
+    return Object.keys(value)
+      .sort()
+      .map((key) => [key, shortValue(value[key])] as const)
+      .filter(([, text]) => text !== '')
+      .map(([key, text]) => `${key}: ${text}`)
+      .join('; ');
+  }
+  return '';
 }
 
 /** A point's coordinates as text, or null when the value is not a point. */

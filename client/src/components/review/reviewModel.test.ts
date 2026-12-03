@@ -15,6 +15,7 @@ import {
   pointText,
   positionOf,
   serverFieldDiffs,
+  shortValue,
   spanOf,
   titleOf,
 } from './reviewModel.ts';
@@ -226,5 +227,25 @@ describe('an edit the server compared', () => {
     expect(spanOf({ startedAt: '2026-09-12T08:00:00Z', endedAt: null })).toEqual({ start: '2026-09-12T08:00:00Z', end: null });
     expect(fileOf({ fileName: 'plan.jpg', sizeBytes: 10 })).toEqual({ name: 'plan.jpg', size: 10 });
     expect(fileOf(null)).toBeNull();
+  });
+});
+
+describe('a value written out in the field comparison', () => {
+  // The comparison is read by a reviewer, not a program: a structured value is said in words and
+  // never shown as the JSON it travels in.
+  it('says nothing for an empty structure rather than drawing its brackets', () => {
+    expect(shortValue({})).toBe('');
+    expect(shortValue([])).toBe('');
+  });
+
+  it('lists the items of a list and the named parts of a structure', () => {
+    expect(shortValue(['first', 'second'])).toBe('first, second');
+    expect(shortValue({ colour: 'red', depth: 4, note: null })).toBe('colour: red; depth: 4');
+  });
+
+  it('never shows a brace, a bracket or a quotation mark of the travelling form', () => {
+    const text = shortValue({ outer: { inner: ['a', 'b'] }, flag: true });
+    expect(text).not.toMatch(/[{}[\]"]/);
+    expect(text).toContain('a, b');
   });
 });
