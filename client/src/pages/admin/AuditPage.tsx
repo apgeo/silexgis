@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { Flex, Input, Table, Tag, Typography } from 'antd';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { entityLabelKey, humanize } from '../../components/history/historyModel.ts';
 import { api, ApiError } from '../../api/client.ts';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import type { AuditEntry } from '../../api/hooks.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { AUDIT_ACTION_KEYS } from './auditActions.ts';
+import { auditRecordRoute } from './auditRecordRoute.ts';
 import { FONT_SIZE } from '../../theme.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 
@@ -121,6 +123,20 @@ export default function AuditPage() {
               }
               const key = entityLabelKey(value);
               return t(`history.entity.${key}`, { defaultValue: humanize(key) });
+            },
+          },
+          {
+            title: t('audit.record'),
+            dataIndex: 'recordName',
+            width: 220,
+            // Named only where the reader may read the record; a record withheld or gone shows as
+            // its identifier alone, in the next column.
+            render: (value: string | null | undefined, record) => {
+              if (!value) {
+                return '—';
+              }
+              const route = auditRecordRoute(record.entityType, record.entityId);
+              return route ? <Link to={route}>{value}</Link> : value;
             },
           },
           { title: t('audit.entityId'), dataIndex: 'entityId', ellipsis: true },

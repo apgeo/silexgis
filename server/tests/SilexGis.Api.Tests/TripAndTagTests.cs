@@ -809,6 +809,56 @@ public sealed class TripAndTagTests : IAsyncLifetime, IDisposable, IClassFixture
     }
 
     /// <summary>
+    /// A row names its record as the reader may be shown it. The right to read the trail reaches
+    /// every row, not every record: a reader granted the trail but not the private cave sees the
+    /// row with no name, while the cave they may read beside it is named — and the administrator,
+    /// who may read both, is told both names.
+    /// </summary>
+    [Fact]
+    public async Task An_audit_row_names_its_record_only_for_a_reader_who_may_read_the_record()
+    {
+        var marker = Guid.NewGuid().ToString("N")[..8];
+        var hiddenName = $"Audited hidden {marker}";
+        var openName = $"Audited open {marker}";
+        var hidden = await CreateCaveAsync(hiddenName, "private");
+        var open = await CreateCaveAsync(openName, "authenticated");
+
+        var created = await admin.PostAsJsonAsync("/api/v1/permission-groups/", new
+        {
+            name = $"Audit readers {marker}",
+            description = (string?)null,
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        var groupId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await admin.PostAsJsonAsync($"/api/v1/permission-groups/{groupId}/members", new
+        {
+            memberKind = "user",
+            memberId = outsiderId,
+        })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await admin.PutAsJsonAsync($"/api/v1/permission-groups/{groupId}/entries", new
+        {
+            entries = new[] { new { effect = "allow", domain = "audit", actions = "read", scopeKind = "all" } },
+        })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // The state the withholding is proved on: the outsider reads the open cave and not the hidden one.
+        (await outsider.GetAsync($"/api/v1/caves/{open}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await outsider.GetAsync($"/api/v1/caves/{hidden}")).StatusCode.ShouldNotBe(HttpStatusCode.OK);
+
+        async Task<string?> NameOnRowAsync(HttpClient reader, Guid cave)
+        {
+            var page = await reader.GetFromJsonAsync<JsonElement>(
+                $"/api/v1/audit?entityType={FeatureAudit.RootName}&entityId={cave}&action={AuditActions.Created}");
+            var row = page.GetProperty("items").EnumerateArray().Single();
+            return row.GetProperty("recordName").GetString();
+        }
+
+        (await NameOnRowAsync(outsider, hidden)).ShouldBeNull();
+        (await NameOnRowAsync(outsider, open)).ShouldBe(openName);
+        (await NameOnRowAsync(admin, hidden)).ShouldBe(hiddenName);
+        (await NameOnRowAsync(admin, open)).ShouldBe(openName);
+    }
+
+    /// <summary>
     /// Pins who a trip write tells, and how often. Announcing a trip tells the people on it once;
     /// saving it again with the same people tells nobody a second time, and the author is never
     /// told about their own trip.
