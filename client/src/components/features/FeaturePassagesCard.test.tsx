@@ -3,7 +3,7 @@ import { App } from 'antd';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import '../../i18n';
+import i18n from '../../i18n';
 import type { FeaturePassages } from '../../api/hooks.ts';
 
 const { passagesSpy, rights } = vi.hoisted(() => ({
@@ -94,6 +94,18 @@ describe('FeaturePassagesCard', () => {
     expect(card.textContent).toContain('23.5 m');
     // A drawing with no altitudes says so rather than showing nought.
     expect(card.textContent).toContain('No altitudes surveyed');
+  });
+
+  it('writes the measures with the page language decimal mark', async () => {
+    await i18n.changeLanguage('ro');
+    try {
+      show('generic', 'Polygon', answer);
+      const card = screen.getByTestId('feature-passages');
+      expect(card.textContent).toContain('100,0 m');
+      expect(card.textContent).toContain('23,5 m');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says when nothing runs beneath, rather than drawing an empty table', () => {

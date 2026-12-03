@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { EChartsOption } from 'echarts';
 
+import { formatFigure } from '../../i18n/numberFormat.ts';
 import { axisStyle, paletteFor, themedTooltip } from './chartTheme.ts';
 import {
   ccdf,
@@ -61,7 +62,7 @@ export function HistogramChart({
   xLabel,
   height,
 }: { values: number[]; logCount?: boolean; xLabel: string } & SizedProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { token } = theme.useToken();
 
   const option = useMemo<EChartsOption | null>(() => {
@@ -91,7 +92,7 @@ export function HistogramChart({
         name: xLabel,
         nameLocation: 'middle',
         nameGap: 28,
-        data: bins.map((b) => Math.round(b.from).toLocaleString()),
+        data: bins.map((b) => formatFigure(b.from, i18n.language, 0)),
         ...axisStyle(token),
       },
       yAxis: {
@@ -105,7 +106,7 @@ export function HistogramChart({
         ...(exponent
           ? [{
               type: 'line' as const,
-              name: t('karstStats.powerLawFit', { exponent: exponent.toFixed(2) }),
+              name: t('karstStats.powerLawFit', { exponent: formatFigure(exponent, i18n.language, 2, 2) }),
               symbol: 'none',
               lineStyle: { color: palette.series[1] },
               data: fitted,
@@ -115,7 +116,7 @@ export function HistogramChart({
       legend: { bottom: 0, textStyle: { color: paletteFor(token).axisLabel } },
       tooltip: { trigger: 'axis' },
     };
-  }, [values, logCount, xLabel, token, t]);
+  }, [values, logCount, xLabel, token, t, i18n.language]);
 
   return <Frame option={option} height={height} testId="chart-histogram" />;
 }
@@ -171,7 +172,7 @@ export function CorrelationChart({
   xLabel: string;
   yLabel: string;
 } & SizedProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { token } = theme.useToken();
 
   const option = useMemo<EChartsOption | null>(() => {
@@ -210,7 +211,10 @@ export function CorrelationChart({
         ...(fit
           ? [{
               type: 'line' as const,
-              name: t('karstStats.regression', { slope: fit.slope.toFixed(2), r2: fit.r2.toFixed(2) }),
+              name: t('karstStats.regression', {
+                slope: formatFigure(fit.slope, i18n.language, 2, 2),
+                r2: formatFigure(fit.r2, i18n.language, 2, 2),
+              }),
               symbol: 'none',
               // Not a series colour: the groups take those in order, so a fit drawn from the same
               // range would share a colour with whichever group happened to land on it.
@@ -222,7 +226,7 @@ export function CorrelationChart({
       legend: { bottom: 0, textStyle: { color: palette.axisLabel } },
       tooltip: { trigger: 'item' },
     };
-  }, [pairs, series, xLabel, yLabel, token, t]);
+  }, [pairs, series, xLabel, yLabel, token, t, i18n.language]);
 
   return <Frame option={option} height={height} testId="chart-correlation" />;
 }
