@@ -85,7 +85,7 @@ public sealed class TestDataActivityTests : IAsyncLifetime, IDisposable, IClassF
                 trip.State.ShouldBe(planned.State, planned.Title);
                 trip.IsDeleted.ShouldBe(planned.Deleted, planned.Title);
                 trip.LengthSurveyedM.ShouldBe(planned.LengthSurveyedM);
-                (await db.TripLogParticipants.CountAsync(p => p.TripLogId == trip.Id)).ShouldBe(planned.Members.Count + planned.Proposers.Count, planned.Title);
+                (await db.TripLogParticipants.IgnoreQueryFilters().CountAsync(p => p.TripLogId == trip.Id)).ShouldBe(planned.Members.Count + planned.Proposers.Count, planned.Title);
             }
 
             // The trip writer kept what it keeps: party numbers, and the trips' links to the caves they visited.

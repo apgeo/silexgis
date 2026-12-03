@@ -186,11 +186,12 @@ public sealed class TestDataGeneratorTests : IAsyncLifetime, IDisposable, IClass
         var measured = coverage.EnumerateArray().ToDictionary(t => t.GetProperty("table").GetString()!, t => t.GetProperty("rows").GetInt64());
         measured["feature_shares"].ShouldBe(0);
         measured["cave_qr_publications"].ShouldBe(0);
+        measured["trip_tracking_shares"].ShouldBe(0);
 
         // The added vocabulary is made by the first run that needs it and shared while it stays, so
         // in this class's database an earlier test's run may own it; the class of the empty
         // installation holds a run to every table.
-        string[] notOwned = ["feature_shares", "cave_qr_publications", "link_kinds", "cave_types", "entrance_types", "rock_types", "feature_types"];
+        string[] notOwned = ["feature_shares", "cave_qr_publications", "trip_tracking_shares", "link_kinds", "cave_types", "entrance_types", "rock_types", "feature_types"];
         foreach (var table in TestDataTables.GeneratedNow().Except(notOwned))
         {
             measured.ShouldContainKey(table);
