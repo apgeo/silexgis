@@ -72,7 +72,7 @@ describe('Romanian wording', () => {
     // are found by their pronouns and by the verbs a sentence to the reader is made of; a plural
     // participle such as "selectați" or a noun such as "pereți" is not one of them.
     const polite =
-      /(?<!\p{L})(dumneavoastr\p{L}*|vă|vi|v-a|v-ați|ați|puteți|aveți|sunteți|doriți|vedeți|alegeți|introduceți|încercați|apăsați|deschideți|verificați|copiați|ștergeți|salvați|reveniți)(?!\p{L})/iu;
+      /(?<!\p{L})(dumneavoastr\p{L}*|vă|vi|v-a|v-ați|ați|puteți|aveți|sunteți|doriți|vedeți|alegeți|introduceți|încercați|apăsați|deschideți|verificați|copiați|ștergeți|salvați|reveniți|faceți)(?!\p{L})/iu;
     const offenders = all.filter(([, text]) => polite.test(text)).map(([key]) => key);
 
     expect(offenders).toEqual([]);
