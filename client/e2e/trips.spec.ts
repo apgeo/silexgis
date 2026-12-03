@@ -602,7 +602,9 @@ test('a trip is written up as a document, and the document is filed against the 
   // trip rather than by anybody or anywhere it mentions.
   await page.goto(`${tripUrl}?tab=files`);
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/trip-report-[0-9a-f]{8}-\d{8}\.docx/).first()).toBeVisible({
+  await expect(
+    page.getByText(new RegExp(`Trip report - ${title} - \\d{4}-\\d{2}-\\d{2} - [0-9a-f]{8}\\.docx`)).first(),
+  ).toBeVisible({
     timeout: 15_000,
   });
 

@@ -857,10 +857,11 @@ test.describe('the screens the accessibility sweep found broken', () => {
       findings.push(...(await sweptFindings(page, `${route} at 390 px`)));
     }
 
-    // A camp's and a trip's own pages, whose tab bars overflow on a phone.
+    // A camp's and a trip's own pages, whose tab bars overflow on a phone. A camp has more sections
+    // than a phone's width holds, so there they are offered in a picker rather than a tab strip.
     const camp = await firstSeededId(page, '/api/v1/expeditions?pageSize=1', 'camp');
     await gotoRoute(page, `/expeditions/${camp}`);
-    await expect(page.getByRole('tablist').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('expedition-tab-picker')).toBeVisible({ timeout: 30_000 });
     await settled(page);
     findings.push(...(await sweptFindings(page, '/expeditions/:id at 390 px')));
 
