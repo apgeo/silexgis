@@ -187,6 +187,21 @@ describe('the batch view', () => {
     expect(screen.queryByTestId('review-whole-view')).toBeNull();
   });
 
+  it('folds the fields an edit leaves as they are under one count, and shows them when asked', () => {
+    show([cave, edit]);
+    fireEvent.click(within(lineEl('L3')).getByTestId('review-line-toggle'));
+    const table = within(lineEl('L3')).getByTestId('review-field-diff');
+    // Only what the edit changes is compared at first; a row of "-" beside "-" says nothing.
+    expect(within(table).getByTestId('review-field-name')).toBeTruthy();
+    expect(within(table).queryByTestId('review-field-description')).toBeNull();
+    expect(within(table).queryByTestId('review-field-properties')).toBeNull();
+    const toggle = within(table).getByTestId('review-unchanged-toggle');
+    expect(toggle.textContent).toBe('2 fields unchanged');
+    fireEvent.click(toggle);
+    expect((within(table).getByTestId('review-field-description') as HTMLInputElement).checked).toBe(false);
+    expect(within(table).getByTestId('review-field-properties')).toBeTruthy();
+  });
+
   it('marks an edit whose row changed since the phone read it', () => {
     show([cave, edit]);
     expect(within(lineEl('L3')).getByTestId('review-changed-since')).toBeTruthy();
@@ -200,6 +215,7 @@ describe('the batch view', () => {
     expect(table.textContent).toContain('Old name');
     expect(table.textContent).toContain('New name');
     expect((within(table).getByTestId('review-field-name') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(table).getByTestId('review-unchanged-toggle'));
     expect((within(table).getByTestId('review-field-description') as HTMLInputElement).checked).toBe(false);
     expect(spies.feature).not.toHaveBeenCalled();
   });
@@ -267,6 +283,7 @@ describe('the batch view', () => {
     show([cave, edit]);
     fireEvent.click(within(lineEl('L3')).getByTestId('review-line-toggle'));
     // Untouched boxes mean the default; touching one states the choice.
+    fireEvent.click(within(lineEl('L3')).getByTestId('review-unchanged-toggle'));
     fireEvent.click(within(lineEl('L3')).getByTestId('review-field-description'));
     fireEvent.click(within(lineEl('L3')).getByTestId('review-field-name'));
     fireEvent.click(within(lineEl('L3')).getByTestId('review-line-accept'));
@@ -585,6 +602,7 @@ describe('the batch view', () => {
     expect(table.textContent).toContain('New photo title');
     expect(table.textContent).toContain('new.jpg');
     expect((within(table).getByTestId('review-field-title') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(table).getByTestId('review-unchanged-toggle'));
     expect((within(table).getByTestId('review-field-description') as HTMLInputElement).checked).toBe(false);
     expect((within(table).getByTestId('review-field-file') as HTMLInputElement).checked).toBe(true);
     expect(within(lineEl('E1')).getByTestId('review-picture')).toBeTruthy();
@@ -635,6 +653,7 @@ describe('the batch view', () => {
     // The new place is named by the batch, not read through the feature's own route.
     expect(table.textContent).toContain('Invented Place');
     expect(spies.feature).not.toHaveBeenCalled();
+    fireEvent.click(within(table).getByTestId('review-unchanged-toggle'));
     expect((within(table).getByTestId('review-field-time') as HTMLInputElement).checked).toBe(false);
   });
 });

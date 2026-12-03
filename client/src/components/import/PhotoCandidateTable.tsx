@@ -26,6 +26,12 @@ interface Props {
   pageSize: number;
   total: number;
   onPageChange: (page: number, pageSize: number) => void;
+  /**
+   * The import's own kind for a surface feature no row named one for. A cave or an entrance with
+   * no type is created as the installation's default; a surface feature has none, so without
+   * this a row has to be given one before it can be created.
+   */
+  defaultFeatureTypeCode?: string | null;
 }
 
 /**
@@ -83,6 +89,7 @@ function NameCell({
 export default function PhotoCandidateTable({
   items,
   defaultKind,
+  defaultFeatureTypeCode = null,
   decisions,
   selected,
   selectableKeys,
@@ -124,6 +131,9 @@ export default function PhotoCandidateTable({
     }
     return decision?.featureTypeCode ?? undefined;
   };
+
+  const needsType = (row: PhotoCandidate) =>
+    effectiveKind(row) === 'surfaceFeature' && !typeValue(row) && !defaultFeatureTypeCode;
 
   const setType = (row: PhotoCandidate, code: string | undefined) => {
     const kind = effectiveKind(row);
@@ -223,6 +233,7 @@ export default function PhotoCandidateTable({
               allowClear
               style={{ width: '100%' }}
               value={typeValue(row)}
+              status={selected.has(row.key) && needsType(row) ? 'warning' : undefined}
               placeholder={t('photoImport.typePlaceholder')}
               options={typeOptions(effectiveKind(row))}
               onChange={(code: string | undefined) => setType(row, code)}
@@ -301,7 +312,15 @@ export default function PhotoCandidateTable({
           key: 'decision',
           width: 110,
           render: (_, row) => {
-            const action = decisionOf(row)?.action ?? 'create';
+            // An unticked place is left out of the confirmation whatever is decided for it.
+            const action = selected.has(row.key) ? (decisionOf(row)?.action ?? 'create') : 'skip';
+            if (action === 'create' && needsType(row)) {
+              return (
+                <Tooltip title={t('photoImport.actions.needsTypeHint')}>
+                  <Tag color="warning">{t('photoImport.actions.needsType')}</Tag>
+                </Tooltip>
+              );
+            }
             return (
               <Tooltip title={t(`photoImport.actions.${action}Hint`)}>
                 <Tag color={action === 'skip' ? 'default' : action === 'attach' ? 'blue' : 'green'}>

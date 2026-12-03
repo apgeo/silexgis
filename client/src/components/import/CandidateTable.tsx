@@ -113,6 +113,10 @@ export default function CandidateTable({
       data-testid="import-candidate-table"
       onRow={(row) => ({ onMouseEnter: () => onFocus(row.sourceId), onMouseLeave: () => onFocus(null) })}
       rowSelection={{
+        // Pinned, with the decision at the other edge: the columns between them are wider than a
+        // card, and antd shades a pinned edge while something is scrolled out of sight beyond it,
+        // which is the only sign a reviewer gets that the row goes on.
+        fixed: 'left',
         selectedRowKeys: [...selected],
         onChange: (keys) => onSelectedChange(new Set(keys as number[])),
         // A row nothing proposes anything for cannot be created, so it cannot be selected —
@@ -218,7 +222,9 @@ export default function CandidateTable({
           render: (_: unknown, row) =>
             row.ruleName ? (
               <Flex vertical gap={2}>
-                <Tag color={KIND_COLOURS[row.proposedKind ?? ''] ?? 'default'}>{row.ruleName}</Tag>
+                <Tag className="tag-wraps" color={KIND_COLOURS[row.proposedKind ?? ''] ?? 'default'}>
+                  {row.ruleName}
+                </Tag>
                 {row.conflictingRuleNames.length > 0 && (
                   // Order decided this, and the screen says so — no silent arbitration.
                   <Tooltip title={t('vectorImport.conflictHint', { rules: row.conflictingRuleNames.join(', ') })}>
@@ -322,8 +328,11 @@ export default function CandidateTable({
         {
           title: t('vectorImport.columns.decision'),
           width: 130,
+          fixed: 'right',
           render: (_: unknown, row) => {
-            const action = decisionOf(row)?.action ?? 'create';
+            // An unticked row is not written at all, whatever is decided for it, so it says so
+            // rather than showing the outcome only a ticked row gets.
+            const action = selected.has(row.sourceId) ? (decisionOf(row)?.action ?? 'create') : 'skip';
             return <Tag color={action === 'create' ? 'green' : action === 'attach' ? 'blue' : 'default'}>
               {t(`vectorImport.actions.${action}`)}
             </Tag>;

@@ -351,7 +351,8 @@ test('filing a document in a nested cabinet picks it by its whole path, and says
   await expect(page.getByRole('heading', { level: 3, name: 'e2e-report.pdf' })).toBeVisible({
     timeout: 60_000,
   });
-  await page.getByRole('button', { name: 'Document properties' }).first().click();
+  // Written out as "Properties" on a wide screen; the icon alone, named "Document properties", on a phone.
+  await page.getByRole('button', { name: /^(Document properties|Properties)$/ }).first().click();
   // The filing control is the select under the "Filed in" label in the properties popover;
   // named that way rather than by its placeholder, which is only there while the document is
   // filed nowhere.

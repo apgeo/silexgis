@@ -10,23 +10,30 @@ import { uploadErrorText } from './uploadErrorText.ts';
 
 type UploadState = 'uploading' | 'checking' | 'done' | 'failed';
 
-interface UploadItem {
+interface UploadItem<C> {
   uid: string;
   name: string;
   size: number;
   loaded: number;
   state: UploadState;
+  /** Why the server did not take the file. */
   message?: string;
+  /** What the server made of the file it took. */
+  created?: C;
 }
 
-interface UploadDropzoneProps {
+interface UploadDropzoneProps<C extends { name: string }> {
   accept: string;
   prompt: string;
   hint: string;
   /** Sends one file; resolves with what the server called it, or rejects with why it did not take it. */
-  upload: (file: File, onProgress: (progress: UploadProgress) => void) => Promise<{ name: string }>;
-  /** What the row says once the server has the file — typically that its processing is queued. */
-  doneText: (name: string) => string;
+  upload: (file: File, onProgress: (progress: UploadProgress) => void) => Promise<C>;
+  /**
+   * What the row says once the server has the file. Asked again on every render, so a page that
+   * learns later what became of the file (its background import finished, or failed) says so
+   * here instead of leaving "queued" beside a list that has moved on.
+   */
+  doneText: (created: C) => string;
 }
 
 /**
@@ -37,12 +44,18 @@ interface UploadDropzoneProps {
  * A toast alone was not enough: dropping a large map sheet showed nothing at all for the minutes
  * it took to send, and a refusal was a generic line that vanished in a few seconds.
  */
-export default function UploadDropzone({ accept, prompt, hint, upload, doneText }: UploadDropzoneProps) {
+export default function UploadDropzone<C extends { name: string }>({
+  accept,
+  prompt,
+  hint,
+  upload,
+  doneText,
+}: UploadDropzoneProps<C>) {
   const { t } = useTranslation();
-  const [items, setItems] = useState<UploadItem[]>([]);
+  const [items, setItems] = useState<UploadItem<C>[]>([]);
   const sequence = useRef(0);
 
-  const change = useCallback((uid: string, patch: Partial<UploadItem>) => {
+  const change = useCallback((uid: string, patch: Partial<UploadItem<C>>) => {
     setItems((current) => current.map((item) => (item.uid === uid ? { ...item, ...patch } : item)));
   }, []);
 
@@ -52,7 +65,7 @@ export default function UploadDropzone({ accept, prompt, hint, upload, doneText 
     upload(file, ({ loaded, total }) =>
       change(uid, { loaded, size: total, state: loaded >= total ? 'checking' : 'uploading' }),
     )
-      .then((created) => change(uid, { state: 'done', loaded: file.size, message: doneText(created.name) }))
+      .then((created) => change(uid, { state: 'done', loaded: file.size, created }))
       .catch((error: unknown) => change(uid, { state: 'failed', message: uploadErrorText(error, t) }));
   };
 
@@ -83,6 +96,7 @@ export default function UploadDropzone({ accept, prompt, hint, upload, doneText 
             <UploadRow
               key={item.uid}
               item={item}
+              doneLine={item.created ? doneText(item.created) : undefined}
               onDismiss={() => setItems((current) => current.filter((other) => other.uid !== item.uid))}
             />
           ))}
@@ -104,7 +118,15 @@ export default function UploadDropzone({ accept, prompt, hint, upload, doneText 
   );
 }
 
-function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => void }) {
+function UploadRow({
+  item,
+  doneLine,
+  onDismiss,
+}: {
+  item: UploadItem<unknown>;
+  doneLine: string | undefined;
+  onDismiss: () => void;
+}) {
   const { t } = useTranslation();
   const percent = item.size > 0 ? Math.floor((item.loaded / item.size) * 100) : 0;
   const status =
@@ -114,7 +136,9 @@ function UploadRow({ item, onDismiss }: { item: UploadItem; onDismiss: () => voi
       ? t('geodata.upload.sending', { sent: formatSize(item.loaded), total: formatSize(item.size) })
       : item.state === 'checking'
         ? t('geodata.upload.checking')
-        : item.message;
+        : item.state === 'done'
+          ? doneLine
+          : item.message;
 
   return (
     <Flex

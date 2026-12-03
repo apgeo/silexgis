@@ -50,6 +50,23 @@ export default function UploadsPage() {
   const [importing, setImporting] = useState(false);
 
   const { data: batches, isFetching, isError, error, refetch } = useUploadBatches(page, pageSize);
+  // Where each batch was filed, by the cabinet's whole path: a bare name repeats across shelves.
+  // A cabinet the reader may not see simply has no path here. A failed read of the cabinets is
+  // said as such, so "—" only ever means "filed nowhere, or nowhere you may see".
+  const {
+    data: cabinets,
+    isError: cabinetsFailed,
+    error: cabinetsError,
+    refetch: refetchCabinets,
+  } = useCabinets();
+  const cabinetPaths = new Map(cabinetPathOptions(cabinets ?? []).map((o) => [o.value, o.label]));
+  const pathOf = (row: UploadBatchInfo) => (row.cabinetId ? cabinetPaths.get(row.cabinetId) : undefined);
+  // A batch nobody named is still told apart from the others: by when it arrived and where it went.
+  const unnamed = (row: UploadBatchInfo) => {
+    const when = new Date(row.createdAt).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+    const where = cabinetsFailed ? undefined : pathOf(row);
+    return where ? t('uploads.unnamedBatch', { when, cabinet: where }) : when;
+  };
 
   return (
     <div style={{ padding: 24, overflow: 'auto', height: '100%' }}>
@@ -72,6 +89,14 @@ export default function UploadsPage() {
         title={t('uploads.batchesLoadFailed')}
         testId="upload-batches-load-failed"
       />
+      <ReadFailedAlert
+        isError={cabinetsFailed}
+        error={cabinetsError}
+        held={cabinets !== undefined}
+        onRetry={refetchCabinets}
+        title={t('uploads.cabinetsLoadFailed')}
+        testId="upload-cabinets-load-failed"
+      />
       <Table<UploadBatchInfo>
         rowKey="id"
         size="middle"
@@ -91,14 +116,26 @@ export default function UploadsPage() {
         }}
         columns={[
           {
-            title: t('uploads.label'),
+            title: t('uploads.batchColumn'),
             dataIndex: 'label',
             ellipsis: true,
             render: (value: string | null, row: UploadBatchInfo) => (
               <Typography.Link onClick={() => setOpenBatchId(row.id)}>
-                {value ?? row.sourceDescription ?? t('uploads.title')}
+                {value ?? row.sourceDescription ?? unnamed(row)}
               </Typography.Link>
             ),
+          },
+          {
+            title: t('uploads.filedInto'),
+            key: 'cabinet',
+            ellipsis: true,
+            render: (_: unknown, row: UploadBatchInfo) =>
+              pathOf(row) ??
+              (cabinetsFailed && row.cabinetId ? (
+                <Typography.Text type="secondary">{t('uploads.filedIntoUnread')}</Typography.Text>
+              ) : (
+                <Typography.Text type="secondary">—</Typography.Text>
+              )),
           },
           {
             title: t('uploads.batchSource'),

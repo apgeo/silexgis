@@ -132,15 +132,23 @@ vi.mock('../../api/hooks.ts', () => ({
 // The properties panel and the version chain are exercised by their own tests; here they
 // only need to say whether the page offered them.
 vi.mock('../../components/attachments/DocumentMetadata.tsx', () => ({
-  default: () => <div>document-properties</div>,
+  default: ({ labelled }: { labelled?: boolean }) => (
+    <>
+      <div>document-properties</div>
+      {labelled && <div>properties-labelled</div>}
+    </>
+  ),
 }));
 // The discussion has its own tests; here it is only expected to be on the page.
 vi.mock('../../components/documents/DocumentComments.tsx', () => ({
   default: () => <div>document-comments</div>,
 }));
 vi.mock('../../components/attachments/FileVersions.tsx', () => ({
-  default: ({ canEdit }: { canEdit: boolean }) => (
-    <div>{canEdit ? 'versions-editable' : 'versions-readonly'}</div>
+  default: ({ canEdit, labelled }: { canEdit: boolean; labelled?: boolean }) => (
+    <>
+      <div>{canEdit ? 'versions-editable' : 'versions-readonly'}</div>
+      {labelled && <div>versions-labelled</div>}
+    </>
   ),
 }));
 
@@ -307,6 +315,31 @@ describe('DocumentDetailPage', () => {
     rights = 'read';
     renderPage();
     expect(screen.queryByTestId('document-not-found-deleted')).not.toBeInTheDocument();
+  });
+
+  it('names the properties and versions buttons on a wide screen, and keeps them as icons on a phone', async () => {
+    rights = 'read, write';
+    mobile = false;
+    renderPage();
+    expect(await screen.findByText('properties-labelled')).toBeInTheDocument();
+    expect(screen.getByText('versions-labelled')).toBeInTheDocument();
+    cleanup();
+
+    mobile = true;
+    renderPage();
+    expect(await screen.findByText('document-properties')).toBeInTheDocument();
+    expect(screen.queryByText('properties-labelled')).toBeNull();
+    expect(screen.queryByText('versions-labelled')).toBeNull();
+    mobile = false;
+  });
+
+  it('keeps the way back to the cabinets on the page of a document that is not there', () => {
+    documentFailed = true;
+    rights = 'read';
+    renderPage();
+    const crumbs = screen.getByRole('navigation').closest('.ant-breadcrumb') as HTMLElement;
+    fireEvent.click(within(crumbs).getByText('Cabinets'));
+    expect(screen.getByTestId('cabinets-page')).toBeInTheDocument();
   });
 
   it('lays the block of facts out in whole rows, whether or not the file names an author', () => {

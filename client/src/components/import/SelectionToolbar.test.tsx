@@ -31,6 +31,14 @@ function toolbar(props: Partial<Parameters<typeof SelectionToolbar>[0]> = {}) {
 const lastSelection = (spy: ReturnType<typeof vi.fn>) => [...(spy.mock.lastCall![0] as Set<number>)].sort();
 
 describe('picking rows without paging through them', () => {
+  it('labels the selection buttons as choosing rows, apart from the filters that look like them', () => {
+    toolbar();
+    const group = screen.getByRole('group', { name: 'Select rows' });
+    expect(group.textContent).toContain('All');
+    expect(group.textContent).toContain('None');
+    expect(group.textContent).toContain('Invert');
+  });
+
   it('takes every row the filter matches that something says what to become, and no other', () => {
     const { onSelectedChange } = toolbar();
 

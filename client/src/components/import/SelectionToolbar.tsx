@@ -76,7 +76,12 @@ export default function SelectionToolbar({
     <Card size="small" styles={{ body: { paddingBlock: 10 } }}>
       <Flex vertical gap={10}>
         <Flex gap={8} wrap align="center">
-          <Space.Compact>
+          {/* Named, and set apart from the filter row below: three joined buttons beside a joined
+              filter control read as one more filter, when these choose rows to import. */}
+          <Typography.Text type="secondary" id="import-select-rows-label">
+            {t('vectorImport.selectRows')}
+          </Typography.Text>
+          <Space.Compact role="group" aria-labelledby="import-select-rows-label">
             <Button size="small" disabled={disabled} onClick={selectAll} data-testid="import-select-all">
               {t('vectorImport.selectAll')}
             </Button>

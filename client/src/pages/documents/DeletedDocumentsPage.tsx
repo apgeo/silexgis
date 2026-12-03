@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { ArrowLeftOutlined, UndoOutlined } from '@ant-design/icons';
-import { App, Empty, Flex, Popconfirm, Table, Typography } from 'antd';
+import { UndoOutlined } from '@ant-design/icons';
+import { App, Breadcrumb, Empty, Popconfirm, Table, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import type { TablePaginationConfig } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -74,14 +74,17 @@ export default function DeletedDocumentsPage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <Flex justify="space-between" align="center" style={{ marginBottom: 8 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
-          {t('documents.deletion.title')}
-        </Typography.Title>
-        <Link to="/cabinets">
-          <Button icon={<ArrowLeftOutlined />}>{t('cabinets.title')}</Button>
-        </Link>
-      </Flex>
+      {/* The same trail a document page leads back by, so the way out is where it is everywhere else. */}
+      <Breadcrumb
+        style={{ marginBottom: 12 }}
+        items={[
+          { title: <Link to="/cabinets">{t('cabinets.title')}</Link> },
+          { title: t('documents.deletion.title') },
+        ]}
+      />
+      <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 8 }}>
+        {t('documents.deletion.title')}
+      </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ maxWidth: 760 }}>
         {t('documents.deletion.intro')}
         {windowText && <> {windowText}</>}

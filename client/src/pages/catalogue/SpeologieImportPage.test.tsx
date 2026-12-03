@@ -97,6 +97,8 @@ vi.mock('../../components/catalogue/CataloguePlacementMap.tsx', () => ({
   },
 }));
 
+vi.mock('../../components/reslinks/permissions.ts', () => ({ useIsFullAdmin: () => false }));
+
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
   return {

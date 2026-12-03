@@ -30,6 +30,17 @@ vi.mock('../../api/hooks.ts', () => ({
 const { default: FileVersions } = await import('./FileVersions.tsx');
 
 describe('FileVersions', () => {
+  it('writes its name on the button when asked to, so a wide page need not be hovered to find it', () => {
+    render(
+      <App>
+        <FileVersions fileId="f" versionNumber={2} canEdit labelled />
+      </App>,
+    );
+    expect(screen.getByRole('button', { name: /^Versions\b/ })).toHaveTextContent('Versions');
+    // The number is spelled through the translation, not as a bare English "v2".
+    expect(screen.getByRole('button', { name: /^Versions\b/ })).toHaveTextContent('Versions · version 2');
+  });
+
   it('says the versions could not be read, rather than that there are none', async () => {
     versionsFailure = new TypeError('Failed to fetch');
     try {

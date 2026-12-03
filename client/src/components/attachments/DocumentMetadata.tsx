@@ -53,7 +53,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
  * untouched: a kind that drops a field must not silently erase what was written under the
  * previous one.
  */
-export default function DocumentMetadata({ documentId }: { documentId: string }) {
+export default function DocumentMetadata({
+  documentId,
+  labelled = false,
+}: {
+  documentId: string;
+  /** Writes "Properties" on the button rather than leaving the icon to be hovered. */
+  labelled?: boolean;
+}) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [open, setOpen] = useState(false);
@@ -323,7 +330,13 @@ export default function DocumentMetadata({ documentId }: { documentId: string })
       // asks first, as the next opening would refill the form from the server.
       onOpenChange={(next) => (next ? setOpen(true) : requestDiscard(edited, () => setOpen(false)))}
     >
-      <Button size="small" type="text" icon={<ProfileOutlined />} aria-label={t('documents.metadata')} />
+      {labelled ? (
+        <Button size="small" icon={<ProfileOutlined />}>
+          {t('documents.metadataButton')}
+        </Button>
+      ) : (
+        <Button size="small" type="text" icon={<ProfileOutlined />} aria-label={t('documents.metadata')} />
+      )}
     </Popover>
   );
 }

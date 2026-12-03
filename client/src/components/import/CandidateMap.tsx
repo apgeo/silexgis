@@ -6,6 +6,8 @@ import VectorLayer from 'ol/layer/Vector';
 import { fromLonLat } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
 import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
+import { Flex, Typography } from 'antd';
+import { useTranslation } from 'react-i18next';
 import type { ImportCandidate } from '../../api/hooks.ts';
 import { useSmallMap } from '../map/useSmallMap.ts';
 
@@ -91,7 +93,49 @@ export default function CandidateMap({ candidates, selected, focused, onPick, he
     }
   }, [ready, pageKey, frame]);
 
-  return <div ref={targetRef} style={{ height, width: '100%' }} data-testid="import-candidate-map" />;
+  return (
+    <>
+      <div ref={targetRef} style={{ height, width: '100%' }} data-testid="import-candidate-map" />
+      <Legend />
+    </>
+  );
+}
+
+/**
+ * What the colours and the ring mean. Without it the map's points are four colours and a red
+ * ring a reviewer has to work out from the table.
+ */
+function Legend() {
+  const { t } = useTranslation();
+  const entries: { key: string; label: string; fill: string; ring?: boolean }[] = [
+    ...(['cave', 'caveEntrance', 'surfaceFeature'] as const).map((kind) => ({
+      key: kind,
+      label: t(`vectorImport.kinds.${kind}`),
+      fill: KIND_COLOURS[kind],
+    })),
+    { key: 'none', label: t('vectorImport.noRule'), fill: UNMATCHED_COLOUR },
+    { key: 'selected', label: t('vectorImport.legendSelected'), fill: UNMATCHED_COLOUR, ring: true },
+  ];
+  return (
+    <Flex wrap gap={12} style={{ marginTop: 6 }} data-testid="import-candidate-legend">
+      {entries.map((entry) => (
+        <Flex key={entry.key} align="center" gap={4}>
+          <span
+            aria-hidden
+            className="import-legend-swatch"
+            style={{
+              background: entry.fill,
+              borderColor: entry.ring ? SELECTED_STROKE : '#fff',
+              borderWidth: entry.ring ? 3 : 1.5,
+            }}
+          />
+          <Typography.Text type="secondary" className="hint-text">
+            {entry.label}
+          </Typography.Text>
+        </Flex>
+      ))}
+    </Flex>
+  );
 }
 
 function styleOf(feature: { get: (key: string) => unknown }) {

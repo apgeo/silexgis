@@ -171,6 +171,22 @@ beforeEach(() => {
 });
 
 describe('the trip page', () => {
+  it('lets a long participant line wrap inside the card instead of running past its edge', () => {
+    tripSpy.mockReturnValue({
+      data: trip({
+        participants: [
+          { caverId: 'c1', roleId: 1, name: 'Invented Participant With A Very Long Name', entryTime: '08:00:00', exitTime: '17:30:00' },
+        ] as never,
+      }),
+      isPending: false,
+    });
+    renderPage();
+    const tag = screen.getByText(/Invented Participant With A Very Long Name/).closest('.ant-tag') as HTMLElement;
+    expect(tag).toBeTruthy();
+    // antd draws a tag on one line; a name, a role and two times do not always fit on one.
+    expect(tag.classList.contains('tag-wraps')).toBe(true);
+  });
+
   it('opens on its own tab, and reads the tab out of the address', () => {
     renderPage();
     expect(screen.getByText('what the trip recorded')).toBeTruthy();

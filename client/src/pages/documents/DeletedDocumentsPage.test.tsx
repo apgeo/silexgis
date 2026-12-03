@@ -84,6 +84,15 @@ describe('deleted documents', () => {
     expect(within(table).getByText('in 28 days')).toBeTruthy();
   });
 
+  it('leads back to the cabinets through a breadcrumb, the way a document page does, not a back button', () => {
+    show();
+
+    const trail = screen.getByRole('navigation');
+    expect(within(trail).getByRole('link', { name: 'Cabinets' })).toBeTruthy();
+    expect(within(trail).getByText('Deleted documents')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Cabinets/ })).toBeNull();
+  });
+
   it('says the window the server reported, and nothing before it has answered', () => {
     configSpy.mockReturnValue({ data: { deletedRetentionDays: 7 } });
     const first = show();
