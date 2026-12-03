@@ -50,6 +50,25 @@ public sealed class TextExtractionHandler(
     // "failed" under an attempt that is about to be repeated.
     public bool RetriesPassingFailures => true;
 
+    /// <summary>
+    /// A reading given up by the queue stops reading "pending" and is closed as failed — the state
+    /// that says the answer may change if the reading is tried again — with the fixed words every
+    /// given-up record carries. A file whose reading already settled is left as it is.
+    /// </summary>
+    public async Task AbandonedAsync(ProcessingJob job, CancellationToken ct)
+    {
+        if (AbandonedJob.PayloadOf<TextExtractionPayload>(job) is not { } payload)
+        {
+            return;
+        }
+
+        await db.StoredFiles
+            .Where(f => f.Id == payload.FileId && f.TextExtraction == TextExtractionState.Pending)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(f => f.TextExtraction, TextExtractionState.Failed)
+                .SetProperty(f => f.TextExtractionError, AbandonedJob.Reason), ct);
+    }
+
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(job);
