@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
+using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Documents;
@@ -138,12 +139,12 @@ public static class PhotoQueries
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var term = $"%{query.Search.Trim()}%";
+            var term = LikePatterns.Containing(query.Search.Trim());
             photographs = photographs.Where(d =>
-                EF.Functions.ILike(d.Title, term)
+                EF.Functions.ILike(d.Title, term, LikePatterns.Escape)
                 || db.PhotoDetails.Any(p => p.DocumentId == d.Id
-                    && (EF.Functions.ILike(p.Caption ?? string.Empty, term)
-                        || EF.Functions.ILike(p.PlaceName ?? string.Empty, term))));
+                    && (EF.Functions.ILike(p.Caption ?? string.Empty, term, LikePatterns.Escape)
+                        || EF.Functions.ILike(p.PlaceName ?? string.Empty, term, LikePatterns.Escape))));
         }
 
         if (!string.IsNullOrWhiteSpace(query.Camera))
@@ -151,9 +152,9 @@ public static class PhotoQueries
             // Read out of the metadata bag the picture's own facts live in. Not indexed and not
             // meant to be: a camera filter is chosen from the cameras this archive actually
             // holds, so the candidate set is already narrow by the time it is applied.
-            var pattern = $"%{query.Camera.Trim()}%";
+            var pattern = LikePatterns.Containing(query.Camera.Trim());
             photographs = photographs.Where(d => db.StoredFiles.Any(f =>
-                EF.Functions.ILike(f.Metadata, pattern)
+                EF.Functions.ILike(f.Metadata, pattern, LikePatterns.Escape)
                 && db.DocumentVersions.Any(v =>
                     v.Id == f.DocumentVersionId && v.IsCurrent && v.DocumentId == d.Id)));
         }

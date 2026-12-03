@@ -91,7 +91,7 @@ public static class UserEndpoints
             return ApiProblems.BadRequest("user_search.query_too_short", "Provide at least 2 characters.");
         }
 
-        var pattern = $"%{q.Trim()}%";
+        var pattern = LikePatterns.Containing(q.Trim());
 
         // Two branches, because matching on an address the caller may not see would let them
         // confirm any address has an account here by probing patterns — a working oracle even
@@ -99,11 +99,11 @@ public static class UserEndpoints
         // is shown everywhere already.
         var byName = db.Users.AsNoTracking()
             .Where(u => u.DisplayName != null
-                && EF.Functions.ILike(EF.Functions.Unaccent(u.DisplayName), EF.Functions.Unaccent(pattern)));
+                && EF.Functions.ILike(EF.Functions.Unaccent(u.DisplayName), EF.Functions.Unaccent(pattern), LikePatterns.Escape));
 
         var byEmail = db.Users.AsNoTracking()
             .WhereFieldVisibleTo(ProfileField.Email, user, db.CavingGroupMemberships, db.Cavers)
-            .Where(u => u.Email != null && EF.Functions.ILike(u.Email, pattern));
+            .Where(u => u.Email != null && EF.Functions.ILike(u.Email, pattern, LikePatterns.Escape));
 
         var matches = await byName.Union(byEmail)
             // Never ordered by a field the caller may not see: the order alone would disclose
@@ -143,9 +143,9 @@ public static class UserEndpoints
         var query = db.Users.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search.Trim()}%";
+            var pattern = LikePatterns.Containing(search.Trim());
             query = query.Where(u => u.DisplayName != null
-                && EF.Functions.ILike(EF.Functions.Unaccent(u.DisplayName), EF.Functions.Unaccent(pattern)));
+                && EF.Functions.ILike(EF.Functions.Unaccent(u.DisplayName), EF.Functions.Unaccent(pattern), LikePatterns.Escape));
         }
 
         var (normalizedPage, normalizedPageSize) = Paging.Normalize(page, pageSize);

@@ -323,9 +323,10 @@ public static class ExportEndpoints
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search}%";
+            var pattern = LikePatterns.Containing(search);
             query = query.Where(f =>
-                f.Name != null && EF.Functions.ILike(EF.Functions.Unaccent(f.Name), EF.Functions.Unaccent(pattern)));
+                f.Name != null
+                && EF.Functions.ILike(EF.Functions.Unaccent(f.Name), EF.Functions.Unaccent(pattern), LikePatterns.Escape));
         }
 
         if (window is { } box)
@@ -459,8 +460,9 @@ public static class ExportEndpoints
         var files = narrowing.Narrowing!.Apply(db.Geofiles.AsNoTracking().VisibleTo(ctx, AccessDomain.Geofiles));
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search}%";
-            files = files.Where(g => EF.Functions.ILike(EF.Functions.Unaccent(g.Name), EF.Functions.Unaccent(pattern)));
+            var pattern = LikePatterns.Containing(search);
+            files = files.Where(g =>
+                EF.Functions.ILike(EF.Functions.Unaccent(g.Name), EF.Functions.Unaccent(pattern), LikePatterns.Escape));
         }
 
         var chosen = await files

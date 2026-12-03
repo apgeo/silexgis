@@ -337,6 +337,30 @@ public sealed class FilterWorldListParityTests : IAsyncLifetime, IDisposable, IC
         people.Dispose();
     }
 
+    /// <summary>
+    /// The gallery's search reads what is typed literally: a "%" is a percent sign the title must
+    /// hold, not a wildcard that lets every title around it through.
+    /// </summary>
+    [Fact]
+    public async Task A_percent_sign_in_the_gallery_search_matches_only_a_title_that_has_one()
+    {
+        var people = await PeopleAsync("gpc");
+        var token = PhotographWorldFixture.Token(tag);
+        Guid withSign;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            withSign = ConformanceSeeds.Photograph(db, $"Pct 50% {token}", people.OwnerId, Visibility.Public).Id;
+            ConformanceSeeds.Photograph(db, $"Pct 500 {token}", people.OwnerId, Visibility.Public);
+            await db.SaveChangesAsync();
+        }
+
+        var page = await GalleryPageAsync(people.Owner, $"search={Uri.EscapeDataString($"50% {token}")}");
+        page.Items.Select(p => p.DocumentId).ShouldBe([withSign]);
+
+        people.Dispose();
+    }
+
     // ---------- the gallery reads the photograph world's filter ----------
 
     [Fact]

@@ -1129,6 +1129,40 @@ public sealed class GeofileTests : IAsyncLifetime, IDisposable, IClassFixture<Po
             .ShouldBe([geofileId.ToString()]);
     }
 
+    /// <summary>
+    /// The geodata list and its export read the search literally: a "%" is a percent sign the
+    /// file's name must hold, not a wildcard that lets every name around it through.
+    /// </summary>
+    [Fact]
+    public async Task A_percent_sign_in_the_geodata_search_matches_only_a_name_that_has_one()
+    {
+        var ids = new List<Guid>();
+        foreach (var (name, lon) in new[] { ($"Pct 50% {tag}", "25.81"), ($"Pct 500 {tag}", "25.82") })
+        {
+            var uploaded = await UploadAsync(editor, "pct.wkt", Encoding.UTF8.GetBytes($"POINT ({lon} 45.8)"));
+            var id = uploaded.GetProperty("id").GetGuid();
+            await WaitForImportAsync(editor, id);
+            (await editor.PutAsJsonAsync($"/api/v1/geofiles/{id}", new
+            {
+                name,
+                description = (string?)null,
+                style = new { stroke = "#ff0000" },
+                cavingGroupId = (Guid?)null,
+                visibility = "private",
+            })).StatusCode.ShouldBe(HttpStatusCode.OK);
+            ids.Add(id);
+        }
+
+        var typed = Uri.EscapeDataString($"50% {tag}");
+        (await GetJsonAsync(editor, $"/api/v1/geofiles/?search={typed}")).GetProperty("items").EnumerateArray()
+            .Select(g => g.GetProperty("id").GetGuid()).ShouldBe([ids[0]]);
+
+        var exported = await GetJsonAsync(editor, $"/api/v1/geofiles/export?format=geojson&search={typed}");
+        exported.GetProperty("features").EnumerateArray()
+            .Select(f => f.GetProperty("properties").GetProperty("geofile").GetString())
+            .ShouldBe([$"Pct 50% {tag}"]);
+    }
+
     /// <summary>The detail of every vector-export audit row a user wrote, oldest first.</summary>
     private async Task<List<JsonElement>> ExportAuditRowsAsync(Guid? userId = null)
     {
