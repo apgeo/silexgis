@@ -3397,7 +3397,13 @@
     "tabPhotos": "Photographs",
     "noPhotographs": "No photographs are filed against this camp or the trips in it that you may read.",
     "photosUnavailable": "This camp's photographs could not be read just now. This says nothing about which are filed here.",
-    "galleryVisibleToYou": "The photographs you may see, from the camp and the trips in it you may read. Somebody else may see more, or fewer."
+    "galleryVisibleToYou": "The photographs you may see, from the camp and the trips in it you may read. Somebody else may see more, or fewer.",
+    "tabPicker": "Section of the camp",
+    "mapLegend": {
+      "area": "Working area",
+      "trip": "Trip sketch",
+      "entrance": "Cave entrance"
+    }
   },
   "tags": {
     "title": "Tags",
@@ -4039,7 +4045,6 @@
     "createFailed": "The caving group could not be added."
   },
   "security": {
-    "title": "Account security",
     "password": {
       "title": "Password",
       "intro": "Change the password you sign in with. You need the one you use now.",
@@ -4302,7 +4307,9 @@
     "downloadFailedTitle": "The 3D view did not finish downloading",
     "downloadFailedHint": "The 3D view is a large download (about a megabyte), and the connection was too slow or dropped before it arrived. Nothing is wrong with the map or the data. Try again, or reload the page if SilexGIS was updated since you opened it.",
     "downloadFailedRetry": "Try again",
-    "centerlinesFlat": "{{count}} centerline(s) drawn on the surface — no surveyed depths were available for them.",
+    "centerlinesFlat_one": "{{count}} centerline is drawn on the surface because it has no surveyed depths.",
+    "centerlinesFlat": "{{count}} centerlines are drawn on the surface because they have no surveyed depths.",
+    "dismissNotice": "Dismiss",
     "surfaceTitle": "Ground over the cave",
     "surfaceOverlay": "Show the cave through it",
     "surfaceOverlayHint": "The survey is drawn over the ground and stays visible from every angle. How deep a passage is shows in the colour of the line, not in what hides it.",
@@ -4442,7 +4449,7 @@
   },
   "caveview": {
     "dankezCaveView": {
-      "tab": "LochViewer (trial)",
+      "tab": "Alternative viewer (trial)",
       "trialNotice": "A second viewer on trial, showing the same file. It is a separate application: its settings, measurements and sharing are its own and are not saved here. Where the frame below stays empty, this installation does not allow it to be framed: open it in a new window.",
       "openWindow": "Open in a new window",
       "sending": "Handing the survey to the viewer…",
@@ -4806,7 +4813,8 @@
       "percent": "{{value}} %",
       "zScaleHelp": "×1, at the mark, is true height."
     },
-    "labelSizeShort": "Labels"
+    "labelSizeShort": "Labels",
+    "surveyModelTab": "Survey model"
   },
   "surveyModels": {
     "loadFailed": "This cave's 3D survey models could not be read just now. This says nothing about whether any have been uploaded.",
@@ -5028,7 +5036,6 @@
       "preferencesBusy": "Your preferences are being saved from another window or device at this moment. Try again in a moment."
     },
     "scanProfiles": {
-      "title": "Processing profiles",
       "intro": "Named sets of settings a scan processing step runs with. Keep them for yourself, for a caving group or for the whole installation, choose one when you upload a recording, and carry HDMapping's own parameter files in and out.",
       "stepLabel": "Processing step",
       "step": {
@@ -5481,6 +5488,7 @@
       "handOverDone": "I have copied it",
       "statusTwoFactor": "Second factor on",
       "statusUploadReview": "Uploads need review",
+      "moreActions": "More actions for {{name}}",
       "uploadReviewMark": "Hold uploads for review",
       "uploadReviewClear": "Stop holding uploads",
       "uploadReviewSet": "Everything {{name}} uploads will now wait for a reviewer.",
@@ -7036,7 +7044,7 @@
         "malformed": "The filter could not be read. Reload the page, or rebuild the condition and apply it again.",
         "unreadable": "That saved filter cannot be read with your access, so it was not applied."
       },
-      "sort": "Order",
+      "sort": "Sort by",
       "descending": "Descending",
       "ascending": "Ascending",
       "spatial": {

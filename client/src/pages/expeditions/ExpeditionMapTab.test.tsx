@@ -45,6 +45,9 @@ function tileUrls(map: Map): string[] {
 }
 
 const { default: ExpeditionMapTab } = await import('./ExpeditionMapTab.tsx');
+const { styleFor } = await import('./expeditionMapStyle.ts');
+const { default: Feature } = await import('ol/Feature');
+const { default: Point } = await import('ol/geom/Point');
 
 const CAMP = '77777777-8888-9999-aaaa-bbbbbbbbbbbb';
 
@@ -125,6 +128,28 @@ describe("a camp's map", () => {
 
     expect(built).toHaveLength(1);
     expect(tileUrls(built[0])).toEqual(['https://tiles.example/{z}/{x}/{y}.png']);
+  });
+
+  it('names what each kind of mark is, for the kinds the map holds', () => {
+    // Two coloured dots on a background said nothing of what they were.
+    const entrance = {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [25.5, 45.6] },
+      properties: { kind: 'entrance', id: 'e1', caveId: 'c1', name: 'Main', caveName: 'Peștera Inventată', isMain: true },
+    };
+    mapSpy.mockReturnValue({ data: collection([area, entrance]), isPending: false });
+    render(<ExpeditionMapTab expeditionId={CAMP} active />);
+
+    const legend = screen.getByTestId('expedition-map-legend');
+    expect(legend).toHaveTextContent('Working area');
+    expect(legend).toHaveTextContent('Cave entrance');
+    // No trip drew anything, so the legend does not name a mark the map does not hold.
+    expect(legend).not.toHaveTextContent('Trip sketch');
+  });
+
+  it('labels an entrance with the name of its cave', () => {
+    const point = new Feature({ geometry: new Point([0, 0]), kind: 'entrance', name: 'Main', caveName: 'Peștera Inventată' });
+    expect(styleFor(point).getText()?.getText()).toBe('Peștera Inventată');
   });
 
   it('says so plainly when there is nothing it may draw', () => {
