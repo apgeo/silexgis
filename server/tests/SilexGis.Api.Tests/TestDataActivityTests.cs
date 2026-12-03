@@ -90,8 +90,15 @@ public sealed class TestDataActivityTests : IAsyncLifetime, IDisposable, IClassF
 
             // The trip writer kept what it keeps: party numbers, and the trips' links to the caves they visited.
             (await db.TripPartyNumbers.CountAsync(n => trips.Contains(n.TripLogId))).ShouldBeGreaterThan(0);
-            var links = listed.Where(r => r.TableName == "res_links").Select(r => Guid.Parse(r.RowId)).ToList();
+            // The trip writer's links (one per trip) and the ones people added between caves, camps and trips.
+            var listedLinks = listed.Where(r => r.TableName == "res_links").Select(r => Guid.Parse(r.RowId)).ToList();
+            var visited = await db.ResLinkRelationTypes.Where(r => r.Code == "trip-visited").Select(r => r.Id).SingleAsync();
+            var links = await db.ResLinkMembers
+                .Where(m => listedLinks.Contains(m.ResLinkId) && db.ResLinks.Any(l => l.Id == m.ResLinkId && l.RelationTypeId == visited)
+                    && m.EntityType == AttachedEntityType.TripLog && m.EntityId != null && trips.Contains(m.EntityId.Value) && m.IsMain)
+                .Select(m => m.ResLinkId).Distinct().ToListAsync();
             links.Count.ShouldBe(plan.Activity.Trips.Count);
+            listedLinks.Count.ShouldBeGreaterThan(links.Count);
             (await db.ResLinkMembers.CountAsync(m => links.Contains(m.ResLinkId) && m.FeatureId != null)).ShouldBe(plan.Activity.Trips.Sum(t => t.CaveIndices.Count));
 
             (await db.TripInvitations.CountAsync(i => i.TripLogId != null && trips.Contains(i.TripLogId.Value))).ShouldBe(plan.Activity.Trips.Sum(t => t.Invitations.Count));
