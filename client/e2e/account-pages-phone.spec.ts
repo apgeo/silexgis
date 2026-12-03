@@ -33,3 +33,40 @@ test('the pages a mail link opens fit a phone screen without a sideways scroll',
     expect(card!.x + card!.width, `${path} card ends on screen`).toBeLessThanOrEqual(360);
   }
 });
+
+// Sign in, the reset mail and a new account were drawn at two widths, and on a phone the new-account
+// card ran to the screen edge while the other two kept a margin. They share one frame now.
+test('the sign-in, reset-mail and new-account cards are one width, with a margin on a phone', async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const widths: number[] = [];
+    for (const path of ['/login', '/forgot-password', '/register']) {
+      await page.goto(path);
+      const card = page.locator('.ant-card').first();
+      await expect(card, path).toBeVisible({ timeout: 30_000 });
+      const box = (await card.boundingBox())!;
+      widths.push(Math.round(box.width));
+      if (width === 390) {
+        expect(box.x, `${path} keeps a margin on the left`).toBeGreaterThanOrEqual(12);
+        expect(width - (box.x + box.width), `${path} keeps a margin on the right`).toBeGreaterThanOrEqual(12);
+      }
+    }
+    expect(new Set(widths).size, `one card width at ${width}px: ${widths.join(', ')}`).toBe(1);
+  }
+});
+
+// After an empty submit the error lines pushed "Forgot your password?" down until it touched the
+// Sign in button. The gap between them holds whatever the form says above them.
+test('the forgot-password link keeps its gap from Sign in after an empty submit', async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/login');
+    const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
+    await expect(signIn).toBeVisible({ timeout: 30_000 });
+    await signIn.click();
+    await expect(page.locator('.ant-form-item-explain-error').first()).toBeVisible();
+    const link = (await page.getByRole('link', { name: 'Forgot your password?' }).boundingBox())!;
+    const button = (await signIn.boundingBox())!;
+    expect(button.y - (link.y + link.height), `gap under the link at ${width}px`).toBeGreaterThanOrEqual(12);
+  }
+});

@@ -67,6 +67,24 @@ function at(entry: string) {
   );
 }
 
+describe('the signed-out account cards', () => {
+  it('draws the sign-in, reset-mail and new-account cards at one width, with room at the sides', async () => {
+    config = { status: 200, body: { openRegistration: true, externalOnly: false, providers: [] } };
+    const frames: { card: string; padding: string }[] = [];
+    for (const entry of ['/login', '/forgot-password', '/register']) {
+      const { container, unmount } = at(entry);
+      await waitFor(() => expect(container.querySelector('.ant-card')).not.toBeNull());
+      const card = container.querySelector('.ant-card') as HTMLElement;
+      frames.push({ card: card.style.width, padding: (card.parentElement as HTMLElement).style.paddingInline });
+      unmount();
+    }
+    // One width for all three, so moving between them does not jump; and a side margin on the
+    // frame, so on a phone no card runs into the screen edge.
+    expect(new Set(frames.map((frame) => frame.card)).size).toBe(1);
+    expect(frames.every((frame) => frame.padding === '16px')).toBe(true);
+  });
+});
+
 describe('the sign-in page', () => {
   it('offers a forgotten-password link under the password, and no account link while registration is closed', async () => {
     at('/login');
