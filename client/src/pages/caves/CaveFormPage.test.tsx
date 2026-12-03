@@ -337,6 +337,24 @@ describe('CaveFormPage left with typed work', () => {
     expect(screen.queryAllByTestId('discard-confirm')).toHaveLength(0);
   });
 
+  it('opens the saved cave at its top, not where the form was scrolled to', async () => {
+    // The application scrolls one element, the main content area, and it outlives the move from
+    // the form to the cave: left alone, the cave opens as far down as the form was read.
+    const main = document.createElement('div');
+    main.id = 'main-content';
+    document.body.appendChild(main);
+    try {
+      const view = render(fromSheet(), { container: main });
+      await waitFor(() => expect(nameInput(view.container)).toHaveValue('Peștera de Test'));
+      main.scrollTop = 900;
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByTestId('cave-sheet')).toBeInTheDocument();
+      expect(main.scrollTop).toBe(0);
+    } finally {
+      main.remove();
+    }
+  });
+
   it('has the browser ask before a reload or a closed tab only while something is typed', async () => {
     const unloadAsks = () => {
       const event = new Event('beforeunload', { cancelable: true });
