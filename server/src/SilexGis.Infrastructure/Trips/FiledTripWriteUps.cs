@@ -97,8 +97,7 @@ public static class FiledTripWriteUps
         // The name is the only mark a generated write-up carries, and it is the trip's own: told
         // by the one definition the replacing and the deleting of a write-up already use.
         var generated = filed
-            .Where(row => row.OriginalName.StartsWith(
-                TripReportNaming.GeneratedPrefix(row.Attachment.EntityId!.Value), StringComparison.Ordinal))
+            .Where(row => TripReportNaming.IsGenerated(row.Attachment.EntityId!.Value, row.OriginalName))
             .Select(row => row.Attachment)
             .ToList();
         db.Attachments.RemoveRange(generated);

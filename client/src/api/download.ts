@@ -95,12 +95,34 @@ async function download(url: string, body?: unknown, signal?: AbortSignal): Prom
     throw new DownloadError(response.status, problem);
   }
 
-  const disposition = response.headers.get('content-disposition') ?? '';
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
-  const fileName = decodeURIComponent(match?.[1] ?? 'export');
+  const fileName = fileNameFromDisposition(response.headers.get('content-disposition')) ?? 'export';
 
   saveBlob(await response.blob(), fileName);
   return response.headers;
+}
+
+/**
+ * The name a server gave a file in its Content-Disposition, or null when it gave none.
+ *
+ * The encoded form (`filename*=UTF-8''…`) is read first: it is the one that carries the name as
+ * written, while the plain `filename=` beside it is a fallback for old clients in which the server
+ * has replaced every letter outside plain ASCII — a Romanian title's "ș" arrives there as "_".
+ */
+export function fileNameFromDisposition(disposition: string | null | undefined): string | null {
+  if (!disposition) {
+    return null;
+  }
+  const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/i.exec(disposition);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      // A malformed encoding falls back to the plain name below.
+    }
+  }
+  const plain = /(?:^|;)\s*filename\s*=\s*(?:"([^"]*)"|([^;]+))/i.exec(disposition);
+  const name = (plain?.[1] ?? plain?.[2])?.trim();
+  return name ? name : null;
 }
 
 /**

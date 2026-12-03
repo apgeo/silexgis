@@ -254,7 +254,7 @@ public sealed class TripLogWriteService(
         // attachment rows go, because they are what names it. The rule is not the trip's alone —
         // a camp's write-up goes the same way — so it is stated once, where both ask it.
         var generatedReportFileIds = await GeneratedWriteUpCleanup.FiledOnAsync(
-            db, AttachedEntityType.TripLog, trip.Id, TripReportNaming.GeneratedPrefix(trip.Id), ct);
+            db, AttachedEntityType.TripLog, trip.Id, name => TripReportNaming.IsGenerated(trip.Id, name), ct);
 
         // Participant rows cascade; polymorphic rows are cleaned here.
         //
