@@ -169,7 +169,19 @@ public sealed class LocalFileStore(IOptions<FilesOptions> options) : IFileStore
     }
 
     public Task<Stream> OpenReadAsync(string storagePath, CancellationToken ct = default)
-        => Task.FromResult<Stream>(File.OpenRead(GetAbsolutePath(storagePath)));
+    {
+        var absolute = GetAbsolutePath(storagePath);
+        try
+        {
+            return Task.FromResult<Stream>(File.OpenRead(absolute));
+        }
+        catch (DirectoryNotFoundException ex)
+        {
+            // A whole folder gone (swept, or never created) is the same answer as one missing file:
+            // the contract promises FileNotFoundException, and callers answer only that one.
+            throw new FileNotFoundException("The stored content is missing.", absolute, ex);
+        }
+    }
 
     public Task DeleteAsync(string storagePath, CancellationToken ct = default)
     {
