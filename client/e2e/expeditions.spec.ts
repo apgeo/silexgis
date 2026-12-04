@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 // Straight from Playwright this spec would run unwatched: the guard is what records uncaught
 // errors, unhandled rejections and console errors across the whole browser context.
 import { test } from './consoleGuard.ts';
-import { chooseOption, gotoRoute, login, confirmOk } from './helpers.ts';
+import { chooseOption, gotoRoute, login, confirmOk, confirmDelete, pressMore } from './helpers.ts';
 
 /**
  * A camp's own page, driven the way somebody arrives at one: by address.
@@ -254,7 +254,7 @@ test('a camp is made from the list, renamed, announced, opened for its permissio
   await expect(page.locator('.ant-tag', { hasText: 'Published' }).first()).toBeVisible();
 
   // The permissions dialog opens from the header, on the camp itself.
-  await page.getByTestId('expedition-permissions').click();
+  await pressMore(page, 'expedition-more', 'expedition-permissions');
   const permissions = page.getByRole('dialog', { name: 'Permissions' });
   await expect(permissions).toBeVisible({ timeout: 15_000 });
   await permissions.getByRole('button', { name: 'Close' }).click();
@@ -272,7 +272,7 @@ test('a camp is made from the list, renamed, announced, opened for its permissio
   // filing is waited on by its own response rather than by a message on the screen, because an
   // earlier confirmation can still be up and would answer for it.
   await page.goto(campUrl);
-  await page.getByTestId('expedition-open-report').click();
+  await pressMore(page, 'expedition-more', 'expedition-open-report');
   await expect(page.getByTestId('expedition-report')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('expedition-report-name')).toHaveText(renamed);
   const filed = page.waitForResponse(
@@ -292,8 +292,8 @@ test('a camp is made from the list, renamed, announced, opened for its permissio
   });
 
   // And gone: the camp goes, and the list is where that leaves the reader.
-  await page.getByTestId('expedition-delete').click();
-  await confirmOk(page);
+  await pressMore(page, 'expedition-more', 'expedition-delete');
+  await confirmDelete(page);
   await expect(page).toHaveURL(/\/expeditions$/, { timeout: 15_000 });
 });
 
@@ -349,8 +349,8 @@ test("a camp's note to its readers is written in its form, shown on its page and
   // The rest of the camp is as it was: the save that emptied the note carried the name with it.
   await expect(page.getByTestId('expedition-name')).toHaveText(name);
 
-  await page.getByTestId('expedition-delete').click();
-  await confirmOk(page);
+  await pressMore(page, 'expedition-more', 'expedition-delete');
+  await confirmDelete(page);
   await expect(page).toHaveURL(/\/expeditions$/, { timeout: 15_000 });
 });
 

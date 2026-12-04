@@ -13,7 +13,6 @@ import {
   Card,
   Descriptions,
   Flex,
-  Popconfirm,
   Select,
   Spin,
   Tabs,
@@ -23,11 +22,12 @@ import {
 import Button from '../../components/Button.tsx';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import PageHeader from '../../components/PageHeader.tsx';
+import PageMoreMenu, { type PageMoreAction } from '../../components/PageMoreMenu.tsx';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { versionReadWith } from '../../api/readingVersion.ts';
 import { expeditionProblemKey } from './expeditionProblems.ts';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   parseAccessActions,
   useCan,
@@ -94,7 +94,7 @@ const isTabKey = (value: string | null): value is TabKey =>
 export default function ExpeditionDetailPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useIsMobile();
@@ -152,6 +152,54 @@ export default function ExpeditionDetailPage() {
     }
   };
 
+  const moreActions: PageMoreAction[] = [
+    // The write-up as a document rather than a page of tabs, for anybody who may read the camp:
+    // circulating one is not an act of editing it.
+    {
+      key: 'report',
+      icon: <FileTextOutlined />,
+      label: t('expeditions.report.open'),
+      to: `/expeditions/${camp.id}/report`,
+      testId: 'expedition-open-report',
+    },
+    // Who may read this camp, narrowed person by person — and, through the camp's own sharing,
+    // the trips it gathers. Sharing takes the same right as the camp's own permissions: the camp
+    // is where a person asks, each trip is what answers.
+    ...(canManagePermissions
+      ? [
+          {
+            key: 'permissions',
+            icon: <LockOutlined />,
+            label: t('permissions.button'),
+            onClick: () => setPermissionsOpen(true),
+            testId: 'expedition-permissions',
+          },
+          {
+            key: 'share',
+            icon: <ShareAltOutlined />,
+            label: t('expeditions.sharing.button'),
+            onClick: () => setSharingOpen(true),
+            testId: 'expedition-share',
+          },
+        ]
+      : []),
+  ];
+  const removeAction: PageMoreAction | undefined = canDelete
+    ? {
+        key: 'delete',
+        icon: <DeleteOutlined />,
+        label: t('features.delete'),
+        testId: 'expedition-delete',
+        onClick: () =>
+          modal.confirm({
+            title: t('expeditions.deleteConfirm'),
+            okText: t('features.delete'),
+            okButtonProps: { danger: true },
+            onOk: () => onDelete(),
+          }),
+      }
+    : undefined;
+
   return (
     <div style={{ padding: 24, maxWidth: 1000 }}>
       <PageHeader
@@ -161,37 +209,8 @@ export default function ExpeditionDetailPage() {
         after={<TripStateTag state={camp.state} />}
         actions={
           <>
-            {/* The write-up as a document rather than a page of tabs, for anybody who may read
-                the camp: circulating one is not an act of editing it. */}
-            <Link to={`/expeditions/${camp.id}/report`}>
-              <Button icon={<FileTextOutlined />} data-testid="expedition-open-report">
-                {t('expeditions.report.open')}
-              </Button>
-            </Link>
-            {/* Who may read this camp, narrowed person by person — and, through the camp's own
-                sharing, the trips it gathers. A camp contains no features, so the dialog offers
-                reach over this camp alone. */}
-            {canManagePermissions && (
-              <Button
-                icon={<LockOutlined />}
-                onClick={() => setPermissionsOpen(true)}
-                data-testid="expedition-permissions"
-              >
-                {t('permissions.button')}
-              </Button>
-            )}
-            {/* Sharing reaches the trips the camp gathers, one marked rule each, and takes the
-                same right as the camp's own permissions: the camp is where a person asks, each
-                trip is what answers. */}
-            {canManagePermissions && (
-              <Button
-                icon={<ShareAltOutlined />}
-                onClick={() => setSharingOpen(true)}
-                data-testid="expedition-share"
-              >
-                {t('expeditions.sharing.button')}
-              </Button>
-            )}
+            {/* The stage as one control, with announcing beside it as a button of its own, then
+                Edit: the actions an organiser reaches for. Everything else is under More. */}
             {(canEdit || canDelete) && (
               <>
                 <ExpeditionStateControl
@@ -209,15 +228,9 @@ export default function ExpeditionDetailPage() {
                     {t('expeditions.edit')}
                   </Button>
                 )}
-                {canDelete && (
-                  <Popconfirm title={t('expeditions.deleteConfirm')} onConfirm={() => void onDelete()}>
-                    <Button danger icon={<DeleteOutlined />} data-testid="expedition-delete">
-                      {t('features.delete')}
-                    </Button>
-                  </Popconfirm>
-                )}
               </>
             )}
+            <PageMoreMenu testId="expedition-more" actions={moreActions} remove={removeAction} />
           </>
         }
       />
