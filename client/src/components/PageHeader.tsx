@@ -6,7 +6,11 @@ interface PageHeaderProps {
   /** The page's heading. It wraps onto further lines when it is long; it is never cut short. */
   title: ReactNode;
   titleTestId?: string;
-  /** The heading's level, for a header that heads a pane inside a page rather than the page. */
+  /**
+   * The heading's level. A page's header is its one first-level heading (drawn at the third
+   * level's size, the size page titles have always had); a header that heads a pane inside a page
+   * rather than the page passes its own level and is drawn at that level's size.
+   */
   level?: 1 | 2 | 3 | 4 | 5;
   /** Drawn on the title's line before it: a Back button, a small picture. */
   before?: ReactNode;
@@ -35,7 +39,7 @@ interface PageHeaderProps {
 export default function PageHeader({
   title,
   titleTestId,
-  level = 3,
+  level = 1,
   before,
   after,
   actions,
@@ -66,6 +70,7 @@ export default function PageHeader({
         {before}
         <Typography.Title
           level={level}
+          className={level === 1 ? 'page-title-3' : undefined}
           style={{ margin: 0, minWidth: 0, overflowWrap: 'break-word' }}
           data-testid={titleTestId}
         >

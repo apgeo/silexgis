@@ -29,6 +29,7 @@ import {
 } from '../../pages/public/publicTripEmbed.ts';
 import { trackingProblemMessage } from './trackingProblems.ts';
 import { FONT_SIZE } from '../../theme.ts';
+import FoldedHint from '../FoldedHint.tsx';
 
 interface Props {
   tripLogId: string;
@@ -301,14 +302,14 @@ export default function TrackingSharePanel({
         </Button>
       }
     >
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        {t('trips.tracking.publish.explain')}
-      </Typography.Paragraph>
+      <FoldedHint data-testid="trip-tracking-publish-explain">{t('trips.tracking.publish.explain')}</FoldedHint>
 
       {/* That a link ends by itself, said before anybody presses the button rather than discovered
           when a page stops answering. It is also the answer to the objection this panel used to
           invite — "what happens to the block I pasted into our website last spring" — and the
-          honest answer is that it stops, which is the point. */}
+          honest answer is that it stops, which is the point. Never folded like the explanation
+          above: its second half says the address goes on showing the party among the cave's past
+          trips until the link is taken back, which somebody has to read before pressing the button. */}
       <Typography.Paragraph type="secondary" data-testid="trip-tracking-publish-ends">
         {t('trips.tracking.publish.ends')}
       </Typography.Paragraph>

@@ -135,6 +135,11 @@ describe('publishing a tracked trip', () => {
       /unless past trips are switched off for this installation, the same address goes on opening this trip among its cave’s past trips — the party with it — until the link is taken back/,
     );
     expect(ends).not.toHaveTextContent(/stops working|for ever/);
+    // Never folded behind "More": the general explanation above it may be, but this is the
+    // sentence about what readers without an account go on seeing, beside the button that
+    // publishes. A folded paragraph would show only its first clause.
+    expect(ends.querySelector('[data-folded]')).toBeNull();
+    expect(within(ends).queryByRole('button')).toBeNull();
   });
 
   /**

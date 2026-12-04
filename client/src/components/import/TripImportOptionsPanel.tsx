@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Card, Checkbox, Col, Collapse, Form, Input, Row, Select, Tag, Typography } from 'antd';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import FoldedHint from '../FoldedHint.tsx';
 import {
   useCavingGroups,
   type TripCsvDateOrder,
@@ -124,6 +126,19 @@ export default function TripImportOptionsPanel({
     set('columns', columns);
   };
 
+  // The reading section is a check, and a check that is always open is a screenful a reviewer
+  // learns to scroll past. It opens by itself when there is something to look at: nothing read
+  // yet (or a parse that yielded no header, which a wrong code page can cause), a file whose
+  // dates disagree with themselves, rows whose dates ride on the stated order, or an encoding
+  // that was only guessed. Once the reviewer opens or closes a section, their choice stands.
+  const readingNeedsALook =
+    header.length === 0 ||
+    dateOrderSource === 'conflict' ||
+    (!settledByFile && ambiguousDateRows > 0) ||
+    encodingSource === 'guessed';
+  const [openSections, setOpenSections] = useState<string[] | null>(null);
+  const activeSections = openSections ?? (readingNeedsALook ? ['reading'] : []);
+
   const slashFields = options.slashSeparatedFields ?? [];
   const headerOptions = header.map((column) => ({ value: column, label: column }));
 
@@ -131,7 +146,8 @@ export default function TripImportOptionsPanel({
     <Card size="small" styles={{ body: { paddingBlock: 8 } }} data-testid="trip-import-options">
       <Collapse
         ghost
-        defaultActiveKey={['reading']}
+        activeKey={activeSections}
+        onChange={(keys) => setOpenSections(Array.isArray(keys) ? keys.map(String) : [String(keys)])}
         items={[
           {
             key: 'reading',
@@ -142,9 +158,7 @@ export default function TripImportOptionsPanel({
                   {/* Said before the control rather than after it. A sheet where nothing settles
                       the order reads perfectly either way, and the rows that would change are
                       the only warning anybody gets before a year of trips moves by six months. */}
-                  <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-                    {t('tripImport.dateOrderHint')}
-                  </Typography.Paragraph>
+                  <FoldedHint>{t('tripImport.dateOrderHint')}</FoldedHint>
                 </Col>
                 <Col xs={24} md={12}>
                   <Form.Item label={t('tripImport.dateOrder')} style={{ marginBottom: 8 }}>
@@ -186,9 +200,7 @@ export default function TripImportOptionsPanel({
                   {/* Said before the control for the same reason the date order's hint is: a
                       sheet read under the wrong code page is not an error anybody sees, it is a
                       page of names with the diacritics quietly replaced. */}
-                  <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-                    {t('tripImport.encodingHint')}
-                  </Typography.Paragraph>
+                  <FoldedHint>{t('tripImport.encodingHint')}</FoldedHint>
                 </Col>
                 <Col xs={24} md={12}>
                   <Form.Item label={t('tripImport.encoding')} style={{ marginBottom: 8 }}>
