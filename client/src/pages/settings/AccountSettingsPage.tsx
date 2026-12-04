@@ -15,6 +15,7 @@ import {
 } from '../../api/hooks.ts';
 import { useAuth } from '../../auth/auth.tsx';
 import CalendarFeedCard from './CalendarFeedCard.tsx';
+import LanguageRegionCard from './LanguageRegionCard.tsx';
 
 /**
  * Account-level actions: the sign-in name, and a copy of the account's own data.
@@ -75,6 +76,8 @@ export default function AccountSettingsPage() {
 
   return (
     <Flex vertical gap={16}>
+      <LanguageRegionCard />
+
       <Card size="small" title={t('settings.account.usernameSection')}>
         <Form
           form={form}

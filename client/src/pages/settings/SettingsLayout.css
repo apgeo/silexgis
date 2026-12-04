@@ -1,0 +1,16 @@
+/* A long section name wraps onto a second line in the side nav rather than being cut short with
+   an ellipsis: "Scans · Processing profiles", and most names in Romanian, are wider than it. */
+.settings-nav.ant-menu-inline .ant-menu-item {
+  height: auto;
+  min-height: 40px;
+  line-height: 1.4;
+  padding-block: 9px;
+  white-space: normal;
+}
+
+.settings-nav.ant-menu-inline .ant-menu-item .ant-menu-title-content {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
