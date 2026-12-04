@@ -1153,8 +1153,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that reads again every Survex survey whose legs carry no survey date, so that surveys read before the dates were kept gain them; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that reads again every line-plot survey an older version of the reader read, so that surveys read before the leg dates were kept gain them; requires Execute on the Jobs domain. */
         post: operations["jobEnqueueSurveyLegDatesBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/survey-leg-dates-backfill/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many line-plot surveys an older version of the reader read, which the survey-dates sweep would read again; requires Read on the Jobs domain. */
+        get: operations["jobSurveyReaderStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -17719,6 +17736,9 @@ export interface components {
             anonymousStationCount: null | number;
             readingAgain: boolean;
             altitudesRelative: boolean;
+            /** Format: int32 */
+            readerVersion: null | number;
+            readByOlderReader: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -17767,6 +17787,14 @@ export interface components {
         SurveyPublicLinkCapabilitiesDto: {
             enabled: boolean;
             defaultAudience: components["schemas"]["SurveyUploadLinkAudience"];
+        };
+        SurveyReaderStatusDto: {
+            /** Format: int32 */
+            readerVersion: number;
+            /** Format: int32 */
+            readByOlderReader: number;
+            /** Format: int32 */
+            readingQueued: number;
         };
         SurveyRecordingCapabilitiesDto: {
             /** Format: int64 */
@@ -23846,6 +23874,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcessingJobDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    jobSurveyReaderStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyReaderStatusDto"];
                 };
             };
             /** @description Unauthorized */

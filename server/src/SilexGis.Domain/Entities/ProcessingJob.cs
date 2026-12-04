@@ -109,10 +109,10 @@ public static class ProcessingJobKinds
     public const string SurveyReadingBackfill = "survey-reading-backfill";
 
     /// <summary>
-    /// Queue another reading of every Survex survey whose stored legs carry no survey date, so
-    /// that a survey read before the dates were kept gains the day each leg was surveyed. Started
-    /// by an operator; it only queues, and each reading is a <see cref="SurveyGraph"/> job of its
-    /// own.
+    /// Queue another reading of every line-plot survey an older version of the reader read (its
+    /// recorded reader version is below the present one), so that a survey read before the dates
+    /// were kept gains the day each leg was surveyed. Started by an operator; it only queues, and
+    /// each reading is a <see cref="SurveyGraph"/> job of its own.
     /// </summary>
     public const string SurveyLegDatesBackfill = "survey-leg-dates-backfill";
 

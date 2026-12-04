@@ -6934,6 +6934,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("processing_error");
 
+                    b.Property<int?>("ReaderVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("reader_version");
+
                     b.Property<string>("RootSurveyName")
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)")

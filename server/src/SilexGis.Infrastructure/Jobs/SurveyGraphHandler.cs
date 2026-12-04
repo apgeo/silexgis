@@ -262,6 +262,9 @@ public sealed class SurveyGraphHandler(
                 model.UnsizedPassageM = wallFigures.Unsized?.LengthM;
                 model.UnsizedLegCount = wallFigures.Unsized?.Legs;
                 model.EstimatedLegCount = walls is null ? 0 : wallFigures.EstimatedLegs;
+                // Which reader these rows are the answer of, in the commit that writes them, so
+                // that a model is never stored holding one reader's rows under another's number.
+                model.ReaderVersion = SurveyModelReading.ReaderVersion;
                 model.Status = SurveyModelStatus.Ready;
                 model.ProcessingError = null;
                 await db.SaveChangesAsync(ct);

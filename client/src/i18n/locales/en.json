@@ -4927,6 +4927,8 @@
     },
     "readingAgain": "Being read again",
     "convertingAgain": "Being converted again",
+    "readByOlderReader": "Read by an earlier version",
+    "readByOlderReaderHint": "This survey was read by an earlier version of SilexGIS, which kept less of the file than the present one does — the day each leg was surveyed, among others. Read again gives it what the present version keeps; an administrator does it for every such survey at once with the survey-dates sweep.",
     "currentHint": "The current line plot is what the map and the measurements read; the current wall mesh is what the 3D scene draws. The first model of each kind stays current until you choose another here; choosing a line plot also makes its centerline the cave's shape on the map.",
     "precisionLost": "The file lost precision before it arrived",
     "precisionLostHint": "The coordinates in this file were too large for the numbers it stores them in, so the survey is coarser than it was surveyed. Re-exporting it about a local origin recovers the detail.",

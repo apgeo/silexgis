@@ -5,6 +5,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Jobs;
 
@@ -41,6 +42,19 @@ public sealed record ProcessingJobDto(
     }
 }
 
+/// <summary>
+/// What the survey-dates sweep has to do: how many line-plot surveys an older version of the
+/// reader read, against the version the reader has now.
+/// </summary>
+/// <param name="ReaderVersion">The version of the line-plot reader this installation runs.</param>
+/// <param name="ReadByOlderReader">
+/// Line-plot surveys whose stations and legs an older version produced — the models the sweep
+/// would take, the ones whose reading is already on its way included. Zero once every survey the
+/// installation has read was read by the present reader.
+/// </param>
+/// <param name="ReadingQueued">Of those, how many have another reading queued or running now.</param>
+public sealed record SurveyReaderStatusDto(int ReaderVersion, int ReadByOlderReader, int ReadingQueued);
+
 public static class JobEndpoints
 {
     public static RouteGroupBuilder MapJobEndpoints(this RouteGroupBuilder api)
@@ -62,7 +76,10 @@ public static class JobEndpoints
             .WithSummary("Enqueues a sweep that reads every line-plot survey again, so that surveys read by an earlier version get what the present reader produces; requires Execute on the Jobs domain.");
         api.MapPost("/jobs/survey-leg-dates-backfill", EnqueueSurveyLegDatesBackfillAsync)
             .WithTags("Jobs")
-            .WithSummary("Enqueues a sweep that reads again every Survex survey whose legs carry no survey date, so that surveys read before the dates were kept gain them; requires Execute on the Jobs domain.");
+            .WithSummary("Enqueues a sweep that reads again every line-plot survey an older version of the reader read, so that surveys read before the leg dates were kept gain them; requires Execute on the Jobs domain.");
+        api.MapGet("/jobs/survey-leg-dates-backfill/due", SurveyReaderStatusAsync)
+            .WithTags("Jobs")
+            .WithSummary("How many line-plot surveys an older version of the reader read, which the survey-dates sweep would read again; requires Read on the Jobs domain.");
         return api;
     }
 
@@ -126,6 +143,36 @@ public static class JobEndpoints
         await db.SaveChangesAsync(ct);
 
         return TypedResults.Ok(ProcessingJobDto.From(job));
+    }
+
+    /// <summary>
+    /// Counts the surveys an older reader read. A count and nothing about any one survey: which
+    /// caves they belong to is for the cave pages, where each such model says so on its row, to
+    /// show to whoever may see the cave.
+    /// </summary>
+    private static async Task<Results<Ok<SurveyReaderStatusDto>, UnauthorizedHttpResult, ProblemHttpResult>> SurveyReaderStatusAsync(
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!AccessEvaluator.Decide(ctx, AccessDomain.Jobs, AccessAction.Read, null).Allowed)
+        {
+            return ApiProblems.Forbidden("access.forbidden");
+        }
+
+        var older = await SurveyModelReading.ReadByOlderReader(db.SurveyModels.AsNoTracking())
+            .Select(m => m.Id)
+            .ToListAsync(ct);
+        var outstanding = await SurveyModelReading.OutstandingAsync(db, ct);
+
+        return TypedResults.Ok(new SurveyReaderStatusDto(
+            SurveyModelReading.ReaderVersion, older.Count, older.Count(outstanding.Contains)));
     }
 
     private static async Task<Results<Ok<ProcessingJobDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(

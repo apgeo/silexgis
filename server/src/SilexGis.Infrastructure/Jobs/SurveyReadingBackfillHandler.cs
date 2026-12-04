@@ -18,8 +18,10 @@ namespace SilexGis.Infrastructure.Jobs;
 /// for its surveys one at a time.
 /// </para>
 /// <para>
-/// Every line plot is taken, not only the ones an older reader read, because a model does not
-/// record which version of the reader produced its rows. A reading of the same file by the same
+/// Every line plot is taken, not only the ones an older reader read: this is the sweep for a
+/// change that did not bump the reader's version, and for a survey that holds no reading. Where
+/// the version was bumped, the survey-dates sweep takes only the models it left behind (see
+/// <see cref="SurveyModelReading.ReadByOlderReader"/>). A reading of the same file by the same
 /// reader is the same answer, so the cost of taking one that needed nothing is the time it takes
 /// and no more. A survey that could not be read is taken too: a better reader is the one thing
 /// that might read it. A wall mesh is left alone — it holds no stations or legs, so no change to

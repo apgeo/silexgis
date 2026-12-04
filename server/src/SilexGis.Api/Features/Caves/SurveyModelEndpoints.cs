@@ -190,6 +190,17 @@ public sealed record SurveyModelDto(
     /// declared through the placement route.
     /// </summary>
     bool AltitudesRelative,
+    /// <summary>
+    /// Which version of the line-plot reader produced the stations and legs this model holds:
+    /// null where no reading has filled it, 0 for a reading made before the version was recorded.
+    /// </summary>
+    int? ReaderVersion,
+    /// <summary>
+    /// A line plot whose rows an older version of the reader produced, so that reading it again
+    /// may give it what the present reader keeps — the day each leg was surveyed, among others.
+    /// The survey-dates sweep reads every such model again; <b>Read again</b> does it for one.
+    /// </summary>
+    bool ReadByOlderReader,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
@@ -1403,6 +1414,8 @@ public static class SurveyModelEndpoints
         m.AnonymousStationCount,
         m.Status == SurveyModelStatus.Ready && readingOutstanding is not null && readingOutstanding.Contains(m.Id),
         m.AltitudesRelative,
+        m.ReaderVersion,
+        SurveyModelReading.IsReadByOlderReader(m),
         m.CreatedAt,
         m.UpdatedAt);
 

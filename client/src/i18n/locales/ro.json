@@ -4927,6 +4927,8 @@
     },
     "readingAgain": "Se citește din nou",
     "convertingAgain": "Se convertește din nou",
+    "readByOlderReader": "Citit de o versiune anterioară",
+    "readByOlderReaderHint": "Această topografie a fost citită de o versiune anterioară a SilexGIS, care păstra din fișier mai puțin decât cea de acum — printre altele, ziua în care a fost ridicată fiecare viză. „Citește din nou” îi dă ce păstrează versiunea de acum; un administrator face asta pentru toate topografiile de acest fel deodată, cu operațiunea pentru datele topografiilor.",
     "currentHint": "Modelul de drumuire curent este cel pe care îl citesc harta și măsurătorile; pereții curenți sunt cei pe care îi desenează scena 3D. Primul model de fiecare fel rămâne curent până când alegi altul aici; alegerea unui model de drumuire face și din drumuirea lui forma peșterii pe hartă.",
     "precisionLost": "Fișierul a pierdut precizie înainte să ajungă aici",
     "precisionLostHint": "Coordonatele din acest fișier au fost prea mari pentru numerele în care sunt stocate, așa că topografia este mai grosieră decât a fost cartată. Reexportă fișierul față de o origine locală ca să recuperezi detaliul.",
