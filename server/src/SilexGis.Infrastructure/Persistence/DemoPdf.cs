@@ -76,8 +76,8 @@ public static class DemoPdf
         var contents = pages.Select(ContentStream).ToArray();
         var objects = new List<string>
         {
-            "<< /Type /Catalog /pages 2 0 R >>",
-            $"<< /Type /pages /Kids [{string.Join(' ', pages.Select((_, i) => $"{3 + i * 2} 0 R"))}] /Count {pages.Count} >>",
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            $"<< /Type /Pages /Kids [{string.Join(' ', pages.Select((_, i) => $"{3 + i * 2} 0 R"))}] /Count {pages.Count} >>",
         };
 
         for (var i = 0; i < pages.Count; i += 1)
