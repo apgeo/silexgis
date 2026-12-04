@@ -18,7 +18,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useTripLogs: (params: TripLogListParams) => listSpy(params),
   useTripLogFacets: (params: unknown) => facetSpy(params),
   useTripLogGrouping: (params: unknown, enabled: boolean) => groupSpy(params, enabled),
-  useTripTypes: () => ({ data: [{ id: 3, code: 'survey', name: 'Survey' }] }),
+  useTripTypes: () => ({ data: [{ id: 3, code: 'survey', name: 'Survey / mapping' }] }),
   useCan: (domain: string, action: string) => canSpy(domain, action),
   useCreateDoor: () => doorSpy(),
 }));
