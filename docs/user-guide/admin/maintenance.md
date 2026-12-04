@@ -111,8 +111,9 @@ stations and legs. The update that began recording it marked every survey read u
 by an earlier version, because which one is not known; a reading since writes the present version.
 So the sweep takes exactly the surveys an earlier version read, and a survey it has read is not
 taken again — a Survex file that dates none of its legs included, which is read once and then left
-alone. Therion `.lox` surveys an earlier version read are taken too: they gain no dates, since the
-format has none, but they are then read by the present version and stop being counted. A survey
+alone. Therion `.lox` surveys an earlier version read are taken too: one a survey upload compiled
+gains its days from the `.3d` the same compile wrote; one uploaded by hand gains none, since the
+format has no dates, but it is then read by the present version and stops being counted. A survey
 never read (still waiting, or a Survex model kept beside the Therion model of the same upload) and
 one that could not be read are not taken; the survey-reading sweep is the one that tries those
 again. Nothing is out of use while it runs, as above.

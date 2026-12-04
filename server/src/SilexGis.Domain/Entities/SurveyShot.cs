@@ -109,8 +109,10 @@ public class SurveyShot
     /// <para>
     /// A Survex <c>.3d</c> file may carry a date, or a range of dates, on every leg; the first day
     /// of the range is kept, which is the day the passage was first measured. A Therion
-    /// <c>.lox</c> file carries none, and neither does a leg of a <c>.3d</c> whose survey was
-    /// never given a date. Null means unknown and never "the same day as the model": a model's own
+    /// <c>.lox</c> file carries none; a <c>.lox</c> a survey upload compiled takes its legs' days
+    /// from the <c>.3d</c> of the same compile, matched by where each leg's ends are, and one
+    /// uploaded by hand has none. Neither does a leg of a <c>.3d</c> whose survey was never given
+    /// a date. Null means unknown and never "the same day as the model": a model's own
     /// date is a separate answer, kept on the model.
     /// </para>
     ///

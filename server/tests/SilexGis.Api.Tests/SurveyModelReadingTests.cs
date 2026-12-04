@@ -1022,6 +1022,104 @@ public sealed class SurveyModelReadingTests : IAsyncLifetime, IDisposable, IClas
         return SilexGis.Infrastructure.Surveys.InventedSurveyFile.Survex3d(stations, [Leg(0, 1), Leg(1, 2)], []);
     }
 
+    [Fact]
+    public async Task A_therion_survey_an_upload_compiled_takes_its_legs_days_from_the_survex_file_of_the_same_compile()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+
+        // The two files one compile writes: the .lox has nowhere for a date, the .3d dates its legs.
+        var compiled = await UploadAsync(caveId, "Compiled.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+        var partner = await UploadAsync(caveId, "Compiled.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, compiled, partner);
+
+        // The same .lox uploaded by hand, beside a dated .3d of the same cave: nothing says the two
+        // are one survey, so it takes nothing from it.
+        var byHand = await UploadAsync(caveId, "ByHand.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+
+        await RunQueuedReadingAsync(compiled);
+        await RunQueuedReadingAsync(byHand);
+
+        (await DaysAsync(compiled)).ShouldBe([LegDay, LegDay, null], ignoreOrder: true);
+        (await DaysAsync(byHand)).ShouldAllBe(day => day == null);
+        (await ReaderVersionAsync(compiled)).ShouldBe(SurveyModelReading.ReaderVersion);
+    }
+
+    [Fact]
+    public async Task A_therion_survey_whose_survex_partner_cannot_be_read_is_read_without_days()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        var compiled = await UploadAsync(caveId, "Compiled.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+        var partner = await UploadAsync(caveId, "Compiled.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, compiled, partner);
+        await BreakStoredFileAsync(partner);
+
+        await RunQueuedReadingAsync(compiled);
+
+        (await StatusAsync(compiled)).ShouldBe(SurveyModelStatus.Ready);
+        (await CountRowsAsync(compiled)).Shots.ShouldBe(3);
+        (await DaysAsync(compiled)).ShouldAllBe(day => day == null);
+    }
+
+    /// <summary>The legs of <see cref="DatedSurvex"/> as a Therion .lox, which carries no dates.</summary>
+    private static byte[] UndatedLoxOfDatedSurvex()
+    {
+        SilexGis.Infrastructure.Surveys.InventedSurveyFile.Station[] stations =
+        [
+            new("s0", 0, 0, 0), new("s1", 10, 0, -2), new("s2", 20, 4, -5), new("s3", 25, 12, -9),
+        ];
+        SilexGis.Infrastructure.Surveys.InventedSurveyFile.Leg Leg(int from, int to) =>
+            new((stations[from].X, stations[from].Y, stations[from].Z), (stations[to].X, stations[to].Y, stations[to].Z));
+        return SilexGis.Infrastructure.Surveys.InventedSurveyFile.Lox(stations, [Leg(0, 1), Leg(1, 2), Leg(2, 3)]);
+    }
+
+    /// <summary>
+    /// Files two models under one invented survey upload, as the upload's compile stores the .lox
+    /// and the .3d it produced.
+    /// </summary>
+    private async Task FileUnderOneSurveyUploadAsync(Guid caveId, params Guid[] modelIds)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var ownerId = await db.Users.Where(u => u.Email == $"srd-own-{suffix}@t.local").Select(u => u.Id).SingleAsync();
+        var survey = new SilexGis.Domain.Entities.CaveSurvey
+        {
+            CaveFeatureId = caveId,
+            Title = "Invented survey",
+            Source = SurveyOrigin.TopoDroid,
+            ExternalKey = $"compiled-{Guid.NewGuid():N}",
+        };
+        var batch = new UploadBatch { StartedByUserId = ownerId, Source = UploadSource.Interactive, Label = "invented survey upload" };
+        var version = DateTimeOffset.UtcNow;
+        var upload = new SurveyUpload
+        {
+            CaveFeatureId = caveId,
+            CaveSurveyId = survey.Id,
+            UploadBatchId = batch.Id,
+            Source = SurveyOrigin.TopoDroid,
+            SurveyTitle = "Invented survey",
+            VersionAt = version,
+            RequestedBy = ownerId,
+            ExpiresAt = version.AddHours(24),
+        };
+        db.AddRange(survey, batch, upload);
+        await db.SaveChangesAsync();
+        await db.SurveyModels.Where(m => modelIds.Contains(m.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.SurveyUploadId, upload.Id));
+    }
+
+    /// <summary>Overwrites the stored bytes of a model's file with something no reader accepts.</summary>
+    private async Task BreakStoredFileAsync(Guid modelId)
+    {
+        Guid fileId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            fileId = await db.SurveyModels.Where(m => m.Id == modelId).Select(m => m.FileId).SingleAsync();
+        }
+
+        await File.WriteAllBytesAsync(await AbsolutePathOfAsync(fileId), "not a survey"u8.ToArray());
+    }
+
     /// <summary>The day the first two legs of <see cref="DatedSurvex"/> are said to have been surveyed.</summary>
     private static readonly DateOnly LegDay = new(2003, 8, 14);
 

@@ -20,10 +20,11 @@ namespace SilexGis.Infrastructure.Jobs;
 /// legs say, so a file without dates is read once and not on every run.
 /// </para>
 /// <para>
-/// Therion <c>.lox</c> surveys an older reader read are taken as well. They gain no dates — the
-/// format has none — but the version is the reader's as a whole, and a model left at an older
-/// version would go on being counted as one; reading it again costs its time and nothing else, and
-/// a later reader that does find dates for them is then a bump of the version away. A model never
+/// Therion <c>.lox</c> surveys an older reader read are taken as well. One a survey upload compiled
+/// gains its days from the <c>.3d</c> of the same compile (reader version 2); one uploaded by hand
+/// gains none — the format has none — but the version is the reader's as a whole, and a model left
+/// at an older version would go on being counted as one; reading it again costs its time and
+/// nothing else. A model never
 /// read has no version and is not taken; a survey that could not be read is left to the sweep over
 /// every line plot, which is the one that retries those.
 /// </para>

@@ -163,7 +163,11 @@ public sealed class SurveyGraphHandler(
             // of the cave and report the shape of the drawing instead of the shape of the cave.
             var file = SurveyWallShots.Flagged(parsed);
 
-            var extraction = extractor.Extract(file, model.Id, declaration);
+            // The days a Therion model's legs were surveyed, which its .lox cannot say and the .3d of
+            // the same compile can.
+            var datesElsewhere = await DatesFromSameCompileAsync(model, ct);
+
+            var extraction = extractor.Extract(file, model.Id, declaration, datesElsewhere);
 
             // Measured before the transaction opens, not inside it. The length is answered by
             // PostGIS over a raw command on this context's own connection, and a read that has
@@ -777,6 +781,68 @@ public sealed class SurveyGraphHandler(
     /// file — both formats are indexed rather than streamed — and the upload limit is what bounds
     /// how much that costs.
     /// </summary>
+    /// <summary>
+    /// For a Therion model a survey upload compiled, the leg dates of the Survex model the same
+    /// compile produced; null for every other model, and when there is none to be had.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A survey upload's compile writes a <c>.lox</c> and a <c>.3d</c> of one project (see
+    /// <see cref="SurveyUploadArtefactStore"/>). The <c>.lox</c> is the one read, for its walls and
+    /// its survey tree, and has no field for a date; therion writes the centreline's <c>date</c>
+    /// onto every leg of the <c>.3d</c>. The two hold the same coordinates, so the legs are matched
+    /// by their ends, by the survey library's rule (<see cref="SurveyLegDates"/>, the one its
+    /// Blender reveal matches a <c>.lox</c> to its <c>.3d</c> by). The Survex model is stored before the
+    /// Therion one and both before either is read, so the one found here is of the same compile.
+    /// </para>
+    /// <para>
+    /// A model uploaded by hand has no such partner and gets nothing: a <c>.3d</c> somebody uploaded
+    /// beside it may be of another survey of the cave altogether. Anything that goes wrong here —
+    /// the partner gone, its file unreadable — costs the dates and never the reading: the legs are
+    /// what the file is read for.
+    /// </para>
+    /// </remarks>
+    private async Task<SurveyLegDates?> DatesFromSameCompileAsync(SurveyModel model, CancellationToken ct)
+    {
+        if (model.Format != SurveyModelFormat.Lox || model.SurveyUploadId is not { } uploadId)
+        {
+            return null;
+        }
+
+        var partner = await db.SurveyModels.AsNoTracking()
+            .Where(m => m.SurveyUploadId == uploadId && m.Format == SurveyModelFormat.Survex3d && m.Id != model.Id)
+            .OrderByDescending(m => m.UpdatedAt)
+            .Select(m => new { m.Id, m.FileId })
+            .FirstOrDefaultAsync(ct);
+        if (partner is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var file = await db.StoredFiles.AsNoTracking().FirstOrDefaultAsync(f => f.Id == partner.FileId, ct);
+            if (file is null)
+            {
+                return null;
+            }
+
+            var dates = new SurveyLegDates(await ParseAsync(file, ct));
+            return dates.Count > 0 ? dates : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Nothing here names a station or a position: the cave may be one whose place is
+            // protected, and a log is read by people its record is closed to.
+            logger.LogWarning(
+                e,
+                "Could not read the leg dates of Survex model {PartnerId} for Therion model {SurveyModelId}; its legs are stored without them",
+                partner.Id,
+                model.Id);
+            return null;
+        }
+    }
+
     private async Task<CaveModel> ParseAsync(StoredFile upload, CancellationToken ct)
     {
         byte[] bytes;

@@ -2279,7 +2279,8 @@ finishes on the old worker either way; update between bakes if you can.
 ### Upgrading across the release that keeps the day each survey leg was surveyed
 
 From this release a Survex `.3d` survey keeps, for each leg, the day the file says it was surveyed
-— what a Blender bundle shows the caves by when it reveals them *by survey date* — and every survey
+— what a Blender bundle shows the caves by when it reveals them *by survey date* —, a Therion `.lox`
+that a survey upload compiled takes those days from the `.3d` the same compile wrote, and every survey
 model records which version of the reader produced its stations and legs. The update adds an empty
 column to the survey legs and a column to the survey models, which it fills in for every survey
 that has been read with "an earlier version", because which one read it is not known; no other
@@ -2291,7 +2292,8 @@ from the start. Each such survey says **Read by an earlier version** in its cave
 models. To give them their days, an administrator runs the survey-dates sweep once after the update
 (`POST /api/v1/jobs/survey-leg-dates-backfill`, which needs the job-execution right; see
 [Maintenance sweeps](user-guide/admin/maintenance.md#survey-dates)). It reads again exactly the
-surveys an earlier version read — `.lox` files among them, which gain no dates but are then read by
+surveys an earlier version read — `.lox` files among them: one a survey upload compiled gains its
+days from the `.3d` the same compile wrote, and one uploaded by hand gains none but is then read by
 the present version — and each survey goes on answering from its earlier reading until the new one
 has replaced it. Nothing has to be uploaded again. To see how many are left,
 `GET /api/v1/jobs/survey-leg-dates-backfill/due` (the job-reading right) answers with

@@ -115,8 +115,9 @@ până atunci ca citită de o versiune anterioară, pentru că nu se știe care;
 încolo scrie versiunea de acum. Așa că operațiunea ia exact topografiile citite de o versiune
 anterioară, iar o topografie pe care a citit-o nu mai este luată — inclusiv un fișier Survex care
 nu dă nicio dată vizelor lui, citit o dată și apoi lăsat în pace. Sunt luate și topografiile
-Therion `.lox` citite de o versiune anterioară: nu câștigă date, formatul nu are, dar sunt apoi
-citite de versiunea de acum și nu mai sunt numărate. O topografie niciodată citită (care încă
+Therion `.lox` citite de o versiune anterioară: una compilată dintr-o încărcare de ridicare își
+câștigă zilele din `.3d`-ul scris de aceeași compilare; una încărcată de mână nu câștigă niciuna,
+formatul nu are date, dar este apoi citită de versiunea de acum și nu mai este numărată. O topografie niciodată citită (care încă
 așteaptă, sau un model Survex păstrat alături de modelul Therion al aceleiași încărcări) și una
 care nu a putut fi citită nu sunt luate; operațiunea de citire a topografiilor este cea care le
 reîncearcă. Nimic nu iese din uz cât rulează, ca mai sus.

@@ -457,6 +457,11 @@ public class DependencyRuleTests
         "Therion.CaveGeometry.RevealOptions",
         "Therion.CaveGeometry.RevealSource",
 
+        // The days one file of a survey gives its legs, looked up for the legs of another file of
+        // the same survey by where their two ends are: a dictionary of rounded positions in
+        // memory, built from a parsed model. A model in, days out; nothing is read or started.
+        "Therion.CaveGeometry.SurveyLegDates",
+
         // The scene plan — the description of one render that the bundle carries as JSON — in the
         // records and enums it is made of: the frame, the clock, a model and its turn, the camera
         // and each of its poses with the pose's own orientation, the look with its materials,
@@ -469,6 +474,7 @@ public class DependencyRuleTests
         "Therion.Blender.Plan.PlanCameraKey",
         "Therion.Blender.Plan.PlanColorStop",
         "Therion.Blender.Plan.PlanContainer",
+        "Therion.Blender.Plan.PlanCounterUnit",
         "Therion.Blender.Plan.PlanEngine",
         "Therion.Blender.Plan.PlanFrame",
         "Therion.Blender.Plan.PlanInterpolation",
