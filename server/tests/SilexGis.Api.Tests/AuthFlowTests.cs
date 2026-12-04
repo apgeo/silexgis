@@ -350,24 +350,31 @@ public sealed class AuthFlowTests : IDisposable, IClassFixture<PostgresFixture>
     }
 
     [Fact]
-    public async Task Known_defect_a_self_registered_account_lists_a_caving_group_cave_through_a_public_parent()
+    public async Task A_caving_group_cave_naming_no_group_is_read_only_by_its_editors_even_inside_a_public_area()
     {
         // The shape the demonstration data ships: a karst area anyone may read, and inside it a
-        // cave whose visibility is "caving group" with no group named. Nobody who is not in a
-        // caving group should list that cave.
+        // cave whose visibility is "caving group" with no group named. That is an unfinished
+        // record: until a group is named, only those who may edit the cave read it — not through
+        // the public area around it, and not its entrance either, on any read path.
         var tag = Guid.NewGuid().ToString("N")[..10];
         var region = $"SelfRegNested {tag}";
         var ownerEmail = $"selfreg-nested-owner-{tag}@test.local";
         await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, ownerEmail);
         var owner = await AuthHelper.BearerClientAsync(factory, ownerEmail);
 
+        var editorEmail = $"selfreg-nested-editor-{tag}@test.local";
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, editorEmail);
+        var editor = await AuthHelper.BearerClientAsync(factory, editorEmail);
+
         long caveTypeId;
         long karstAreaTypeId;
+        long entranceTypeId;
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             caveTypeId = await db.CaveTypes.OrderBy(t => t.Id).Select(t => t.Id).FirstAsync();
             karstAreaTypeId = await db.FeatureTypes.Where(t => t.Code == "karst_area").Select(t => t.Id).SingleAsync();
+            entranceTypeId = await db.EntranceTypes.Where(t => t.Code == "natural").Select(t => t.Id).SingleAsync();
         }
 
         var areaResponse = await owner.PostAsJsonAsync("/api/v1/features", new
@@ -410,7 +417,20 @@ public sealed class AuthFlowTests : IDisposable, IClassFixture<PostgresFixture>
             });
             var payload = await response.Content.ReadAsStringAsync();
             response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
-            return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+            var caveId = JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+
+            // An entrance inside the area, so the map has something to plot for the cave.
+            var entrance = await owner.PostAsJsonAsync($"/api/v1/caves/{caveId}/entrances", new
+            {
+                name = (string?)null,
+                entranceTypeId,
+                isMain = true,
+                geom = new { type = "Point", coordinates = new[] { visibility == "public" ? 25.43 : 25.44, 45.52 } },
+                altitude = 500m,
+                positionQuality = "Gps",
+            });
+            entrance.StatusCode.ShouldBe(HttpStatusCode.Created, await entrance.Content.ReadAsStringAsync());
+            return caveId;
         }
 
         var publicChild = await CaveAsync("public");
@@ -433,20 +453,146 @@ public sealed class AuthFlowTests : IDisposable, IClassFixture<PostgresFixture>
             ctx.Entries.ShouldNotContain(e => e.Domain == AccessDomain.Features);
         }
 
-        var listed = (await registered.GetFromJsonAsync<JsonElement>(
+        async Task<List<Guid>> ListedAsync(HttpClient client) =>
+            (await client.GetFromJsonAsync<JsonElement>(
                 $"/api/v1/caves?region={Uri.EscapeDataString(region)}&pageSize=100"))
             .GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToList();
 
-        // The positive case: the public cave under the same area is listed, so the account reads
-        // this region at all.
-        listed.ShouldContain(publicChild);
-        // KNOWN DEFECT, pinned rather than fixed here: the caving-group cave beside it IS listed,
-        // although the account belongs to no caving group. A cave whose visibility is "caving
-        // group" with no group named is read through its public parent. The rule that should hold
-        // is ShouldNotContain(clubChild); this assertion states today's behaviour so the suite
-        // stays honest about it, and it fails the day the read rule is corrected — then flip it,
-        // drop "Known_defect" from the name and keep the test.
-        listed.ShouldContain(clubChild);
+        async Task<List<Guid>> FoundAsync(HttpClient client) =>
+            (await client.GetFromJsonAsync<JsonElement>($"/api/v1/search?q={Uri.EscapeDataString(tag)}"))
+            .GetProperty("features").EnumerateArray().Select(f => f.GetProperty("id").GetGuid()).ToList();
+
+        async Task<List<Guid>> MappedCavesAsync(HttpClient client) =>
+            (await client.GetFromJsonAsync<JsonElement>("/api/v1/map/cave-entrances?bbox=25.42,45.51,25.46,45.54&zoom=16"))
+            .GetProperty("features").EnumerateArray()
+            .Select(f => f.GetProperty("properties"))
+            .Where(p => p.TryGetProperty("caveId", out var caveId) && caveId.ValueKind == JsonValueKind.String)
+            .Select(p => p.GetProperty("caveId").GetGuid())
+            .ToList();
+
+        // The account that reads the area: the public cave under it on every path — the
+        // positive case — and the unfinished one on none of them.
+        (await ListedAsync(registered)).ShouldContain(publicChild);
+        (await ListedAsync(registered)).ShouldNotContain(clubChild);
+        (await registered.GetAsync($"/api/v1/caves/{publicChild}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await registered.GetAsync($"/api/v1/caves/{clubChild}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await FoundAsync(registered)).ShouldContain(publicChild);
+        (await FoundAsync(registered)).ShouldNotContain(clubChild);
+        (await MappedCavesAsync(registered)).ShouldContain(publicChild);
+        (await MappedCavesAsync(registered)).ShouldNotContain(clubChild);
+
+        // Those who may edit it still read it everywhere: an editor (through the editors' own
+        // rule, not through the area) and the administrator who made it.
+        foreach (var mayEdit in new[] { editor, owner })
+        {
+            (await ListedAsync(mayEdit)).ShouldContain(clubChild);
+            (await mayEdit.GetAsync($"/api/v1/caves/{clubChild}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await FoundAsync(mayEdit)).ShouldContain(clubChild);
+            (await MappedCavesAsync(mayEdit)).ShouldContain(clubChild);
+        }
+    }
+
+    [Fact]
+    public async Task A_public_cave_inside_an_area_naming_no_group_still_lends_its_entrance_its_audience()
+    {
+        // An area marked "caving group" with no group named stops the visibility cascade only for
+        // what it admits: a cave inside it whose own visibility is public is read by its own right,
+        // and its entrance — stored private, readable exactly when its cave is — has to follow it
+        // on the entrance list and on the map, not vanish because the area above is unfinished.
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        var ownerEmail = $"unnamed-area-owner-{tag}@test.local";
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, ownerEmail);
+        var owner = await AuthHelper.BearerClientAsync(factory, ownerEmail);
+        var readerEmail = $"unnamed-area-reader-{tag}@test.local";
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, readerEmail);
+        var reader = await AuthHelper.BearerClientAsync(factory, readerEmail);
+
+        long caveTypeId;
+        long karstAreaTypeId;
+        long entranceTypeId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            caveTypeId = await db.CaveTypes.OrderBy(t => t.Id).Select(t => t.Id).FirstAsync();
+            karstAreaTypeId = await db.FeatureTypes.Where(t => t.Code == "karst_area").Select(t => t.Id).SingleAsync();
+            entranceTypeId = await db.EntranceTypes.Where(t => t.Code == "natural").Select(t => t.Id).SingleAsync();
+        }
+
+        var areaResponse = await owner.PostAsJsonAsync("/api/v1/features", new
+        {
+            kind = "generic",
+            name = $"Unnamed area {tag}",
+            featureTypeId = karstAreaTypeId,
+            geometry = new
+            {
+                type = "Polygon",
+                coordinates = new[]
+                {
+                    new[]
+                    {
+                        new[] { 25.62, 45.61 }, new[] { 25.66, 45.61 },
+                        new[] { 25.66, 45.64 }, new[] { 25.62, 45.64 },
+                        new[] { 25.62, 45.61 },
+                    },
+                },
+            },
+            visibility = "authenticated",
+        });
+        var areaPayload = await areaResponse.Content.ReadAsStringAsync();
+        areaResponse.StatusCode.ShouldBe(HttpStatusCode.Created, areaPayload);
+        var areaId = JsonDocument.Parse(areaPayload).RootElement.GetProperty("id").GetGuid();
+
+        // The feature form refuses "caving group" with no group for an area, but imported and older
+        // rows carry that shape, so it is set in storage.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Features.Where(f => f.Id == areaId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(f => f.Visibility, Visibility.CavingGroup)
+                    .SetProperty(f => f.CavingGroupId, (Guid?)null));
+        }
+
+        var caveResponse = await owner.PostAsJsonAsync("/api/v1/caves", new
+        {
+            name = $"Public in unnamed {tag}",
+            caveTypeId,
+            visibility = "public",
+            parentId = areaId,
+            locationProtected = false,
+            explorationStatus = "Unknown",
+            isShowCave = false,
+        });
+        var cavePayload = await caveResponse.Content.ReadAsStringAsync();
+        caveResponse.StatusCode.ShouldBe(HttpStatusCode.Created, cavePayload);
+        var caveId = JsonDocument.Parse(cavePayload).RootElement.GetProperty("id").GetGuid();
+
+        var entranceResponse = await owner.PostAsJsonAsync($"/api/v1/caves/{caveId}/entrances", new
+        {
+            name = (string?)null,
+            entranceTypeId,
+            isMain = true,
+            geom = new { type = "Point", coordinates = new[] { 25.64, 45.62 } },
+            positionQuality = "Gps",
+        });
+        var entrancePayload = await entranceResponse.Content.ReadAsStringAsync();
+        entranceResponse.StatusCode.ShouldBe(HttpStatusCode.Created, entrancePayload);
+        var entranceId = JsonDocument.Parse(entrancePayload).RootElement.GetProperty("id").GetGuid();
+
+        // The area itself is the unfinished record: the reader does not get it.
+        (await reader.GetAsync($"/api/v1/features/{areaId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        (await reader.GetAsync($"/api/v1/caves/{caveId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var listed = await reader.GetFromJsonAsync<JsonElement>($"/api/v1/caves/{caveId}/entrances");
+        listed.EnumerateArray().Select(e => e.GetProperty("id").GetGuid()).ShouldContain(entranceId);
+
+        var mapped = await reader.GetFromJsonAsync<JsonElement>(
+            "/api/v1/map/cave-entrances?bbox=25.62,45.61,25.66,45.64&zoom=16");
+        mapped.GetProperty("features").EnumerateArray()
+            .Select(f => f.GetProperty("properties"))
+            .Where(p => p.TryGetProperty("caveId", out var id) && id.ValueKind == JsonValueKind.String)
+            .Select(p => p.GetProperty("caveId").GetGuid())
+            .ShouldContain(caveId);
     }
 
     private static string BuildAuthorizeUrl(string challenge) =>

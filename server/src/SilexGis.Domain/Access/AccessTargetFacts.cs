@@ -3,8 +3,14 @@ using SilexGis.Domain.Entities;
 
 namespace SilexGis.Domain.Access;
 
-/// <summary>One row of the visibility chain: a row's own or an ancestor's audience facts.</summary>
-public readonly record struct VisibilityFact(Visibility Visibility, Guid? CavingGroupId);
+/// <summary>
+/// One row of the visibility chain: a row's own or an ancestor's audience facts. For features
+/// the row's id and its own ancestor array ride along, so the cascade can tell which rows of the
+/// chain sit between the evaluated row and an ancestor that admits the caller. A fact built
+/// without them (<see cref="AncestorIds"/> null) is treated as lying on every path.
+/// </summary>
+public readonly record struct VisibilityFact(
+    Visibility Visibility, Guid? CavingGroupId, Guid Id = default, Guid[]? AncestorIds = null);
 
 /// <summary>
 /// The context an access check evaluates against — the row's facts for actions on an

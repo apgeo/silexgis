@@ -275,19 +275,33 @@ public static class AccessSql
     private static string FeatureWalk(
         AccessFilterSet set, string alias, string prefix, DynamicParameters parameters, bool withVisibilityArm)
     {
-        // The D1d read-time cascade: a row is visibility-readable when its own row or
-        // any ancestor admits the caller. ancestor_ids includes self; subtree-stamped
-        // soft delete makes the deleted_at guard equivalent on both twins.
+        // The read-time cascade: a row is visibility-readable when its own row or any
+        // ancestor admits the caller. ancestor_ids includes self; subtree-stamped soft
+        // delete makes the deleted_at guard equivalent on both twins. An admitting ancestor
+        // is passed over when a row marked "caving group" that names no group lies inside it
+        // on this row's ancestry (this row included): that unfinished record and everything
+        // inside it stays with those who may edit it until its group is named. The guard is
+        // asked only of an ancestor that already admits, and it reads the partial index over
+        // unnamed caving-group rows — empty or nearly so — so a reader pays next to nothing
+        // for it.
         var visibilityArm = withVisibilityArm
             ? $"""
 
-                    OR EXISTS (SELECT 1 FROM features anc
-                               WHERE anc.id = ANY({alias}.ancestor_ids)
-                                 AND anc.deleted_at IS NULL
-                                 AND (anc.visibility >= {(short)Visibility.Authenticated}
-                                      OR (anc.visibility = {(short)Visibility.CavingGroup}
-                                          AND anc.caving_group_id IS NOT NULL
-                                          AND anc.caving_group_id = ANY(@{CavingGroupIdsParam}))))
+                    OR (NOT ({alias}.visibility = {(short)Visibility.CavingGroup}
+                             AND {alias}.caving_group_id IS NULL)
+                        AND EXISTS (SELECT 1 FROM features anc
+                                    WHERE anc.id = ANY({alias}.ancestor_ids)
+                                      AND anc.deleted_at IS NULL
+                                      AND (anc.visibility >= {(short)Visibility.Authenticated}
+                                           OR (anc.visibility = {(short)Visibility.CavingGroup}
+                                               AND anc.caving_group_id IS NOT NULL
+                                               AND anc.caving_group_id = ANY(@{CavingGroupIdsParam})))
+                                      AND NOT EXISTS (SELECT 1 FROM features unnamed
+                                                      WHERE unnamed.visibility = {(short)Visibility.CavingGroup}
+                                                        AND unnamed.caving_group_id IS NULL
+                                                        AND unnamed.deleted_at IS NULL
+                                                        AND unnamed.id = ANY({alias}.ancestor_ids)
+                                                        AND anc.id = ANY(unnamed.ancestor_ids))))
                """
             : string.Empty;
 

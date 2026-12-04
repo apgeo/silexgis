@@ -109,9 +109,11 @@ public sealed class AccessService(SilexGisDbContext db) : IAccessService
             {
                 ancestorAudience = (await db.Features.AsNoTracking()
                         .Where(a => ancestorsAbove.Contains(a.Id))
-                        .Select(a => new { a.Id, a.Visibility, a.CavingGroupId })
+                        .Select(a => new { a.Id, a.Visibility, a.CavingGroupId, a.AncestorIds })
                         .ToListAsync(ct))
-                    .ToDictionary(a => a.Id, a => new VisibilityFact(a.Visibility, a.CavingGroupId));
+                    .ToDictionary(
+                        a => a.Id,
+                        a => new VisibilityFact(a.Visibility, a.CavingGroupId, a.Id, a.AncestorIds));
             }
 
             var featureIds = features.Select(f => f.Id).ToList();
@@ -147,7 +149,8 @@ public sealed class AccessService(SilexGisDbContext db) : IAccessService
                     // stored ancestors.
                     VisibilityChain =
                     [
-                        new VisibilityFact(feature.Visibility, feature.CavingGroupId),
+                        new VisibilityFact(
+                            feature.Visibility, feature.CavingGroupId, feature.Id, feature.AncestorIds),
                         .. feature.AncestorIds
                             .Where(id => id != feature.Id && ancestorAudience.ContainsKey(id))
                             .Select(id => ancestorAudience[id]),

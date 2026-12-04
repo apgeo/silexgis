@@ -216,7 +216,7 @@ public static class AccessEntryMapping
                 ? []
                 : await db.Features.AsNoTracking()
                     .Where(a => ancestorsAbove.Contains(a.Id))
-                    .Select(a => new VisibilityFact(a.Visibility, a.CavingGroupId))
+                    .Select(a => new VisibilityFact(a.Visibility, a.CavingGroupId, a.Id, a.AncestorIds))
                     .ToListAsync(ct);
 
             return new AccessTargetFacts
@@ -230,7 +230,7 @@ public static class AccessEntryMapping
                 FeatureSetIds = setIds,
                 VisibilityChain =
                 [
-                    new VisibilityFact(feature.Visibility, feature.CavingGroupId),
+                    new VisibilityFact(feature.Visibility, feature.CavingGroupId, feature.Id, feature.AncestorIds),
                     .. ancestorAudience,
                 ],
             };
