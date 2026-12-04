@@ -2,6 +2,7 @@
 import i18next from 'i18next';
 import i18n from './index.ts';
 import { CHOICE_KEY } from './languageStorage.ts';
+import { BUILT_IN_NAMES } from './builtInNames.ts';
 import { describe, expect, it } from 'vitest';
 import type {
   AccessDomainName,
@@ -1020,6 +1021,20 @@ describe('i18n locales', () => {
     const expected = [...SEEDED_TRIP_TYPE_CODES].sort();
     for (const locale of [en, ro]) {
       expect(Object.keys(locale.trips.typeValues).sort()).toEqual(expected);
+    }
+  });
+
+  // The entries an installation is created with are translated by their fixed code: a code with
+  // no wording would show a raw key, and wording for a code nothing ships is an offer nobody takes.
+  it('every built-in list entry has wording in both locales, and no wording outlives its code', () => {
+    for (const locale of [en, ro]) {
+      for (const [list, entries] of Object.entries(BUILT_IN_NAMES)) {
+        const wording = (locale.builtIn as Record<string, Record<string, string>>)[list];
+        expect(Object.keys(wording).sort(), list).toEqual(Object.keys(entries).sort());
+      }
+      expect(Object.keys(locale.builtIn.permissionGroupDescriptions).sort()).toEqual(
+        Object.keys(BUILT_IN_NAMES.permissionGroups).sort(),
+      );
     }
   });
 

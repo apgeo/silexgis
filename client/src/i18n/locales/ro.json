@@ -436,7 +436,8 @@
     },
     "recentActivity": "Activitate recentă",
     "quickActions": "Acțiuni rapide",
-    "myViews": "Vederile mele salvate",
+    "savedViews": "Vederi salvate",
+    "sharedView": "Partajată cu tine",
     "importFile": "Importă fișier",
     "noActivity": "Nu a fost adăugat nimic încă.",
     "loadFailed": "Panoul de bord nu a putut fi încărcat.",
@@ -605,7 +606,8 @@
       "arrayMax": "Alege cel mult ${max} la „${label}”.",
       "arrayRange": "Alege între ${min} și ${max} la „${label}”.",
       "pattern": "Verifică „${label}”: nu are forma așteptată."
-    }
+    },
+    "moreActions": "Mai multe"
   },
   "notFoundPage": {
     "title": "Nicio pagină la această adresă",
@@ -772,7 +774,8 @@
     },
     "scaleInvalid": "Scrie o scară, de exemplu 1:25000 sau 25000.",
     "overviewMap": "Hartă de ansamblu",
-    "noSelectionInScene": "Apasă pe un obiect din scenă pentru detalii."
+    "noSelectionInScene": "Apasă pe un obiect din scenă pentru detalii.",
+    "viaEntrance": "prin {{name}}"
   },
   "dialog": {
     "dockToSide": "Andochează lângă hartă",
@@ -1797,7 +1800,8 @@
     "clearFilters": "Șterge filtrele",
     "count_one": "{{count}} fotografie",
     "count": "{{count}} fotografii",
-    "albumCreated": "Albumul a fost creat."
+    "albumCreated": "Albumul a fost creat.",
+    "sharePrivateWarning": "Oricine are acest link poate vedea aceste fotografii fără cont, chiar dacă albumul este marcat ca privat."
   },
   "geodata": {
     "refusals": {
@@ -2965,7 +2969,7 @@
         "pictureNotFound": "Acea fotografie nu mai este la acest moment — s-ar putea să o fi scos altcineva."
       },
       "publish": {
-        "title": "Link de urmărire — oricine are linkul, fără cont",
+        "title": "Link public de urmărire — oricine are adresa, fără cont",
         "explain": "Un link de urmărire lasă pe cineva fără cont să vadă echipa ieșind: numele turei, cine este în ea, unde a fost raportat ultima dată fiecare și topografia cu toți pe ea. O peșteră cu coordonate protejate nu poate fi publicată deloc.",
         "namesShown": "Această instalare publică numele reale. Toți cei din această tură sunt numiți pe pagină — și în orice bloc de site care o arată — cu numele pe care îl are lista pentru ei, în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture, care se arată în locul lui.",
         "namesHidden": "Aici numele nu se publică. Toți cei din această tură apar ca un loc în echipă — Speolog 1, Speolog 2 — în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture.",
@@ -3005,7 +3009,13 @@
         "boundsWarning": "O peșteră protejată, sau una dintre intrările ei, se află în zona acoperită de topografia acestei ture. Verificarea se face doar după poziție și nu poate vedea în interiorul fișierului — se poate ca topografia să nu intre deloc în acea peșteră. Nimic nu a fost refuzat: uită-te la topografie și retrage linkul dacă arată ce nu ar trebui publicat.",
         "statusRanOut": "Expirat",
         "ranOutAt": "A expirat la {{when}}. Nu mai urmărește pe nimeni — dar cât timp nu îl retrage nimeni, poate ține în continuare această tură în lista de ture trecute a peșterii, iar adresa lui încă o deschide.",
-        "revokeRanOutConfirm": "Retragi acest link de urmărire? Deja nu mai urmărește pe nimeni. Retragerea scoate și această tură din lista de ture trecute a peșterii, dacă nu mai rămâne alt link al turei."
+        "revokeRanOutConfirm": "Retragi acest link de urmărire? Deja nu mai urmărește pe nimeni. Retragerea scoate și această tură din lista de ture trecute a peșterii, dacă nu mai rămâne alt link al turei.",
+        "mintQuestionTitle": "Creezi un link public de urmărire?",
+        "mintQuestionAudience": "Oricine are adresa poate deschide pagina fără cont — inclusiv oricine primește adresa mai departe.",
+        "mintQuestionShowsNames": "Arată numele turei, pe toți cei din ea cu numele lor reale, unde a fost raportat ultima dată fiecare și topografia — în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture, care se arată în locul numelui real.",
+        "mintQuestionShowsPlaces": "Arată numele turei, pe toți cei din ea ca Speolog 1, Speolog 2…, unde a fost raportat ultima dată fiecare și topografia — în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture, care se arată în locul lui.",
+        "mintQuestionUntil": "Urmărește echipa până când urmărirea este încheiată și cel târziu până în ziua arătată lângă adresă după ce este creată. După aceea deschide în continuare această tură printre turele trecute ale peșterii, până când o retragi.",
+        "mintQuestionOk": "Creează linkul"
       },
       "published": {
         "title": "Această tură este publicată",
@@ -3246,7 +3256,13 @@
         "area": "Zonă",
         "participant": "Persoană"
       }
-    }
+    },
+    "stageControl": "Etapă: {{state}}",
+    "tabPlan": "Plan",
+    "planReportLater": "Raport — se completează după tură",
+    "planExpectedBack": "Întoarcere estimată",
+    "planGoingIn": "Intrare",
+    "planNothingYet": "Nimic din plan nu este încă scris: locul de întâlnire, ora intrării și cine organizează se adaugă editând tura."
   },
   "expeditions": {
     "problems": {
@@ -4465,7 +4481,9 @@
     "tracksFailed": "Liniile unui fișier importat nu au putut fi încărcate.",
     "layersFailed": "Unele straturi oferite de această vedere nu au putut fi citite.",
     "filterLayersFailed": "Un strat desenat dintr-un filtru nu a putut fi încărcat.",
-    "tryAgain": "Încearcă din nou"
+    "tryAgain": "Încearcă din nou",
+    "entranceOfCave": "Intrare · {{cave}}",
+    "entranceKind": "Intrare"
   },
   "caveview": {
     "dankezCaveView": {
@@ -5186,8 +5204,10 @@
       "manageElsewhere": "Modifică",
       "firstName": "Prenume",
       "lastName": "Nume",
+      "lastNameAudience": "Văzut de aceleași persoane ca prenumele: iconița de lângă Prenume le stabilește pe amândouă.",
       "displayName": "Nume afișat",
       "displayNameHint": "Apare lângă tot ce adaugi. Fără el apari sub un nume generat.",
+      "displayNameAudience": "Oricine este autentificat vede mereu numele afișat; nu are comutator.",
       "bio": "Descriere",
       "phone": "Telefon",
       "phoneNone": "Nesetat",
@@ -5296,7 +5316,9 @@
         "revoke": "Revocă",
         "revokeConfirm": "Revoci această adresă? Un calendar care o folosește încă nu se va mai actualiza.",
         "revokedMessage": "Adresă revocată."
-      }
+      },
+      "languageRegion": "Limbă și regiune",
+      "languageRegionHint": "Limba tuturor paginilor și a mesajelor pe care le primești, și felul în care se scriu datele și numerele. Te urmează pe orice dispozitiv pe care te conectezi."
     },
     "notifications": {
       "categories": "Despre ce să fiu anunțat și unde",
@@ -5384,7 +5406,9 @@
       "mapChrome": "Ascunde controalele de pe hartă",
       "reset": "Resetează",
       "resetDone": "Resetat.",
-      "overviewMap": "Hartă de ansamblu pe hartă"
+      "overviewMap": "Hartă mică de ansamblu în colțul hărții",
+      "overviewMapHint": "Arată unde se află porțiunea de hartă de pe ecran în zona mai largă.",
+      "mapChromeHint": "Lasă harta fără butoanele și panourile de pe ea în acest browser — loc de văzut pe un ecran mic."
     },
     "advanced": {
       "wallsHeading": "Pereții peșterilor în vizualizarea 3D",
@@ -8884,7 +8908,8 @@
       "matched": "Cu ce s-a potrivit",
       "outcome": "Ce ar face confirmarea",
       "instead": "Sau îndreapt-o către"
-    }
+    },
+    "takeLine": "Ia linia {{line}}"
   },
   "speleolocImport": {
     "title": "Importă o tură înregistrată pe telefon",
@@ -9028,7 +9053,8 @@
       "commitFailed": "Înregistrarea nu a putut fi importată.",
       "previewFailed": "Această arhivă nu a putut fi citită cu alegerile curente.",
       "uploadFailed": "Arhiva nu a putut fi încărcată."
-    }
+    },
+    "takeScan": "Ia această scanare"
   },
   "hypsometry": {
     "altitudesRelative": "Topografia a fost încărcată fără altitudinea punctului său zero: aceste înălțimi sunt relative la acel punct, nu deasupra nivelului mării, iar nivelurile izvoarelor nu sunt afișate.",
@@ -11530,6 +11556,95 @@
       "container": "A lăsat {{count}} randări în așteptare altor noduri: formatul filmului lor este unul pe care acest nod nu îl scrie.",
       "disk_one": "A lăsat 1 randare în așteptare altor noduri: are nevoie de circa {{needs}} pe disc, iar acest nod a spus că are {{free}} liberi.",
       "disk": "A lăsat {{count}} randări în așteptare altor noduri: una are nevoie de circa {{needs}} pe disc, iar acest nod a spus că are {{free}} liberi."
+    }
+  },
+  "welcome": {
+    "title": "Bine ai venit în SilexGIS",
+    "seeNow": "Deocamdată vezi ce este partajat cu toate conturile: peșterile și hărțile pe care instalația le-a deschis tuturor membrilor.",
+    "joinGroup": "Ca să vezi ce păstrează clubul tău pentru membri, cere unui administrator al grupului clubului să te adauge în grupul lui.",
+    "confirmEmail": "Confirmă adresa de email: deschide linkul trimis la {{email}}.",
+    "toCaves": "Peșteri",
+    "toDashboard": "Panou de bord",
+    "toSettings": "Profilul tău",
+    "close": "Am înțeles",
+    "inGroup": "Contul tău face deja parte dintr-un grup speologic, așa că vezi ce împarte instalarea cu toate conturile și ce păstrează acel grup pentru membrii lui."
+  },
+  "builtIn": {
+    "caveTypes": {
+      "cave": "Peșteră",
+      "pit": "Aven / Puț",
+      "spring_cave": "Peșteră-izbuc",
+      "mine": "Mină / Cavitate artificială",
+      "rock_shelter": "Adăpost sub stâncă"
+    },
+    "entranceTypes": {
+      "natural": "Naturală",
+      "excavated": "Săpată / Deschisă prin dezobstrucție",
+      "artificial": "Artificială / Galerie de acces",
+      "collapsed": "Prăbușită"
+    },
+    "rockTypes": {
+      "limestone": "Calcar",
+      "dolomite": "Dolomit",
+      "marble": "Marmură",
+      "gypsum": "Gips",
+      "salt": "Sare",
+      "conglomerate": "Conglomerat",
+      "sandstone": "Gresie",
+      "volcanic": "Rocă vulcanică",
+      "other": "Altă rocă"
+    },
+    "featureTypes": {
+      "sinkhole": "Dolină",
+      "pitch": "Săritoare",
+      "chimney": "Horn",
+      "tunnel": "Tunel",
+      "lake": "Lac / Baltă",
+      "water_flow": "Izvor / Curs de apă",
+      "fracture_line": "Linie de fractură / Falie",
+      "peak": "Vârf",
+      "wall": "Perete / Abrupt",
+      "bivouac": "Bivuac",
+      "exploration_point": "Punct de explorare",
+      "desobstruction": "Dezobstrucție",
+      "continuation": "Continuare",
+      "calm": "Zonă calmă",
+      "detritus": "Detritus",
+      "driller": "Punct de forare",
+      "flag": "Semn / Marcaj",
+      "generic": "Obiect generic",
+      "arrow": "Săgeată / Direcție",
+      "stalactite": "Stalactită / Speleotemă",
+      "calcite_dome": "Dom de calcit",
+      "cave_sector": "Sector de peșteră",
+      "karst_area": "Zonă carstică",
+      "massif": "Masiv / Munte",
+      "cave_system": "Sistem de peșteri",
+      "building": "Clădire",
+      "work_area": "Zonă de lucru",
+      "cave_area": "Zonă din peșteră",
+      "cave_place": "Loc din peșteră",
+      "surface_area": "Zonă de suprafață",
+      "cave": "Peșteră",
+      "hill": "Deal",
+      "geological_unit": "Unitate geologică",
+      "structural_measurement": "Măsurătoare structurală"
+    },
+    "permissionGroups": {
+      "full-administrators": "Administratori deplini",
+      "all-users": "Toți utilizatorii",
+      "administrators": "Administratori",
+      "caving-group-managers": "Responsabili de grupuri speologice",
+      "editors": "Editori",
+      "reviewers": "Verificatori"
+    },
+    "permissionGroupDescriptions": {
+      "full-administrators": "Pot face orice și nicio regulă nu le poate lua asta; instalarea păstrează mereu cel puțin unul.",
+      "all-users": "Orice cont face parte din el fără să fie adăugat: ce acordă are oricine este conectat.",
+      "administrators": "Pot citi și schimba aproape orice, prin reguli pe care o instalare le poate modifica — spre deosebire de Administratorii deplini.",
+      "caving-group-managers": "Pot adăuga oameni în grupurile speologice și îi pot scoate, ceea ce schimbă ce pot vedea acei oameni.",
+      "editors": "Pot adăuga, schimba și partaja conținutul: peșteri, hărți, ture și documente.",
+      "reviewers": "Pot citi dincolo de cui i-a fost partajată o intrare, pentru a o verifica; nu schimbă nimic prin faptul că sunt aici."
     }
   }
 }
