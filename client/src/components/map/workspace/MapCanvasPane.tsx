@@ -46,6 +46,7 @@ import TerrainProfileTool from '../TerrainProfileTool.tsx';
 import type { useEditScope } from '../useEditScope.ts';
 import type { PaneRoot } from './paneRoot.ts';
 import WorkspaceMenu from './WorkspaceMenu.tsx';
+import PhoneMapMoreTools from './PhoneMapMoreTools.tsx';
 
 export interface MapCanvasPaneProps {
   paneRoot: PaneRoot;
@@ -299,7 +300,8 @@ export default function MapCanvasPane({
         onError={() => message.error(t('map.geolocationFailed'))}
       />
       {/* Pop-out windows are meaningless on a phone; the 3D viewer stays reachable
-          from the cave detail page. */}
+          from the cave detail page. What a phone can use of the rest is behind More tools. */}
+      {isMobile && <PhoneMapMoreTools onOpenHelp={onOpenShortcutHelp} />}
       {!isMobile && (
         <>
           <WorkspaceMenu />
