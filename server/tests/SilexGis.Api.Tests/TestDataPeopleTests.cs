@@ -121,10 +121,19 @@ public sealed class TestDataPeopleTests : IAsyncLifetime, IDisposable, IClassFix
             listed.Count(r => r.TableName == "cave_qr_publications").ShouldBe(2);
         }
 
-        // The coverage report finds rows in every table the run's parts write.
+        // The coverage report finds rows in every table the run's parts write — but terrain, which
+        // this host cannot make, and which the run says it left out.
         var coverage = await admin.GetFromJsonAsync<JsonElement>($"{Base}/runs/{runId}/coverage");
         var measured = coverage.EnumerateArray().ToDictionary(t => t.GetProperty("table").GetString()!, t => t.GetProperty("rows").GetInt64());
-        foreach (var table in TestDataTables.GeneratedNow())
+        var notes = run.GetProperty("notes").EnumerateArray().Select(n => n.GetString()).ToList();
+        notes.ShouldContain(TestDataNotes.NoTerrainBuild);
+        notes.ShouldContain(TestDataNotes.NoTerrainDerivatives);
+        foreach (var table in TestDataTables.NeedService.Keys)
+        {
+            measured[table].ShouldBe(0, table);
+        }
+
+        foreach (var table in TestDataTables.GeneratedNow().Except(TestDataTables.NeedService.Keys))
         {
             measured.ShouldContainKey(table);
             measured[table].ShouldBeGreaterThan(0, $"the run wrote no {table}");
@@ -243,6 +252,7 @@ public sealed class TestDataPeopleTests : IAsyncLifetime, IDisposable, IClassFix
         regions = new[] { "bucegi" },
         caves = new { count = 30 },
         people = new { clubs = 2, organisations = 1, cavers = 24, accounts = 12 },
+        geodata = new { geofiles = 4, georeferencedMaps = 3, cavePlans = 2, stagedImports = 1, surveyUploads = 1, pointClouds = 1, recordings = 2, syncSets = 1 },
     };
 
     private async Task<JsonElement> RunJobAsync(string kind, Guid runId)

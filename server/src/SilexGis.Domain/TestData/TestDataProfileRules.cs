@@ -116,6 +116,21 @@ public static class TestDataProfileRules
 
         Percent(problems, "documents.tripReportPercent", documents.TripReportPercent);
 
+        var geodata = profile.Geodata;
+        foreach (var (name, value, max) in new[]
+                 {
+                     ("geofiles", geodata.Geofiles, 500), ("georeferencedMaps", geodata.GeoreferencedMaps, 100),
+                     ("cavePlans", geodata.CavePlans, 2000), ("stagedImports", geodata.StagedImports, 20),
+                     ("surveyUploads", geodata.SurveyUploads, 200), ("pointClouds", geodata.PointClouds, 20),
+                     ("recordings", geodata.Recordings, 2000), ("syncSets", geodata.SyncSets, 50),
+                 })
+        {
+            if (value < 0 || value > max)
+            {
+                problems.Add($"geodata.{name} must be between 0 and {max}.");
+            }
+        }
+
         var access = profile.Access;
         var v = access.VisibilityPercent;
         foreach (var (name, value) in new[]

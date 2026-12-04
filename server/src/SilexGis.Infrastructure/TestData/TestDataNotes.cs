@@ -44,6 +44,15 @@ public static class TestDataNotes
     /// <summary>Private and club-only caves are not filed under their (public) massif, whose audience would otherwise reach them.</summary>
     public const string RestrictedCavesUnfiled = "restrictedCavesUnfiled";
 
+    /// <summary>No terrain build was asked for: the installation cannot make terrain, already has some, or the profile said not to.</summary>
+    public const string NoTerrainBuild = "noTerrainBuild";
+
+    /// <summary>No terrain layers were asked for: the installation has no finished terrain build to compute them from.</summary>
+    public const string NoTerrainDerivatives = "noTerrainDerivatives";
+
+    /// <summary>Generated terrain kept on removal: it is still being built, or it is the terrain the scene draws.</summary>
+    public const string TerrainKept = "terrainKept";
+
     public static string WithCount(string code, int count) =>
         $"{code}:{count.ToString(CultureInfo.InvariantCulture)}";
 }

@@ -123,6 +123,47 @@ const COUNT_KEYS: Record<string, string> = {
   cabinets: 'testData.counts.cabinets',
   documentTypes: 'testData.counts.documentTypes',
   uploadBatches: 'testData.counts.uploadBatches',
+  backdated: 'testData.counts.backdated',
+  geofiles: 'testData.counts.geofiles',
+  georeferencedMaps: 'testData.counts.georeferencedMaps',
+  rasterMaps: 'testData.counts.rasterMaps',
+  importBatches: 'testData.counts.importBatches',
+  geofileImportSessions: 'testData.counts.geofileImportSessions',
+  photoImportSessions: 'testData.counts.photoImportSessions',
+  tripImportSessions: 'testData.counts.tripImportSessions',
+  speleolocImportSessions: 'testData.counts.speleolocImportSessions',
+  mapLayers: 'testData.counts.mapLayers',
+  surveyUploads: 'testData.counts.surveyUploads',
+  surveyUploadPublicLinks: 'testData.counts.surveyUploadPublicLinks',
+  userSurveyUploadPreferences: 'testData.counts.userSurveyUploadPreferences',
+  syncSets: 'testData.counts.syncSets',
+  tripRecordings: 'testData.counts.tripRecordings',
+  devicePersons: 'testData.counts.devicePersons',
+  processingProfiles: 'testData.counts.processingProfiles',
+  termRuleSets: 'testData.counts.termRuleSets',
+  terrainBuilds: 'testData.counts.terrainBuilds',
+  terrainDerivativeLayers: 'testData.counts.terrainDerivativeLayers',
+  accountDataExports: 'testData.counts.accountDataExports',
+};
+
+/** What a running run is doing now, by the phase code the server writes; a phase this client has no wording for is shown by its code. */
+const PHASE_KEYS: Record<string, string> = {
+  plan: 'testData.phases.plan',
+  vocabulary: 'testData.phases.vocabulary',
+  accounts: 'testData.phases.accounts',
+  clubs: 'testData.phases.clubs',
+  cavers: 'testData.phases.cavers',
+  regions: 'testData.phases.regions',
+  caves: 'testData.phases.caves',
+  underground: 'testData.phases.underground',
+  grants: 'testData.phases.grants',
+  expeditions: 'testData.phases.expeditions',
+  trips: 'testData.phases.trips',
+  events: 'testData.phases.events',
+  links: 'testData.phases.links',
+  documents: 'testData.phases.documents',
+  geodata: 'testData.phases.geodata',
+  backdate: 'testData.phases.backdate',
 };
 
 /** The parts of the generator a planned table waits for; a part this client has no wording for is shown by its code. */
@@ -456,12 +497,19 @@ export default function TestDataPage() {
                 title: t('testData.progress'),
                 render: (_, row) =>
                   row.progressTotal > 0 ? (
-                    <Progress
-                      size="small"
-                      style={{ minWidth: 140 }}
-                      percent={Math.round((100 * row.progressDone) / row.progressTotal)}
-                      status={row.status === 'failed' ? 'exception' : row.status === 'running' ? 'active' : undefined}
-                    />
+                    <Flex vertical gap={0}>
+                      <Progress
+                        size="small"
+                        style={{ minWidth: 140 }}
+                        percent={Math.round((100 * row.progressDone) / row.progressTotal)}
+                        status={row.status === 'failed' ? 'exception' : row.status === 'running' ? 'active' : undefined}
+                      />
+                      {row.phase && (
+                        <Typography.Text type="secondary" data-testid="test-data-phase">
+                          {PHASE_KEYS[row.phase] ? t(PHASE_KEYS[row.phase]) : row.phase}
+                        </Typography.Text>
+                      )}
+                    </Flex>
                   ) : null,
               },
               {
@@ -550,6 +598,9 @@ const NOTE_KEYS: Record<string, string> = {
   peopleKeptInUse: 'testData.noteCodes.peopleKeptInUse',
   noPublicationsBesideData: 'testData.noteCodes.noPublicationsBesideData',
   restrictedCavesUnfiled: 'testData.noteCodes.restrictedCavesUnfiled',
+  noTerrainBuild: 'testData.noteCodes.noTerrainBuild',
+  noTerrainDerivatives: 'testData.noteCodes.noTerrainDerivatives',
+  terrainKept: 'testData.noteCodes.terrainKept',
 };
 
 /** A run's note in the reader's language; one this page does not know is shown as stored. */

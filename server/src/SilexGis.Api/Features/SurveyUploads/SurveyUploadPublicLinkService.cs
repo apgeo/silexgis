@@ -42,7 +42,7 @@ public sealed class SurveyUploadPublicLinkService(
     FeatureProtection protection,
     IDataProtectionProvider keys,
     IOptions<SurveyUploadOptions> options,
-    TimeProvider clock)
+    TimeProvider clock) : ISurveyUploadLinkIssuer
 {
     private const string Purpose = "SilexGis.SurveyUploadPublicLink";
 
@@ -50,6 +50,13 @@ public sealed class SurveyUploadPublicLinkService(
     public bool InstallationOn => options.Value.PublicLinks;
 
     private IDataProtector Protector => keys.CreateProtector(Purpose);
+
+    /// <inheritdoc />
+    public void Issue(SurveyUpload upload, Guid createdBy, SurveyUploadLinkAudience audience)
+    {
+        ArgumentNullException.ThrowIfNull(upload);
+        Add(upload.Id, createdBy, audience, acknowledgement: null);
+    }
 
     /// <summary>
     /// At completion: adds the upload's link to the tracked context, or records on the upload why

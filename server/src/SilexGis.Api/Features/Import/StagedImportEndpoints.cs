@@ -351,7 +351,7 @@ public static class StagedImportEndpoints
         {
             var (scanned, _, _) = await candidateService.ScanAsync(
                 geofile.Id, TermRuleSetStore.RulesOf(ruleSet), request.Options, ct);
-            var candidates = VectorHeldImportHandler.CandidatesOf(
+            var candidates = VectorHeldCandidates.CandidatesOf(
                 selection, decisions, scanned.ToDictionary(c => c.SourceId, c => c.SourceName), request.Options.LocationProtected);
 
             // A confirmation that sets every chosen row aside leaves a reviewer nothing to decide;
@@ -373,7 +373,7 @@ public static class StagedImportEndpoints
                 Mode = mode,
                 Options = payload.Options,
             };
-            await HeldFileImport.HoldAsync(db, held, ImportJson.Serialize(payload), VectorHeldImportHandler.Section, candidates, ct);
+            await HeldFileImport.HoldAsync(db, held, ImportJson.Serialize(payload), VectorHeldCandidates.Section, candidates, ct);
             return TypedResults.Accepted(
                 $"/api/v1/review/batches/{held.Id}",
                 new ImportCommitAcceptedDto(null, held.Id, candidates.Count, Held: true));

@@ -332,6 +332,8 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     // interface would be ceremony rather than a seam.
     builder.Services.AddScoped<SilexGis.Api.Features.TripTracking.TripPublicationAnnouncer>();
     builder.Services.AddScoped<SilexGis.Api.Features.SurveyUploads.SurveyUploadPublicLinkService>();
+    builder.Services.AddScoped<SilexGis.Infrastructure.Surveys.ISurveyUploadLinkIssuer>(
+        sp => sp.GetRequiredService<SilexGis.Api.Features.SurveyUploads.SurveyUploadPublicLinkService>());
     // A trip's tracking journal for whatever is printed about the trip outside the tracking
     // screen. An interface because the asker is another feature area, which may not reach into
     // this one: it asks, and tracking answers with its own reads, so one rule decides what of a

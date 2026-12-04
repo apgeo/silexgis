@@ -34,7 +34,7 @@ public static class TestDataParts
     public static IReadOnlyList<string> All { get; } = [Geography, People, Underground, Activity, Documents, Geodata, Accounts];
 
     /// <summary>The parts built so far; a table planned for one of them must be generated.</summary>
-    public static IReadOnlySet<string> Built { get; } = new HashSet<string>(StringComparer.Ordinal) { Geography, People, Underground, Activity, Documents };
+    public static IReadOnlySet<string> Built { get; } = new HashSet<string>(StringComparer.Ordinal) { Geography, People, Underground, Activity, Documents, Geodata, Accounts };
 }
 
 /// <summary>
@@ -149,6 +149,18 @@ public static class TestDataTables
         ["OpenIddictAuthorizations"] = X("made at sign-in"),
         ["OpenIddictScopes"] = X("shipped"),
         ["OpenIddictTokens"] = X("made at sign-in"),
+    };
+
+    /// <summary>
+    /// Tables a run writes only where the installation has what they need, with what that is. An
+    /// installation without it is a supported one, so a run there leaves them empty and says so in
+    /// its notes rather than writing rows that stand for work nothing will ever do.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> NeedService { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["terrain_builds"] = "a terrain tile-maker, and no terrain built yet",
+        ["terrain_build_sources"] = "a terrain tile-maker, and no terrain built yet",
+        ["terrain_derivative_layers"] = "a finished terrain build",
     };
 
     /// <summary>The tables the generator writes now: generated ones, and planned ones whose part is built.</summary>

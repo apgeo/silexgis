@@ -75,7 +75,7 @@ public static class TestDataUndergroundRemoval
     }
 
     /// <summary>Whether a job's payload names one of <paramref name="ids"/> anywhere in it.</summary>
-    private static bool NamesAny(string payload, HashSet<Guid> ids)
+    internal static bool NamesAny(string payload, HashSet<Guid> ids)
     {
         if (ids.Count == 0 || string.IsNullOrEmpty(payload))
         {

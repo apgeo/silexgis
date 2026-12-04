@@ -42,6 +42,8 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
         public const string Events = "events";
         public const string Links = "links";
         public const string Documents = "documents";
+        public const string Geodata = "geodata";
+        public const string Backdate = "backdate";
         public const string Verify = "verify";
     }
 
@@ -72,7 +74,8 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
                 session.Note(run.AccountPasswordHash is null ? TestDataNotes.AccountsWithoutPassword : TestDataNotes.AccountsSharePassword);
             }
 
-            var total = 11 + plan.Activity.Trips.Count + plan.Caves.Count + holders.Count + plan.People.Cavers.Count + plan.Regions.Count + plan.Caves.Count
+            var plans = plan.Caves.Where(c => c.Network is not null).OrderByDescending(c => c.SurveyedLength ?? 0).Take(profile.Geodata.CavePlans).ToList();
+            var total = 19 + plans.Count + plan.Activity.Trips.Count + plan.Caves.Count + holders.Count + plan.People.Cavers.Count + plan.Regions.Count + plan.Caves.Count
                 + plan.Caves.Count(c => c.WithSurvey);
             var done = 0;
             await ProgressAsync(session, Phases.Plan, done, total, ct);
@@ -199,6 +202,52 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
             await InScopeAsync(session, (services, db) => TestDataDocumentsWriter.WriteUploadBatchAsync(
                 db, services.GetRequiredService<Documents.UploadBatchService>(), session, ct), ct);
             await ProgressAsync(session, Phases.Documents, ++done, total, ct);
+
+            // Geodata and the devices' traces: the phones' people first, whose archive an import holds.
+            await InScopeAsync(session, async (_, db) =>
+            {
+                await TestDataDevicesWriter.WriteDevicePeopleAsync(db, session, ct);
+                await TestDataDevicesWriter.WriteRecordingsAsync(db, session, ct);
+                await TestDataDevicesWriter.WriteSyncSetsAsync(db, session, ct);
+            }, ct);
+            await ProgressAsync(session, Phases.Geodata, ++done, total, ct);
+            await InScopeAsync(session, (services, db) => TestDataGeodataWriter.WriteGeofilesAsync(db, services, session, ct), ct);
+            await ProgressAsync(session, Phases.Geodata, ++done, total, ct);
+
+            // Reading a file and holding its import each save in steps of their own, as the job and the route do.
+            await InScopeAsync(session, (services, db) => TestDataGeodataWriter.WriteStagedImportsAsync(db, services, session, ct), ct, transactional: false);
+            await ProgressAsync(session, Phases.Geodata, ++done, total, ct);
+            await InScopeAsync(session, (services, db) => TestDataGeodataWriter.WriteMapsAsync(db, services, session, ct), ct);
+            await ProgressAsync(session, Phases.Geodata, ++done, total, ct);
+            foreach (var chunk in plans.Chunk(CaveChunk))
+            {
+                await ThrowIfCancelRequestedAsync(run.Id, ct);
+                await InScopeAsync(session, (services, db) => TestDataGeodataWriter.WriteCavePlansAsync(db, services, session, chunk, ct), ct);
+                done += chunk.Length;
+                await ProgressAsync(session, Phases.Geodata, done, total, ct);
+            }
+
+            await InScopeAsync(session, (services, db) => TestDataGeodataWriter.WriteImportSessionsAsync(db, services, session, ct), ct);
+            await ProgressAsync(session, Phases.Geodata, ++done, total, ct);
+            await InScopeAsync(session, (services, db) => TestDataDevicesWriter.WriteSurveyUploadsAsync(db, services, session, ct), ct);
+            await ProgressAsync(session, Phases.Geodata, ++done, total, ct);
+            await InScopeAsync(session, async (services, db) =>
+            {
+                await TestDataDevicesWriter.WriteTermRuleSetsAsync(db, session, ct);
+                await TestDataDevicesWriter.WriteAccountExportAsync(db, session, ct);
+                await TestDataGeodataWriter.WriteMapLayerAsync(db, session, ct);
+                await TestDataGeodataWriter.WriteTerrainAsync(db, services, session, ct);
+            }, ct);
+            await ProgressAsync(session, Phases.Geodata, ++done, total, ct);
+
+            // Last, once every row and its history exist: when each was entered, moved to the story.
+            if (profile.Realism.BackdateTimestamps)
+            {
+                await InScopeAsync(session, async (_, db) =>
+                    session.Count("backdated", await TestDataBackdateSql.BackdateAsync(db, session.RunId, profile.Timeline.TripsFromYear, ct)), ct);
+            }
+
+            await ProgressAsync(session, Phases.Backdate, ++done, total, ct);
 
             await FinishAsync(session, TestDataRunStatus.Succeeded, error: null, total, ct);
             logger.LogInformation("Test-data run {RunId} wrote {Counts}", run.Id, JsonSerializer.Serialize(session.Counts));

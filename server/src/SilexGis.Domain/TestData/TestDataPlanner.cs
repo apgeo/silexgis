@@ -36,7 +36,14 @@ public static class TestDataPlanner
                 : c)];
         }
 
-        return new TestDataWorldPlan(profile, plannedRegions, caves, people, TestDataActivityPlanner.Plan(profile, regions, caves, people));
+        var activity = TestDataActivityPlanner.Plan(profile, regions, caves, people);
+        if (profile.Realism.EdgeCases)
+        {
+            var (edgeCaves, edgePeople, edgeActivity) = TestDataEdgeCases.Apply(caves, people, activity, marking);
+            return new TestDataWorldPlan(profile, plannedRegions, edgeCaves, edgePeople, edgeActivity);
+        }
+
+        return new TestDataWorldPlan(profile, plannedRegions, caves, people, activity);
     }
 
     /// <summary>The regions a profile places things in, in a fixed order.</summary>

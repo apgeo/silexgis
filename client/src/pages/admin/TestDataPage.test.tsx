@@ -115,6 +115,17 @@ describe('TestDataPage', () => {
     }
   });
 
+  it('says what a running run is doing, in the reader\'s words, and a phase it does not know by its code', () => {
+    overview.runs = [
+      run({ id: 'a', status: 'running', phase: 'geodata', progressDone: 40, progressTotal: 100 }),
+      run({ id: 'b', status: 'running', phase: 'somethingNew', progressDone: 1, progressTotal: 2 }),
+    ];
+    show();
+
+    const phases = screen.getAllByTestId('test-data-phase').map((p) => p.textContent);
+    expect(phases).toEqual(['maps, imports and devices', 'somethingNew']);
+  });
+
   it('names every field for a screen reader, the seed and the cave count among them', () => {
     const { container } = show();
 

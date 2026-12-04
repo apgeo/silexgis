@@ -56,6 +56,12 @@ public sealed class TestDataSession(Guid runId, Guid ownerUserId, TestDataWorldP
     /// <summary>The survey notes to be given the run's own document type once written.</summary>
     public List<(Guid Document, string Cave, decimal Length, string Title)> TypedDocuments { get; } = [];
 
+    /// <summary>The map files written so far, with the account that uploaded each.</summary>
+    public List<(Guid Geofile, Guid Owner)> Geofiles { get; } = [];
+
+    /// <summary>The phones' people written so far: the id the phone gave them, and the account that uploaded for them.</summary>
+    public List<(Guid DeviceUser, Guid Account)> DevicePeople { get; } = [];
+
     /// <summary>The survey model written for a cave, by the cave's plan index.</summary>
     public Dictionary<int, Guid> SurveyModels { get; } = [];
 
@@ -106,6 +112,9 @@ public sealed class TestDataSession(Guid runId, Guid ownerUserId, TestDataWorldP
         "trip_logs", "res_links", "expeditions", "events", "checklists", "trip_participant_roles", "expedition_roster_roles",
         "res_link_relation_types", "map_views", "saved_filters", "report_templates", "cave_potential_models", "caving_group_announcements",
         "albums", "feature_sets", "cabinets", "cave_types", "entrance_types", "rock_types", "feature_types",
+        "geofiles", "geofile_import_sessions", "georeferenced_maps", "raster_maps", "photo_import_sessions", "trip_import_sessions",
+        "speleoloc_import_sessions", "map_layers", "survey_uploads", "survey_upload_public_links", "user_survey_upload_preferences",
+        "sync_sets", "trip_recordings", "device_persons", "processing_profiles", "term_rule_sets", "account_data_exports",
     };
 
     /// <summary>

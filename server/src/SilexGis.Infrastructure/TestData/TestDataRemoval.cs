@@ -22,7 +22,7 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
 {
     /// <summary>Registry tables this removal knows how to remove; a run that lists another one is refused.</summary>
     public static IReadOnlySet<string> RemovableTables { get; } =
-        new HashSet<string>(TestDataSession.SelfListedTables.Concat(["features", "tags", "users", "trip_types", "document_types", "upload_batches"]), StringComparer.Ordinal);
+        new HashSet<string>(TestDataSession.SelfListedTables.Concat(["features", "tags", "users", "trip_types", "document_types", "upload_batches", "import_batches", "terrain_builds", "terrain_derivative_layers"]), StringComparer.Ordinal);
 
     private const int Chunk = 50;
 
@@ -87,12 +87,19 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
         var listed = rows.ToLookup(r => r.TableName, r => r.RowId, StringComparer.Ordinal);
         TestDataPeopleRemoval.Kept people;
         IReadOnlyList<StoredFile> storedGone;
+        TestDataGeodataLeftovers geodata;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var changes = scope.ServiceProvider.GetRequiredService<IChangeContext>();
             changes.Begin(ChangeSource.Generated);
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            geodata = await TestDataGeodataRemoval.RemoveAsync(
+                db,
+                scope.ServiceProvider.GetRequiredService<Documents.DocumentWriteService>(),
+                scope.ServiceProvider.GetRequiredService<FeatureWriteService>(),
+                listed,
+                ct);
             await TestDataActivityRemoval.RemoveAsync(db, listed, ct);
 
             // The underground before the people are decided on: the centrelines the reading drew are
@@ -110,15 +117,24 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
             // The bytes go once nothing names them any more; a file that cannot be deleted now is
             // logged and left on disk rather than failing a removal whose rows have gone.
             var store = scope.ServiceProvider.GetRequiredService<IFileStore>();
-            foreach (var file in storedGone)
+            foreach (var path in storedGone.Concat(geodata.Files).Select(f => f.StoragePath).Concat(geodata.Paths))
             {
                 try
                 {
-                    await store.DeleteAsync(file.StoragePath, ct);
+                    await store.DeleteAsync(path, ct);
                 }
                 catch (IOException e)
                 {
                     logger.LogWarning(e, "A removed test-data file could not be deleted from the store");
+                }
+            }
+
+            // A removed terrain build's tiles go from the workspace the build wrote them to.
+            if (geodata.TerrainBuilds.Count > 0 && scope.ServiceProvider.GetService<Terrain.TerrainWorkspace>() is { } workspace)
+            {
+                foreach (var build in geodata.TerrainBuilds)
+                {
+                    workspace.Remove(build);
                 }
             }
         }
@@ -192,6 +208,11 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
         if (people.Count + keptVocabulary > 0)
         {
             notes.Add(TestDataNotes.WithCount(TestDataNotes.PeopleKeptInUse, people.Count + keptVocabulary));
+        }
+
+        if (geodata.TerrainKept > 0)
+        {
+            notes.Add(TestDataNotes.WithCount(TestDataNotes.TerrainKept, geodata.TerrainKept));
         }
 
         if (keptInUse > 0)

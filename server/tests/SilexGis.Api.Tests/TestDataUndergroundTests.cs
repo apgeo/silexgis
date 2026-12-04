@@ -106,7 +106,8 @@ public sealed class TestDataUndergroundTests : IAsyncLifetime, IDisposable, ICla
                 (await db.Centerlines.AnyAsync(c => c.SurveyModelId == model.Id)).ShouldBeTrue(cave.Name);
             }
 
-            (await db.SurveySources.CountAsync(s => read.Select(m => m.CaveFeatureId).Contains(s.CaveFeatureId))).ShouldBe(12);
+            // The survey files the underground wrote; the uploads a run also makes keep sources of their own.
+            (await db.SurveySources.CountAsync(s => s.SurveyUploadId == null && read.Select(m => m.CaveFeatureId).Contains(s.CaveFeatureId))).ShouldBe(12);
             (await db.CaveDepthPlaces.CountAsync(p => read.Select(m => m.CaveFeatureId).Contains(p.CaveFeatureId))).ShouldBeGreaterThan(0);
         }
 

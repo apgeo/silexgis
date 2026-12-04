@@ -82,7 +82,12 @@ public sealed class TestDataDocumentsTests : IAsyncLifetime, IDisposable, IClass
             paths = stored.Select(f => f.StoragePath).ToList();
 
             // Photographs: read by the intake as a phone's are, the outside ones placed and dated by their own record.
-            var photos = stored.Where(f => f.MimeType == "image/jpeg").ToList();
+            // The photographs of caves and trips; those of a prospecting day waiting in somebody's photo import are not filed yet.
+            var sessions = listed.Where(r => r.TableName == "photo_import_sessions").Select(r => Guid.Parse(r.RowId)).ToList();
+            var waiting = (await db.PhotoImportSessions.Where(p => sessions.Contains(p.Id))
+                    .Select(p => p.FileIds).ToListAsync())
+                .SelectMany(ids => JsonSerializer.Deserialize<List<Guid>>(ids)!).ToHashSet();
+            var photos = stored.Where(f => f.MimeType == "image/jpeg" && !waiting.Contains(f.Id)).ToList();
             photos.ShouldNotBeEmpty();
             photos.ShouldContain(f => f.PositionSource == PhotoPositionSource.Exif && f.Geom != null && f.ContentCreatedAt != null);
             photos.Select(f => f.Sha256).Distinct().Count().ShouldBe(photos.Count, "two photographs are the same picture");
@@ -109,8 +114,10 @@ public sealed class TestDataDocumentsTests : IAsyncLifetime, IDisposable, IClass
             var albums = listed.Where(r => r.TableName == "albums").Select(r => Guid.Parse(r.RowId)).ToList();
             albums.ShouldNotBeEmpty();
             (await db.AlbumItems.CountAsync(i => albums.Contains(i.AlbumId))).ShouldBeGreaterThan(0);
-            var batch = listed.Single(r => r.TableName == "upload_batches");
-            (await db.UploadBatchItems.CountAsync(i => i.UploadBatchId == Guid.Parse(batch.RowId))).ShouldBeGreaterThan(0);
+            // The archive's batch; the survey uploads a run also makes each have a batch of their own.
+            var batchIds = listed.Where(r => r.TableName == "upload_batches").Select(r => Guid.Parse(r.RowId)).ToList();
+            var batch = await db.UploadBatches.SingleAsync(b => batchIds.Contains(b.Id) && b.Source != UploadSource.SurveyUpload);
+            (await db.UploadBatchItems.CountAsync(i => i.UploadBatchId == batch.Id)).ShouldBeGreaterThan(0);
         }
 
         // The documents are documents like any other: the administrator opens one.
