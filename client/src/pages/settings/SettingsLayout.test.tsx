@@ -109,4 +109,10 @@ describe('SettingsLayout', () => {
     expect(document.querySelector('.ant-select')).not.toBeNull();
     expect(screen.getByText('emails section')).toBeInTheDocument();
   });
+
+  // "Scans · Processing profiles" and its Romanian were cut off with an ellipsis in the side nav.
+  it('lets a long section name wrap in the side nav rather than be cut short', () => {
+    renderShell();
+    expect(screen.getByRole('menu')).toHaveClass('settings-nav');
+  });
 });

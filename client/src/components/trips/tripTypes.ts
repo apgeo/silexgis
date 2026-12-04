@@ -3,31 +3,39 @@ import type { TFunction } from 'i18next';
 import type { TripType } from '../../api/hooks.ts';
 
 /**
- * The trip purposes this client ships wording for. An installation may add its own rows, which
- * are shown exactly as whoever added them wrote them — one list, two sources of wording.
+ * The trip purposes this client ships wording for, with the English name each is installed
+ * under. An installation may add its own rows, which are shown exactly as whoever added them
+ * wrote them — one list, two sources of wording.
  *
  * The shipped codes are immutable on the server, so a code here always names the row it names.
  */
-export const SEEDED_TRIP_TYPE_CODES = [
-  'exploration',
-  'survey',
-  'maintenance',
-  'training',
-  'tourism',
-  'rescue',
-  'science',
-  'other',
-] as const;
+const INSTALLED_TRIP_TYPE_NAMES = {
+  exploration: 'Exploration',
+  survey: 'Survey / mapping',
+  maintenance: 'Maintenance / rigging',
+  training: 'Training',
+  tourism: 'Tourism / visit',
+  rescue: 'Rescue',
+  science: 'Science',
+  other: 'Other',
+} as const;
 
-export type SeededTripTypeCode = (typeof SEEDED_TRIP_TYPE_CODES)[number];
+export type SeededTripTypeCode = keyof typeof INSTALLED_TRIP_TYPE_NAMES;
+
+export const SEEDED_TRIP_TYPE_CODES = Object.keys(INSTALLED_TRIP_TYPE_NAMES) as SeededTripTypeCode[];
 
 export function isSeededTripTypeCode(code: string): code is SeededTripTypeCode {
   return (SEEDED_TRIP_TYPE_CODES as readonly string[]).includes(code);
 }
 
-/** A shipped purpose reads in the caller's language; a club's own reads as it was written. */
+/**
+ * A shipped purpose still under its installed name reads in the caller's language; one an
+ * administrator renamed, and a club's own, read as they were written, in either language.
+ */
 export function tripTypeLabel(type: TripType, t: TFunction): string {
-  return isSeededTripTypeCode(type.code) ? t(`trips.typeValues.${type.code}`) : type.name;
+  return isSeededTripTypeCode(type.code) && type.name === INSTALLED_TRIP_TYPE_NAMES[type.code]
+    ? t(`trips.typeValues.${type.code}`)
+    : type.name;
 }
 
 /**

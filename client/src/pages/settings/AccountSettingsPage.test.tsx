@@ -42,6 +42,11 @@ vi.mock('../../api/download.ts', async (importOriginal) => ({
 
 vi.mock('../../auth/auth.tsx', () => ({ useAuth: () => ({ refreshSession }) }));
 vi.mock('./CalendarFeedCard.tsx', () => ({ default: () => null }));
+// The language saves to the account through its own hook, which is not this page's to prove.
+const chooseLanguage = vi.fn();
+vi.mock('../../i18n/languageChoice.ts', () => ({
+  useLanguageChoice: () => ({ language: 'en', choose: chooseLanguage }),
+}));
 
 const { default: AccountSettingsPage } = await import('./AccountSettingsPage.tsx');
 
@@ -157,5 +162,25 @@ describe('the data export', () => {
 
     expect(await screen.findByText(t('settings.account.export.expired'))).toBeInTheDocument();
     expect(downloadFile).toHaveBeenCalledWith('/api/v1/me/data-export/e-1/download');
+  });
+});
+
+describe('language and region', () => {
+  // Language sat among the appearance switches under Accessibility, where nobody looks for it.
+  it('is a card of its own under Account, with the language in it', () => {
+    render(
+      <App>
+        <AccountSettingsPage />
+      </App>,
+    );
+    const card = screen.getByTestId('settings-language-region');
+    expect(card).toHaveTextContent(t('settings.account.languageRegion'));
+    expect(screen.getByRole('combobox', { name: t('common.language') })).toBeInTheDocument();
+  });
+
+  it('is named in Romanian too', () => {
+    const ro = i18n.getFixedT('ro');
+    expect(ro('settings.account.languageRegion')).not.toBe(t('settings.account.languageRegion'));
+    expect(ro('settings.account.languageRegionHint')).not.toBe(t('settings.account.languageRegionHint'));
   });
 });

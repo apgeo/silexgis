@@ -5,6 +5,7 @@ import type { Geometry } from 'ol/geom';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
+import { useWorkspaceStore, type WorkspaceSelection } from '../stores/workspaceStore.ts';
 import { onRowHover } from '../workspace/tableMapLink.ts';
 import { getEntranceSource } from './entranceLayer.ts';
 import { getSurfaceFeatureSource } from './featureLayer.ts';
@@ -75,10 +76,11 @@ export function highlightedGeometries(
  */
 export function attachRowHighlight(): () => void {
   let ids: ReadonlySet<string> = new Set();
+  let picked = pickedEntranceOf(useWorkspaceStore.getState().selection);
   const redraw = () => {
     source.clear(true);
     for (const geometry of highlightedGeometries(
-      ids,
+      picked === null ? ids : new Set([...ids, picked]),
       getEntranceSource().getFeatures(),
       getSurfaceFeatureSource().getFeatures(),
     )) {
@@ -86,7 +88,7 @@ export function attachRowHighlight(): () => void {
     }
   };
   const onLayerChange = () => {
-    if (ids.size > 0) {
+    if (ids.size > 0 || picked !== null) {
       redraw();
     }
   };
@@ -98,12 +100,27 @@ export function attachRowHighlight(): () => void {
     ids = next;
     redraw();
   });
+  // An entrance picked on the map selects its cave, and the ring is what still says which of the
+  // cave's entrances it was reached through. Only the entrance's own id is added: a cave picked
+  // from a list is not ringed here, which keeps this overlay's meaning to "pointed at or picked".
+  const unsubscribeSelection = useWorkspaceStore.subscribe((state, previous) => {
+    const next = pickedEntranceOf(state.selection);
+    if (next !== pickedEntranceOf(previous.selection)) {
+      picked = next;
+      redraw();
+    }
+  });
   return () => {
     unsubscribe();
+    unsubscribeSelection();
     entrances.un('change', onLayerChange);
     features.un('change', onLayerChange);
     source.clear(true);
   };
+}
+
+function pickedEntranceOf(selection: WorkspaceSelection | null): string | null {
+  return selection?.kind === 'entrance' ? selection.entranceId : null;
 }
 
 function highlightStyle(feature: FeatureLike): Style | Style[] {

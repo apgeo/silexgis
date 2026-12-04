@@ -22,9 +22,11 @@ describe('trip purpose wording', () => {
     expect(tripTypeLabel(survey, t)).toBe('Survey / mapping');
     expect(tripTypeLabel(batCount, t)).toBe('Bat count');
 
-    // The shipped wording is this client's, not the row's: an installation that renamed the row
-    // in its own database still reads the translation for a code the client ships wording for.
-    expect(tripTypeLabel({ ...survey, name: 'Renamed on the server' }, t)).toBe('Survey / mapping');
+    // An administrator who renamed a shipped purpose chose words for their club: those are shown
+    // as typed, in either language, rather than a translation of a name nobody there uses.
+    expect(tripTypeLabel({ ...survey, name: 'Cartare' }, t)).toBe('Cartare');
+    expect(tripTypeLabel({ ...survey, name: 'Cartare' }, i18n.getFixedT('ro'))).toBe('Cartare');
+    expect(tripTypeLabel(survey, i18n.getFixedT('ro'))).toBe(i18n.getFixedT('ro')('trips.typeValues.survey'));
   });
 
   it('says nothing at all for a trip with no purpose, or one the vocabulary has not arrived for', () => {

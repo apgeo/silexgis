@@ -436,7 +436,8 @@
     },
     "recentActivity": "Recent activity",
     "quickActions": "Quick actions",
-    "myViews": "My saved views",
+    "savedViews": "Saved views",
+    "sharedView": "Shared with you",
     "importFile": "Import file",
     "noActivity": "Nothing has been added yet.",
     "loadFailed": "The dashboard could not be loaded.",
@@ -608,7 +609,8 @@
       "arrayMax": "Choose at most ${max} for ${label}.",
       "arrayRange": "Choose between ${min} and ${max} for ${label}.",
       "pattern": "${label} is not in the expected form."
-    }
+    },
+    "moreActions": "More"
   },
   "notFoundPage": {
     "title": "No page at this address",
@@ -779,7 +781,8 @@
     },
     "scaleInvalid": "Type a scale such as 1:25000 or 25000.",
     "overviewMap": "Overview map",
-    "noSelectionInScene": "Click a feature in the scene to see details."
+    "noSelectionInScene": "Click a feature in the scene to see details.",
+    "viaEntrance": "via {{name}}"
   },
   "dialog": {
     "dockToSide": "Dock to the side of the map",
@@ -1809,7 +1812,8 @@
     "clearFilters": "Clear filters",
     "count_one": "{{count}} photograph",
     "count": "{{count}} photographs",
-    "albumCreated": "Album created."
+    "albumCreated": "Album created.",
+    "sharePrivateWarning": "Anyone with this link can see these photographs without an account, even though the album is marked Private."
   },
   "geodata": {
     "refusals": {
@@ -2980,7 +2984,7 @@
         "pictureNotFound": "That photograph is no longer on this moment — somebody else may have taken it off."
       },
       "publish": {
-        "title": "Follow link — anyone with the link, no account needed",
+        "title": "Public follow link — anyone with the address, no account needed",
         "explain": "A follow link lets somebody with no account watch the party come out: the trip's name, who is on it, where each was last reported, and the survey drawing with everybody on it. A cave whose coordinates are protected cannot be published at all.",
         "namesShown": "This installation publishes real names. Everybody on this trip is named on the page — and in any website block showing it — by the name the roster holds for them, unless somebody has been given a name of their own for this trip's page, which is shown instead.",
         "namesHidden": "Names are not published here. Everybody on this trip appears as a place in the party — Caver 1, Caver 2 — unless somebody has been given a name of their own for this trip's page.",
@@ -3020,7 +3024,13 @@
         "boundsWarning": "A protected cave, or one of its entrances, stands inside the area this trip's survey covers. This is a check by position only and cannot see inside the survey file — the survey may not enter that cave at all. Nothing was refused: look at the survey, and take the link back if it shows what should not be published.",
         "statusRanOut": "Run out",
         "ranOutAt": "Ran out {{when}}. It follows nobody any more — but while nobody takes it back, it can still keep this trip among its cave’s past trips, and its address still opens them.",
-        "revokeRanOutConfirm": "Take this follow link back? It already follows nobody. Taking it back also removes this trip from its cave’s past trips, unless another link of the trip still stands."
+        "revokeRanOutConfirm": "Take this follow link back? It already follows nobody. Taking it back also removes this trip from its cave’s past trips, unless another link of the trip still stands.",
+        "mintQuestionTitle": "Make a public follow link?",
+        "mintQuestionAudience": "Anyone with the address can open the page without an account — including anybody it is forwarded to.",
+        "mintQuestionShowsNames": "It shows the trip's name, everybody on it by their real names, where each was last reported, and the survey drawing — unless somebody has been given a name of their own for this trip's page, which is shown instead of their real name.",
+        "mintQuestionShowsPlaces": "It shows the trip's name, everybody on it as Caver 1, Caver 2…, where each was last reported, and the survey drawing — unless somebody has been given a name of their own for this trip's page, which is shown instead.",
+        "mintQuestionUntil": "It follows the party until the watch is closed, and at the latest until the day shown beside the address once it is made. After that it still opens this trip among its cave’s past trips until you take it back.",
+        "mintQuestionOk": "Make the link"
       },
       "published": {
         "title": "This trip is published",
@@ -3261,7 +3271,13 @@
         "area": "Area",
         "participant": "Person"
       }
-    }
+    },
+    "stageControl": "Stage: {{state}}",
+    "tabPlan": "Plan",
+    "planReportLater": "Report — written after the trip",
+    "planExpectedBack": "Expected back",
+    "planGoingIn": "Going in",
+    "planNothingYet": "Nothing of the plan is written down yet: where the party meets, when it goes in and who organises it are added by editing the trip."
   },
   "expeditions": {
     "problems": {
@@ -4483,7 +4499,9 @@
     "tracksFailed": "The lines of an imported file could not be loaded.",
     "layersFailed": "Some of the layers this view offers could not be read.",
     "filterLayersFailed": "A layer drawn from a filter could not be loaded.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "entranceOfCave": "Entrance · {{cave}}",
+    "entranceKind": "Entrance"
   },
   "caveview": {
     "dankezCaveView": {
@@ -5206,8 +5224,10 @@
       "manageElsewhere": "Change",
       "firstName": "First name",
       "lastName": "Surname",
+      "lastNameAudience": "Shown to the same people as your first name: the icon beside First name sets both.",
       "displayName": "Display name",
       "displayNameHint": "Shown beside everything you add. Without one you appear under a generated name.",
+      "displayNameAudience": "Everyone signed in always sees your display name; it has no switch.",
       "bio": "About",
       "phone": "Phone number",
       "phoneNone": "Not set",
@@ -5316,7 +5336,9 @@
         "revoke": "Revoke",
         "revokeConfirm": "Revoke this address? A calendar still using it will stop updating.",
         "revokedMessage": "Address revoked."
-      }
+      },
+      "languageRegion": "Language and region",
+      "languageRegionHint": "The language of every page and of the messages you are sent, and the way dates and numbers are written. It follows you to every device you sign in on."
     },
     "notifications": {
       "categories": "What to notify me about, and where",
@@ -5404,7 +5426,9 @@
       "mapChrome": "Hide the on-map controls",
       "reset": "Reset these",
       "resetDone": "Reset.",
-      "overviewMap": "Overview map on the map"
+      "overviewMap": "Small overview map in the corner of the map",
+      "overviewMapHint": "Shows where the part of the map on screen lies within the wider area.",
+      "mapChromeHint": "Leaves the map clear of its on-map buttons and panels in this browser — room to see on a small screen."
     },
     "advanced": {
       "wallsHeading": "Cave walls in the 3D view",
@@ -8912,7 +8936,8 @@
       "matched": "What it matched",
       "outcome": "What confirming would do",
       "instead": "Or point it at"
-    }
+    },
+    "takeLine": "Take line {{line}}"
   },
   "speleolocImport": {
     "title": "Import a trip recorded on a phone",
@@ -9056,7 +9081,8 @@
       "commitFailed": "The recording could not be imported.",
       "previewFailed": "This archive could not be read with the current choices.",
       "uploadFailed": "The archive could not be uploaded."
-    }
+    },
+    "takeScan": "Take this scan"
   },
   "hypsometry": {
     "altitudesRelative": "The survey was uploaded without the altitude of its zero point: these heights are relative to that point, not above sea level, and spring levels are not shown.",
@@ -11567,6 +11593,95 @@
       "container": "Left {{count}} waiting renders to other nodes: their film format is one this node does not write.",
       "disk_one": "Left 1 waiting render to other nodes: it needs about {{needs}} of disk, and this node said it has {{free}} free.",
       "disk": "Left {{count}} waiting renders to other nodes: one needs about {{needs}} of disk, and this node said it has {{free}} free."
+    }
+  },
+  "welcome": {
+    "title": "Welcome to SilexGIS",
+    "seeNow": "For now you see what is shared with every account: caves and maps your installation has opened to all its members.",
+    "joinGroup": "To see what your club keeps for its members, ask one of the club's group managers to add you to its caving group.",
+    "confirmEmail": "Confirm your email: open the link we sent to {{email}}.",
+    "toCaves": "Caves",
+    "toDashboard": "Dashboard",
+    "toSettings": "Your profile",
+    "close": "Got it",
+    "inGroup": "Your account already belongs to a caving group, so you see what your installation shares with every account and what that group keeps for its members."
+  },
+  "builtIn": {
+    "caveTypes": {
+      "cave": "Cave",
+      "pit": "Pit / Aven",
+      "spring_cave": "Spring cave",
+      "mine": "Mine / Artificial cavity",
+      "rock_shelter": "Rock shelter"
+    },
+    "entranceTypes": {
+      "natural": "Natural",
+      "excavated": "Excavated / Dug open",
+      "artificial": "Artificial / Adit",
+      "collapsed": "Collapsed"
+    },
+    "rockTypes": {
+      "limestone": "Limestone",
+      "dolomite": "Dolomite",
+      "marble": "Marble",
+      "gypsum": "Gypsum",
+      "salt": "Salt",
+      "conglomerate": "Conglomerate",
+      "sandstone": "Sandstone",
+      "volcanic": "Volcanic rock",
+      "other": "Other"
+    },
+    "featureTypes": {
+      "sinkhole": "Sinkhole / Doline",
+      "pitch": "Pitch",
+      "chimney": "Chimney",
+      "tunnel": "Tunnel",
+      "lake": "Lake / Pond",
+      "water_flow": "Spring / Water flow",
+      "fracture_line": "Fracture line / Fault",
+      "peak": "Peak",
+      "wall": "Wall / Crag",
+      "bivouac": "Bivouac",
+      "exploration_point": "Exploration point",
+      "desobstruction": "Desobstruction",
+      "continuation": "Continuation",
+      "calm": "Calm",
+      "detritus": "Detritus",
+      "driller": "Drilling point",
+      "flag": "Flag / Marker",
+      "generic": "Generic feature",
+      "arrow": "Arrow / Direction",
+      "stalactite": "Stalactite / Speleothem",
+      "calcite_dome": "Calcite dome",
+      "cave_sector": "Cave sector",
+      "karst_area": "Karst area",
+      "massif": "Massif / Mountain",
+      "cave_system": "Cave system",
+      "building": "Building",
+      "work_area": "Work area",
+      "cave_area": "Cave area",
+      "cave_place": "Cave place",
+      "surface_area": "Surface area",
+      "cave": "Cave",
+      "hill": "Hill",
+      "geological_unit": "Geological unit",
+      "structural_measurement": "Structural measurement"
+    },
+    "permissionGroups": {
+      "full-administrators": "Full Administrators",
+      "all-users": "All Users",
+      "administrators": "Administrators",
+      "caving-group-managers": "Caving Group Managers",
+      "editors": "Editors",
+      "reviewers": "Reviewers"
+    },
+    "permissionGroupDescriptions": {
+      "full-administrators": "Can do everything, and no rule can take that away; the installation always keeps at least one.",
+      "all-users": "Every account is in it without being added: what it grants, everybody signed in has.",
+      "administrators": "Can read and change almost everything, through rules an installation may edit — unlike Full Administrators.",
+      "caving-group-managers": "Can add people to caving groups and take them out, which moves what those people may see.",
+      "editors": "Can add, change and share the content: caves, maps, trips and documents.",
+      "reviewers": "Can read past who an entry is shared with, to check it; they change nothing by being here."
     }
   }
 }

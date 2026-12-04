@@ -327,10 +327,10 @@ describe('SpeleolocImportPage', () => {
     // ...and the station that will actually be written is beside it rather than nowhere.
     expect(screen.getByTestId(`speleoloc-import-named-${NO_MARKER}`).textContent).toContain('A12');
 
-    // The switch, the count and the confirmation say the same thing about that row.
+    // The tick, the count and the confirmation say the same thing about that row.
     const take = screen.getByTestId(`speleoloc-import-take-${NO_MARKER}`);
     expect(take).toHaveProperty('disabled', false);
-    expect(take.getAttribute('aria-checked')).toBe('true');
+    expect(take).toBeChecked();
     await waitFor(() =>
       expect(screen.getByTestId('speleoloc-import-commit').textContent).toContain('3'),
     );

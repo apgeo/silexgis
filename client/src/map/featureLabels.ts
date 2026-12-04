@@ -37,6 +37,19 @@ export function entranceLabel(properties: Record<string, unknown>): string | und
 }
 
 /**
+ * The entrance's own name and its cave's, each only when the layer carried one — for a surface
+ * that names the entrance and says separately whose it is.
+ */
+export function entranceNames(properties: Record<string, unknown>): {
+  entranceName?: string;
+  caveName?: string;
+} {
+  const entranceName = text(properties.name);
+  const caveName = text(properties.caveName);
+  return { ...(entranceName ? { entranceName } : {}), ...(caveName ? { caveName } : {}) };
+}
+
+/**
  * How a surface feature is named: its own name, and what kind of thing it is.
  *
  * An unnamed feature is labelled with its kind alone, which is the useful half — "Sinkhole" says

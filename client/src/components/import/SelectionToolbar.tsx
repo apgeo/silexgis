@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Card, Flex, Input, Segmented, Select, Space, Typography } from 'antd';
+import { Card, Flex, Input, Segmented, Select, Typography } from 'antd';
 import Button from '../Button.tsx';
+import RowPickButtons from './RowPickButtons.tsx';
+import { invertedChoice } from './rowChoice.ts';
 import { useTranslation } from 'react-i18next';
 import type { ImportTargetKind } from '../../api/hooks.ts';
 
@@ -58,44 +60,18 @@ export default function SelectionToolbar({
 }: Props) {
   const { t } = useTranslation();
 
-  const selectAll = () => onSelectedChange(new Set(selectableIds));
-  const selectNone = () => onSelectedChange(new Set());
-  const invert = () => {
-    const next = new Set(selected);
-    for (const id of selectableIds) {
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-    }
-    onSelectedChange(next);
-  };
 
   return (
     <Card size="small" styles={{ body: { paddingBlock: 10 } }}>
       <Flex vertical gap={10}>
-        <Flex gap={8} wrap align="center">
-          {/* Named, and set apart from the filter row below: three joined buttons beside a joined
-              filter control read as one more filter, when these choose rows to import. */}
-          <Typography.Text type="secondary" id="import-select-rows-label">
-            {t('vectorImport.selectRows')}
-          </Typography.Text>
-          <Space.Compact role="group" aria-labelledby="import-select-rows-label">
-            <Button size="small" disabled={disabled} onClick={selectAll} data-testid="import-select-all">
-              {t('vectorImport.selectAll')}
-            </Button>
-            <Button size="small" disabled={disabled} onClick={selectNone}>
-              {t('vectorImport.selectNone')}
-            </Button>
-            <Button size="small" disabled={disabled} onClick={invert}>
-              {t('vectorImport.selectInvert')}
-            </Button>
-          </Space.Compact>
-          <Typography.Text type="secondary">
-            {t('vectorImport.selectedCount', { count: selected.size, total: filteredIds.length })}
-          </Typography.Text>
-        </Flex>
+        <RowPickButtons
+          disabled={disabled}
+          onAll={() => onSelectedChange(new Set(selectableIds))}
+          onNone={() => onSelectedChange(new Set())}
+          onInvert={() => onSelectedChange(invertedChoice(selected, selectableIds))}
+          allTestId="import-select-all"
+          status={t('vectorImport.selectedCount', { count: selected.size, total: filteredIds.length })}
+        />
 
         <Flex gap={8} wrap align="center">
           <Input.Search

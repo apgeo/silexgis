@@ -13,12 +13,18 @@ vi.mock('../../api/hooks.ts', () => ({
 
 const { default: ExpeditionStateControl } = await import('./ExpeditionStateControl.tsx');
 
+/** The control with its stage list opened, where every move but announcing is offered. */
 function show(state: ActivityState, canEdit = true) {
-  return render(
+  const view = render(
     <App>
       <ExpeditionStateControl expeditionId="camp-1" state={state} visibility="cavingGroup" canEdit={canEdit} />
     </App>,
   );
+  const stage = screen.queryByTestId('activity-stage');
+  if (stage) {
+    fireEvent.click(stage);
+  }
+  return view;
 }
 
 const publishButton = () => screen.queryByRole('button', { name: 'Publish' });

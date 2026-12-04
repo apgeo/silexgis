@@ -39,6 +39,8 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'altitudeCheck.verdict.',
   'attachments.roles.',
   'auth.mfaMethod_',
+  'builtIn.',
+  'builtIn.permissionGroupDescriptions.',
   'calendar.grouping.dimensions.',
   'calendar.sourceValues.',
   'calendar.views.',

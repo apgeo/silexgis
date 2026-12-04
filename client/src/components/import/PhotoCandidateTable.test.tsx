@@ -161,3 +161,33 @@ describe('the Decision column of the photo review', () => {
     expect(decisionCell()).toHaveTextContent('Create');
   });
 });
+
+describe('choosing places in the photo review', () => {
+  // The same All / None / Invert as the other import reviews, over every place the server says
+  // may be created — not only the ones on this page.
+  it('ticks every place, none, or the other ones at once', () => {
+    const onSelectedChange = vi.fn();
+    render(
+      <PhotoCandidateTable
+        items={[place]}
+        defaultKind="caveEntrance"
+        decisions={{}}
+        selected={new Set(['file-1'])}
+        selectableKeys={['file-1', 'file-2', 'file-3']}
+        onSelectedChange={onSelectedChange}
+        onDecision={vi.fn()}
+        onFocus={vi.fn()}
+        page={1}
+        pageSize={25}
+        total={3}
+        onPageChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect([...onSelectedChange.mock.lastCall![0]]).toEqual(['file-1', 'file-2', 'file-3']);
+    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    expect([...onSelectedChange.mock.lastCall![0]]).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Invert' }));
+    expect([...onSelectedChange.mock.lastCall![0]]).toEqual(['file-2', 'file-3']);
+  });
+});

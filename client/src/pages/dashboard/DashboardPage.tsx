@@ -23,6 +23,7 @@ import {
   Skeleton,
   Statistic,
   Switch,
+  Tag,
   Typography,
 } from 'antd';
 import Button from '../../components/Button.tsx';
@@ -34,6 +35,7 @@ import {
   useCreateDoor,
   useDashboardSummary,
   useMapViews,
+  useMe,
   useMyTripLogs,
   useWorkAreas,
   type DashboardActivityItem,
@@ -61,6 +63,9 @@ export default function DashboardPage() {
   const { data: summary, isLoading, isError, refetch } = useDashboardSummary();
   const viewsRead = useMapViews();
   const { data: views } = viewsRead;
+  // The list holds the reader's own views and the ones shared with them; the second kind is
+  // marked, so a view somebody else can change or withdraw is not taken for one's own.
+  const { data: me } = useMe();
   // Only the top of the tree here. The board is a way into a season, not the overview: the levels
   // beneath are opened on the overview, which knows how to draw and frame them.
   const workAreasRead = useWorkAreas();
@@ -315,17 +320,20 @@ export default function DashboardPage() {
               )}
             </Card>
 
-            <Card title={t('dashboard.myViews')}>
+            <Card title={t('dashboard.savedViews')}>
               {views?.length ? (
                 <Flex vertical gap={8} align="stretch">
                   {views.map((view) => (
-                    <Button
-                      key={view.id}
-                      icon={<EnvironmentOutlined />}
-                      onClick={() => navigate(`/map?view=${view.id}`)}
-                    >
-                      {view.name}
-                    </Button>
+                    <Flex key={view.id} gap={8} align="center" data-testid={`dashboard-view-${view.id}`}>
+                      <Button
+                        icon={<EnvironmentOutlined />}
+                        onClick={() => navigate(`/map?view=${view.id}`)}
+                        style={{ flex: 1, minWidth: 0 }}
+                      >
+                        {view.name}
+                      </Button>
+                      {me && view.ownerUserId !== me.id && <Tag>{t('dashboard.sharedView')}</Tag>}
+                    </Flex>
                   ))}
                 </Flex>
               ) : viewsRead.isError ? (

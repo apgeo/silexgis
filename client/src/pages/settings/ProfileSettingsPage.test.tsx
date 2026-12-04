@@ -120,4 +120,16 @@ describe('the profile page', () => {
     expect(await screen.findByText(t('settings.problems.cavingClubUnknown'))).toBeInTheDocument();
     expect(screen.queryByText(t('common.saved'))).toBeNull();
   });
+
+  it('says beside Surname and Display name who always sees them, which has no switch of its own', () => {
+    show();
+    expect(screen.getByText(t('settings.profile.lastNameAudience'))).toBeInTheDocument();
+    expect(screen.getByText(t('settings.profile.displayNameAudience'))).toBeInTheDocument();
+    expect(t('settings.profile.lastNameAudience')).toBe(
+      'Shown to the same people as your first name: the icon beside First name sets both.',
+    );
+    expect(i18n.getFixedT('ro')('settings.profile.displayNameAudience')).not.toBe(
+      t('settings.profile.displayNameAudience'),
+    );
+  });
 });

@@ -2,7 +2,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { ownContext, test } from './consoleGuard.ts';
 import { asPerson, editorOfItsOwn, tryAsPerson } from './arrange.ts';
-import { deleteFeature, login, paletteEntry, confirmOk } from './helpers.ts';
+import { deleteFeature, login, paletteEntry, confirmOk, confirmDelete, pressMore } from './helpers.ts';
 import { bearerToken, uploadMapPng } from './rastermapApi.ts';
 
 /**
@@ -606,8 +606,8 @@ test('a trip log takes part in links from its own page', async ({ page }) => {
   // has a "Deleted trips" button, still on screen while the trip's page arrives, and a pattern
   // that matches any button named for deleting presses that one instead.
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('trip-delete').click();
-  await confirmOk(page, { scope: page.getByRole('tooltip') });
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await accepted(page, 'Deleted.');
 });
 

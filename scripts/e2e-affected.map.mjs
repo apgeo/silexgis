@@ -215,7 +215,7 @@ export const specs = {
   ],
   search: ['documents.spec.ts'],
   settings: [
-    'settings.spec.ts', 'not-found.spec.ts', 'saved-filter-audience.spec.ts', 'coordinate-converter.spec.ts',
+    'settings.spec.ts', 'settings-language-nav.spec.ts', 'not-found.spec.ts', 'saved-filter-audience.spec.ts', 'coordinate-converter.spec.ts',
     'accessibility.spec.ts', 'account-identity.spec.ts', 'two-factor-sign-in.spec.ts',
   ],
   sms: ['notifications.spec.ts', 'notification-health.spec.ts'],

@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import { SETTINGS_SECTIONS, sectionFromPath, type SettingsSection } from './sections.ts';
+import './SettingsLayout.css';
 
 const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   profile: <UserOutlined />,
@@ -92,6 +93,7 @@ export default function SettingsLayout() {
             selectedKeys={[section]}
             onClick={({ key }) => navigate(`/settings/${key}`)}
             items={items}
+            className="settings-nav"
             // No rail border: this menu is inline content, not a sider.
             style={{ width: 220, borderInlineEnd: 0, position: 'sticky', top: 24, alignSelf: 'flex-start' }}
           />

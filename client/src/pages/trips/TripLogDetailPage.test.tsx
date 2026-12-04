@@ -160,6 +160,13 @@ function renderPage(entry = `/trip-logs/${TRIP}`) {
   return render(pageElement(entry));
 }
 
+/** Opens the page's "More" menu and answers its items, in the order they are listed. */
+async function openMore() {
+  fireEvent.click(screen.getByTestId('trip-more'));
+  const menu = await screen.findByRole('menu');
+  return Array.from(menu.querySelectorAll('[role="menuitem"]')) as HTMLElement[];
+}
+
 afterEach(cleanup);
 beforeEach(() => {
   tripSpy.mockReturnValue({ data: trip(), isPending: false });
@@ -271,7 +278,7 @@ describe('the trip page', () => {
     expect(screen.getByTestId('trip-photo-import')).toBeTruthy();
   });
 
-  it('opens the edit and permissions dialogs only when asked, on this trip', () => {
+  it('opens the edit and permissions dialogs only when asked, on this trip', async () => {
     canSpy.mockReturnValue(true);
     renderPage();
     expect(screen.queryByTestId('trip-form-open')).toBeNull();
@@ -280,8 +287,73 @@ describe('the trip page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Edit/ }));
     expect(screen.getByTestId('trip-form-open')).toHaveTextContent(TRIP);
 
+    await openMore();
     fireEvent.click(screen.getByTestId('trip-permissions'));
     expect(screen.getByTestId('trip-permissions-open')).toHaveTextContent(`tripLog:${TRIP}`);
+  });
+
+  // Every action used to be a button of equal weight, in three rows on a phone, with Delete moving
+  // about as the language and the stage changed how the others wrapped. Edit stays in view; the
+  // rest go under one "More", and Delete is its last item whatever else is listed.
+  it('keeps Edit in view and puts the rest under More, with Delete always last', async () => {
+    canSpy.mockReturnValue(true);
+    renderPage();
+
+    expect(screen.getByRole('button', { name: /Edit/ })).toBeVisible();
+    expect(screen.queryByTestId('trip-open-report')).toBeNull();
+    expect(screen.queryByTestId('trip-delete')).toBeNull();
+
+    const items = await openMore();
+    expect(items.map((item) => item.getAttribute('data-testid'))).toEqual([
+      'trip-open-report',
+      'trip-permissions',
+      'trip-import-track',
+      'trip-delete',
+    ]);
+  });
+
+  it('keeps the one action a reader has as a button, with no menu around it', () => {
+    canSpy.mockReturnValue(false);
+    renderPage();
+    expect(screen.getByTestId('trip-open-report')).toBeVisible();
+    expect(screen.queryByTestId('trip-more')).toBeNull();
+  });
+
+  // A trip still being planned has no report yet: it used to open on the report's empty sections,
+  // with where and when the party meets nowhere on the tab.
+  it('opens a trip being planned on its plan, with the report folded away until after the trip', () => {
+    tripSpy.mockReturnValue({
+      data: trip({
+        state: 'planned',
+        entryTime: '08:30:00',
+        expectedReturnAt: '2026-03-14T18:00:00Z',
+        meetingGeom: { type: 'Point', coordinates: [22.5, 46.5] },
+        proposers: [{ caverId: 'c9', roleId: 1, name: 'Invented Organiser' }] as never,
+      } as Partial<TripLogInfo>),
+      isPending: false,
+    });
+    renderPage();
+
+    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'true');
+    const plan = screen.getByTestId('trip-plan');
+    expect(plan).toHaveTextContent('08:30');
+    expect(plan).toHaveTextContent('Invented Organiser');
+    // The meeting point's map and the trip's sketch, both on the plan's tab.
+    expect(screen.getAllByTestId('sketch')).toHaveLength(2);
+    expect(screen.queryByText('what the trip recorded')).toBeNull();
+    fireEvent.click(screen.getByText('Report — written after the trip'));
+    expect(screen.getByText('what the trip recorded')).toBeTruthy();
+  });
+
+  it('names the plan in Romanian too', async () => {
+    const { default: i18n } = await import('../../i18n');
+    const ro = i18n.getFixedT('ro');
+    const en = i18n.getFixedT('en');
+    for (const key of ['trips.tabPlan', 'trips.planReportLater', 'trips.planExpectedBack', 'trips.planNothingYet']) {
+      expect(ro(key)).not.toBe(key);
+      expect(en(key)).not.toBe(key);
+    }
+    expect(ro('trips.planReportLater')).not.toBe(en('trips.planReportLater'));
   });
 
   it('says "no such trip" for a trip the server refused, instead of loading forever', () => {
@@ -395,17 +467,18 @@ describe('the trip page', () => {
    */
   describe('deleting', () => {
     const confirmation = async () => {
+      await openMore();
       fireEvent.click(screen.getByTestId('trip-delete'));
-      return (await screen.findByRole('tooltip')).textContent ?? '';
+      return (await screen.findByRole('dialog')).textContent ?? '';
     };
 
     beforeEach(() => canSpy.mockReturnValue(true));
 
-    it('keeps Delete in the fixed place at the far end of the header, apart from Edit', () => {
+    it('keeps Delete the last item of More, set apart from the rest by a rule', async () => {
       renderPage();
-      const destructive = screen.getByTestId('page-header-destructive');
-      expect(destructive).toContainElement(screen.getByTestId('trip-delete'));
-      expect(screen.getByTestId('page-header-actions').lastElementChild).toBe(destructive);
+      const items = await openMore();
+      expect(items.at(-1)).toBe(screen.getByTestId('trip-delete'));
+      expect(screen.getByTestId('trip-delete').previousElementSibling).toHaveClass('ant-dropdown-menu-item-divider');
     });
 
     it('says the trip can be restored and for how long, as the server reported it', async () => {
@@ -443,15 +516,17 @@ describe('the trip page', () => {
       configSpy.mockReturnValue({ data: undefined, isLoading: true });
       const { rerender } = renderPage();
 
-      expect(screen.getByTestId('trip-delete')).toBeDisabled();
+      await openMore();
+      expect(screen.getByTestId('trip-delete')).toHaveAttribute('aria-disabled', 'true');
       fireEvent.click(screen.getByTestId('trip-delete'));
-      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
       configSpy.mockReturnValue({ data: { deletedRetentionDays: 30 }, isLoading: false });
       rerender(pageElement());
 
-      expect(screen.getByTestId('trip-delete')).toBeEnabled();
-      const text = await confirmation();
+      expect(screen.getByTestId('trip-delete')).toHaveAttribute('aria-disabled', 'false');
+      fireEvent.click(screen.getByTestId('trip-delete'));
+      const text = (await screen.findByRole('dialog')).textContent ?? '';
       expect(text).toContain('It can be restored from Deleted trips for 30 days.');
     });
   });
@@ -467,7 +542,7 @@ describe('the trip page', () => {
       expect(line).toContainElement(screen.getByRole('heading', { level: 1, name: trip().title }));
       const actions = screen.getByTestId('page-header-actions');
       expect(actions.style.flex).toBe('1 1 100%');
-      expect(actions).toContainElement(screen.getByTestId('trip-open-report'));
+      expect(actions).toContainElement(screen.getByTestId('trip-more'));
     } finally {
       window.innerWidth = desktopWidth;
     }
@@ -482,7 +557,7 @@ describe('the trip page', () => {
     canSpy.mockReturnValue(true);
     renderPage();
 
-    const actions = screen.getByTestId('trip-open-report').closest('.ant-flex');
+    const actions = screen.getByTestId('trip-more').closest('.ant-flex');
     expect(actions).toHaveStyle({ flexWrap: 'wrap' });
   });
 
@@ -507,9 +582,10 @@ describe('the trip page', () => {
 
     it('offers no import to a reader', () => {
       canSpy.mockReturnValue(false);
-      renderPage();
+      const { container } = renderPage();
 
       expect(screen.queryByTestId('trip-import-track')).toBeNull();
+      expect(container.querySelector('input[type="file"]')).toBeNull();
     });
   });
 });

@@ -93,7 +93,9 @@ export default function FeatureTypesPage() {
   const canRead = hasAccessAction(capabilities?.domains.taxonomies, 'read');
   const canWrite = hasAccessAction(capabilities?.domains.taxonomies, 'write');
   const canDelete = hasAccessAction(capabilities?.domains.taxonomies, 'delete');
-  const { data: types, isLoading, isError, error: readError, refetch } = useFeatureTypes();
+  // The names as stored: this is where they are edited, and a translation offered for editing
+  // would turn into a rename on save.
+  const { data: types, isLoading, isError, error: readError, refetch } = useFeatureTypes({ asStored: true });
   const createType = useCreateFeatureType();
   const updateType = useUpdateFeatureType();
   const deleteType = useDeleteFeatureType();
