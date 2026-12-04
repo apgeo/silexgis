@@ -944,6 +944,7 @@
       "clubFields": "Club fields"
     },
     "fields": {
+      "cavingGroup": "Caving group",
       "otherToponyms": "Other toponyms",
       "description": "Description",
       "website": "Website",
@@ -981,6 +982,10 @@
       "cavingGroup": "Caving group",
       "authenticated": "Authenticated users",
       "public": "Public"
+    },
+    "unnamedGroup": {
+      "formWarning": "No caving group is named. Until one is, only the people who may edit this cave can see it — not the members of any group, and not other signed-in users.",
+      "pageWarning": "This cave is marked \"Caving group\" but names no group, so only the people who may edit it can see it. Name a group on its edit page to share it with that group."
     },
     "explorationValues": {
       "unknown": "Unknown",
@@ -3321,7 +3326,10 @@
       "closedAt": "Closed",
       "partyEmpty": "Nobody is on this trip's list.",
       "unnamed": "Unnamed person",
-      "openTracking": "Open this trip's tracking"
+      "openTracking": "Open this trip's tracking",
+      "callout": "Callout {{at}}",
+      "calloutNone": "No callout arranged",
+      "openCallout": "Open this trip's callout"
     },
     "albums": "Albums about this camp",
     "noAlbums": "No albums about this camp yet.",
@@ -8363,7 +8371,13 @@
     "viewByType": "By type",
     "viewHistogram": "Length",
     "viewLengthDepth": "Length vs depth",
-    "viewRankSize": "Rank–size"
+    "viewRankSize": "Rank–size",
+    "countsFailed": "The counts over the whole list could not be read. Try again in a moment.",
+    "nothingListed": "This list holds no caves.",
+    "nothingMeasuredWhole": "No cave in this list has a surveyed length.",
+    "typeAxis": "Cave type",
+    "wholeLengthNote": "Counted over all {{total}} caves this list holds, not only this page; {{measured}} of them carry a surveyed length. Caves without one are absent rather than counted as zero.",
+    "wholeTypeNote": "Counted over all {{total}} caves this list holds, not only this page."
   },
   "registryStats": {
     "basis": {

@@ -114,6 +114,28 @@ export function useRegistryDistribution(params: RegistryDistributionParams) {
   });
 }
 
+/** How the caves a register list narrows to are distributed, counted over the whole result. */
+export type CaveListDistribution = components['schemas']['CaveListDistributionDto'];
+
+/** The narrowing a register list was asked with, spelled as the distribution route spells it. */
+export type CaveListDistributionParams = NonNullable<
+  paths['/api/v1/caves/distribution']['get']['parameters']['query']
+>;
+
+/**
+ * Counts over every cave a register list narrows to — not the page on screen. Asked with the
+ * list's own narrowing, so the counts and the list's total describe one set; filed under the
+ * caves' key so an edit to any cave refreshes it with the list.
+ */
+export function useCaveListDistribution(params: CaveListDistributionParams, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.caveDistribution(params),
+    queryFn: () => unwrap(api.GET('/api/v1/caves/distribution', { params: { query: params } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
 /** How two measured columns move together, over the caves recording both. */
 export type RegistryCorrelation = components['schemas']['RegistryCorrelationDto'];
 

@@ -699,13 +699,15 @@ export default function CaveListPage() {
           },
         ]}
       />
-      {/* The panel is handed the same narrowing the list ran, so it can tell whether a
-          registry-wide grouping may honestly be laid over these caves. */}
+      {/* The panel is handed the same narrowing the list ran: its counts are asked with it over
+          the whole result, and it tells whether a registry-wide grouping may honestly be laid
+          over these caves. */}
       {!answeredEmpty && (
         <CaveDistributionPanel
           caves={data?.items ?? []}
           typeName={typeName}
           scope={distributionScope}
+          counted={{ filter: listToken, bbox: address.bbox }}
         />
       )}
       <KarstLinkExportModal

@@ -944,6 +944,7 @@
       "clubFields": "Câmpurile clubului"
     },
     "fields": {
+      "cavingGroup": "Grup de speologie",
       "otherToponyms": "Alte toponime",
       "description": "Descriere",
       "website": "Site web",
@@ -981,6 +982,10 @@
       "cavingGroup": "Grup de speologie",
       "authenticated": "Utilizatori autentificați",
       "public": "Publică"
+    },
+    "unnamedGroup": {
+      "formWarning": "Nu este numit niciun grup de speologie. Până când este numit unul, doar cei care pot modifica această peșteră o pot vedea — nici membrii vreunui grup, nici alți utilizatori autentificați.",
+      "pageWarning": "Această peșteră este marcată „Grup de speologie”, dar nu numește niciun grup, așa că doar cei care o pot modifica o văd. Numește un grup în pagina ei de modificare pentru a o împărți cu acel grup."
     },
     "explorationValues": {
       "unknown": "Necunoscut",
@@ -3321,7 +3326,10 @@
       "closedAt": "Încheiată",
       "partyEmpty": "Nimeni nu este pe lista acestei ture.",
       "unnamed": "Persoană fără nume",
-      "openTracking": "Deschide urmărirea acestei ture"
+      "openTracking": "Deschide urmărirea acestei ture",
+      "callout": "Apel de urgență {{at}}",
+      "calloutNone": "Niciun apel de urgență stabilit",
+      "openCallout": "Deschide apelul de urgență al acestei ture"
     },
     "albums": "Albume despre această tabără",
     "noAlbums": "Încă niciun album despre această tabără.",
@@ -8363,7 +8371,13 @@
     "viewByType": "După tip",
     "viewHistogram": "Lungime",
     "viewLengthDepth": "Lungime vs denivelare",
-    "viewRankSize": "Rang–mărime"
+    "viewRankSize": "Rang–mărime",
+    "countsFailed": "Numărătoarea pe toată lista nu a putut fi citită. Încearcă din nou peste câteva momente.",
+    "nothingListed": "Lista nu conține nicio peșteră.",
+    "nothingMeasuredWhole": "Nicio peșteră din această listă nu are lungime măsurată.",
+    "typeAxis": "Tip de peșteră",
+    "wholeLengthNote": "Numărat pe toate cele {{total}} peșteri din această listă, nu doar pe pagina de față; {{measured}} dintre ele au o lungime măsurată. Peșterile fără lungime lipsesc, nu sunt numărate ca zero.",
+    "wholeTypeNote": "Numărat pe toate cele {{total}} peșteri din această listă, nu doar pe pagina de față."
   },
   "registryStats": {
     "basis": {
