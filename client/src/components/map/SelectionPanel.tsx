@@ -425,9 +425,18 @@ function CaveCard({
 
   return (
     <div style={{ padding: 12 }}>
-      <Typography.Title level={5} style={{ marginTop: 0 }}>
+      <Typography.Title level={5} style={{ marginTop: 0, marginBottom: entrance ? 0 : undefined }}>
         {cave.name}
       </Typography.Title>
+      {/* Picking an entrance selects its cave, which is what members look for; this line keeps the
+          entrance it was reached through in view, so the panel does not read as if the marker
+          pressed had been the cave's own. It waits for the entrance to be read: a read still running
+          or one that failed is not an entrance without a name, so neither shows as "Unnamed". */}
+      {entrance && (
+        <Typography.Paragraph type="secondary" data-testid="selection-via-entrance">
+          {t('map.viaEntrance', { name: entrance.name ?? t('features.unnamed') })}
+        </Typography.Paragraph>
+      )}
       <PanelSectionsMenu scope={scope} />
       {/* An entrance is a feature in its own right, so the sections hang off the thing that was
           actually clicked: a link recorded from an entrance names that entrance, not the cave it

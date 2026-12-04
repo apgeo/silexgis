@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { clusterCellOf } from '../geo/cluster.ts';
-import { entranceLabel, surfaceFeatureLabel } from '../map/featureLabels.ts';
+import { entranceLabel, entranceNames, surfaceFeatureLabel } from '../map/featureLabels.ts';
 import { surfaceFeaturePalette } from '../map/markerPalette.ts';
 import {
   featuresOf,
@@ -86,6 +86,7 @@ export function entranceMarkers(collection: unknown, zoom: number): Scene3DMarke
     }
     const icon = entranceIcon(properties.approximate === true);
     const label = entranceLabel(properties);
+    const names = entranceNames(properties);
     for (const position of positions) {
       // A payload per position rather than one shared across them, because each carries where it
       // is: a feature with several points is several markers, and chrome pinned to one of them
@@ -96,6 +97,7 @@ export function entranceMarkers(collection: unknown, zoom: number): Scene3DMarke
         caveId,
         anchor: drawnOnTheGround(position),
         ...(label ? { label } : {}),
+        ...names,
       };
       markers.push({ position, clampToGround: true, image: icon.image, scale: icon.scale, id });
     }

@@ -44,6 +44,12 @@ export interface EntrancePick extends Scene3DPickChrome {
   kind: 'entrance';
   entranceId: string;
   caveId: string;
+  /**
+   * The entrance's own name and its cave's, carried apart from the joined label so a callout can
+   * title the pick by the entrance and say underneath which cave it belongs to.
+   */
+  entranceName?: string;
+  caveName?: string;
 }
 
 /** A feature from the cross-kind overlay. */

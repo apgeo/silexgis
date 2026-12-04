@@ -86,8 +86,8 @@ export default function Scene3DOverlay({
   const calloutRef = useRef<HTMLDivElement>(null);
 
   const hoverLabel = hovered ? describe(hovered, t) : undefined;
-  const selectedTitle = selected ? describe(selected, t) : undefined;
-  const selectedKind = selected ? kindName(selected, t) : undefined;
+  const selectedTitle = selected ? calloutTitle(selected, t) : undefined;
+  const selectedKind = selected ? calloutKind(selected, t) : undefined;
   const selectedAnchor = anchorOf(selected);
 
   /**
@@ -264,7 +264,36 @@ function describe(payload: Scene3DPickPayload, t: Translate): string {
   if (payload.kind === 'cluster') {
     return t('map.clusterTitle', { count: payload.count });
   }
+  if (payload.kind === 'entrance') {
+    return payload.label ?? t('scene3d.entranceKind');
+  }
   return payload.label ?? kindName(payload, t);
+}
+
+/**
+ * The callout's title: for an entrance its own name, since the line under it names the cave.
+ */
+function calloutTitle(payload: Scene3DPickPayload, t: Translate): string {
+  if (payload.kind === 'entrance' && payload.entranceName && payload.caveName) {
+    return payload.entranceName;
+  }
+  return describe(payload, t);
+}
+
+/**
+ * What the picked thing is, under its title. An entrance is called an entrance, with its cave,
+ * rather than by the name of the layer it was drawn on: selecting it selects that cave, and the
+ * line is what tells the viewer so.
+ */
+function calloutKind(payload: Scene3DPickPayload, t: Translate): string | undefined {
+  if (payload.kind === 'entrance') {
+    if (payload.caveName) {
+      return t('scene3d.entranceOfCave', { cave: payload.caveName });
+    }
+    // Without a label the title already says "Entrance"; saying it twice adds nothing.
+    return payload.label ? t('scene3d.entranceKind') : undefined;
+  }
+  return kindName(payload, t);
 }
 
 /** The name of the overlay a pick came from, in the same words the layer controls use. */

@@ -24,9 +24,9 @@ export default function Scene3DPage() {
       <div className="scene3d-page-scene">
         <Scene3DView syncUrlHash />
       </div>
-      <aside className="scene3d-page-dock" aria-label={t('map.detailsTitle')}>
+      <aside className="scene3d-page-dock" aria-label={t('map.tabSelection')}>
         <Typography.Text strong className="scene3d-page-dock-title">
-          {t('map.detailsTitle')}
+          {t('map.tabSelection')}
         </Typography.Text>
         <SelectionPanel inScene />
       </aside>

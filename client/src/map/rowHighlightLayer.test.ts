@@ -2,6 +2,7 @@
 import Feature from 'ol/Feature';
 import { LineString, Point } from 'ol/geom';
 import { afterEach, describe, expect, it } from 'vitest';
+import { useWorkspaceStore } from '../stores/workspaceStore.ts';
 import { announceRowHover } from '../workspace/tableMapLink.ts';
 import { getEntranceSource } from './entranceLayer.ts';
 import { getSurfaceFeatureSource } from './featureLayer.ts';
@@ -13,6 +14,7 @@ function entrance(id: string, caveId: string, at: [number, number]): Feature {
 
 afterEach(() => {
   announceRowHover(null);
+  useWorkspaceStore.getState().setSelection(null);
   getEntranceSource().clear(true);
   getSurfaceFeatureSource().clear(true);
 });
@@ -73,6 +75,26 @@ describe('the row highlight overlay', () => {
     getEntranceSource().addFeatures([entrance('e1', 'cave-a', [7, 8])]);
     getEntranceSource().changed();
     expect(getRowHighlightSource().getFeatures()).toHaveLength(1);
+    detach();
+  });
+
+  it('rings the entrance a cave was picked through, and lets go when the selection moves on', () => {
+    getEntranceSource().addFeatures([entrance('e1', 'cave-a', [1, 1]), entrance('e2', 'cave-a', [2, 2])]);
+    const detach = attachRowHighlight();
+
+    useWorkspaceStore.getState().setSelection({ kind: 'entrance', entranceId: 'e2', caveId: 'cave-a' });
+    const ringed = getRowHighlightSource().getFeatures();
+    expect(ringed).toHaveLength(1);
+    expect((ringed[0].getGeometry() as Point).getCoordinates()).toEqual([2, 2]);
+
+    // A list row pointed at meanwhile is ringed as well, not instead.
+    announceRowHover(['e1']);
+    expect(getRowHighlightSource().getFeatures()).toHaveLength(2);
+    announceRowHover(null);
+
+    // A cave picked in a list, not through an entrance, rings nothing of its own.
+    useWorkspaceStore.getState().setSelection({ kind: 'cave', caveId: 'cave-a' });
+    expect(getRowHighlightSource().getFeatures()).toHaveLength(0);
     detach();
   });
 
