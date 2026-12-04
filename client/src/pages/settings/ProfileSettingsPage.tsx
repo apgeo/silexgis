@@ -127,14 +127,26 @@ export default function ProfileSettingsPage() {
               >
                 <Input maxLength={100} />
               </Form.Item>
-              <Form.Item name="lastName" label={t('settings.profile.lastName')} style={{ flex: 1, minWidth: 200 }}>
+              {/* Surname has no switch of its own: it is shown or hidden with the first name, as
+                  one real name, so the field says so rather than looking unprotected. */}
+              <Form.Item
+                name="lastName"
+                label={t('settings.profile.lastName')}
+                extra={t('settings.profile.lastNameAudience')}
+                style={{ flex: 1, minWidth: 200 }}
+              >
                 <Input maxLength={100} />
               </Form.Item>
             </Flex>
             <Form.Item
               name="displayName"
               label={t('settings.profile.displayName')}
-              extra={t('settings.profile.displayNameHint')}
+              extra={
+                <Flex vertical>
+                  <span>{t('settings.profile.displayNameHint')}</span>
+                  <span>{t('settings.profile.displayNameAudience')}</span>
+                </Flex>
+              }
             >
               <Input maxLength={100} />
             </Form.Item>
