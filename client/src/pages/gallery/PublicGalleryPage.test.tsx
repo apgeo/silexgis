@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
@@ -106,6 +106,23 @@ describe('PublicGalleryPage', () => {
 });
 
 describe('SharedAlbumPage', () => {
+  it('gives a page seen without an account a slim header with the application and a way to sign in', () => {
+    state.sharedAlbum = {
+      data: { title: 'Invented expedition', description: null, photos: [] },
+      isPending: false,
+      isError: false,
+      refetch,
+    };
+    showAlbum();
+    const header = screen.getByTestId('public-page-header');
+    expect(header).toHaveTextContent(t('app.name'));
+    expect(within(header).getByRole('link', { name: t('auth.signIn') })).toHaveAttribute('href', '/login');
+
+    cleanup();
+    showGallery();
+    expect(screen.getByTestId('public-page-header')).toBeTruthy();
+  });
+
   it('shows the album the link opens', () => {
     state.sharedAlbum = {
       data: { title: 'Invented expedition', description: 'Pictures from an invented trip.', photos: [photo('c', 'Invented pitch')] },
