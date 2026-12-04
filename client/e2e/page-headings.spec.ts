@@ -53,7 +53,7 @@ for (const [label, size] of [
     test.setTimeout(300_000);
     await login(page);
     // The size is set before each page loads: shrinking the window under an open map is a
-    // separate matter from the heading, and would make this spec fail for it.
+    // separate matter from the heading, with a spec of its own.
     await page.setViewportSize(size);
     for (const path of [...VISIBLE, ...HIDDEN]) {
       // A pop-out panel and a public page are drawn without the application's frame, which is

@@ -99,6 +99,7 @@ import { useMapFilterState } from '../components/map/useMapFilterState.ts';
 import { useFilterLayers } from '../components/map/useFilterLayers.ts';
 import { useWorkspaceDocks } from '../components/map/workspace/useWorkspaceDocks.tsx';
 import { useWorkspaceRow } from '../components/map/workspace/useWorkspaceRow.tsx';
+import { matchFold } from '../components/map/workspace/dockFold.ts';
 import { useMapUrlRequests } from '../components/map/useMapUrlRequests.ts';
 import { claimHomeView } from '../components/map/homeViewClaim.ts';
 import { useMapShortcuts } from '../components/map/useMapShortcuts.ts';
@@ -150,29 +151,13 @@ export default function MapPage() {
   // so the toggle's label and the dock never disagree. A fold the panel made itself has already
   // reached the store by then, and asks for nothing here.
   useEffect(() => {
-    const panel = layersPanelRef.current;
-    if (isMobile || !panel) {
-      return;
-    }
-    if (docks.leftHidden !== panel.isCollapsed()) {
-      if (docks.leftHidden) {
-        panel.collapse();
-      } else {
-        panel.expand();
-      }
+    if (!isMobile) {
+      matchFold(layersPanelRef.current, docks.leftHidden);
     }
   }, [docks.leftHidden, isMobile, layersPanelRef]);
   useEffect(() => {
-    const panel = detailsPanelRef.current;
-    if (isMobile || !panel) {
-      return;
-    }
-    if (docks.rightHidden !== panel.isCollapsed()) {
-      if (docks.rightHidden) {
-        panel.collapse();
-      } else {
-        panel.expand();
-      }
+    if (!isMobile) {
+      matchFold(detailsPanelRef.current, docks.rightHidden);
     }
   }, [docks.rightHidden, isMobile, detailsPanelRef]);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);

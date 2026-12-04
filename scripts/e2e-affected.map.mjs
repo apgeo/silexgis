@@ -139,6 +139,8 @@ export const specs = {
   jobs: ['survey-extraction.spec.ts', 'documents.spec.ts'],
   map: [
     'map-workspace-narrow-pane.spec.ts',
+    // A window narrowed to a phone's width and widened again under an open map.
+    'map-window-resize.spec.ts',
     'map-editing.spec.ts', 'cave-clustering.spec.ts', 'karst-density.spec.ts', 'karst-autocorrelation.spec.ts',
     'karst-layers.spec.ts', 'geology.spec.ts', 'passage-depth-layer.spec.ts', 'trip-map.spec.ts', 'panel.spec.ts', 'mobile.spec.ts', 'mobile-ios.spec.ts',
     'accessibility.spec.ts', 'workspace-state.spec.ts', 'map-filters.spec.ts', 'table-map.spec.ts',
