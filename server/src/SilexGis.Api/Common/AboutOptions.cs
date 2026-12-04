@@ -13,8 +13,9 @@ public sealed class AboutOptions
     public string SourceUrl { get; set; } = "https://github.com/apgeo/silexgis";
 
     /// <summary>
-    /// What this installation calls itself in the messages it sends — the <c>{appName}</c>
-    /// placeholder every message template may use.
+    /// What this installation calls itself: in the messages it sends (the <c>{appName}</c>
+    /// placeholder every message template may use) and in the header of pages seen without an
+    /// account.
     /// </summary>
     public string InstanceName { get; set; } = "SilexGIS";
 }

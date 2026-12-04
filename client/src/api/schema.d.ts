@@ -75,7 +75,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Application name, version, license and source-code location. */
+        /** Application name, version, license, source-code location and the installation's own name. */
         get: operations["aboutGet"];
         put?: never;
         post?: never;
@@ -9962,6 +9962,7 @@ export interface components {
             version: string;
             license: string;
             sourceUrl: string;
+            instanceName: string;
         };
         AccessAction: string;
         AccessCatalogDomainDto: {

@@ -33,6 +33,7 @@ import type {
 // Query keys live here so invalidation stays precise.
 export const queryKeys = {
   me: ['me'] as const,
+  about: ['about'] as const,
   filterVocabulary: ['filters', 'vocabulary'] as const,
   filterQuery: (body: FilterQueryBody) => ['filters', 'query', body] as const,
   filterResolve: (world: string, ids: readonly string[]) =>

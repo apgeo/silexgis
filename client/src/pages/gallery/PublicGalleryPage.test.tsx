@@ -17,11 +17,13 @@ import { ApiError } from '../../api/client.ts';
 const state = vi.hoisted(() => ({
   publicPhotos: {} as Record<string, unknown>,
   sharedAlbum: {} as Record<string, unknown>,
+  about: {} as Record<string, unknown>,
 }));
 
 vi.mock('../../api/hooks.ts', () => ({
   usePublicPhotos: () => state.publicPhotos,
   useSharedAlbum: () => state.sharedAlbum,
+  useAbout: () => state.about,
 }));
 
 // The grid and the viewer have tests of their own; here only which pictures reach them matters.
@@ -45,6 +47,7 @@ const refetch = vi.fn();
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   refetch.mockReset();
+  state.about = { data: undefined };
 });
 afterEach(cleanup);
 
@@ -121,6 +124,20 @@ describe('SharedAlbumPage', () => {
     cleanup();
     showGallery();
     expect(screen.getByTestId('public-page-header')).toBeTruthy();
+  });
+
+  it("names the installation in the header once the server has said its name", () => {
+    state.sharedAlbum = {
+      data: { title: 'Invented expedition', description: null, photos: [] },
+      isPending: false,
+      isError: false,
+      refetch,
+    };
+    state.about = { data: { name: 'SilexGIS', instanceName: 'Invented caving club' } };
+    showAlbum();
+    const header = screen.getByTestId('public-page-header');
+    expect(header).toHaveTextContent('Invented caving club');
+    expect(header).not.toHaveTextContent(t('app.name'));
   });
 
   it('shows the album the link opens', () => {
