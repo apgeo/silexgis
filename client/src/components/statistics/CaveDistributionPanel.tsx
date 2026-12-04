@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Card, Col, Empty, Row, Segmented, Typography } from 'antd';
+import { Alert, Card, Col, Empty, Row, Segmented, Spin, Typography } from 'antd';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+  useCaveListDistribution,
   useRegistryClustering,
+  type CaveListDistribution,
+  type CaveListDistributionParams,
   type CaveListItem,
   type CaveListParams,
 } from '../../api/hooks.ts';
@@ -18,15 +21,15 @@ import {
 } from './caveClustering.ts';
 import ClusterPopulationNote from './ClusterPopulationNote.tsx';
 import {
-  CategoryBoxChart,
   CcdfChart,
   CorrelationChart,
-  HistogramChart,
   PrincipalAxesChart,
   type CorrelationSeries,
 } from './DistributionCharts.tsx';
 import PrincipalAxesNote from './PrincipalAxesNote.tsx';
 import { axisTitle } from './principalAxesLabels.ts';
+import { RegistryDistributionChart } from './RegistryDistributionChart.tsx';
+import type { DistributionBar } from './registryDistribution.ts';
 
 interface CaveDistributionPanelProps {
   caves: CaveListItem[];
@@ -38,6 +41,12 @@ interface CaveDistributionPanelProps {
    * having done so.
    */
   scope: CaveListParams;
+  /**
+   * The narrowing the list itself was asked with, without its paging. The length and by-type
+   * counts are asked of the server with exactly this, so they cover every cave the list holds and
+   * agree with its total.
+   */
+  counted: CaveListDistributionParams;
 }
 
 type View = 'histogram' | 'ccdf' | 'correlation' | 'byType';
@@ -50,19 +59,21 @@ type ScatterMode = 'measures' | 'axes';
  * length, length against depth, and length by cave type.
  *
  * <p>
- * Everything here is computed from the rows the list already fetched, so it describes **the caves
- * on this page** and nothing wider. The panel says so underneath, and that sentence is
- * load-bearing rather than decorative: a reader who takes these for registry-wide figures will
- * draw a conclusion the data does not support, and two readers on different pages will disagree
- * about the same registry, which looks exactly like a defect.
+ * The length and by-type views are counts, and counts are taken by the server over **every cave
+ * the list holds** — the whole narrowed result under the list's own visibility rule, not the page
+ * on screen — and drawn as bars. The rank–size and length-against-depth views need each cave's
+ * own figures, so they are drawn from the rows the list already fetched and describe **the caves
+ * on this page**. The note underneath says which of the two the chart in front of the reader is,
+ * and that sentence is load-bearing rather than decorative: a reader who takes a page's picture
+ * for registry-wide figures will draw a conclusion the data does not support.
  * </p>
  * <p>
  * A cave with no surveyed length is absent from these charts, not plotted as zero — an unmeasured
  * cave and a cave measured at nothing are different claims, and only one of them is ever true.
  * </p>
  */
-export default function CaveDistributionPanel({ caves, typeName, scope }: CaveDistributionPanelProps) {
-  const { t } = useTranslation();
+export default function CaveDistributionPanel({ caves, typeName, scope, counted }: CaveDistributionPanelProps) {
+  const { t, i18n } = useTranslation();
   const [view, setView] = useState<View>('histogram');
   const [scatterMode, setScatterMode] = useState<ScatterMode>('measures');
 
@@ -90,6 +101,10 @@ export default function CaveDistributionPanel({ caves, typeName, scope }: CaveDi
   // contradiction the null scope exists to prevent. So the scope, not the cache, decides whether
   // there is a grouping on this screen at all.
   const clustering = clusteringScope === null ? undefined : answered;
+
+  // The counts over the whole result, asked only while a view that draws them is on screen.
+  const wholeView = view === 'histogram' || view === 'byType';
+  const whole = useCaveListDistribution(counted, wholeView);
 
   const lengths = useMemo(
     () => caves.map((c) => c.surveyedLength).filter((v): v is number => typeof v === 'number' && v > 0),
@@ -134,22 +149,36 @@ export default function CaveDistributionPanel({ caves, typeName, scope }: CaveDi
     }));
   }, [axes, caves, clustering, t]);
 
-  const groups = useMemo(() => {
-    const byType = new Map<number, number[]>();
-    for (const cave of caves) {
-      if (typeof cave.surveyedLength !== 'number' || cave.surveyedLength <= 0) continue;
-      const bucket = byType.get(cave.caveTypeId) ?? [];
-      bucket.push(cave.surveyedLength);
-      byType.set(cave.caveTypeId, bucket);
-    }
-    return [...byType.entries()]
-      .map(([id, values]) => ({ label: typeName(id) || String(id), values }))
-      .sort((a, b) => b.values.length - a.values.length);
-  }, [caves, typeName]);
-
   const lengthLabel = t('karstStats.lengthAxis');
 
+  const wholeBars = useMemo(
+    () => (whole.data ? countBars(whole.data, view, typeName, i18n.language) : []),
+    [whole.data, view, typeName, i18n.language],
+  );
+
+  const wholeBody = () => {
+    if (whole.isError && !whole.data) {
+      return <Alert type="warning" showIcon title={t('karstStats.countsFailed')} data-testid="cave-distribution-failed" />;
+    }
+    if (!whole.data) {
+      return <Spin />;
+    }
+    if (wholeBars.length === 0) {
+      return <Empty description={t(view === 'byType' ? 'karstStats.nothingListed' : 'karstStats.nothingMeasuredWhole')} />;
+    }
+    return (
+      <RegistryDistributionChart
+        bars={wholeBars}
+        xLabel={view === 'byType' ? t('karstStats.typeAxis') : lengthLabel}
+        testId={view === 'byType' ? 'chart-cave-types' : 'chart-cave-lengths'}
+      />
+    );
+  };
+
   const body = () => {
+    if (wholeView) {
+      return wholeBody();
+    }
     if (lengths.length === 0) {
       return <Empty description={t('karstStats.nothingMeasured')} />;
     }
@@ -198,11 +227,21 @@ export default function CaveDistributionPanel({ caves, typeName, scope }: CaveDi
             />
           </>
         );
-      case 'byType':
-        return <CategoryBoxChart groups={groups} yLabel={lengthLabel} logScale />;
       default:
-        return <HistogramChart values={lengths} logCount xLabel={lengthLabel} />;
+        return null;
     }
+  };
+
+  const note = () => {
+    if (!wholeView) {
+      return t('karstStats.scopeNote', { shown: lengths.length, total: caves.length });
+    }
+    if (!whole.data) {
+      return null;
+    }
+    return view === 'byType'
+      ? t('karstStats.wholeTypeNote', { total: whole.data.total })
+      : t('karstStats.wholeLengthNote', { measured: whole.data.measured, total: whole.data.total });
   };
 
   return (
@@ -241,10 +280,43 @@ export default function CaveDistributionPanel({ caves, typeName, scope }: CaveDi
         <Row>
           <Col span={24}>{body()}</Col>
         </Row>
-        <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-          {t('karstStats.scopeNote', { shown: lengths.length, total: caves.length })}
+        <Typography.Paragraph
+          type="secondary"
+          style={{ marginTop: 8, marginBottom: 0 }}
+          data-testid="cave-distribution-note"
+        >
+          {note()}
         </Typography.Paragraph>
       </div>
     </Card>
   );
+}
+
+/**
+ * The server's counts as bars: the length intervals in their order, every one of them, an empty
+ * interval included; or the cave types, most numerous first, named rather than numbered.
+ */
+function countBars(
+  answer: CaveListDistribution,
+  view: View,
+  typeName: (id: number) => string,
+  language: string,
+): DistributionBar[] {
+  if (view === 'byType') {
+    return answer.byType.map((entry) => ({
+      lowerBound: 0,
+      upperBound: 0,
+      count: entry.count,
+      merged: false,
+      label: typeName(entry.caveTypeId) || String(entry.caveTypeId),
+    }));
+  }
+  const bound = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+  return answer.lengths.map((interval) => ({
+    lowerBound: interval.lowerBound,
+    upperBound: interval.upperBound,
+    count: interval.count,
+    merged: false,
+    label: `${bound.format(interval.lowerBound)}–${bound.format(interval.upperBound)}`,
+  }));
 }

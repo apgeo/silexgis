@@ -3161,7 +3161,7 @@ the reasoning beside each one.
 | `SILEXGIS__Conversion__Enabled` | `false` | use a document-conversion service so office documents can be read page by page. Needs the converter overlay running; without it those documents are still stored, searched and downloaded |
 | `SILEXGIS__Conversion__Url` | — | where that service is, e.g. `http://convert:3000` |
 | `SILEXGIS__Conversion__TimeoutSeconds` | `120` | how long one conversion may take before it is given up on |
-| `SILEXGIS__Speologie__ApiKey` | *(empty: switched off)* | the personal key that lets the cave catalogue search speologie.org and import caves from it; obtained from the profile page of an account there. Also settable by an administrator in the application |
+| `SILEXGIS__Speologie__ApiKey` | *(empty: switched off)* | the personal key that lets the cave catalogue search speologie.org and import caves from it; obtained from the profile page of an account there. Set on the server only: the application has no screen for it, and an administrator who opens the catalogue page without it is told which variable to set |
 | `SILEXGIS__Speologie__Endpoint` | `https://www.speologie.org/api/graphql` | where that register answers |
 | `SILEXGIS__Speologie__TimeoutSeconds` / `SILEXGIS__Speologie__MaxRetries` | `20` / `2` | how long one call may take, and how many times one that failed for a reason that may pass is tried again |
 | `SILEXGIS__Speologie__MinRequestIntervalMs` | `1000` | the shortest gap between two calls leaving this installation. Calls are made one at a time, so this is a true floor on the rate; slow on purpose, because the register asks for restraint |

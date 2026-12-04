@@ -69,6 +69,12 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
     private Guid entranceDenyOwn;
     private Guid caveOwnDeniedPriv;   // private, owned by ownDenied — deny-own beats ownership
     private Guid caveOwnKindPriv;     // private, owned by ownKindAllowed — their own∧cave target
+    private Guid areaOpen;            // authenticated karst area, not protected
+    private Guid caveUnnamedGroup;    // caving-group visibility naming NO group, inside areaOpen
+    private Guid entranceUnnamedGroup;
+    private Guid areaUnnamedGroup;    // karst area marked caving-group naming no group
+    private Guid caveInUnnamedArea;   // public cave inside areaUnnamedGroup
+    private Guid entranceInUnnamedArea; // its private entrance: read through the cave, not stopped
     private Guid featureSetId;
     private Guid[] candidateIds = [];
 
@@ -133,6 +139,27 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         // ownKindAllowed is a regular account and cannot author caves; ownership is a row
         // fact, so the owner authors it and the fact is set directly.
         caveOwnKindPriv = await CreateCaveAsync(owner, "Par OwnKind", "private");
+
+        // A row marked "caving group" that names no group stops the visibility cascade: neither it
+        // nor what sits inside it is read through the open area above. But it stops only what lies
+        // inside it — a public cave filed in such an area still lends its entrance its audience.
+        areaOpen = await CreateAreaAsync("Par Open Area", "authenticated", locationProtected: false);
+        caveUnnamedGroup = await CreateCaveAsync(owner, "Par Unnamed", "cavingGroup", parentId: areaOpen);
+        entranceUnnamedGroup = await AddEntranceAsync(owner, caveUnnamedGroup);
+        // The feature form refuses that shape for an area, but imported or older rows carry it, so
+        // it is set in storage.
+        areaUnnamedGroup = await CreateAreaAsync("Par Unnamed Area", "authenticated", locationProtected: false);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Features.Where(f => f.Id == areaUnnamedGroup)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(f => f.Visibility, Visibility.CavingGroup)
+                    .SetProperty(f => f.CavingGroupId, (Guid?)null));
+        }
+
+        caveInUnnamedArea = await CreateCaveAsync(owner, "Par In Unnamed", "public", parentId: areaUnnamedGroup);
+        entranceInUnnamedArea = await AddEntranceAsync(owner, caveInUnnamedArea);
 
         // Direct object-scope grants ride the per-object surface (the one-off-grant
         // shape of the entry model).
@@ -204,7 +231,8 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             cavePrivate, caveAuth, entranceAuth, caveCavingGroup, caveEntryOnly, areaProt,
             caveChain, entranceChain, caveProt, entranceProt, caveCavingGroupProt,
             entranceCavingGroupProt, caveDenyOwn, entranceDenyOwn, caveOwnDeniedPriv,
-            caveOwnKindPriv,
+            caveOwnKindPriv, areaOpen, caveUnnamedGroup, entranceUnnamedGroup, areaUnnamedGroup,
+            caveInUnnamedArea, entranceInUnnamedArea,
         ];
     }
 
@@ -292,6 +320,49 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         visible["own-kind-allowed"].ShouldNotContain(caveOwnDeniedPriv);
         visible["own-kind-allowed"].ShouldNotContain(caveEntryOnly);
         visible["own-kind-allowed"].ShouldContain(caveAuth);
+        // A caving-group row naming no group: its editors read it, nobody reads it or what sits
+        // inside it through the open area above — not even a member of some caving group — while
+        // a public cave inside an unnamed area still lends its private entrance its audience.
+        foreach (var reader in new[] { "stranger", "groupMate" })
+        {
+            visible[reader].ShouldContain(areaOpen);
+            visible[reader].ShouldNotContain(caveUnnamedGroup);
+            visible[reader].ShouldNotContain(entranceUnnamedGroup);
+            visible[reader].ShouldNotContain(areaUnnamedGroup);
+            visible[reader].ShouldContain(caveInUnnamedArea);
+            visible[reader].ShouldContain(entranceInUnnamedArea);
+        }
+    }
+
+    /// <summary>
+    /// The callers that look at deletions (the tombstones a device is sent, restore rights) pass
+    /// an unfiltered ancestry, and a deleted row is asked about itself through the ancestor walk.
+    /// A deleted row whose own visibility admits the reader stays admitted under an unnamed
+    /// caving-group row — exactly as it was while live, and as the evaluator decides it — or the
+    /// device that holds it is never told it has gone.
+    /// </summary>
+    [Fact]
+    public async Task A_deleted_row_admitted_by_its_own_visibility_stays_admitted_under_an_unnamed_row()
+    {
+        var entrance = await AddEntranceAsync(owner, caveUnnamedGroup);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await db.Features.Where(f => f.Id == entrance)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.Visibility, Visibility.Public));
+        var stranger = await RosterHelper.AccessContextOfAsync(db, strangerId);
+
+        // Live: admitted by its own visibility, in every form.
+        var facts = await FactsForAsync(db, [entrance]);
+        AccessEvaluator.Decide(stranger, AccessDomain.Features, AccessAction.Read, facts[entrance])
+            .Allowed.ShouldBeTrue();
+        (await db.Features.VisibleTo(stranger, db.Features, db.FeatureSetMembers)
+            .AnyAsync(f => f.Id == entrance)).ShouldBeTrue();
+
+        await db.Features.Where(f => f.Id == entrance)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, DateTimeOffset.UtcNow));
+        var everything = db.Features.AsNoTracking().IgnoreQueryFilters();
+        (await everything.VisibleTo(stranger, everything, db.FeatureSetMembers)
+            .AnyAsync(f => f.Id == entrance)).ShouldBeTrue();
     }
 
     [Fact]
@@ -423,7 +494,10 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
     }
 
-    private async Task<Guid> CreateProtectedAreaAsync(string name)
+    private Task<Guid> CreateProtectedAreaAsync(string name) =>
+        CreateAreaAsync(name, "authenticated", locationProtected: true);
+
+    private async Task<Guid> CreateAreaAsync(string name, string visibility, bool locationProtected)
     {
         var response = await owner.PostAsJsonAsync("/api/v1/features", new
         {
@@ -442,8 +516,8 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
                     },
                 },
             },
-            locationProtected = true,
-            visibility = "authenticated",
+            locationProtected,
+            visibility,
         });
         var payload = await response.Content.ReadAsStringAsync();
         response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
@@ -514,7 +588,7 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
         var chainIds = rows.SelectMany(r => r.AncestorIds).Distinct().ToArray();
         var trios = await db.Features.AsNoTracking()
             .Where(f => chainIds.Contains(f.Id))
-            .Select(f => new { f.Id, f.Visibility, f.CavingGroupId })
+            .Select(f => new { f.Id, f.Visibility, f.CavingGroupId, f.AncestorIds })
             .ToDictionaryAsync(x => x.Id);
         var sets = (await db.FeatureSetMembers.AsNoTracking()
                 .Where(m => ids.Contains(m.FeatureId)).ToListAsync())
@@ -529,10 +603,14 @@ public sealed class FilterParityTests : IAsyncLifetime, IDisposable, IClassFixtu
             FeatureKind = r.Kind,
             FeatureTypeId = r.FeatureTypeId,
             FeatureSetIds = [.. sets[r.Id]],
+            // The row's own facts first, as the access service builds the chain, then its
+            // ancestors, each carrying its own ancestry.
             VisibilityChain =
             [
                 .. r.AncestorIds.Where(trios.ContainsKey)
-                    .Select(a => new VisibilityFact(trios[a].Visibility, trios[a].CavingGroupId)),
+                    .OrderBy(a => a == r.Id ? 0 : 1)
+                    .Select(a => new VisibilityFact(
+                        trios[a].Visibility, trios[a].CavingGroupId, a, trios[a].AncestorIds)),
             ],
         });
     }

@@ -9,7 +9,12 @@ namespace SilexGis.Domain.Access;
 /// short-circuit exactly like the walk). SQL twin: <c>AccessSql</c>; parity tests pin
 /// all three forms — change them together or not at all. Flat throughout: subtree
 /// matching is an array overlap on the row's ancestor ids, set matching one membership
-/// EXISTS, the visibility cascade one EXISTS over the ancestor rows.
+/// EXISTS, the visibility cascade one EXISTS over the ancestor rows. An admitting ancestor is
+/// passed over when a row marked "caving group" without naming a group lies inside it on the
+/// row's ancestry (the row itself included): such an unfinished record, and everything inside
+/// it, is not admitted by an ancestor's visibility and stays with those who may edit it until
+/// its group is named. That guard asks the partial index over unnamed caving-group rows, which
+/// is empty or nearly so, so it costs almost nothing per admitting ancestor.
 /// <para>
 /// The cascade is written as "some id of the row's ancestor array names a row that admits the
 /// caller" — the array walked, each id looked up by primary key — and not as "some feature whose id
@@ -64,12 +69,17 @@ public static class AccessQueryExtensions
                         || (f.Visibility == Visibility.CavingGroup
                             && f.CavingGroupId != null
                             && cavingGroupIds.Contains(f.CavingGroupId.Value))))
-                || f.AncestorIds.Any(ancestorId => (ancestorId != f.Id || f.DeletedAt != null)
-                    && allFeatures.Any(a => a.Id == ancestorId
-                        && (a.Visibility >= Visibility.Authenticated
-                            || (a.Visibility == Visibility.CavingGroup
-                                && a.CavingGroupId != null
-                                && cavingGroupIds.Contains(a.CavingGroupId.Value))))));
+                || (!(f.Visibility == Visibility.CavingGroup && f.CavingGroupId == null)
+                    && f.AncestorIds.Any(ancestorId => (ancestorId != f.Id || f.DeletedAt != null)
+                        && allFeatures.Any(a => a.Id == ancestorId
+                            && (a.Visibility >= Visibility.Authenticated
+                                || (a.Visibility == Visibility.CavingGroup
+                                    && a.CavingGroupId != null
+                                    && cavingGroupIds.Contains(a.CavingGroupId.Value)))
+                            && !allFeatures.Any(u => u.Visibility == Visibility.CavingGroup
+                                && u.CavingGroupId == null
+                                && f.AncestorIds.Contains(u.Id)
+                                && u.AncestorIds.Contains(a.Id))))));
         }
 
         var denyObj = set.DenyObjectIds;
@@ -125,12 +135,17 @@ public static class AccessQueryExtensions
                       || (f.Visibility == Visibility.CavingGroup
                           && f.CavingGroupId != null
                           && cavingGroupIds.Contains(f.CavingGroupId.Value))))
-              || f.AncestorIds.Any(ancestorId => (ancestorId != f.Id || f.DeletedAt != null)
-                  && allFeatures.Any(a => a.Id == ancestorId
-                      && (a.Visibility >= Visibility.Authenticated
-                          || (a.Visibility == Visibility.CavingGroup
-                              && a.CavingGroupId != null
-                              && cavingGroupIds.Contains(a.CavingGroupId.Value))))));
+              || (!(f.Visibility == Visibility.CavingGroup && f.CavingGroupId == null)
+                  && f.AncestorIds.Any(ancestorId => (ancestorId != f.Id || f.DeletedAt != null)
+                      && allFeatures.Any(a => a.Id == ancestorId
+                          && (a.Visibility >= Visibility.Authenticated
+                              || (a.Visibility == Visibility.CavingGroup
+                                  && a.CavingGroupId != null
+                                  && cavingGroupIds.Contains(a.CavingGroupId.Value)))
+                          && !allFeatures.Any(u => u.Visibility == Visibility.CavingGroup
+                              && u.CavingGroupId == null
+                              && f.AncestorIds.Contains(u.Id)
+                              && u.AncestorIds.Contains(a.Id))))));
     }
 
     /// <summary>

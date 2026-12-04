@@ -38,9 +38,10 @@ namespace SilexGis.Api.Features.TripTracking;
 /// is counted like any other, which is what the trip's own watch does for the same reader.
 /// </para>
 /// <para>
-/// <b>It is not the callout.</b> The hour a party planned to be out by is passed along as the
-/// time the trip already tells its readers. Nothing here compares it with the clock, and nothing
-/// of the callout's own state travels: a watch records, and it is the callout that raises alarms.
+/// <b>It is not the callout.</b> The hour a party planned to be out by, and whether the trip has
+/// a callout and when its alarm is due, are passed along as the trip itself already tells its
+/// readers, so the camp can see which parties have one. Nothing here compares any of them with
+/// the clock or raises anything: a watch records, and it is the callout that raises alarms.
 /// </para>
 /// <para>
 /// It lives beside the trip's watch rather than with the camp's other routes because everything
@@ -127,6 +128,8 @@ public static class ExpeditionSurfaceLogEndpoints
                     trip.TripDate,
                     trip.TripDateEnd,
                     trip.ExpectedReturnAt,
+                    trip.CalloutState,
+                    trip.CalloutAlarmAt,
                     tracking.State,
                     tracking.ArmedAt,
                     tracking.ClosedAt,
@@ -261,6 +264,8 @@ public static class ExpeditionSurfaceLogEndpoints
                 ArmedAt = row.ArmedAt,
                 ClosedAt = row.ClosedAt,
                 ExpectedReturnAt = row.ExpectedReturnAt,
+                CalloutState = row.CalloutState,
+                CalloutAlarmAt = row.CalloutAlarmAt,
                 Underground = underground,
                 Out = outOfCave,
                 Unheard = unheard,

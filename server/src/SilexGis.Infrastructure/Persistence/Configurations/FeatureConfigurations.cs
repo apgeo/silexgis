@@ -91,6 +91,13 @@ public sealed class FeatureConfiguration : IEntityTypeConfiguration<Feature>
         builder.HasIndex(x => x.Name);
         builder.HasIndex(x => x.OwnerUserId);
         builder.HasIndex(x => x.CavingGroupId);
+        // Rows marked "caving group" that name no group stop the read-time visibility cascade, so
+        // every reader's walk asks, for each ancestor that would admit them, whether such a row lies
+        // on the way. There are none or a handful; over this index each of those questions reads one
+        // near-empty page instead of a primary-key probe and a heap fetch per ancestor id.
+        builder.HasIndex(x => x.Id, "ix_features_unnamed_caving_group")
+            .HasFilter("visibility = 1 AND caving_group_id IS NULL")
+            .HasDatabaseName("ix_features_unnamed_caving_group");
         // The bin and the sync's list of what has gone ask for deleted rows, a few among many; an
         // index over the live rows instead would hold only nulls and answer neither.
         builder.HasIndex(x => x.DeletedAt, "ix_features_deleted_at_not_null")

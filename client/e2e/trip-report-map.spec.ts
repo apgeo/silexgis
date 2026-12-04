@@ -173,7 +173,7 @@ test('a downloaded write-up carries a map of the trip, and the copy filed agains
     // What came down is the write-up, and it holds one picture and the line that says whose
     // view the picture is.
     // Named for its reader: what it is, the trip's title and date, and the trip's mark last.
-    expect(document.fileName).toMatch(/^(Trip report|Raportul turei) - .+ - \d{4}-\d{2}-\d{2} - [0-9a-f]{8}\.docx$/);
+    expect(document.fileName).toMatch(/^(Trip report|Raport de tură) - .+ - \d{4}-\d{2}-\d{2} - [0-9a-f]{8}\.docx$/);
     expect(document.entries).toContain('word/document.xml');
     expect(document.pictures).toHaveLength(1);
     expect(document.text).toContain('Map as shown to Administrator on ');

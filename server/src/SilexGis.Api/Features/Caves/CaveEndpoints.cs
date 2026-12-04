@@ -10,6 +10,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Auth;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Filters;
 using SilexGis.Domain.Geo;
 using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Features;
@@ -48,6 +49,13 @@ public static class CaveEndpoints
                 + "conditions, applied after visibility and counted over the narrowed set. "
                 + "`sort=proximity` ranks the caves the caller may place exactly nearest first from "
                 + "the place the `filter` document names as its anchor, every other cave after them.");
+        caves.MapGet("/distribution", DistributionAsync)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary(
+                "How the caves a list request narrows to are distributed — counts by surveyed length "
+                + "and by cave type over the whole narrowed set, not one page of it. Takes the list's "
+                + "narrowing parameters and applies the same visibility filter; only counts leave.");
         caves.MapGet("/{id:guid}", GetAsync)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Single cave; protected location fields require ViewExactLocation.");
@@ -99,77 +107,15 @@ public static class CaveEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var narrowing = await surfaceFilters.ForAsync<Feature>(
-            ctx, FeatureFilterWorld.Key, filter, savedFilterId, ct);
-        if (narrowing.Refusal is { } refusal)
+        var (narrowed, problem) = await NarrowedCavesAsync(
+            db, surfaceFilters, ctx, accessOptions.Value.LocationGridMeters,
+            filter, savedFilterId, caveTypeId, region, search, minLength, bbox, tag, unplaced, ct);
+        if (problem is not null)
         {
-            return refusal.ToProblem();
+            return problem;
         }
 
-        // A window that is not a box is refused rather than read as no window: the list it was
-        // meant to narrow would otherwise come back as every cave the reader may read, under a
-        // page that says it shows only those in the map's view.
-        // The same refusal, under the same code, as every other route that takes a map window.
-        if (WindowProblems.Optional(bbox, out var window) is { } badWindow)
-        {
-            return badWindow;
-        }
-
-        // The filter's conditions narrow the rows this caller may already see, and nothing else:
-        // the count, the page window and the broken-row report below are all taken over the
-        // composed set, so a filter changes which caves are listed and never what a total says
-        // about caves that are not.
-        var query = narrowing.Narrowing!.Apply(
-            db.Features.AsNoTracking()
-                .Include(f => f.Cave)
-                .Where(f => f.Kind == FeatureKind.Cave)
-                .VisibleTo(ctx, db.Features, db.FeatureSetMembers));
-
-        if (!string.IsNullOrWhiteSpace(tag))
-        {
-            query = query.Where(f => db.Taggings.Any(tg =>
-                tg.FeatureId == f.Id && db.Tags.Any(t => t.Id == tg.TagId && t.Slug == tag)));
-        }
-
-        if (caveTypeId is not null)
-        {
-            query = query.Where(f => f.Cave!.CaveTypeId == caveTypeId);
-        }
-
-        if (!string.IsNullOrWhiteSpace(region))
-        {
-            query = query.Where(CaveListText.RegionContains(region));
-        }
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            query = query.Where(CaveListText.NameOrToponymContains(search));
-        }
-
-        if (minLength is not null)
-        {
-            query = query.Where(f => f.Cave!.SurveyedLength >= minLength);
-        }
-
-        // Caves with no position at all, or only the ones that have one. A cave's point is the
-        // cache of its main entrance, so a cave with neither is on no map and inside no bounding
-        // box — findable here and nowhere else. That used to be a rare accident; a cave imported
-        // from a register that publishes no coordinates arrives that way by nature, so there has
-        // to be a way to list them and work through them.
-        if (unplaced is { } wantUnplaced)
-        {
-            query = wantUnplaced ? query.Where(f => f.Geom == null) : query.Where(f => f.Geom != null);
-        }
-
-        // A cave is in the box when any point of it this caller is shown is — its own, or any of
-        // its entrances they may read — each tested where it is shown, snapped when they may not
-        // place it, never by its stored one: tested on the stored point, the listing and its total
-        // would bisect a hidden position below the protection grid.
-        if (window is { } box)
-        {
-            query = await CaveWindow.NarrowAsync(
-                query, db, ctx, box, accessOptions.Value.LocationGridMeters, ct);
-        }
+        var (query, nearestFrom) = narrowed!.Value;
 
         // Taken before the ordering, because this is a set to report and not a page: sorting it
         // would put a sort on every listing the installation serves for a condition that is
@@ -183,7 +129,7 @@ public static class CaveEndpoints
             // Ranked by the feature world itself, through the anchor gate the filter's own query
             // uses, so the registry and the selector cannot order the same caves differently.
             var (ranked, refused) = await surfaceFilters.NearestFirstAsync(
-                ctx, FeatureFilterWorld.Key, query, narrowing.NearestFrom, ct);
+                ctx, FeatureFilterWorld.Key, query, nearestFrom, ct);
             if (refused is not null)
             {
                 return refused.ToProblem();
@@ -239,6 +185,194 @@ public static class CaveEndpoints
             .Select(pair => pair.Feature.ToListItem(pair.Cave, exactIds.Contains(pair.Feature.Id), grid))
             .ToList();
         return TypedResults.Ok(new PagedResult<CaveListItemDto>(items, p, size, total));
+    }
+
+    /// <summary>
+    /// Counts over every cave a list request narrows to — the whole result, not the page on
+    /// screen. Lengths fall into intervals of the 1–3–10 series (1, 3, 10, 30, 100 m …), every
+    /// interval from the shortest measured cave's to the longest's returned with its count, an
+    /// empty one included: an empty interval is an observation, and leaving it out would draw
+    /// the neighbours as adjacent. A cave without a surveyed length is in the total and in its
+    /// type's count, and in no length interval.
+    /// <para>
+    /// Only counts leave, over a set the caller already pages through on the list, so nothing is
+    /// said here that the list does not say: no position is read beyond what the window narrowing
+    /// already decides for the list itself.
+    /// </para>
+    /// </summary>
+    private static async Task<Results<Ok<CaveListDistributionDto>, UnauthorizedHttpResult, ProblemHttpResult>> DistributionAsync(
+        SilexGisDbContext db,
+        SurfaceFilters surfaceFilters,
+        IAccessContextAccessor accessAccessor,
+        IOptions<AccessOptions> accessOptions,
+        string? filter,
+        Guid? savedFilterId,
+        long? caveTypeId,
+        string? region,
+        string? search,
+        decimal? minLength,
+        string? bbox,
+        string? tag,
+        bool? unplaced,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var (narrowed, problem) = await NarrowedCavesAsync(
+            db, surfaceFilters, ctx, accessOptions.Value.LocationGridMeters,
+            filter, savedFilterId, caveTypeId, region, search, minLength, bbox, tag, unplaced, ct);
+        if (problem is not null)
+        {
+            return problem;
+        }
+
+        // Counted over the rows the list would page through: a cave that has lost its subtype row
+        // is not listable, so it is not counted either.
+        var listable = narrowed!.Value.Query.Where(f => f.Cave != null);
+        var total = await listable.CountAsync(ct);
+
+        var byType = (await listable
+                .GroupBy(f => f.Cave!.CaveTypeId)
+                .Select(g => new { CaveTypeId = g.Key, Count = g.Count() })
+                .ToListAsync(ct))
+            .OrderByDescending(g => g.Count)
+            .ThenBy(g => g.CaveTypeId)
+            .Select(g => new CaveTypeCountDto(g.CaveTypeId, g.Count))
+            .ToList();
+
+        // The interval index of the 1–3–10 series: two per decade, the lower half below three
+        // times the decade's power of ten. Computed in the database so the lengths never travel.
+        var counted = await listable
+            .Where(f => f.Cave!.SurveyedLength > 0)
+            .Select(f => (double)f.Cave!.SurveyedLength!.Value)
+            .GroupBy(length => (2 * Math.Floor(Math.Log10(length)))
+                + (length >= 3 * Math.Pow(10, Math.Floor(Math.Log10(length))) ? 1 : 0))
+            .Select(g => new { Index = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var lengths = new List<CaveLengthIntervalDto>();
+        if (counted.Count > 0)
+        {
+            var byIndex = counted.ToDictionary(c => (int)c.Index, c => c.Count);
+            for (var index = byIndex.Keys.Min(); index <= byIndex.Keys.Max(); index++)
+            {
+                var (lower, upper) = LengthInterval(index);
+                lengths.Add(new CaveLengthIntervalDto(lower, upper, byIndex.GetValueOrDefault(index)));
+            }
+        }
+
+        return TypedResults.Ok(new CaveListDistributionDto(
+            total, lengths.Sum(l => l.Count), lengths, byType));
+    }
+
+    /// <summary>The bounds of one interval of the 1–3–10 series, in metres.</summary>
+    internal static (double Lower, double Upper) LengthInterval(int index)
+    {
+        // Rounded so a bound below a metre reads 0.3 rather than 0.30000000000000004.
+        var decade = Math.Pow(10, Math.Floor(index / 2.0));
+        var (lower, upper) = index % 2 == 0 ? (decade, 3 * decade) : (3 * decade, 10 * decade);
+        return (Math.Round(lower, 6), Math.Round(upper, 6));
+    }
+
+    /// <summary>
+    /// The caves a list request narrows to, before any ordering or paging: the caller's readable
+    /// caves, cut by the filter document or saved filter and by each plain control. The list and
+    /// its distribution both start here, so a count the distribution gives can never be taken over
+    /// a different set than the one the list pages through.
+    /// </summary>
+    private static async Task<((IQueryable<Feature> Query, FilterAnchor? NearestFrom)? Narrowed, ProblemHttpResult? Problem)> NarrowedCavesAsync(
+        SilexGisDbContext db,
+        SurfaceFilters surfaceFilters,
+        AccessContext ctx,
+        double locationGridMeters,
+        string? filter,
+        Guid? savedFilterId,
+        long? caveTypeId,
+        string? region,
+        string? search,
+        decimal? minLength,
+        string? bbox,
+        string? tag,
+        bool? unplaced,
+        CancellationToken ct)
+    {
+        var narrowing = await surfaceFilters.ForAsync<Feature>(
+            ctx, FeatureFilterWorld.Key, filter, savedFilterId, ct);
+        if (narrowing.Refusal is { } refusal)
+        {
+            return (null, refusal.ToProblem());
+        }
+
+        // A window that is not a box is refused rather than read as no window: the list it was
+        // meant to narrow would otherwise come back as every cave the reader may read, under a
+        // page that says it shows only those in the map's view.
+        // The same refusal, under the same code, as every other route that takes a map window.
+        if (WindowProblems.Optional(bbox, out var window) is { } badWindow)
+        {
+            return (null, badWindow);
+        }
+
+        // The filter's conditions narrow the rows this caller may already see, and nothing else:
+        // the count, the page window and the broken-row report below are all taken over the
+        // composed set, so a filter changes which caves are listed and never what a total says
+        // about caves that are not.
+        var query = narrowing.Narrowing!.Apply(
+            db.Features.AsNoTracking()
+                .Include(f => f.Cave)
+                .Where(f => f.Kind == FeatureKind.Cave)
+                .VisibleTo(ctx, db.Features, db.FeatureSetMembers));
+
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            query = query.Where(f => db.Taggings.Any(tg =>
+                tg.FeatureId == f.Id && db.Tags.Any(t => t.Id == tg.TagId && t.Slug == tag)));
+        }
+
+        if (caveTypeId is not null)
+        {
+            query = query.Where(f => f.Cave!.CaveTypeId == caveTypeId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(region))
+        {
+            query = query.Where(CaveListText.RegionContains(region));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query = query.Where(CaveListText.NameOrToponymContains(search));
+        }
+
+        if (minLength is not null)
+        {
+            query = query.Where(f => f.Cave!.SurveyedLength >= minLength);
+        }
+
+        // Caves with no position at all, or only the ones that have one. A cave's point is the
+        // cache of its main entrance, so a cave with neither is on no map and inside no bounding
+        // box — findable here and nowhere else. That used to be a rare accident; a cave imported
+        // from a register that publishes no coordinates arrives that way by nature, so there has
+        // to be a way to list them and work through them.
+        if (unplaced is { } wantUnplaced)
+        {
+            query = wantUnplaced ? query.Where(f => f.Geom == null) : query.Where(f => f.Geom != null);
+        }
+
+        // A cave is in the box when any point of it this caller is shown is — its own, or any of
+        // its entrances they may read — each tested where it is shown, snapped when they may not
+        // place it, never by its stored one: tested on the stored point, the listing and its total
+        // would bisect a hidden position below the protection grid.
+        if (window is { } box)
+        {
+            query = await CaveWindow.NarrowAsync(
+                query, db, ctx, box, locationGridMeters, ct);
+        }
+
+        return ((query, narrowing.NearestFrom), null);
     }
 
     private static async Task<Results<Ok<CaveDto>, ProblemHttpResult>> GetAsync(

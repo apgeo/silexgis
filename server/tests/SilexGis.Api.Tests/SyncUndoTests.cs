@@ -403,6 +403,35 @@ public sealed class SyncUndoTests : IAsyncLifetime, IDisposable, IClassFixture<P
     }
 
     /// <summary>
+    /// An entrance the upload made under a cave that was already there goes with the undo, and the
+    /// cave that stays is worked out again: one entrance fewer, and its point back on the entrance
+    /// that was its main one before the upload made the new one main.
+    /// </summary>
+    [Fact]
+    public async Task Undoing_an_entrance_the_upload_made_recounts_the_cave_and_moves_its_point_back()
+    {
+        var cave = await CreateCaveAsync($"Recount cave {marker}");
+        var kept = await CreateEntranceAsync(cave, $"Kept {marker}", 25.41, 45.41, isMain: true);
+        var set = await CreateSetAsync(owner, [cave]);
+
+        var made = Guid.CreateVersion7();
+        var answer = await UploadAsync(owner, set, Guid.CreateVersion7(),
+            EntranceRow(made, cave, $"Made {marker}", 25.42, 45.42, baseRevision: null, isMain: true));
+        Row(answer, made).GetProperty("status").GetString().ShouldBe("created");
+        (await EntranceCountAsync(cave)).ShouldBe(2);
+        (await MainRoleAsync(cave)).ShouldBe((made, 25.42));
+
+        var undo = await RevertAsync(owner, answer.GetProperty("importBatchId").GetGuid(), new { });
+        undo.StatusCode.ShouldBe(HttpStatusCode.OK, await undo.Content.ReadAsStringAsync());
+        Lines(await undo.Content.ReadFromJsonAsync<JsonElement>())[made]
+            .GetProperty("outcome").GetString().ShouldBe("undone");
+
+        (await FeatureOrNullAsync(made)).ShouldBeNull();
+        (await EntranceCountAsync(cave)).ShouldBe(1);
+        (await MainRoleAsync(cave)).ShouldBe((kept, 25.41));
+    }
+
+    /// <summary>
     /// Deleting the main entrance hands the role to the oldest survivor. Bringing the entrance back
     /// gives it the role again, which an ordinary restore deliberately does not do — the undo is
     /// asking for the cave as it was, not for one entrance back.
@@ -576,7 +605,7 @@ public sealed class SyncUndoTests : IAsyncLifetime, IDisposable, IClassFixture<P
         };
 
     /// <summary>An entrance as a device sends it back: the stored position, the main mark as given.</summary>
-    private static object EntranceRow(Guid id, Guid caveId, string name, double lon, double lat, DateTimeOffset baseRevision, bool isMain) => new
+    private static object EntranceRow(Guid id, Guid caveId, string name, double lon, double lat, DateTimeOffset? baseRevision, bool isMain) => new
     {
         id,
         kind = "caveEntrance",
@@ -614,6 +643,14 @@ public sealed class SyncUndoTests : IAsyncLifetime, IDisposable, IClassFixture<P
         });
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    /// <summary>The entrance count the cave stores for its lists and figures.</summary>
+    private async Task<int> EntranceCountAsync(Guid cave)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.Caves.AsNoTracking().IgnoreQueryFilters().Where(c => c.Id == cave).Select(c => c.EntranceCount).SingleAsync();
     }
 
     /// <summary>The cave's main entrance and the longitude of the cave's own point.</summary>
