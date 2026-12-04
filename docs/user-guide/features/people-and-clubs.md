@@ -184,7 +184,7 @@ If nobody on the roster holds an account, it tells you there is nobody to tell.
 > day's spending has a ceiling an administrator sets. That ceiling counts the **segments** a
 > carrier bills, not messages — one diacritic makes the same wording cost two of them, so a
 > ceiling means **half as many messages to members who read Romanian as to members who read
-> English**. See [Messaging](../admin/messaging.md).
+> English**. See [Installation settings](../admin/messaging.md).
 
 ---
 

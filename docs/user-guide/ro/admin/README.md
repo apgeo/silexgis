@@ -18,7 +18,7 @@ Pentru instalare, actualizare, copii de siguranță și TLS, vezi
 | [Permisiunile explicate](permissions.md) | Grupuri de permisiuni, reguli, domenii, acordări pe obiect, „de ce vede persoana asta lucrul acela?" |
 | [Protecția locațiilor](location-protection.md) | Mecanismul de protecție de la un capăt la altul și fiecare cale pe care o acoperă |
 | [Vocabularele care aparțin clubului](vocabularies.md) | Tipuri de documente, tipuri de obiecte, scopuri de tură, roluri în tură, roluri în tabără, modele de raport, relații, reguli de detectare, texte de mesaje, seturi de obiecte |
-| [Mesagerie și trimitere](messaging.md) | E-mail, SMS, texte de mesaje, politica de autentificare, urmărirea plecării mesajelor |
+| [Setările instalației și trimiterea mesajelor](messaging.md) | E-mail, SMS, texte de mesaje, politica de autentificare, urmărirea plecării mesajelor |
 | [Generarea reliefului](terrain-builds.md) | Transformarea datelor de elevație în terenul pe care îl desenează scena 3D |
 | [Spațiu de stocare](storage.md) | Limitele a ce stochează instalarea, avertizările pe măsură ce se umple, ce o umple și ștergerea a ce nu mai trebuie |
 | [Noduri de randare](render-nodes.md) | Calculatoare cu Blender care randează survoluri pentru server: emiterea și retragerea tokenurilor lor |
@@ -32,7 +32,7 @@ Pentru instalare, actualizare, copii de siguranță și TLS, vezi
 Nu există un singur rol de administrator. **Fiecare pagină de administrare urmează propriul
 domeniu**, iar drepturile unei persoane se întâmplă să includă unele dintre ele și altele nu.
 
-Asta înseamnă că bara ta poate arăta *Istoric*, dar nu *Mesagerie*, sau
+Asta înseamnă că bara ta poate arăta *Istoric*, dar nu *Setările instalației*, sau
 *Relief*, dar nu *Grupuri de permisiuni*. Așa este corect.
 
 Singura excepție reală sunt **Administratorii deplini**: apartenența însăși este acordarea,
@@ -46,7 +46,7 @@ orice modificare care ar lăsa niciun administrator deplin activ capabil să se 
 | Istoric | Citire pe domeniul **audit** |
 | [Conturi](accounts.md#cine-poate-deschide-pagina) | Citire pe **users** pentru a vedea registrul. Invitarea cere **Creare**; trimiterea din nou a unei invitații, blocarea, deblocarea și resetarea celui de-al doilea factor cer **Scriere**; ștergerea cere **Ștergere** |
 | Grupuri de permisiuni | Drepturi pe domeniul **permissionGroups** |
-| Mesagerie, Trimiterea mesajelor | Drepturi pe **settings** |
+| Setările instalației, Trimiterea mesajelor | Drepturi pe **settings** |
 | Texte mesaje | Drepturi pe **messageTemplates** |
 | Relief | Citire pe **terrain** (pornirea unei generări este un drept separat) |
 | Seturi de obiecte | Drepturi pe **featureSets** |

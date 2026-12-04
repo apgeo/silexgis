@@ -172,7 +172,7 @@ installation-wide setting, not a permission rule: as shipped it is
 (the `SILEXGIS__PhotoLibraries__Audience` setting in the
 [configuration reference](../../INSTALL.md#configuration-reference)). An administrator can stop
 the installation using a library for a while — see
-[Messaging → Photo libraries](../admin/messaging.md#photo-libraries).
+[Installation settings → Photo libraries](../admin/messaging.md#photo-libraries).
 
 **What you can do there.**
 
