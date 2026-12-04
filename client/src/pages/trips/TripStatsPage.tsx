@@ -122,7 +122,7 @@ export default function TripStatsPage() {
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('tripStats.title')}
         </Typography.Title>
         <Flex gap={8} align="center" wrap>

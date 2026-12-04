@@ -72,11 +72,11 @@ persoana a treia rămân așa cum sunt.
 | Accounts | Conturi |
 | Audit | Istoric |
 | Permission groups | Grupuri de permisiuni |
-| Messaging | Mesagerie |
+| Installation settings | Setările instalației |
 | Message delivery | Trimiterea mesajelor |
-| Vector import (a Messaging tab) | Import vectorial |
-| Maps in documents (a Messaging tab) | Hărți în documente |
-| Own basemap (a Messaging tab) | Hartă de bază proprie |
+| Vector import (an Installation settings tab) | Import vectorial |
+| Maps in documents (an Installation settings tab) | Hărți în documente |
+| Own basemap (an Installation settings tab) | Hartă de bază proprie |
 | Vector background | Fundal vectorial |
 | GeoTIFF file (a background or overlay) | Fișier GeoTIFF |
 | Terrain | Relief |

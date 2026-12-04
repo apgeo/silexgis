@@ -40,6 +40,7 @@ import {
 } from '../../filters/gallery.ts';
 import type { FilterNode } from '../../filters/types.ts';
 import GallerySavedFilters from './GallerySavedFilters.tsx';
+import PhoneFilterFold from '../../components/filters/PhoneFilterFold.tsx';
 
 /** Pictures per page. Large enough that scrolling is the main gesture, small enough to load. */
 const PageSize = 60;
@@ -155,6 +156,12 @@ export default function GalleryPage() {
   const setControl = (update: GalleryControls) =>
     setGalleryFilter(galleryWhere({ ...controls, ...update }, extra), galleryFilter.savedFilterId);
 
+  // Every narrowing but the search box, which stays in sight when the rest fold away on a phone.
+  const foldedFilterCount =
+    Object.entries(controls).filter(([key, value]) => key !== 'search' && value !== undefined).length +
+    extra.length +
+    ['caverId', 'albumId', 'unplaced'].filter((key) => params.has(key)).length;
+
   // What a saved view does not keep, said only while one of them is narrowing the screen.
   const unsavedSet = ['caverId', 'albumId', 'unplaced', 'caveId', 'featureId', 'tripLogId', 'expeditionId', 'camera', 'bbox']
     .some((key) => params.has(key));
@@ -186,7 +193,7 @@ export default function GalleryPage() {
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('gallery.title')}
       </Typography.Title>
 
@@ -202,6 +209,7 @@ export default function GalleryPage() {
           onSearch={(value) => setControl({ search: value.trim() || undefined })}
           style={{ width: 220 }}
         />
+        <PhoneFilterFold count={foldedFilterCount} data-testid="gallery-filters">
         <Select
           allowClear
           showSearch
@@ -273,6 +281,7 @@ export default function GalleryPage() {
           onSaved={(savedFilterId) => setGalleryFilter(galleryFilter.where, savedFilterId)}
           onForget={() => setGalleryFilter(galleryFilter.where, undefined)}
         />
+        </PhoneFilterFold>
       </Flex>
 
       {unsavedSet && (

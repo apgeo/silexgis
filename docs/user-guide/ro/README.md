@@ -112,7 +112,7 @@ instalarea propriu-zisă se află în [INSTALL.md](../../INSTALL.md) și
 - [Permisiunile explicate](admin/permissions.md)
 - [Protecția locațiilor](admin/location-protection.md)
 - [Vocabularele care aparțin clubului](admin/vocabularies.md)
-- [Mesagerie și trimitere](admin/messaging.md)
+- [Setările instalației și trimiterea mesajelor](admin/messaging.md)
 - [Generarea reliefului](admin/terrain-builds.md)
 - [Spațiu de stocare](admin/storage.md)
 - [Operațiuni de întreținere](admin/maintenance.md)

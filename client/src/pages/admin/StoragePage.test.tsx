@@ -107,7 +107,7 @@ describe('the storage page', () => {
       show();
       const line = screen.getByTestId('page-header-title-line');
       expect(line.style.flex).toBe('1 1 100%');
-      expect(within(line).getByRole('heading', { level: 3 })).toHaveTextContent('Storage');
+      expect(within(line).getByRole('heading', { level: 1 })).toHaveTextContent('Storage');
       expect(within(screen.getByTestId('page-header-actions')).getByRole('button', { name: /Measure now/ })).toBeInTheDocument();
     } finally {
       window.innerWidth = desktopWidth;

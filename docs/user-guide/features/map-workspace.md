@@ -294,7 +294,7 @@ account. Arrangements saved before this existed still bring back the panels' sec
 Your arrangement follows your account to any browser — except whether the 3D scene is open: it
 is a heavy renderer, so it opens when you ask for it (its button, or an arrangement that includes
 it), never by itself when the page loads. An administrator can choose which arrangement a **new**
-account starts with (*Administration → Messaging*, tab *Workspace*); it is applied once, the first time that account opens
+account starts with (*Administration → Installation settings*, tab *Workspace*); it is applied once, the first time that account opens
 the map.
 
 ## From the keyboard

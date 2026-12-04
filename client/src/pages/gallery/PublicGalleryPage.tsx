@@ -33,7 +33,7 @@ export default function PublicGalleryPage() {
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('gallery.publicTitle')}
       </Typography.Title>
 
@@ -104,7 +104,7 @@ export function SharedAlbumPage() {
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {data.title}
       </Typography.Title>
       {data.description && (

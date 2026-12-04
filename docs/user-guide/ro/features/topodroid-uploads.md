@@ -100,7 +100,7 @@ peștera, iar peștera nu are alt model, modelul Therion al primei încărcări 
 peșterii, iar drumuirea lui linia cu care este desenată peștera. Versiunile următoare și încărcările
 la o peșteră care exista deja nu iau niciodată singure acest loc: ce topografie desenează peștera
 rămâne alegerea cuiva pe pagina peșterii. Administratorul poate opri asta (**Administrare →
-Mesagerie → Încărcări de topografii**).
+Setările instalației → Încărcări de topografii**).
 
 O peșteră poate ține **multe topografii**, iar niciuna nu este „topografia". De fiecare dată când
 aceeași topografie este trimisă din nou, devine o **versiune** nouă a ei, cu momentul trimiterii;

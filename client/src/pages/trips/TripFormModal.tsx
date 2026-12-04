@@ -42,6 +42,7 @@ import TripGeometryField from '../../components/trips/TripGeometryField.tsx';
 import type { TripGeometry } from '../../components/trips/tripGeometry.ts';
 import FieldsNeedAttention from '../../components/FieldsNeedAttention.tsx';
 import { useFieldsNeedingAttention } from '../../components/useFieldsNeedingAttention.ts';
+import FoldedHint from '../../components/FoldedHint.tsx';
 
 const { RangePicker } = DatePicker;
 
@@ -571,7 +572,7 @@ export default function TripFormModal({ open, trip, intent = 'report', onClose }
             label={t('features.visibility')}
             rules={[{ required: true }]}
             style={{ flex: 1 }}
-            extra={audienceNote && <span data-testid="trip-plan-audience">{audienceNote}</span>}
+            extra={audienceNote && <FoldedHint className="hint-text" data-testid="trip-plan-audience">{audienceNote}</FoldedHint>}
           >
             <Select
               options={(['private', 'cavingGroup', 'authenticated', 'public'] as const).map((v) => ({

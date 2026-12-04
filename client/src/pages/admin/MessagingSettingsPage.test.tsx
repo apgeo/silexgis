@@ -110,6 +110,19 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('MessagingSettingsPage', () => {
+  it('is named for the whole installation, and says what it holds', async () => {
+    get.mockResolvedValue(answer(stored()));
+    show();
+
+    const title = await screen.findByRole('heading', { level: 1 });
+    expect(title).toHaveTextContent('Installation settings');
+    // An administrator looking for location protection or phone sync must find it named here.
+    const intro = screen.getByTestId('installation-settings-intro');
+    expect(intro).toHaveTextContent(/location protection/i);
+    expect(intro).toHaveTextContent(/phone sync/i);
+    expect(intro).toHaveTextContent(/email/i);
+  });
+
   it('reads the stored settings and hands them to the sections', async () => {
     get.mockResolvedValue(answer(stored({ twoFactorCodeLifetimeMinutes: 12 })));
     show();

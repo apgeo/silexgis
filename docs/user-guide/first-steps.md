@@ -81,7 +81,7 @@ for whoever may record trips
 
 **Administration** — [Audit](features/history-and-audit.md) ·
 [Accounts](admin/accounts.md) ·
-[Permission groups](admin/permissions.md) · [Messaging](admin/messaging.md) ·
+[Permission groups](admin/permissions.md) · [Installation settings](admin/messaging.md) ·
 [Message delivery](admin/messaging.md#watching-the-mail-go-out) ·
 [Terrain](admin/terrain-builds.md) ·
 [Published trips](features/live-tracking.md#everything-published-for-full-administrators)

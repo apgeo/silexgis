@@ -272,6 +272,19 @@ html[data-theme='dark'] .map-workspace-panel {
   flex: 0 0 auto;
 }
 
+/* The phone's bar: the tools strip, when opened, on a line of its own above the row that keeps
+   Tools, Save, Discard and Done in sight. */
+.map-edit-toolbar-phone {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.map-edit-phone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .map-hover-tooltip {
   pointer-events: none;
   padding: 2px 8px;

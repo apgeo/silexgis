@@ -14,6 +14,7 @@ import {
   LoginOutlined,
   MinusOutlined,
   RedoOutlined,
+  ToolOutlined,
   UndoOutlined,
 } from '@ant-design/icons';
 import { App, Badge, Divider, Popconfirm, Segmented, Space, Tooltip } from 'antd';
@@ -77,7 +78,13 @@ export default function EditToolbar({
 }: EditToolbarProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const isMobile = useIsMobile() || compact;
+  const phone = useIsMobile();
+  const isMobile = phone || compact;
+  // On a phone the bar waits behind one Edit button until somebody means to edit, and its tools
+  // wait behind Tools: the strip of a dozen buttons used to cover the bottom of a small map that
+  // most people open to read.
+  const [phoneEditing, setPhoneEditing] = useState(false);
+  const [phoneToolsOpen, setPhoneToolsOpen] = useState(false);
   const { data: featureTypes } = useGenericFeatureTypes();
   const [state, setState] = useState<EditState>({
     mode: 'none', snap: true, canUndo: false, canRedo: false, dirty: 0, created: 0, sketchActive: false,
@@ -577,8 +584,73 @@ export default function EditToolbar({
     </>
   );
 
-  // On a phone every tool stays reachable by scrolling the strip sideways, but the save
-  // cluster is pinned outside it: unsaved edits must never be the thing that scrolled off.
+  // On a phone: Edit first. Once editing — or whenever something is armed or waiting to be saved,
+  // however it started (a long-press on the map places a point without the bar) — Save and
+  // Discard are pinned in sight and every other tool is one press away behind Tools, in the same
+  // scrolling strip a narrow pane uses. Done puts the bar away, once nothing waits to be saved.
+  if (phone && !compact) {
+    const engaged =
+      phoneEditing || state.dirty > 0 || state.mode !== 'none' || state.sketchActive || measure !== null;
+    if (!engaged) {
+      return (
+        <>
+          {placingBar}
+          {sketchBar}
+          <div className="map-edit-toolbar map-edit-toolbar-mobile">
+            <Button size="small" icon={<EditOutlined />} onClick={() => setPhoneEditing(true)} data-testid="edit-start">
+              {t('mapEdit.phoneStart')}
+            </Button>
+            {dialogs}
+          </div>
+        </>
+      );
+    }
+    return (
+      <>
+        {placingBar}
+        {sketchBar}
+        <div className="map-edit-toolbar map-edit-toolbar-mobile map-edit-toolbar-phone">
+          {phoneToolsOpen && (
+            <div className="map-edit-tools" data-testid="edit-tool-strip">
+              {toolStrip}
+            </div>
+          )}
+          <div className="map-edit-phone-row">
+            <Button
+              size="small"
+              icon={<ToolOutlined />}
+              aria-expanded={phoneToolsOpen}
+              onClick={() => setPhoneToolsOpen((was) => !was)}
+              data-testid="edit-tools"
+            >
+              {t('mapEdit.phoneTools')}
+            </Button>
+            <div className="map-edit-save" data-testid="edit-save-cluster">
+              {saveCluster}
+            </div>
+            <Button
+              size="small"
+              disabled={state.dirty > 0}
+              onClick={() => {
+                controller.setMode('none');
+                setMeasure(null);
+                setPhoneToolsOpen(false);
+                setPhoneEditing(false);
+              }}
+              data-testid="edit-done"
+            >
+              {t('mapEdit.phoneDone')}
+            </Button>
+          </div>
+          {dialogs}
+        </div>
+      </>
+    );
+  }
+
+  // In a pane as narrow as a phone every tool stays reachable by scrolling the strip sideways,
+  // but the save cluster is pinned outside it: unsaved edits must never be the thing that
+  // scrolled off.
   if (isMobile) {
     return (
       <>

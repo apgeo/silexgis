@@ -304,7 +304,7 @@ salvate înainte de aceasta aduc înapoi, ca înainte, secțiunile panourilor.
 Aranjarea îți urmează contul în orice browser — mai puțin faptul că scena 3D e deschisă: e un
 afișaj greu, așa că se deschide când o ceri (butonul ei sau o aranjare care o include), niciodată de
 la sine la încărcarea paginii. Un administrator poate alege cu ce aranjare pornește un cont **nou**
-(*Administrare → Mesagerie*, fila *Spațiul de lucru*); se aplică o singură dată, prima dată când acel cont deschide harta.
+(*Administrare → Setările instalației*, fila *Spațiul de lucru*); se aplică o singură dată, prima dată când acel cont deschide harta.
 
 ## De la tastatură
 

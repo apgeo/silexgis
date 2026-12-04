@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
+import HiddenPageTitle from '../components/a11y/HiddenPageTitle.tsx';
 import SelectionPanel from '../components/map/SelectionPanel.tsx';
 import Scene3DView from '../components/scene3d/Scene3DView.tsx';
 import './Scene3DPage.css';
@@ -21,6 +22,7 @@ export default function Scene3DPage() {
   const { t } = useTranslation();
   return (
     <div className="scene3d-page">
+      <HiddenPageTitle>{t('nav.map3d')}</HiddenPageTitle>
       <div className="scene3d-page-scene">
         <Scene3DView syncUrlHash />
       </div>

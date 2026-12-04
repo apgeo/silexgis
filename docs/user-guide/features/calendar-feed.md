@@ -14,7 +14,7 @@ date that moves, a trip you are added to or an event that is called off follows 
 
 ## Before it works
 
-An administrator has to switch feeds on: **Administration → Messaging → Location protection →
+An administrator has to switch feeds on: **Administration → Installation settings → Location protection →
 "Let members subscribe to their calendar from outside."** Until then the section described below
 is not shown at all. Feeds are off on a fresh installation, because offering them is a decision
 about how far the club's dates may travel.

@@ -194,7 +194,7 @@ export default function AlbumDetailPage() {
 
       <Flex justify="space-between" align="flex-start" style={{ marginBottom: 16 }}>
         <div>
-          <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 4 }}>
+          <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0, marginBottom: 4 }}>
             {album.title}
           </Typography.Title>
           {album.description && (

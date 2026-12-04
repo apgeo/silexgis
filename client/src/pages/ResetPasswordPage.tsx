@@ -86,7 +86,7 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthCardFrame main={false}>
-        <Typography.Title level={3} style={{ textAlign: 'center' }}>
+        <Typography.Title level={1} className="page-title-3" style={{ textAlign: 'center' }}>
           {invite ? t('auth.invitePasswordTitle') : t('auth.resetPasswordTitle')}
         </Typography.Title>
         {invite && !done && (

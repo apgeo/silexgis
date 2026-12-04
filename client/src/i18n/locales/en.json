@@ -26,7 +26,7 @@
     "cavingGroups": "Caving groups",
     "cavers": "Cavers",
     "settings": "Settings",
-    "messaging": "Messaging",
+    "messaging": "Installation settings",
     "templates": "Message texts",
     "permissionGroups": "Permission groups",
     "users": "Accounts",
@@ -553,6 +553,9 @@
     }
   },
   "common": {
+    "foldMore": "More",
+    "foldLess": "Less",
+    "pageMore": "More",
     "loading": "Loading…",
     "language": "Language",
     "save": "Save",
@@ -620,6 +623,10 @@
     "downloadDescription": "The connection was too slow or dropped before this part of SilexGIS arrived, or SilexGIS was updated since the page was opened. Nothing is wrong with your data. Check the connection and reload the page."
   },
   "map": {
+    "phoneMoreTools": "More tools",
+    "phoneOpen3d": "Open the 3D view",
+    "phoneFullscreen": "Full screen",
+    "phoneExitFullscreen": "Leave full screen",
     "baseLayers": "Base layers",
     "tileOverlays": "Overlay maps",
     "activeOverlays": "Map layers",
@@ -2050,6 +2057,9 @@
     "tabImports": "Imports"
   },
   "mapEdit": {
+    "phoneStart": "Edit",
+    "phoneTools": "Tools",
+    "phoneDone": "Done",
     "entranceNotCreated": "The cave was created but its entrance was not: {{problem}}",
     "entranceNotCreatedTitle": "The cave was created but its entrance was not.",
     "entranceRetryHint": "Press OK to add only the entrance to this cave; the cave is not created a second time. Closing keeps the cave without an entrance, and one can be added on its sheet.",
@@ -5580,8 +5590,8 @@
       "noticeUnworded": "The settings were saved, but the server noted something about this save that this page cannot put into words. Check the section's values."
     },
     "messaging": {
-      "title": "Messaging",
-      "intro": "Where email and text messages go, and what signing in requires. These can also be set from the deployment environment; anything saved here replaces it.",
+      "title": "Installation settings",
+      "intro": "Settings for this whole installation: email, text messages, sign-in policy, location protection, vector import, phone sync, notifications, photo libraries, survey uploads, map symbols and backgrounds, the default workspace and test data. Most can also be set from the deployment environment; anything saved here replaces it.",
       "mailTab": "Email",
       "smsTab": "Text messages",
       "policyTab": "Sign-in policy",
@@ -7062,6 +7072,8 @@
     }
   },
   "filters": {
+    "phoneFold": "Filters",
+    "phoneFoldCount": "Filters ({{count}})",
     "typed": {
       "understood": "Read as: {{text}}",
       "unreadable": "Could not read this, so nothing is applied. Write a number such as 300, or a comparison such as >300, <=30, !=300 or 300..500.",
@@ -7480,7 +7492,7 @@
     "deliveriesLoadFailed": "The deliveries could not be read just now. This says nothing about what is waiting.",
     "intro": "Whether messages are getting out of this installation. Every row here is one somebody was meant to receive: a channel a person has switched off produces no row at all, so a backlog is always a backlog.",
     "stalled": "Nothing has been sent for {{age}}.",
-    "stalledHint": "The oldest message still waiting was queued that long ago. Check the mail server settings and the test send on the messaging page.",
+    "stalledHint": "The oldest message still waiting was queued that long ago. Check the mail server settings and the test send on the installation settings page (Email tab).",
     "oldestPending": "Oldest still waiting",
     "nothingWaiting": "Nothing waiting",
     "paidToday": "Charged message segments today",
@@ -7524,7 +7536,7 @@
     },
     "loggedOnly": "Some messages reached nobody: when they were handled, nothing was set up to send them.",
     "loggedOnlyHint": "They were written to the server log instead — emails while no mail server was configured, texts while no SMS provider was — and are not sent later. Once the channel is set up, messages from then on go out normally; these stay listed until the retention period removes them.",
-    "mailSettings": "Open the messaging settings",
+    "mailSettings": "Open the email settings",
     "nothingNeedsAttention": "Nothing needs attention.",
     "nothingListed": "No message matches."
   },
@@ -9695,6 +9707,9 @@
     "emptyLongRunning": "No published trip's tracking has been running that long.",
     "emptyBoth": "No link has this status and tracking running that long.",
     "seenFrom": "This request reached the server from:",
+    "proxyCheck": {
+      "title": "Server set-up check: the address requests are counted under"
+    },
     "seenFromExplain": "If that is your own address, the reverse-proxy settings are right. If it is the address of a reverse proxy in front of this installation — one that adds each caller's address to X-Forwarded-For itself — the stated number of proxies is too low: every reader behind that proxy is counted as one and shares one request budget, so published pages start refusing readers when it is busy. The installation guide says how to set SILEXGIS__Proxy__Hops. If it is instead a gateway that only passes connections on and writes no such header (the gateway address of a Docker network, for example), do not raise the number: no count fixes that, and counting it would let a caller choose the address they are counted under.",
     "seenFromUnknown": "The server could not tell which address this request came from.",
     "longRunning": {

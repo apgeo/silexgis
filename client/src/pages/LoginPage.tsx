@@ -425,7 +425,7 @@ export default function LoginPage() {
     // The page's main landmark, so that a screen reader's "go to main" lands on the form; and a
     // card that gives way on a screen narrower than itself rather than pushing the page sideways.
     <AuthCardFrame>
-        <Typography.Title level={3} style={{ textAlign: 'center' }}>
+        <Typography.Title level={1} className="page-title-3" style={{ textAlign: 'center' }}>
           {t('app.name')}
         </Typography.Title>
         {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}

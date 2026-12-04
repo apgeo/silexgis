@@ -188,7 +188,7 @@ Dacă nimeni de pe listă nu are cont, îți spune că nu are cui să spună.
 > **segmentele** pe care le facturează un operator, nu mesajele — o singură diacritică face
 > aceeași formulare să coste două dintre ele, deci un plafon înseamnă **pe jumătate mai puține
 > mesaje către membrii care citesc în română decât către cei care citesc în engleză**. Vezi
-> [Mesagerie](../admin/messaging.md).
+> [Setările instalației](../admin/messaging.md).
 
 ---
 

@@ -224,7 +224,7 @@ Formularea pe care a rescris-o un operator este cea pe care o văd membrii — i
 de notificări, care randează rândurile din aceste texte în limba în care citește fiecare persoană
 site-ul.
 
-Înrudit: [Mesagerie](messaging.md) · [Notificări](../features/notifications.md)
+Înrudit: [Setările instalației](messaging.md) · [Notificări](../features/notifications.md)
 
 ---
 

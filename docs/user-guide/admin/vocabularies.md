@@ -220,7 +220,7 @@ Wording an operator has rewritten is the wording members see — including in th
 notification inbox, which renders lines from these texts in the language each person is
 reading the site in.
 
-Related: [Messaging](messaging.md) · [Notifications](../features/notifications.md)
+Related: [Installation settings](messaging.md) · [Notifications](../features/notifications.md)
 
 ---
 

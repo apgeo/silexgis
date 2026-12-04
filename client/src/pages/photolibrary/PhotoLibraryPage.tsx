@@ -193,7 +193,7 @@ export default function PhotoLibraryPage() {
 
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('libraryPhotos.browse.title')}
       </Typography.Title>
 

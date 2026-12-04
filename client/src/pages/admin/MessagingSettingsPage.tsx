@@ -11,6 +11,7 @@ import {
   GlobalOutlined,
   ImportOutlined,
   MailOutlined,
+  SettingOutlined,
   MobileOutlined,
   SafetyOutlined,
   SyncOutlined,
@@ -79,10 +80,10 @@ export default function MessagingSettingsPage() {
 
   return (
     <Flex vertical gap={16} style={{ padding: 16 }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        <MailOutlined /> {t('admin.messaging.title')}
+      <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
+        <SettingOutlined /> {t('admin.messaging.title')}
       </Typography.Title>
-      <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+      <Typography.Paragraph type="secondary" style={{ margin: 0 }} data-testid="installation-settings-intro">
         {t('admin.messaging.intro')}
       </Typography.Paragraph>
 

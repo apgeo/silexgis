@@ -3,7 +3,7 @@
 🇬🇧 [English](../../features/notifications.md) · 🇷🇴 **Română**
 
 [← Referință](README.md) · Înrudite:
-[Contul și setările](account-and-settings.md) · [Mesagerie](../admin/messaging.md)
+[Contul și setările](account-and-settings.md) · [Setările instalației](../admin/messaging.md)
 
 ---
 
@@ -134,4 +134,4 @@ Dacă mesajele chiar pleacă de pe server este o pagină separată —
 
 Înrudite: [Liste de verificare și apelul de urgență](checklists-and-callout.md#apelul-de-urgență) ·
 [Persoane și cluburi](people-and-clubs.md#anunțarea-unui-club) ·
-[Mesagerie](../admin/messaging.md)
+[Setările instalației](../admin/messaging.md)

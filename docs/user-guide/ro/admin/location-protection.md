@@ -122,7 +122,7 @@ schimbă.
 
 Există o singură excepție deliberată și este un comutator:
 
-**Administrare → Mesagerie → Protecția locațiilor → „Arată atașamentele peșterilor protejate
+**Administrare → Setările instalației → Protecția locațiilor → „Arată atașamentele peșterilor protejate
 tuturor celor care le pot citi."**
 
 Oprită implicit. Protecția locațiilor reține în mod normal *faptul că un document indică acea

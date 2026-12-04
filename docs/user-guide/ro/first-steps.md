@@ -82,7 +82,7 @@ două importuri pentru cine poate înregistra ture
 
 **Administrare** — [Istoric](features/history-and-audit.md) ·
 [Conturi](admin/accounts.md) ·
-[Grupuri de permisiuni](admin/permissions.md) · [Mesagerie](admin/messaging.md) ·
+[Grupuri de permisiuni](admin/permissions.md) · [Setările instalației](admin/messaging.md) ·
 [Trimiterea mesajelor](admin/messaging.md#urmărirea-plecării-mesajelor) ·
 [Relief](admin/terrain-builds.md) ·
 [Ture publicate](features/live-tracking.md#tot-ce-este-publicat-pentru-administratorii-deplini)

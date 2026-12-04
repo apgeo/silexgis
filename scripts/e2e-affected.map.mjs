@@ -290,6 +290,11 @@ export const specs = {
     'phone-header.spec.ts',
     // The shared heading row of the detail pages, measured at a phone's width and a desktop's.
     'page-header.spec.ts',
+    // Every page's one first-level heading, and the number fields' arrows on a touch screen.
+    'page-headings.spec.ts',
+    // What a phone gets instead of the desktop's layout: folded filters and buttons, a card per
+    // row, the map's tools behind one button, and touch-sized targets.
+    'phone-layout.spec.ts',
   ],
   // Which protected rows a window holds, decided on the position each reader is shown — the
   // workspace map's entrance and feature layers, and a shared view's link.

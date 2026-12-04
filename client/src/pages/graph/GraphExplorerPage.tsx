@@ -106,7 +106,7 @@ export default function GraphExplorerPage() {
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description={
             <>
-              <Typography.Title level={4}>{t('graph.noSeed.title')}</Typography.Title>
+              <Typography.Title level={1} className="page-title-4">{t('graph.noSeed.title')}</Typography.Title>
               <Typography.Paragraph type="secondary" style={{ maxWidth: 480 }}>
                 {t('graph.noSeed.body')}
               </Typography.Paragraph>
@@ -134,7 +134,7 @@ export default function GraphExplorerPage() {
   return (
     <Flex vertical gap={12} style={{ padding: 16, minHeight: 'calc(100dvh - 48px)' }}>
       <Flex justify="space-between" align="center" wrap gap={8}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('graph.title')}
         </Typography.Title>
         <Typography.Text type="secondary" data-testid="graph-summary">

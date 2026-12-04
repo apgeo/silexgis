@@ -28,6 +28,7 @@ import {
 } from '../../api/hooks.ts';
 import SurveyStationInput from '../../components/caves/SurveyStationInput.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import FoldedHint from '../../components/FoldedHint.tsx';
 
 interface DeclarationForm {
   depthM: number | null;
@@ -253,9 +254,7 @@ export default function CaveDepthPlacesSection({
         ) : null
       }
     >
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-        {t('caves.depthPlaces.help')}
-      </Typography.Paragraph>
+      <FoldedHint data-testid="cave-depth-places-help">{t('caves.depthPlaces.help')}</FoldedHint>
 
       <ReadFailedAlert
         error={placesError}

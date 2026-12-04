@@ -175,7 +175,7 @@ produsul, doar [Administratorii deplini](../glossary.md), iar ea poate fi deschi
 conturilor autentificate (setarea `SILEXGIS__PhotoLibraries__Audience` din
 [referința de configurare](../../../INSTALL.md#configuration-reference)). Un administrator poate
 opri pentru o vreme folosirea unei fototeci — vezi
-[Mesagerie → Fototeci](../admin/messaging.md#fototeci).
+[Setările instalației → Fototeci](../admin/messaging.md#fototeci).
 
 **Ce poți face acolo.**
 

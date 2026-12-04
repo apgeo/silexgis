@@ -99,6 +99,9 @@ vi.mock('../../components/filters/FilterEditor.tsx', () => ({
   },
 }));
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
+
 const { default: GalleryPage } = await import('./GalleryPage.tsx');
 
 function Address() {
@@ -136,6 +139,25 @@ beforeEach(async () => {
   savedFilters.current = [];
   extentCutShort.current = false;
   photosFailure.current = undefined;
+  phone.on = false;
+});
+
+describe('the gallery on a phone', () => {
+  it('keeps the search in sight and folds the other filters behind one button that counts them', () => {
+    phone.on = true;
+    show('/gallery?caverId=c1&unplaced=true');
+
+    expect(screen.getByTestId('gallery-search')).toBeInTheDocument();
+    expect(screen.queryByTestId('gallery-advanced')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Filters (2)' }));
+    expect(screen.getByTestId('gallery-advanced')).toBeInTheDocument();
+  });
+
+  it('leaves every filter in place on a wide screen', () => {
+    show();
+    expect(screen.getByTestId('gallery-advanced')).toBeInTheDocument();
+    expect(screen.queryByTestId('gallery-filters-toggle')).toBeNull();
+  });
 });
 
 describe('a gallery with nothing, or with some, to show', () => {

@@ -18,7 +18,7 @@ For installing, upgrading, backing up and TLS, see [INSTALL.md](../../INSTALL.md
 | [Permissions explained](permissions.md) | Permission groups, rules, scopes, per-object grants, "why can this person see that?" |
 | [Location protection](location-protection.md) | The protection mechanism end to end, and every path it covers |
 | [Vocabularies your club owns](vocabularies.md) | Document kinds, feature kinds, trip purposes, trip roles, camp roles, report layouts, link relations, detection rules, message texts, feature sets |
-| [Messaging and delivery](messaging.md) | Email, SMS, message texts, sign-in policy, watching the mail go out |
+| [Installation settings and message delivery](messaging.md) | Email, SMS, message texts, sign-in policy, watching the mail go out |
 | [Building terrain](terrain-builds.md) | Turning elevation data into the ground the 3D scene draws |
 | [Storage](storage.md) | The caps on what the installation stores, the warnings as it fills, what fills it, and deleting what is no longer needed |
 | [Render nodes](render-nodes.md) | Machines with Blender that render flybys for the server: issuing and withdrawing their tokens |
@@ -32,7 +32,7 @@ For installing, upgrading, backing up and TLS, see [INSTALL.md](../../INSTALL.md
 There is no single admin role. **Each administration page follows its own domain**, and a
 person's rights happen to include some of them and not others.
 
-That means your rail may show *Audit* but not *Messaging*, or *Terrain* but not *Permission
+That means your rail may show *Audit* but not *Installation settings*, or *Terrain* but not *Permission
 groups*. That is working correctly.
 
 The one genuine exception is **Full Administrators**: membership itself is the grant, decided
@@ -46,7 +46,7 @@ change that would leave no active Full Administrator able to sign in.
 | Audit | Read on the **audit** domain |
 | [Accounts](accounts.md#who-can-open-the-page) | Read on **users** to see the register. Inviting needs **Create**; sending an invitation again, locking, unlocking and resetting a second factor need **Write**; deleting needs **Delete** |
 | Permission groups | Rights over the **permissionGroups** domain |
-| Messaging, Message delivery | Rights over **settings** |
+| Installation settings, Message delivery | Rights over **settings** |
 | Message texts | Rights over **messageTemplates** |
 | Terrain | Read on **terrain** (starting a build is a separate right) |
 | Feature sets | Rights over **featureSets** |
@@ -74,5 +74,5 @@ its own: **[Accounts](accounts.md)**.
 3. **Document kinds** and **trip purposes** — because they decide what every document and
    report of that kind is asked for, and changing them later is easier than un-filing a
    thousand documents.
-4. **Messaging** — or accept that links and codes go to the server log instead of being sent.
+4. **Installation settings** — or accept that links and codes go to the server log instead of being sent.
 5. **Your club's rule on when a location is protected** — a policy decision, not a setting.

@@ -49,7 +49,7 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthCardFrame>
-        <Typography.Title level={3} style={{ textAlign: 'center' }}>
+        <Typography.Title level={1} className="page-title-3" style={{ textAlign: 'center' }}>
           {t('auth.forgotTitle')}
         </Typography.Title>
         {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}

@@ -136,7 +136,7 @@ export default function WorkAreasPage() {
   return (
     <Flex vertical gap={16} style={{ padding: 24, height: '100%' }}>
       <Flex justify="space-between" align="center" wrap gap={12}>
-        <Typography.Title level={4} style={{ margin: 0 }}>{t('workAreas.title')}</Typography.Title>
+        <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>{t('workAreas.title')}</Typography.Title>
         <Breadcrumb
           items={[
             // Buttons, not bare anchors: an anchor without an address is skipped by Tab, so the

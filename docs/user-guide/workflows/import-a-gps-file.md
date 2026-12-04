@@ -65,7 +65,7 @@ other rules also claimed it.
   the registry already holds something nearby. Only objects whose exact position you may see
   are measured against; a protected cave you cannot locate is not silently used as a match.
   The starting distance, and how alike two names must be to count as the same thing, are set
-  for the installation under [Messaging → Vector import](../admin/messaging.md#vector-import).
+  for the installation under [Installation settings → Vector import](../admin/messaging.md#vector-import).
 - **GPS altitude** — keep what the file says, leave it empty, or decide per candidate.
   Nothing is taken from an elevation model: a public grid beside a cliff is not an
   improvement on a recorded number.

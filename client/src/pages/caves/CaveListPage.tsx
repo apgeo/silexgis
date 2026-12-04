@@ -4,7 +4,7 @@ import { AimOutlined, DeleteOutlined, DownloadOutlined, FilterOutlined, PlusOutl
 import { Alert, App, Drawer, Dropdown, Flex, Input, Select, Table, Tag, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import { labelledPaginationItems } from '../../components/paginationLabels.ts';
-import type { TablePaginationConfig } from 'antd';
+import type { MenuProps, TablePaginationConfig } from 'antd';
 import type { SorterResult, TableCurrentDataSource } from 'antd/es/table/interface';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -45,6 +45,9 @@ import { mapAddressForList } from '../../filters/tableMapHandoff.ts';
 import { isFilterRefusal } from '../../filters/refusal.ts';
 import { useTableMapLink } from '../../workspace/tableMapLink.ts';
 import { RowLink } from '../../components/RowOpeners.tsx';
+import PhoneFilterFold from '../../components/filters/PhoneFilterFold.tsx';
+import PhoneMoreMenu from '../../components/PhoneMoreMenu.tsx';
+import { useIsMobile } from '../../hooks/useIsMobile.ts';
 
 const exportFormats = ['csv', 'geojson', 'gpx', 'kml', 'shapefile'] as const;
 
@@ -98,6 +101,7 @@ function sameLength(a: LengthComparison | undefined, b: LengthComparison | undef
 export default function CaveListPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const phone = useIsMobile();
   const { message } = App.useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const address = useMemo(() => readCaveRegistryAddress(searchParams), [searchParams]);
@@ -368,6 +372,10 @@ export default function CaveListPage() {
         tag: controls.tag,
       };
 
+  // Every narrowing but the search box, which stays in sight when the rest fold away on a phone.
+  const foldedFilterCount =
+    Object.entries(controls).filter(([key, value]) => key !== 'search' && value !== undefined).length + extra.length;
+
   const sortOrder = (field: string) =>
     address.sort === field ? ('ascend' as const) : address.sort === `-${field}` ? ('descend' as const) : null;
 
@@ -375,23 +383,81 @@ export default function CaveListPage() {
   // once the list has said it holds something (not while it is still being read).
   const answeredEmpty = data?.totalItems === 0;
 
+  // The export's formats, offered from the Export button and, on a phone, from the More menu.
+  const exportItems: NonNullable<MenuProps['items']> = [
+    ...exportFormats.map((format) => ({
+      key: format,
+      label: format.toUpperCase(),
+      onClick: () => onExport(format),
+    })),
+    { type: 'divider' as const, key: 'karstlink-divider' },
+    {
+      key: karstLinkKey,
+      disabled: karstLinkWithheld,
+      label: karstLinkWithheld ? (
+        <Flex vertical data-testid="cave-registry-karstlink-withheld">
+          <span>{t('karstlinkExport.menuItem')}</span>
+          <Typography.Text type="secondary" className="hint-text">
+            {t('karstlinkExport.notInWindow')}
+          </Typography.Text>
+        </Flex>
+      ) : (
+        t('karstlinkExport.menuItem')
+      ),
+      onClick: () => void onKarstLinkExport(),
+    },
+    ...(karstLinkTreatment === undefined || karstLinkWithheld
+      ? []
+      : [
+          {
+            key: karstLinkChangeKey,
+            label: t('karstlinkExport.changeAnswer'),
+            onClick: () => setKarstLinkOpen(true),
+          },
+        ]),
+  ];
+
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" gap={8} wrap style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('caves.title')}
         </Typography.Title>
         <Flex gap={8} wrap>
           {/* The map is opened with this list's own document as its filter, so it draws the
               caves listed here — the same question, run by the map's routes. */}
-          <Button
-            icon={<AimOutlined />}
-            data-testid="cave-registry-show-on-map"
-            disabled={answeredEmpty}
-            onClick={() => navigate(mapAddressForList(token))}
+          {/* On a phone the less-used buttons — the map, the export and the deleted records — go
+              behind one "More", so the page opens on its rows rather than on a column of buttons. */}
+          <PhoneMoreMenu
+            data-testid="cave-registry-more"
+            items={[
+              {
+                key: 'map',
+                icon: <AimOutlined />,
+                label: t('tableMap.showOnMap'),
+                disabled: answeredEmpty,
+                onClick: () => navigate(mapAddressForList(token)),
+              },
+              { key: 'export', icon: <DownloadOutlined />, label: t('common.export'), disabled: answeredEmpty, children: exportItems },
+              ...(canRestore
+                ? [{
+                    key: 'deleted',
+                    icon: <DeleteOutlined />,
+                    label: t('features.deleted.link'),
+                    onClick: () => navigate('/features/deleted'),
+                  }]
+                : []),
+            ]}
           >
-            {t('tableMap.showOnMap')}
-          </Button>
+            <Button
+              icon={<AimOutlined />}
+              data-testid="cave-registry-show-on-map"
+              disabled={answeredEmpty}
+              onClick={() => navigate(mapAddressForList(token))}
+            >
+              {t('tableMap.showOnMap')}
+            </Button>
+          </PhoneMoreMenu>
           <SelectResultButton
             list="caves"
             // The list's own request, nearest first's place included, so the set holds the
@@ -400,48 +466,14 @@ export default function CaveListPage() {
             total={data?.totalItems}
             data-testid="cave-registry-select-all"
           />
-          <Dropdown
-            disabled={answeredEmpty}
-            menu={{
-              items: [
-                ...exportFormats.map((format) => ({
-                  key: format,
-                  label: format.toUpperCase(),
-                  onClick: () => onExport(format),
-                })),
-                { type: 'divider' as const, key: 'karstlink-divider' },
-                {
-                  key: karstLinkKey,
-                  disabled: karstLinkWithheld,
-                  label: karstLinkWithheld ? (
-                    <Flex vertical data-testid="cave-registry-karstlink-withheld">
-                      <span>{t('karstlinkExport.menuItem')}</span>
-                      <Typography.Text type="secondary" className="hint-text">
-                        {t('karstlinkExport.notInWindow')}
-                      </Typography.Text>
-                    </Flex>
-                  ) : (
-                    t('karstlinkExport.menuItem')
-                  ),
-                  onClick: () => void onKarstLinkExport(),
-                },
-                ...(karstLinkTreatment === undefined || karstLinkWithheld
-                  ? []
-                  : [
-                      {
-                        key: karstLinkChangeKey,
-                        label: t('karstlinkExport.changeAnswer'),
-                        onClick: () => setKarstLinkOpen(true),
-                      },
-                    ]),
-              ],
-            }}
-          >
-            <Button icon={<DownloadOutlined />} disabled={answeredEmpty}>
-              {t('common.export')}
-            </Button>
-          </Dropdown>
-          {canRestore && (
+          {!phone && (
+            <Dropdown disabled={answeredEmpty} menu={{ items: exportItems }}>
+              <Button icon={<DownloadOutlined />} disabled={answeredEmpty}>
+                {t('common.export')}
+              </Button>
+            </Dropdown>
+          )}
+          {!phone && canRestore && (
             <Button
               icon={<DeleteOutlined />}
               data-testid="cave-list-deleted"
@@ -499,82 +531,84 @@ export default function CaveListPage() {
           data-testid="cave-registry-search"
           onChange={(e) => setSearchInput(e.target.value)}
         />
-        <Select
-          allowClear
-          placeholder={t('caves.allTypes')}
-          aria-label={t('caves.allTypes')}
-          style={{ width: 200 }}
-          value={controls.caveTypeId}
-          data-testid="cave-registry-type"
-          options={caveTypes?.map((x) => ({ value: Number(x.id), label: x.name }))}
-          onChange={(value?: number) => setControl({ caveTypeId: value })}
-        />
-        {/* Region and length are typed into, so each holds its own text and reaches the address
-            when the field is left or Enter is pressed; the address still wins when it changes. */}
-        <Input
-          allowClear
-          placeholder={t('caveRegistry.regionPlaceholder')}
-          aria-label={t('caveRegistry.regionPlaceholder')}
-          style={{ width: 180 }}
-          value={regionInput}
-          data-testid="cave-registry-region"
-          onChange={(e) => {
-            setRegionInput(e.target.value);
-            // The clear button empties the field without leaving it, so that is taken at once.
-            if (e.type !== 'change') commitRegion('');
-          }}
-          onBlur={() => commitRegion(regionInput)}
-          onPressEnter={() => commitRegion(regionInput)}
-        />
-        <Input
-          allowClear
-          placeholder={t('caveRegistry.lengthPlaceholder')}
-          aria-label={t('caveRegistry.lengthPlaceholder')}
-          status={lengthReading.kind === 'unreadable' ? 'error' : undefined}
-          style={{ width: 200 }}
-          value={lengthInput}
-          data-testid="cave-registry-min-length"
-          onChange={(e) => {
-            setLengthInput(e.target.value);
-            if (e.type !== 'change') commitLength('');
-          }}
-          onBlur={() => commitLength(lengthInput)}
-          onPressEnter={() => commitLength(lengthInput)}
-        />
-        {lengthReading.kind === 'unreadable' && (
-          <Typography.Text type="danger" role="alert" data-testid="cave-registry-length-unreadable">
-            {t('filters.typed.unreadable')}
-          </Typography.Text>
-        )}
-        {lengthReading.kind === 'read' && (
-          <Typography.Text type="secondary" aria-live="polite" data-testid="cave-registry-length-understood">
-            {(() => {
-              const described = describeComparison({ ...lengthReading.comparison, unit: 'm' }, 'number');
-              return t('filters.typed.understood', { text: t(described.key, described.values) });
-            })()}
-          </Typography.Text>
-        )}
-        <Select
-          allowClear
-          showSearch
-          optionFilterProp="label"
-          placeholder={t('tags.filterPlaceholder')}
-          aria-label={t('tags.filterPlaceholder')}
-          style={{ width: 200 }}
-          value={controls.tag}
-          data-testid="cave-registry-tag"
-          options={tags?.map((x) => ({ value: x.slug, label: x.name }))}
-          onChange={(value?: string) => setControl({ tag: value })}
-        />
-        <Button
-          ref={advancedButton}
-          icon={<FilterOutlined />}
-          onClick={(e) => openAdvanced(e.currentTarget)}
-          aria-haspopup="dialog"
-          data-testid="cave-registry-advanced"
-        >
-          {t('caveRegistry.advanced')}
-        </Button>
+        <PhoneFilterFold count={foldedFilterCount} data-testid="cave-registry-filters">
+          <Select
+            allowClear
+            placeholder={t('caves.allTypes')}
+            aria-label={t('caves.allTypes')}
+            style={{ width: 200 }}
+            value={controls.caveTypeId}
+            data-testid="cave-registry-type"
+            options={caveTypes?.map((x) => ({ value: Number(x.id), label: x.name }))}
+            onChange={(value?: number) => setControl({ caveTypeId: value })}
+          />
+          {/* Region and length are typed into, so each holds its own text and reaches the address
+              when the field is left or Enter is pressed; the address still wins when it changes. */}
+          <Input
+            allowClear
+            placeholder={t('caveRegistry.regionPlaceholder')}
+            aria-label={t('caveRegistry.regionPlaceholder')}
+            style={{ width: 180 }}
+            value={regionInput}
+            data-testid="cave-registry-region"
+            onChange={(e) => {
+              setRegionInput(e.target.value);
+              // The clear button empties the field without leaving it, so that is taken at once.
+              if (e.type !== 'change') commitRegion('');
+            }}
+            onBlur={() => commitRegion(regionInput)}
+            onPressEnter={() => commitRegion(regionInput)}
+          />
+          <Input
+            allowClear
+            placeholder={t('caveRegistry.lengthPlaceholder')}
+            aria-label={t('caveRegistry.lengthPlaceholder')}
+            status={lengthReading.kind === 'unreadable' ? 'error' : undefined}
+            style={{ width: 200 }}
+            value={lengthInput}
+            data-testid="cave-registry-min-length"
+            onChange={(e) => {
+              setLengthInput(e.target.value);
+              if (e.type !== 'change') commitLength('');
+            }}
+            onBlur={() => commitLength(lengthInput)}
+            onPressEnter={() => commitLength(lengthInput)}
+          />
+          {lengthReading.kind === 'unreadable' && (
+            <Typography.Text type="danger" role="alert" data-testid="cave-registry-length-unreadable">
+              {t('filters.typed.unreadable')}
+            </Typography.Text>
+          )}
+          {lengthReading.kind === 'read' && (
+            <Typography.Text type="secondary" aria-live="polite" data-testid="cave-registry-length-understood">
+              {(() => {
+                const described = describeComparison({ ...lengthReading.comparison, unit: 'm' }, 'number');
+                return t('filters.typed.understood', { text: t(described.key, described.values) });
+              })()}
+            </Typography.Text>
+          )}
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder={t('tags.filterPlaceholder')}
+            aria-label={t('tags.filterPlaceholder')}
+            style={{ width: 200 }}
+            value={controls.tag}
+            data-testid="cave-registry-tag"
+            options={tags?.map((x) => ({ value: x.slug, label: x.name }))}
+            onChange={(value?: string) => setControl({ tag: value })}
+          />
+          <Button
+            ref={advancedButton}
+            icon={<FilterOutlined />}
+            onClick={(e) => openAdvanced(e.currentTarget)}
+            aria-haspopup="dialog"
+            data-testid="cave-registry-advanced"
+          >
+            {t('caveRegistry.advanced')}
+          </Button>
+        </PhoneFilterFold>
       </Flex>
       <Drawer
         open={advancedOpen}

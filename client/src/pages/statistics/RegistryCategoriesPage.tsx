@@ -80,7 +80,7 @@ export default function RegistryCategoriesPage() {
 
   return (
     <div style={{ padding: 24 }} data-testid="registry-categories">
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('registryStats.categoriesTitle')}
       </Typography.Title>
       <Typography.Paragraph type="secondary">{t('registryStats.asVisibleToYou')}</Typography.Paragraph>
