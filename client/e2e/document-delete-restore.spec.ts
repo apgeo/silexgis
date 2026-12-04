@@ -48,7 +48,7 @@ test('a deleted document leaves the cave and its own address, and is restored wh
   await row.getByRole('button', { name: 'Open the document' }).click();
   await page.waitForURL(/\/documents\/[0-9a-f-]{36}/);
   const documentId = page.url().split('/documents/')[1].split('?')[0];
-  await expect(page.getByRole('heading', { level: 3, name: fileName })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: fileName })).toBeVisible({
     timeout: 15_000,
   });
 
@@ -82,7 +82,7 @@ test('a deleted document leaves the cave and its own address, and is restored wh
 
   // Back on its own page, and no longer among the deleted ones.
   await expect(page).toHaveURL(new RegExp(`/documents/${documentId}$`), { timeout: 30_000 });
-  await expect(page.getByRole('heading', { level: 3, name: fileName })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: fileName })).toBeVisible({
     timeout: 30_000,
   });
   await gotoRoute(page, '/documents/deleted');
