@@ -43,7 +43,7 @@ into the bundle by ThIDE's own writer. This application does not run the player
 and does not start Blender.
 
   Source:    https://github.com/apgeo/ThIDE
-  Commit:    46a3ea988ede8e5a97f830f9b89b74768df77680
+  Commit:    8cf052578fdb42745b5a88e1e34b5aada878578c
   License:   MPL-2.0 — see the LICENSE file beside each module under
              server/external/ThIDE/src/
 
