@@ -436,9 +436,23 @@ appears on the day it was surveyed, and **all the caves run on one clock of year
 earliest day of any of them to the latest, with **the year counted at the lower left** of the
 picture. Two caves explored twenty years apart appear twenty years apart on that clock.
 
+Two more choices go with a reveal by survey date:
+
+- **What the counter shows.** *Count the years* (the first choice) writes the year, `2019`;
+  *Count the months (2019-03)* writes the year and the month the reveal has got to, the same in
+  every language.
+- **How the time is shared out.** *Years evenly* (the first choice) gives every year the same time,
+  so twenty years with nobody surveying take as long as twenty busy ones. *Skip the years with no
+  survey* gives **every survey date the same time** instead — the dates of all the caves together,
+  on their one clock — so the years nobody surveyed in pass in a moment. With fewer than two dates,
+  or a reveal of a single frame, the years run evenly after all.
+
 - **Where the days come from.** A Survex `.3d` file says on which day each leg was surveyed, and
   SilexGIS keeps that day with the leg when it reads the file. A Therion `.lox` file has no such
-  dates; upload the `.3d` of the same survey if you want them.
+  dates. When SilexGIS compiles a Therion survey itself — a survey upload from TopoDroid — it
+  writes a `.3d` of the same survey beside the `.lox`, and the `.lox` legs take their days from it
+  (therion puts each centreline's `date` on its legs there). A `.lox` you upload by hand takes no
+  days from anything: upload the `.3d` of the same survey instead if you want them.
 - **A leg with no date** is there from the start of the reveal. So is **a cave with no date at
   all**.
 - **A cave none of whose legs has a date, but whose survey model has one date** — the *Surveyed*

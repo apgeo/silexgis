@@ -11,7 +11,14 @@ import { queryKeys } from '../../../api/hooks/queryKeys.ts';
 import { localIsoDate, MOVIE_GIF_SIZE_BUDGET, movieFileName, movieFileSizeEstimate, movieSlug } from '../../../caveview/movie/movieOutput.ts';
 import { MOVIE_SOCIAL_OUTPUT, moviePresetOutput, type MoviePresetId } from '../../../caveview/movie/moviePresets.ts';
 import { MOVIE_GIF_MAX_WIDTH, MOVIE_SIZES, MOVIE_VIDEO_FRAME_RATES } from '../../../caveview/movie/movieSettings.ts';
-import { FLYBY_BUNDLE_FPS, FLYBY_BUNDLE_MIN_BLENDER, type FlybyBundleRefusal, type FlybyBundleRevealBy } from '../../../flyby/flybyBlenderBundle.ts';
+import {
+  FLYBY_BUNDLE_FPS,
+  FLYBY_BUNDLE_MIN_BLENDER,
+  type FlybyBundleRefusal,
+  type FlybyBundleRevealBy,
+  type FlybyBundleRevealCounter,
+  type FlybyBundleRevealPacing,
+} from '../../../flyby/flybyBlenderBundle.ts';
 import { flybyLength } from '../../../flyby/flybyDocument.ts';
 import {
   FLYBY_DRAFT_FPS,
@@ -192,6 +199,9 @@ export default function FlybyMovieDialog({ flyby, scene, onExportingChange, onCl
   // Whether the caves of a bundle appear part by part while the clip runs, and by what.
   const [reveal, setReveal] = useState(false);
   const [revealBy, setRevealBy] = useState<FlybyBundleRevealBy>('distance');
+  // By date: what the counter shows, and whether the years nobody surveyed in are passed over.
+  const [revealCounter, setRevealCounter] = useState<FlybyBundleRevealCounter>('year');
+  const [revealPacing, setRevealPacing] = useState<FlybyBundleRevealPacing>('even');
   const schedule = flybyFrameSchedule(
     length,
     asBundle ? FLYBY_BUNDLE_FPS : output.fps,
@@ -522,6 +532,7 @@ export default function FlybyMovieDialog({ flyby, scene, onExportingChange, onCl
         routeCaves: flyby.preparedCaves(),
         includeWalls,
         reveal: reveal ? revealBy : null,
+        ...(reveal && revealBy === 'date' ? { revealDate: { counter: revealCounter, pacing: revealPacing } } : {}),
         reliefWords: (factor) => t('flyby.relief.mark', { factor: formatExaggeration(factor, i18n.language) }),
         language: i18n.language,
         signal: controller.signal,
@@ -918,6 +929,7 @@ export default function FlybyMovieDialog({ flyby, scene, onExportingChange, onCl
               value={revealBy}
               disabled={exporting}
               onChange={(event) => setRevealBy(event.target.value as FlybyBundleRevealBy)}
+              name="flyby-bundle-reveal-by"
               data-testid="flyby-bundle-reveal-by"
             >
               <Radio.Button value="distance" data-testid="flyby-bundle-reveal-by-distance">
@@ -927,6 +939,42 @@ export default function FlybyMovieDialog({ flyby, scene, onExportingChange, onCl
                 {t('flyby.bundle.revealByDate')}
               </Radio.Button>
             </Radio.Group>
+          )}
+          {reveal && revealBy === 'date' && (
+            <>
+              <Radio.Group
+                size="small"
+                value={revealCounter}
+                disabled={exporting}
+                onChange={(event) => setRevealCounter(event.target.value as FlybyBundleRevealCounter)}
+                aria-label={t('flyby.bundle.revealCounter')}
+                name="flyby-bundle-reveal-counter"
+              data-testid="flyby-bundle-reveal-counter"
+              >
+                <Radio.Button value="year" data-testid="flyby-bundle-reveal-counter-year">
+                  {t('flyby.bundle.revealCounterYear')}
+                </Radio.Button>
+                <Radio.Button value="month" data-testid="flyby-bundle-reveal-counter-month">
+                  {t('flyby.bundle.revealCounterMonth')}
+                </Radio.Button>
+              </Radio.Group>
+              <Radio.Group
+                size="small"
+                value={revealPacing}
+                disabled={exporting}
+                onChange={(event) => setRevealPacing(event.target.value as FlybyBundleRevealPacing)}
+                aria-label={t('flyby.bundle.revealPacing')}
+                name="flyby-bundle-reveal-pacing"
+              data-testid="flyby-bundle-reveal-pacing"
+              >
+                <Radio.Button value="even" data-testid="flyby-bundle-reveal-pacing-even">
+                  {t('flyby.bundle.revealPacingEven')}
+                </Radio.Button>
+                <Radio.Button value="perDate" data-testid="flyby-bundle-reveal-pacing-per-date">
+                  {t('flyby.bundle.revealPacingPerDate')}
+                </Radio.Button>
+              </Radio.Group>
+            </>
           )}
           <Typography.Text type="secondary" className="scene3d-flyby-movie-help">
             {t(reveal && revealBy === 'date' ? 'flyby.bundle.revealDateHelp' : 'flyby.bundle.revealHelp')}

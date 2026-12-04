@@ -457,9 +457,23 @@ la cea mai veche zi a oricăreia la cea mai nouă, cu **anul numărat în stâng
 Două peșteri explorate la douăzeci de ani una de alta apar la douăzeci de ani una de alta pe
 acel ceas.
 
+Cu apariția după data ridicării merg încă două alegeri:
+
+- **Ce arată contorul.** *Numără anii* (prima alegere) scrie anul, `2019`; *Numără lunile
+  (2019-03)* scrie anul și luna la care a ajuns apariția, la fel în orice limbă.
+- **Cum se împarte timpul.** *Anii în mod egal* (prima alegere) dă fiecărui an același timp, așa
+  că douăzeci de ani fără ridicări durează cât douăzeci de ani plini. *Sari peste anii fără
+  ridicări* dă în schimb **fiecărei date a unei ridicări același timp** — datele tuturor
+  peșterilor împreună, pe ceasul lor comun —, așa că anii în care nu a ridicat nimeni trec într-o
+  clipă. Cu mai puțin de două date, sau cu o apariție de un singur cadru, anii merg totuși în mod
+  egal.
+
 - **De unde vin zilele.** Un fișier Survex `.3d` spune în ce zi a fost ridicată fiecare viză, iar
   SilexGIS păstrează ziua odată cu viza când citește fișierul. Un fișier Therion `.lox` nu are
-  astfel de date; încarcă fișierul `.3d` al aceleiași ridicări dacă le vrei.
+  astfel de date. Când SilexGIS compilează chiar el o ridicare Therion — o încărcare de ridicare din
+  TopoDroid —, scrie alături de `.lox` un `.3d` al aceleiași ridicări, iar vizele din `.lox` își iau
+  zilele de acolo (therion pune acolo pe vize `date`-ul fiecărei drumuiri). Un `.lox` încărcat de
+  mână nu ia zile de nicăieri: încarcă în locul lui fișierul `.3d` al aceleiași ridicări dacă le vrei.
 - **O viză fără dată** este acolo de la începutul apariției. La fel **o peșteră fără nicio
   dată**.
 - **O peșteră ale cărei vize nu au dată, dar al cărei model de ridicare are o dată** — data

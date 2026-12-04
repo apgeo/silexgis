@@ -400,6 +400,26 @@ describe('what a bundle points out', () => {
   it('reveals by survey date over the same part of the flight', () => {
     expect(flybyBundleRequest(ask(flyby(), { reveal: 'date' })).request.reveal).toEqual({ by: 'date', startS: 0, endS: 8 });
   });
+
+  it('asks by date for the months and the time per survey date only when chosen, and never by distance', () => {
+    const chosen = { counter: 'month', pacing: 'perDate' } as const;
+    expect(flybyBundleRequest(ask(flyby(), { reveal: 'date', revealDate: chosen })).request.reveal).toEqual({
+      by: 'date',
+      startS: 0,
+      endS: 8,
+      counter: 'month',
+      pacing: 'perDate',
+    });
+    // The defaults are what the server takes when they are left out, so they are not said.
+    expect(
+      flybyBundleRequest(ask(flyby(), { reveal: 'date', revealDate: { counter: 'year', pacing: 'even' } })).request.reveal,
+    ).toEqual({ by: 'date', startS: 0, endS: 8 });
+    expect(flybyBundleRequest(ask(flyby(), { reveal: 'distance', revealDate: chosen })).request.reveal).toEqual({
+      by: 'distance',
+      startS: 0,
+      endS: 8,
+    });
+  });
 });
 
 describe('what of a cave a bundle draws', () => {

@@ -487,7 +487,12 @@ public static class FlybyBlenderBundleEndpoints
                 MarkerLayers = markerLayers,
                 Photos = photos,
                 Reveal = request.Reveal is { } reveal
-                    ? new FlybyBundleReveal(reveal.StartS, reveal.EndS, reveal.By ?? FlybyBundleRevealBy.Distance)
+                    ? new FlybyBundleReveal(
+                        reveal.StartS,
+                        reveal.EndS,
+                        reveal.By ?? FlybyBundleRevealBy.Distance,
+                        reveal.Counter ?? FlybyBundleRevealCounter.Year,
+                        reveal.Pacing ?? FlybyBundleRevealPacing.Even)
                     : null,
                 Server = recipient == FlybyBundleRecipient.RenderNode
                     ? new FlybyBundleNotesServer(protectedLeftOut, protectedMarkersLeftOut)

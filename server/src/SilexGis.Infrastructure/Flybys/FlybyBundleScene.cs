@@ -265,7 +265,14 @@ public sealed record FlybyBundlePhotos(
 /// <param name="StartS">When the first of each cave appears, in seconds from the clip's first frame.</param>
 /// <param name="EndS">When all of every cave is there.</param>
 /// <param name="By">What the caves appear by.</param>
-public sealed record FlybyBundleReveal(double StartS, double EndS, FlybyBundleRevealBy By = FlybyBundleRevealBy.Distance);
+/// <param name="Counter">By date, what the counter on the screen shows: the year, or the year and the month.</param>
+/// <param name="Pacing">By date, how the clip's time is shared out over the years.</param>
+public sealed record FlybyBundleReveal(
+    double StartS,
+    double EndS,
+    FlybyBundleRevealBy By = FlybyBundleRevealBy.Distance,
+    FlybyBundleRevealCounter Counter = FlybyBundleRevealCounter.Year,
+    FlybyBundleRevealPacing Pacing = FlybyBundleRevealPacing.Even);
 
 /// <summary>A card of words over the picture.</summary>
 /// <param name="Seconds">
@@ -330,6 +337,29 @@ public enum FlybyBundleRevealBy
     /// the start.
     /// </summary>
     Date = 1,
+}
+
+/// <summary>By date, what the counter on the screen shows of the day the reveal has got to.</summary>
+public enum FlybyBundleRevealCounter
+{
+    /// <summary>The year: <c>2019</c>.</summary>
+    Year = 0,
+
+    /// <summary>The year and the month: <c>2019-03</c>, the same in every language.</summary>
+    Month = 1,
+}
+
+/// <summary>By date, how the time of the reveal is shared out.</summary>
+public enum FlybyBundleRevealPacing
+{
+    /// <summary>The years run evenly, so a year with no survey takes as long as any other.</summary>
+    Even = 0,
+
+    /// <summary>
+    /// Every survey date takes as long as every other, so the years in which nobody surveyed are
+    /// passed over in a moment.
+    /// </summary>
+    PerDate = 1,
 }
 
 /// <summary>How long a render may take a frame: the more samples, the cleaner the picture.</summary>

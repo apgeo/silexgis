@@ -74,6 +74,13 @@ public sealed class FlybyBundleRevealValues
     /// <summary>The highest number: all of the cave is there once the threshold is past it.</summary>
     public double Max { get; }
 
+    /// <summary>
+    /// Every number a place of the cave has, ends of legs both: by date, the days its legs were
+    /// surveyed as decimal years (with the scene's earliest for a leg with no day, once
+    /// <see cref="From"/> has put it there).
+    /// </summary>
+    public IEnumerable<double> Numbers => values.SelectMany(value => new[] { value.From, value.To });
+
     /// <summary>By date: how many of the legs measured have no day of their own.</summary>
     public int LegsWithoutDate => WholeOnTheSurveyDate ? 0 : undated.Count(u => u);
 

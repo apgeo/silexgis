@@ -201,7 +201,14 @@ public sealed record FlybyBundleNotesServer(int ProtectedCaves, int ProtectedMar
 /// <param name="CavesWithoutDate">By date: caves with no date at all, which are there from the start.</param>
 /// <param name="Revealed">Whether anything appears part by part at all: by date, whether any cave has a date.</param>
 public sealed record FlybyBundleNotesReveal(
-    bool ByDate, int LegsWithoutDate = 0, int CavesOnTheSurveyDate = 0, int CavesWithoutDate = 0, bool Revealed = true);
+    bool ByDate, int LegsWithoutDate = 0, int CavesOnTheSurveyDate = 0, int CavesWithoutDate = 0, bool Revealed = true)
+{
+    /// <summary>By date, the counter shows the year and the month rather than the year.</summary>
+    public bool Months { get; init; }
+
+    /// <summary>By date, every survey date takes as long, rather than every year.</summary>
+    public bool PerDate { get; init; }
+}
 
 /// <summary>
 /// What a bundle's notes say that is this application's own to say: what the folder is, and how
@@ -327,8 +334,15 @@ public static class FlybyBundleNotes
                 ? "Peșterile apar parte cu parte în ordinea în care au fost explorate: fiecare vârf are ziua "
                   + "în care a fost ridicată viza lui, ca an cu fracțiunea lui (atributul \"reveal\" al fiecărui "
                   + ".ply), iar cheile \"reveal\" din \"changes\" ridică un singur prag peste anii tuturor "
-                  + "peșterilor, de la cel mai vechi la cel mai nou. Contorul din stânga arată anul la care a "
-                  + "ajuns (elementul \"reveal-counter\" din \"texts\")."
+                  + "peșterilor, de la cel mai vechi la cel mai nou"
+                  + (reveal.PerDate
+                      ? ", fiecare dată a unei ridicări primind la fel de mult timp, așa că anii fără ridicări trec într-o clipă. "
+                      : ". ")
+                  + (reveal.Months
+                      ? "Contorul din stânga arată anul și luna la care a ajuns (2019-03"
+                      : "Contorul din stânga arată anul la care a ajuns (")
+                  + (reveal.Months ? ", " : "")
+                  + "elementul \"reveal-counter\" din \"texts\")."
                 : "Niciuna dintre peșteri nu are o dată a ridicării, așa că toate sunt acolo de la început.");
             if (reveal.LegsWithoutDate > 0)
             {
@@ -364,8 +378,14 @@ public static class FlybyBundleNotes
             ? "The caves appear part by part in the order they were explored: every vertex has the day "
               + "its leg was surveyed, as a year with its fraction (the attribute \"reveal\" of each .ply), "
               + "and the \"reveal\" keys in \"changes\" raise one threshold over the years of all the caves, "
-              + "from the earliest to the latest. The counter at the left says the year it has got to (the "
-              + "item \"reveal-counter\" in \"texts\")."
+              + "from the earliest to the latest"
+              + (reveal.PerDate
+                  ? ", every survey date taking as long as every other, so the years nobody surveyed in pass in a moment. "
+                  : ". ")
+              + (reveal.Months
+                  ? "The counter at the left says the year and the month it has got to (2019-03, "
+                  : "The counter at the left says the year it has got to (")
+              + "the item \"reveal-counter\" in \"texts\")."
             : "None of the caves has a survey date, so all of them are there from the start.");
         if (reveal.LegsWithoutDate > 0)
         {

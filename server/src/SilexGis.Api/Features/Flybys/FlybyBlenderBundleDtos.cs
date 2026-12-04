@@ -200,7 +200,21 @@ public sealed record FlybyBundlePhotosRequest(
 /// </param>
 /// <param name="StartS">When the first of each cave appears, in seconds from the clip's first frame.</param>
 /// <param name="EndS">When all of every cave is there.</param>
-public sealed record FlybyBundleRevealRequest(FlybyBundleRevealBy? By, double StartS, double EndS);
+/// <param name="Counter">
+/// By date, what the counter shows: the year (the default) or the year and the month
+/// (<c>2019-03</c>). Not used by a reveal by distance.
+/// </param>
+/// <param name="Pacing">
+/// By date, how the time is shared out: the years evenly (the default), or every survey date as
+/// long as every other, so the years nobody surveyed in pass in a moment. Not used by a reveal by
+/// distance.
+/// </param>
+public sealed record FlybyBundleRevealRequest(
+    FlybyBundleRevealBy? By,
+    double StartS,
+    double EndS,
+    FlybyBundleRevealCounter? Counter = null,
+    FlybyBundleRevealPacing? Pacing = null);
 
 /// <summary>
 /// What the flyby writes over its picture, already in words and already on the clip's own clock.
@@ -503,6 +517,8 @@ public sealed partial class FlybyBlenderBundleRequestValidator : AbstractValidat
                 .InclusiveBetween(0, 86_400)
                 .GreaterThan(r => r.Reveal!.StartS)
                 .WithMessage("A reveal ends after it starts.");
+            RuleFor(r => r.Reveal!.Counter).IsInEnum();
+            RuleFor(r => r.Reveal!.Pacing).IsInEnum();
         });
 
         RuleFor(r => r.LeftOut!.Count).LessThanOrEqualTo(32).When(r => r.LeftOut is not null);

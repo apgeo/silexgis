@@ -128,6 +128,53 @@ public class FlybyBundleRevealDateTests
     }
 
     [Fact]
+    public void A_scene_revealed_by_date_can_count_the_months_and_give_every_survey_date_as_long()
+    {
+        var scene = Scene(FlybyBundleRevealBy.Date) with
+        {
+            Reveal = new FlybyBundleReveal(0.4, 1.6, FlybyBundleRevealBy.Date, FlybyBundleRevealCounter.Month, FlybyBundleRevealPacing.PerDate),
+        };
+        var (entries, plan) = Bundle(scene);
+
+        // Every date of all the caves on the one clock — the earliest (where the undated leg is
+        // put too), 1990, and the survey date of the second cave — each given an equal stretch of
+        // the reveal, the same keys for both caves.
+        var changes = plan.GetProperty("changes").EnumerateArray()
+            .Where(c => c.TryGetProperty("reveal", out _))
+            .ToDictionary(c => c.GetProperty("target").GetProperty("id").GetString()!);
+        changes.Values.Select(c => c.GetProperty("reveal").GetRawText()).Distinct().ShouldHaveSingleItem();
+        var threshold = changes["cave-01-lines"].GetProperty("reveal").EnumerateArray().ToList();
+        var rule = RevealPlanner.ChangePerValue(
+            new PlanChangeTarget { Id = "cave-01-lines" },
+            [RevealField.DecimalYear(First), 1990, 1995],
+            0.4,
+            1.6,
+            glowColor: new Therion.Blender.RevealSpec().GlowColor,
+            fps: 25);
+        threshold.Count.ShouldBe(4);
+        threshold.Select(key => key.GetProperty("value").GetDouble())
+            .ShouldBe(rule.Reveal!.Select(key => key.Value), tolerance: 1e-9);
+        threshold.Select(key => key.GetProperty("t").GetDouble())
+            .ShouldBe(rule.Reveal!.Select(key => key.T), tolerance: 1e-9);
+
+        // The counter shows the month, from the exact first day to the exact last.
+        var counter = plan.GetProperty("texts").GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == RevealPlanner.CounterId);
+        counter.GetProperty("counter").GetProperty("unit").GetString().ShouldBe("month");
+        counter.GetProperty("counter").GetProperty("min").GetDouble().ShouldBe(RevealField.DecimalYear(First), 1e-6);
+
+        var notes = Encoding.UTF8.GetString(entries["dated-caves-blender/README.txt"]).ReplaceLineEndings(" ");
+        notes.ShouldContain("pass in a moment");
+        notes.ShouldContain("2019-03");
+
+        // By default neither: the years run evenly, and the counter counts them.
+        var (_, plain) = Bundle(Scene(FlybyBundleRevealBy.Date));
+        plain.GetProperty("texts").GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetString() == RevealPlanner.CounterId)
+            .GetProperty("counter").TryGetProperty("unit", out _).ShouldBeFalse();
+    }
+
+    [Fact]
     public void A_scene_with_no_date_at_all_is_there_from_the_start_and_its_notes_say_why()
     {
         var scene = Scene(FlybyBundleRevealBy.Date) with { Caves = [Undated(null), Undated(null, 900)] };
@@ -153,6 +200,11 @@ public class FlybyBundleRevealDateTests
             text.ShouldContain(romanian ? "2 peșteri au o dată doar pentru întreaga ridicare" : "2 caves have a date only for the whole survey");
             text.ShouldContain(romanian ? "1 peșteră nu are nicio dată a ridicării" : "1 cave has no survey date at all");
             text.ShouldContain("\"reveal-counter\"");
+
+            var paced = FlybyBundleNotes.Sections(romanian, false, reveal: new FlybyBundleNotesReveal(true) { Months = true, PerDate = true })[^1].Text;
+            paced.Split('\n').ShouldAllBe(line => line.Length <= 96);
+            paced.ReplaceLineEndings(" ").ShouldContain(romanian ? "anii fără ridicări trec într-o clipă" : "the years nobody surveyed in pass in a moment");
+            paced.ShouldContain("2019-03");
 
             var none = FlybyBundleNotes.Sections(romanian, false, reveal: new FlybyBundleNotesReveal(true, CavesWithoutDate: 3, Revealed: false))[^1].Text;
             none.ShouldNotContain("revealFront");

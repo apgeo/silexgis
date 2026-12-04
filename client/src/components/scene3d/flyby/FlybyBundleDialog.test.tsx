@@ -540,6 +540,29 @@ describe('a flyby as a bundle for Blender', () => {
     expect(screen.queryByTestId('flyby-bundle-report-undated-caves')).toBeNull();
   });
 
+  it('by survey date, offers counting the months and skipping the years with no survey, and asks for them', async () => {
+    renderFlyby(fakeScene({}, { layers: { walls: true, centerlines: true } }));
+    await openBundle();
+
+    fireEvent.click(screen.getByTestId('flyby-bundle-reveal'));
+    await pass(5);
+    // Not offered by distance: they go with a reveal by date only.
+    expect(screen.queryByTestId('flyby-bundle-reveal-counter')).toBeNull();
+    expect(screen.queryByTestId('flyby-bundle-reveal-pacing')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('flyby-bundle-reveal-by-date'));
+    await pass(5);
+    expect(screen.getByTestId('flyby-bundle-reveal-counter-year')).toBeChecked();
+    expect(screen.getByTestId('flyby-bundle-reveal-pacing-even')).toBeChecked();
+    fireEvent.click(screen.getByTestId('flyby-bundle-reveal-counter-month'));
+    fireEvent.click(screen.getByTestId('flyby-bundle-reveal-pacing-per-date'));
+    await pass(5);
+    expect(screen.getByText('Count the months (2019-03)')).toBeInTheDocument();
+    await download();
+
+    expect(server.asked[0].body.reveal).toMatchObject({ by: 'date', counter: 'month', pacing: 'perDate' });
+  });
+
   it('says what the server left out of the bundle it made', async () => {
     server.answer = () =>
       new Headers({ 'X-SilexGis-Bundle-Walls': '0', 'X-SilexGis-Bundle-Lines': '1', 'X-SilexGis-Bundle-Not-Drawn': '1', 'X-SilexGis-Bundle-Walls-Left-Out': '1' });

@@ -13363,12 +13363,18 @@ export interface components {
         FlybyBundleQuality: "low" | "medium" | "high";
         /** @enum {unknown} */
         FlybyBundleRevealBy: "distance" | "date";
+        /** @enum {unknown} */
+        FlybyBundleRevealCounter: "year" | "month";
+        /** @enum {unknown} */
+        FlybyBundleRevealPacing: "even" | "perDate";
         FlybyBundleRevealRequest: {
             by: null | components["schemas"]["FlybyBundleRevealBy"];
             /** Format: double */
             startS: number;
             /** Format: double */
             endS: number;
+            counter?: null | components["schemas"]["FlybyBundleRevealCounter"];
+            pacing?: null | components["schemas"]["FlybyBundleRevealPacing"];
         };
         FlybyBundleShownKeyRequest: {
             /** Format: int32 */

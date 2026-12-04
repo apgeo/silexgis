@@ -87,6 +87,24 @@ export const FLYBY_BUNDLE_REVEAL_SHARE = 0.8;
  */
 export type FlybyBundleRevealBy = 'distance' | 'date';
 
+/**
+ * By date, what the counter on the picture shows of the day the reveal has got to: the year, or the
+ * year and the month (`2019-03`, the same in every language).
+ */
+export type FlybyBundleRevealCounter = 'year' | 'month';
+
+/**
+ * By date, how the time of the reveal is shared out: the years evenly, or every survey date as long
+ * as every other, so that the years nobody surveyed in pass in a moment.
+ */
+export type FlybyBundleRevealPacing = 'even' | 'perDate';
+
+/** By date, the counter and the pacing; left out, the year and the years evenly. */
+export interface FlybyBundleRevealDateOptions {
+  counter?: FlybyBundleRevealCounter;
+  pacing?: FlybyBundleRevealPacing;
+}
+
 /** One entrance or feature a layer of the view draws, as a bundle names it. */
 export interface FlybyBundleMarkerAsk {
   featureId: string;
@@ -379,6 +397,8 @@ export interface FlybyBundleAsk {
   markers?: readonly FlybyBundleMarkerLayerAsk[];
   /** How the caves appear part by part while the clip runs; left out, they are there from its first frame. */
   reveal?: FlybyBundleRevealBy | null;
+  /** By date, what the counter shows and how the time is shared out; not used by distance. */
+  revealDate?: FlybyBundleRevealDateOptions;
 }
 
 /** Why a bundle cannot be made of a flyby as it stands; null when it can. */
@@ -512,7 +532,7 @@ export function flybyBundleRequest(ask: FlybyBundleAsk): {
           shown: switchedAtOnce(pictures.shown, last),
         }
       : null;
-  const reveal = ask.reveal && !tooLong ? revealOver(ask.reveal, texts(), schedule) : null;
+  const reveal = ask.reveal && !tooLong ? revealOver(ask.reveal, texts(), schedule, ask.revealDate) : null;
   return {
     request: {
       name: ask.name,
@@ -572,6 +592,7 @@ function revealOver(
   by: FlybyBundleRevealBy,
   texts: FlybyBundleTexts,
   schedule: Pick<FlybyFrameSchedule, 'count' | 'fps'>,
+  dateOptions: FlybyBundleRevealDateOptions | undefined,
 ): NonNullable<FlybyBundleRequest['reveal']> {
   const clip = schedule.count / schedule.fps;
   let from = texts.title?.seconds ?? 0;
@@ -581,7 +602,12 @@ function revealOver(
     [from, to] = [0, clip];
   }
   const startS = rounded(from, 4);
-  return { by, startS, endS: Math.max(rounded(from + (to - from) * FLYBY_BUNDLE_REVEAL_SHARE, 4), rounded(startS + 1 / schedule.fps, 4)) };
+  const endS = Math.max(rounded(from + (to - from) * FLYBY_BUNDLE_REVEAL_SHARE, 4), rounded(startS + 1 / schedule.fps, 4));
+  // Said only where they mean something and differ from what the server takes when they are left
+  // out, so a request by distance, or by date as it was, reads as it always did.
+  const counter = by === 'date' && dateOptions?.counter === 'month' ? { counter: 'month' as const } : {};
+  const pacing = by === 'date' && dateOptions?.pacing === 'perDate' ? { pacing: 'perDate' as const } : {};
+  return { by, startS, endS, ...counter, ...pacing };
 }
 
 /** The relief a clip opens at: the flyby's where the view lets a flyby stretch it, else the viewer's own. */
