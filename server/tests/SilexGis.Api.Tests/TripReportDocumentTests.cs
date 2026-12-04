@@ -405,7 +405,7 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
         });
         var mark = tripId.ToString("N")[..8];
 
-        foreach (var (language, word) in new[] { ("en", "Trip report"), ("ro", "Raportul turei") })
+        foreach (var (language, word) in new[] { ("en", "Trip report"), ("ro", "Raport de tură") })
         {
             using var download = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/trip-logs/{tripId}/report");
             download.Headers.AcceptLanguage.ParseAdd(language);
@@ -419,7 +419,7 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
         filing.Headers.AcceptLanguage.ParseAdd("ro");
         using var filed = await owner.SendAsync(filing);
         filed.StatusCode.ShouldBe(HttpStatusCode.OK, await filed.Content.ReadAsStringAsync());
-        var kept = $"Raportul turei - {title} - 2026-07-04 - {mark}.docx";
+        var kept = $"Raport de tură - {title} - 2026-07-04 - {mark}.docx";
         (await filed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("fileName").GetString().ShouldBe(kept);
         (await ReportsOnTripAsync(owner, tripId)).ShouldBe([kept]);
     }

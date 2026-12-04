@@ -51,12 +51,12 @@ public class GeneratedReportNamingTests
     public void A_trip_write_up_is_named_from_its_title_and_date_in_the_readers_language()
     {
         TripWriteUp("en").ShouldBe("Trip report - Peștera din Dealul Mare - 2026-10-06 - 01a10f36.docx");
-        TripWriteUp("ro").ShouldBe("Raportul turei - Peștera din Dealul Mare - 2026-10-06 - 01a10f36.docx");
+        TripWriteUp("ro").ShouldBe("Raport de tură - Peștera din Dealul Mare - 2026-10-06 - 01a10f36.docx");
         TripWriteUp(null).ShouldStartWith("Trip report - ");
 
         // No title is no empty part.
         TripReportNaming.FileName(Record, "   ", TripDate, "ro", "pdf")
-            .ShouldBe("Raportul turei - 2026-10-06 - 01a10f36.pdf");
+            .ShouldBe("Raport de tură - 2026-10-06 - 01a10f36.pdf");
     }
 
     /// <summary>
@@ -92,6 +92,10 @@ public class GeneratedReportNamingTests
     public void A_write_up_named_the_earlier_way_is_still_recognised()
     {
         TripReportNaming.IsGenerated(Record, "trip-report-01a10f36-20261006.docx").ShouldBeTrue();
+        // The Romanian word was "Raportul turei" before it became "Raport de tură"; the mark, not
+        // the word, is what recognises the copy.
+        TripReportNaming.IsGenerated(Record, "Raportul turei - Peștera din Dealul Mare - 2026-10-06 - 01a10f36.docx")
+            .ShouldBeTrue();
         TripReportNaming.IsGenerated(Guid.Parse("02b20f36-84da-7b22-be13-52c4ba6c4301"), "trip-report-01a10f36-20261006.docx")
             .ShouldBeFalse();
     }

@@ -368,7 +368,7 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
         new(postgres.ConnectionString, Settings("bare"), ownHost: true);
 
     /// <summary>What a trip's write-up is called, in either language: the word, the title, the date, the mark.</summary>
-    private const string TripWriteUpName = @"^(Trip report|Raportul turei) - .+ - \d{4}-\d{2}-\d{2} - [0-9a-f]{8}\.pdf$";
+    private const string TripWriteUpName = @"^(Trip report|Raport de tură) - .+ - \d{4}-\d{2}-\d{2} - [0-9a-f]{8}\.pdf$";
 
     private static async Task ShouldBeAPdfAsync(HttpResponseMessage response, string namePattern)
     {
