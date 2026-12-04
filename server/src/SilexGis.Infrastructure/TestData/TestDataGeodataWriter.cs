@@ -189,6 +189,9 @@ public static class TestDataGeodataWriter
                 Options = payload.Options,
             };
             await HeldFileImport.HoldAsync(db, batch, ImportJson.Serialize(payload), VectorHeldCandidates.Section, waiting, ct);
+
+            // Nothing a run writes is announced: the notices the hold queued for the reviewers are taken back.
+            await TestDataGeodataRemoval.RemoveNoticesOfAsync(db, [batch.Id], ct);
             session.Register(db, "import_batches", batch.Id);
             session.Count(TestDataSession.CountKind("import_batches"));
             await db.SaveChangesAsync(ct);

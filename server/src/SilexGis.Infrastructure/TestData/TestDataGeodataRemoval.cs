@@ -45,7 +45,7 @@ public static class TestDataGeodataRemoval
 
         // Held imports, their waiting lines, and the notices that sent reviewers to them.
         var batches = Guids(listed["import_batches"]);
-        await db.Notifications.Where(n => n.TargetId != null && batches.Contains(n.TargetId.Value)).ExecuteDeleteAsync(ct);
+        await RemoveNoticesOfAsync(db, batches, ct);
         await db.ImportBatchItems.Where(i => batches.Contains(i.ImportBatchId)).ExecuteDeleteAsync(ct);
         await db.ImportBatches.Where(b => batches.Contains(b.Id)).ExecuteDeleteAsync(ct);
 
@@ -137,6 +137,25 @@ public static class TestDataGeodataRemoval
         db.ProcessingJobs.RemoveRange(waiting.Where(j => TestDataUndergroundRemoval.NamesAny(j.Payload, gone)));
         await db.SaveChangesAsync(ct);
         return new TestDataGeodataLeftovers(files, paths, removable, builds.Count - removable.Count);
+    }
+
+    /// <summary>The notices about uploads waiting for review, or reviewed, that point at one of <paramref name="batches"/>.</summary>
+    public static async Task RemoveNoticesOfAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> batches, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(batches);
+        if (batches.Count == 0)
+        {
+            return;
+        }
+
+        // The batch is named only in the notice's link, inside its placeholders, so the few notices
+        // of these two kinds are read and matched here rather than searched for in the database.
+        string[] kinds = [Domain.Messaging.MessageTemplateCatalog.NotifyUploadAwaitingReview, Domain.Messaging.MessageTemplateCatalog.NotifyUploadReviewed];
+        var markers = batches.Select(b => b.ToString()).ToList();
+        var notices = await db.Notifications.Where(n => kinds.Contains(n.TemplateKey)).Select(n => new { n.Id, n.Placeholders }).ToListAsync(ct);
+        var ids = notices.Where(n => markers.Any(m => n.Placeholders.Contains(m, StringComparison.Ordinal))).Select(n => n.Id).ToList();
+        await db.Notifications.Where(n => ids.Contains(n.Id)).ExecuteDeleteAsync(ct);
     }
 
     private static List<Guid> Guids(IEnumerable<string> ids) => [.. ids.Select(id => Guid.Parse(id, CultureInfo.InvariantCulture))];

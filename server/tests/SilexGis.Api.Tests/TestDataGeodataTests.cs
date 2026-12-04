@@ -87,6 +87,8 @@ public sealed class TestDataGeodataTests : IAsyncLifetime, IDisposable, IClassFi
             held.ReviewState.ShouldBe(ImportReviewState.Pending);
             (await db.ImportBatchItems.CountAsync(i => i.ImportBatchId == held.Id && i.ReviewDecision == ImportReviewDecision.Pending)).ShouldBeGreaterThan(0);
             (await db.GeofileImportSessions.CountAsync(s => s.GeofileId == held.GeofileId)).ShouldBe(1);
+            var heldMarker = held.Id.ToString();
+            (await db.Notifications.Select(n => n.Placeholders).ToListAsync()).ShouldNotContain(p => p.Contains(heldMarker), "a held import of a run is announced to nobody");
 
             // Maps, plans, the saved imports and the phones' traces.
             (await db.GeoreferencedMaps.CountAsync(m => Ids(listed, "georeferenced_maps").Contains(m.Id))).ShouldBe(3);
