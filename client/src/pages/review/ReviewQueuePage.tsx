@@ -39,7 +39,7 @@ export default function ReviewQueuePage() {
 
   return (
     <div style={{ padding: 24 }} data-testid="review-queue">
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('review.queueTitle')}
       </Typography.Title>
       <Typography.Paragraph type="secondary">{t('review.queueExplain')}</Typography.Paragraph>

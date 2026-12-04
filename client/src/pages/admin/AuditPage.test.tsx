@@ -20,6 +20,9 @@ vi.mock('../../api/client.ts', async () => {
   return { ...actual, api: { GET: (...args: unknown[]) => get(...args) } };
 });
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
+
 const { default: AuditPage } = await import('./AuditPage.tsx');
 
 const entries = {
@@ -61,11 +64,27 @@ function show() {
 
 beforeEach(() => {
   get.mockReset();
+  phone.on = false;
 });
 
 afterEach(cleanup);
 
 describe('the audit page', () => {
+  it('draws each entry as a card of its own on a phone, every value named, and a table on a wide screen', async () => {
+    get.mockResolvedValue(answered(entries));
+    phone.on = true;
+    show();
+
+    const user = await screen.findByText('ana.invented');
+    expect(user.closest('.table-stacked-on-phone')).not.toBeNull();
+    expect(user.closest('td')).toHaveAttribute('data-label', 'User');
+    cleanup();
+
+    phone.on = false;
+    show();
+    expect((await screen.findByText('ana.invented')).closest('.table-stacked-on-phone')).toBeNull();
+  });
+
   it('names the kind of record in words, and an automatic change as the system\'s', async () => {
     get.mockResolvedValue(
       answered({

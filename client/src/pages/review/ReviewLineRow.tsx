@@ -26,6 +26,8 @@ import {
   type FieldDiff,
 } from '../../components/review/reviewModel.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { labelledCells, STACKED_TABLE_CLASS } from '../../components/table/stackedOnPhone.ts';
+import { useIsMobile } from '../../hooks/useIsMobile.ts';
 
 const DECISION_COLOR: Record<string, string> = {
   pending: 'gold',
@@ -157,6 +159,7 @@ function FieldTable({
   onChoose: (fields: string[]) => void;
 }) {
   const { t } = useTranslation();
+  const phone = useIsMobile();
   const [showSame, setShowSame] = useState(false);
   const folded = diffs.filter((d) => !d.differs && !ticked.includes(d.field));
   const shown = showSame ? diffs : diffs.filter((d) => !folded.includes(d));
@@ -167,7 +170,10 @@ function FieldTable({
         pagination={false}
         rowKey="field"
         dataSource={shown}
-        columns={[
+        // On a phone each field is a card of its own, the value now and the one proposed each on
+        // a named line: side by side in three narrow columns the values broke mid-word.
+        className={phone ? STACKED_TABLE_CLASS : undefined}
+        columns={labelledCells<FieldDiff>([
           {
             title: <HiddenTitle>{t('a11y.acceptColumn')}</HiddenTitle>,
             width: 40,
@@ -195,7 +201,7 @@ function FieldTable({
               </Flex>
             ),
           },
-        ]}
+        ])}
       />
       {folded.length > 0 && (
         <Button

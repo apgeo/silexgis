@@ -201,7 +201,7 @@ export default function CaveFormPage() {
 
   return (
     <div style={{ padding: 24, maxWidth: 1000 }}>
-      <Typography.Title level={3}>
+      <Typography.Title level={1} className="page-title-3">
         {isEdit ? t('caves.editCave') : t('caves.newCave')}
       </Typography.Title>
       <Card>

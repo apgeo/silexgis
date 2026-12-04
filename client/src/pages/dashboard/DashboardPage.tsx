@@ -123,7 +123,7 @@ export default function DashboardPage() {
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('dashboard.title')}
         </Typography.Title>
         <Flex align="center" gap={8}>

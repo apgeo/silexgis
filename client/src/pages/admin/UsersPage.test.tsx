@@ -102,6 +102,9 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
+
 const { default: UsersPage } = await import('./UsersPage.tsx');
 const { userAdminProblem } = await import('./userAdminProblems.ts');
 
@@ -121,6 +124,7 @@ beforeEach(async () => {
   usersRefetch.mockReset();
   pagesAsked.length = 0;
   meKnown = true;
+  phone.on = false;
 });
 afterEach(cleanup);
 
@@ -165,6 +169,19 @@ async function chooseFromMenu(name: string, item: RegExp) {
 }
 
 describe('UsersPage', () => {
+  it('draws each account as a card of its own on a phone, every value named, and a table on a wide screen', () => {
+    phone.on = true;
+    show();
+    const ana = screen.getByText('Ana Pop');
+    expect(ana.closest('.table-stacked-on-phone')).not.toBeNull();
+    expect(within(row('Ana Pop')).getByText('Can sign in').closest('td')).toHaveAttribute('data-label', 'Status');
+    cleanup();
+
+    phone.on = false;
+    show();
+    expect(screen.getByText('Ana Pop').closest('.table-stacked-on-phone')).toBeNull();
+  });
+
   it('says of each account whether it can sign in, and offers nothing that would act on the caller', async () => {
     show();
 

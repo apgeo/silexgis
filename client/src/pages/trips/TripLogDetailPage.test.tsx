@@ -464,7 +464,7 @@ describe('the trip page', () => {
       renderPage();
       const line = screen.getByTestId('page-header-title-line');
       expect(line.style.flex).toBe('1 1 100%');
-      expect(line).toContainElement(screen.getByRole('heading', { level: 3, name: trip().title }));
+      expect(line).toContainElement(screen.getByRole('heading', { level: 1, name: trip().title }));
       const actions = screen.getByTestId('page-header-actions');
       expect(actions.style.flex).toBe('1 1 100%');
       expect(actions).toContainElement(screen.getByTestId('trip-open-report'));

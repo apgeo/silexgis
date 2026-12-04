@@ -38,6 +38,7 @@ import BulkFilingBar from '../../components/uploads/BulkFilingBar.tsx';
 import UnfiledDocuments from '../../components/uploads/UnfiledDocuments.tsx';
 import UploadDrawer from '../../components/uploads/UploadDrawer.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import HiddenPageTitle from '../../components/a11y/HiddenPageTitle.tsx';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
 
 /**
@@ -768,6 +769,7 @@ export default function CabinetsPage() {
     // left edge, so the shelf folds upward from the top instead of into a second drawer.
     return (
       <Flex vertical style={{ height: '100%', padding: 12, overflow: 'auto' }}>
+        <HiddenPageTitle>{t('cabinets.title')}</HiddenPageTitle>
         <Collapse
           size="small"
           style={{ marginBottom: 12 }}
@@ -791,6 +793,8 @@ export default function CabinetsPage() {
 
   return (
     <Layout style={{ height: '100%', background: 'transparent' }}>
+      {/* The page's name for a screen reader: the visible heading is the open cabinet's. */}
+      <HiddenPageTitle>{t('cabinets.title')}</HiddenPageTitle>
       <Layout.Sider width={280} theme="light" style={{ padding: 16, overflow: 'auto' }} aria-label={t('cabinets.title')}>
         {shelf}
       </Layout.Sider>

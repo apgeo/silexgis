@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftOutlined } from '@ant-design/icons';
-import { App, Alert, Card, Flex, Space, Spin, Tag, Typography } from 'antd';
+import { App, Alert, Card, Flex, Spin, Tag } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -31,6 +31,7 @@ import { refusalText } from '../../components/geodata/refusalText.ts';
 import { ApiError } from '../../api/client.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { useSavedReview } from './useSavedReview.ts';
+import PageHeader from '../../components/PageHeader.tsx';
 
 /** What the review starts from before the server's session has arrived. */
 const BLANK_OPTIONS: ImportOptions = {
@@ -222,38 +223,38 @@ export default function ImportWorkspacePage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <Flex justify="space-between" align="center" style={{ marginBottom: 16 }} gap={12} wrap>
-        <Space>
+      <PageHeader
+        title={t('vectorImport.title')}
+        before={
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/geodata')}>
             {t('common.back')}
           </Button>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('vectorImport.title')}
-          </Typography.Title>
-          {geofile && <Tag>{geofile.name}</Tag>}
-        </Space>
-        <Space>
-          {session.data?.allowCreateWithoutReview && (
+        }
+        after={geofile && <Tag>{geofile.name}</Tag>}
+        actions={
+          <>
+            {session.data?.allowCreateWithoutReview && (
+              <Button
+                onClick={() => void onCommit(true)}
+                disabled={saveSession.isError}
+                loading={commit.isPending}
+                data-testid="import-commit-all"
+              >
+                {t('vectorImport.createWithoutReview')}
+              </Button>
+            )}
             <Button
-              onClick={() => void onCommit(true)}
-              disabled={saveSession.isError}
+              type="primary"
+              disabled={selected.size === 0 || preview.isError || saveSession.isError}
               loading={commit.isPending}
-              data-testid="import-commit-all"
+              onClick={() => void onCommit(false)}
+              data-testid="import-commit"
             >
-              {t('vectorImport.createWithoutReview')}
+              {t('vectorImport.createSelected', { count: selected.size })}
             </Button>
-          )}
-          <Button
-            type="primary"
-            disabled={selected.size === 0 || preview.isError || saveSession.isError}
-            loading={commit.isPending}
-            onClick={() => void onCommit(false)}
-            data-testid="import-commit"
-          >
-            {t('vectorImport.createSelected', { count: selected.size })}
-          </Button>
-        </Space>
-      </Flex>
+          </>
+        }
+      />
 
       <ReviewSaveFailed
         failed={saveSession.isError}

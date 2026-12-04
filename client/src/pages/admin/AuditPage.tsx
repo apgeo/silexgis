@@ -13,6 +13,8 @@ import { AUDIT_ACTION_KEYS } from './auditActions.ts';
 import { auditRecordRoute } from './auditRecordRoute.ts';
 import { FONT_SIZE } from '../../theme.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { labelledCells, STACKED_TABLE_CLASS } from '../../components/table/stackedOnPhone.ts';
+import { useIsMobile } from '../../hooks/useIsMobile.ts';
 
 const actionColor: Record<string, string> = {
   created: 'green',
@@ -23,6 +25,7 @@ const actionColor: Record<string, string> = {
 /** Admin audit trail: who changed what, with per-property diffs. */
 export default function AuditPage() {
   const { t, i18n } = useTranslation();
+  const phone = useIsMobile();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [entityTypeInput, setEntityTypeInput] = useState('');
@@ -45,7 +48,7 @@ export default function AuditPage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('audit.title')}
       </Typography.Title>
       <Flex gap={8} style={{ marginBottom: 12 }}>
@@ -65,7 +68,10 @@ export default function AuditPage() {
         testId="audit-load-failed"
       />
       <Table<AuditEntry>
-        scroll={{ x: 'max-content' }}
+        // On a phone every entry is a card of its own: as a table only "When" and "User" were ever
+        // on screen, and what was done to which record was off to the side.
+        className={phone ? STACKED_TABLE_CLASS : undefined}
+        scroll={phone ? undefined : { x: 'max-content' }}
         rowKey="id"
         size="small"
         loading={isFetching && !data}
@@ -89,7 +95,7 @@ export default function AuditPage() {
             </pre>
           ),
         }}
-        columns={[
+        columns={labelledCells<AuditEntry>([
           {
             title: t('audit.at'),
             dataIndex: 'at',
@@ -139,8 +145,8 @@ export default function AuditPage() {
               return route ? <Link to={route}>{value}</Link> : value;
             },
           },
-          { title: t('audit.entityId'), dataIndex: 'entityId', ellipsis: true },
-        ]}
+          { title: t('audit.entityId'), dataIndex: 'entityId', ellipsis: !phone },
+        ])}
       />
     </div>
   );

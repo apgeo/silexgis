@@ -166,7 +166,7 @@ export default function SpeologieImportPage() {
     // something rather than a bare notice against the menu.
     return (
       <Flex vertical gap={16} style={{ padding: 24 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('speologie.wizard.title')}
         </Typography.Title>
         <Alert type="info" showIcon title={t('speologie.wizard.nothingSelected')} />
@@ -279,7 +279,7 @@ export default function SpeologieImportPage() {
     <Flex vertical gap={16} style={{ padding: 24 }}>
       <Flex align="baseline" justify="space-between" wrap gap={8}>
         <Space orientation="vertical" size={0}>
-          <Typography.Title level={3} style={{ margin: 0 }}>
+          <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
             {t('speologie.wizard.title')}
           </Typography.Title>
           <Typography.Text type="secondary">

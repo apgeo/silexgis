@@ -210,7 +210,7 @@ export default function ChecklistsPage() {
     <>
       <Flex justify="space-between" align="center" gap="middle" wrap style={{ marginBottom: 12 }}>
         <Space orientation="vertical" size={0}>
-          <Typography.Title level={3} style={{ margin: 0 }}>
+          <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
             {t('checklists.title')}
           </Typography.Title>
           <Typography.Text type="secondary">{t('checklists.subtitle')}</Typography.Text>

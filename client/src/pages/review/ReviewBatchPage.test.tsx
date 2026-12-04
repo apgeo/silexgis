@@ -37,6 +37,9 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
+
 const { default: ReviewBatchPage } = await import('./ReviewBatchPage.tsx');
 
 function line(id: string, overrides: Partial<HeldLine>): HeldLine {
@@ -141,6 +144,26 @@ beforeEach(() => {
 });
 
 describe('the batch view', () => {
+  it('draws an edit’s comparison as a card per field on a phone, with the value now and the one proposed named', () => {
+    phone.on = true;
+    try {
+      show([cave, entrance, edit]);
+      fireEvent.click(within(lineEl('L3')).getByTestId('review-line-toggle'));
+      const table = within(lineEl('L3')).getByTestId('review-field-diff');
+      const proposed = within(table).getByText('New name');
+      expect(proposed.closest('.table-stacked-on-phone')).not.toBeNull();
+      expect(within(table).getByText('Old name').closest('td')).toHaveAttribute('data-label', 'Now');
+      expect(proposed.closest('td')).toHaveAttribute('data-label', 'Proposed');
+    } finally {
+      phone.on = false;
+    }
+    cleanup();
+    show([cave, entrance, edit]);
+    fireEvent.click(within(lineEl('L3')).getByTestId('review-line-toggle'));
+    const table = within(lineEl('L3')).getByTestId('review-field-diff');
+    expect(within(table).getByText('New name').closest('.table-stacked-on-phone')).toBeNull();
+  });
+
   it('wraps a long cave name in a group header rather than cutting it at the card edge', () => {
     show([cave, entrance, edit]);
     const head = screen.getAllByTestId('review-group')[0].querySelector('.ant-card-head-title') as HTMLElement;
@@ -155,7 +178,7 @@ describe('the batch view', () => {
       show([cave, entrance, edit]);
       const line = screen.getByTestId('page-header-title-line');
       expect(line.style.flex).toBe('1 1 100%');
-      expect(within(line).getByRole('heading', { level: 3 })).toBeInTheDocument();
+      expect(within(line).getByRole('heading', { level: 1 })).toBeInTheDocument();
     } finally {
       window.innerWidth = desktopWidth;
     }

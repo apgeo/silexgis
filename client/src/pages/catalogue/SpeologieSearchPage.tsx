@@ -154,7 +154,7 @@ export default function SpeologieSearchPage() {
   const header = (
     <Flex align="baseline" justify="space-between" wrap gap={8}>
       <Space orientation="vertical" size={0}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('speologie.title')}
         </Typography.Title>
         <Typography.Text type="secondary">{t('speologie.subtitle')}</Typography.Text>

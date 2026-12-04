@@ -60,14 +60,14 @@ export default function SettingsLayout() {
   // Drawn here, once, rather than by each section: the sections used to open each in their own
   // way — a heading with an icon, a hint line, a card title — and read as different products.
   const sectionHeading = (
-    <Typography.Title level={4} style={{ marginTop: 0 }} data-testid="settings-section-heading">
+    <Typography.Title level={2} className="page-title-4" style={{ marginTop: 0 }} data-testid="settings-section-heading">
       {t(`settings.nav.${section}`)}
     </Typography.Title>
   );
 
   return (
     <div style={{ padding: 24 }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('settings.title')}
       </Typography.Title>
 

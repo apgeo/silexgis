@@ -26,7 +26,7 @@
     "cavingGroups": "Grupuri de speologie",
     "cavers": "Speologi",
     "settings": "Setări",
-    "messaging": "Mesagerie",
+    "messaging": "Setările instalației",
     "templates": "Texte mesaje",
     "permissionGroups": "Grupuri de permisiuni",
     "users": "Conturi",
@@ -553,6 +553,9 @@
     }
   },
   "common": {
+    "foldMore": "Mai mult",
+    "foldLess": "Mai puțin",
+    "pageMore": "Mai multe",
     "loading": "Se încarcă…",
     "language": "Limbă",
     "save": "Salvează",
@@ -620,6 +623,10 @@
     "downloadDescription": "Conexiunea a fost prea lentă sau s-a întrerupt înainte să ajungă această parte din SilexGIS, ori SilexGIS a fost actualizat de când a fost deschisă pagina. Datele tale nu au nicio problemă. Verifică conexiunea și reîncarcă pagina."
   },
   "map": {
+    "phoneMoreTools": "Mai multe unelte",
+    "phoneOpen3d": "Deschide vederea 3D",
+    "phoneFullscreen": "Ecran complet",
+    "phoneExitFullscreen": "Ieși din ecranul complet",
     "baseLayers": "Hărți de bază",
     "tileOverlays": "Hărți suprapuse",
     "activeOverlays": "Straturi pe hartă",
@@ -2045,6 +2052,9 @@
     "tabImports": "Importuri"
   },
   "mapEdit": {
+    "phoneStart": "Editează",
+    "phoneTools": "Unelte",
+    "phoneDone": "Gata",
     "entranceNotCreated": "Peștera a fost creată, dar intrarea ei nu: {{problem}}",
     "entranceNotCreatedTitle": "Peștera a fost creată, dar intrarea ei nu.",
     "entranceRetryHint": "Apasă OK pentru a adăuga doar intrarea acestei peșteri; peștera nu este creată a doua oară. Dacă închizi, peștera rămâne fără intrare, iar intrarea poate fi adăugată din fișa ei.",
@@ -5570,8 +5580,8 @@
       "noticeUnworded": "Setările au fost salvate, dar serverul a semnalat ceva despre această salvare pe care pagina nu îl poate exprima. Verifică valorile secțiunii."
     },
     "messaging": {
-      "title": "Mesagerie",
-      "intro": "Unde ajung e-mailurile și SMS-urile și ce necesită autentificarea. Acestea pot fi setate și din mediul de instalare; ce salvezi aici înlocuiește acele valori.",
+      "title": "Setările instalației",
+      "intro": "Setări pentru întreaga instalație: e-mail, SMS, regulile de autentificare, protecția locațiilor, importul vectorial, sincronizarea cu telefonul, notificările, bibliotecile foto, încărcarea topografiilor, simbolurile și fundalurile hărții, zona de lucru implicită și datele de test. Cele mai multe pot fi setate și din mediul de instalare; ce salvezi aici înlocuiește acele valori.",
       "mailTab": "E-mail",
       "smsTab": "SMS",
       "policyTab": "Politică de autentificare",
@@ -7052,6 +7062,8 @@
     }
   },
   "filters": {
+    "phoneFold": "Filtre",
+    "phoneFoldCount": "Filtre ({{count}})",
     "typed": {
       "understood": "Înțeles ca: {{text}}",
       "unreadable": "Textul nu a putut fi citit, așa că nu se aplică nimic. Scrie un număr, de exemplu 300, sau o comparație, de exemplu >300, <=30, !=300 sau 300..500.",
@@ -7470,7 +7482,7 @@
     "deliveriesLoadFailed": "Livrările nu au putut fi citite acum. Asta nu spune nimic despre ce așteaptă.",
     "intro": "Dacă mesajele ies din această instalare. Fiecare rând de aici este unul pe care cineva trebuia să îl primească: un canal pe care o persoană l-a oprit nu produce niciun rând, deci o coadă rămasă în urmă este întotdeauna o problemă.",
     "stalled": "Nu s-a mai trimis nimic de {{age}}.",
-    "stalledHint": "Cel mai vechi mesaj care încă așteaptă a fost pus la coadă atunci. Verifică setările serverului de e-mail și trimiterea de probă din pagina de mesagerie.",
+    "stalledHint": "Cel mai vechi mesaj care încă așteaptă a fost pus la coadă atunci. Verifică setările serverului de e-mail și trimiterea de probă din pagina setărilor instalației (fila E-mail).",
     "oldestPending": "Cel mai vechi în așteptare",
     "nothingWaiting": "Nimic în așteptare",
     "paidToday": "Segmente de mesaj taxate astăzi",
@@ -7514,7 +7526,7 @@
     },
     "loggedOnly": "Unele mesaje nu au ajuns la nimeni: când au fost procesate, nu era configurat nimic care să le trimită.",
     "loggedOnlyHint": "Au fost scrise în jurnalul serverului în loc să fie trimise — e-mailurile cât timp nu era configurat un server de e-mail, SMS-urile cât timp nu era configurat un furnizor de SMS — și nu se mai trimit ulterior. După ce configurezi canalul, mesajele de atunci încolo pleacă normal; acestea rămân în listă până când perioada de păstrare le șterge.",
-    "mailSettings": "Deschide setările de mesagerie",
+    "mailSettings": "Deschide setările de e-mail",
     "nothingNeedsAttention": "Nimic nu necesită atenție.",
     "nothingListed": "Niciun mesaj nu se potrivește."
   },
@@ -9679,6 +9691,9 @@
     "emptyLongRunning": "Nicio tură publicată nu are urmărirea pornită de atât timp.",
     "emptyBoth": "Niciun link nu are această stare și urmărirea pornită de atât timp.",
     "seenFrom": "Această cerere a ajuns la server de la:",
+    "proxyCheck": {
+      "title": "Verificarea configurării serverului: adresa sub care sunt numărate cererile"
+    },
     "seenFromExplain": "Dacă este adresa ta, setările pentru proxy sunt corecte. Dacă este adresa unui reverse proxy aflat în fața acestei instalări — unul care adaugă el însuși adresa fiecărui apelant în X-Forwarded-For — numărul declarat de proxy-uri este prea mic: toți cititorii din spatele acelui proxy sunt numărați ca unul singur și împart același buget de cereri, așa că paginile publicate încep să refuze cititori când este aglomerat. Ghidul de instalare arată cum se setează SILEXGIS__Proxy__Hops. Dacă este în schimb un gateway care doar transmite conexiunile mai departe și nu scrie acest antet (de exemplu adresa de gateway a unei rețele Docker), nu mări numărul: nicio valoare nu rezolvă asta, iar numărarea lui ar permite unui apelant să își aleagă adresa sub care este numărat.",
     "seenFromUnknown": "Serverul nu a putut stabili de la ce adresă a venit această cerere.",
     "longRunning": {

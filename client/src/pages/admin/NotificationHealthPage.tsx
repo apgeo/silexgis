@@ -164,7 +164,7 @@ export default function NotificationHealthPage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('notificationHealth.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary">

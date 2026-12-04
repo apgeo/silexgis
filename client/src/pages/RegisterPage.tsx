@@ -159,7 +159,7 @@ export default function RegisterPage() {
 
   return (
     <AuthCardFrame>
-        <Typography.Title level={3} style={{ textAlign: 'center' }}>
+        <Typography.Title level={1} className="page-title-3" style={{ textAlign: 'center' }}>
           {t('auth.registerTitle')}
         </Typography.Title>
         {body}

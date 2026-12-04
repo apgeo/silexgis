@@ -454,7 +454,7 @@ function UploadArm({
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/trip-logs')}>
           {t('common.back')}
         </Button>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('tripImport.uploadTitle')}
         </Typography.Title>
       </Flex>

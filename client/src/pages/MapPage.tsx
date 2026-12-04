@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import MapContext from '@terrestris/react-util/dist/Context/MapContext/MapContext';
 import { App, Drawer, Tabs } from 'antd';
+import HiddenPageTitle from '../components/a11y/HiddenPageTitle.tsx';
 import { useUnsavedEditsGuard } from '../components/map/useUnsavedEditsGuard.ts';
 import { useSelectionInUrl } from '../components/map/useSelectionInUrl.ts';
 import { useFeatureRights } from '../api/hooks/objectRights.ts';
@@ -851,6 +852,7 @@ export default function MapPage() {
     {tableShown && createPortal(tablePane, tablePaneElement)}
     {/* The pane's model over the whole window. Mounted here rather than reached for on the cave
         page, because a reader who arrived at the map from a link has no cave page open. */}
+    <HiddenPageTitle>{t('nav.map')}</HiddenPageTitle>
     <ShortcutHelpDialog open={shortcutHelpOpen} onClose={() => setShortcutHelpOpen(false)} />
     <Suspense fallback={null}>
       <SurveyModelViewerModal model={caveViewOverlay} onClose={closeCaveViewOverlay} />
@@ -891,14 +893,18 @@ export default function MapPage() {
         >
           {layerDock}
         </Drawer>
+        {/* A sheet from the bottom over half the screen, with no mask: the map above it stays
+            in sight and answers taps, so picking the next thing does not mean closing the
+            details first. A drawer from the side covered all but a strip of the map. */}
         <Drawer
-          placement="right"
+          placement="bottom"
           open={rightDrawerOpen}
           onClose={() => setRightDrawerOpen(false)}
-          size="min(320px, 85vw)"
+          size="50vh"
+          mask={false}
           title={t('map.detailsTitle')}
           styles={{ body: { padding: 0 } }}
-          rootClassName="map-dock-drawer"
+          rootClassName="map-dock-drawer map-details-sheet"
           data-testid="map-right-drawer"
         >
           {rightDock}

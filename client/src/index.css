@@ -167,6 +167,62 @@ html[data-reduce-motion='true'] *::after {
   min-height: 24px;
 }
 
+/* A page's title is its one first-level heading — the heading a screen reader jumps to and a
+   browser outline starts from — but it keeps the size page titles have always been drawn at, so
+   nothing moves on screen. The selector outranks the library's own rule for a first-level title;
+   the fallbacks are the library's default sizes. */
+h1.ant-typography.page-title-2 {
+  font-size: var(--ant-font-size-heading-2, 30px);
+  line-height: var(--ant-line-height-heading-2, 1.2667);
+}
+
+h1.ant-typography.page-title-3 {
+  font-size: var(--ant-font-size-heading-3, 24px);
+  line-height: var(--ant-line-height-heading-3, 1.3333);
+}
+
+h1.ant-typography.page-title-4,
+h2.ant-typography.page-title-4 {
+  font-size: var(--ant-font-size-heading-4, 20px);
+  line-height: var(--ant-line-height-heading-4, 1.4);
+}
+
+h1.ant-typography.page-title-5 {
+  font-size: var(--ant-font-size-heading-5, 16px);
+  line-height: var(--ant-line-height-heading-5, 1.5);
+}
+
+/* A card's title is cut short with "…" by the library. On a phone that hid the end of titles
+   that matter (a cave page's survey-models card, the registry charts), so there it wraps. */
+@media (max-width: 575.98px) {
+  /* As specific as the library's own nested rule, which a bare class lost to. */
+  .ant-card .ant-card-head .ant-card-head-title {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+}
+
+/* On a touch screen (the same query the application's coarse-pointer hook reads): the stepping
+   arrows of a number field are drawn a few pixels wide there, cannot be hit on purpose and are
+   hit by accident while scrolling, so they are taken away — the phone's number keyboard still
+   opens and the desktop keeps them. A table's expand button is drawn about 17 px square, under
+   the 24 px a target needs, so it is drawn half as large again; every other map control button
+   gets the floor the zoom buttons have. */
+@media (hover: none), (pointer: coarse) {
+  .ant-input-number-actions {
+    display: none;
+  }
+
+  .ant-table-row-expand-icon {
+    scale: 1.5;
+  }
+
+  .ol-control button {
+    min-width: 24px;
+    min-height: 24px;
+  }
+}
+
 /* Keyboard focus on the library parts that draw none, or only a tint of a border: a sortable
    column header, a select, and a tree before any of its rows is active (once one is, the library
    rings that row itself). The theme's focus-ring colour, which is held at 3:1 in both themes. */
@@ -237,4 +293,64 @@ html[data-reduce-motion='true'] *::after {
   .app-wordmark {
     display: none;
   }
+}
+
+/* A long explanation folded to its first line until the reader asks for the rest. */
+.folded-hint-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+}
+
+/* Under a form field the note sits in the field's own help line, which keeps its own spacing. */
+.ant-form-item-extra .folded-hint.ant-typography {
+  margin-bottom: 0;
+}
+
+.folded-hint-toggle.ant-btn {
+  padding-inline: 0;
+  height: auto;
+}
+
+/* A table drawn as one card per row on a phone (the class is set only there): the header row goes,
+   each row becomes a bordered block, and each cell a line with its column's name before the value.
+   Values wrap anywhere rather than run off the side, which a sideways-scrolling table forced. */
+.table-stacked-on-phone .ant-table-thead {
+  display: none;
+}
+
+.table-stacked-on-phone table {
+  table-layout: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.table-stacked-on-phone .ant-table-tbody > tr.ant-table-row {
+  display: block;
+  margin-bottom: 8px;
+  padding-block: 4px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+}
+
+.table-stacked-on-phone .ant-table-tbody > tr.ant-table-row > td {
+  display: flex;
+  gap: 8px;
+  width: auto !important;
+  padding: 4px 12px !important;
+  border-bottom: 0 !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table-stacked-on-phone .ant-table-tbody > tr.ant-table-row > td[data-label]::before {
+  content: attr(data-label);
+  flex: 0 0 35%;
+  color: var(--ant-color-text-secondary);
+}
+
+.table-stacked-on-phone .ant-table-tbody > tr.ant-table-expanded-row > td {
+  display: block;
 }
