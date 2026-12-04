@@ -32,4 +32,32 @@ public sealed class JsonSchemaPropertiesValidatorTests
         validator.Validate(schema, """{"n":3}""").ShouldBeEmpty();
         validator.Validate(schema, """{"n":"three"}""").ShouldNotBeEmpty();
     }
+
+    /// <summary>
+    /// Requests validate at the same moment all the time. Read with the library's defaults, each
+    /// schema registered itself in one dictionary the whole process shared, and two at once could
+    /// corrupt it — after which every validation in the process threw until it restarted.
+    /// </summary>
+    [Fact]
+    public void Many_validations_at_once_each_get_their_own_answer()
+    {
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, 4000, new ParallelOptions { MaxDegreeOfParallelism = 32 }, i =>
+        {
+            try
+            {
+                var schema = "{\"type\":\"object\",\"properties\":{\"n" + i + "\":{\"type\":\"integer\",\"maximum\":" + i + "}}}";
+                if (validator.Validate(schema, $$"""{"n{{i}}":{{i}}}""").Count != 0 || validator.Validate(schema, $$"""{"n{{i}}":{{i + 1}}}""").Count == 0)
+                {
+                    failures.Add($"{i}: wrong answer");
+                }
+            }
+            catch (InvalidOperationException e)
+            {
+                failures.Add($"{i}: {e.Message}");
+            }
+        });
+
+        failures.ShouldBeEmpty();
+    }
 }
