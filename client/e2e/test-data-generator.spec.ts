@@ -18,7 +18,7 @@ interface Overview {
  * whether to generate beside the data already here, and answers no.
  */
 test.describe('the test-data generator page', () => {
-  test('edits a profile as fields and as text, lists every table with its part, and asks before generating beside existing data', async ({ page }) => {
+  test('edits a profile as fields and as text, lists every table with its part, and asks before generating beside existing data', async ({ page, consoleErrors }) => {
     await login(page);
     const before = await asPerson<Overview>(page, 'GET', '/api/v1/admin/test-data');
     test.skip(
@@ -39,14 +39,18 @@ test.describe('the test-data generator page', () => {
 
     // Choosing a shipped profile puts its text back.
     await page.getByTestId('test-data-profile').click();
-    await page.getByRole('option', { name: 'Default (500 caves)' }).click();
+    // The listbox antd keeps for screen readers is hidden; the visible entry is the dropdown's own.
+    await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'Default (500 caves)' }).click();
     await expect(json).toHaveValue(/"count": 500/);
 
     // Every table, and how test data reaches it.
     await page.getByRole('button', { name: 'Every table, and how test data reaches it' }).click();
-    await expect(page.getByRole('cell', { name: 'features', exact: true })).toBeVisible();
+    // Alphabetical, fifty to a page: the accounts part's export table is on the first one.
+    const exports = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'account_data_exports', exact: true }) });
+    await expect(exports).toContainText('with account exports');
 
     // The installation holds data no run made, so the server asks first; answered no, nothing starts.
+    consoleErrors.allow(/\/api\/v1\/admin\/test-data\/runs/, 'the server answers 409 to ask before generating beside existing data');
     await page.getByTestId('test-data-start').click();
     const dialog = page.getByRole('dialog', { name: 'Generate beside existing data?' });
     await expect(dialog).toBeVisible();
