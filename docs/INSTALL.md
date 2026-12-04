@@ -234,7 +234,8 @@ and its history are moved to the story's dates — a trip report a few days afte
 two months before it — and, unless `realism.edgeCases` is, a few rows are the awkward ones real registers
 hold: a very long cave name, a description of thirty thousand characters, emoji in a trip's title, a
 caver's name with an apostrophe and a hyphen, a cave with nothing optional filled in. The default profile
-takes about twelve and a half minutes in all — about two thousand files — and removal one to two minutes, depending on how much of the queued work has run by then.
+takes about twelve and a half minutes in all — about two thousand files — and removal one to two minutes, depending on how much of the queued work has run by then. The large profile takes nearly two hours — about nineteen
+thousand files, 250 MB stored — and removal about five minutes.
 
 ## Running a test installation (public demo logins)
 
