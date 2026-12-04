@@ -211,9 +211,30 @@ club with its equipment inventory as a spreadsheet; an album for each photograph
 upload batch. The survey notes carry a document type of the run's own, with a metadata form. The
 text is extracted in the background afterwards. Removal deletes these documents and their stored
 files with the rest. The amounts are set under `documents` in the profile (`photosPerCaveMax`,
-`documentsPerCaveMax`, `tripReportPercent`, `photoWidth`). The default profile takes about twelve
-minutes in all — about two thousand files, most of the time spent on the documents — and removal
-about a minute.
+`documentsPerCaveMax`, `tripReportPercent`, `photoWidth`).
+
+Then the geodata and what the clubs' devices leave behind, again through the routes' own paths:
+map files from GPS units in every format the import reads (GPX, KML, KMZ, GeoJSON, CSV with
+degrees-minutes-seconds, WKT), each queued for reading, and one or two of them read and left waiting
+for a reviewer, as an account whose uploads are reviewed would leave them; invented geological maps of
+the massifs as GeoTIFFs, a cave's map sheet and an old scanned sheet waiting to be placed; plans of the
+surveyed caves, kept on the cave as a phone keeps them; a club's trip spreadsheet, a prospecting day's
+photographs and a phone's archive opened for import and not finished; surveys uploaded from TopoDroid
+with their Therion source and point clouds scanned in the larger caves, each queued for processing and
+given its public link; trips recorded on a phone, the phones' people and the sets of caves the clubs keep
+on their phones; a processing profile and a rule set people made for themselves; and an account's copy
+of its own data. The surveys are compiled only where Therion is installed and the clouds processed only
+where the scans worker is; elsewhere their uploads report that they cannot be, as any upload would. A
+terrain build over the first massif is asked for only where the installation can make terrain and has
+none yet, and terrain layers only over a finished build — the run says so in its notes when it did
+neither. The amounts are set under `geodata` in the profile.
+
+Finally, unless `realism.backdateTimestamps` is turned off, every row's "entered" and "changed" times
+and its history are moved to the story's dates — a trip report a few days after its trip, a camp planned
+two months before it — and, unless `realism.edgeCases` is, a few rows are the awkward ones real registers
+hold: a very long cave name, a description of thirty thousand characters, emoji in a trip's title, a
+caver's name with an apostrophe and a hyphen, a cave with nothing optional filled in. The default profile
+takes about twelve and a half minutes in all — about two thousand files — and removal one to two minutes, depending on how much of the queued work has run by then.
 
 ## Running a test installation (public demo logins)
 

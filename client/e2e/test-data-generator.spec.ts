@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { expect } from '@playwright/test';
+// Straight from Playwright this spec would run unwatched: the guard is what records uncaught
+// errors, unhandled rejections and console errors across the whole browser context.
+import { test } from './consoleGuard.ts';
+import { asPerson } from './arrange.ts';
+import { gotoRoute, login } from './helpers.ts';
+
+interface Overview {
+  existing: { caves: number; trips: number; documents: number };
+  runs: { id: string }[];
+}
+
+/**
+ * The administrators' test-data page, driven as an administrator drives it — without generating
+ * anything. This stack's database is shared by every spec of the run, and a run would put dozens of
+ * caves, clubs and accounts into the lists they count; so the flow stops where the server asks
+ * whether to generate beside the data already here, and answers no.
+ */
+test.describe('the test-data generator page', () => {
+  test('edits a profile as fields and as text, lists every table with its part, and asks before generating beside existing data', async ({ page }) => {
+    await login(page);
+    const before = await asPerson<Overview>(page, 'GET', '/api/v1/admin/test-data');
+    test.skip(
+      before.existing.caves + before.existing.trips + before.existing.documents === 0,
+      'an empty installation would start a run here rather than ask, and the run would fill the shared database',
+    );
+
+    await gotoRoute(page, '/admin/test-data');
+    await expect(page.getByTestId('test-data-page').getByRole('heading', { name: 'Test data' })).toBeVisible();
+
+    // The fields and the text are one profile: a field changed is the text changed.
+    const json = page.getByTestId('test-data-json');
+    await expect(json).toHaveValue(/"geodata"/);
+    const caves = page.getByTestId('test-data-caves');
+    await caves.fill('7');
+    await caves.blur();
+    await expect(json).toHaveValue(/"count": 7/);
+
+    // Choosing a shipped profile puts its text back.
+    await page.getByTestId('test-data-profile').click();
+    await page.getByRole('option', { name: 'Default (500 caves)' }).click();
+    await expect(json).toHaveValue(/"count": 500/);
+
+    // Every table, and how test data reaches it.
+    await page.getByRole('button', { name: 'Every table, and how test data reaches it' }).click();
+    await expect(page.getByRole('cell', { name: 'features', exact: true })).toBeVisible();
+
+    // The installation holds data no run made, so the server asks first; answered no, nothing starts.
+    await page.getByTestId('test-data-start').click();
+    const dialog = page.getByRole('dialog', { name: 'Generate beside existing data?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(`${before.existing.caves.toLocaleString('en')} caves`);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+
+    const after = await asPerson<Overview>(page, 'GET', '/api/v1/admin/test-data');
+    expect(after.runs.map((r) => r.id)).toEqual(before.runs.map((r) => r.id));
+  });
+});
