@@ -83,9 +83,9 @@ Citește din nou **fiecare model de drumuire** (`.lox` / `.3d`) a instalării, d
   încărcate după ea.
 
 Înlocuiește ce a produs fiecare citire anterioară; nu se încarcă nimic și niciun model nu își
-schimbă identitatea, așa că turele urmărite pe un model rămân pe el. Un model nu reține ce
-versiune l-a citit, așa că operațiunea le ia pe **toate**, nu doar pe cele vechi — socotește că
-durează cât citirea fiecărei topografii o dată. Modelele care nu au putut fi citite sunt
+schimbă identitatea, așa că turele urmărite pe un model rămân pe el. Le ia pe **toate**, nu doar
+pe cele citite de o versiune anterioară — operațiunea aceea, mai îngustă, este cea pentru datele
+topografiilor, mai jos —, așa că socotește că durează cât citirea fiecărei topografii o dată. Modelele care nu au putut fi citite sunt
 încercate din nou; pereții (`.stl`) sunt lăsați în pace. Pentru un singur model, **Citește din
 nou** pe rândul lui din lista peșterii face același lucru — vezi
 [Topografii și modele](../features/surveys-and-models.md).
@@ -100,21 +100,36 @@ pas. Dacă o topografie nu poate fi citită de data aceasta, păstrează citirea
 
 ### Datele topografiilor
 
-Citește din nou **fiecare topografie Survex (`.3d`) ale cărei vize nu au dată**, ca fiecare viză
-să capete ziua în care fișierul spune că a fost ridicată — după care apar peșterile într-un pachet
-Blender cu apariția *după data ridicării* (vezi [Survoluri](../features/flybys.md)).
+Citește din nou **fiecare topografie de drumuire citită de o versiune anterioară a SilexGIS** —
+cele al căror rând din lista peșterii spune **Citit de o versiune anterioară** —, ca fiecare viză
+Survex (`.3d`) să capete ziua în care fișierul spune că a fost ridicată: după care apar peșterile
+într-un pachet Blender cu apariția *după data ridicării* (vezi [Survoluri](../features/flybys.md)).
 
-**Rulează-o o dată** după actualizarea la versiunea care păstrează aceste zile. Topografiile
-încărcate de atunci încolo le păstrează când sunt citite; cele citite înainte își țin vizele fără
-ele până rulează aceasta.
+**Rulează-o** după actualizarea la versiunea care păstrează aceste zile și după orice actualizare
+ulterioară ale cărei note de instalare spun că topografiile sunt citite altfel. Topografiile
+încărcate de atunci încolo sunt citite de versiunea de acum când sosesc.
 
-Este operațiunea de citire a topografiilor de mai sus, restrânsă la topografiile care au ce
-câștiga: fișierele Therion `.lox` nu au date de câștigat și sunt lăsate în pace, la fel o
-topografie Survex care are deja o dată pe vreo viză. Un fișier Survex care nu dă nicio dată
-vizelor lui este citit din nou la fiecare rulare, cu același rezultat — nimic din ce e păstrat nu
-poate deosebi un asemenea fișier de unul citit înainte ca datele să fie păstrate. O topografie
-care nu a putut fi citită este lăsată operațiunii de citire a topografiilor, care este cea care
-le reîncearcă. Nimic nu iese din uz cât rulează, ca mai sus.
+**Cum știe care.** Fiecare model de topografie ține minte ce versiune a cititorului i-a produs
+stațiile și vizele. Actualizarea care a început să o țină minte a marcat fiecare topografie citită
+până atunci ca citită de o versiune anterioară, pentru că nu se știe care; o citire de atunci
+încolo scrie versiunea de acum. Așa că operațiunea ia exact topografiile citite de o versiune
+anterioară, iar o topografie pe care a citit-o nu mai este luată — inclusiv un fișier Survex care
+nu dă nicio dată vizelor lui, citit o dată și apoi lăsat în pace. Sunt luate și topografiile
+Therion `.lox` citite de o versiune anterioară: nu câștigă date, formatul nu are, dar sunt apoi
+citite de versiunea de acum și nu mai sunt numărate. O topografie niciodată citită (care încă
+așteaptă, sau un model Survex păstrat alături de modelul Therion al aceleiași încărcări) și una
+care nu a putut fi citită nu sunt luate; operațiunea de citire a topografiilor este cea care le
+reîncearcă. Nimic nu iese din uz cât rulează, ca mai sus.
+
+**Câte au rămas.** `GET /api/v1/jobs/survey-leg-dates-backfill/due`, pentru un cont cu dreptul de
+*Citire* pe domeniul Jobs, răspunde cu versiunea cititorului pe care o rulează instalarea
+(`readerVersion`), câte topografii a citit o versiune anterioară (`readByOlderReader`) și câte
+dintre ele au deja o citire la coadă sau în curs (`readingQueued`). Dă doar numere, niciodată ce
+peșteri. Când `readByOlderReader` este 0, operațiunea nu are nimic de făcut.
+
+**Nimic nu o pornește de la sine**, cum nimic nu pornește nicio operațiune: fiecare este un pas pe
+care un administrator îl face după o actualizare, când alege el, iar numărul de mai sus spune dacă
+e cazul.
 
 ---
 
@@ -133,9 +148,10 @@ le reîncearcă. Nimic nu iese din uz cât rulează, ca mai sus.
   [Permisiuni](permissions.md#acțiuni).
 - **Se pot rula de mai multe ori în siguranță.** O operațiune face munca nefăcută; nu reface munca
   făcută. Operațiunea de citire a topografiilor este excepția
-  doar la cost: nu are cum să știe ce topografii a citit o versiune mai veche, așa că fiecare
+  doar la cost: le ia pe toate, nu doar pe cele citite de o versiune mai veche, așa că fiecare
   rulare le citește pe toate din nou — cu același rezultat; operațiunea pentru datele
-  topografiilor citește din nou de fiecare dată topografiile Survex fără nicio dată pe vize.
+  topografiilor ia doar topografiile citite de o versiune anterioară, așa că a doua rulare, după ce
+  citirile primei s-au terminat, nu găsește nimic de făcut.
   Rulate de două ori la rând, niciuna nu pune nimic la coadă pentru o topografie a cărei citire
   încă așteaptă.
 

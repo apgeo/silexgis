@@ -84,9 +84,9 @@ that is already stored.
 guide gives the request to send.
 
 It replaces what each earlier reading produced; nothing is uploaded and no model changes its
-identity, so trips tracked on a model stay on it. A model does not record which version read it,
-so this sweep takes **all** of them rather than only the old ones — expect it to take as long as
-reading every survey once. Models that could not be read are tried again too; wall meshes (`.stl`)
+identity, so trips tracked on a model stay on it. It takes **all** of them, not only the ones an
+earlier version read — that narrower sweep is the survey-dates one below — so expect it to take as
+long as reading every survey once. Models that could not be read are tried again too; wall meshes (`.stl`)
 are left alone. For one model, **Read again** on its row in the cave's list does the same thing —
 see [Surveys and models](../features/surveys-and-models.md).
 
@@ -97,19 +97,34 @@ survey cannot be read this time, it keeps the reading it had.
 
 ### Survey dates
 
-Reads again **every Survex survey (`.3d`) whose legs carry no survey date**, so that each leg gains
-the day the file says it was surveyed — what a Blender bundle's reveal *by survey date* shows the
-caves by (see [Flybys](../features/flybys.md)).
+Reads again **every line-plot survey an earlier version of SilexGIS read** — the ones whose row in
+the cave's list says **Read by an earlier version** — so that each Survex (`.3d`) leg gains the day
+the file says it was surveyed: what a Blender bundle's reveal *by survey date* shows the caves by
+(see [Flybys](../features/flybys.md)).
 
-**Run it once** after upgrading to the version that keeps those days. Surveys uploaded from then
-on keep them as they are read; surveys read before keep their legs without them until this runs.
+**Run it** after upgrading to the version that keeps those days, and after any later upgrade whose
+installation notes say surveys are read differently. Surveys uploaded from then on are read by the
+present version as they arrive.
 
-It is the survey-reading sweep above narrowed to the surveys that can gain something: Therion
-`.lox` files have no dates to gain and are left alone, and so is a Survex survey any of whose legs
-already has a date. A Survex file that gives none of its legs a date is read again each time the
-sweep runs, to the same result — nothing stored can tell such a file from one read before the
-dates were kept. A survey that could not be read is left to the survey-reading sweep, which is the
-one that tries those again. Nothing is out of use while it runs, as above.
+**How it knows which.** Every survey model records which version of the reader produced its
+stations and legs. The update that began recording it marked every survey read until then as read
+by an earlier version, because which one is not known; a reading since writes the present version.
+So the sweep takes exactly the surveys an earlier version read, and a survey it has read is not
+taken again — a Survex file that dates none of its legs included, which is read once and then left
+alone. Therion `.lox` surveys an earlier version read are taken too: they gain no dates, since the
+format has none, but they are then read by the present version and stop being counted. A survey
+never read (still waiting, or a Survex model kept beside the Therion model of the same upload) and
+one that could not be read are not taken; the survey-reading sweep is the one that tries those
+again. Nothing is out of use while it runs, as above.
+
+**How many are left.** `GET /api/v1/jobs/survey-leg-dates-backfill/due`, for an account with the
+*Read* right on the Jobs domain, answers with the version of the reader the installation runs
+(`readerVersion`), how many surveys an earlier version read (`readByOlderReader`) and how many of
+those already have a reading queued or running (`readingQueued`). It gives counts only, never which
+caves. When `readByOlderReader` is 0 there is nothing for the sweep to do.
+
+**Nothing starts it by itself**, as nothing starts any sweep: each is a step an administrator takes
+after an upgrade, at a time of their choosing, and the count above says whether it is due.
 
 ---
 
@@ -127,9 +142,10 @@ one that tries those again. Nothing is out of use while it runs, as above.
 - **They need the *Run* right on the Jobs domain** — see
   [Permissions](permissions.md#actions).
 - **They are safe to run more than once.** A sweep does work that has not been done; it does
-  not redo work that has. The survey-reading sweep is the exception in cost only: it has no way
-  to tell which surveys an older version read, so each run reads them all again — to the same
-  result; the survey-dates sweep reads again the Survex surveys with no date on any leg each time.
+  not redo work that has. The survey-reading sweep is the exception in cost only: it takes every
+  survey, not only those an older version read, so each run reads them all again — to the same
+  result; the survey-dates sweep takes only the surveys an earlier version read, so a second run
+  after the first one's readings have finished finds nothing to do.
   Run twice in a row, neither queues anything for a survey whose reading is still waiting.
 
 ## Watching one

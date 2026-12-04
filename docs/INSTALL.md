@@ -2279,18 +2279,28 @@ finishes on the old worker either way; update between bakes if you can.
 ### Upgrading across the release that keeps the day each survey leg was surveyed
 
 From this release a Survex `.3d` survey keeps, for each leg, the day the file says it was surveyed
-— what a Blender bundle shows the caves by when it reveals them *by survey date*. The update adds
-one empty column to the survey legs and changes no stored row; every survey goes on being drawn
-and measured as before.
+— what a Blender bundle shows the caves by when it reveals them *by survey date* — and every survey
+model records which version of the reader produced its stations and legs. The update adds an empty
+column to the survey legs and a column to the survey models, which it fills in for every survey
+that has been read with "an earlier version", because which one read it is not known; no other
+stored row changes, and every survey goes on being drawn and measured as before.
 
 Surveys read before the update hold their legs without the days, and a bundle revealed by date
 shows such a cave as one with no leg dates: whole on its survey model's date if it has one, else
-from the start. To give them their days, an administrator runs the survey-dates sweep once after
-the update (`POST /api/v1/jobs/survey-leg-dates-backfill`, which needs the job-execution right; see
-[Maintenance sweeps](user-guide/admin/maintenance.md#survey-dates)). It reads again only the Survex
-surveys whose legs have no date — not the `.lox` files, which carry none — and each survey goes on
-answering from its earlier reading until the new one has replaced it. Nothing has to be uploaded
-again. The update does not start the sweep by itself.
+from the start. Each such survey says **Read by an earlier version** in its cave's list of survey
+models. To give them their days, an administrator runs the survey-dates sweep once after the update
+(`POST /api/v1/jobs/survey-leg-dates-backfill`, which needs the job-execution right; see
+[Maintenance sweeps](user-guide/admin/maintenance.md#survey-dates)). It reads again exactly the
+surveys an earlier version read — `.lox` files among them, which gain no dates but are then read by
+the present version — and each survey goes on answering from its earlier reading until the new one
+has replaced it. Nothing has to be uploaded again. To see how many are left,
+`GET /api/v1/jobs/survey-leg-dates-backfill/due` (the job-reading right) answers with
+`readByOlderReader`; it reaches 0 once the sweep's readings have all run. The update does not start
+the sweep by itself, as no update starts any sweep.
+
+If you ran this sweep on a build of this release from before the reader version was recorded, run it
+once more after updating: that earlier form could not tell a survey it had read from one it had not,
+so the update counts every survey as read by an earlier version.
 
 ### Upgrading across the release that renders flybys on render nodes
 

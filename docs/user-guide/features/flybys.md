@@ -445,8 +445,9 @@ picture. Two caves explored twenty years apart appear twenty years apart on that
   date on the model's row — **appears whole on that date**.
 - After the download the panel counts the legs with no date, the caves that appeared whole on
   their survey's date and the caves with no date at all; the bundle's `README.txt` says the same.
-- A survey uploaded **before this version** holds its legs without their days. An administrator
-  reads every such Survex survey again once, with the survey-dates sweep — see
+- A survey uploaded **before this version** holds its legs without their days, and its row in the
+  cave's list says **Read by an earlier version**. **Read again** on that row gives it its days; an
+  administrator reads every such survey again at once, with the survey-dates sweep — see
   [Maintenance sweeps](../admin/maintenance.md#survey-dates). Until then those caves appear as a
   cave with no leg dates does.
 - A date says when a passage was surveyed, not where it is. It travels with the legs, so a cave

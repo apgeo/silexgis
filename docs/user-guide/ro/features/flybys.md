@@ -467,8 +467,9 @@ acel ceas.
 - După descărcare, panoul numără vizele fără dată, peșterile care au apărut întregi la data
   ridicării lor și peșterile fără nicio dată; fișierul `README.txt` din pachet spune același
   lucru.
-- O ridicare încărcată **înainte de această versiune** își ține vizele fără zilele lor. Un
-  administrator recitește o dată fiecare astfel de ridicare Survex, cu operația de mentenanță
+- O ridicare încărcată **înainte de această versiune** își ține vizele fără zilele lor, iar
+  rândul ei din lista peșterii spune **Citit de o versiune anterioară**. **Citește din nou** pe acel
+  rând îi dă zilele; un administrator recitește deodată fiecare astfel de ridicare, cu operația de mentenanță
   pentru datele ridicărilor — vezi [Operații de mentenanță](../admin/maintenance.md#datele-topografiilor).
   Până atunci, acele peșteri apar ca o peșteră fără date pe vize.
 - O dată spune când a fost ridicată o galerie, nu unde se află. Merge împreună cu vizele, deci o
