@@ -508,6 +508,43 @@ public sealed class StagedImportTests : IAsyncLifetime, IDisposable, IClassFixtu
     }
 
     /// <summary>
+    /// Undoing the import takes the entrance it added and leaves the cave, which was there before:
+    /// the cave is counted again, and its point stays on the entrance it kept.
+    /// </summary>
+    [Fact]
+    public async Task Undoing_a_second_entrance_recounts_the_cave_it_was_added_to()
+    {
+        var caveId = await CreateCaveWithEntranceAsync($"Recounted Cave {tag}", 46.13, 26.03);
+
+        var geofileId = await UploadGpxAsync(SimpleGpx($"Intrarea Undo {tag}", 46.1305, 26.0305));
+        var sourceId = (await PreviewAsync(editor, geofileId)).GetProperty("items").EnumerateArray().Single()
+            .GetProperty("sourceId").GetInt64();
+        var commit = await CommitAsync(editor, geofileId, [sourceId], new Dictionary<string, object>
+        {
+            [sourceId.ToString()] = new { action = "create", kind = "caveEntrance", attachToFeatureId = caveId },
+        });
+        var batchId = commit.GetProperty("batch").GetProperty("id").GetGuid();
+        (await StoredEntranceCountAsync(caveId)).ShouldBe(2);
+
+        var reverted = await editor.PostAsync($"/api/v1/import-batches/{batchId}/revert", null);
+        reverted.StatusCode.ShouldBe(HttpStatusCode.OK, await reverted.Content.ReadAsStringAsync());
+
+        (await StoredEntranceCountAsync(caveId)).ShouldBe(1);
+        using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var point = (NetTopologySuite.Geometries.Point)(await db.Features.AsNoTracking().SingleAsync(f => f.Id == caveId)).Geom!;
+        point.X.ShouldBe(26.03, 1e-9);
+        point.Y.ShouldBe(46.13, 1e-9);
+    }
+
+    private async Task<int> StoredEntranceCountAsync(Guid caveId)
+    {
+        using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.Caves.AsNoTracking().IgnoreQueryFilters().Where(c => c.Id == caveId).Select(c => c.EntranceCount).SingleAsync();
+    }
+
+    /// <summary>
     /// A waypoint stored as a one-part multi-point — which is how several writers save a single
     /// point — is measured against the registry like any other point. Otherwise re-importing a
     /// layer of caves already in the registry shows no duplicate hint, and confirming it creates
