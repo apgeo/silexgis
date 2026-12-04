@@ -497,16 +497,46 @@ public sealed class ExpeditionSurfaceLogTests : IAsyncLifetime, IDisposable, ICl
             [
                 "tripLogId", "title", "tripDate", "tripDateEnd",
                 "state", "armedAt", "closedAt", "expectedReturnAt",
+                "calloutState", "calloutAlarmAt",
                 "underground", "out", "unheard", "lastRecordedAt", "party",
             ],
             ignoreOrder: true,
-            "a row of the surface log carries a head count and the watch's own times, and nothing else");
+            "a row of the surface log carries a head count, the watch's own times and the trip's callout, and nothing else");
 
         var person = row.GetProperty("party").EnumerateArray().Single();
         person.EnumerateObject().Select(p => p.Name).ShouldBe(
             ["caverId", "name", "in", "out", "lastRecordedAt"],
             ignoreOrder: true,
             "a person on the surface log is somebody, in or out, and when they were last heard");
+    }
+
+    /// <summary>
+    /// Each row says whether its trip has a callout and when it raises the alarm, as the trip's own
+    /// page tells the same reader — and a trip with none says so rather than leaving it out, so a
+    /// coordinator can tell "nobody arranged" from "not shown".
+    /// </summary>
+    [Fact]
+    public async Task Each_row_says_whether_its_trip_has_a_callout_and_when_it_is_due()
+    {
+        var model = await ModelAsync(await CaveAsync(locationProtected: false));
+        var camp = await CampAsync(owner, "Callouts");
+        var (withCallout, _) = await TripAsync(owner, "Callout", guests: 1);
+        var (without, _) = await TripAsync(owner, "NoCallout", guests: 1);
+        await JoinAsync(owner, camp, withCallout);
+        await JoinAsync(owner, camp, without);
+        await ArmAsync(owner, withCallout, model);
+        await ArmAsync(owner, without, model);
+        // Ahead of now, so no sweep of due callouts can have moved it on before the read.
+        var alarmAt = Whole(DateTimeOffset.UtcNow.AddHours(6));
+        await SetCalloutAsync(withCallout, TripCalloutState.Armed, alarmAt);
+
+        var log = await LogAsync(reader, camp);
+        var armed = Row(log, withCallout);
+        armed.GetProperty("calloutState").GetString().ShouldBe("armed");
+        armed.GetProperty("calloutAlarmAt").GetDateTimeOffset().ShouldBe(alarmAt);
+        var none = Row(log, without);
+        none.GetProperty("calloutState").GetString().ShouldBe("none");
+        none.GetProperty("calloutAlarmAt").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     // ---- how much of it ------------------------------------------------------------------
@@ -827,6 +857,20 @@ public sealed class ExpeditionSurfaceLogTests : IAsyncLifetime, IDisposable, ICl
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         var row = await db.TripLogs.SingleAsync(t => t.Id == trip);
         row.ExpectedReturnAt = at;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// A callout written straight onto the trip, as arranging one leaves it: the log only repeats
+    /// it, so how it came to be arranged is the trip's business and not this test's.
+    /// </summary>
+    private async Task SetCalloutAsync(Guid trip, TripCalloutState state, DateTimeOffset alarmAt)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var row = await db.TripLogs.SingleAsync(t => t.Id == trip);
+        row.CalloutState = state;
+        row.CalloutAlarmAt = alarmAt;
         await db.SaveChangesAsync();
     }
 

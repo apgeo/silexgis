@@ -2994,6 +2994,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/caves/distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the caves a list request narrows to are distributed — counts by surveyed length and by cave type over the whole narrowed set, not one page of it. Takes the list's narrowing parameters and applies the same visibility filter; only counts leave. */
+        get: operations["caveDistribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/caves/{id}": {
         parameters: {
             query?: never;
@@ -10876,6 +10893,14 @@ export interface components {
             /** Format: double */
             sinuosity: null | number;
         };
+        CaveLengthIntervalDto: {
+            /** Format: double */
+            lowerBound: number;
+            /** Format: double */
+            upperBound: number;
+            /** Format: int32 */
+            count: number;
+        };
         CaveLevelBandsDto: {
             /** Format: uuid */
             caveId: string;
@@ -10886,6 +10911,14 @@ export interface components {
             confirmedBy: null | string;
             /** Format: date-time */
             confirmedAt: null | string;
+        };
+        CaveListDistributionDto: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            measured: number;
+            lengths: components["schemas"]["CaveLengthIntervalDto"][];
+            byType: components["schemas"]["CaveTypeCountDto"][];
         };
         CaveListItemDto: {
             /** Format: uuid */
@@ -11472,6 +11505,12 @@ export interface components {
             averageClusteringCoefficient: null | number;
             /** Format: date-time */
             computedAt: string;
+        };
+        CaveTypeCountDto: {
+            /** Format: int64 */
+            caveTypeId: number;
+            /** Format: int32 */
+            count: number;
         };
         CaveWriteRequest: {
             name: string;
@@ -12594,6 +12633,9 @@ export interface components {
             closedAt?: null | string;
             /** Format: date-time */
             expectedReturnAt?: null | string;
+            calloutState: components["schemas"]["TripCalloutState"];
+            /** Format: date-time */
+            calloutAlarmAt?: null | string;
             /** Format: int32 */
             underground: number;
             /** Format: int32 */
@@ -28426,6 +28468,63 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    caveDistribution: {
+        parameters: {
+            query?: {
+                filter?: string;
+                savedFilterId?: string;
+                caveTypeId?: number;
+                region?: string;
+                search?: string;
+                minLength?: number;
+                bbox?: string;
+                tag?: string;
+                unplaced?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaveListDistributionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

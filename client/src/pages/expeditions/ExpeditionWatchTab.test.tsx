@@ -49,6 +49,8 @@ function trip(overrides: Partial<ExpeditionSurfaceLogTrip> = {}): ExpeditionSurf
     armedAt: '2026-08-02T08:00:00Z',
     closedAt: null,
     expectedReturnAt: '2026-08-02T18:30:00Z',
+    calloutState: 'none',
+    calloutAlarmAt: null,
     underground: 2,
     out: 1,
     unheard: 1,
@@ -202,7 +204,59 @@ describe("who is underground on a camp's trips", () => {
       `Expected back: ${expected}`,
     );
     const everything = screen.getByTestId('expedition-watch-tab').textContent ?? '';
-    expect(everything).not.toMatch(/overdue|late\b|alarm raised|callout/i);
+    expect(everything).not.toMatch(/overdue|late\b|alarm raised/i);
+  });
+
+  it("repeats each trip's callout as the trip states it, linked to the trip, and judges nothing by it", () => {
+    // Long past the alarm time: the line still reads as the time the callout was set for, and
+    // nothing on the watch turns it into an alarm of its own.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-02T23:00:00Z'));
+    logSpy.mockReturnValue(
+      answered(
+        log({
+          trips: [
+            trip({ calloutState: 'armed', calloutAlarmAt: '2026-08-02T18:00:00Z' }),
+            trip({ tripLogId: FINISHED, title: 'Rigging the shaft' }),
+          ],
+        }),
+      ),
+    );
+    show();
+
+    const at = new Date('2026-08-02T18:00:00Z').toLocaleString('en', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+    const withCallout = within(screen.getByTestId(`expedition-watch-trip-${RUNNING}`)).getByTestId(
+      'expedition-watch-callout',
+    );
+    expect(withCallout.textContent).toBe(`Callout ${at}`);
+    expect(withCallout.getAttribute('href')).toBe(`/trip-logs/${RUNNING}`);
+    const without = within(screen.getByTestId(`expedition-watch-trip-${FINISHED}`)).getByTestId(
+      'expedition-watch-callout',
+    );
+    expect(without.textContent).toBe('No callout arranged');
+    const everything = screen.getByTestId('expedition-watch-tab').textContent ?? '';
+    expect(everything).not.toMatch(/overdue|late\b|alarm raised/i);
+  });
+
+  it('lists the people nobody has heard from first, in the warning colour', () => {
+    show();
+
+    const card = screen.getByTestId(`expedition-watch-trip-${RUNNING}`);
+    const names = within(card)
+      .getAllByTestId(/^expedition-watch-person-/)
+      .map((row) => row.getAttribute('data-testid'));
+    // The server sent Dan last; the rest keep the server's order.
+    expect(names).toEqual([
+      'expedition-watch-person-caver-Dan Invented',
+      'expedition-watch-person-caver-Ana Invented',
+      'expedition-watch-person-caver-Bujor Invented',
+      'expedition-watch-person-caver-Carmen Invented',
+    ]);
+    const unheard = within(card).getByTestId('expedition-watch-standing-unheard');
+    expect(unheard.className).toMatch(/warning/);
+    expect(within(card).getByTestId('expedition-watch-standing-out').className).not.toMatch(/warning/);
   });
 
   it('leaves the planned hour out when the trip named none', () => {
