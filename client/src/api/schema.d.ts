@@ -1085,7 +1085,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a one-off backfill of EXIF GPS points onto existing photos; requires Execute on the Jobs domain. */
+        /** Enqueues a one-off backfill of EXIF GPS points onto existing photos; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueuePhotoGeoBackfill"];
         delete?: never;
         options?: never;
@@ -1102,7 +1102,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that reads the text of stored files nothing has read, or that a newer reader should read again; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that reads the text of stored files nothing has read, or that a newer reader should read again; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueTextExtractionBackfill"];
         delete?: never;
         options?: never;
@@ -1119,7 +1119,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that makes a readable copy of every office document that has none yet; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that makes a readable copy of every office document that has none yet; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueDocumentConversionBackfill"];
         delete?: never;
         options?: never;
@@ -1136,7 +1136,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that reads every line-plot survey again, so that surveys read by an earlier version get what the present reader produces; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that reads every line-plot survey again, so that surveys read by an earlier version get what the present reader produces; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueSurveyReadingBackfill"];
         delete?: never;
         options?: never;
@@ -1153,8 +1153,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that reads again every line-plot survey an older version of the reader read, so that surveys read before the leg dates were kept gain them; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that reads again every line-plot survey an older version of the reader read, so that surveys read before the leg dates were kept gain them; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueSurveyLegDatesBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/sweeps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The maintenance sweeps and the latest job of each; requires Read on the Jobs domain. */
+        get: operations["jobSweeps"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -14401,6 +14418,10 @@ export interface components {
         };
         /** @enum {unknown} */
         MailTransportSecurity: "auto" | "none" | "startTls" | "sslOnConnect";
+        MaintenanceSweepDto: {
+            kind: string;
+            latest: null | components["schemas"]["ProcessingJobDto"];
+        };
         MapBackgroundChoiceRequest: {
             choice: null | components["schemas"]["MapLayerDocumentChoice"];
         };
@@ -23818,6 +23839,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     jobEnqueueTextExtractionBackfill: {
@@ -23840,6 +23870,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23876,6 +23915,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     jobEnqueueSurveyReadingBackfill: {
@@ -23905,6 +23953,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     jobEnqueueSurveyLegDatesBackfill: {
@@ -23923,6 +23980,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcessingJobDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    jobSweeps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSweepDto"][];
                 };
             };
             /** @description Unauthorized */

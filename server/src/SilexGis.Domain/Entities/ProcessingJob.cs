@@ -384,4 +384,15 @@ public static class ProcessingJobKinds
         UploadSessionSweep, DocumentPurge, TripPurge, TerrainUploadSweep, SurveyUploadSweep,
         StorageCheck, StorageReport,
     ];
+
+    /// <summary>
+    /// The maintenance sweeps an operator starts by hand after an upgrade, in the order the
+    /// maintenance page lists them. Each takes no input of its own: the work it does is a property
+    /// of the installation's own rows.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OperatorSweeps =
+    [
+        TextExtractionBackfill, DocumentConversionBackfill, PhotoGeoBackfill, SurveyReadingBackfill,
+        SurveyLegDatesBackfill,
+    ];
 }
