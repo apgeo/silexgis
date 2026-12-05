@@ -170,13 +170,15 @@ html[data-reduce-motion='true'] *::after {
 /* A page's title is its one first-level heading — the heading a screen reader jumps to and a
    browser outline starts from — but it keeps the size page titles have always been drawn at, so
    nothing moves on screen. The selector outranks the library's own rule for a first-level title;
-   the fallbacks are the library's default sizes. */
+   the fallbacks are the library's default sizes. A section under such a title is a second-level
+   heading drawn at the size it had when the title was one level higher. */
 h1.ant-typography.page-title-2 {
   font-size: var(--ant-font-size-heading-2, 30px);
   line-height: var(--ant-line-height-heading-2, 1.2667);
 }
 
-h1.ant-typography.page-title-3 {
+h1.ant-typography.page-title-3,
+h2.ant-typography.page-title-3 {
   font-size: var(--ant-font-size-heading-3, 24px);
   line-height: var(--ant-line-height-heading-3, 1.3333);
 }
