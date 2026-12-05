@@ -7,12 +7,12 @@ interface with the CaveView.js runtime vendored under `../caveview/`. It is offe
 viewer on trial, in its own tab of the survey model window. Nothing else in the application
 depends on it.
 
-Vendored build: **`v2.5.15-slx.2`**, built from branch `modernized/silexgis` at commit `d874290e`
+Vendored build: **`v2.5.15-slx.3`**, built from branch `modernized/component` at commit `1541c6d0`
 of this project's fork, https://github.com/apgeo/CaveView.js. The fork keeps LochViewer's code on
 branches prefixed `modernized/`, apart from its CaveView.js branches: `modernized/main` follows
-upstream's `main`, where its releases are made (here at `96601a9f`, package version 2.5.15; upstream's
-`dev` stopped at 2.3.0), each change sits on a branch of its own based on it so it can be offered
-upstream, and `modernized/silexgis` merges them:
+upstream's `main`, where its releases are made (here at `96601a9f`, package version 2.5.15), each
+change sits on a branch of its own based on it so it can be offered upstream, and
+`modernized/component` merges them:
 
 - `modernized/fix-svx3d-reader` — Survex `.3d` files read item by item as the format defines them.
   The upstream reader lost its place in many real files (error-info, cross-section and anonymous
@@ -26,10 +26,48 @@ upstream, and `modernized/silexgis` merges them:
   Referer. Protocol: `src/caveview/dankezCaveView.ts`.
 - `modernized/feature-lazy-google-signin` — Google's sign-in script is loaded only when a Drive
   upload is about to happen, instead of on every open.
+- `modernized/safety-net` — browser specs that pin down how the viewer behaves (keyboard, sidebar,
+  windows, views and their camera moves, measuring, language, embedding, pictures at a fixed
+  camera), on Chromium, WebKit and a phone. Tests only.
+- `modernized/outbound` — **the viewer sends nothing to other sites when it is hosted.** Its fonts
+  (Inter, JetBrains Mono, and a subset of the Material Symbols icon font holding only the icons it
+  draws) are bundled with it instead of loaded from Google Fonts, always. A viewer that is hosted —
+  shown in a frame or opened in a window by another page, from its first moment and before any
+  model arrives (as here, in both the tab and the window), or opened with `?embed` (any value but
+  `0` or `false`), handed its model with `?model=`, or sent it by a host page's message — requests
+  no map or terrain textures, terrain heights or Mapbox terrain, never goes through a public CORS
+  proxy, neither reads nor writes its map-tile cache in IndexedDB and does not write its language
+  choice to `localStorage` (both would be this application's own storage), loads no Google sign-in
+  and offers no Drive upload or share link. Each map download refuses to start, and stops between
+  requests, once the viewer is hosted; a map source named in a hosted address is ignored, and one
+  chosen before the host's model arrived is dropped, with any download in flight cancelled. A
+  station's card in it shows the station's name, the file's own coordinates and the depths, and no
+  latitude, longitude, map links or terrain download. The animation library gsap, whose licence is
+  not an open-source one, is replaced by a small tween helper of the fork's own. Browser specs
+  press every control of a hosted viewer, on a demo model with a terrain surface as well as on one
+  without, take a demo and a map source before a host's message in a frame and in an opened window,
+  stop every request that would leave the origin and fail on any, and fail on a link to another
+  site but for two named ones (the page's canonical link and the help window's credit line); a
+  standalone control shows the same steps do reach the map service.
+
+## Fonts and licences
+
+The bundle carries its own fonts, under `assets/` with hashed names:
+
+| Font | Version | Source | Licence |
+|---|---|---|---|
+| Inter | 4.1 (font version 4.001) | https://github.com/rsms/inter/releases/tag/v4.1 | SIL Open Font License 1.1 |
+| JetBrains Mono | 2.304 | https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 | SIL Open Font License 1.1 |
+| Material Symbols Outlined (subset, 25 KB) | font version 2.978 | https://github.com/google/material-design-icons, `variablefont/` | Apache License 2.0 |
+
+Their licence texts, and how each file was made from its source, are in the fork under
+`src/shared/fonts/`. The earlier builds loaded the same fonts from fonts.googleapis.com on every
+open, and carried gsap.
 
 ## How it was built
 
-Node 24, from a checkout of `modernized/silexgis`:
+Node 24, from a fresh clone of `modernized/component` with its own `node_modules` (a worktree sharing
+another checkout's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
 npm ci --ignore-scripts
@@ -42,7 +80,7 @@ with `vite.silexgis.config.ts` (kept out of the fork's history):
 ```ts
 import { defineConfig, mergeConfig } from 'vite'
 import base from './vite.config'
-export default mergeConfig(base, defineConfig({ base: '/dankez-caveview/v2.5.15-slx.2/', publicDir: false }))
+export default mergeConfig(base, defineConfig({ base: '/dankez-caveview/v2.5.15-slx.3/', publicDir: false }))
 ```
 
 `publicDir: false` leaves out the ~98 MB of demo models, terrain rasters and screenshots the
@@ -50,9 +88,13 @@ repository serves from its `public/`; the one texture the viewer loads at runtim
 The `base` is baked into the build, so a new build goes into a new directory and
 `DANKEZ_CAVEVIEW_PAGE` in `src/caveview/dankezCaveView.ts` changes with it.
 
+The bundle still holds the code that talks to the map services, the public proxies and Google
+sign-in, which only the standalone application runs; a hosted viewer, as here, never calls it.
+
 ## Which directories are kept
 
 The current build, and the one the last deployed release loads: a page served before an update
 still names that directory, and without it the frame would show this application's own page.
-`v2.3.0-slx.1` (built from `00dbf0f0`, upstream `dev` at `a7127cb1`) is kept for that reason and goes
-once the deployed installations run a release that loads `v2.5.15-slx.2`.
+`v2.5.15-slx.2` (built from `d874290e` of `modernized/silexgis`) is kept for that reason and goes
+once the deployed installations run a release that loads `v2.5.15-slx.3`. `v2.3.0-slx.1` is
+removed: no deployed release loads it any more.
