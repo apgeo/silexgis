@@ -30,6 +30,7 @@ const VISIBLE = [
   '/admin/users',
   '/admin/messaging',
   '/admin/storage',
+  '/admin/maintenance',
   '/tools/coordinates',
   '/settings/profile',
   '/settings/advanced',

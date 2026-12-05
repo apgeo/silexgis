@@ -36,7 +36,7 @@ export const specs = {
     'users-admin.spec.ts',
     'feature-sets.spec.ts',
     'users-admin.spec.ts', 'map-background-kinds.spec.ts', 'sync-settings-admin.spec.ts',
-    'storage-admin.spec.ts', 'report-layouts.spec.ts',
+    'storage-admin.spec.ts', 'report-layouts.spec.ts', 'maintenance-admin.spec.ts',
   ],
   audit: ['panel.spec.ts', 'history-phone-upload.spec.ts'],
   cabinets: ['documents.spec.ts'],
@@ -136,7 +136,7 @@ export const specs = {
     // A phone recording reviewed and recorded onto a trip.
     'speleoloc-recording-commit.spec.ts',
   ],
-  jobs: ['survey-extraction.spec.ts', 'documents.spec.ts'],
+  jobs: ['survey-extraction.spec.ts', 'documents.spec.ts', 'maintenance-admin.spec.ts'],
   map: [
     'map-workspace-narrow-pane.spec.ts',
     // A window narrowed to a phone's width and widened again under an open map.

@@ -18,10 +18,13 @@ face munca ce nu s-a făcut la vremea ei.
 
 ---
 
-> **Acestea nu au încă o pagină proprie.** Se declanșează prin interfața de programare a
-> aplicației, nu dintr-un buton. Dacă nu te simți în largul tău făcând asta, pagina
-> este totuși cea către care să-ți îndrepți administratorul — spune ce operațiune rezolvă ce
-> simptom.
+> **Unde le rulezi:** **Administrare → Întreținere**. Pagina arată fiecare operațiune, ce face,
+> cum a decurs ultima ei rulare și — pentru operațiunea datelor topografiilor — câte topografii mai
+> are de luat. Pagina o vede oricine are dreptul de *Citire* pe domeniul Jobs; butonul **Rulează**
+> apare doar pentru un cont cu dreptul de *Rulare*, cel pe care îl cere serverul. Cât o operațiune
+> este la coadă sau în curs, butonul ei așteaptă, iar o a doua pornire a aceleiași operațiuni este
+> refuzată, iar pagina urmărește rularea deja în curs. O operațiune nu cere confirmare înainte să
+> pornească: nu distruge nimic și nu reface nimic deja făcut.
 
 ---
 
@@ -86,12 +89,14 @@ Citește din nou **fiecare model de drumuire** (`.lox` / `.3d`) a instalării, d
 schimbă identitatea, așa că turele urmărite pe un model rămân pe el. Le ia pe **toate**, nu doar
 pe cele citite de o versiune anterioară — operațiunea aceea, mai îngustă, este cea pentru datele
 topografiilor, mai jos —, așa că socotește că durează cât citirea fiecărei topografii o dată. Modelele care nu au putut fi citite sunt
-încercate din nou; pereții (`.stl`) sunt lăsați în pace. Pentru un singur model, **Citește din
+încercate din nou; pereții (`.stl`) sunt lăsați în pace, la fel și modelul Survex (`.3d`) pe care
+o încărcare de ridicare îl păstrează lângă modelul Therion (`.lox`) al aceleiași compilări — `.lox`-ul
+este topografia citită și își ia zilele vizelor din acel `.3d`, cum face și încărcarea însăși. Pentru un singur model, **Citește din
 nou** pe rândul lui din lista peșterii face același lucru — vezi
 [Topografii și modele](../features/surveys-and-models.md).
 
-**Se pornește** ca celelalte operațiuni, dintr-un cont care are dreptul de rulare a sarcinilor;
-ghidul de instalare dă cererea de trimis.
+**Se pornește** ca celelalte operațiuni, din pagina Întreținere, dintr-un cont care are dreptul de
+rulare a sarcinilor.
 
 **Nimic nu iese din uz cât rulează.** O topografie care a fost citită rămâne **Gata** cât își
 așteaptă rândul și cât este citită: peștera își păstrează cifrele, iar o urmărire a unei echipe pe
@@ -119,10 +124,12 @@ Therion `.lox` citite de o versiune anterioară: una compilată dintr-o încărc
 câștigă zilele din `.3d`-ul scris de aceeași compilare; una încărcată de mână nu câștigă niciuna,
 formatul nu are date, dar este apoi citită de versiunea de acum și nu mai este numărată. O topografie niciodată citită (care încă
 așteaptă, sau un model Survex păstrat alături de modelul Therion al aceleiași încărcări) și una
-care nu a putut fi citită nu sunt luate; operațiunea de citire a topografiilor este cea care le
-reîncearcă. Nimic nu iese din uz cât rulează, ca mai sus.
+care nu a putut fi citită nu sunt luate; modelul Survex de alături nu îl citește nicio operațiune,
+iar operațiunea de citire a topografiilor este cea care reîncearcă o topografie care nu a putut fi
+citită. Nimic nu iese din uz cât rulează, ca mai sus.
 
-**Câte au rămas.** `GET /api/v1/jobs/survey-leg-dates-backfill/due`, pentru un cont cu dreptul de
+**Câte au rămas.** Pagina Întreținere o arată pe cardul operațiunii. În spatele ei,
+`GET /api/v1/jobs/survey-leg-dates-backfill/due`, pentru un cont cu dreptul de
 *Citire* pe domeniul Jobs, răspunde cu versiunea cititorului pe care o rulează instalarea
 (`readerVersion`), câte topografii a citit o versiune anterioară (`readByOlderReader`) și câte
 dintre ele au deja o citire la coadă sau în curs (`readingQueued`). Dă doar numere, niciodată ce
@@ -158,8 +165,10 @@ e cazul.
 
 ## Urmărirea uneia
 
-O sarcină pusă la coadă are o stare pe care o poți citi — cel care a cerut-o își poate vedea
-propriile sarcini, iar cine are **Citire** pe domeniul Jobs le poate vedea pe oricare.
+Cardul fiecărei operațiuni din pagina Întreținere arată ultima ei rulare — la coadă, în curs,
+încheiată sau eșuată, și de ce — și o urmărește cât este în curs. În spatele lui, o sarcină pusă
+la coadă are o stare pe care o poți citi — cel care a cerut-o își poate vedea propriile sarcini,
+iar cine are **Citire** pe domeniul Jobs le poate vedea pe oricare.
 
 Membrii care au cerut să fie anunțați când **încărcările lor termină de procesat** vor primi
 notificarea pe măsură ce munca se așază. Vezi [Notificări](../features/notifications.md).

@@ -526,7 +526,8 @@ Notes worth knowing before you turn it on:
 
 - **Conversion happens at upload time**, in the background. Files uploaded *before* you
   enabled it are not converted by that alone — start the sweep once after enabling it
-  (`POST /api/v1/jobs/document-conversion-backfill`, which needs the job-execution right) and
+  (**Run** on *Document conversion* under **Administration → Maintenance**, or
+  `POST /api/v1/jobs/document-conversion-backfill`; either needs the job-execution right) and
   every document that could have a readable copy and has none gets one. The sweep is safe to
   run as often as you like, and does nothing at all while no converter is configured.
 - It costs disk. A converted copy is a second file, typically of similar size to the original.
@@ -2093,8 +2094,9 @@ the file it read — but on a large archive the background worker will be busy f
 the upgrade, and until a document has been reached its panel says its text has not been read
 yet. Nothing else waits on it: the site is usable throughout.
 
-An administrator can start the sweep again at any time (`POST /api/v1/jobs/text-extraction-backfill`,
-which needs the job-execution right). It is safe to run as often as you like — a file that has
+An administrator can start the sweep again at any time (**Run** on *Text extraction* under
+**Administration → Maintenance**, or `POST /api/v1/jobs/text-extraction-backfill`; either needs the
+job-execution right). It is safe to run as often as you like — a file that has
 already been read by the current reader costs one query and nothing else — and it is how you
 pick up an improved reader after a later upgrade.
 
@@ -2161,7 +2163,8 @@ it did until it is read again. Somebody who may edit the cave does that with **R
 model's row in the cave's list of survey models; an administrator does it for every line plot of the
 installation at once with the survey-reading sweep described under
 [Maintenance sweeps](user-guide/admin/maintenance.md)
-(`POST /api/v1/jobs/survey-reading-backfill`, which needs the job-execution right). Nothing has to
+(**Run** on *Survey reading* under **Administration → Maintenance**, or
+`POST /api/v1/jobs/survey-reading-backfill`; either needs the job-execution right). Nothing has to
 be uploaded a second time, trips already tracked on the model stay on it, and a model goes on being
 drawn and measured from its earlier reading until the new one has replaced it. Positions recorded before the upgrade keep the name they were
 written with: nothing rewrites a report by itself. A report that names the wrong station is put
@@ -2290,13 +2293,14 @@ Surveys read before the update hold their legs without the days, and a bundle re
 shows such a cave as one with no leg dates: whole on its survey model's date if it has one, else
 from the start. Each such survey says **Read by an earlier version** in its cave's list of survey
 models. To give them their days, an administrator runs the survey-dates sweep once after the update
-(`POST /api/v1/jobs/survey-leg-dates-backfill`, which needs the job-execution right; see
+(**Run** on *Survey dates* under **Administration → Maintenance**, or
+`POST /api/v1/jobs/survey-leg-dates-backfill`; either needs the job-execution right; see
 [Maintenance sweeps](user-guide/admin/maintenance.md#survey-dates)). It reads again exactly the
 surveys an earlier version read — `.lox` files among them: one a survey upload compiled gains its
 days from the `.3d` the same compile wrote, and one uploaded by hand gains none but is then read by
 the present version — and each survey goes on answering from its earlier reading until the new one
-has replaced it. Nothing has to be uploaded again. To see how many are left,
-`GET /api/v1/jobs/survey-leg-dates-backfill/due` (the job-reading right) answers with
+has replaced it. Nothing has to be uploaded again. How many are left is shown on the sweep's card on
+the same page; behind it, `GET /api/v1/jobs/survey-leg-dates-backfill/due` (the job-reading right) answers with
 `readByOlderReader`; it reaches 0 once the sweep's readings have all run. The update does not start
 the sweep by itself, as no update starts any sweep.
 
