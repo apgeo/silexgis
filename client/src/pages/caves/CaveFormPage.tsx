@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { App, Card, Collapse, Flex, Form, Input, InputNumber, Select, Spin, Switch, Typography } from 'antd';
+import { Alert, App, Card, Collapse, Flex, Form, Input, InputNumber, Select, Spin, Switch, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useDiscardGuard, useFormEdits, useLeaveGuard } from '../../components/useDiscardGuard.ts';
 import { useTranslation } from 'react-i18next';
@@ -24,13 +24,18 @@ import { readFailureEndsPage } from '../../components/readFailure.ts';
 import FieldsNeedAttention from '../../components/FieldsNeedAttention.tsx';
 import { useFieldsNeedingAttention } from '../../components/useFieldsNeedingAttention.ts';
 import { scrollMainToTop } from '../../components/mainScroll.ts';
+import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
 
-type CaveFormValues = Omit<CaveWrite, 'cavingGroupId'>;
+type CaveFormValues = CaveWrite;
 
 /** The sections a new form opens with; the rest start folded. */
 const OPEN_SECTIONS = ['identification', 'localization', 'access', 'clubFields'];
 
-/** Create/edit form, sectioned to mirror the cave sheet. CavingGroup binding arrives with teams UI. */
+/**
+ * Create/edit form, sectioned to mirror the cave sheet. The caving group is picked only when the
+ * visibility is "Caving group"; a cave that keeps that visibility without naming a group is
+ * saved as it is, with a warning that only its editors can see it until a group is named.
+ */
 export default function CaveFormPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -38,6 +43,10 @@ export default function CaveFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = !!id;
   const [form] = Form.useForm<CaveFormValues>();
+  // Watched with the store's own values: the group field is on the page only while "Caving
+  // group" is chosen, and the stored cave's group has to survive the other choices.
+  const chosenVisibility = Form.useWatch('visibility', { form, preserve: true });
+  const chosenGroup = Form.useWatch('cavingGroupId', { form, preserve: true });
   const attention = useFieldsNeedingAttention(form);
   const [openSections, setOpenSections] = useState<string[]>(OPEN_SECTIONS);
   const sectionsRef = useRef<HTMLDivElement>(null);
@@ -142,7 +151,14 @@ export default function CaveFormPage() {
       locationProtected: values.locationProtected ?? false,
       explorationStatus: values.explorationStatus ?? 'unknown',
       visibility: values.visibility ?? 'private',
-      cavingGroupId: source?.cavingGroupId ?? null,
+      // Read from the store rather than from the submitted values: the field is not on the page
+      // unless "Caving group" is chosen, and the stored cave's group stays with it either way. Once
+      // somebody has worked the picker its value is the answer, an emptied one included — the
+      // picker clears to nothing, and falling back to the stored group then would quietly keep the
+      // group the editor just took away.
+      cavingGroupId: form.isFieldTouched('cavingGroupId')
+        ? ((form.getFieldValue('cavingGroupId') as string | null | undefined) ?? null)
+        : ((form.getFieldValue('cavingGroupId') as string | null | undefined) ?? source?.cavingGroupId ?? null),
       // The stored document with the club's own fields as edited here; every key this form does
       // not offer is sent back unchanged. The cave stays under its current primary parent (the
       // write DTO addresses containment by parent id).
@@ -201,7 +217,7 @@ export default function CaveFormPage() {
 
   return (
     <div style={{ padding: 24, maxWidth: 1000 }}>
-      <Typography.Title level={3}>
+      <Typography.Title level={1} className="page-title-3">
         {isEdit ? t('caves.editCave') : t('caves.newCave')}
       </Typography.Title>
       <Card>
@@ -362,10 +378,11 @@ export default function CaveFormPage() {
                   key: 'access',
                   label: t('caves.sections.access'),
                   children: (
+                    <>
                     <Flex gap={24} wrap align="end">
                       <Form.Item name="visibility" label={t('caves.visibility')} initialValue="private" style={{ width: 240 }}>
                         <Select
-                          options={['private', 'authenticated', 'public'].map((v) => ({
+                          options={['private', 'cavingGroup', 'authenticated', 'public'].map((v) => ({
                             value: v,
                             label: t(`caves.visibilityValues.${v}`),
                           }))}
@@ -379,7 +396,23 @@ export default function CaveFormPage() {
                       >
                         <Switch />
                       </Form.Item>
+                      {chosenVisibility === 'cavingGroup' && (
+                        <Form.Item name="cavingGroupId" label={t('caves.fields.cavingGroup')} style={{ width: 340, maxWidth: '100%' }}>
+                          <CavingGroupPicker data-testid="cave-form-caving-group" />
+                        </Form.Item>
+                      )}
                     </Flex>
+                    {/* Saved as it is — the server takes it — but until a group is named only the
+                        people who may edit the cave read it, which is rarely what was meant. */}
+                    {chosenVisibility === 'cavingGroup' && !chosenGroup && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        title={t('caves.unnamedGroup.formWarning')}
+                        data-testid="cave-form-unnamed-group-warning"
+                      />
+                    )}
+                    </>
                   ),
                 },
                 ...(clubFields.length > 0

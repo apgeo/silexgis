@@ -1,4 +1,4 @@
-# Mesagerie și trimitere
+# Setările instalației și trimiterea mesajelor
 
 🇬🇧 [English](../../admin/messaging.md) · 🇷🇴 **Română**
 
@@ -7,7 +7,7 @@
 
 ---
 
-**Administrare → Mesagerie** configurează unde ajung e-mailurile și mesajele text, ce cere
+**Administrare → Setările instalației** configurează unde ajung e-mailurile și mesajele text, ce cere
 autentificarea și alte câteva răspunsuri valabile pentru toată instalarea. **Administrare →
 Trimiterea mesajelor** arată dacă ceva din toate acestea chiar funcționează.
 
@@ -291,7 +291,7 @@ canalul: un e-mail cât timp nu există un server de e-mail, un SMS cât timp nu
 SMS. A fost scris în jurnalul serverului — vezi [E-mail](#e-mail) — și **nu a ajuns la nimeni**. Nu
 este numărat niciodată ca trimis și **nu se mai trimite ulterior**: după ce canalul este configurat,
 mesajele de atunci încolo pleacă normal. Cât timp există astfel de mesaje, un avertisment în
-partea de sus a paginii o spune și trimite la setările de mesagerie, iar ele apar mereu la **Doar
+partea de sus a paginii o spune și trimite la setările instalației, iar ele apar mereu la **Doar
 ce are nevoie de atenție** până când perioada de păstrare le șterge.
 
 Dedesubt, cele care merită privite: despre ce era fiecare, **pentru cine era — sub numele sub care

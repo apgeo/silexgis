@@ -118,7 +118,7 @@ describe('the feature sets page header', () => {
       render(<App><FeatureSetsPage /></App>);
       const line = screen.getByTestId('page-header-title-line');
       expect(line.style.flex).toBe('1 1 100%');
-      expect(within(line).getByRole('heading', { level: 3 })).toHaveTextContent('Feature sets');
+      expect(within(line).getByRole('heading', { level: 1 })).toHaveTextContent('Feature sets');
       expect(within(screen.getByTestId('page-header-actions')).getByRole('button', { name: /New feature set/ })).toBeInTheDocument();
     } finally {
       window.innerWidth = desktopWidth;

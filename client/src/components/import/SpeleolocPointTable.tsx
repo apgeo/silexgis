@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Flex, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Checkbox, Select, Space, Table, Tag, Typography } from 'antd';
 import Button from '../Button.tsx';
 import type { ColumnsType } from 'antd/es/table';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import type {
 } from '../../api/hooks.ts';
 import { useCoarsePointer } from '../../hooks/useCoarsePointer.ts';
 import { proposalIsTied } from './speleolocSelection.ts';
+import RowPickButtons from './RowPickButtons.tsx';
 
 interface Props {
   items: readonly SpeleolocPoint[];
@@ -34,6 +35,8 @@ interface Props {
    * all of them and confirming does what the reviewer just asked for.
    */
   selectablePointIds: readonly string[];
+  /** Those of the whole recording that would be recorded now — what Invert turns the other way. */
+  takenPointIds: readonly string[];
   onBulkDecision: (pointIds: readonly string[], action: SpeleolocPointAction) => void;
   /** Names a caver, for the people the mapping has settled. */
   nameOf: (caverId: string) => string;
@@ -61,6 +64,7 @@ export default function SpeleolocPointTable({
   isTaken,
   canTake,
   selectablePointIds,
+  takenPointIds,
   onBulkDecision,
   nameOf,
   page,
@@ -82,14 +86,15 @@ export default function SpeleolocPointTable({
       key: 'take',
       width: 80,
       render: (_, point) => (
-        <Switch
-          size={controlSize === 'middle' ? 'medium' : 'small'}
+        <Checkbox
           checked={isTaken(point)}
           // Dead where the confirmation would refuse the row whatever this says — no station
-          // could be named, or nobody has said whose scan it is. A live switch there is an offer
+          // could be named, or nobody has said whose scan it is. A live tick there is an offer
           // the screen cannot keep, and one that silently springs back explains nothing at all.
           disabled={!canTake(point)}
-          onChange={(checked) => onDecision(point.pointId, { action: checked ? 'record' : 'skip' })}
+          onChange={(event) =>
+            onDecision(point.pointId, { action: event.target.checked ? 'record' : 'skip' })}
+          aria-label={t('speleolocImport.takeScan')}
           data-testid={`speleoloc-import-take-${point.pointId}`}
         />
       ),
@@ -225,24 +230,21 @@ export default function SpeleolocPointTable({
 
   return (
     <>
-      <Flex gap={8} align="center" wrap style={{ marginBottom: 8 }}>
-        <Button
+      <div style={{ marginBottom: 8 }}>
+        <RowPickButtons
           size={controlSize}
           disabled={selectablePointIds.length === 0}
-          onClick={() => onBulkDecision(selectablePointIds, 'record')}
-          data-testid="speleoloc-import-take-all"
-        >
-          {t('speleolocImport.takeAll', { count: selectablePointIds.length })}
-        </Button>
-        <Button
-          size={controlSize}
-          disabled={selectablePointIds.length === 0}
-          onClick={() => onBulkDecision(selectablePointIds, 'skip')}
-          data-testid="speleoloc-import-skip-all"
-        >
-          {t('speleolocImport.skipAll')}
-        </Button>
-      </Flex>
+          onAll={() => onBulkDecision(selectablePointIds, 'record')}
+          onNone={() => onBulkDecision(selectablePointIds, 'skip')}
+          onInvert={() => {
+            const taken = new Set(takenPointIds);
+            onBulkDecision(selectablePointIds.filter((id) => !taken.has(id)), 'record');
+            onBulkDecision(selectablePointIds.filter((id) => taken.has(id)), 'skip');
+          }}
+          allTestId="speleoloc-import-take-all"
+          noneTestId="speleoloc-import-skip-all"
+        />
+      </div>
       <Table<SpeleolocPoint>
         rowKey="pointId"
         size="small"

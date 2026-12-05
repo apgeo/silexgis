@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { App, Card, Flex, Select, Switch, Typography } from 'antd';
+import { App, Card, Flex, Select, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { useSaveAccountPreferences } from '../../api/hooks/accountPrefs.ts';
 import { meProblemMessage } from './meProblems.ts';
-import { useLanguageChoice } from '../../i18n/languageChoice.ts';
+import SettingSwitchRow from './SettingSwitchRow.tsx';
 import {
   DEFAULT_APPEARANCE,
   useUiPrefsStore,
@@ -22,12 +22,13 @@ import {
  * per-device taste, so it travels; map controls hidden to make room on a phone would be wrong
  * on a workstation, so that does not.
  *
+ * The language is not here: it is not a matter of looks, and lives under Account.
+ *
  * Each control writes the local copy immediately and saves in the background — a theme switch
  * that waited for a round trip before repainting would feel broken.
  */
 export default function AccessibilitySettingsPage() {
   const { t } = useTranslation();
-  const { language, choose } = useLanguageChoice();
   const { message } = App.useApp();
   const appearance = useUiPrefsStore((s) => s.appearance);
   const setAppearance = useUiPrefsStore((s) => s.setAppearance);
@@ -83,56 +84,30 @@ export default function AccessibilitySettingsPage() {
             />
           </Flex>
 
-          <Flex gap={12} align="center" wrap>
-            <Typography.Text style={{ minWidth: 160 }}>
-              {t('settings.accessibility.reduceMotion')}
-            </Typography.Text>
-            <Switch
-              checked={appearance.reduceMotion}
-              onChange={(reduceMotion) => update({ reduceMotion })}
-              aria-label={t('settings.accessibility.reduceMotion')}
-            />
-            <Typography.Text type="secondary">{t('settings.accessibility.reduceMotionHint')}</Typography.Text>
-          </Flex>
+          <SettingSwitchRow
+            label={t('settings.accessibility.reduceMotion')}
+            checked={appearance.reduceMotion}
+            onChange={(reduceMotion) => update({ reduceMotion })}
+            description={t('settings.accessibility.reduceMotionHint')}
+          />
 
-          <Flex gap={12} align="center" wrap>
-            <Typography.Text style={{ minWidth: 160 }}>
-              {t('settings.accessibility.highContrast')}
-            </Typography.Text>
-            <Switch
-              checked={appearance.highContrast === true}
-              onChange={(highContrast) => update({ highContrast })}
-              aria-label={t('settings.accessibility.highContrast')}
-              data-testid="settings-high-contrast"
-            />
-            <Typography.Text type="secondary">{t('settings.accessibility.highContrastHint')}</Typography.Text>
-          </Flex>
+          <SettingSwitchRow
+            label={t('settings.accessibility.highContrast')}
+            checked={appearance.highContrast === true}
+            onChange={(highContrast) => update({ highContrast })}
+            description={t('settings.accessibility.highContrastHint')}
+            testId="settings-high-contrast"
+          />
 
-          <Flex gap={12} align="center" wrap>
-            <Typography.Text style={{ minWidth: 160 }}>{t('settings.accessibility.overviewMap')}</Typography.Text>
-            <Switch
-              checked={overviewMap}
-              onChange={(open) => {
-                setOverviewMap(open);
-                saveNow();
-              }}
-              aria-label={t('settings.accessibility.overviewMap')}
-            />
-          </Flex>
-
-          <Flex gap={12} align="center" wrap>
-            <Typography.Text style={{ minWidth: 160 }}>{t('common.language')}</Typography.Text>
-            <Select
-              style={{ width: 200 }}
-              value={language}
-              onChange={choose}
-              aria-label={t('common.language')}
-              options={[
-                { value: 'en', label: 'English' },
-                { value: 'ro', label: 'Română' },
-              ]}
-            />
-          </Flex>
+          <SettingSwitchRow
+            label={t('settings.accessibility.overviewMap')}
+            checked={overviewMap}
+            onChange={(open) => {
+              setOverviewMap(open);
+              saveNow();
+            }}
+            description={t('settings.accessibility.overviewMapHint')}
+          />
         </Flex>
       </Card>
 
@@ -154,14 +129,12 @@ export default function AccessibilitySettingsPage() {
             />
           </Flex>
 
-          <Flex gap={12} align="center" wrap>
-            <Typography.Text style={{ minWidth: 160 }}>{t('settings.accessibility.mapChrome')}</Typography.Text>
-            <Switch
-              checked={mapChromeHidden}
-              onChange={setMapChromeHidden}
-              aria-label={t('settings.accessibility.mapChrome')}
-            />
-          </Flex>
+          <SettingSwitchRow
+            label={t('settings.accessibility.mapChrome')}
+            checked={mapChromeHidden}
+            onChange={setMapChromeHidden}
+            description={t('settings.accessibility.mapChromeHint')}
+          />
 
           <Flex>
             {/* Puts back what this page shows and nothing else. The rendering budgets kept for

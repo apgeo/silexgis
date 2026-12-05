@@ -4,14 +4,15 @@ import {
   CalendarOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  DownOutlined,
   NotificationOutlined,
   RollbackOutlined,
   ScheduleOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { App, Flex, Popconfirm } from 'antd';
+import { App, Flex, Popconfirm, Popover } from 'antd';
 import Button from '../Button.tsx';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ActivityState, Visibility } from '../../api/hooks.ts';
 import { ApiError, isConcurrencyConflict } from '../../api/client.ts';
@@ -207,6 +208,7 @@ export default function ActivityStateControl({
 }: ActivityStateControlProps) {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const [stageOpen, setStageOpen] = useState(false);
 
   if (!canEdit) {
     return null;
@@ -220,6 +222,7 @@ export default function ActivityStateControl({
   const key = (name: MoveWording) => wording?.[name] ?? `trips.${name}`;
 
   const run = async (choice: Move) => {
+    setStageOpen(false);
     try {
       await onMove(choice.to);
       message.success(t(key(choice.success)));
@@ -236,38 +239,66 @@ export default function ActivityStateControl({
     }
   };
 
+  const buttonFor = (choice: Move, block = false) => {
+    // One mutation drives every button, so the spinner has to be told which move is in flight —
+    // otherwise all of them spin at once and one click looks like it did more than it did.
+    const button = (
+      <Button
+        key={choice.to}
+        type={choice.primary ? 'primary' : 'default'}
+        icon={choice.icon}
+        block={block}
+        loading={pending && pendingState === choice.to}
+        disabled={pending}
+        onClick={choice.confirm ? undefined : () => void run(choice)}
+      >
+        {t(key(choice.label))}
+      </Button>
+    );
+    return choice.confirm ? (
+      <Popconfirm
+        key={choice.to}
+        title={t(key(choice.confirm), { audience: t(`trips.publishAudience.${visibility}`) })}
+        okText={choice.confirmOk ? t(key(choice.confirmOk)) : undefined}
+        // A long question otherwise stretches the popover across the whole page.
+        styles={{ root: { maxWidth: 'min(400px, 100vw)' } }}
+        onConfirm={() => void run(choice)}
+      >
+        {button}
+      </Popconfirm>
+    ) : (
+      button
+    );
+  };
+
+  // Announcing is the one move that tells people, so it keeps a button of its own beside the
+  // stage. Every other move sits under one control that names where the activity stands: drawn as
+  // a button each, a draft offered eight equal buttons in the row with Edit, and the stage itself
+  // was nowhere among them.
+  const announce = offered.find((choice) => choice.to === 'published');
+  const others = offered.filter((choice) => choice !== announce);
+  const othersPending = pending && others.some((choice) => choice.to === pendingState);
+
   return (
     <Flex gap={8} wrap>
-      {offered.map((choice) => {
-        // One mutation drives every button, so the spinner has to be told which move is in flight
-        // — otherwise all of them spin at once and one click looks like it did more than it did.
-        const button = (
-          <Button
-            key={choice.to}
-            type={choice.primary ? 'primary' : 'default'}
-            icon={choice.icon}
-            loading={pending && pendingState === choice.to}
-            disabled={pending}
-            onClick={choice.confirm ? undefined : () => void run(choice)}
-          >
-            {t(key(choice.label))}
+      {others.length > 0 && (
+        <Popover
+          trigger="click"
+          placement="bottomLeft"
+          open={stageOpen}
+          onOpenChange={setStageOpen}
+          content={
+            <Flex vertical gap={8} data-testid="activity-stage-moves">
+              {others.map((choice) => buttonFor(choice, true))}
+            </Flex>
+          }
+        >
+          <Button icon={<DownOutlined />} iconPlacement="end" loading={othersPending} data-testid="activity-stage">
+            {t('trips.stageControl', { state: t(`trips.stateValues.${state}`) })}
           </Button>
-        );
-        return choice.confirm ? (
-          <Popconfirm
-            key={choice.to}
-            title={t(key(choice.confirm), { audience: t(`trips.publishAudience.${visibility}`) })}
-            okText={choice.confirmOk ? t(key(choice.confirmOk)) : undefined}
-            // A long question otherwise stretches the popover across the whole page.
-            styles={{ root: { maxWidth: 'min(400px, 100vw)' } }}
-            onConfirm={() => void run(choice)}
-          >
-            {button}
-          </Popconfirm>
-        ) : (
-          button
-        );
-      })}
+        </Popover>
+      )}
+      {announce && buttonFor(announce)}
     </Flex>
   );
 }

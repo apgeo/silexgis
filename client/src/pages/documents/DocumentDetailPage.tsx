@@ -207,7 +207,7 @@ export default function DocumentDetailPage() {
       />
 
       <Flex justify="space-between" align="center" gap={12} wrap style={{ marginTop: 8 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {document.title}
         </Typography.Title>
         {/*

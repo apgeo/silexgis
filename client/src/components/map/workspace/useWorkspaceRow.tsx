@@ -19,6 +19,7 @@ import PaneSlot from './PaneSlot.tsx';
 import ScenePane from './ScenePane.tsx';
 import TablePane from './TablePane.tsx';
 import StablePanel from './StablePanel.tsx';
+import { foldedOrUnknown, matchFold } from './dockFold.ts';
 import type { useWorkspaceDocks } from './useWorkspaceDocks.tsx';
 
 type PanelRef = ReturnType<typeof usePanelRef>;
@@ -94,8 +95,9 @@ export function useWorkspaceRow(a: RowArgs) {
       minSize="10%"
       className="map-workspace-panel"
       onResize={() => {
-        if (!relayingOutRef.current) {
-          setLayersCollapsed(layersPanelRef.current?.isCollapsed() ?? false);
+        const folded = foldedOrUnknown(layersPanelRef.current);
+        if (!relayingOutRef.current && folded !== null) {
+          setLayersCollapsed(folded);
         }
       }}
     >
@@ -123,7 +125,10 @@ export function useWorkspaceRow(a: RowArgs) {
         if (relayingOutRef.current) {
           return;
         }
-        setDetailsCollapsed(detailsPanelRef.current?.isCollapsed() ?? false);
+        const folded = foldedOrUnknown(detailsPanelRef.current);
+        if (folded !== null) {
+          setDetailsCollapsed(folded);
+        }
         // Remembered as the person drags, so the width survives a reload. Rounded: a stored
         // 21.7318% is noise that makes every save look like a change.
         if (typeof size === 'number' && size > 0) {
@@ -274,13 +279,7 @@ export function useWorkspaceRow(a: RowArgs) {
           [layersPanelRef.current, stored.leftHidden],
           [detailsPanelRef.current, stored.rightHidden],
         ] as const) {
-          if (panel && panel.isCollapsed() !== hidden) {
-            if (hidden) {
-              panel.collapse();
-            } else {
-              panel.expand();
-            }
-          }
+          matchFold(panel, hidden);
         }
       });
     });

@@ -33,6 +33,7 @@ import type {
 // Query keys live here so invalidation stays precise.
 export const queryKeys = {
   me: ['me'] as const,
+  about: ['about'] as const,
   filterVocabulary: ['filters', 'vocabulary'] as const,
   filterQuery: (body: FilterQueryBody) => ['filters', 'query', body] as const,
   filterResolve: (world: string, ids: readonly string[]) =>
@@ -45,6 +46,7 @@ export const queryKeys = {
   mapConfig: ['map-config'] as const,
   taxonomy: (kind: string) => ['taxonomy', kind] as const,
   caves: (params: CaveListParams) => ['caves', 'list', params] as const,
+  caveDistribution: (params: Record<string, unknown>) => ['caves', 'distribution', params] as const,
   cave: (id: string) => ['caves', 'detail', id] as const,
   caveSummary: (id: string) => ['caves', 'summary', id] as const,
   entrances: (caveId: string) => ['entrances', caveId] as const,

@@ -68,7 +68,7 @@ export default function DeletedFeaturesPage() {
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 8 }} gap={8} wrap>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('features.deleted.title')}
         </Typography.Title>
         <Flex gap={8}>

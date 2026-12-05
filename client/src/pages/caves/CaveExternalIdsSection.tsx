@@ -10,6 +10,7 @@ import {
   useSetCaveExternalId,
   type GrottocenterLookup,
 } from '../../api/hooks.ts';
+import FoldedHint from '../../components/FoldedHint.tsx';
 
 /** The registers this application records an identifier for, in the order they are shown. */
 const systems = ['grottocenter', 'national_cadastre'] as const;
@@ -65,9 +66,9 @@ export default function CaveExternalIdsSection({
 
   return (
     <Card title={t('externalIds.title')} style={{ marginTop: 16 }} data-testid="cave-external-ids">
-      <Typography.Paragraph type="secondary" className="hint-text">
+      <FoldedHint className="hint-text" data-testid="cave-external-ids-explanation">
         {t('externalIds.explanation')}
-      </Typography.Paragraph>
+      </FoldedHint>
 
       <Descriptions column={1} size="small" bordered>
         {systems.map((system) => (

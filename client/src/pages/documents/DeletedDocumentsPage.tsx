@@ -82,7 +82,7 @@ export default function DeletedDocumentsPage() {
           { title: t('documents.deletion.title') },
         ]}
       />
-      <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 8 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0, marginBottom: 8 }}>
         {t('documents.deletion.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ maxWidth: 760 }}>

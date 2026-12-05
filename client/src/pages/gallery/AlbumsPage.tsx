@@ -109,6 +109,11 @@ export default function AlbumsPage() {
         title: t('gallery.shareTitle'),
         content: (
           <Space orientation="vertical" style={{ width: '100%' }}>
+            {/* An album marked Private is still opened by anybody holding its link, and nothing
+                on the album says so; this is the moment to say it, once. */}
+            {album.visibility === 'private' && (
+              <Alert type="warning" showIcon title={t('gallery.sharePrivateWarning')} />
+            )}
             <Typography.Paragraph type="secondary">{t('gallery.shareOnce')}</Typography.Paragraph>
             <Space.Compact style={{ width: '100%' }}>
               <Input readOnly value={url} onFocus={(e) => e.target.select()} />
@@ -158,21 +163,9 @@ export default function AlbumsPage() {
         </Tooltip>,
       );
     }
-    if (album.hasActiveShare && album.canShare) {
-      actions.push(
-        <Popconfirm key="revoke" title={t('gallery.revokeConfirm')} onConfirm={() => revokeLink(album)}>
-          <Tooltip title={t('gallery.revokeShare')}>
-            {/* A glyph of its own: the share glyph means "make a link", never "take it back". */}
-            <Button
-              type="text"
-              size="small"
-              icon={<DisconnectOutlined />}
-              aria-label={t('gallery.revokeShare')}
-            />
-          </Tooltip>
-        </Popconfirm>,
-      );
-    } else if (!album.hasActiveShare && album.canShare) {
+    // Taking a link back is offered in words under "Shared by link" on the card itself, not
+    // as a second glyph here that differs from "make a link" only in its tooltip.
+    if (!album.hasActiveShare && album.canShare) {
       actions.push(
         <Tooltip key="share" title={t('gallery.shareAlbum')}>
           <Button
@@ -207,7 +200,7 @@ export default function AlbumsPage() {
   return (
     <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('gallery.albums')}
         </Typography.Title>
         {canWrite && (
@@ -275,9 +268,25 @@ export default function AlbumsPage() {
                   <Space orientation="vertical" size={0}>
                     <span>{t('gallery.albumCount', { count: album.photoCount })}</span>
                     {album.hasActiveShare && (
-                      <Typography.Text type="success">
-                        <LinkOutlined /> {t('gallery.sharedByLink')}
-                      </Typography.Text>
+                      // "Stop sharing" in words beside the state it ends: the glyph on the card's
+                      // action row is named only by a tooltip, which a phone never shows.
+                      <Flex align="center" gap={4} wrap data-testid="album-shared-by-link">
+                        <Typography.Text type="success">
+                          <LinkOutlined /> {t('gallery.sharedByLink')}
+                        </Typography.Text>
+                        {album.canShare && (
+                          <Popconfirm title={t('gallery.revokeConfirm')} onConfirm={() => revokeLink(album)}>
+                            <Button
+                              type="link"
+                              size="small"
+                              icon={<DisconnectOutlined />}
+                              aria-label={t('gallery.revokeShare')}
+                            >
+                              {t('gallery.revokeShare')}
+                            </Button>
+                          </Popconfirm>
+                        )}
+                      </Flex>
                     )}
                   </Space>
                 }

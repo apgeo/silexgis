@@ -29,9 +29,12 @@ import './ExpeditionWatchTab.css';
  * stays the business of the trip's own tracking, one link away, behind the trip's own rules.
  *
  * <b>It records; it raises nothing.</b> The hour a party said it would be out by is printed as the
- * time the trip already tells its readers. Nothing here compares it with the clock, colours it or
- * calls anybody late: a count that looked like an alarm would be read as one, and the alarm is the
- * callout's, which this section knows nothing about.
+ * time the trip already tells its readers, and so is the trip's callout — when it raises the alarm,
+ * or that nobody arranged one. Nothing here compares either with the clock, colours it or calls
+ * anybody late: a count that looked like an alarm would be read as one, and the alarm is the
+ * callout's own. The one emphasis is on a person nobody has heard from, who is listed first on
+ * their trip and tagged in the warning colour: that is the person the reader at the surface has
+ * to go and ask about, whatever the clock says.
  *
  * <b>Told when it is the section on screen.</b> The camp page keeps a section mounted once it has
  * been opened, so being mounted is not the same question as being looked at. While it is not the
@@ -120,6 +123,16 @@ export default function ExpeditionWatchTab({
 const heardAt = (lastRecordedAt: string | null | undefined) => ({
   lastRecordedAt: lastRecordedAt ?? null,
 });
+
+/**
+ * The party with the people nobody has heard from on top, everybody else in the order the server
+ * gave. Those are the people a reader at the surface has to go and ask about, so they are not left
+ * to be found among the ones already accounted for.
+ */
+const unheardFirst = (party: readonly ExpeditionSurfaceLogPerson[]) => [
+  ...party.filter((person) => trackingStandingOf(person) === 'unheard'),
+  ...party.filter((person) => trackingStandingOf(person) !== 'unheard'),
+];
 
 /**
  * The cards themselves, apart from the section above so that the one clock every age on the
@@ -230,6 +243,17 @@ function WatchedTrip({ trip, now }: { trip: ExpeditionSurfaceLogTrip; now: numbe
         >
           {t('trips.tracking.columnLastHeard')}: {lastHeard ?? t('expeditions.watch.neverHeard')}
         </Typography.Text>
+        {/* The callout repeated as the trip states it, linked to the trip where it is arranged
+            and stood down. Its time and nothing derived from it, like the planned return above. */}
+        <Link
+          to={`/trip-logs/${trip.tripLogId}`}
+          data-testid="expedition-watch-callout"
+          title={t('expeditions.watch.openCallout')}
+        >
+          {trip.calloutState !== 'none' && trip.calloutAlarmAt
+            ? t('expeditions.watch.callout', { at: moment(trip.calloutAlarmAt) })
+            : t('expeditions.watch.calloutNone')}
+        </Link>
         {trip.state === 'closed' && trip.closedAt && (
           <Typography.Text type="secondary" data-testid="expedition-watch-closed-at">
             {t('expeditions.watch.closedAt')}: {moment(trip.closedAt)}
@@ -243,7 +267,7 @@ function WatchedTrip({ trip, now }: { trip: ExpeditionSurfaceLogTrip; now: numbe
         </Typography.Text>
       ) : (
         <ul className="expedition-watch-party" data-testid="expedition-watch-party">
-          {trip.party.map((person) => (
+          {unheardFirst(trip.party).map((person) => (
             <WatchedPerson key={person.caverId} person={person} now={now} language={language} />
           ))}
         </ul>
@@ -325,7 +349,7 @@ function WatchedPerson({
           whatever the length of the name or the width of the phone. */}
       <span className="expedition-watch-person-state">
       <Tag
-        color={standing === 'underground' ? 'blue' : standing === 'out' ? 'green' : 'default'}
+        color={standing === 'underground' ? 'blue' : standing === 'out' ? 'green' : 'warning'}
         data-testid={`expedition-watch-standing-${standing}`}
       >
         {label[standing]}

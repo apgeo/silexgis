@@ -51,6 +51,8 @@ const entrance: Scene3DPickPayload = {
   entranceId: 'e1',
   caveId: 'c1',
   label: 'Intrarea Mică — Peștera Demo',
+  entranceName: 'Intrarea Mică',
+  caveName: 'Peștera Demo',
   anchor: { longitude: 25, latitude: 45, height: 0 },
 };
 
@@ -126,8 +128,19 @@ describe('the selected-feature callout', () => {
     renderOverlay({ selected: entrance });
 
     const callout = screen.getByTestId('scene3d-callout');
-    expect(callout).toHaveTextContent('Intrarea Mică — Peștera Demo');
-    expect(callout).toHaveTextContent('Cave entrances');
+    expect(callout).toHaveTextContent('Intrarea Mică');
+    // What the thing is and whose it is, rather than the name of the layer it was drawn on.
+    expect(callout).toHaveTextContent('Entrance · Peștera Demo');
+    expect(callout).not.toHaveTextContent('Cave entrances');
+  });
+
+  it('calls an entrance an entrance even when its cave is not known', () => {
+    withMeasuredElements();
+    renderOverlay({ selected: { kind: 'entrance', entranceId: 'e2', caveId: 'c1', anchor: entrance.anchor } });
+
+    const callout = screen.getByTestId('scene3d-callout');
+    expect(callout).toHaveTextContent('Entrance');
+    expect(callout).not.toHaveTextContent('Cave entrances');
   });
 
   it('names an unnamed pick by its kind rather than showing an empty box', () => {

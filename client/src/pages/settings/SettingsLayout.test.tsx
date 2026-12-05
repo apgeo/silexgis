@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('SettingsLayout', () => {
-  it('heads every section the same way: one level-four heading naming it, above the section', () => {
+  it('heads every section the same way: one second-level heading naming it, under the page’s one first-level heading', () => {
     // Each section page used to choose its own opening — a heading with an icon on one, a grey
     // hint line on another, a card title on a third — so no two read alike.
     for (const [path, name] of [
@@ -46,7 +46,9 @@ describe('SettingsLayout', () => {
       for (const phone of [false, true]) {
         mobile = phone;
         renderShell(path);
-        const heading = screen.getByRole('heading', { level: 4 });
+        expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Settings');
+        const heading = screen.getByRole('heading', { level: 2 });
         expect(heading).toHaveTextContent(name);
         expect(heading.compareDocumentPosition(screen.getByText(/section$/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
         cleanup();
@@ -106,5 +108,11 @@ describe('SettingsLayout', () => {
     expect(document.querySelector('.ant-menu')).toBeNull();
     expect(document.querySelector('.ant-select')).not.toBeNull();
     expect(screen.getByText('emails section')).toBeInTheDocument();
+  });
+
+  // "Scans · Processing profiles" and its Romanian were cut off with an ellipsis in the side nav.
+  it('lets a long section name wrap in the side nav rather than be cut short', () => {
+    renderShell();
+    expect(screen.getByRole('menu')).toHaveClass('settings-nav');
   });
 });

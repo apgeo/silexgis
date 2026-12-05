@@ -93,7 +93,7 @@ describe('TermRulesPage', () => {
       show();
       const line = screen.getByTestId('page-header-title-line');
       expect(line.style.flex).toBe('1 1 100%');
-      expect(within(line).getByRole('heading', { level: 3 })).toHaveTextContent('Detection rules');
+      expect(within(line).getByRole('heading', { level: 1 })).toHaveTextContent('Detection rules');
       expect(within(screen.getByTestId('page-header-actions')).getByRole('button', { name: /New set/ })).toBeInTheDocument();
     } finally {
       window.innerWidth = desktopWidth;

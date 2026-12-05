@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   Alert,
   App,
+  Collapse,
   Empty,
   Flex,
   Input,
@@ -37,6 +38,32 @@ import { trackingProblemMessage } from '../../components/trips/trackingProblems.
 import PublishedLinkSettingsNote from './PublishedLinkSettingsNote.tsx';
 import { PUBLISHED_LINK_STATUSES } from './publishedLinkStatuses.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import FoldedHint from '../../components/FoldedHint.tsx';
+
+/**
+ * Whether the address the server counted a request under deserves a look: none at all, or one from a
+ * private, loopback or link-local range — which is what a reverse proxy, or the gateway of a
+ * container network, looks like from the server. A public address is what a right set-up shows.
+ * This is a hint for when to open the check, not a verdict: an installation reached only inside one
+ * office network sees its readers' own private addresses, and the check opens there by design.
+ */
+function proxyCheckDeservesALook(seenFrom: string | null): boolean {
+  if (seenFrom === null) return true;
+  const address = seenFrom.toLowerCase();
+  if (address.includes(':')) {
+    return address === '::1' || /^f[cd]/.test(address) || address.startsWith('fe80:') || address.startsWith('::ffff:');
+  }
+  const parts = address.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) return true;
+  const [a, b] = parts;
+  return (
+    a === 10 ||
+    a === 127 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254)
+  );
+}
 
 /**
  * Colour says one thing only: whether the address opens something for whoever holds it. The three
@@ -227,10 +254,10 @@ export default function PublishedTripsPage() {
 
   const heading = (
     <>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('publishedTrips.title')}
       </Typography.Title>
-      <Typography.Paragraph type="secondary">{t('publishedTrips.intro')}</Typography.Paragraph>
+      <FoldedHint data-testid="published-trips-intro">{t('publishedTrips.intro')}</FoldedHint>
     </>
   );
 
@@ -319,20 +346,36 @@ export default function PublishedTripsPage() {
         <PublishedLinkSettingsNote settings={data.settings} archiveEnabled={data.archiveEnabled} />
       )}
 
+      {/* A check of the server's reverse-proxy set-up: kept folded while the address looks like a
+          reader's own, opened by itself when it looks like a proxy's or the server could not tell. */}
       {data !== undefined && (
-        <Typography.Paragraph type="secondary" data-testid="published-trips-seen-from">
-          {data.seenFrom === null ? (
-            t('publishedTrips.seenFromUnknown')
-          ) : (
-            <>
-              {t('publishedTrips.seenFrom')}{' '}
-              <Typography.Text code data-testid="published-trips-seen-from-address">
-                {data.seenFrom}
-              </Typography.Text>{' '}
-              {t('publishedTrips.seenFromExplain')}
-            </>
-          )}
-        </Typography.Paragraph>
+        <Collapse
+          size="small"
+          style={{ marginBottom: 16 }}
+          data-testid="published-trips-proxy-check"
+          defaultActiveKey={proxyCheckDeservesALook(data.seenFrom) ? ['proxy'] : []}
+          items={[
+            {
+              key: 'proxy',
+              label: t('publishedTrips.proxyCheck.title'),
+              children: (
+                <Typography.Paragraph type="secondary" style={{ margin: 0 }} data-testid="published-trips-seen-from">
+                  {data.seenFrom === null ? (
+                    t('publishedTrips.seenFromUnknown')
+                  ) : (
+                    <>
+                      {t('publishedTrips.seenFrom')}{' '}
+                      <Typography.Text code data-testid="published-trips-seen-from-address">
+                        {data.seenFrom}
+                      </Typography.Text>{' '}
+                      {t('publishedTrips.seenFromExplain')}
+                    </>
+                  )}
+                </Typography.Paragraph>
+              ),
+            },
+          ]}
+        />
       )}
 
       {/* The explanation in plain sight rather than only behind the tag: the tag says "look", and

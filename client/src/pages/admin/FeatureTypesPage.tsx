@@ -93,7 +93,9 @@ export default function FeatureTypesPage() {
   const canRead = hasAccessAction(capabilities?.domains.taxonomies, 'read');
   const canWrite = hasAccessAction(capabilities?.domains.taxonomies, 'write');
   const canDelete = hasAccessAction(capabilities?.domains.taxonomies, 'delete');
-  const { data: types, isLoading, isError, error: readError, refetch } = useFeatureTypes();
+  // The names as stored: this is where they are edited, and a translation offered for editing
+  // would turn into a rename on save.
+  const { data: types, isLoading, isError, error: readError, refetch } = useFeatureTypes({ asStored: true });
   const createType = useCreateFeatureType();
   const updateType = useUpdateFeatureType();
   const deleteType = useDeleteFeatureType();
@@ -187,7 +189,7 @@ export default function FeatureTypesPage() {
 
   return (
     <Flex vertical gap={16} style={{ padding: 16 }} data-testid="feature-types-page">
-      <Typography.Title level={4} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
         <BlockOutlined /> {t('admin.featureTypes.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>

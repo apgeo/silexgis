@@ -11,7 +11,7 @@ import {
   tripBody,
   tryAsPerson,
 } from './arrange.ts';
-import { gotoRoute, login } from './helpers.ts';
+import { gotoRoute, login, pressMore } from './helpers.ts';
 
 /**
  * Sharing a camp that gathers somebody else's trip.
@@ -95,7 +95,7 @@ test('sharing a camp names the trip it skipped, and applying again picks it up o
     }
 
     await gotoRoute(page, `/expeditions/${campId}`);
-    await page.getByTestId('expedition-share').click();
+    await pressMore(page, 'expedition-more', 'expedition-share');
     const dialog = page.getByRole('dialog', { name: 'Share the camp' });
     await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(dialog.getByTestId('expedition-sharing-trips')).toContainText('2', {

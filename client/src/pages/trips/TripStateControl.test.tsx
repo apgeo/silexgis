@@ -19,12 +19,21 @@ vi.mock('../../api/hooks.ts', () => ({
 
 const { default: TripStateControl } = await import('./TripStateControl.tsx');
 
+/**
+ * The control as a reader meets it, with its stage list opened: every move but announcing sits
+ * under the one stage control, so a test about a move opens it first, as a person would.
+ */
 function show(state: ActivityState, canEdit = true, visibility: Visibility = 'private') {
-  return render(
+  const view = render(
     <App>
       <TripStateControl tripId="trip-1" state={state} visibility={visibility} canEdit={canEdit} />
     </App>,
   );
+  const stage = screen.queryByTestId('activity-stage');
+  if (stage) {
+    fireEvent.click(stage);
+  }
+  return view;
 }
 
 const publishButton = () => screen.queryByRole('button', { name: 'Publish' });
@@ -45,6 +54,40 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('TripStateControl', () => {
+  // Every move used to be a button of equal weight in one row with Edit and Delete: a draft showed
+  // eight. The stage is one control that names where the trip stands; announcing, the one move
+  // that tells people, stays a button of its own beside it.
+  it('shows the stage as one control naming where the trip stands, with Publish beside it', () => {
+    render(
+      <App>
+        <TripStateControl tripId="trip-1" state="draft" visibility="private" canEdit />
+      </App>,
+    );
+    expect(screen.getByTestId('activity-stage')).toHaveTextContent('Stage: Draft');
+    expect(publishButton()).not.toBeNull();
+    // Closed, the stage control holds its moves out of the row.
+    expect(doneButton()).toBeNull();
+    expect(callOffButton()).toBeNull();
+
+    fireEvent.click(screen.getByTestId('activity-stage'));
+    expect(doneButton()).not.toBeNull();
+    expect(callOffButton()).not.toBeNull();
+  });
+
+  it('names the stage in Romanian too', async () => {
+    await i18n.changeLanguage('ro');
+    try {
+      render(
+        <App>
+          <TripStateControl tripId="trip-1" state="planned" visibility="private" canEdit />
+        </App>,
+      );
+      expect(screen.getByTestId('activity-stage').textContent).toMatch(/^Etapă: /);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('offers nothing to somebody who may not write the trip', () => {
     // The server refuses regardless; showing a control that always fails is the thing
     // being avoided here, not the enforcement.

@@ -178,7 +178,7 @@ export default function SavedFiltersPage() {
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" gap={8} wrap style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('savedFilters.title')}
         </Typography.Title>
         <Button onClick={() => navigate('/caves')}>{t('savedFilters.toRegistry')}</Button>

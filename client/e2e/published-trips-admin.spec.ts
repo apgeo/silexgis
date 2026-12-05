@@ -224,6 +224,9 @@ test('an administrator replaces a published link and then unpublishes the trip, 
         r.request().method() === 'POST',
     );
     await page.getByTestId('trip-tracking-publish-mint').click();
+    // Making a public link asks first, saying who can open it and what it shows.
+    await expect(page.getByTestId('trip-tracking-publish-mint-question')).toBeVisible();
+    await page.getByTestId('trip-tracking-publish-mint-confirm').click();
     const published = await publishing;
     expect(published.ok(), `publishing answered ${published.status()}`).toBeTruthy();
     const fromPanel = (await published.json()) as { id: string; token: string };

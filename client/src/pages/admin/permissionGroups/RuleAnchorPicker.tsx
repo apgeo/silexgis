@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { builtInName } from '../../../i18n/builtInNames.ts';
 import {
   useCabinets,
   useCavingGroups,
@@ -128,7 +129,10 @@ export default function RuleAnchorPicker({
         placeholder={t('permissionGroups.pickPermissionGroupAnchor')}
         value={value ?? undefined}
         onChange={(id) => onChange(id)}
-        options={permissionGroups?.map((group) => ({ value: group.id, label: group.name }))}
+        options={permissionGroups?.map((group) => ({
+          value: group.id,
+          label: builtInName('permissionGroups', { code: group.slug, name: group.name }, t),
+        }))}
       />
     );
   }

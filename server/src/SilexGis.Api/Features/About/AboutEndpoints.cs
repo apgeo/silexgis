@@ -18,15 +18,25 @@ public static class AboutEndpoints
                 var version = typeof(AboutEndpoints).Assembly
                     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
                     .InformationalVersion ?? "unknown";
-                return TypedResults.Ok(new AboutDto("SilexGIS", version, "AGPL-3.0-or-later", about.Value.SourceUrl));
+                return TypedResults.Ok(new AboutDto(
+                    "SilexGIS", version, "AGPL-3.0-or-later", about.Value.SourceUrl, about.Value.InstanceName));
             })
             .AllowAnonymous()
             .WithName("aboutGet")
             .WithTags("About")
-            .WithSummary("Application name, version, license and source-code location.");
+            .WithSummary("Application name, version, license, source-code location and the installation's own name.");
 
         return api;
     }
 }
 
-public sealed record AboutDto(string Name, string Version, string License, string SourceUrl);
+/// <param name="Name">The application's name, the same on every installation.</param>
+/// <param name="Version">The running build's version.</param>
+/// <param name="License">The application's licence.</param>
+/// <param name="SourceUrl">Where the source of the running build can be read.</param>
+/// <param name="InstanceName">
+/// What this installation calls itself, as its operator configured it. Public on purpose: it is
+/// already in every message the installation sends and on its QR landing page, and a page seen
+/// without an account shows it so a visitor knows whose pages these are.
+/// </param>
+public sealed record AboutDto(string Name, string Version, string License, string SourceUrl, string InstanceName);

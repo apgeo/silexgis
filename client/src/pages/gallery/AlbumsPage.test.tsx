@@ -252,6 +252,35 @@ describe('AlbumsPage', () => {
     expect(await screen.findByText(en.gallery.linkCopied)).toBeTruthy();
   });
 
+  it('says in one sentence that a private album\'s link opens it to anybody, and says nothing of it otherwise', async () => {
+    state.albums = {
+      ...state.albums,
+      data: { items: [{ ...album('a1', 'Pestera 1 survey'), visibility: 'private' }, album('a3', 'Open album')] },
+    };
+    state.share.mockResolvedValue({ token: 'tok' });
+    renderPage();
+
+    const privateCard = screen.getByText('Pestera 1 survey').closest('.ant-card') as HTMLElement;
+    fireEvent.click(within(privateCard).getByRole('button', { name: en.gallery.shareAlbum }));
+    expect(await screen.findByText(en.gallery.sharePrivateWarning)).toBeTruthy();
+    expect(ro.gallery.sharePrivateWarning).toBeTruthy();
+
+    cleanup();
+    renderPage();
+    const openCard = screen.getByText('Open album').closest('.ant-card') as HTMLElement;
+    fireEvent.click(within(openCard).getByRole('button', { name: en.gallery.shareAlbum }));
+    expect(await screen.findByDisplayValue(/\/shared\/albums\/tok$/)).toBeTruthy();
+    expect(screen.queryByText(en.gallery.sharePrivateWarning)).toBeNull();
+  });
+
+  it('puts "Stop sharing" in words beside "Shared by link", where a phone can read it without a tooltip', () => {
+    renderPage();
+    const shared = screen.getByText('Camp week').closest('.ant-card') as HTMLElement;
+    const line = within(shared).getByTestId('album-shared-by-link');
+    expect(line).toHaveTextContent(en.gallery.sharedByLink);
+    expect(within(line).getByRole('button', { name: en.gallery.revokeShare })).toHaveTextContent(en.gallery.revokeShare);
+  });
+
   it('explains a lost link without the word "mint"', () => {
     expect(en.gallery.shareOnce).not.toMatch(/\bmint/i);
   });

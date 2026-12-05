@@ -18,6 +18,7 @@ import {
   type ErrorRecord,
 } from '../src/diagnostics/errorIdentity.ts';
 import { CHOICE_KEY } from '../src/i18n/languageStorage.ts';
+import { WELCOME_SEEN_KEY } from '../src/components/welcomeSeen.ts';
 import { adminEmail } from './helpers.ts';
 
 // Every browser error the suite walks past, recorded.
@@ -250,16 +251,20 @@ function watchPage(page: Page, into: CapturedError[], testInfo: TestInfo) {
 /** Records the language choice on a context, before any page of it exists. */
 async function readEnglish(context: BrowserContext) {
   await context.addInitScript(
-    ({ key, language }) => {
+    ({ key, language, welcomeKey }) => {
       try {
         window.localStorage.setItem(key, language);
+        // Every account the suite signs in with was made for the run, so each is new enough to be
+        // greeted; the greeting is a dialog over whatever page the spec opened. It is marked as
+        // already shown, and a spec about the greeting itself removes the mark.
+        window.localStorage.setItem(welcomeKey, '1');
       } catch {
         // Private windows and blocked site data throw. The suite then runs in the default
         // language and fails on a label, which is the same visible outcome as before this
         // existed — there is nothing better to do here.
       }
     },
-    { key: CHOICE_KEY, language: 'en' },
+    { key: CHOICE_KEY, language: 'en', welcomeKey: WELCOME_SEEN_KEY },
   );
 }
 

@@ -151,7 +151,7 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
 
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>
         <Flex vertical>
-          <Typography.Title level={3} style={{ margin: 0 }}>
+          <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
             {upload.survey.title}
           </Typography.Title>
           <Typography.Text type="secondary">

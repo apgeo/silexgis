@@ -5,14 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildThemeConfig } from '../../theme.ts';
 import { DEFAULT_APPEARANCE } from '../../stores/uiPrefsStore.ts';
-import type { CaveListItem, CaveListParams, RegistryClustering } from '../../api/hooks.ts';
+import type { CaveListDistribution, CaveListItem, CaveListParams, RegistryClustering } from '../../api/hooks.ts';
 
 const useRegistryClustering = vi.fn((): { data: RegistryClustering | undefined } => ({
   data: undefined,
 }));
 
+const useCaveListDistribution = vi.fn(
+  (): { data: CaveListDistribution | undefined; isError: boolean } => ({ data: undefined, isError: false }),
+);
+
 vi.mock('../../api/hooks.ts', () => ({
   useRegistryClustering: (...args: unknown[]) => useRegistryClustering(...(args as [])),
+  useCaveListDistribution: (...args: unknown[]) => useCaveListDistribution(...(args as [])),
 }));
 
 const { default: CaveDistributionPanel } = await import('./CaveDistributionPanel.tsx');
@@ -41,7 +46,12 @@ function renderPanel(scope: CaveListParams) {
   return render(
     <ConfigProvider theme={buildThemeConfig(DEFAULT_APPEARANCE)}>
       <App>
-        <CaveDistributionPanel caves={[cave('a'), cave('b')]} typeName={() => 'Cave'} scope={scope} />
+        <CaveDistributionPanel
+          caves={[cave('a'), cave('b')]}
+          typeName={(id) => (id === 1 ? 'Cave' : 'Shaft')}
+          scope={scope}
+          counted={{ filter: 'token-1', bbox: undefined }}
+        />
       </App>
     </ConfigProvider>,
   );
@@ -90,6 +100,8 @@ function lastAsk() {
 beforeEach(() => {
   useRegistryClustering.mockReset();
   useRegistryClustering.mockReturnValue({ data: undefined });
+  useCaveListDistribution.mockReset();
+  useCaveListDistribution.mockReturnValue({ data: undefined, isError: false });
 });
 afterEach(cleanup);
 
@@ -207,5 +219,60 @@ describe('the principal-axes mode of the length and depth view', () => {
 
     expect(screen.getByTestId('cave-cluster-unaskable')).toBeTruthy();
     expect(screen.queryByTestId('chart-principal-axes')).toBeNull();
+  });
+});
+
+describe('the counts over the whole list', () => {
+  function answer(): CaveListDistribution {
+    return {
+      total: 240,
+      measured: 180,
+      lengths: [
+        { lowerBound: 10, upperBound: 30, count: 120 },
+        { lowerBound: 30, upperBound: 100, count: 0 },
+        { lowerBound: 100, upperBound: 300, count: 60 },
+      ],
+      byType: [
+        { caveTypeId: 1, count: 200 },
+        { caveTypeId: 2, count: 40 },
+      ],
+    };
+  }
+
+  it('asks the server with the list\'s own narrowing, while a counting view is on screen', () => {
+    renderPanel({});
+    expect(useCaveListDistribution).toHaveBeenCalledWith({ filter: 'token-1', bbox: undefined }, true);
+  });
+
+  it('says the length bars cover every cave the list holds, not this page', async () => {
+    useCaveListDistribution.mockReturnValue({ data: answer(), isError: false });
+    renderPanel({});
+    expect(await screen.findByTestId('chart-cave-lengths')).toBeInTheDocument();
+    const note = screen.getByTestId('cave-distribution-note');
+    expect(note).toHaveTextContent('all 240 caves this list holds');
+    expect(note).toHaveTextContent('180 of them');
+    expect(note).not.toHaveTextContent('on this page');
+  });
+
+  it('counts the caves by type over the whole list, named rather than numbered', async () => {
+    useCaveListDistribution.mockReturnValue({ data: answer(), isError: false });
+    renderPanel({});
+    fireEvent.click(screen.getByTitle('By type'));
+    expect(await screen.findByTestId('chart-cave-types')).toBeInTheDocument();
+    expect(screen.getByTestId('cave-distribution-note')).toHaveTextContent('all 240 caves');
+  });
+
+  it('keeps the page-only note for the views drawn from the rows on screen, and stops asking', () => {
+    useCaveListDistribution.mockReturnValue({ data: answer(), isError: false });
+    renderPanel({});
+    fireEvent.click(screen.getByTitle('Rank–size'));
+    expect(screen.getByTestId('cave-distribution-note')).toHaveTextContent('on this page');
+    expect(useCaveListDistribution).toHaveBeenLastCalledWith({ filter: 'token-1', bbox: undefined }, false);
+  });
+
+  it('says so when the counts could not be read', () => {
+    useCaveListDistribution.mockReturnValue({ data: undefined, isError: true });
+    renderPanel({});
+    expect(screen.getByTestId('cave-distribution-failed')).toBeInTheDocument();
   });
 });

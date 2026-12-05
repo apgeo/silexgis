@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { fetchEntranceFeatures, fetchMapFeatures, type MapFilterParams } from '../api/hooks.ts';
 import { clusterCellOf } from '../geo/cluster.ts';
-import { entranceLabel, surfaceFeatureLabel } from '../map/featureLabels.ts';
+import { entranceLabel, entranceNames, surfaceFeatureLabel } from '../map/featureLabels.ts';
 import { filterLayerId, type FilterLayerSpec } from '../map/filterLayerList.ts';
 import { isMapFilterRefusal } from '../map/mapFilters.ts';
 import { filterLayerPalette } from '../map/markerPalette.ts';
@@ -374,6 +374,7 @@ export function filterLayerEntranceMarkers(
     }
     const icon = filterLayerIcon(fill, symbol, { approximate: properties.approximate === true });
     const label = entranceLabel(properties);
+    const names = entranceNames(properties);
     for (const position of positions) {
       const id: EntrancePick = {
         kind: 'entrance',
@@ -381,6 +382,7 @@ export function filterLayerEntranceMarkers(
         caveId,
         anchor: onTheGround(position),
         ...(label ? { label } : {}),
+        ...names,
       };
       markers.push({ position, clampToGround: true, image: icon.image, scale: icon.scale, id });
     }

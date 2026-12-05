@@ -139,6 +139,8 @@ export const specs = {
   jobs: ['survey-extraction.spec.ts', 'documents.spec.ts'],
   map: [
     'map-workspace-narrow-pane.spec.ts',
+    // A window narrowed to a phone's width and widened again under an open map.
+    'map-window-resize.spec.ts',
     'map-editing.spec.ts', 'cave-clustering.spec.ts', 'karst-density.spec.ts', 'karst-autocorrelation.spec.ts',
     'karst-layers.spec.ts', 'geology.spec.ts', 'passage-depth-layer.spec.ts', 'trip-map.spec.ts', 'panel.spec.ts', 'mobile.spec.ts', 'mobile-ios.spec.ts',
     'accessibility.spec.ts', 'workspace-state.spec.ts', 'map-filters.spec.ts', 'table-map.spec.ts',
@@ -215,7 +217,7 @@ export const specs = {
   ],
   search: ['documents.spec.ts'],
   settings: [
-    'settings.spec.ts', 'not-found.spec.ts', 'saved-filter-audience.spec.ts', 'coordinate-converter.spec.ts',
+    'settings.spec.ts', 'settings-language-nav.spec.ts', 'not-found.spec.ts', 'saved-filter-audience.spec.ts', 'coordinate-converter.spec.ts',
     'accessibility.spec.ts', 'account-identity.spec.ts', 'two-factor-sign-in.spec.ts',
   ],
   sms: ['notifications.spec.ts', 'notification-health.spec.ts'],
@@ -290,6 +292,11 @@ export const specs = {
     'phone-header.spec.ts',
     // The shared heading row of the detail pages, measured at a phone's width and a desktop's.
     'page-header.spec.ts',
+    // Every page's one first-level heading, and the number fields' arrows on a touch screen.
+    'page-headings.spec.ts',
+    // What a phone gets instead of the desktop's layout: folded filters and buttons, a card per
+    // row, the map's tools behind one button, and touch-sized targets.
+    'phone-layout.spec.ts',
   ],
   // Which protected rows a window holds, decided on the position each reader is shown — the
   // workspace map's entrance and feature layers, and a shared view's link.

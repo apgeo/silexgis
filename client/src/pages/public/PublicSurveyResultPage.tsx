@@ -98,7 +98,7 @@ export default function PublicSurveyResultPage() {
     <div style={{ padding: 24, maxWidth: 900, margin: '0 auto' }} data-testid="public-survey-result">
       <Flex vertical gap={16}>
         <Flex vertical>
-          <Typography.Title level={3} style={{ margin: 0 }}>
+          <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
             {view.title}
           </Typography.Title>
           <Typography.Text type="secondary" data-testid="public-survey-cave">

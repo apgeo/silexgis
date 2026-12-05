@@ -737,3 +737,31 @@ describe('CaveDetailPage deleting the cave', () => {
     expect(navigate).not.toHaveBeenCalledWith('/caves');
   });
 });
+
+describe('a cave marked for a caving group that names none', () => {
+  function unnamed(): CaveDetail {
+    return { ...cave(), visibility: 'cavingGroup', cavingGroupId: null } as unknown as CaveDetail;
+  }
+
+  it('warns an editor that only editors can see it until a group is named', () => {
+    entrances = [];
+    can = true;
+    caveQuery = { data: unnamed(), isPending: false };
+    show();
+    expect(screen.getByTestId('cave-unnamed-group-warning')).toHaveTextContent(/names no group/);
+  });
+
+  it('says nothing to a reader who may not edit it, nor about a cave that names its group', () => {
+    entrances = [];
+    can = false;
+    caveQuery = { data: unnamed(), isPending: false };
+    show();
+    expect(screen.queryByTestId('cave-unnamed-group-warning')).toBeNull();
+    cleanup();
+
+    can = true;
+    caveQuery = { data: { ...unnamed(), cavingGroupId: 'group-1' } as unknown as CaveDetail, isPending: false };
+    show();
+    expect(screen.queryByTestId('cave-unnamed-group-warning')).toBeNull();
+  });
+});

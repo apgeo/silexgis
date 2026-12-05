@@ -108,7 +108,7 @@ describe('TestDataPage', () => {
       show();
       const line = screen.getByTestId('page-header-title-line');
       expect(line.style.flex).toBe('1 1 100%');
-      expect(within(line).getByRole('heading', { level: 3 })).toHaveTextContent('Test data');
+      expect(within(line).getByRole('heading', { level: 1 })).toHaveTextContent('Test data');
     } finally {
       window.innerWidth = desktopWidth;
     }

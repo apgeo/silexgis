@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 // errors, unhandled rejections and console errors across the whole browser context.
 import { test } from './consoleGuard.ts';
 import { asPerson, localDay, tripBody, tryAsPerson } from './arrange.ts';
-import { gotoRoute, login, confirmOk } from './helpers.ts';
+import { gotoRoute, login, confirmDelete, pressMore } from './helpers.ts';
 
 /**
  * Deleting a trip and taking it back, as the person who deleted it sees both.
@@ -76,11 +76,11 @@ test('a deleted trip leaves the list and its own address, and is restored with i
 
     // The confirmation says what is about to happen, in the installation's own number: nothing
     // is removed, and the trip can be put back for a stated while.
-    await page.getByTestId('trip-delete').click();
-    const confirmation = page.getByRole('tooltip');
+    await pressMore(page, 'trip-more', 'trip-delete');
+    const confirmation = page.getByRole('dialog');
     await expect(confirmation).toContainText('Delete this trip log?');
     await expect(confirmation).toContainText(/It can be restored from Deleted trips for \d+ days\./);
-    await confirmOk(page, { scope: confirmation });
+    await confirmDelete(page);
 
     // Gone from the list…
     await expect(page).toHaveURL(/\/trip-logs(\?.*)?$/, { timeout: 30_000 });

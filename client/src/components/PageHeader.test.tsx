@@ -44,7 +44,6 @@ describe('PageHeader', () => {
     window.innerWidth = 390;
     header();
     const title = screen.getByTestId('the-title');
-    expect(title.tagName).toBe('H3');
     expect(title).not.toHaveClass('ant-typography-ellipsis');
     expect(title.style.overflowWrap).toBe('break-word');
   });
@@ -79,8 +78,19 @@ describe('PageHeader', () => {
     }
   });
 
+  it("makes the title the page's one top-level heading, drawn at the size of the third level", () => {
+    header();
+    const title = screen.getByTestId('the-title');
+    // A screen reader jumps to a page by its first-level heading; the look stays the one the
+    // pages always had, so nothing moves on screen.
+    expect(title.tagName).toBe('H1');
+    expect(title).toHaveClass('page-title-3');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
   it('keeps the level of a heading that heads a pane rather than the page', () => {
     render(<PageHeader title="Raft" titleTestId="pane-title" level={4} />);
     expect(screen.getByTestId('pane-title').tagName).toBe('H4');
+    expect(screen.getByTestId('pane-title')).not.toHaveClass('page-title-3');
   });
 });

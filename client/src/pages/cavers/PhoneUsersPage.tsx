@@ -204,7 +204,7 @@ export default function PhoneUsersPage() {
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 8 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('phoneUsers.title')}
         </Typography.Title>
         <Link to="/cavers">{t('phoneUsers.backToCavers')}</Link>

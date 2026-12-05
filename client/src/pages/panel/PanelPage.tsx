@@ -26,6 +26,7 @@ import AnnotatedTextPanel from '../../textlink/AnnotatedTextPanel.tsx';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { publish, subscribe } from '../../workspace/workspaceBus.ts';
 import { useTableMapLink } from '../../workspace/tableMapLink.ts';
+import HiddenPageTitle from '../../components/a11y/HiddenPageTitle.tsx';
 
 /**
  * A single panel rendered chrome-less for pop-out windows (multi-monitor work).
@@ -89,6 +90,7 @@ function TextPopout() {
 
   return (
     <div style={{ height: '100vh' }}>
+      <HiddenPageTitle>{t('panel.sections.text')}</HiddenPageTitle>
       <AnnotatedTextPanel documentId={documentId} mayPopOut={false} />
     </div>
   );
@@ -118,7 +120,7 @@ function SelectionPopout() {
 
   return (
     <Flex vertical style={{ height: '100vh' }}>
-      <Typography.Title level={5} style={{ margin: 0, padding: '8px 12px' }}>
+      <Typography.Title level={1} className="page-title-5" style={{ margin: 0, padding: '8px 12px' }}>
         {t('panel.selectionTitle')}
       </Typography.Title>
       <div style={{ flex: 1, minHeight: 0 }}>
@@ -143,7 +145,7 @@ function Scene3dScenePanel() {
   const { t } = useTranslation();
   return (
     <Flex vertical style={{ height: '100vh' }}>
-      <Typography.Title level={5} style={{ margin: 0, padding: '8px 12px' }}>
+      <Typography.Title level={1} className="page-title-5" style={{ margin: 0, padding: '8px 12px' }}>
         {t('panel.scene3dTitle')}
       </Typography.Title>
       <div style={{ flex: 1, minHeight: 0 }}>
@@ -229,7 +231,7 @@ function Viewer3dPanel() {
 
   return (
     <Flex vertical style={{ height: '100vh', padding: 12 }} gap={8}>
-      <Typography.Title level={5} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="page-title-5" style={{ margin: 0 }}>
         {cave ? `${t('panel.viewer3dTitle')} — ${cave.name}` : t('panel.viewer3dTitle')}
       </Typography.Title>
       {model ? (
@@ -303,7 +305,7 @@ function RegistryPanel() {
   return (
     <div style={{ padding: 16, height: '100vh', overflow: 'auto' }}>
       <Flex gap={8} align="center" style={{ marginBottom: 12 }}>
-        <Typography.Title level={5} style={{ margin: 0, flex: 1 }}>
+        <Typography.Title level={1} className="page-title-5" style={{ margin: 0, flex: 1 }}>
           {t('panel.registryTitle')}
         </Typography.Title>
         <Input.Search

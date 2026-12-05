@@ -80,6 +80,24 @@ public sealed class ApiSmokeTests : IDisposable, IClassFixture<PostgresFixture>
         about.License.ShouldBe("AGPL-3.0-or-later");
         about.Version.ShouldNotBeNullOrWhiteSpace();
         about.SourceUrl.ShouldNotBeNullOrWhiteSpace();
+        about.InstanceName.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    /// <summary>
+    /// The installation's own name reaches a visitor without an account as its operator set it:
+    /// the header of a page seen signed out names whose pages these are from this answer.
+    /// </summary>
+    [Fact]
+    public async Task About_names_the_installation_as_configured()
+    {
+        using var named = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("About:InstanceName", "Clubul de test"));
+
+        var about = await named.CreateClient().GetFromJsonAsync<AboutResponse>("/api/v1/about");
+
+        about.ShouldNotBeNull();
+        about.InstanceName.ShouldBe("Clubul de test");
+        about.Name.ShouldBe("SilexGIS");
     }
 
     [Fact]
@@ -608,5 +626,5 @@ public sealed class ApiSmokeTests : IDisposable, IClassFixture<PostgresFixture>
 
     public void Dispose() => factory.Dispose();
 
-    private sealed record AboutResponse(string Name, string Version, string License, string SourceUrl);
+    private sealed record AboutResponse(string Name, string Version, string License, string SourceUrl, string InstanceName);
 }

@@ -39,7 +39,6 @@ import {
   IdcardOutlined,
   ImportOutlined,
   LineChartOutlined,
-  MailOutlined,
   MobileOutlined,
   MonitorOutlined,
   PictureOutlined,
@@ -48,6 +47,7 @@ import {
   ReadOutlined,
   SafetyCertificateOutlined,
   ScheduleOutlined,
+  SettingOutlined,
   ShareAltOutlined,
   SolutionOutlined,
   TagsOutlined,
@@ -167,7 +167,7 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
         }]
       : []),
     ...(gates.can('settings')
-      ? [{ key: 'admin/messaging', icon: <MailOutlined />, label: t('nav.messaging') }]
+      ? [{ key: 'admin/messaging', icon: <SettingOutlined />, label: t('nav.messaging') }]
       : []),
     // The machines that render flybys for this server. Admitting one is configuring the
     // installation, so it goes with the settings.

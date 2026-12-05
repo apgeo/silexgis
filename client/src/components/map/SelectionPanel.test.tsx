@@ -88,6 +88,8 @@ let caveSummary: { headlinePicture: { thumbnailUrl: string; caption: string | nu
 };
 
 /** What a card's own read answered, when a test stands it in for a failure; undefined reads fine. */
+/** The cave's entrances read, when a test holds it pending or failed; undefined answers the list. */
+let entrancesRead: { data: undefined; isPending: boolean; isError: boolean } | undefined;
 let failedRead: { kind: 'cave' | 'cluster' | 'feature' | 'trip'; error: unknown } | undefined;
 const refetchFailed = vi.fn();
 function readOf<T>(kind: 'cave' | 'cluster' | 'feature' | 'trip', data: T) {
@@ -103,7 +105,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useCaveSummary: () => ({ data: caveSummary }),
   useCaveTypes: () => ({ data: [] }),
   useClusterEntrances: () => readOf('cluster', clusterEntrances),
-  useEntrances: () => ({ data: entrances }),
+  useEntrances: () => entrancesRead ?? { data: entrances },
   useFeature: () => readOf('feature', featureEnvelope),
   useFeatureTypes: () => ({
     data: [{ id: 1, code: 'fracture', name: 'Fracture', propertiesSchema: null }],
@@ -221,6 +223,7 @@ beforeEach(() => {
   objectActions = 'read, write, delete, share';
   objectError = undefined;
   failedRead = undefined;
+  entrancesRead = undefined;
   refetchFailed.mockReset();
 });
 
@@ -311,6 +314,28 @@ describe('the shared detail panel', () => {
     const stack = position.parentElement!;
     expect(stack).toHaveClass('coordinate-stack');
     expect(stack.lastElementChild!.textContent).toMatch(/other formats/i);
+  });
+
+  it('says which entrance a cave was reached through, and says nothing of the kind for the cave itself', async () => {
+    renderPanel({ kind: 'entrance', entranceId: 'entrance-b', caveId: 'cave-1' });
+    expect(await screen.findByTestId('selection-via-entrance')).toHaveTextContent('via Intrarea de jos');
+
+    cleanup();
+    renderPanel({ kind: 'cave', caveId: 'cave-1' });
+    await screen.findByRole('button', { name: /Open cave/ });
+    expect(screen.queryByTestId('selection-via-entrance')).toBeNull();
+  });
+
+  // An entrance not read yet, or a read that failed, is not an entrance without a name.
+  it.each([
+    ['still loading', { data: undefined, isPending: true, isError: false }],
+    ['failed', { data: undefined, isPending: false, isError: true }],
+  ])('never calls the entrance Unnamed while its read is %s', async (_state, read) => {
+    entrancesRead = read;
+    renderPanel({ kind: 'entrance', entranceId: 'entrance-b', caveId: 'cave-1' });
+    await screen.findByRole('button', { name: /Open cave/ });
+    expect(screen.queryByTestId('selection-via-entrance')).toBeNull();
+    expect(screen.queryByText(/Unnamed/)).toBeNull();
   });
 
   it('moves it to a cave entrance', async () => {

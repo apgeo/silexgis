@@ -58,6 +58,8 @@ describe('entranceMarkers', () => {
 
     expect(markers[0].id).toMatchObject({
       label: 'Intrarea Mică — Peștera Demo',
+      entranceName: 'Intrarea Mică',
+      caveName: 'Peștera Demo',
       anchor: { longitude: 25.4472, latitude: 45.5312, height: 0 },
     });
   });

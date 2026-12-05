@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { withBuiltInNames, type BuiltInList } from '../../i18n/builtInNames.ts';
 import { api } from '../client.ts';
 import type { components } from '../schema';
 import { unwrap, unwrapVoid } from './shared.ts';
@@ -13,23 +16,44 @@ function taxonomyQuery(path: '/api/v1/cave-types' | '/api/v1/entrance-types' | '
   };
 }
 
+/**
+ * The names a screen shows for a built-in list: an entry the installation was created with, still
+ * under its installed name, reads in the reader's language; a renamed or added one as written.
+ * Applied where the list is handed out, so every screen that shows one of these lists agrees.
+ */
+function useBuiltInNames<T extends { code: string; name: string }>(list: BuiltInList) {
+  const { t, i18n } = useTranslation();
+  const language = i18n.resolvedLanguage;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the language is what the names follow
+  return useCallback((rows: T[]) => withBuiltInNames(list, rows, t), [list, t, language]);
+}
+
 export function useCaveTypes() {
-  return useQuery(taxonomyQuery('/api/v1/cave-types', 'cave-types'));
+  return useQuery({ ...taxonomyQuery('/api/v1/cave-types', 'cave-types'), select: useBuiltInNames('caveTypes') });
 }
 
 export function useEntranceTypes() {
-  return useQuery(taxonomyQuery('/api/v1/entrance-types', 'entrance-types'));
+  return useQuery({
+    ...taxonomyQuery('/api/v1/entrance-types', 'entrance-types'),
+    select: useBuiltInNames('entranceTypes'),
+  });
 }
 
 export function useRockTypes() {
-  return useQuery(taxonomyQuery('/api/v1/rock-types', 'rock-types'));
+  return useQuery({ ...taxonomyQuery('/api/v1/rock-types', 'rock-types'), select: useBuiltInNames('rockTypes') });
 }
 
-export function useFeatureTypes() {
+/**
+ * Every feature kind. `asStored` hands over the names as the server holds them, for the
+ * administrator's own editor: offering a translation there to edit would turn it into a rename.
+ */
+export function useFeatureTypes(options: { asStored?: boolean } = {}) {
+  const named = useBuiltInNames<FeatureTypeRow>('featureTypes');
   return useQuery({
     queryKey: queryKeys.taxonomy('feature-types'),
     queryFn: () => unwrap(api.GET('/api/v1/feature-types')),
     staleTime: 5 * 60_000,
+    select: options.asStored ? undefined : named,
   });
 }
 
@@ -47,11 +71,12 @@ export function isGenericFeatureType(type: Pick<FeatureTypeRow, 'boundKind'>): b
 
 /** The types a generic feature may be given — the same cached list, without the cave type. */
 export function useGenericFeatureTypes() {
+  const named = useBuiltInNames<FeatureTypeRow>('featureTypes');
   return useQuery({
     queryKey: queryKeys.taxonomy('feature-types'),
     queryFn: () => unwrap(api.GET('/api/v1/feature-types')),
     staleTime: 5 * 60_000,
-    select: (types: FeatureTypeRow[]) => types.filter(isGenericFeatureType),
+    select: useCallback((types: FeatureTypeRow[]) => named(types.filter(isGenericFeatureType)), [named]),
   });
 }
 

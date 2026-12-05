@@ -15,7 +15,7 @@ te urmează acolo.
 
 ## Înainte să funcționeze
 
-Un administrator trebuie să pornească fluxurile: **Administrare → Mesagerie → Protecția locațiilor →
+Un administrator trebuie să pornească fluxurile: **Administrare → Setările instalației → Protecția locațiilor →
 „Permite membrilor să se aboneze la calendarul lor din exterior."** Până atunci secțiunea descrisă
 mai jos nu se afișează deloc. Pe o instalare nouă fluxurile sunt oprite, pentru că a le oferi este o
 decizie despre cât de departe pot călători datele clubului.

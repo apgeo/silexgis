@@ -8,6 +8,7 @@ import { usePublicPhotos, useSharedAlbum } from '../../api/hooks.ts';
 import Button from '../../components/Button.tsx';
 import Lightbox from '../../components/gallery/Lightbox.tsx';
 import PhotoGrid from '../../components/gallery/PhotoGrid.tsx';
+import PublicPageFrame from './PublicPageFrame.tsx';
 
 /**
  * The installation's curated public gallery — the one page an anonymous visitor sees.
@@ -32,8 +33,8 @@ export default function PublicGalleryPage() {
   const photos = data?.items ?? [];
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+    <PublicPageFrame>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('gallery.publicTitle')}
       </Typography.Title>
 
@@ -65,7 +66,7 @@ export default function PublicGalleryPage() {
         onClose={() => setOpenIndex(null)}
         onIndexChange={setOpenIndex}
       />
-    </div>
+    </PublicPageFrame>
   );
 }
 
@@ -85,26 +86,34 @@ export function SharedAlbumPage() {
   const { data, isPending, isError, error, refetch } = useSharedAlbum(token);
 
   if (isPending) {
-    return <Spin style={{ display: 'block', marginTop: '20vh' }} />;
+    return (
+      <PublicPageFrame>
+        <Spin style={{ display: 'block', marginTop: '20vh' }} />
+      </PublicPageFrame>
+    );
   }
 
   // Only the server's "no such link" is read as one; a failure to answer at all is said as that,
   // with a retry, since telling a visitor a working link was revoked sends them away for nothing.
   if (isError && !(error instanceof ApiError && error.status === 404)) {
     return (
-      <div style={{ margin: 24 }}>
+      <PublicPageFrame>
         <LoadFailed onRetry={() => void refetch()} />
-      </div>
+      </PublicPageFrame>
     );
   }
 
   if (isError || !data) {
-    return <Alert type="error" showIcon title={t('gallery.linkNotFound')} style={{ margin: 24 }} />;
+    return (
+      <PublicPageFrame>
+        <Alert type="error" showIcon title={t('gallery.linkNotFound')} />
+      </PublicPageFrame>
+    );
   }
 
   return (
-    <div style={{ padding: 24, height: '100%', overflow: 'auto' }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+    <PublicPageFrame>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {data.title}
       </Typography.Title>
       {data.description && (
@@ -123,7 +132,7 @@ export function SharedAlbumPage() {
         onClose={() => setOpenIndex(null)}
         onIndexChange={setOpenIndex}
       />
-    </div>
+    </PublicPageFrame>
   );
 }
 

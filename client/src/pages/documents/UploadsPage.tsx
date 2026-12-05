@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CloudServerOutlined } from '@ant-design/icons';
 import {
-  Alert, App, Card, Descriptions, Flex, Form, Input, Modal, Select, Space, Table, Tag,
+  Alert, App, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tag,
   Typography,
 } from 'antd';
 import Button from '../../components/Button.tsx';
@@ -24,6 +24,7 @@ import {
 import { useIsFullAdmin } from '../../components/reslinks/permissions.ts';
 import { uploadReasonKey } from '../../components/uploads/uploadReasons.ts';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
+import PageHeader from '../../components/PageHeader.tsx';
 
 /**
  * Drops: what arrived together, from where, and what became of each file.
@@ -70,16 +71,16 @@ export default function UploadsPage() {
 
   return (
     <div style={{ padding: 24, overflow: 'auto', height: '100%' }}>
-      <Flex justify="space-between" align="center" style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
-          {t('uploads.batches')}
-        </Typography.Title>
-        {isFullAdmin && (
-          <Button icon={<CloudServerOutlined />} onClick={() => setImporting(true)}>
-            {t('uploads.importDirectory')}
-          </Button>
-        )}
-      </Flex>
+      <PageHeader
+        title={t('uploads.batches')}
+        actions={
+          isFullAdmin && (
+            <Button icon={<CloudServerOutlined />} onClick={() => setImporting(true)}>
+              {t('uploads.importDirectory')}
+            </Button>
+          )
+        }
+      />
 
       <ReadFailedAlert
         isError={isError}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftOutlined, EnvironmentOutlined, InboxOutlined } from '@ant-design/icons';
-import { App, Alert, Card, Flex, Space, Spin, Tag, Typography, Upload } from 'antd';
+import { App, Alert, Card, Flex, Spin, Tag, Typography, Upload } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -25,6 +25,7 @@ import { uploadErrorText } from '../../components/geodata/uploadErrorText.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { useCoarsePointer } from '../../hooks/useCoarsePointer.ts';
 import { useSavedReview } from './useSavedReview.ts';
+import PageHeader from '../../components/PageHeader.tsx';
 
 /** What a review starts from before the server's session has arrived. */
 const BLANK_OPTIONS: PhotoImportOptions = {
@@ -201,26 +202,26 @@ export default function PhotoImportWorkspacePage() {
 
   return (
     <div style={{ padding: 24 }}>
-      <Flex justify="space-between" align="center" style={{ marginBottom: 16 }} gap={12} wrap>
-        <Space>
+      <PageHeader
+        title={t('photoImport.title')}
+        before={
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/geodata')}>
             {t('common.back')}
           </Button>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('photoImport.title')}
-          </Typography.Title>
-          {options.tripLogId && <Tag color="blue">{t('photoImport.filedUnderTrip')}</Tag>}
-        </Space>
-        <Button
-          type="primary"
-          disabled={selected.size === 0 || preview.isError || saveSession.isError}
-          loading={commit.isPending}
-          onClick={() => void onCommit()}
-          data-testid="photo-import-commit"
-        >
-          {t('photoImport.createSelected', { count: selected.size })}
-        </Button>
-      </Flex>
+        }
+        after={options.tripLogId && <Tag color="blue">{t('photoImport.filedUnderTrip')}</Tag>}
+        actions={
+          <Button
+            type="primary"
+            disabled={selected.size === 0 || preview.isError || saveSession.isError}
+            loading={commit.isPending}
+            onClick={() => void onCommit()}
+            data-testid="photo-import-commit"
+          >
+            {t('photoImport.createSelected', { count: selected.size })}
+          </Button>
+        }
+      />
 
       <ReviewSaveFailed
         failed={saveSession.isError}

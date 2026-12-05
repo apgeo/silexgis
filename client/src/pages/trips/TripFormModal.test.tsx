@@ -500,6 +500,20 @@ describe('TripFormModal as the plan door', () => {
     expect(screen.getByTestId('trip-plan-audience').textContent).toContain('starts private');
   });
 
+  it('holds the note on where the audience came from to one line, with More to read the rest', () => {
+    planDefault.mockReturnValue({
+      data: { visibility: 'private', cavingGroupId: null, cavingGroupName: null },
+    });
+    show(null, 'plan');
+
+    // Several lines in the narrow column beside the dates pushed the rest of the form down a
+    // phone's screen; the whole sentence stays in the page for a screen reader.
+    const note = screen.getByTestId('trip-plan-audience');
+    expect(note.textContent).toContain('starts private');
+    expect(note.querySelector('[data-folded="true"]')).not.toBeNull();
+    expect(within(note).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('leaves the report door exactly as it was', async () => {
     show(null);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Quick look' } });

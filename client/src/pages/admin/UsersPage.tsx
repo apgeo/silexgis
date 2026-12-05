@@ -46,6 +46,8 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import UserPermissionGroups from './UserPermissionGroups.tsx';
 import { userAdminProblem } from './userAdminProblems.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { labelledCells, STACKED_TABLE_CLASS } from '../../components/table/stackedOnPhone.ts';
+import { useIsMobile } from '../../hooks/useIsMobile.ts';
 
 interface InviteValues {
   email: string;
@@ -106,6 +108,7 @@ export default function UsersPage() {
   const { t, i18n } = useTranslation();
   const { message, modal } = App.useApp();
   const [form] = Form.useForm<InviteValues>();
+  const phone = useIsMobile();
 
   const [searchInput, setSearchInput] = useState('');
   const search = useDebouncedValue(searchInput).trim();
@@ -232,7 +235,7 @@ export default function UsersPage() {
 
   return (
     <Flex vertical gap={16} style={{ padding: 16 }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
         <UserOutlined /> {t('admin.users.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
@@ -274,7 +277,9 @@ export default function UsersPage() {
       <Table<AdminUser>
         rowKey="id"
         size="small"
-        scroll={{ x: 'max-content' }}
+        // On a phone every account is a card of its own, its name, status and actions together.
+        className={phone ? STACKED_TABLE_CLASS : undefined}
+        scroll={phone ? undefined : { x: 'max-content' }}
         loading={users.isFetching && !users.data}
         dataSource={users.data?.items ?? []}
         expandable={{
@@ -293,7 +298,7 @@ export default function UsersPage() {
           total: users.data?.totalItems ?? 0,
           showSizeChanger: true,
         }}
-        columns={[
+        columns={labelledCells<AdminUser>([
           {
             title: t('admin.users.name'),
             key: 'name',
@@ -428,7 +433,7 @@ export default function UsersPage() {
               );
             },
           },
-        ]}
+        ])}
       />
 
       <Modal

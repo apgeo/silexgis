@@ -170,7 +170,7 @@ export default function SharedFeaturePage() {
         gap={8}
         style={{ padding: '8px 16px', borderBottom: `1px solid ${colors.colorBorderSecondary}` }}
       >
-        <Typography.Title level={5} style={{ margin: 0, flex: 1 }}>
+        <Typography.Title level={1} className="page-title-5" style={{ margin: 0, flex: 1 }}>
           {feature.name ?? t('features.unnamed')}
         </Typography.Title>
         <Tag>{t(`featureKinds.${envelope.kind}`)}</Tag>

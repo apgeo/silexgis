@@ -207,5 +207,5 @@ refusal says so in words.
 Related: [Permissions explained](permissions.md) ·
 [People and clubs](../features/people-and-clubs.md) ·
 [Your account and settings](../features/account-and-settings.md) ·
-[Messaging and delivery](messaging.md) ·
+[Installation settings and message delivery](messaging.md) ·
 [← Administration](README.md)

@@ -12,7 +12,8 @@ namespace SilexGis.Domain.Trips;
 /// <para>
 /// The name is read by people: it says what the file is in the reader's language, which trip it
 /// is (its title) and when the trip was (its date) — <c>Trip report - Pestera X - 2026-11-26 -
-/// 01a10f36.docx</c>, or <c>Raportul turei - …</c> in Romanian.
+/// 01a10f36.docx</c>, or <c>Raport de tură - …</c> in Romanian. The Romanian word was once
+/// <c>Raportul turei</c>; a copy filed under it still ends in the mark, so it is still recognised.
 /// </para>
 /// <para>
 /// The name is also the only mark the generated document carries — it is filed through the same
@@ -79,7 +80,7 @@ public static class TripReportNaming
     }
 
     private static string Word(string? language) =>
-        string.Equals(language, "ro", StringComparison.OrdinalIgnoreCase) ? "Raportul turei" : "Trip report";
+        string.Equals(language, "ro", StringComparison.OrdinalIgnoreCase) ? "Raport de tură" : "Trip report";
 
     private static string Mark(Guid tripId) => tripId.ToString("N")[..8];
 

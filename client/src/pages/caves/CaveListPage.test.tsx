@@ -35,6 +35,9 @@ const { canSpy, doorSpy, cavesSpy, caveItems, cavesError, cavesRefetch, download
   createSpy: vi.fn(),
 }));
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
+
 // The browser's router changes the address bar at once and tells the page a moment later. Holding
 // the page's writes stands for that moment, so what is opened inside it can be proved.
 vi.mock('react-router-dom', async () => {
@@ -200,6 +203,53 @@ beforeEach(async () => {
   heldWrites.on = false;
   heldWrites.queue = [];
   selectAllSpy.mockReset();
+  phone.on = false;
+});
+
+describe('the register on a phone', () => {
+  it('keeps the search in sight and folds the other filters behind one button that counts them', () => {
+    phone.on = true;
+    show();
+
+    expect(screen.getByTestId('cave-registry-search')).toBeInTheDocument();
+    expect(screen.queryByTestId('cave-registry-region')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.getByTestId('cave-registry-advanced')).toBeInTheDocument();
+
+    const region = screen.getByTestId('cave-registry-region');
+    fireEvent.change(region, { target: { value: 'Apuseni' } });
+    fireEvent.keyDown(region, { key: 'Enter', code: 'Enter', keyCode: 13 });
+    expect(screen.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('leaves every filter in place on a wide screen', () => {
+    show();
+    expect(screen.getByTestId('cave-registry-region')).toBeInTheDocument();
+    expect(screen.queryByTestId('cave-registry-filters-toggle')).toBeNull();
+  });
+
+  it('puts the less-used page buttons behind More, and keeps the new-cave button in sight', async () => {
+    phone.on = true;
+    canSpy.mockImplementation((domain, action) => domain === 'features' && action === 'create');
+    doorSpy.mockReturnValue({ canCreate: true, unbound: false, cavingGroups: [] });
+    caveItems.current = [{ id: 1, name: 'Peștera Unu', visibility: 'Public' } as never];
+    show();
+
+    expect(screen.queryByTestId('cave-registry-show-on-map')).toBeNull();
+    expect(screen.queryByTestId('cave-list-deleted')).toBeNull();
+    expect(screen.getByRole('button', { name: /New cave/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('cave-registry-more'));
+    fireEvent.click(await screen.findByText('Deleted caves and features'));
+    expect(screen.getByTestId('address').textContent).toBe('/features/deleted');
+  });
+
+  it('keeps the page buttons where they were on a wide screen', () => {
+    doorSpy.mockReturnValue({ canCreate: true, unbound: false, cavingGroups: [] });
+    show();
+    expect(screen.getByTestId('cave-registry-show-on-map')).toBeInTheDocument();
+    expect(screen.getByTestId('cave-list-deleted')).toBeInTheDocument();
+    expect(screen.queryByTestId('cave-registry-more')).toBeNull();
+  });
 });
 
 /**

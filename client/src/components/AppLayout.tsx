@@ -24,6 +24,7 @@ import { useAuth } from '../auth/auth.tsx';
 import ErrorBoundary from './ErrorBoundary.tsx';
 import NotificationBell from './NotificationBell.tsx';
 import HeldReportsSentinel from './trips/HeldReportsSentinel.tsx';
+import WelcomeDialog from './WelcomeDialog.tsx';
 import AccountPrefsGate from './AccountPrefsGate.tsx';
 import { signOutOfThisBrowser } from '../auth/signOut.ts';
 import { useIsFullAdmin } from './reslinks/permissions.ts';
@@ -367,6 +368,7 @@ function AppShell() {
           <ErrorBoundary key={location.pathname}>
             <Outlet />
           </ErrorBoundary>
+          <WelcomeDialog />
         </Layout.Content>
       </Layout>
     </Layout>

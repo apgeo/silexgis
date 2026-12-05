@@ -108,7 +108,7 @@ export default function RegistryRegionsPage() {
   return (
     <div style={{ padding: 24 }} data-testid="registry-regions">
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('registryStats.regionsTitle')}
         </Typography.Title>
         {/* Never offered for something the screen is not showing: the file is the same answer. */}

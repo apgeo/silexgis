@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { Flex, InputNumber, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { Checkbox, Flex, InputNumber, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import Button from '../Button.tsx';
 import type { ColumnsType } from 'antd/es/table';
 import { useTranslation } from 'react-i18next';
 import type { TripImportDecision, TripImportRow } from '../../api/hooks.ts';
+import RowPickButtons from './RowPickButtons.tsx';
 
 interface Props {
   items: readonly TripImportRow[];
@@ -28,8 +29,8 @@ interface Props {
 /**
  * One row of the sheet per line, with what the reader made of it beside what the sheet wrote.
  *
- * The per-row control is a single switch — take this row, or set it aside — because that is the
- * only decision the server accepts for a trip row. Everything else a reviewer can change is a
+ * The per-row control is a single tick — take this row, or set it aside — because that is the
+ * only decision the server accepts for a trip row; the decision sent follows the tick. Everything else a reviewer can change is a
  * choice about the whole file and lives in the options above, so offering a per-row version of
  * it here would be a control that quietly does nothing.
  *
@@ -39,7 +40,8 @@ interface Props {
  * Above the table, the same decision for many rows at once. A sheet can be longer than one
  * confirmation accepts, and without this the only way back from that refusal was to flip several
  * thousand individual switches across a hundred pages — which is not a recovery path, it is a
- * dead end with a message above it.
+ * dead end with a message above it. All / None / Invert are worded as in every other import
+ * review, so choosing rows is one skill however the file came in.
  */
 export default function TripImportRowTable({
   items,
@@ -67,10 +69,11 @@ export default function TripImportRowTable({
       // scrolled out of sight beyond it, the sign that a row wider than its card goes on.
       fixed: 'left',
       render: (_, row) => (
-        <Switch
-          size="small"
+        <Checkbox
           checked={taken(row)}
-          onChange={(checked) => onDecision(row.line, checked ? { action: 'create' } : { action: 'skip' })}
+          onChange={(event) =>
+            onDecision(row.line, event.target.checked ? { action: 'create' } : { action: 'skip' })}
+          aria-label={t('tripImport.takeLine', { line: row.line })}
           data-testid={`trip-import-take-${row.line}`}
         />
       ),
@@ -192,25 +195,29 @@ export default function TripImportRowTable({
   // of whatever order the server happened to answer in.
   const ordered = [...selectableLines].sort((a, b) => a - b);
 
+  // Whether a line is taken, over the whole sheet: the reviewer's own word where there is one,
+  // the saved decision of a row on this page, and otherwise taken, which is how every row starts.
+  const onPage = new Map(items.map((row) => [row.line, row]));
+  const lineTaken = (line: number) => {
+    const row = onPage.get(line);
+    return row ? taken(row) : decisions[String(line)]?.action !== 'skip';
+  };
+  const invert = () => {
+    onBulkDecision(ordered.filter((line) => !lineTaken(line)), 'create');
+    onBulkDecision(ordered.filter(lineTaken), 'skip');
+  };
+
   return (
     <>
       <Flex gap={8} align="center" wrap style={{ marginBottom: 8 }}>
-        <Button
-          size="small"
+        <RowPickButtons
           disabled={ordered.length === 0}
-          onClick={() => onBulkDecision(ordered, 'create')}
-          data-testid="trip-import-take-all"
-        >
-          {t('tripImport.takeAll', { count: ordered.length })}
-        </Button>
-        <Button
-          size="small"
-          disabled={ordered.length === 0}
-          onClick={() => onBulkDecision(ordered, 'skip')}
-          data-testid="trip-import-skip-all"
-        >
-          {t('tripImport.skipAll')}
-        </Button>
+          onAll={() => onBulkDecision(ordered, 'create')}
+          onNone={() => onBulkDecision(ordered, 'skip')}
+          onInvert={invert}
+          allTestId="trip-import-take-all"
+          noneTestId="trip-import-skip-all"
+        />
         <Space size={4}>
           <Typography.Text type="secondary">{t('tripImport.keepFirst')}</Typography.Text>
           <InputNumber

@@ -361,6 +361,18 @@ export default function CaveDetailPage() {
         <Alert type="warning" showIcon title={t('map.approximate')} style={{ marginBottom: 12 }} />
       )}
 
+      {/* Said only to those who can do something about it: a reader who is not an editor never
+          sees such a cave at all. */}
+      {canEdit && cave.visibility === 'cavingGroup' && !cave.cavingGroupId && (
+        <Alert
+          type="warning"
+          showIcon
+          title={t('caves.unnamedGroup.pageWarning')}
+          style={{ marginBottom: 12 }}
+          data-testid="cave-unnamed-group-warning"
+        />
+      )}
+
       <Card style={{ marginBottom: 16 }}>
         {/* Three columns of label+value do not fit a phone: antd would keep them and let the
             values wrap to unreadable slivers. One column below sm, two through md. */}

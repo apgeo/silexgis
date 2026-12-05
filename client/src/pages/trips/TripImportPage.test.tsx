@@ -243,7 +243,7 @@ describe('TripImportPage', () => {
       show();
       const line = await screen.findByTestId('page-header-title-line');
       expect(line.style.flex).toBe('1 1 100%');
-      expect(within(line).getByRole('heading', { level: 3 })).toHaveTextContent('Import trips from a spreadsheet');
+      expect(within(line).getByRole('heading', { level: 1 })).toHaveTextContent('Import trips from a spreadsheet');
       const actions = screen.getByTestId('page-header-actions');
       expect(actions.style.flex).toBe('1 1 100%');
       expect(actions).toContainElement(screen.getByTestId('trip-import-commit'));
@@ -455,6 +455,28 @@ describe('TripImportPage', () => {
     // change it *from*.
     const control = await screen.findByTestId('trip-import-encoding');
     expect(control.textContent).toContain('Windows-1250');
+  });
+
+  it('opens the reading check by itself only when the file needs a look', async () => {
+    // Read as it is, the fixture's encoding was only guessed, which is worth a look: the section
+    // is open and its controls are on screen.
+    show();
+    expect(await screen.findByTestId('trip-import-encoding')).toBeInTheDocument();
+    cleanup();
+
+    // A file that settled its own dates and carried a mark naming its encoding has nothing to
+    // check. The section stays folded to its title, and opens on a click.
+    const was = preview.encodingSource;
+    preview.encodingSource = 'mark';
+    try {
+      show();
+      await screen.findByTestId('trip-import-options');
+      expect(screen.queryByTestId('trip-import-encoding')).toBeNull();
+      fireEvent.click(screen.getByText('How the sheet is read'));
+      expect(await screen.findByTestId('trip-import-encoding')).toBeInTheDocument();
+    } finally {
+      preview.encodingSource = was;
+    }
   });
 
   it('will not let abbreviated names be widened while the roster switch is off', async () => {
