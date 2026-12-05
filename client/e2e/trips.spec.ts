@@ -197,7 +197,9 @@ test('a trip records what it worked in, and the record survives a reload and can
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
   await pressMore(page, 'trip-more', 'trip-delete');
-  await expect(page.getByRole('dialog').getByText('Delete this trip log?')).toBeVisible();
+  // Named by its question: the confirmation carries the question twice, once as the dialog's
+  // accessible name and once as the visible title, so a text search inside it matches both.
+  await expect(page.getByRole('dialog', { name: 'Delete this trip log?' })).toBeVisible();
   await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });

@@ -28,13 +28,15 @@ test('the workspace renders, its docks open as drawers, and long-press opens the
   await page.locator('.ant-drawer-mask').click({ position: { x: 360, y: 400 } });
   await expect(page.getByText('Base layers')).toBeHidden();
 
+  // The details come up as a sheet over the lower half of the map, with no mask, so it is
+  // closed from its own close button rather than by tapping beside it. Assert on the sliding
+  // panel, not the drawer's root: antd keeps that root mounted and `display: block` even when
+  // closed, so it never reads as hidden — only the content wrapper tracks open/closed.
   await page.getByTestId('map-dock-toggle-right').click();
-  // Assert on the sliding panel, not the `.ant-drawer-right` root: antd keeps that root
-  // mounted and `display: block` even when closed, so it never reads as hidden — only the
-  // content wrapper (and the mask) actually track open/closed.
-  await expect(page.locator('.ant-drawer-right .ant-drawer-content-wrapper')).toBeVisible();
-  await page.locator('.ant-drawer-mask').click({ position: { x: 30, y: 400 } });
-  await expect(page.locator('.ant-drawer-right .ant-drawer-content-wrapper')).toBeHidden();
+  const sheet = page.locator('.map-details-sheet .ant-drawer-content-wrapper');
+  await expect(sheet).toBeVisible();
+  await page.locator('.map-details-sheet .ant-drawer-close').click();
+  await expect(sheet).toBeHidden();
 
   // The point of this project: Safari sends no contextmenu, so this menu can only come from
   // the app timing the press itself.

@@ -9,7 +9,17 @@ import { CHOICE_KEY } from '../src/i18n/languageStorage.ts';
  * desktop's; and the settings side nav lets a long section name wrap rather than cutting it off
  * with an ellipsis — Romanian, whose names are the longer, is the case measured.
  */
-test('language sits under Account, and the settings nav never cuts a section name short', async ({ page }) => {
+test('language sits under Account, and the settings nav never cuts a section name short', async ({
+  page,
+  consoleErrors,
+}) => {
+  // The account page asks for the caller's newest data export on every visit, and an account that
+  // never requested one is answered 404 — the page's normal empty state, read as "none", which the
+  // browser still reports to its console as a failed resource.
+  consoleErrors.allow(
+    /\/api\/v1\/me\/data-export(\?|:|$)/,
+    "a missing data export is the account page's normal empty state, answered 404 and read as none",
+  );
   await login(page);
   // Chosen after signing in, which the helper does by English labels.
   await page.context().addInitScript(
