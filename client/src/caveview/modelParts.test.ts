@@ -2,11 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   focusForRef,
+  legPart,
   partFromLeg,
   partFromStation,
   partFromSurvey,
   pathOf,
   shortNameOf,
+  stationPart,
 } from './modelParts.ts';
 
 /** A survey-tree node as the vendored viewer hands one over. */
@@ -100,6 +102,25 @@ describe('partFromLeg', () => {
     expect(partFromLeg({ start: () => node('p.g.6'), end: () => node('p.g.6') })).toBeNull();
     expect(partFromLeg({})).toBeNull();
     expect(partFromLeg(null)).toBeNull();
+  });
+});
+
+describe('a part named by its path alone', () => {
+  it('is the same station member as the one made from the viewer\'s own object', () => {
+    // A station linked from either viewer has to be one member: the embedded viewer hands over an
+    // object that names itself, the second viewer hands over the path.
+    expect(stationPart('pestera.galerie.7')).toEqual(partFromStation(node('pestera.galerie.7')));
+  });
+
+  it('is the same run between two stations as the one made from the viewer\'s own leg', () => {
+    const leg = { start: () => node('p.g.6'), end: () => node('p.g.7') };
+    expect(legPart('p.g.6', 'p.g.7')).toEqual(partFromLeg(leg));
+  });
+
+  it('refuses a run of no length and a run with an end that has no name', () => {
+    expect(legPart('p.g.6', 'p.g.6')).toBeNull();
+    expect(legPart('p.g.6', '')).toBeNull();
+    expect(legPart('', 'p.g.7')).toBeNull();
   });
 });
 
