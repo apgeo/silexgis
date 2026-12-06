@@ -5,7 +5,10 @@ import { useTranslation } from 'react-i18next';
 import type { ViewerModel } from '../../api/hooks.ts';
 import { surveyModelTabItems, TAB_3D, type SurveyViewerPanelProps } from './surveyModelTabItems.tsx';
 
-/** The two viewer tabs as a block of a page, keeping which one is shown itself. */
+/**
+ * The two viewer tabs as a block of a page, keeping which one is shown itself. The second viewer is
+ * the library mounted in the page here, not its application in a frame.
+ */
 export default function SurveyModelTabs({
   model,
   height,
@@ -29,6 +32,7 @@ export default function SurveyModelTabs({
         panel,
         label3d: t('caveview.surveyModelTab'),
         labelDankez: t('caveview.dankezCaveView.tab'),
+        dankez: 'library',
       })}
     />
   );
