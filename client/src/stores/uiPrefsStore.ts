@@ -4,6 +4,7 @@ import type { PointDetailLevel } from '../scene3d/pointCloudDetail.ts';
 import { persist } from 'zustand/middleware';
 import type { MovieGifCalibration } from '../caveview/movie/movieOutput.ts';
 import type { MovieSettings } from '../caveview/movie/movieSettings.ts';
+import type { SurveyViewerId } from '../caveview/surveyViewerHost.ts';
 import { DEFAULT_SAVED_FILTER_AUDIENCE, type SavedFilterAudience } from '../filters/savedFilterAudience.ts';
 import type { SelectorPrefs } from '../filters/selectorPrefs.ts';
 import {
@@ -204,6 +205,17 @@ interface UiPrefsState {
    */
   modelLabelScale?: number;
   setModelLabelScale: (scale: number | undefined) => void;
+  /**
+   * Which of the two survey viewers this person last chose, and so the one the next survey opens
+   * in wherever both are offered. Undefined until they choose, which is the embedded viewer.
+   *
+   * The browser's, like the size of the names above: how well the heavier viewer draws is a fact
+   * about this machine as much as a taste, and a choice made on a desk with a graphics card should
+   * not follow somebody to a phone. Read back only through the repair that knows the two names, so
+   * a value another version stored is no choice at all.
+   */
+  surveyViewer?: SurveyViewerId;
+  setSurveyViewer: (viewer: SurveyViewerId | undefined) => void;
   /**
    * How each selection panel is arranged, keyed by which panel it is. Every mount keeps its own,
    * so a pop-out somebody set up to show one thing is not rearranged by the main window.
@@ -422,6 +434,8 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setMovieGifCalibration: (calibration) => set({ movieGifCalibration: calibration }),
       modelLabelScale: undefined,
       setModelLabelScale: (scale) => set({ modelLabelScale: scale }),
+      surveyViewer: undefined,
+      setSurveyViewer: (viewer) => set({ surveyViewer: viewer }),
       setSelectorPrefs: (key, patch) =>
         set((state) => ({
           selectors: { ...state.selectors, [key]: { ...state.selectors[key], ...patch } },
