@@ -28,19 +28,40 @@ export interface MountOptions {
      * is the host's.
      */
     fileControls?: boolean;
-    /** Upper limit of the drawing pixel ratio. */
+    /**
+     * Upper limit of the drawing pixel ratio, from 0.5 to 4. Default 1.5. The viewer draws at the
+     * screen's ratio up to this, at 1 on a screen of 1.5 or less, and at 1 for a large model.
+     */
     pixelRatioCap?: number;
+    /** Default 'default'. */
     powerPreference?: 'default' | 'high-performance' | 'low-power';
-    /** 'dark', 'light', or either with colours replaced. */
+    /** 'dark' (the default), 'light', or either with colours replaced. */
     theme?: Theme;
-    /** The options the first model is shown with. */
+    /**
+     * The options the viewer starts with, and the first model is shown with; keys this build does not
+     * honour are left alone. Without `shading` a viewer starts in one colour ('single').
+     */
     view?: Partial<ViewOptions>;
-    /** Which controls the compact strip holds, in order. */
+    /**
+     * Which controls the compact strip holds, in order; a control the model has nothing behind is left
+     * out. Left out: the viewer chooses by its width and the pointer, grouping the layers and the views
+     * into two menus when a row of single buttons would not fit.
+     */
     compactControls?: readonly CompactControl[];
+    /** Where the compact strip lies. Default 'top'. */
     toolbarPlacement?: 'top' | 'bottom';
-    /** What the viewer's fullscreen control does. */
+    /**
+     * What the viewer's fullscreen control and `setFullscreen` do. 'self' (the default): the mount
+     * element goes fullscreen. 'host': only a `fullscreen` event with `requested: true` is raised,
+     * asking for the other state than the screen is in (the mount element, or an element of the
+     * host's it lies in, being in the whole screen counts as on). 'off': no control in the compact
+     * strip or the full interface, and `setFullscreen` answers false.
+     */
     fullscreen?: 'self' | 'host' | 'off';
-    /** Whether a click on a station also shows the viewer's own small station card. */
+    /**
+     * Whether a click on a station also shows the viewer's own small station card. Default true for
+     * 'full' and 'compact', false for 'none'.
+     */
     stationPopup?: boolean;
     /** The only way a feature may reach a network. */
     fetcher?: (request: {
@@ -52,6 +73,11 @@ export interface MountOptions {
 }
 export type Theme = 'dark' | 'light' | {
     base: 'dark' | 'light';
+    /**
+     * Each colour is `#rgb`, `#rrggbb`, a numeric `rgb()`/`rgba()`/`hsl()`/`hsla()` or a CSS colour
+     * name; an alpha is dropped. Anything else (`var()`, `currentColor`, `color-mix()`, `oklch()`…)
+     * fails with `invalid_argument`.
+     */
     colors?: Partial<Record<'background' | 'legs' | 'splays' | 'stations' | 'stationLabels' | 'scraps' | 'box', string>>;
 };
 export type CompactControl = 'stations' | 'stationLabels' | 'splays' | 'walls' | 'scraps' | 'entrances' | 'viewPlan' | 'viewNorth' | 'viewEast' | 'viewSouth' | 'viewWest' | 'projection' | 'shading' | 'fullscreen';
@@ -124,40 +150,105 @@ export interface Controller {
      * call fails with `destroyed`.
      */
     destroy(): void;
+    /**
+     * Resolves when the first frame of the model on screen (or of the one being opened) has been
+     * drawn, with its `openId`; at once when that has happened already. Rejects `no_model` with no
+     * model and no open under way, `superseded` when another open replaces it, `cancelled` when it is
+     * taken off first. The same moment raises the `drawn` event.
+     */
+    whenDrawn(): Promise<{
+        openId: number;
+    }>;
+    /** Takes the model off (raising `closed`), and ends an open under way (it rejects `cancelled`). */
     close(): void;
+    /** The options as they are now. Answers without a model too. */
     getOptions(): ViewOptions;
+    /**
+     * Keys this build does not honour, and keys that are no option, are left alone and named in the
+     * answer. A value of the wrong kind fails `invalid_argument`, and nothing is changed.
+     */
     setOptions(options: Partial<ViewOptions>): {
         ignored: string[];
     };
     setTheme(theme: Theme): void;
+    /**
+     * Turns to a named view of the whole model. `animate` (default true) moves there over about two
+     * thirds of a second. Resolves when the camera is at rest; rejects `superseded` (a later view or
+     * focus, or `setCamera`), `cancelled` (the reader moved the model meanwhile), `no_model`.
+     */
     setView(name: ViewName, options?: {
         animate?: boolean;
     }): Promise<void>;
+    /** The view a freshly loaded model opens in: 'iso', framing the model. */
     resetView(options?: {
         animate?: boolean;
     }): Promise<void>;
+    /** Null with no model, and while the mount element is not displayed. */
     getCamera(): CameraPose | null;
+    /**
+     * At once, with no animation, ending a move in flight. A part left out stays. Raises no `view`
+     * event. `projection` is the `projection` option, and raises no `options` event either; a pose
+     * given with it is set on the camera of that projection, which is in place from the next frame.
+     * A zoom is brought within 0.001 to 100,000. False where `getCamera()` would answer null; a pose
+     * that is not an object, or a value that is not a finite number, fails `invalid_argument`.
+     */
     setCamera(pose: Partial<CameraPose>): boolean;
+    /**
+     * Resolves true when the state asked for was reached. Under `fullscreen: 'host'` it raises the
+     * request event, only for a state the screen is not in and not again while a request made within
+     * the last second waits for its answer, and resolves false; under 'off' it resolves false. A browser grants the whole
+     * screen only during a press by the reader, so a call from elsewhere may resolve false.
+     */
     setFullscreen(on: boolean): Promise<boolean>;
+    /** Null with no model, and for a format with no hierarchy. The root is the file's, `ref` ''. */
     getSurveyTree(): SurveyNode | null;
+    /** Every named station. Empty with no model, and for a format without station names. */
     getStations(): readonly StationInfo[];
+    /** The station with exactly this path, case and spaces as they are. */
     getStation(ref: StationRef): StationInfo | null;
+    /**
+     * Reads a name a person or another program wrote — a full path, Therion's `name@inner.outer`, or a
+     * path written against a survey inside or outside the one loaded — and answers the one station or
+     * survey it names. Of a text of several names at least two must match: the last alone does not.
+     * Null for none, and for more than one.
+     */
     resolveRef(text: string): {
         kind: 'station' | 'survey';
         ref: string;
         path: string[];
     } | null;
+    /**
+     * Flies to a station, looking from where the camera looks now: the model is never turned, so
+     * `keepView` changes nothing. `mark` (default true) also puts the mark on it. `closeUp` moves in
+     * until about 15 metres are in view, `span` until about that many metres are (brought within
+     * 0.01 to 10,000,000); neither moves out.
+     * Rejects `not_found`, `no_model`, `superseded`, `cancelled`, `invalid_argument` (a span that is
+     * not a number above 0).
+     */
     focusStation(ref: StationRef, options?: {
         mark?: boolean;
         closeUp?: boolean;
         span?: number;
         keepView?: boolean;
+        animate?: boolean;
     }): Promise<StationInfo>;
-    focusSurvey(ref: StationRef): Promise<SurveyNode>;
+    /** Frames a named survey with everything in it, from where the camera looks now. */
+    focusSurvey(ref: StationRef, options?: {
+        animate?: boolean;
+    }): Promise<SurveyNode>;
+    /** One mark at a time, without moving the camera. False for a name the model lacks. */
     markStation(ref: StationRef): boolean;
     clearMark(): void;
+    /**
+     * Hides or shows a named survey with everything inside it: its legs, stations, labels, entrances
+     * and scraps. Showing a survey inside a hidden one shows it and leaves the rest of that one hidden,
+     * the legs and stations of its own included.
+     * False for a name that is no survey.
+     */
     setSectionVisible(ref: StationRef, visible: boolean): boolean;
+    /** Shows every survey, or every survey in the one named. False for a name that is no survey. */
     showAllSections(ref?: StationRef): boolean;
+    /** The paths of the surveys hidden, each named once: a survey inside a hidden one is not listed. */
     getHiddenSections(): string[][];
     addLiveMarker(id: string, at: MarkerPlace, options?: LiveMarkerOptions): LiveMarker | null;
     moveLiveMarker(id: string, at: MarkerPlace, options?: LiveMarkerOptions): LiveMarker | null;
@@ -312,18 +403,36 @@ export interface ControllerEvents {
     error: ErrorInfo;
     /** A station was clicked or tapped; never on a press alone, never at the end of a drag. */
     station: StationPick;
+    /**
+     * Which part of an open is under way: the bytes being read, the reader at work, the scene being
+     * built. `fraction` (0 to 1) comes with some of the reader's, where it knows how far it is.
+     */
     progress: {
         openId: number;
         phase: 'reading' | 'parsing' | 'building';
+        fraction?: number;
     };
+    /** The model was taken off: `close()`, or a new open starting while one was shown. */
     closed: Record<string, never>;
+    /** The first frame of a model has been drawn: what is on screen now is the model. */
+    drawn: {
+        openId: number;
+    };
+    /**
+     * A passage leg was clicked, where no station was near enough. Raised for a file whose
+     * `stationRefs` is true, when both its ends are named stations. `survey` is the survey it was
+     * measured in.
+     */
     leg: {
         from: string;
         to: string;
         fromPath: string[];
         toPath: string[];
+        survey: string;
+        surveyPath: string[];
         pointer: Pointer;
     };
+    /** An entrance marker the file flags was clicked. `label` is what the marker says. */
     entrance: {
         ref: string;
         path: string[];
@@ -333,13 +442,24 @@ export interface ControllerEvents {
         z: number;
         pointer: Pointer;
     };
+    /**
+     * The view changed other than by `setCamera`: the reader moved the model ('user'), a named view
+     * ended ('view', the viewer's own view controls included), a focus ended ('focus'). Raised when
+     * the camera comes to rest, never per frame, never by the slow turn.
+     */
     view: {
         pose: CameraPose;
         reason: 'user' | 'view' | 'focus';
     };
+    /**
+     * The reader changed options with the viewer's own controls (never by `setOptions`), or an open
+     * changed them (a point cloud turns stations off, the next survey model turns them back on): told
+     * once the open has ended, after `loaded`.
+     */
     options: {
         changed: Partial<ViewOptions>;
     };
+    /** The mount element went fullscreen or came out; `requested` is the control pressed under 'host'. */
     fullscreen: {
         on: boolean;
         requested?: boolean;

@@ -11,19 +11,19 @@ This directory holds it in two forms:
 
 | Folder | What it is | Where it is used |
 |---|---|---|
-| `lib/v2.5.15-slx.4-preview.1/` | **The library**: a module the page imports and mounts in an element of its own (`src/caveview/loadDankezCaveView.ts`, `src/components/caveview/DankezCaveViewPanel.tsx`) | the page of an upload's results |
+| `lib/v2.5.15-slx.4/` | **The library**: a module the page imports and mounts in an element of its own (`src/caveview/loadDankezCaveView.ts`, `src/components/caveview/DankezCaveViewPanel.tsx`) | the page of an upload's results |
 | `v2.5.15-slx.3/` | **The application**, whole, shown in a frame or a window and sent the file by message (`src/caveview/dankezCaveView.ts`, `src/components/caveview/DankezCaveViewPane.tsx`) | the survey model window |
 | `v2.5.15-slx.2/` | the application, an older build, kept for deployed pages (below) | none in this version |
 
-## The library: `lib/v2.5.15-slx.4-preview.1/`
+## The library: `lib/v2.5.15-slx.4/`
 
-Release `v2.5.15-slx.4-preview.1` of this project's fork, https://github.com/apgeo/CaveView.js: tag
-`v2.5.15-slx.4-preview.1`, branch `modernized/component` at commit `82b76aa1`. The viewer reports
-itself as `2.5.15+82b76aa1`. 25 files, 3,963,683 bytes; the JavaScript is about 2.3 MB (0.7 MB
-compressed) and the wall texture alone 1.2 MB.
+Release `v2.5.15-slx.4` of this project's fork, https://github.com/apgeo/CaveView.js: tag
+`v2.5.15-slx.4`, branch `modernized/component` at commit `10baca9b`. The viewer reports itself as
+`2.5.15+10baca9b`. 25 files, 4,019,074 bytes; the JavaScript is about 2.4 MB (0.7 MB compressed) and
+the wall texture alone 1.2 MB.
 
 **Vendored unchanged.** The folder is the release's `lib/` byte for byte, and
-`lib/v2.5.15-slx.4-preview.1.SHA256SUMS` is the release's own checksum list for it. The client's unit
+`lib/v2.5.15-slx.4.SHA256SUMS` is the release's own checksum list for it. The client's unit
 tests check every file against that list and that the folder holds nothing else, so an edited or
 added file fails them. `src/caveview/lochviewer.d.ts` is the folder's `lochviewer.d.ts` with a
 header in front; the same tests check it is otherwise identical.
@@ -41,7 +41,7 @@ mounted in, and fetches its own parts, workers, fonts and texture from beside `l
   let browsers keep these files, whose release is in their path, for good;
 - a page that sets a Content-Security-Policy beyond `frame-ancestors` (this application does not)
   needs `script-src 'self'`, `worker-src 'self'`, `font-src 'self'`, `img-src 'self' blob: data:`,
-  `connect-src 'self' blob:` and, until a later release, `style-src 'self' 'unsafe-inline'`.
+  `connect-src 'self' blob:` and `style-src 'self'` — no `'unsafe-inline'` since this release.
 
 A hosted library never sends a request off this application's origin: its build has no map, terrain,
 proxy, Google or font-service code at all, and the fork's folder check refuses any address outside
@@ -51,7 +51,7 @@ an exact allow-list.
 another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
-git clone --branch v2.5.15-slx.4-preview.1 https://github.com/apgeo/CaveView.js
+git clone --branch v2.5.15-slx.4 https://github.com/apgeo/CaveView.js
 cd CaveView.js
 npm ci --ignore-scripts
 npm run build:library      # into dist-library/; ends by running npm run check:library

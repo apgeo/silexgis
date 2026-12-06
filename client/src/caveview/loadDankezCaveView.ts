@@ -17,7 +17,7 @@ import type { CaveViewerFailure } from './viewerLifecycle.ts';
  * readers as module workers, which come from no other origin, and the library refuses to mount
  * when its file was loaded from anywhere else.
  */
-export const DANKEZ_CAVEVIEW_LIBRARY = '/dankez-caveview/lib/v2.5.15-slx.4-preview.1/lochviewer.js';
+export const DANKEZ_CAVEVIEW_LIBRARY = '/dankez-caveview/lib/v2.5.15-slx.4/lochviewer.js';
 
 /** What this application uses of the library module. */
 export interface DankezCaveViewLibrary {
