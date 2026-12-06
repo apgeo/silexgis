@@ -269,3 +269,29 @@ test('the public link\'s page shows the model in the second viewer without a sta
     await visitor.close();
   }
 });
+
+test('the view named "looking north" is the same view in both viewers', async ({ page }) => {
+  test.setTimeout(600_000);
+  await login(page);
+  const upload = await seedUpload(page, `E2E LochViewer north ${Date.now()}`, { publicLink: { wanted: false } });
+  await withUploadModel(page, upload);
+  await page.goto(`${upload.statusPageUrl}/view`);
+  const viewer = page.getByTestId('survey-viewer');
+  await expect(viewer).toBeVisible({ timeout: 30_000 });
+  await caveViewShown(viewer);
+
+  // The embedded viewer's own toolbar names its views by their titles.
+  const caveViewNorth = viewer.locator('.cv-toolbar button[aria-label="N elevation"]');
+  await expect(caveViewNorth.first()).toBeVisible({ timeout: 30_000 });
+  await caveViewNorth.first().click();
+  await page.waitForTimeout(3_000);
+  await test.info().attach('upload page, CaveView, looking north', { body: await viewer.screenshot(), contentType: 'image/png' });
+
+  await switchTo(viewer, 'LochViewer');
+  await secondViewerShown(page, viewer);
+  const north = strip(page).getByRole('button', { name: 'Elevation looking north' });
+  await expect(north).toBeVisible({ timeout: 30_000 });
+  await north.click();
+  await page.waitForTimeout(3_000);
+  await test.info().attach('upload page, LochViewer, looking north', { body: await viewer.screenshot(), contentType: 'image/png' });
+});
