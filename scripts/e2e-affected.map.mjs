@@ -242,8 +242,9 @@ export const specs = {
     'caveview-label-size-mobile.spec.ts', 'caveview-touch-mobile.spec.ts',
     // A survey opened and closed many times in its dialog without a page load: one live drawing.
     'caveview-open-close.spec.ts',
-    // The second viewer: in its own window from the model window's tab, and mounted in a page.
-    'dankez-caveview-outbound.spec.ts', 'dankez-caveview-library.spec.ts',
+    // The switch between the two survey viewers at each place, and the second viewer's library.
+    'survey-viewer-switch.spec.ts', 'survey-viewer-switch-mobile.spec.ts', 'survey-viewer-conformance.spec.ts',
+    'dankez-caveview-library.spec.ts',
   ],
   // Surveys sent from a field device: the access-key and upload settings, the cave's list of
   // surveys, the status page of one upload and the page behind its public link.
