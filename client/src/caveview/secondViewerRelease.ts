@@ -77,12 +77,12 @@ export const SECOND_VIEWER_DECLARED: { capabilities: readonly string[]; options:
  * stations, under the same full paths, at the same places — by the browser test that puts the same
  * files through both.
  *
- * <b>Empty until that test has run green for a format, and that is the order on purpose.</b> The
- * library says of itself that it names the stations of `.lox` and `.3d` files the embedded
- * viewer's way; this application stores those names in anchors, pins and reported positions, so
- * it believes the claim only for a format it has measured. A format is added here by the change
- * that shows it, and the same test fails when this list and what it measures disagree — in either
- * direction. A format not listed is still shown by the second viewer; its stations are not
- * picked, listed, linked or flown to there.
+ * <b>A format is listed only once that test has run green for it, and that is the order on
+ * purpose.</b> The library says of itself that it names the stations of `.lox` and `.3d` files the
+ * embedded viewer's way; this application stores those names in anchors, pins and reported
+ * positions, so it believes the claim only for a format it has measured. A format is added here by
+ * the change that shows it, and the same test fails when this list and what it measures disagree —
+ * in either direction. A format not listed is still shown by the second viewer; its stations are
+ * not picked, listed, linked or flown to there.
  */
-export const FORMATS_WITH_AGREED_NAMES: ReadonlySet<string> = new Set<string>([]);
+export const FORMATS_WITH_AGREED_NAMES: ReadonlySet<string> = new Set<string>(['.3d']);
