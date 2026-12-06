@@ -242,11 +242,15 @@ export const specs = {
     'caveview-label-size-mobile.spec.ts', 'caveview-touch-mobile.spec.ts',
     // A survey opened and closed many times in its dialog without a page load: one live drawing.
     'caveview-open-close.spec.ts',
+    // The second viewer: in its own window from the model window's tab, and mounted in a page.
+    'dankez-caveview-outbound.spec.ts', 'dankez-caveview-library.spec.ts',
   ],
   // Surveys sent from a field device: the access-key and upload settings, the cave's list of
   // surveys, the status page of one upload and the page behind its public link.
   surveyUploads: [
     'access-keys.spec.ts', 'survey-uploads.spec.ts', 'public-survey.spec.ts', 'survey-viewer.spec.ts',
+    // The second viewer's library, mounted in the page of an upload's results.
+    'dankez-caveview-library.spec.ts',
     // A point cloud dropped on a cave: its facts, the downsample choice, the scan card and its placement.
     'point-clouds.spec.ts',
     // A scanner's recording folder dropped on a cave, and the card's facts of what reading it found.
