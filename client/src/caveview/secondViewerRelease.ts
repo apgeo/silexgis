@@ -85,4 +85,4 @@ export const SECOND_VIEWER_DECLARED: { capabilities: readonly string[]; options:
  * in either direction. A format not listed is still shown by the second viewer; its stations are
  * not picked, listed, linked or flown to there.
  */
-export const FORMATS_WITH_AGREED_NAMES: ReadonlySet<string> = new Set<string>(['.3d']);
+export const FORMATS_WITH_AGREED_NAMES: ReadonlySet<string> = new Set<string>(['.3d', '.lox']);
