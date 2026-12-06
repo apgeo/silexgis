@@ -202,7 +202,7 @@ export interface Controller {
     setFullscreen(on: boolean): Promise<boolean>;
     /** Null with no model, and for a format with no hierarchy. The root is the file's, `ref` ''. */
     getSurveyTree(): SurveyNode | null;
-    /** Every named station. Empty with no model, and for a format without station names. */
+    /** The model's stations (see above). Empty with no model, and for a format without station names. */
     getStations(): readonly StationInfo[];
     /** The station with exactly this path, case and spaces as they are. */
     getStation(ref: StationRef): StationInfo | null;
@@ -401,7 +401,10 @@ export interface ControllerEvents {
     ready: ReadyInfo;
     loaded: LoadedInfo;
     error: ErrorInfo;
-    /** A station was clicked or tapped; never on a press alone, never at the end of a drag. */
+    /**
+     * A station was clicked or tapped; never on a press alone, never at the end of a drag. For a file
+     * whose `stationRefs` is true, only one of `getStations()`.
+     */
     station: StationPick;
     /**
      * Which part of an open is under way: the bytes being read, the reader at work, the scene being
@@ -420,8 +423,8 @@ export interface ControllerEvents {
     };
     /**
      * A passage leg was clicked, where no station was near enough. Raised for a file whose
-     * `stationRefs` is true, when both its ends are named stations. `survey` is the survey it was
-     * measured in.
+     * `stationRefs` is true, for a leg CaveView.js also takes for a passage leg, when both its ends are
+     * stations of `getStations()`. `survey` is the survey it was measured in.
      */
     leg: {
         from: string;
@@ -432,7 +435,7 @@ export interface ControllerEvents {
         surveyPath: string[];
         pointer: Pointer;
     };
-    /** An entrance marker the file flags was clicked. `label` is what the marker says. */
+    /** An entrance marker the file flags was clicked, at a station of `getStations()`. `label` is what the marker says. */
     entrance: {
         ref: string;
         path: string[];
@@ -501,7 +504,7 @@ export interface LoadedInfo {
     name: string;
     /** '.lox', '.3d', '.plt', '.ply', '.stl'. */
     format: string;
-    /** Named stations. */
+    /** The stations `getStations()` lists for this file; for a format without station names, the named points. */
     stations: number;
     /** Legs, splays included. */
     segments: number;

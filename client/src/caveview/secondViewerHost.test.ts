@@ -22,7 +22,7 @@ const READY: ReadyInfo = {
   version: '2.5.15+test',
   ...SECOND_VIEWER_DECLARED,
   formats: {},
-  languages: ['sk', 'en', 'fr', 'de'],
+  languages: ['en', 'sk', 'fr', 'de', 'ro'],
   shadings: ['single', 'height'],
 } as ReadyInfo;
 
@@ -391,13 +391,14 @@ describe('createSecondViewerHost', () => {
     host.setToolbarShown(false);
     host.setLabelScale(0.8);
     host.setLanguage('ro');
+    host.setLanguage('hu');
     host.setLanguage('de-AT');
     host.setTheme('dark');
     host.resize();
     expect(calls.setChrome).toHaveBeenCalledWith('none');
     expect(calls.setOptions).toHaveBeenCalledWith({ stationLabelScale: 0.8 });
-    // No Romanian in this build: English, rather than asking for a language it does not have.
-    expect(calls.setLanguage.mock.calls).toEqual([['en'], ['de']]);
+    // A language the viewer does not list is asked for as English, never as itself.
+    expect(calls.setLanguage.mock.calls).toEqual([['ro'], ['en'], ['de']]);
     expect(calls.setTheme).toHaveBeenCalledWith('dark');
     expect(calls.resize).toHaveBeenCalledTimes(1);
   });

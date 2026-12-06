@@ -40,7 +40,7 @@ const READY: ReadyInfo = {
   capabilities: SECOND_VIEWER_DECLARED.capabilities,
   options: SECOND_VIEWER_DECLARED.options,
   formats: {},
-  languages: ['sk', 'en', 'fr', 'de'],
+  languages: ['en', 'sk', 'fr', 'de', 'ro'],
   shadings: ['single', 'height'],
 } as ReadyInfo;
 
@@ -321,8 +321,7 @@ describe('SecondViewerPanel', () => {
     expect(mount.mock.calls[0][1]?.view).toEqual({ stationLabelScale: 1 });
 
     await act(() => i18n.changeLanguage('ro'));
-    // Romanian is not among the viewer's languages: English, the nearest it has.
-    expect(controller.setLanguage).toHaveBeenLastCalledWith('en');
+    expect(controller.setLanguage).toHaveBeenLastCalledWith('ro');
     await act(async () => useUiPrefsStore.setState({ appearance: { ...useUiPrefsStore.getState().appearance, theme: 'dark' } }));
     expect(controller.setTheme).toHaveBeenLastCalledWith('dark');
     await act(async () => useUiPrefsStore.getState().setModelLabelScale(1.5));

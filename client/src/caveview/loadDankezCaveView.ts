@@ -98,9 +98,7 @@ export const loadDankezCaveView = createDankezCaveViewLoader((url) => import(/* 
  *
  * The viewer speaks the languages it lists when it is ready, and nothing else; asked for one it
  * does not have, it speaks English. Before it has said which it has, the application's own is
- * asked for, and the viewer makes that choice itself. Romanian is not among them yet, so a
- * Romanian reader sees the viewer's own controls in English until the viewer is given Romanian, at
- * which point it is used without a change here.
+ * asked for, and the viewer makes that choice itself.
  */
 export function dankezViewerLanguage(appLanguage: string | undefined, offered: readonly string[] | null): string {
   const base = (appLanguage ?? '').split('-')[0].toLowerCase() || 'en';

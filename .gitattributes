@@ -22,3 +22,7 @@
 *.wav binary
 *.woff2 binary
 *.pmtiles binary
+
+# A vendored library release is kept byte for byte as released: its checksum list, which the unit
+# tests hold it to, was made over the files as they are, line endings included.
+client/public/dankez-caveview/lib/** -text
