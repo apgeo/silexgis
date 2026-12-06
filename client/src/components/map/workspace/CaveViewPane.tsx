@@ -6,16 +6,17 @@ import { useTranslation } from 'react-i18next';
 import type { SurveyModelInfo } from '../../../api/hooks.ts';
 import { openModelWindow } from '../../../caveview/openModelWindow.ts';
 import type { useCompareOffer } from '../../../caveview/useCompareOffer.ts';
-import { viewerFileName } from '../../../caveview/viewerFileName.ts';
+import { useSurveyViewerChoice } from '../../../caveview/useSurveyViewerChoice.ts';
 import type { PanePlace } from '../../../stores/workspacePrefs.ts';
 import Button from '../../Button.tsx';
 import { lazyRetrying } from '../../../codeLoading.ts';
+import SurveyViewerSwitch from '../../caveview/SurveyViewerSwitch.tsx';
 import PaneHeader, { type PaneDestination } from './PaneHeader.tsx';
 import type { PaneRoot } from './paneRoot.ts';
 import SurveyModelChooser from './SurveyModelChooser.tsx';
 
 // Loaded on demand: it is a survey-viewer bundle that most visits to the map never open.
-const CaveViewPanel = lazyRetrying(() => import('../../caveview/CaveViewPanel.tsx'));
+const SurveyViewer = lazyRetrying(() => import('../../caveview/SurveyViewer.tsx'));
 
 export interface CaveViewPaneProps {
   paneRoot: PaneRoot;
@@ -47,6 +48,9 @@ export default function CaveViewPane({
   onOpenModel,
 }: CaveViewPaneProps) {
   const { t } = useTranslation();
+  // Which viewer draws the model here; each model opened in the pane starts from the reader's
+  // remembered choice, and a choice made in another place leaves the model on screen alone.
+  const viewerChoice = useSurveyViewerChoice('mapPane', caveViewModel?.id ?? null);
   return (
     <div {...paneRoot('caveview', 'workspace-pane map-caveview-pane')}>
       <PaneHeader
@@ -62,6 +66,7 @@ export default function CaveViewPane({
         extra={
           caveViewModel && (
             <>
+              <SurveyViewerSwitch choice={viewerChoice} />
               <Tooltip title={t('surveyModels.openOverlay')}>
                 <Button
                   size="small"
@@ -89,9 +94,10 @@ export default function CaveViewPane({
       <div className="map-caveview-body">
         {caveViewModel ? (
           <Suspense fallback={<Spin style={{ margin: 48 }} />}>
-            <CaveViewPanel
-              fileUrl={caveViewModel.modelUrl}
-              fileName={viewerFileName(caveViewModel)}
+            <SurveyViewer
+              choice={viewerChoice}
+              place="mapPane"
+              model={caveViewModel}
               height="100%"
               surveyModelId={caveViewModel.id}
               compare={caveViewCompare}

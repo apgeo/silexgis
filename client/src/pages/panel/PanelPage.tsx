@@ -14,9 +14,10 @@ import {
   type CaveListItem,
   type CaveListParams,
 } from '../../api/hooks.ts';
-import CaveViewPanel from '../../components/caveview/CaveViewPanel.tsx';
+import SurveyViewer from '../../components/caveview/SurveyViewer.tsx';
+import SurveyViewerSwitch from '../../components/caveview/SurveyViewerSwitch.tsx';
 import { useCompareOffer } from '../../caveview/useCompareOffer.ts';
-import { viewerFileName } from '../../caveview/viewerFileName.ts';
+import { useSurveyViewerChoice } from '../../caveview/useSurveyViewerChoice.ts';
 import SelectionPanel from '../../components/map/SelectionPanel.tsx';
 import { RowButton } from '../../components/RowOpeners.tsx';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
@@ -205,6 +206,9 @@ function Viewer3dPanel() {
   // The same cave's other line plots. A comparison begun in this window stays in this window: it
   // is a way of looking at what is here, and the window it was opened from is looking at its own.
   const compare = useCompareOffer(model);
+  // Which viewer draws the model in this window; each model it shows starts from the reader's
+  // remembered choice.
+  const viewerChoice = useSurveyViewerChoice('popOutWindow', model?.id ?? null);
 
   // Clicking an entrance label in the 3D scene pans the main window's map there.
   // Survey labels and DB entrance names only sometimes agree, so fall back to the
@@ -231,14 +235,18 @@ function Viewer3dPanel() {
 
   return (
     <Flex vertical style={{ height: '100vh', padding: 12 }} gap={8}>
-      <Typography.Title level={1} className="page-title-5" style={{ margin: 0 }}>
-        {cave ? `${t('panel.viewer3dTitle')} — ${cave.name}` : t('panel.viewer3dTitle')}
-      </Typography.Title>
+      <Flex justify="space-between" align="center" gap={8} wrap>
+        <Typography.Title level={1} className="page-title-5" style={{ margin: 0 }}>
+          {cave ? `${t('panel.viewer3dTitle')} — ${cave.name}` : t('panel.viewer3dTitle')}
+        </Typography.Title>
+        {model && <SurveyViewerSwitch choice={viewerChoice} />}
+      </Flex>
       {model ? (
         <div style={{ flex: 1, minHeight: 0 }}>
-          <CaveViewPanel
-            fileUrl={model.modelUrl}
-            fileName={viewerFileName(model)}
+          <SurveyViewer
+            choice={viewerChoice}
+            place="popOutWindow"
+            model={model}
             height="100%"
             onEntrancePick={onEntrancePick}
             // Named so this window can answer a link that points at a station of *this* model,

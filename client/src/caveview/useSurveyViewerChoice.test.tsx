@@ -42,6 +42,20 @@ describe('useSurveyViewerChoice', () => {
     expect(useUiPrefsStore.getState().surveyViewer).toBe('lochviewer');
   });
 
+  it('starts again from the remembered choice when the place opens another model', () => {
+    const { result, rerender } = renderHook(({ opened }) => useSurveyViewerChoice('modelWindow', opened), {
+      initialProps: { opened: 'model-1' as string | null },
+    });
+    expect(result.current.viewer).toBe('caveview');
+    // Chosen in another place meanwhile: the model on screen keeps its viewer…
+    useUiPrefsStore.setState({ surveyViewer: 'lochviewer' });
+    rerender({ opened: 'model-1' });
+    expect(result.current.viewer).toBe('caveview');
+    // …and the next model opened here starts where the choice now is.
+    rerender({ opened: 'model-2' });
+    expect(result.current.viewer).toBe('lochviewer');
+  });
+
   it('takes a stored value that names neither viewer for no choice', () => {
     useUiPrefsStore.setState({ surveyViewer: 'another' as never });
     const { result } = renderHook(() => useSurveyViewerChoice('uploadResult'));

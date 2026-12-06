@@ -4505,11 +4505,18 @@
     "entranceKind": "Intrare"
   },
   "caveview": {
-    "dankezCaveView": {
-      "tab": "Vizualizator alternativ (de probă)",
-      "trialNotice": "Un al doilea vizualizator, de probă, care arată același fișier. Este o aplicație separată: setările, măsurătorile și partajarea lui sunt ale lui și nu se salvează aici. Dacă rama de mai jos rămâne goală, această instalare nu permite încadrarea lui: deschide-l într-o fereastră nouă.",
-      "inPageNotice": "Un al doilea vizualizator, de probă, care arată același fișier în această pagină. Setările și măsurătorile lui sunt ale lui și nu se salvează aici. Comenzile lui proprii sunt deocamdată în engleză.",
-      "openWindow": "Deschide într-o fereastră nouă",
+    "viewer": {
+      "label": "Vizualizator 3D",
+      "names": {
+        "caveview": "CaveView",
+        "lochviewer": "LochViewer"
+      },
+      "without": {
+        "stationMedia": "Fotografiile de la stații se văd în CaveView.",
+        "compare": "Compararea a două topografii se face în CaveView."
+      },
+      "viewingOnly": "Acest vizualizator arată fișierul, dar nu îi poate numi stațiile: alegerea, lista de stații și legăturile funcționează în CaveView.",
+      "fellBack": "Celălalt vizualizator nu a putut fi folosit aici; se arată CaveView.",
       "sending": "Se predă topografia vizualizatorului…",
       "loaded": "Stații încărcate: {{count}}",
       "station": "Stație aleasă: {{name}}"

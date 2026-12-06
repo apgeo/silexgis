@@ -440,3 +440,19 @@
     min-height: 40px;
   }
 }
+
+/* ---- The second viewer ----
+
+   Its own strip of controls lies along the top right of the model, where the embedded viewer's
+   name-size control sits; beside the second viewer that control moves to the top left, which its
+   strip leaves empty. Below 768px the rule above has already moved it there, lower down. */
+.second-viewer-panel .caveview-panel-label-scale {
+  right: auto;
+  left: 8px;
+}
+
+/* While it covers the screen, the element holding the second viewer is what the reader sees: the
+   page's background, not the browser's black, around and under the model. */
+.second-viewer-panel:fullscreen {
+  background: var(--ant-color-bg-container, #fff);
+}

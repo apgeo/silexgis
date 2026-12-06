@@ -8,6 +8,7 @@ import { type SurveyModelInfo } from '../../api/hooks.ts';
 import type { PickedModelPart } from '../../caveview/modelParts.ts';
 import { useCompareOffer } from '../../caveview/useCompareOffer.ts';
 import { useStationMedia } from '../../caveview/useStationMedia.ts';
+import { useSurveyViewerChoice } from '../../caveview/useSurveyViewerChoice.ts';
 import { coarsePointer } from '../../map/pointer.ts';
 import type { ArmedStation } from '../../rastermap/authoring.ts';
 import DeclareMapModal from '../../rastermap/DeclareMapModal.tsx';
@@ -16,7 +17,8 @@ import { rasterMapsFromLinks, type RasterMapDeclaration } from '../../rastermap/
 import { useRasterMapLinks } from '../../rastermap/useRasterMapLinks.ts';
 import { VIEW_KIND_ICONS } from '../../rastermap/viewKindIcons.tsx';
 import AddMemberModal from '../reslinks/AddMemberModal.tsx';
-import { surveyModelTabItems, TAB_3D, TAB_DANKEZ } from './surveyModelTabItems.tsx';
+import { surveyModelTabItems, TAB_3D } from './surveyModelTabItems.tsx';
+import SurveyViewerSwitch from './SurveyViewerSwitch.tsx';
 
 interface SurveyModelViewerModalProps {
   /** The model to show, or null for a closed modal. */
@@ -71,6 +73,9 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
   const [stationIndex, setStationIndex] = useState<readonly string[]>([]);
   const [declaring, setDeclaring] = useState(false);
   const [editingMap, setEditingMap] = useState<RasterMapDeclaration | null>(null);
+  // Which of the two viewers draws the model. Each model opened starts from the reader's
+  // remembered choice; a switch keeps what was picked and the station armed for a map.
+  const viewerChoice = useSurveyViewerChoice('modelWindow', model?.id ?? null);
 
   // A different model's parts are not this one's, and a closed viewer has nothing selected.
   useEffect(() => {
@@ -106,11 +111,7 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
   // A tab that stops existing — its map undeclared — cannot stay active, and neither can
   // a define mode pointed at it.
   useEffect(() => {
-    if (
-      activeTab !== TAB_3D &&
-      activeTab !== TAB_DANKEZ &&
-      !maps.some((map) => map.linkId === activeTab)
-    ) {
+    if (activeTab !== TAB_3D && !maps.some((map) => map.linkId === activeTab)) {
       setActiveTab(TAB_3D);
     }
     if (defining !== null && !maps.some((map) => map.linkId === defining)) {
@@ -255,23 +256,27 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
             // that gets a model its first map. The Tabs element stays in the tree either
             // way, so the 3D pane's place never changes when declarations arrive.
             tabBarExtraContent={
-              <Button
-                type="text"
-                icon={<PlusOutlined />}
-                data-testid="rastermap-add-map"
-                onClick={() => setDeclaring(true)}
-              >
-                {t('rastermap.addMap')}
-              </Button>
+              <Flex gap={8} align="center">
+                {/* Which viewer draws the model belongs to the model's tab, not to a map's. */}
+                {activeTab === TAB_3D && <SurveyViewerSwitch choice={viewerChoice} />}
+                <Button
+                  type="text"
+                  icon={<PlusOutlined />}
+                  data-testid="rastermap-add-map"
+                  onClick={() => setDeclaring(true)}
+                >
+                  {t('rastermap.addMap')}
+                </Button>
+              </Flex>
             }
             items={[
               ...surveyModelTabItems({
-                model,
-                activeTab,
-                height: '70vh',
                 label3d: t('caveview.surveyModelTab'),
-                labelDankez: t('caveview.dankezCaveView.tab'),
-                panel: {
+                viewer: {
+                  choice: viewerChoice,
+                  place: 'modelWindow',
+                  model,
+                  height: '70vh',
                   surveyModelId: model.id,
                   onPartPick: handlePick,
                   onStationsLoaded: setStationIndex,

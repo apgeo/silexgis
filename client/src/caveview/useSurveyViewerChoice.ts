@@ -32,24 +32,34 @@ export interface SurveyViewerChoice {
  * next place opened; a place already on screen — the pane beside the map, under the model's window
  * the choice was made in — keeps the viewer it has. Following it live would take down and rebuild a
  * viewer nobody is looking at, reading its file again and spending a drawing context to do it.
+ *
+ * `opened` is what the place is showing, for a place that stays mounted while what it shows comes
+ * and goes — the model's window, open on one model and then on another. When it changes, the place
+ * starts again from the remembered choice.
  */
-export function useSurveyViewerChoice(place: SurveyViewerPlace): SurveyViewerChoice {
+export function useSurveyViewerChoice(place: SurveyViewerPlace, opened: unknown = null): SurveyViewerChoice {
   const offered = useMemo(() => viewersOfferedAt(place), [place]);
   const remember = useUiPrefsStore((state) => state.setSurveyViewer);
-  const [viewer, setViewer] = useState<SurveyViewerId>(() =>
-    viewerToShow(storedSurveyViewer(useUiPrefsStore.getState().surveyViewer), offered),
-  );
+  const start = () => viewerToShow(storedSurveyViewer(useUiPrefsStore.getState().surveyViewer), offered);
+  const [held, setHeld] = useState<{ opened: unknown; viewer: SurveyViewerId }>(() => ({ opened, viewer: start() }));
+  // Another model opened in the same place is the place opened again: it starts where the
+  // remembered choice says, wherever it was last chosen.
+  let viewer = held.viewer;
+  if (!Object.is(held.opened, opened)) {
+    viewer = start();
+    setHeld({ opened, viewer });
+  }
   const choose = useCallback(
     (next: SurveyViewerId) => {
       if (!offered.includes(next)) {
         return;
       }
-      setViewer(next);
+      setHeld((current) => ({ ...current, viewer: next }));
       remember(next);
     },
     [offered, remember],
   );
-  const fallBack = useCallback(() => setViewer('caveview'), []);
+  const fallBack = useCallback(() => setHeld((current) => ({ ...current, viewer: 'caveview' })), []);
   // A place's offer is fixed for its life, but the answer is held to it anyway: a viewer that is
   // not offered is never the one shown.
   return { viewer: viewerToShow(viewer, offered), offered, choose, fallBack };

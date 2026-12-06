@@ -4505,11 +4505,18 @@
     "entranceKind": "Entrance"
   },
   "caveview": {
-    "dankezCaveView": {
-      "tab": "Alternative viewer (trial)",
-      "trialNotice": "A second viewer on trial, showing the same file. It is a separate application: its settings, measurements and sharing are its own and are not saved here. Where the frame below stays empty, this installation does not allow it to be framed: open it in a new window.",
-      "inPageNotice": "A second viewer on trial, showing the same file inside this page. Its settings and measurements are its own and are not saved here.",
-      "openWindow": "Open in a new window",
+    "viewer": {
+      "label": "3D viewer",
+      "names": {
+        "caveview": "CaveView",
+        "lochviewer": "LochViewer"
+      },
+      "without": {
+        "stationMedia": "Station pictures are shown in CaveView.",
+        "compare": "Comparing two surveys is done in CaveView."
+      },
+      "viewingOnly": "This viewer shows this file but cannot name its stations: picking, the station list and links work in CaveView.",
+      "fellBack": "The other viewer could not be used here; CaveView is shown.",
       "sending": "Handing the survey to the viewer…",
       "loaded": "Stations loaded: {{count}}",
       "station": "Station clicked: {{name}}"

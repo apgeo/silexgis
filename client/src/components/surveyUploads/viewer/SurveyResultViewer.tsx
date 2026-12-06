@@ -15,7 +15,7 @@ import {
 } from '../../../api/hooks.ts';
 import { DOWNLOAD_BUTTON } from '../../../theme.ts';
 import Button from '../../Button.tsx';
-import SurveyModelTabs from '../../caveview/SurveyModelTabs.tsx';
+import SurveyModelBlock from '../../caveview/SurveyModelBlock.tsx';
 import SurveyLineMap from './SurveyLineMap.tsx';
 import SurveyLogFiguresView from './SurveyLogFiguresView.tsx';
 import SurveyUploadAnalysesView from './SurveyUploadAnalysesView.tsx';
@@ -53,11 +53,16 @@ export interface SurveyResultViewerProps {
   geo: SurveyGeoState;
   /** Above the title: a breadcrumb or a way back. */
   navigation?: ReactNode;
+  /**
+   * Whether this is the page a public link opens, read without an account: the viewer's card for a
+   * clicked station, which carries the file's coordinates, is not shown on it.
+   */
+  publicPage: boolean;
 }
 
 /**
  * One survey's results in one place: the header with its link and the way into the application,
- * the model in both viewers, where it lies, what the compiler measured, and the upload's own survey
+ * the model in either viewer, where it lies, what the compiler measured, and the upload's own survey
  * measured — its shape, network, orientation and depth profile.
  *
  * Shared by the signed-in page and a public link's page, which differ only in what they hand it —
@@ -79,6 +84,7 @@ export default function SurveyResultViewer({
   analyses,
   geo,
   navigation,
+  publicPage,
 }: SurveyResultViewerProps) {
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
@@ -125,7 +131,7 @@ export default function SurveyResultViewer({
 
         <Card size="small" title={t('surveyViewer.model.title')} styles={{ body: { padding: 8 } }}>
           {stableModel ? (
-            <SurveyModelTabs model={stableModel} height="min(70vh, 640px)" panel={{ toolbar: true }} />
+            <SurveyModelBlock model={stableModel} height="min(70vh, 640px)" publicPage={publicPage} />
           ) : (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('surveyViewer.model.none')} data-testid="survey-viewer-no-model" />
           )}
