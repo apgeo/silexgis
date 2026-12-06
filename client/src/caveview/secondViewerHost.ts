@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Controller, LoadedInfo, MountOptions, ReadyInfo, StationInfo, StationPick } from './lochviewer';
 import { dankezErrorCode, dankezViewerFailure, dankezViewerLanguage } from './loadDankezCaveView.ts';
+import { FORMATS_WITH_AGREED_NAMES, SECOND_VIEWER_DECLARED } from './secondViewerRelease.ts';
 import {
   featuresWithModel,
   type SurveyCameraPose,
@@ -60,9 +61,10 @@ const FEATURE_NEEDS: Partial<
 };
 
 /** What a build of the library can do, from what it reports when it is ready. */
-export function secondViewerFeatures(
-  ready: Pick<ReadyInfo, 'capabilities' | 'options'>,
-): ReadonlySet<SurveyViewerFeature> {
+export function secondViewerFeatures(ready: {
+  capabilities: readonly string[];
+  options: readonly string[];
+}): ReadonlySet<SurveyViewerFeature> {
   const reported = new Set(ready.capabilities);
   const honoured = new Set<string>(ready.options);
   const features = new Set<SurveyViewerFeature>();
@@ -80,79 +82,10 @@ export function secondViewerFeatures(
   return features;
 }
 
-/**
- * What the library release this application is written against reports when it is ready
- * (v2.5.15-slx.4), written down so a place can decide whether to offer the second viewer without
- * first fetching two megabytes of it to ask.
- *
- * <b>A prediction, kept honest twice.</b> A mounted viewer's features are always worked out from
- * what that viewer really reported, never from this; and a browser test mounts the vendored
- * library and fails when what it reports is not exactly this list. So a release vendored without
- * this being brought up to date is caught, and a viewer that turns out to lack what a place needs
- * is replaced by the embedded one rather than believed.
- */
-export const SECOND_VIEWER_DECLARED: Pick<ReadyInfo, 'capabilities' | 'options'> = {
-  capabilities: [
-    'open',
-    'chrome.full',
-    'chrome.none',
-    'language',
-    'stationPick',
-    'chrome.compact',
-    'close',
-    'progress',
-    'drawn',
-    'options',
-    'theme',
-    'views',
-    'camera',
-    'fullscreen',
-    'surveyTree',
-    'stationList',
-    'resolveRef',
-    'focus',
-    'mark',
-    'sections',
-    'legPick',
-    'entrancePick',
-  ],
-  options: [
-    'legs',
-    'splays',
-    'surfaceLegs',
-    'stations',
-    'stationLabels',
-    'entrances',
-    'walls',
-    'scraps',
-    'box',
-    'grid',
-    'hud',
-    'shading',
-    'projection',
-    'autoRotate',
-    'autoRotateSpeed',
-    'stationLabelScale',
-  ],
-};
+export { FORMATS_WITH_AGREED_NAMES, SECOND_VIEWER_DECLARED };
 
 /** What the second viewer is expected to be able to do, before one is mounted. */
 export const SECOND_VIEWER_FEATURES: ReadonlySet<SurveyViewerFeature> = secondViewerFeatures(SECOND_VIEWER_DECLARED);
-
-/**
- * The formats whose stations the two viewers have been shown to name alike — the same set of
- * stations, under the same full paths, at the same places — by the browser test that puts the same
- * files through both.
- *
- * <b>Empty until that test has run green for a format, and that is the order on purpose.</b> The
- * library says of itself that it names the stations of `.lox` and `.3d` files the embedded
- * viewer's way; this application stores those names in anchors, pins and reported positions, so
- * it believes the claim only for a format it has measured. A format is added here by the change
- * that shows it, and the same test fails when this list and what it measures disagree — in either
- * direction. A format not listed is still shown by the second viewer; its stations are not
- * picked, listed, linked or flown to there.
- */
-export const FORMATS_WITH_AGREED_NAMES: ReadonlySet<string> = new Set<string>([]);
 
 /**
  * What is known of a file the library has loaded. Its stations have names this application may
