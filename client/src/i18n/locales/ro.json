@@ -69,7 +69,8 @@
     "cavePotential": "Potențial speologic",
     "publishedTrips": "Ture publicate",
     "testData": "Date de test",
-    "renderNodes": "Noduri de randare"
+    "renderNodes": "Noduri de randare",
+    "maintenance": "Întreținere"
   },
   "terrain": {
     "title": "Relief",
@@ -11555,6 +11556,52 @@
       "no_layer": "necalculat pentru elevația curentă",
       "slope_unit": "panta calculată doar în procente",
       "too_many_features": "prea multe obiecte înregistrate în rază"
+    }
+  },
+  "maintenance": {
+    "title": "Întreținere",
+    "intro": "O parte din muncă se face când sosește un fișier: i se citește textul, un document de birou este paginat pentru citire, poziția unei fotografii este scoasă din datele aparatului, o topografie este citită în stații și vize. Fiecare operațiune de mai jos face din nou această muncă pentru ce ține deja instalarea — pentru ce a sosit înainte să existe munca aceea sau după o actualizare care a schimbat-o. O operațiune așteaptă după orice muncă pe care o așteaptă cineva, iar rularea ei de două ori nu strică nimic.",
+    "readOnly": "Poți vedea aceste operațiuni și cum au decurs. Pornirea uneia cere dreptul de Rulare pe Sarcini.",
+    "run": "Rulează",
+    "started": "Operațiunea a fost pusă la coadă. Cum decurge se vede pe cardul ei.",
+    "alreadyRunning": "Această operațiune este deja la coadă sau în curs. Cardul ei arată rularea aceea; poate fi pornită din nou după ce s-a încheiat.",
+    "startFailed": "Operațiunea nu a putut fi pornită. Încearcă din nou peste puțin timp.",
+    "loadFailed": "Operațiunile de întreținere nu au putut fi citite.",
+    "lastRun": "Ultima rulare:",
+    "neverRun": "Nu a rulat niciodată aici.",
+    "queuedHint": "Este luată când nu mai așteaptă nicio altă muncă.",
+    "queuedAgain": "Ultima încercare nu s-a încheiat ({{error}}); va fi reîncercată.",
+    "statuses": {
+      "queued": "La coadă",
+      "running": "În curs",
+      "succeeded": "Încheiată",
+      "failed": "Eșuată"
+    },
+    "due_one": "{{count}} topografie a fost citită de o versiune anterioară și ar fi citită din nou ({{queued}} deja la coadă sau în curs de citire).",
+    "due": "{{count}} de topografii au fost citite de o versiune anterioară și ar fi citite din nou ({{queued}} deja la coadă sau în curs de citire).",
+    "dueNone": "Nimic de făcut: fiecare topografie a fost citită de versiunea de acum.",
+    "dueFailed": "Câte topografii au rămas nu s-a putut citi acum.",
+    "sweeps": {
+      "textExtraction": {
+        "title": "Citirea textului",
+        "body": "Citește textul fișierelor stocate pe care nu le-a citit nimic, sau pe care un cititor mai nou ar trebui să le citească din nou, ca să apară în căutări. Fișierele care nu conțin text, cum sunt scanările și PDF-urile doar-imagine, vor spune tot asta; nimic nu recunoaște text dintr-o fotografie."
+      },
+      "documentConversion": {
+        "title": "Conversia documentelor",
+        "body": "Face o copie lizibilă pentru fiecare document de birou care nu are încă una — paginile arătate pentru fișiere Word, Excel, PowerPoint și OpenDocument. Rulează-o după instalarea serviciului de conversie, pentru documentele încărcate înainte ca el să existe."
+      },
+      "photoGeo": {
+        "title": "Recuperarea pozițiilor fotografiilor",
+        "body": "Pune poziția înregistrată de un aparat pe fotografiile stocate fără una, ca să apară pe stratul de fotografii geolocalizate al hărții. Citește doar ce este în fișiere, nu inventează nimic și nu scrie nimic înapoi în ele."
+      },
+      "surveyReading": {
+        "title": "Citirea topografiilor",
+        "body": "Citește din nou fiecare topografie de drumuire (.lox, .3d) din fișierul deja păstrat, după o actualizare care citește topografiile altfel, și reîncearcă topografiile care nu au putut fi citite. Le ia pe toate, așa că durează cât citirea fiecărei topografii o dată. Fișierul .3d pe care o încărcare Therion îl păstrează lângă .lox-ul ei este lăsat în pace: .lox-ul este topografia citită. Topografiile rămân în uz cât rulează."
+      },
+      "surveyLegDates": {
+        "title": "Datele topografiilor",
+        "body": "Citește din nou doar topografiile citite de o versiune anterioară a SilexGIS — cele marcate „Citit de o versiune anterioară” în lista peșterii —, ca vizele lor să capete ziua în care au fost ridicate. Rulează-o după o actualizare ale cărei note spun că topografiile sunt citite altfel; după ce citirile ei s-au încheiat, o a doua rulare nu mai găsește nimic de făcut."
+      }
     }
   },
   "renderNodes": {

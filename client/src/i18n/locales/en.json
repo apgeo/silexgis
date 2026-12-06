@@ -69,7 +69,8 @@
     "cavePotential": "Cave potential",
     "publishedTrips": "Published trips",
     "testData": "Test data",
-    "renderNodes": "Render nodes"
+    "renderNodes": "Render nodes",
+    "maintenance": "Maintenance"
   },
   "terrain": {
     "title": "Terrain",
@@ -11555,6 +11556,52 @@
       "no_layer": "not computed for the current elevation",
       "slope_unit": "slope computed only as a percentage",
       "too_many_features": "too many recorded features in reach"
+    }
+  },
+  "maintenance": {
+    "title": "Maintenance",
+    "intro": "Some work is done when a file arrives: its text is read, an office document is laid out for reading, a photograph's position is taken from its camera data, a survey is read into stations and legs. Each sweep below does that work again over what the installation already holds — for what arrived before the work existed, or after an upgrade that changed it. A sweep waits behind any work somebody is waiting on, and running one twice does no harm.",
+    "readOnly": "You can see these sweeps and how they went. Starting one needs the Run right on Jobs.",
+    "run": "Run",
+    "started": "The sweep is queued. How it goes is shown on its card.",
+    "alreadyRunning": "This sweep is already queued or running. Its card shows that run; it can be started again once it has ended.",
+    "startFailed": "The sweep could not be started. Try again in a moment.",
+    "loadFailed": "The maintenance sweeps could not be read.",
+    "lastRun": "Last run:",
+    "neverRun": "Never run here.",
+    "queuedHint": "It is taken once no other work is waiting.",
+    "queuedAgain": "The last attempt did not finish ({{error}}); it will be tried again.",
+    "statuses": {
+      "queued": "Queued",
+      "running": "Running",
+      "succeeded": "Finished",
+      "failed": "Failed"
+    },
+    "due_one": "{{count}} survey was read by an earlier version and would be read again ({{queued}} already waiting or being read).",
+    "due": "{{count}} surveys were read by an earlier version and would be read again ({{queued}} already waiting or being read).",
+    "dueNone": "Nothing to do: every survey was read by the present version.",
+    "dueFailed": "How many surveys are left could not be read just now.",
+    "sweeps": {
+      "textExtraction": {
+        "title": "Text extraction",
+        "body": "Reads the text of stored files that nothing has read, or that a newer reader should read again, so that they turn up in searches. Files that hold no text, such as scans and image-only PDFs, will still say so; nothing recognises text in a photograph."
+      },
+      "documentConversion": {
+        "title": "Document conversion",
+        "body": "Makes a readable copy of every office document that has none yet — the pages shown for Word, Excel, PowerPoint and OpenDocument files. Run it after installing the converter service, for documents uploaded before it was there."
+      },
+      "photoGeo": {
+        "title": "Photo positions",
+        "body": "Puts the position a camera recorded onto photographs stored without one, so that they appear on the map's geotagged photos layer. It reads only what is in the files, invents nothing and writes nothing back into them."
+      },
+      "surveyReading": {
+        "title": "Survey reading",
+        "body": "Reads every line-plot survey (.lox, .3d) again from the file already stored, after an upgrade that reads surveys differently, and tries again the ones that could not be read. It takes all of them, so it lasts as long as reading every survey once. The .3d a Therion upload keeps beside its .lox is left alone: the .lox is the survey read. Surveys stay in use while it runs."
+      },
+      "surveyLegDates": {
+        "title": "Survey dates",
+        "body": "Reads again only the surveys an earlier version of SilexGIS read — those marked “Read by an earlier version” in a cave's list — so that their legs gain the day they were surveyed. Run it after an upgrade whose notes say surveys are read differently; once its readings have finished, a second run finds nothing to do."
+      }
     }
   },
   "renderNodes": {

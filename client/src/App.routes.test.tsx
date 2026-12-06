@@ -97,6 +97,12 @@ describe('the addresses this application hands out', () => {
     expect(pageFor('/admin/storage')).toBeTruthy();
   });
 
+  // The maintenance sweeps: offered by the sidebar to whoever may read jobs, and reached from
+  // nowhere else.
+  it('include the maintenance page the sidebar offers', () => {
+    expect(pageFor('/admin/maintenance')).toBeTruthy();
+  });
+
   // The sidebar is the only way in to this one too, and only for full administrators — so a
   // missing route would be seen by the handful of people who are also the only ones who can use it.
   it('include the page of everything published that the sidebar offers', () => {

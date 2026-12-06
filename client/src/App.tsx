@@ -76,6 +76,7 @@ const MessagingSettingsPage = lazyRetrying(() => import('./pages/admin/Messaging
 const MessageTemplatesPage = lazyRetrying(() => import('./pages/admin/MessageTemplatesPage.tsx'));
 const NotificationHealthPage = lazyRetrying(() => import('./pages/admin/NotificationHealthPage.tsx'));
 const StoragePage = lazyRetrying(() => import('./pages/admin/StoragePage.tsx'));
+const MaintenancePage = lazyRetrying(() => import('./pages/admin/MaintenancePage.tsx'));
 const RenderNodesPage = lazyRetrying(() => import('./pages/admin/RenderNodesPage.tsx'));
 const TestDataPage = lazyRetrying(() => import('./pages/admin/TestDataPage.tsx'));
 const PublishedTripsPage = lazyRetrying(() => import('./pages/admin/PublishedTripsPage.tsx'));
@@ -265,6 +266,7 @@ export const routes: RouteObject[] = guarded([
           { path: '/admin/messaging', element: <Loadable><MessagingSettingsPage /></Loadable> },
           { path: '/admin/notification-health', element: <Loadable><NotificationHealthPage /></Loadable> },
           { path: '/admin/storage', element: <Loadable><StoragePage /></Loadable> },
+          { path: '/admin/maintenance', element: <Loadable><MaintenancePage /></Loadable> },
           { path: '/admin/render-nodes', element: <Loadable><RenderNodesPage /></Loadable> },
           { path: '/admin/test-data', element: <Loadable><TestDataPage /></Loadable> },
           { path: '/admin/published-trips', element: <Loadable><PublishedTripsPage /></Loadable> },

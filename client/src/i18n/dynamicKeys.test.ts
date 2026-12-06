@@ -150,6 +150,8 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'karstArea.component.',
   'karstDensity.pattern.',
   'karstlinkExport.treatments.',
+  'maintenance.statuses.',
+  'maintenance.sweeps.',
   'map.karstDensity.bands.',
   'map.karstDensity.mode.',
   'map.karstLegend.scheme.',

@@ -97,6 +97,24 @@ public static class SurveyModelReading
             && m.ReaderVersion < ReaderVersion);
     }
 
+    /// <summary>
+    /// The models of <paramref name="models"/> that a reading may be asked for by a sweep: every one
+    /// but the Survex model a survey upload's compile stored beside a Therion model of the same
+    /// upload.
+    /// </summary>
+    /// <remarks>
+    /// A compile writes a <c>.lox</c> and a <c>.3d</c> of one project. The <c>.lox</c> is the line
+    /// plot of record and is the one read; the <c>.3d</c> is kept for download and the viewer, and
+    /// lends the <c>.lox</c> the days its legs were surveyed. Read as a model of its own it would
+    /// give the cave a second set of the same stations and legs, which is why the upload never
+    /// queues its reading. An upload whose compile stored no Therion model has the Survex one as
+    /// its only line plot, and that one is read; so is a <c>.3d</c> uploaded by hand.
+    /// </remarks>
+    public static IQueryable<SurveyModel> WithoutUploadCompanions(IQueryable<SurveyModel> models, IQueryable<SurveyModel> all) =>
+        models.Where(m => !(m.Format == SurveyModelFormat.Survex3d
+            && m.SurveyUploadId != null
+            && all.Any(o => o.SurveyUploadId == m.SurveyUploadId && o.Format == SurveyModelFormat.Lox)));
+
     /// <summary>The test <see cref="ReadByOlderReader(IQueryable{SurveyModel})"/> applies, of one model in hand.</summary>
     public static bool IsReadByOlderReader(SurveyModel model) =>
         SurveyModelKinds.Of(model.Format) == SurveyModelKind.LinePlot

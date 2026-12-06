@@ -56,7 +56,7 @@ orice modificare care ar lăsa niciun administrator deplin activ capabil să se 
 | Reguli de detectare | Oricine poate crea obiecte. Doar *promovarea* unui set la ce moștenește un grup sau instalarea este act de administrator |
 | [Spațiu de stocare](storage.md) | Administratori deplini |
 | [Profilurile de procesare](../features/point-clouds.md#profiluri-de-procesare) ale unui grup de speologie sau ale instalării | Drepturi pe **scan-profiles** (Creare, Scriere, Ștergere pentru a le administra; Citire pentru a le vedea pe ale tuturor grupurilor). Profilurile personale nu cer niciun drept |
-| [Operațiuni de întreținere](maintenance.md) | **Rulare** pe domeniul **jobs** (încă fără pagină în interfață — se declanșează prin API) |
+| [Operațiuni de întreținere](maintenance.md) | **Citire** pe domeniul **jobs** pentru a le vedea în **Administrare → Întreținere**; **Rulare** pentru a porni una |
 
 ## Conturi
 

@@ -18,9 +18,13 @@ the work that was not done at the time.
 
 ---
 
-> **These have no page of their own yet.** They are triggered through the application's API,
-> not from a button in the interface. If you are not comfortable doing that, this page is still
-> the one to point your administrator at — it says which sweep solves which symptom.
+> **Where to run them:** **Administration → Maintenance**. The page lists every sweep with what
+> it does, how its last run went, and — for the survey-dates sweep — how many surveys it has left.
+> Anyone with the *Read* right on the Jobs domain sees the page; the **Run** button is there only
+> for an account with the *Run* right, the one the server asks for. While a sweep is queued or
+> running its button waits, and a second start of the same sweep is refused and the page follows
+> the run already under way. A sweep is not confirmed before it starts: it destroys nothing and
+> redoes nothing already done.
 
 ---
 
@@ -80,14 +84,16 @@ that is already stored.
   station named another way, a figure newly recorded, walls newly built from a plot,
 - survey models uploaded before such an upgrade behave differently from ones uploaded after it.
 
-**Started** like the other sweeps, by an account holding the job-execution right; the installation
-guide gives the request to send.
+**Started** like the other sweeps, from the Maintenance page, by an account holding the
+job-execution right.
 
 It replaces what each earlier reading produced; nothing is uploaded and no model changes its
 identity, so trips tracked on a model stay on it. It takes **all** of them, not only the ones an
 earlier version read — that narrower sweep is the survey-dates one below — so expect it to take as
 long as reading every survey once. Models that could not be read are tried again too; wall meshes (`.stl`)
-are left alone. For one model, **Read again** on its row in the cave's list does the same thing —
+are left alone, and so is the Survex model (`.3d`) a survey upload keeps beside the Therion model
+(`.lox`) of the same compile — the `.lox` is the survey read, and it takes its legs' days from that
+`.3d`, as the upload itself does. For one model, **Read again** on its row in the cave's list does the same thing —
 see [Surveys and models](../features/surveys-and-models.md).
 
 **Nothing is out of use while it runs.** A survey that has been read stays **Ready** while it
@@ -114,11 +120,12 @@ taken again — a Survex file that dates none of its legs included, which is rea
 alone. Therion `.lox` surveys an earlier version read are taken too: one a survey upload compiled
 gains its days from the `.3d` the same compile wrote; one uploaded by hand gains none, since the
 format has no dates, but it is then read by the present version and stops being counted. A survey
-never read (still waiting, or a Survex model kept beside the Therion model of the same upload) and
-one that could not be read are not taken; the survey-reading sweep is the one that tries those
-again. Nothing is out of use while it runs, as above.
+never read (still waiting, or a Survex model kept beside the Therion model of the same upload,
+which no sweep reads) and one that could not be read are not taken; the survey-reading sweep is the
+one that tries a survey that could not be read again. Nothing is out of use while it runs, as above.
 
-**How many are left.** `GET /api/v1/jobs/survey-leg-dates-backfill/due`, for an account with the
+**How many are left.** The Maintenance page shows it on the sweep's card. Behind it,
+`GET /api/v1/jobs/survey-leg-dates-backfill/due`, for an account with the
 *Read* right on the Jobs domain, answers with the version of the reader the installation runs
 (`readerVersion`), how many surveys an earlier version read (`readByOlderReader`) and how many of
 those already have a reading queued or running (`readingQueued`). It gives counts only, never which
@@ -151,8 +158,10 @@ after an upgrade, at a time of their choosing, and the count above says whether 
 
 ## Watching one
 
-A queued job has a status you can read — the requester can see their own, and anybody with
-**Read** on the Jobs domain can see any of them.
+Each sweep's card on the Maintenance page shows its latest run — queued, running, finished or
+failed, and why — and follows it while it is under way. Behind it, a queued job has a status you
+can read — the requester can see their own, and anybody with **Read** on the Jobs domain can see
+any of them.
 
 Members who asked to be told when **their uploads finish processing** will get the
 notification as the work lands. See [Notifications](../features/notifications.md).

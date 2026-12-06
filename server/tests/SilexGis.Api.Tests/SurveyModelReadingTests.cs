@@ -843,6 +843,56 @@ public sealed class SurveyModelReadingTests : IAsyncLifetime, IDisposable, IClas
     }
 
     [Fact]
+    public async Task The_sweep_passes_over_the_survex_model_an_upload_keeps_beside_its_therion_model()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+
+        // One compile's two models: the .lox read, the .3d kept beside it unread, ready and with
+        // nothing queued — as the upload stores them.
+        var compiled = await UploadAsync(caveId, "Compiled.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+        var companion = await UploadAsync(caveId, "Compiled.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, compiled, companion);
+        await RunQueuedReadingAsync(compiled);
+        await KeepUnreadAsync(companion);
+
+        // An upload whose compile stored no Therion model: its .3d is its line plot, and is read.
+        var onlyPlot = await UploadAsync(caveId, "Only.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, onlyPlot);
+        await RunQueuedReadingAsync(onlyPlot);
+
+        // A .3d uploaded by hand belongs to no upload's compile, and is read.
+        var byHand = await UploadAsync(caveId, "ByHand.3d", DatedSurvex(), DeclareOrigin);
+        await RunQueuedReadingAsync(byHand);
+
+        await RunSweepAsync();
+
+        (await QueuedReadingsAsync(compiled)).ShouldBe(1);
+        (await QueuedReadingsAsync(onlyPlot)).ShouldBe(1);
+        (await QueuedReadingsAsync(byHand)).ShouldBe(1);
+        (await QueuedReadingsAsync(companion)).ShouldBe(0);
+        (await CountRowsAsync(companion)).ShouldBe((Stations: 0, Shots: 0));
+
+        // The .lox it did queue still takes its legs' days from the companion it left alone.
+        await RunQueuedReadingAsync(compiled);
+        (await DaysAsync(compiled)).ShouldBe([LegDay, LegDay, null], ignoreOrder: true);
+    }
+
+    /// <summary>
+    /// Leaves a model as a survey upload leaves the Survex model beside a Therion one: ready, with
+    /// no reading queued and none held.
+    /// </summary>
+    private async Task KeepUnreadAsync(Guid modelId)
+    {
+        foreach (var job in await QueuedForAsync(ProcessingJobKinds.SurveyGraph, modelId))
+        {
+            await SetJobStatusAsync(job.Id, ProcessingJobStatus.Succeeded);
+        }
+
+        await SetStatusAsync(modelId, SurveyModelStatus.Ready);
+        (await CountRowsAsync(modelId)).ShouldBe((Stations: 0, Shots: 0));
+    }
+
+    [Fact]
     public async Task A_survex_survey_keeps_the_day_each_leg_was_surveyed_and_a_therion_one_has_none()
     {
         var caveId = await CreateCaveAsync(locationProtected: false);
