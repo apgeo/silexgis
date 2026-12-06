@@ -18,6 +18,9 @@ const PHONE = { width: 360, height: 780 };
 const madeCaves: string[] = [];
 
 test.afterEach(async ({ page }) => {
+  // The upload's model is answered by a route of the test's page; a read still under way when the
+  // test ends would otherwise fail the next test in the same worker.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   for (const caveId of madeCaves.splice(0)) {
     await tryAsPerson(page, 'DELETE', `/api/v1/caves/${caveId}`);
   }

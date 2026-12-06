@@ -68,6 +68,12 @@ async function stopEverythingOffOrigin(context: BrowserContext, baseURL: string)
   };
 }
 
+// The model's file is answered by a route of the test's page; a read still under way when the
+// test ends would otherwise fail the next test in the same worker.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /** The second viewer's element, which holds its shadow root. */
 const surface = (page: Page) => page.getByTestId('second-viewer-library');
 /** The controls of the second viewer's own strip over the model, inside its shadow root. */
