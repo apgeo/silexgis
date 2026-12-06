@@ -13,7 +13,7 @@ import { seedUpload } from './surveyUploads.ts';
  * This suite has no survey compiler, so a seeded upload produces no model, its run places no line
  * in the world and nothing is measured. The first and the last test therefore lay a model, a line
  * and measured figures over the real upload's answers — the model is upstream CaveView's own
- * demonstration file, the line and the figures invented — to see the viewer tabs, the map and the
+ * demonstration file, the line and the figures invented — to see the viewer switch, the map and the
  * upload's own analyses drawn; the middle one uses the real answers alone, where the page has to
  * say there is no map and nothing measured rather than draw empty panels.
  */
@@ -113,10 +113,11 @@ test('the signed-in page of results shows the model in both viewers, copies its 
   await expect(page.getByTestId('survey-viewer')).toBeVisible({ timeout: 30_000 });
   expect(new URL(page.url()).pathname).toBe(`${upload.statusPageUrl}/view`);
 
-  const tabs = page.getByTestId('survey-model-tabs').getByRole('tab');
-  await expect(tabs).toHaveCount(2);
-  await expect(tabs.nth(0)).toHaveText('Survey model');
-  await expect(tabs.nth(1)).toHaveText('Alternative viewer (trial)');
+  // The model in CaveView, with the switch to the other viewer above it.
+  const switcher = page.getByTestId('survey-viewer-switch');
+  await expect(switcher).toBeVisible();
+  await expect(switcher.locator('.ant-segmented-item-selected')).toHaveText('CaveView');
+  await expect(page.getByTestId('survey-model-block')).toContainText('3D viewer');
 
   await expect(page.getByTestId('survey-viewer-copy-link')).toBeVisible();
   // The upload has a public link, so that is what is copied.
