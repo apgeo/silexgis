@@ -25,10 +25,18 @@ import {
  * 2. each at the same place, to a centimetre, in the file's own coordinates;
  * 3. the same surveys;
  * 4. that a station pressed in either viewer is reported by a name of that set, at its listed
- *    place, and that a sample of names — the first and last, the deepest, one per top survey, one
+ *    place — save one quirk of the embedded viewer, counted apart (below) — and that a sample of names — the first and last, the deepest, one per top survey, one
  *    outside ASCII, a short name met in two surveys, a name holding a full stop — is flown to by
  *    both, while a name in neither is refused by both;
  * 5. that a leg pressed in the second viewer names a pair of stations the embedded viewer joins.
+ *
+ * The quirk: the embedded viewer's picking also reaches a few stations its own station list leaves
+ * out (a point no shot ends at that the file flags as an entrance or gives a cross-section), and
+ * its own lookup refuses those names. A press of the embedded viewer naming a station outside the
+ * embedded viewer's own list is therefore printed and annotated, but is no disagreement between the
+ * viewers: the application never stores such a name from either of them. A press of the embedded
+ * viewer naming a listed station at another place, and any press of the second viewer naming a
+ * station outside the common set, still fail.
  *
  * The list of formats the application believes (`FORMATS_WITH_AGREED_NAMES`) must be exactly the
  * formats that passed: a format listed that failed is a broken link waiting to happen, and one that
@@ -80,6 +88,8 @@ const FORMATS = [...new Set(FIXTURES.map((fixture) => fixture.format))];
 const SAME_PLACE = 0.01;
 /** How many distinct stations a run of presses has to have reported in each viewer. */
 const PRESSED_STATIONS = 3;
+/** How much of the model, in metres, a flight to a station aimed at leaves in view. */
+const AIM_SPAN = 60;
 /** The element both viewers are mounted in, in turn. */
 const MOUNT = { width: 900, height: 640 };
 
@@ -102,6 +112,8 @@ interface Measured {
 interface CaveViewMeasured extends Measured {
   /** Every passage leg, as the full paths of its two ends. */
   legs: [string, string][];
+  /** Presses made at the middle of the drawing after flying to a listed station. */
+  aimed: number;
 }
 
 interface LibraryMeasured extends Measured {
@@ -130,7 +142,7 @@ interface CaveViewLike {
   forEachStation(visit: (station: CaveViewStation) => void): void;
   forEachLeg(visit: (leg: { start(): CaveViewStation; end(): CaveViewStation }) => void): void;
   getSurveyTree(): CaveViewTreeNode;
-  focusStation(ref: string): Promise<unknown>;
+  focusStation(ref: string, options?: { span?: number }): Promise<unknown>;
   stations: boolean;
 }
 
@@ -269,6 +281,11 @@ async function mountCaveView(page: Page, fixture: Fixture) {
         const at = event.node?.coordinates();
         state.picks.push({ ref: event.node?.name() ?? null, at: at ? [at.x, at.y, at.z] : null });
       }) as (event: never) => void);
+      // An entrance's label pressed would otherwise select that entrance's part of the survey and
+      // fly there, which turns the flights the presses below rely on into something else.
+      viewer.addEventListener('entrance', ((event: { handled?: boolean }) => {
+        event.handled = true;
+      }) as (event: never) => void);
       const loaded = new Promise<void>((resolve, reject) => {
         viewer.addEventListener('newCave', ((event: { survey?: unknown }) => {
           if (event.survey !== undefined) resolve();
@@ -309,25 +326,46 @@ async function throughCaveView(page: Page, fixture: Fixture): Promise<CaveViewMe
     viewer.forEachLeg((leg) => legs.push([leg.start().name(), leg.end().name()]));
     return { stations, surveys, legs };
   });
-  await pressUntil(page, async () => (await held(page)).distinct >= PRESSED_STATIONS);
+  const listed = new Set(walked.stations.map((station) => station.ref));
+  const enough = async () => distinctIn((await held(page)).picks, listed) >= PRESSED_STATIONS;
+  await pressUntil(page, enough);
+  // Presses spread over the drawing can keep landing on the points the embedded viewer picks but
+  // does not list (in a file whose every station carries a cross-section they are most of what is
+  // drawn). Then stations of its own list are aimed at: flown to, close enough that no other
+  // station is near the middle of the drawing (a flight to a station already in view does not move
+  // the camera at all), and pressed there — still a reader's press, answered by the viewer's own
+  // picking.
+  let aimed = 0;
+  const targets = walked.stations.filter((_, i, all) => i % Math.max(1, Math.floor(all.length / 12)) === 0);
+  for (const target of targets) {
+    if (await enough()) {
+      break;
+    }
+    await caveViewFocuses(page, [target.ref], AIM_SPAN);
+    await page.waitForTimeout(1_000);
+    const box = (await page.locator('#conformance-viewer').boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(250);
+    aimed += 1;
+  }
   const { picks } = await held(page);
   await endCaveView(page);
-  return { ...walked, picks };
+  return { ...walked, picks, aimed };
 }
 
 /** Asks the embedded viewer to fly to each name; answers which of them it reached. */
-async function caveViewFocuses(page: Page, refs: readonly string[]): Promise<boolean[]> {
-  return page.evaluate(async (refs) => {
+async function caveViewFocuses(page: Page, refs: readonly string[], span?: number): Promise<boolean[]> {
+  return page.evaluate(async ({ refs, span }) => {
     const { viewer } = (window as unknown as { __conformance: Held }).__conformance.caveView!;
     // A move that never ends is a move that did not arrive.
     const settledWithin = (move: Promise<unknown>) =>
       Promise.race([move.then(() => true, () => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 20_000))]);
     const reached: boolean[] = [];
     for (const ref of refs) {
-      reached.push(await settledWithin(viewer.focusStation(ref)));
+      reached.push(await settledWithin(viewer.focusStation(ref, span === undefined ? undefined : { span })));
     }
     return reached;
-  }, refs);
+  }, { refs, span });
 }
 
 /** Ends the embedded viewer and gives its drawing context back. */
@@ -422,6 +460,9 @@ async function endLibrary(page: Page) {
 }
 
 const duplicates = (refs: readonly string[]) => refs.length - new Set(refs).size;
+/** How many distinct stations of `listed` the presses named. */
+const distinctIn = (picks: readonly Pick[], listed: ReadonlySet<string>) =>
+  new Set(picks.flatMap((pick) => (pick.ref !== null && listed.has(pick.ref) ? [pick.ref] : []))).size;
 const differs = (a: Xyz, b: Xyz) => a.some((value, axis) => Math.abs(value - b[axis]!) > SAME_PLACE);
 
 /**
@@ -520,9 +561,13 @@ async function compare(page: Page, fixture: Fixture, baseURL: string) {
   // 4. A press says the same, and a link lands in both.
   const pickProblems = (picks: readonly Pick[], at: ReadonlyMap<string, Xyz>) =>
     picks.filter((pick) => pick.ref === null || !commonSet.has(pick.ref) || pick.at === null || differs(pick.at, at.get(pick.ref)!)).length;
-  const caveViewPicked = new Set(caveView.picks.map((pick) => pick.ref)).size;
+  // The embedded viewer's presses that name a station its own list leaves out: counted apart.
+  const caveViewOffList = caveView.picks.filter((pick) => pick.ref !== null && !caveViewRefs.has(pick.ref));
+  const caveViewOffListStations = new Set(caveViewOffList.map((pick) => pick.ref)).size;
+  const caveViewOnList = caveView.picks.filter((pick) => pick.ref === null || caveViewRefs.has(pick.ref));
+  const caveViewPicked = distinctIn(caveView.picks, caveViewRefs);
   const libraryPicked = new Set(library.picks.map((pick) => pick.ref)).size;
-  const caveViewBadPicks = pickProblems(caveView.picks, caveViewAt);
+  const caveViewBadPicks = pickProblems(caveViewOnList, caveViewAt);
   const libraryBadPicks = pickProblems(library.picks, libraryAt);
   const sample = sampleOf(common, library.paths);
   const nowhere = 'no.such.survey.anywhere.zz9';
@@ -561,13 +606,19 @@ async function compare(page: Page, fixture: Fixture, baseURL: string) {
     `  one side only: of LochViewer's, ${onlyLibraryShape.aliases} at a place CaveView lists under another name and ${onlyLibraryShape.unplaced} at a place it does not list; of CaveView's, ${onlyCaveViewShape.aliases} and ${onlyCaveViewShape.unplaced}`,
     `  places: ${misplaced} of ${common.length} more than ${SAME_PLACE} m apart in the file's coordinates; ${misplacedAboutMiddle} about the common middle`,
     `  surveys: CaveView ${caveViewSurveys.size}, LochViewer ${librarySurveys.size}; only in CaveView ${surveysOnlyCaveView}, only in LochViewer ${surveysOnlyLibrary}`,
-    `  presses: CaveView reported ${caveViewPicked} stations (${caveViewBadPicks} not a common name at its listed place), LochViewer ${libraryPicked} (${libraryBadPicks})`,
+    `  presses: CaveView reported ${caveViewPicked} stations of its own list (${caveViewBadPicks} presses not a common name at its listed place), LochViewer ${libraryPicked} (${libraryBadPicks})`,
+    `  CaveView presses naming a station outside CaveView's own list (counted apart, no disagreement): ${caveViewOffList.length} presses, ${caveViewOffListStations} stations; presses aimed at a listed station flown to first: ${caveView.aimed}`,
     `  links: a sample of ${sample.length}; not reached by CaveView ${unreachedCaveView}, by LochViewer ${unreachedLibrary}; a name in neither refused by both: ${nowhereRefused}`,
     `  legs: LochViewer reported ${library.legPicks.length}, ${strangeLegs} joining stations CaveView does not join (CaveView has ${caveView.legs.length} legs)`,
     `  the library's own claim for this file (loaded.stationRefs): ${library.stationRefs}${library.stationRefs !== passed ? ' — DIFFERS from what was measured' : ''}`,
     `  checks: ${Object.entries(checks).map(([name, held]) => `${name} ${held ? 'held' : 'FAILED'}`).join('; ')}`,
   ].join('\n');
-  return { passed, report, claimDiffers: library.stationRefs !== passed };
+  return {
+    passed,
+    report,
+    claimDiffers: library.stationRefs !== passed,
+    caveViewOffList: { presses: caveViewOffList.length, stations: caveViewOffListStations },
+  };
 }
 
 test.describe('the two survey viewers name the stations of a file alike', () => {
@@ -586,6 +637,13 @@ test.describe('the two survey viewers name the stations of a file alike', () => 
       ].join('\n');
       console.log(`[survey-viewer-conformance]\n${report}`);
       test.info().annotations.push({ type: 'measured', description: report });
+      const offList = results.filter((result) => result.caveViewOffList.presses > 0);
+      if (offList.length > 0) {
+        test.info().annotations.push({
+          type: 'CaveView presses outside its own list',
+          description: `${format}: ${offList.reduce((sum, result) => sum + result.caveViewOffList.stations, 0)} stations in ${offList.length} file(s), counted apart`,
+        });
+      }
       if (results.some((result) => result.claimDiffers)) {
         test.info().annotations.push({
           type: 'library claim',
