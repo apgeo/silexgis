@@ -291,7 +291,7 @@ test('the pane beside the map flips between the viewers, and a link to a station
   await expect.poll(async () => (await graphics(page)).alive, { timeout: 30_000 }).toBe(base);
 });
 
-test('the pop-out window flips between the viewers, and an entrance pressed in either flies the main window\'s map', async ({
+test('the pop-out window flips between the viewers, and an entrance pressed in the second viewer flies the main window\'s map', async ({
   page,
   context,
 }) => {
