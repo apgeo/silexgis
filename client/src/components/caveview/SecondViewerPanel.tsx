@@ -371,6 +371,7 @@ export default function SecondViewerPanel({
   }, [focusRequest, features]);
 
   const labelControl = toolbar && features?.has('labelScale') === true;
+  const fillsPlace = typeof height === 'string' && height.endsWith('%');
 
   return (
     <div
@@ -380,7 +381,8 @@ export default function SecondViewerPanel({
       data-status={status.kind}
       data-stations={loaded ? status.stations : undefined}
       data-error-code={status.kind === 'failed' ? status.code : undefined}
-      style={{ position: 'relative', height: covering ? '100%' : undefined }}
+      // A height given as a share of the place is a share of this element, which then fills the place.
+      style={{ position: 'relative', height: covering !== null || fillsPlace ? '100%' : undefined }}
     >
       {status.kind === 'loading' && (
         <Spin style={{ position: 'absolute', inset: 0, marginTop: 48, zIndex: 1 }} data-testid="second-viewer-loading" />

@@ -9,6 +9,7 @@ import type { PickedModelPart } from '../../caveview/modelParts.ts';
 import { useCompareOffer } from '../../caveview/useCompareOffer.ts';
 import { useStationMedia } from '../../caveview/useStationMedia.ts';
 import { useSurveyViewerChoice } from '../../caveview/useSurveyViewerChoice.ts';
+import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import { coarsePointer } from '../../map/pointer.ts';
 import type { ArmedStation } from '../../rastermap/authoring.ts';
 import DeclareMapModal from '../../rastermap/DeclareMapModal.tsx';
@@ -76,6 +77,9 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
   // Which of the two viewers draws the model. Each model opened starts from the reader's
   // remembered choice; a switch keeps what was picked and the station armed for a map.
   const viewerChoice = useSurveyViewerChoice('modelWindow', model?.id ?? null);
+  // On a phone the tab bar has no room for the switch beside the tabs and the add-map action: it
+  // would squeeze the model's own tab out of sight. There it is a row of its own above the tabs.
+  const narrow = useIsMobile();
 
   // A different model's parts are not this one's, and a closed viewer has nothing selected.
   useEffect(() => {
@@ -249,6 +253,7 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
               }
             />
           )}
+          {narrow && activeTab === TAB_3D && <SurveyViewerSwitch choice={viewerChoice} labelled />}
           <Tabs
             activeKey={activeTab}
             onChange={setActiveTab}
@@ -258,7 +263,7 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
             tabBarExtraContent={
               <Flex gap={8} align="center">
                 {/* Which viewer draws the model belongs to the model's tab, not to a map's. */}
-                {activeTab === TAB_3D && <SurveyViewerSwitch choice={viewerChoice} />}
+                {activeTab === TAB_3D && !narrow && <SurveyViewerSwitch choice={viewerChoice} />}
                 <Button
                   type="text"
                   icon={<PlusOutlined />}

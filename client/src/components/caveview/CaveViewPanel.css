@@ -444,10 +444,13 @@
 /* ---- The second viewer ----
 
    Its own strip of controls lies along the top right of the model, where the embedded viewer's
-   name-size control sits; beside the second viewer that control moves to the top left, which its
-   strip leaves empty. Below 768px the rule above has already moved it there, lower down. */
+   name-size control sits, and its compass at the top left, at a height that follows the strip's.
+   Beside the second viewer that control goes to the bottom left, which the viewer leaves empty at
+   every width: its scale bar is in the middle of that edge and its axes at the right. */
 .second-viewer-panel .caveview-panel-label-scale {
+  top: auto;
   right: auto;
+  bottom: 8px;
   left: 8px;
 }
 
