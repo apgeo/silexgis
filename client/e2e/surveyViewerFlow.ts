@@ -53,17 +53,18 @@ export async function caveWithModel(page: Page, made: string[]): Promise<{ caveI
 }
 
 /**
- * Makes the page believe the two viewers name the stations of `format` alike — what it will believe
- * once the browser test that compares them has passed for that format — so what the second viewer
- * does with a named station can be driven while no format is agreed yet. Only the development
- * server serves the module this rewrites; the packaged bundle has no such file to answer.
+ * Makes the page believe no format's station names are agreed between the two viewers — what it
+ * believes of a format the browser test comparing them has not passed — so what the second viewer
+ * does with a file it may show but not name can be driven with the one demonstration survey this
+ * suite has, whose format is agreed. Only the development server serves the module this rewrites;
+ * the packaged bundle has no such file to answer.
  */
-export async function agreeOnNamesOf(page: Page, format: string) {
+export async function agreeOnNoFormat(page: Page) {
   await page.route('**/src/caveview/secondViewerRelease.ts*', async (route) => {
     const response = await route.fetch();
     const source = await response.text();
-    const agreed = source.replace(/(FORMATS_WITH_AGREED_NAMES\s*=\s*new Set\()\[\]\)/, `$1${JSON.stringify([format])})`);
-    expect(agreed, 'the list of agreed formats is no longer an empty list to fill').not.toBe(source);
+    const agreed = source.replace(/(FORMATS_WITH_AGREED_NAMES\s*=\s*new Set\()\[[^\]]*\]\)/, '$1[])');
+    expect(agreed, 'the list of agreed formats is no longer a list literal to empty').not.toBe(source);
     await route.fulfill({ response, body: agreed });
   });
 }

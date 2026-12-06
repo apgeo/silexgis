@@ -4,8 +4,9 @@ import { asPerson, tryAsPerson } from './arrange.ts';
 import { openModel } from './caveviewLabelSizeFlow.ts';
 import { test } from './consoleGuard.ts';
 import { gotoRoute, login } from './helpers.ts';
+import { apiJson, bearerToken, expectPinCount, relationId, uploadMapPng } from './rastermapApi.ts';
 import {
-  agreeOnNamesOf,
+  agreeOnNoFormat,
   caveViewShown,
   caveWithModel,
   followLinkToStation,
@@ -25,9 +26,11 @@ import { FORMATS_WITH_AGREED_NAMES } from '../src/caveview/secondViewerRelease.t
  * What only a browser can show: that a flip takes one viewer down and draws the other in its
  * place, giving its drawing context back each time; that a choice is where the next place starts;
  * that a link to a station of the model lands in either viewer, and a link to one it lacks is said
- * in either; and, for a file whose names the two viewers are not yet shown to agree on, that the
- * second viewer shows it and says it cannot name its stations. The model is upstream CaveView's
- * demonstration survey.
+ * in either; that a station pressed in the second viewer arms a map's pin, and its station list
+ * feeds the typeahead; that an entrance pressed in the second viewer of the pop-out window flies
+ * the main window's map; and, for a file whose names the two viewers are not shown to agree on, that
+ * the second viewer shows it and says it cannot name its stations. The model is upstream
+ * CaveView's demonstration survey.
  */
 
 const madeCaves: string[] = [];
@@ -90,12 +93,11 @@ test('the model window flips between the two viewers, one drawing at a time, and
     await test.info().attach(`model window, ${viewer}`, { body: await dialog.screenshot(), contentType: 'image/png' });
   }
 
-  // ---- A file whose station names the viewers are not shown to agree on: shown, and said ----
-  if (!FORMATS_WITH_AGREED_NAMES.has('.3d')) {
+  // ---- Station names agreed for the file, and nothing else to miss here: nothing said ----
+  if (FORMATS_WITH_AGREED_NAMES.has('.3d')) {
+    await expect(dialog.getByTestId('survey-viewer-without')).toHaveCount(0);
+  } else {
     await expect(dialog.getByTestId('survey-viewer-without')).toContainText('cannot name its stations');
-    // A press names nothing: no offer to link a part.
-    await pressUntil(page, dialog.getByTestId('second-viewer-library'), async () => false, 12);
-    await expect(dialog.getByRole('button', { name: /Link this/ })).toHaveCount(0);
   }
 
   // ---- The choice is where the next model window starts ----
@@ -122,10 +124,29 @@ async function openSecondModelWindow(page: Page, caveId: string): Promise<Locato
   return page.getByRole('dialog');
 }
 
-test('a station is linked in either viewer and a link lands in the other, once the file\'s names are agreed', async ({ page }) => {
-  test.skip(process.env.SILEXGIS_E2E_BUNDLE === 'production', 'the agreed formats are set through the development server');
+test('a file whose station names the viewers are not shown to agree on is shown in the second viewer, which says so and names nothing', async ({ page }) => {
+  test.skip(process.env.SILEXGIS_E2E_BUNDLE === 'production', 'the agreed formats are emptied through the development server');
   test.setTimeout(900_000);
-  await agreeOnNamesOf(page, '.3d');
+  await agreeOnNoFormat(page);
+  await login(page);
+  const { caveId } = await caveWithModel(page, madeCaves);
+  await openModel(page, caveId);
+  const dialog = page.getByRole('dialog');
+  await switchTo(dialog, 'LochViewer');
+  await secondViewerShown(page, dialog);
+  await expect(dialog.getByTestId('survey-viewer-without')).toContainText('cannot name its stations');
+  // A press names nothing: no offer to link a part.
+  await pressUntil(page, dialog.getByTestId('second-viewer-library'), async () => false, 12);
+  await expect(dialog.getByRole('button', { name: /Link this/ })).toHaveCount(0);
+  // Back in CaveView the line is gone: CaveView names every station.
+  await switchTo(dialog, 'CaveView');
+  await caveViewShown(dialog);
+  await expect(dialog.getByTestId('survey-viewer-without')).toHaveCount(0);
+});
+
+test('a station is linked in either viewer and a link lands in the other', async ({ page }) => {
+  test.setTimeout(900_000);
+  expect(FORMATS_WITH_AGREED_NAMES.has('.3d'), 'the demonstration survey\'s format is not agreed').toBe(true);
   await login(page);
   const { caveId, modelId } = await caveWithModel(page, madeCaves);
   // An entrance is a station of the cave in both viewers' reading of a Survex file.
@@ -167,6 +188,72 @@ test('a station is linked in either viewer and a link lands in the other, once t
   await followLinkToStation(page, modelId, 'no.such.station.zz9');
   await expect(dialog.getByTestId('caveview-missing-part')).toBeVisible({ timeout: 30_000 });
   await test.info().attach('model window, LochViewer, a station pressed', { body: await dialog.screenshot(), contentType: 'image/png' });
+});
+
+/** A map sheet of this run's own declared as a plan of the model, as the declare dialog would write it. */
+async function declaredMap(page: Page, modelId: string): Promise<{ name: string; documentId: string; token: string }> {
+  const name = `E2E viewer switch sheet ${Date.now()}`;
+  const token = await bearerToken(page);
+  const mapFile = await uploadMapPng(page, token, `${name}.png`);
+  const relationTypes = (await apiJson(page, token, 'GET', '/api/v1/reslinks/relation-types')) as { id: number; code: string }[];
+  const member = (targetType: string, targetId: string, sortOrder: number) => ({
+    targetType, targetId, isMain: sortOrder === 0, sortOrder, note: null, anchorKind: 'whole', anchor: null, anchorFileId: null,
+  });
+  await apiJson(page, token, 'POST', '/api/v1/reslinks', {
+    relationTypeId: relationId(relationTypes, 'map-plan-of'),
+    description: null,
+    members: [member('document', mapFile.documentId, 0), member('surveyModel', modelId, 1)],
+  });
+  return { name, documentId: mapFile.documentId, token };
+}
+
+test('in the second viewer a pressed station arms a map\'s pin, and the typeahead lists the second viewer\'s stations', async ({ page }) => {
+  test.setTimeout(900_000);
+  await login(page);
+  const { caveId, modelId } = await caveWithModel(page, madeCaves);
+  const map = await declaredMap(page, modelId);
+
+  await openModel(page, caveId);
+  const dialog = page.getByRole('dialog');
+  await switchTo(dialog, 'LochViewer');
+  await secondViewerShown(page, dialog);
+  const mapTab = dialog.getByRole('tab', { name: new RegExp(map.name) });
+  const modelTab = dialog.getByRole('tab', { name: 'Survey model' });
+  const armed = page.getByTestId('rastermap-armed');
+
+  // ---- Define points on the map: the typeahead offers the stations the second viewer listed ----
+  await mapTab.click();
+  const sheet = dialog.getByTestId('rastermap-map');
+  await expect(sheet.locator('canvas').first()).toBeAttached({ timeout: 30_000 });
+  await dialog.getByTestId('rastermap-define').click();
+  await expect(page.getByTestId('rastermap-authoring')).toBeVisible();
+  const search = page.getByTestId('rastermap-station-search').locator('input');
+  await search.click();
+  await search.pressSequentially('p8.97', { delay: 40 });
+  await expect(
+    page.locator('.ant-select-item-option[title="p8.p8.97"]'),
+    'the typeahead does not offer a station the second viewer listed',
+  ).toBeVisible({ timeout: 30_000 });
+  await page.locator('.ant-select-item-option[title="p8.p8.97"]').click();
+  await expect(armed).toContainText('p8.p8.97');
+  await page.getByTestId('rastermap-disarm').click();
+  await expect(armed).toHaveCount(0);
+
+  // ---- A station pressed in the second viewer arms the pin, by the name it stores ----
+  await modelTab.click();
+  await expect(dialog.getByTestId('second-viewer')).toHaveAttribute('data-status', 'loaded');
+  await pressUntil(page, dialog.getByTestId('second-viewer-library'), async () => (await armed.count()) > 0);
+  await expect(armed, 'no press on the second viewer\'s drawing armed a station').toHaveCount(1);
+  const pressed = /^Placing (.+?) — click/.exec(await armed.innerText())?.[1]?.trim() ?? '';
+  expect(pressed, 'the armed banner names no station').not.toBe('');
+  await test.info().attach('model window, LochViewer, a station armed for a map', { body: await dialog.screenshot(), contentType: 'image/png' });
+
+  // ---- And the pin lands on the map under that name ----
+  await mapTab.click();
+  await expect(armed).toContainText(pressed);
+  const box = (await sheet.boundingBox())!;
+  await sheet.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expectPinCount(page, map.token, modelId, map.documentId, pressed, 1);
 });
 
 test('the pane beside the map flips between the viewers, and a link to a station lands in either', async ({ page }) => {
@@ -239,6 +326,9 @@ test('the pop-out window flips between the viewers, and an entrance pressed in e
     );
   const forget = () => window3d.evaluate(() => ((window as unknown as { heard: unknown[] }).heard.length = 0));
 
+  // Recorded, not asserted: in the embedded viewer's build vendored here a press on an entrance's
+  // drawn label, or anywhere around its station, reports the station and never the entrance, so
+  // no press can be relied on to fly the map from it.
   await pressUntil(window3d, window3d.getByTestId('caveview-container'), flewTheMap, 80);
   const caveViewFlew = await flewTheMap();
   await test.info().attach('pop-out, CaveView', { body: await window3d.screenshot(), contentType: 'image/png' });
