@@ -34,7 +34,15 @@ describe('the packaged web server answers with the intended headers', { skip: av
     fs.chmodSync(path.join(site, 'assets'), 0o755);
     fs.writeFileSync(path.join(site, 'index.html'), '<!doctype html><title>shell</title>');
     fs.writeFileSync(path.join(site, 'assets', 'a.js'), 'export {};');
-    for (const file of ['index.html', 'assets/a.js']) fs.chmodSync(path.join(site, file), 0o644);
+    // The second viewer's library, in the shape of its folder: a module, a font, a picture.
+    const library = path.join(site, 'dankez-caveview', 'lib', 'v1', 'assets');
+    fs.mkdirSync(library, { recursive: true });
+    for (let dir = library; dir !== site; dir = path.dirname(dir)) fs.chmodSync(dir, 0o755);
+    fs.writeFileSync(path.join(library, '..', 'lochviewer.js'), 'export const API_VERSION = 1;');
+    fs.writeFileSync(path.join(library, 'font.woff2'), 'wOF2');
+    fs.writeFileSync(path.join(library, 'texture.png'), 'png');
+    const files = ['index.html', 'assets/a.js', 'dankez-caveview/lib/v1/lochviewer.js', 'dankez-caveview/lib/v1/assets/font.woff2', 'dankez-caveview/lib/v1/assets/texture.png'];
+    for (const file of files) fs.chmodSync(path.join(site, file), 0o644);
     const started = docker(
       'run', '-d', '--name', name, '-p', '127.0.0.1::80',
       '-e', 'NGINX_ENVSUBST_FILTER=^SILEXGIS__Web__',
@@ -94,6 +102,22 @@ describe('the packaged web server answers with the intended headers', { skip: av
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control') ?? '', /immutable/);
     hardened(response, '/assets/a.js');
+  });
+
+  it('serves the second viewer\'s library with the types a module, its workers and its fonts need', async () => {
+    // A module script or a module worker of any other type is refused by the browser outright.
+    for (const [file, type] of [['lochviewer.js', /^(application|text)\/javascript\b/], ['assets/font.woff2', /^font\/woff2$/], ['assets/texture.png', /^image\/png$/]]) {
+      const response = await fetch(`${base}/dankez-caveview/lib/v1/${file}`);
+      assert.equal(response.status, 200, file);
+      assert.match(response.headers.get('content-type') ?? '', type, file);
+      assert.match(response.headers.get('cache-control') ?? '', /immutable/, file);
+      hardened(response, file);
+    }
+    // A file the folder does not hold is not answered with the application's page, which a worker
+    // would try to run.
+    const missing = await fetch(`${base}/dankez-caveview/lib/v1/assets/missing.worker.js`);
+    assert.equal(missing.status, 404);
+    assert.doesNotMatch(await missing.text(), /shell/);
   });
 
   it('hardens a response the API location produces, even when there is no API behind it', async () => {
