@@ -11,9 +11,8 @@ page as a library (`src/caveview/loadDankezCaveView.ts`, `src/caveview/secondVie
 
 ## The library: `lib/v2.5.15-slx.8/`
 
-Release `v2.5.15-slx.8` of this project's fork, https://github.com/apgeo/CaveView.js: branch
-`modernized/open-full` at commit `4bb727a0` (three commits on `modernized/component` `d57244b8`; staged,
-not yet tagged). The viewer reports itself as `2.5.15+4bb727a0`. 27 files, 4,305,478 bytes; the
+Release `v2.5.15-slx.8` of this project's fork, https://github.com/apgeo/CaveView.js: tag
+`v2.5.15-slx.8` at commit `4bb727a0`. The viewer reports itself as `2.5.15+4bb727a0`. 27 files, 4,305,478 bytes; the
 JavaScript is about 2.5 MB (0.8 MB compressed) and the wall texture alone 1.2 MB. Since `v2.5.15-slx.6`
 the viewer speaks Romanian, and for `.lox` and `.3d` files it lists exactly the stations CaveView.js
 lists for the same file; since `v2.5.15-slx.7` a click on one of those stations reports it whether or
@@ -56,7 +55,7 @@ an exact allow-list.
 another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
-git clone --branch modernized/open-full https://github.com/apgeo/CaveView.js
+git clone --branch v2.5.15-slx.8 https://github.com/apgeo/CaveView.js
 cd CaveView.js
 git checkout 4bb727a0
 npm ci --ignore-scripts
