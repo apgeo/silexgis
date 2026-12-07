@@ -107,7 +107,8 @@ public static class TestDataDocumentsWriter
                 var club = ClubOf(session, cave);
 
                 // Photographs: more in a long cave, none in some.
-                var photos = cave.SurveyedLength is > 500 ? rng.Between(1, profile.PhotosPerCaveMax) : rng.Between(0, Math.Max(1, profile.PhotosPerCaveMax / 2));
+                var photos = profile.PhotosPerCaveMax == 0 ? 0
+                    : cave.SurveyedLength is > 500 ? rng.Between(1, profile.PhotosPerCaveMax) : rng.Between(0, Math.Max(1, profile.PhotosPerCaveMax / 2));
                 for (var p = 0; p < photos; p++)
                 {
                     var visit = visits.Count > 0 ? rng.Pick(visits) : null;
