@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import { inventedLox } from './loxFixture.ts';
-import type { Controller, SurveyNode, mount } from '../src/caveview/lochviewer.js';
+import type { Controller, SurveyNode, ViewOptions, mount } from '../src/caveview/lochviewer.js';
 import {
   DANKEZ_CAVEVIEW_LIBRARY,
   FORMATS_WITH_AGREED_NAMES,
@@ -88,6 +88,13 @@ const FORMATS = [...new Set(FIXTURES.map((fixture) => fixture.format))];
 const SAME_PLACE = 0.01;
 /** How many distinct stations a run of presses has to have reported in each viewer. */
 const PRESSED_STATIONS = 3;
+/**
+ * How far from every drawn station square, in pixels, a press aimed at a leg is made: past the
+ * second viewer's reach for a station (10 px from its place), with room for half the square.
+ */
+const CLEAR_OF_STATIONS = 13;
+/** How much closer the model is brought before its legs are pressed: long enough to press clear of their ends. */
+const LEGS_CLOSER = 3;
 /** How much of the model, in metres, a flight to a station aimed at leaves in view. */
 const AIM_SPAN = 60;
 /** The element both viewers are mounted in, in turn. */
@@ -225,12 +232,64 @@ async function drawnPoints(page: Page): Promise<{ x: number; y: number }[]> {
   );
 }
 
+/** A picture of the mount element, with where it lies on the page. */
+async function viewerPicture(page: Page): Promise<{ data: string; box: { x: number; y: number; width: number; height: number } }> {
+  const box = (await page.locator('#conformance-viewer').boundingBox())!;
+  return { data: (await page.screenshot({ clip: box })).toString('base64'), box };
+}
+
+/**
+ * The points, in page coordinates, where two pictures of the mount element differ — what was
+ * drawn in the first and taken off for the second. The edges are left out, as in `drawnPoints`.
+ */
+async function changedPoints(
+  page: Page,
+  first: Awaited<ReturnType<typeof viewerPicture>>,
+  second: Awaited<ReturnType<typeof viewerPicture>>,
+): Promise<{ x: number; y: number }[]> {
+  return page.evaluate(
+    async ({ first, second, box }) => {
+      const pixelsOf = async (data: string) => {
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const surface = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = surface.getContext('2d')!;
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const a = await pixelsOf(first);
+      const b = await pixelsOf(second);
+      const { width, height } = a;
+      const scale = width / box.width;
+      const points: { x: number; y: number }[] = [];
+      for (let y = Math.floor(height * 0.12); y < height * 0.88; y += 2) {
+        for (let x = Math.floor(width * 0.12); x < width * 0.88; x += 2) {
+          const i = (y * width + x) * 4;
+          const off =
+            Math.abs(a.data[i]! - b.data[i]!) + Math.abs(a.data[i + 1]! - b.data[i + 1]!) + Math.abs(a.data[i + 2]! - b.data[i + 2]!);
+          if (off > 60) {
+            points.push({ x: box.x + x / scale, y: box.y + y / scale });
+          }
+        }
+      }
+      return points;
+    },
+    { first: first.data, second: second.data, box: first.box },
+  );
+}
+
 /**
  * Presses drawn points, spread over the model, until `enough` says the presses have been
- * answered enough, or the points run out. Answers how many presses it took.
+ * answered enough, or the points run out. Answers how many presses it took. `points` are the
+ * points to press, the whole drawing's when not given.
  */
-async function pressUntil(page: Page, enough: () => Promise<boolean>, presses = 120): Promise<number> {
-  const points = await drawnPoints(page);
+async function pressUntil(
+  page: Page,
+  enough: () => Promise<boolean>,
+  presses = 120,
+  points?: readonly { x: number; y: number }[],
+): Promise<number> {
+  points ??= await drawnPoints(page);
   // Spread: every point would press the same few pixels of one leg over and over.
   const step = Math.max(1, Math.floor(points.length / presses));
   let pressed = 0;
@@ -421,12 +480,34 @@ async function throughLibrary(page: Page, fixture: Fixture, baseURL: string): Pr
   await expect.poll(async () => (await drawnPoints(page)).length, { timeout: 120_000 }).toBeGreaterThan(20);
   await pressUntil(page, async () => (await held(page)).distinct >= PRESSED_STATIONS);
 
-  // Legs, with the stations taken off so a press near one end reports the leg rather than the station.
-  await page.evaluate(() =>
-    (window as unknown as { __conformance: Held }).__conformance.controller!.setOptions({ stations: false }),
+  // Legs. A press within reach of a station reports the station, its square shown or not, and on a
+  // model of short legs much of a leg is within reach of one of its ends. So the model is brought
+  // closer, the squares and the legs are each found as what the picture loses when they are taken
+  // off, and only the points of legs well clear of every square are pressed, with the squares off.
+  const setOptions = async (options: Partial<ViewOptions>) => {
+    await page.evaluate((options) => (window as unknown as { __conformance: Held }).__conformance.controller!.setOptions(options), options);
+    await page.waitForTimeout(500);
+  };
+  await page.evaluate((closer) => {
+    const { controller } = (window as unknown as { __conformance: Held }).__conformance;
+    const camera = controller!.getCamera();
+    if (camera !== null) {
+      controller!.setCamera({ zoom: camera.zoom * closer });
+    }
+  }, LEGS_CLOSER);
+  await page.waitForTimeout(1_000);
+  const withSquares = await viewerPicture(page);
+  await setOptions({ stations: false });
+  const withoutSquares = await viewerPicture(page);
+  await setOptions({ legs: false });
+  const withoutLegs = await viewerPicture(page);
+  await setOptions({ legs: true });
+  const squares = await changedPoints(page, withSquares, withoutSquares);
+  const legs = await changedPoints(page, withoutSquares, withoutLegs);
+  const legsClearOfStations = legs.filter((point) =>
+    squares.every((square) => Math.hypot(square.x - point.x, square.y - point.y) > CLEAR_OF_STATIONS),
   );
-  await page.waitForTimeout(500);
-  await pressUntil(page, async () => (await held(page)).legPicks.length >= 1);
+  await pressUntil(page, async () => (await held(page)).legPicks.length >= 1, 120, legsClearOfStations);
   const { picks, legPicks } = await held(page);
 
   return {
