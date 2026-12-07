@@ -43,6 +43,11 @@ test.describe('the test-data generator page', () => {
     await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'Default (500 caves)' }).click();
     await expect(json).toHaveValue(/"count": 500/);
 
+    // The language is a field of the profile too.
+    await page.getByTestId('test-data-language').click();
+    await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'English' }).click();
+    await expect(json).toHaveValue(/"locale": "en"/);
+
     // Every table, and how test data reaches it.
     await page.getByRole('button', { name: 'Every table, and how test data reaches it' }).click();
     // Alphabetical, fifty to a page: the accounts part's export table is on the first one.
@@ -54,7 +59,9 @@ test.describe('the test-data generator page', () => {
     await page.getByTestId('test-data-start').click();
     const dialog = page.getByRole('dialog', { name: 'Generate beside existing data?' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(`${before.existing.caves.toLocaleString('en')} caves`);
+    // The counts are the installation's at the moment of asking; other specs share the database, so
+    // only the sentence is checked, not the numbers read before.
+    await expect(dialog).toContainText(/already holds [\d,]+ caves, [\d,]+ trips and [\d,]+ documents/);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
 
