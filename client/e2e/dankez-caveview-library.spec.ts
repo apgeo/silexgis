@@ -148,6 +148,15 @@ test('the second viewer is the library in the page: it draws the survey, its str
       await expect.poll(() => page.evaluate(() => document.fullscreenElement === null), { timeout: 10_000 }).toBe(true);
       continue;
     }
+    if (/full viewer/i.test(label)) {
+      // The whole interface opens in a window of the application's own, on this origin; what the
+      // window does is the full viewer's own spec's. Waited for until it has started, then closed.
+      const [opened] = await Promise.all([context.waitForEvent('page'), control.click()]);
+      await opened.waitForLoadState('domcontentloaded');
+      expect(new URL(opened.url()).pathname).toBe(`/survey-viewer/upload/${upload.id}`);
+      await opened.close();
+      continue;
+    }
     await control.click();
     // A control that opens a menu is answered by choosing its first entry, which closes it.
     const menu = surface(page).locator('.lv-strip-menu [role="menuitem"], .lv-strip-menu button').first();
