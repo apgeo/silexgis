@@ -4519,7 +4519,19 @@
       "fellBack": "Celălalt vizualizator nu a putut fi folosit aici; se arată CaveView.",
       "sending": "Se predă topografia vizualizatorului…",
       "loaded": "Stații încărcate: {{count}}",
-      "station": "Stație aleasă: {{name}}"
+      "station": "Stație aleasă: {{name}}",
+      "fullView": {
+        "open": "Deschide vizualizatorul complet într-o fereastră",
+        "blocked": "Browserul nu a deschis fereastra. Permite ferestrele pop-up pentru acest site și încearcă din nou."
+      },
+      "window": {
+        "title": "{{name}} — vizualizator 3D",
+        "loading": "Se încarcă topografia…",
+        "unavailable": "Această topografie nu mai este disponibilă sau nu ai acces la ea.",
+        "loadFailed": "Topografia nu a putut fi citită acum.",
+        "noModel": "Nu există niciun model de arătat.",
+        "cannotShow": "Această topografie nu poate fi arătată în vizualizatorul complet. Deschide-o în CaveView din pagina de unde ai venit."
+      }
     },
     "loadError": "Modelul 3D nu a putut fi încărcat",
     "loadFailed": {

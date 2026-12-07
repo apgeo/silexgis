@@ -11,6 +11,7 @@ import {
   SECOND_VIEWER_FEATURES,
   secondViewerFeatures,
   secondViewerMountOptions,
+  secondViewerWindowOptions,
   stationFromInfo,
   stationFromPick,
 } from './secondViewerHost.ts';
@@ -75,8 +76,10 @@ function fakeController() {
     focusSurvey: vi.fn(() => Promise.resolve({})),
     markStation: vi.fn(() => true),
     clearMark: vi.fn(),
-    getCamera: vi.fn(() => null),
+    getCamera: vi.fn((): unknown => null),
     setCamera: vi.fn(() => true),
+    getOptions: vi.fn(() => ({ legs: true, splays: false, shading: 'height', projection: 'orthographic' })),
+    whenDrawn: vi.fn(() => Promise.resolve({ openId: 1, ms: 5 })),
     setChrome: vi.fn(),
     setOptions: vi.fn(() => ({ ignored: [] })),
     setLanguage: vi.fn(),
@@ -124,6 +127,7 @@ describe('secondViewerFeatures', () => {
         'theme',
         'toolbar',
         'view',
+        'fullView',
       ].sort(),
     );
   });
@@ -133,6 +137,15 @@ describe('secondViewerFeatures', () => {
     expect(features.has('labelScale')).toBe(false);
     expect(secondViewerFeatures({ capabilities: ['options'], options: ['stationLabelScale'] }).has('labelScale')).toBe(true);
     expect(secondViewerFeatures({ capabilities: [], options: ['stationLabelScale'] } as never).has('labelScale')).toBe(false);
+  });
+
+  it('claims the whole interface in a window only for a build that offers it, can show it and can be resumed in it', () => {
+    const all = ['fullInterface', 'chrome.full', 'camera', 'options'];
+    expect(secondViewerFeatures({ capabilities: all, options: [] }).has('fullView')).toBe(true);
+    for (const missing of all) {
+      const short = all.filter((name) => name !== missing);
+      expect(secondViewerFeatures({ capabilities: short, options: [] }).has('fullView'), missing).toBe(false);
+    }
   });
 
   it('claims comparing only for a build with every group comparing needs', () => {
@@ -243,6 +256,27 @@ describe('secondViewerMountOptions', () => {
   it('asks a build for nothing it cannot do', () => {
     const bare = secondViewerMountOptions(setup, new Set(['view']));
     expect(bare).toEqual({ chrome: 'none', language: 'ro', fileControls: false, fullscreen: 'host', stationPopup: true });
+    expect(secondViewerMountOptions({ ...setup, fullView: true }, new Set(['view', 'toolbar']))).not.toHaveProperty('fullInterface');
+  });
+
+  it('puts the control for the whole interface on the strip only where the place asks for it and opens the window itself', () => {
+    expect(secondViewerMountOptions(setup)).not.toHaveProperty('fullInterface');
+    expect(secondViewerMountOptions({ ...setup, fullView: true })).toMatchObject({ chrome: 'compact', fullInterface: 'host' });
+    // No strip, no control on it: a place without one draws a button of its own.
+    expect(secondViewerMountOptions({ ...setup, toolbar: null, fullView: true })).not.toHaveProperty('fullInterface');
+  });
+});
+
+describe('secondViewerWindowOptions', () => {
+  it('asks for the whole interface, filling its own window, in the page\'s language and look', () => {
+    expect(secondViewerWindowOptions({ language: 'ro-RO', theme: 'light' })).toEqual({
+      chrome: 'full',
+      fullscreen: 'self',
+      fileControls: false,
+      language: 'ro',
+      theme: 'light',
+      stationPopup: true,
+    });
   });
 });
 
@@ -436,7 +470,7 @@ describe('createSecondViewerHost', () => {
     host.destroy();
     host.destroy();
     expect(calls.destroy).toHaveBeenCalledTimes(1);
-    for (const type of ['station', 'leg', 'entrance', 'closed', 'error', 'fullscreen']) {
+    for (const type of ['station', 'leg', 'entrance', 'closed', 'error', 'fullscreen', 'fullInterface', 'loaded']) {
       expect(listening(type), type).toBe(0);
     }
     raise('station', { ref: 'p8.entrance.1', path: ['p8', 'entrance', '1'], name: '1', x: 0, y: 0, z: 0, pointer: 'mouse' });
@@ -446,5 +480,74 @@ describe('createSecondViewerHost', () => {
     expect(await host.focus({ kind: 'station', ref: 'p8.entrance.1' })).toBe('abandoned');
     expect(host.stations()).toEqual([]);
     expect(calls.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands on a press of the strip\'s control for the whole interface as where the reader is, inside the press', async () => {
+    const { host, raise } = await hostWithModel();
+    const asked = vi.fn();
+    host.on('fullView', asked);
+    const camera = { azimuth: 0.5, polar: 1, zoom: 2, target: { x: 1, y: 2, z: 3 }, projection: 'perspective' as const };
+    const options = { legs: true, shading: 'survey' } as never;
+    raise('fullInterface', { camera, mark: 'p8.entrance.1', options, shading: 'survey' });
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledWith({ resume: { camera, mark: 'p8.entrance.1', options } });
+  });
+
+  it('says where the reader is for a place that opens the whole interface itself: the view, the options and the station it marked', async () => {
+    const { host, calls } = await hostWithModel();
+    const camera = { azimuth: 0.5, polar: 1, zoom: 2, target: { x: 1, y: 2, z: 3 }, projection: 'orthographic' };
+    calls.getCamera.mockReturnValue(camera);
+    expect(host.resumeState()).toEqual({ camera, mark: null, options: calls.getOptions() });
+    host.mark('p8.entrance.1');
+    expect(host.resumeState()?.mark).toBe('p8.entrance.1');
+    calls.markStation.mockReturnValueOnce(false);
+    host.mark('p8.nowhere.9');
+    expect(host.resumeState()?.mark, 'a name the model lacks marks nothing').toBe('p8.entrance.1');
+    host.mark(null);
+    expect(host.resumeState()?.mark).toBeNull();
+    await host.focus({ kind: 'station', ref: 'p8.entrance.2' });
+    expect(host.resumeState()?.mark).toBe('p8.entrance.2');
+    await host.focus({ kind: 'station', ref: 'p8.entrance.1' }, { mark: false });
+    expect(host.resumeState()?.mark, 'a flight without a mark leaves the mark where it was').toBe('p8.entrance.2');
+  });
+
+  it('says nothing of where the reader is without a model, and forgets the mark with the model', async () => {
+    const fake = fakeController();
+    const host = createSecondViewerHost(fake.controller, READY, AGREED);
+    expect(host.resumeState()).toBeNull();
+    const { host: shown, raise } = await hostWithModel();
+    shown.mark('p8.entrance.1');
+    raise('closed', { openId: 1 } as never);
+    expect(shown.resumeState()).toBeNull();
+  });
+
+  it('continues from where another viewer left off: options and mark as the model comes in, the view once it is drawn', async () => {
+    const fake = fakeController();
+    const host = createSecondViewerHost(fake.controller, READY, AGREED);
+    const camera = { azimuth: 0.5, polar: 1, zoom: 2, target: { x: 1, y: 2, z: 3 }, projection: 'perspective' as const };
+    const options = { legs: false, shading: 'survey' };
+    const opened = host.open({ name: 'P8_Master.3d', bytes: new ArrayBuffer(4) }, { camera, mark: 'p8.entrance.1', options });
+    // The library raises `loaded` before its open answers: the options and the mark go on then.
+    fake.raise('loaded', LOADED);
+    expect(fake.calls.setOptions).toHaveBeenCalledWith(options);
+    expect(fake.calls.markStation).toHaveBeenCalledWith('p8.entrance.1');
+    expect(fake.calls.setCamera).not.toHaveBeenCalled();
+    fake.opens[0]!.resolve(LOADED);
+    expect((await opened).ok).toBe(true);
+    expect(fake.calls.whenDrawn).toHaveBeenCalled();
+    expect(fake.calls.setCamera).toHaveBeenCalledWith(camera);
+    expect(host.resumeState()?.mark).toBe('p8.entrance.1');
+  });
+
+  it('opens at the model\'s own view when there is nothing to continue from', async () => {
+    const fake = fakeController();
+    const host = createSecondViewerHost(fake.controller, READY, AGREED);
+    const opened = host.open({ name: 'P8_Master.3d', bytes: new ArrayBuffer(4) });
+    fake.raise('loaded', LOADED);
+    fake.opens[0]!.resolve(LOADED);
+    await opened;
+    expect(fake.calls.setOptions).not.toHaveBeenCalled();
+    expect(fake.calls.markStation).not.toHaveBeenCalled();
+    expect(fake.calls.setCamera).not.toHaveBeenCalled();
   });
 });

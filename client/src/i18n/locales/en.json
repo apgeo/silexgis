@@ -4519,7 +4519,19 @@
       "fellBack": "The other viewer could not be used here; CaveView is shown.",
       "sending": "Handing the survey to the viewer…",
       "loaded": "Stations loaded: {{count}}",
-      "station": "Station clicked: {{name}}"
+      "station": "Station clicked: {{name}}",
+      "fullView": {
+        "open": "Open the full viewer in a window",
+        "blocked": "The browser did not open the window. Allow pop-up windows for this site and try again."
+      },
+      "window": {
+        "title": "{{name}} — 3D viewer",
+        "loading": "Loading the survey…",
+        "unavailable": "This survey is no longer available, or you may not see it.",
+        "loadFailed": "The survey could not be read just now.",
+        "noModel": "There is no model to show.",
+        "cannotShow": "This survey cannot be shown in the full viewer. Open it in CaveView from the page you came from."
+      }
     },
     "loadError": "Failed to load the 3D model",
     "loadFailed": {

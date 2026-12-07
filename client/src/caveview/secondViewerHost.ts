@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Controller, LoadedInfo, MountOptions, ReadyInfo, StationInfo, StationPick } from './lochviewer';
+import type {
+  Controller,
+  LoadedInfo,
+  MountOptions,
+  ReadyInfo,
+  StationInfo,
+  StationPick,
+  ViewOptions,
+} from './lochviewer';
 import { dankezErrorCode, dankezViewerFailure, dankezViewerLanguage } from './loadDankezCaveView.ts';
 import { FORMATS_WITH_AGREED_NAMES, SECOND_VIEWER_DECLARED } from './secondViewerRelease.ts';
 import {
@@ -12,6 +20,7 @@ import {
   type SurveyViewerFeature,
   type SurveyViewerHost,
   type SurveyViewerOpened,
+  type SurveyViewerResume,
   type SurveyViewerSetup,
 } from './surveyViewerHost.ts';
 
@@ -58,6 +67,9 @@ const FEATURE_NEEDS: Partial<
   liveMarkers: { capabilities: ['liveMarkers'] },
   trails: { capabilities: ['trails'] },
   capture: { capabilities: ['capture'] },
+  // The strip's own control, the whole interface to show in the window, and the view and the
+  // options to read where the reader is and set them again there.
+  fullView: { capabilities: ['fullInterface', 'chrome.full', 'camera', 'options'] },
 };
 
 /** What a build of the library can do, from what it reports when it is ready. */
@@ -145,6 +157,8 @@ export function focusOutcome(code: string | undefined): Exclude<SurveyFocusOutco
  *   be left behind.
  * - The viewer starts in one colour, as it does by itself; the reader picks a colouring from the
  *   strip.
+ * - Where the place asks for it, the strip offers the whole interface in a window: the library
+ *   only says so when pressed, and the place opens the window.
  */
 export function secondViewerMountOptions(
   setup: SurveyViewerSetup,
@@ -154,12 +168,31 @@ export function secondViewerMountOptions(
   return {
     chrome: toolbar === null ? 'none' : 'compact',
     ...(toolbar === null ? {} : { toolbarPlacement: toolbar.placement }),
+    ...(toolbar !== null && setup.fullView === true && features.has('fullView') ? { fullInterface: 'host' as const } : {}),
     language: dankezViewerLanguage(setup.language, null),
     fileControls: false,
     fullscreen: 'host',
     stationPopup: setup.stationCard,
     ...(features.has('theme') ? { theme: setup.theme } : {}),
     ...(features.has('labelScale') ? { view: { stationLabelScale: setup.labelScale } } : {}),
+  };
+}
+
+/**
+ * What the library is mounted with in a window of its own, opened to show its whole interface: its
+ * panels and toolbars, filling the window, its whole-screen control taking the screen itself (the
+ * window holds nothing else to take along), and the station card on, since only a signed-in reader
+ * reaches the window. Opening and closing files stays off: the window shows the survey it was
+ * opened for.
+ */
+export function secondViewerWindowOptions(setup: Pick<SurveyViewerSetup, 'language' | 'theme'>): MountOptions {
+  return {
+    chrome: 'full',
+    fullscreen: 'self',
+    fileControls: false,
+    language: dankezViewerLanguage(setup.language, null),
+    theme: setup.theme,
+    stationPopup: true,
   };
 }
 
@@ -178,6 +211,10 @@ export function createSecondViewerHost(
   const built = secondViewerFeatures(ready);
   let model: SurveyModelFacts | null = null;
   let stations: readonly SurveyStation[] | null = null;
+  /** The station this host last marked on the model on screen, for {@link SurveyViewerHost.resumeState}. */
+  let marked: string | null = null;
+  /** What an open under way continues from, set on the model as the library says it is in. */
+  let resuming: SurveyViewerResume | null = null;
   let opening = 0;
   let destroyed = false;
   const listeners: { [K in keyof SurveyViewerEvents]: Set<(event: SurveyViewerEvents[K]) => void> } = {
@@ -186,6 +223,7 @@ export function createSecondViewerHost(
     entrance: new Set(),
     failed: new Set(),
     fullscreen: new Set(),
+    fullView: new Set(),
   };
   const emit = <K extends keyof SurveyViewerEvents>(type: K, event: SurveyViewerEvents[K]) => {
     if (!destroyed) {
@@ -236,10 +274,28 @@ export function createSecondViewerHost(
         emit('fullscreen', { on: state.on });
       }
     }),
+    controller.on('fullInterface', (request) => {
+      // Passed on within the library's own press handler, so the listener can still open a window.
+      emit('fullView', { resume: { camera: request.camera, mark: request.mark, options: { ...request.options } } });
+    }),
+    // HARD PART: the options and the mark have to be on the model before its first frame is drawn,
+    // or the window shows a frame of the opening view first; the library raises `loaded` before its
+    // open answers, which is the moment.
+    controller.on('loaded', () => {
+      if (resuming === null) {
+        return;
+      }
+      const { options, mark } = resuming;
+      attempt(() => controller.setOptions(options as Partial<ViewOptions>), undefined);
+      if (mark !== null && attempt(() => controller.markStation(mark), false)) {
+        marked = mark;
+      }
+    }),
     // The model on screen is gone the moment another is asked for, and so is everything said of it.
     controller.on('closed', () => {
       model = null;
       stations = null;
+      marked = null;
     }),
     controller.on('error', (info) => {
       // A failure of an open is that open's own answer, given by its promise below. What arrives
@@ -256,6 +312,7 @@ export function createSecondViewerHost(
       if (failure !== null) {
         model = null;
         stations = null;
+        marked = null;
         emit('failed', { failure });
       }
     }),
@@ -270,11 +327,12 @@ export function createSecondViewerHost(
         listeners[type].delete(listener);
       };
     },
-    open: async (file): Promise<SurveyViewerOpened> => {
+    open: async (file, resume): Promise<SurveyViewerOpened> => {
       if (destroyed) {
         return { ok: false, failure: null };
       }
       opening += 1;
+      resuming = resume ?? null;
       try {
         const loaded = await controller.open(file);
         // Ended while the file was being read: nobody is listening for the answer.
@@ -283,11 +341,24 @@ export function createSecondViewerHost(
         }
         model = modelFacts(loaded, agreed);
         stations = null;
+        if (resume?.camera) {
+          // The view is set once the model is drawn: until then the library frames it afresh.
+          try {
+            await controller.whenDrawn();
+          } catch {
+            // Refused when the model went before a frame of it was drawn: the view below then sets nothing.
+          }
+          if (destroyed) {
+            return { ok: false, failure: null };
+          }
+          attempt(() => controller.setCamera(resume.camera!), false);
+        }
         return { ok: true, model };
       } catch (error) {
         return { ok: false, failure: destroyed ? null : dankezViewerFailure(dankezErrorCode(error)) };
       } finally {
         opening -= 1;
+        resuming = null;
       }
     },
     stations: () => {
@@ -309,7 +380,11 @@ export function createSecondViewerHost(
         if (target.kind === 'survey') {
           await controller.focusSurvey(target.ref);
         } else {
-          await controller.focusStation(target.ref, { mark: options?.mark ?? true });
+          const mark = options?.mark ?? true;
+          await controller.focusStation(target.ref, { mark });
+          if (mark) {
+            marked = target.ref;
+          }
         }
         return 'shown';
       } catch (error) {
@@ -322,9 +397,24 @@ export function createSecondViewerHost(
       }
       if (ref === null) {
         attempt(() => controller.clearMark(), undefined);
+        marked = null;
         return true;
       }
-      return attempt(() => controller.markStation(ref), false);
+      const done = attempt(() => controller.markStation(ref), false);
+      if (done) {
+        marked = ref;
+      }
+      return done;
+    },
+    resumeState: (): SurveyViewerResume | null => {
+      if (model === null || !has('fullView')) {
+        return null;
+      }
+      return {
+        camera: attempt(() => controller.getCamera(), null),
+        mark: marked,
+        options: attempt<Readonly<Record<string, unknown>>>(() => ({ ...controller.getOptions() }), {}),
+      };
     },
     camera: (): SurveyCameraPose | null => (has('camera') ? attempt(() => controller.getCamera(), null) : null),
     setCamera: (pose) => (has('camera') ? attempt(() => controller.setCamera(pose), false) : false),
@@ -356,6 +446,7 @@ export function createSecondViewerHost(
       (Object.keys(listeners) as (keyof SurveyViewerEvents)[]).forEach((type) => listeners[type].clear());
       model = null;
       stations = null;
+      marked = null;
       controller.destroy();
     },
   };

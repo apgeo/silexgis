@@ -55,6 +55,8 @@ export const SURVEY_VIEWERS: readonly SurveyViewerId[] = ['caveview', 'lochviewe
  * - `compare` — several files are drawn as one model, or two viewers are kept in step.
  * - `liveMarkers`, `trails` — people and their routes are drawn on the model.
  * - `capture` — frames are rendered for a movie.
+ * - `fullView` — the viewer's whole interface, with its own panels and toolbars, can be opened in a
+ *   window of its own and continue there from where the reader is (see {@link SurveyViewerResume}).
  */
 export const SURVEY_VIEWER_FEATURES = [
   'view',
@@ -77,6 +79,7 @@ export const SURVEY_VIEWER_FEATURES = [
   'liveMarkers',
   'trails',
   'capture',
+  'fullView',
 ] as const;
 
 export type SurveyViewerFeature = (typeof SURVEY_VIEWER_FEATURES)[number];
@@ -225,6 +228,23 @@ export interface SurveyCameraPose {
   projection: 'perspective' | 'orthographic';
 }
 
+/**
+ * Where the reader is in a viewer, for the same viewer's whole interface to continue from in a
+ * window of its own: the view, the station the place marked, and the viewer's own display options.
+ *
+ * Plain data, handed from one window of the application to another and never through an address:
+ * the camera's `target` is a point in the file's own coordinates, and a marked station is a name
+ * from a survey whose position may be withheld from whoever is shown the address. `options` is the
+ * viewer's own and is handed back to it as it was read, unread by this application.
+ */
+export interface SurveyViewerResume {
+  /** Null with no model drawn. */
+  camera: SurveyCameraPose | null;
+  /** The station the place marked (a link followed, a station asked for), else null. A reader's click is not a mark. */
+  mark: string | null;
+  options: Readonly<Record<string, unknown>>;
+}
+
 /** How a viewer is set up where it is mounted. Read when it is built; the setters follow changes. */
 export interface SurveyViewerSetup {
   /**
@@ -240,6 +260,13 @@ export interface SurveyViewerSetup {
   labelScale: number;
   /** Whether a click on a station also shows the viewer's own small card for it. */
   stationCard: boolean;
+  /**
+   * Whether the viewer's own row of controls offers its whole interface in a window, which the
+   * place then opens on the `fullView` event. Asked for only of a viewer with the `fullView` feature
+   * and a row of controls; a place showing the 3D view alone draws a button of its own and asks
+   * {@link SurveyViewerHost.resumeState}.
+   */
+  fullView?: boolean;
 }
 
 /** How an open ended. `failure` null: it was replaced by a newer open, or called off — say nothing. */
@@ -283,6 +310,13 @@ export interface SurveyViewerEvents {
    * a press, so the listener asks for it at once, not after anything it has to wait for.
    */
   fullscreen: { on: boolean };
+  /**
+   * The reader pressed the viewer's own control for its whole interface (asked for with
+   * {@link SurveyViewerSetup.fullView}); `resume` is where the reader is. Raised inside the press, and
+   * a browser opens a window only then, so the listener opens it at once, before anything it would
+   * have to wait for.
+   */
+  fullView: { resume: SurveyViewerResume };
 }
 
 /**
@@ -308,8 +342,11 @@ export interface SurveyViewerHost {
    * Shows a file from its bytes; the extension of `name` chooses the reader. The viewer is never
    * given the file's address: a survey is read by a signed address whose token is the whole of its
    * protection, so the page reads it and hands over what it read. Never rejects.
+   *
+   * With `resume`, the file is shown as another viewer of the same file left it: its options and
+   * mark as the model comes in, its view once the model is drawn — the open answers after both.
    */
-  open(file: { name: string; bytes: ArrayBuffer }): Promise<SurveyViewerOpened>;
+  open(file: { name: string; bytes: ArrayBuffer }, resume?: SurveyViewerResume): Promise<SurveyViewerOpened>;
   /** Every named station of the file on screen; empty with none and without `stationList`. */
   stations(): readonly SurveyStation[];
   /**
@@ -325,6 +362,11 @@ export interface SurveyViewerHost {
   mark(ref: string | null): boolean;
   /** Null with no model, while the viewer is not displayed, and without `camera`. */
   camera(): SurveyCameraPose | null;
+  /**
+   * Where the reader is, for a place that opens the viewer's whole interface in a window with a
+   * button of its own: null with no model and without `fullView`.
+   */
+  resumeState(): SurveyViewerResume | null;
   /** Sets the view at once; a part left out stays. False where `camera()` would answer null. */
   setCamera(pose: Partial<SurveyCameraPose>): boolean;
   setToolbarShown(shown: boolean): void;
@@ -368,6 +410,7 @@ export interface SurveyViewerHost {
  *   compares what is drawn, before `camera` is added to the embedded viewer's features.
  * - `setLabelScale()`, `setLanguage()` — its label scale property; its language is an option of
  *   its construction, so a change of language is a new viewer, as it is today.
+ * - `resumeState()` — null, and `fullView` never raised: it has no other interface to open.
  */
 export type CreateCaveViewHost = (
   viewer: CaveViewer,

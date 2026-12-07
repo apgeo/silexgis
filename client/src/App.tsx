@@ -112,6 +112,7 @@ const SharedViewPage = lazyRetrying(() => import('./pages/SharedViewPage.tsx'));
 const PublicTripPage = lazyRetrying(() => import('./pages/public/PublicTripPage.tsx'));
 const PublicTripEmbedPage = lazyRetrying(() => import('./pages/public/PublicTripEmbedPage.tsx'));
 const PanelPage = lazyRetrying(() => import('./pages/panel/PanelPage.tsx'));
+const FullSurveyViewerPage = lazyRetrying(() => import('./pages/surveyViewer/FullSurveyViewerPage.tsx'));
 const SettingsLayout = lazyRetrying(() => import('./pages/settings/SettingsLayout.tsx'));
 const ProfileSettingsPage = lazyRetrying(() => import('./pages/settings/ProfileSettingsPage.tsx'));
 const AccountSettingsPage = lazyRetrying(() => import('./pages/settings/AccountSettingsPage.tsx'));
@@ -207,7 +208,12 @@ export const routes: RouteObject[] = guarded([
       // account's preferences in step from there.
       {
         element: <PanelShell />,
-        children: [{ path: '/panel/:panelId', element: <Loadable><PanelPage /></Loadable> }],
+        children: [
+          { path: '/panel/:panelId', element: <Loadable><PanelPage /></Loadable> },
+          // The second survey viewer's whole interface in a window of its own, opened from a place
+          // that shows a survey; the address names the survey model or the upload, nothing more.
+          { path: '/survey-viewer/:kind/:id', element: <Loadable><FullSurveyViewerPage /></Loadable> },
+        ],
       },
       {
         element: <AppLayout />,
