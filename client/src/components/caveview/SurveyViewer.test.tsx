@@ -22,15 +22,22 @@ vi.mock('./SecondViewerPanel.tsx', async () => {
       onLostChange,
       onUnusable,
       stationCard,
+      fullView,
     }: {
       onLostChange?: (lost: readonly SurveyViewerFeature[]) => void;
       onUnusable: () => void;
       stationCard?: boolean;
+      fullView?: { onOffer?: (offer: { open(): void } | null) => void };
     }) {
       useEffect(() => {
         if (second.unusable) onUnusable();
         else onLostChange?.(second.lost);
       }, [onLostChange, onUnusable]);
+      const onOffer = fullView?.onOffer;
+      useEffect(() => {
+        onOffer?.({ open: () => {} });
+        return () => onOffer?.(null);
+      }, [onOffer]);
       return <div data-testid="fake-second-viewer" data-card={String(stationCard)} />;
     },
   };
@@ -91,6 +98,18 @@ describe('SurveyViewer', () => {
     second.lost = [];
     render(<Place stationMedia={new Map()} compare={{ ...COMPARE!, others: [] }} />);
     expect(screen.queryByTestId('survey-viewer-without')).not.toBeInTheDocument();
+  });
+
+  it('hands the place a way to open the whole interface in a window only while the second viewer is shown', () => {
+    const onOffer = vi.fn();
+    const fullView = { source: { kind: 'model' as const, id: 'm' }, onOffer };
+    render(<Place fullView={fullView} />);
+    // CaveView has no whole interface of another program to open.
+    expect(onOffer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('LochViewer'));
+    expect(onOffer).toHaveBeenLastCalledWith(expect.objectContaining({ open: expect.any(Function) }));
+    fireEvent.click(screen.getByText('CaveView'));
+    expect(onOffer).toHaveBeenLastCalledWith(null);
   });
 
   it('goes back to the embedded viewer when the second cannot serve the place, says so, and remembers nothing', () => {

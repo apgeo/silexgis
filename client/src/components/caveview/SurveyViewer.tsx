@@ -11,7 +11,9 @@ import type { SurveyViewerPlace } from '../../caveview/surveyViewerPlaces.ts';
 import type { SurveyViewerChoice } from '../../caveview/useSurveyViewerChoice.ts';
 import { viewerFileName } from '../../caveview/viewerFileName.ts';
 import CaveViewPanel, { type CaveViewFocusRequest } from './CaveViewPanel.tsx';
-import SecondViewerPanel from './SecondViewerPanel.tsx';
+import SecondViewerPanel, { type FullViewPlace } from './SecondViewerPanel.tsx';
+
+export type { FullViewOffer, FullViewPlace } from './SecondViewerPanel.tsx';
 
 export interface SurveyViewerProps {
   /** Which viewer this place shows, from `useSurveyViewerChoice` for the same place. */
@@ -39,6 +41,12 @@ export interface SurveyViewerProps {
   stationMedia?: CaveViewStationMediaSource;
   /** The cave's other surveys to look at with this one: offered by the embedded viewer only, in this version. */
   compare?: SurveyCompareOffer;
+  /**
+   * Where the viewer's whole interface may be opened in a window of its own, for a reader signed in;
+   * left out, it is never offered. Only a viewer with that feature offers it: the embedded viewer
+   * has no other interface to open.
+   */
+  fullView?: FullViewPlace;
 }
 
 /** Whether a source of station pictures has any to show. */
@@ -71,6 +79,7 @@ export default function SurveyViewer({
   reportStation = false,
   stationMedia,
   compare,
+  fullView,
 }: SurveyViewerProps) {
   const { t } = useTranslation();
   const [lost, setLost] = useState<readonly SurveyViewerFeature[]>([]);
@@ -125,6 +134,7 @@ export default function SurveyViewer({
             focusRequest={focusRequest}
             stationCard={stationCard}
             reportStation={reportStation}
+            fullView={fullView}
             onLostChange={setLost}
             onUnusable={() => {
               setFellBack(true);

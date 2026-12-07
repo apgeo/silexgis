@@ -82,6 +82,7 @@ export default function SurveyUploadViewerPage() {
   return (
     <SurveyResultViewer
       publicPage={false}
+      uploadId={upload.id}
       title={upload.survey.title}
       caveName={upload.cave.name}
       version={upload.version}

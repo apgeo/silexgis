@@ -291,6 +291,8 @@ export default function SurveyModelViewerModal({ model, caveName, onClose }: Sur
                   toolbar: true,
                   stationMedia,
                   compare,
+                  // The viewer's strip carries the control, where the viewer has a whole interface.
+                  fullView: { source: { kind: 'model', id: model.id } },
                 },
               }),
               ...maps.map((declaration) => ({

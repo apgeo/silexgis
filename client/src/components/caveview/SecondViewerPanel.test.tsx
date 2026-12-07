@@ -83,6 +83,10 @@ function fakeViewer(ready: ReadyInfo = READY) {
     ]),
     focusStation: vi.fn(async () => ({})),
     focusSurvey: vi.fn(async () => ({})),
+    markStation: vi.fn(() => true),
+    clearMark: vi.fn(),
+    getCamera: vi.fn((): unknown => null),
+    getOptions: vi.fn(() => ({ legs: true, shading: 'single' })),
     setChrome: vi.fn(),
     setOptions: vi.fn(() => ({ ignored: [] })),
     setLanguage: vi.fn(),
@@ -391,4 +395,54 @@ describe('SecondViewerPanel', () => {
     await afterRejectionsAreReported();
     expect(onStationsLoaded).not.toHaveBeenCalledWith(['p8.a.1', 'p8.a.2']);
   });
+
+  it('puts the control for the whole interface on the strip where the place opens the window, and opens it inside the press', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { mount, controller, answer, emit } = show({ toolbar: true, fullView: { source: { kind: 'model', id: 'model-1' } } });
+    await waitFor(() => expect(controller.open).toHaveBeenCalled());
+    expect(mount.mock.calls[0][1]).toMatchObject({ chrome: 'compact', fullInterface: 'host' });
+    await answer.loaded();
+
+    const camera = { azimuth: 0.5, polar: 1, zoom: 2, target: { x: 1, y: 2, z: 3 }, projection: 'perspective' as const };
+    // Nothing awaited between the press and the window: a browser opens one only inside the press.
+    void emit('fullInterface', { camera, mark: null, options: { legs: true } as never, shading: 'single' });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0][0]).toBe('/survey-viewer/model/model-1');
+  });
+
+  it('offers no window where the place does not ask for one', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { mount, controller, answer, emit } = show({ toolbar: true });
+    await waitFor(() => expect(controller.open).toHaveBeenCalled());
+    expect(mount.mock.calls[0][1]).not.toHaveProperty('fullInterface');
+    await answer.loaded();
+    void emit('fullInterface', { camera: null, mark: null, options: {} as never, shading: 'single' });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('hands a place without a strip a way to open the window from where the reader is, and takes it back as the viewer goes', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const onOffer = vi.fn();
+    const { mount, controller, answer, view } = show({
+      place: 'mapPane',
+      fullView: { source: { kind: 'model', id: 'model-1' }, onOffer },
+    });
+    await waitFor(() => expect(controller.open).toHaveBeenCalled());
+    expect(mount.mock.calls[0][1]).not.toHaveProperty('fullInterface');
+    expect(onOffer).not.toHaveBeenCalledWith(expect.objectContaining({ open: expect.any(Function) }));
+    await answer.loaded();
+    await waitFor(() => expect(onOffer).toHaveBeenLastCalledWith(expect.objectContaining({ open: expect.any(Function) })));
+
+    const offer = onOffer.mock.lastCall![0] as { open(): void };
+    controller.getCamera.mockReturnValue({ azimuth: 0.5, polar: 1, zoom: 2, target: { x: 1, y: 2, z: 3 }, projection: 'perspective' });
+    offer.open();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0][0]).toBe('/survey-viewer/model/model-1');
+    expect(controller.getCamera).toHaveBeenCalled();
+    expect(controller.getOptions).toHaveBeenCalled();
+
+    view.unmount();
+    expect(onOffer).toHaveBeenLastCalledWith(null);
+  });
 });
+

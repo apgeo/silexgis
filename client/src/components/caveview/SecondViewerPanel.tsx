@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert, Spin, Typography } from 'antd';
+import { Alert, App, Spin, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.tsx';
 import type { ViewerModel } from '../../api/hooks.ts';
@@ -15,6 +15,7 @@ import {
   secondViewerFeatures,
   secondViewerMountOptions,
 } from '../../caveview/secondViewerHost.ts';
+import { openFullSurveyViewer, type FullSurveyViewerSource } from '../../caveview/fullSurveyViewer.ts';
 import { downloadSurveyFile } from '../../caveview/surveyFileDownload.ts';
 import type { SurveyViewerFeature, SurveyViewerHost } from '../../caveview/surveyViewerHost.ts';
 import { lostToTheFile, surveyViewerOffer, type SurveyViewerPlace } from '../../caveview/surveyViewerPlaces.ts';
@@ -26,6 +27,27 @@ import { useViewControl } from '../../viewlinks/useViewControl.ts';
 import type { CaveViewFocusRequest } from './CaveViewPanel.tsx';
 import CaveViewLabelScale from './CaveViewLabelScale.tsx';
 import './CaveViewPanel.css';
+
+/** A way for a place to open the viewer's whole interface in a window, while the viewer on screen can. */
+export interface FullViewOffer {
+  /**
+   * Opens the window from where the reader is. Called from the reader's press, and awaits nothing.
+   * False when the browser opened no window.
+   */
+  open(): boolean;
+}
+
+/** Where a place offers the viewer's whole interface in a window of its own. */
+export interface FullViewPlace {
+  /** What the window shows, by the id other addresses of the survey already carry. */
+  source: FullSurveyViewerSource;
+  /**
+   * For a place showing the 3D view alone, which draws its own button: told how to open the window
+   * while the viewer on screen can, and null while it cannot. A place with the viewer's strip
+   * leaves it out — the strip carries the control.
+   */
+  onOffer?: (offer: FullViewOffer | null) => void;
+}
 
 export interface SecondViewerPanelProps {
   model: ViewerModel;
@@ -47,6 +69,8 @@ export interface SecondViewerPanelProps {
   focusRequest?: CaveViewFocusRequest;
   /** Whether a click on a station also shows the viewer's own card for it, with the file's coordinates. */
   stationCard?: boolean;
+  /** Where the viewer's whole interface may be opened in a window; left out, it is never offered. */
+  fullView?: FullViewPlace;
   /** Whether the station last clicked is named under the model, for a place that does nothing else with a click. */
   reportStation?: boolean;
   /** What the place does without for the file on screen, beyond what the viewer lacks; empty while there is none. */
@@ -105,10 +129,12 @@ export default function SecondViewerPanel({
   focusRequest,
   stationCard = false,
   reportStation = false,
+  fullView,
   onLostChange,
   onUnusable,
 }: SecondViewerPanelProps) {
   const { t, i18n } = useTranslation();
+  const { message } = App.useApp();
   const idRef = useRef<string>(null);
   idRef.current ??= `second-viewer-${panelSequence++}`;
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -134,8 +160,11 @@ export default function SecondViewerPanel({
   const setupRef = useRef({ toolbar, language: i18n.language, dark, labelScale: storedLabelScale, stationCard });
   setupRef.current = { toolbar, language: i18n.language, dark, labelScale: storedLabelScale, stationCard };
   // The callbacks ride refs so a parent's new closure does not read the file again.
-  const callbacks = useRef({ onPartPick, onStationsLoaded, onEntrancePick, onLostChange, onUnusable });
-  callbacks.current = { onPartPick, onStationsLoaded, onEntrancePick, onLostChange, onUnusable };
+  const callbacks = useRef({ onPartPick, onStationsLoaded, onEntrancePick, onLostChange, onUnusable, fullView });
+  callbacks.current = { onPartPick, onStationsLoaded, onEntrancePick, onLostChange, onUnusable, fullView };
+  // Said when a browser refused the window the strip's control asked for.
+  const refusedRef = useRef(() => {});
+  refusedRef.current = () => void message.warning(t('caveview.viewer.fullView.blocked'));
 
   // Bumped by "Try again", and by a new signature arriving while the last read had failed: a read
   // that failed because its address lapsed, or because the connection dropped, is not final.
@@ -187,6 +216,8 @@ export default function SecondViewerPanel({
       }
       if (stopped) return;
       const setup = setupRef.current;
+      // The strip carries the control for the whole interface where the place offers it at all.
+      const fullViewOnStrip = setup.toolbar && told.fullView !== undefined;
       try {
         controller = library.mount(
           element,
@@ -196,6 +227,7 @@ export default function SecondViewerPanel({
             theme: setup.dark ? 'dark' : 'light',
             labelScale: modelLabelScale(setup.labelScale),
             stationCard: setup.stationCard,
+            fullView: fullViewOnStrip,
           }),
         );
       } catch (error) {
@@ -237,6 +269,11 @@ export default function SecondViewerPanel({
         callbacks.current.onStationsLoaded?.([]);
         fail(failure);
       });
+      host.on('fullView', ({ resume }) => {
+        // Opened at once, inside the reader's press on the strip: a browser opens a window only then.
+        const source = callbacks.current.fullView?.source;
+        if (source !== undefined && !openFullSurveyViewer(source, resume)) refusedRef.current();
+      });
       host.on('fullscreen', ({ on }) => {
         // Asked inside the reader's press, which is the only moment a browser grants the whole
         // screen: nothing is awaited before the request. The element that covers it holds the
@@ -267,6 +304,15 @@ export default function SecondViewerPanel({
       setStatus({ kind: 'loaded', stations: opened.model.stations, features: withModel });
       callbacks.current.onStationsLoaded?.(host.stations().map((each) => each.ref));
       callbacks.current.onLostChange?.(lostToTheFile(place, secondViewerFeatures(ready), withModel));
+      if (!fullViewOnStrip && withModel.has('fullView')) {
+        const shown = host;
+        callbacks.current.fullView?.onOffer?.({
+          open: () => {
+            const source = callbacks.current.fullView?.source;
+            return source !== undefined && openFullSurveyViewer(source, shown.resumeState());
+          },
+        });
+      }
     })();
 
     return () => {
@@ -280,6 +326,7 @@ export default function SecondViewerPanel({
       hostRef.current = null;
       told.onStationsLoaded?.([]);
       told.onLostChange?.(NOTHING_LOST);
+      callbacks.current.fullView?.onOffer?.(null);
     };
   }, [fileIdentity, fileName, attempt, place]);
 

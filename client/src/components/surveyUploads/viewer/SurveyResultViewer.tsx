@@ -58,6 +58,8 @@ export interface SurveyResultViewerProps {
    * clicked station, which carries the file's coordinates, is not shown on it.
    */
   publicPage: boolean;
+  /** The upload, for a signed-in reader: the second viewer's whole interface opens in a window on it. */
+  uploadId?: string;
 }
 
 /**
@@ -85,6 +87,7 @@ export default function SurveyResultViewer({
   geo,
   navigation,
   publicPage,
+  uploadId,
 }: SurveyResultViewerProps) {
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
@@ -131,7 +134,12 @@ export default function SurveyResultViewer({
 
         <Card size="small" title={t('surveyViewer.model.title')} styles={{ body: { padding: 8 } }}>
           {stableModel ? (
-            <SurveyModelBlock model={stableModel} height="min(70vh, 640px)" publicPage={publicPage} />
+            <SurveyModelBlock
+              model={stableModel}
+              height="min(70vh, 640px)"
+              publicPage={publicPage}
+              uploadId={publicPage ? undefined : uploadId}
+            />
           ) : (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('surveyViewer.model.none')} data-testid="survey-viewer-no-model" />
           )}

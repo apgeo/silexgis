@@ -16,6 +16,8 @@ import {
 } from '../../api/hooks.ts';
 import SurveyViewer from '../../components/caveview/SurveyViewer.tsx';
 import SurveyViewerSwitch from '../../components/caveview/SurveyViewerSwitch.tsx';
+import FullViewButton from '../../components/caveview/FullViewButton.tsx';
+import type { FullViewOffer } from '../../components/caveview/SecondViewerPanel.tsx';
 import { useCompareOffer } from '../../caveview/useCompareOffer.ts';
 import { useSurveyViewerChoice } from '../../caveview/useSurveyViewerChoice.ts';
 import SelectionPanel from '../../components/map/SelectionPanel.tsx';
@@ -209,6 +211,9 @@ function Viewer3dPanel() {
   // Which viewer draws the model in this window; each model it shows starts from the reader's
   // remembered choice.
   const viewerChoice = useSurveyViewerChoice('popOutWindow', model?.id ?? null);
+  // The viewer's whole interface in a window, while the viewer on screen has one: this window shows
+  // the 3D view alone, so the button is its own, beside the switch.
+  const [fullView, setFullView] = useState<FullViewOffer | null>(null);
 
   // Clicking an entrance label in the 3D scene pans the main window's map there.
   // Survey labels and DB entrance names only sometimes agree, so fall back to the
@@ -239,7 +244,12 @@ function Viewer3dPanel() {
         <Typography.Title level={1} className="page-title-5" style={{ margin: 0 }}>
           {cave ? `${t('panel.viewer3dTitle')} — ${cave.name}` : t('panel.viewer3dTitle')}
         </Typography.Title>
-        {model && <SurveyViewerSwitch choice={viewerChoice} />}
+        {model && (
+          <Flex gap={8} align="center">
+            <SurveyViewerSwitch choice={viewerChoice} />
+            <FullViewButton offer={fullView} />
+          </Flex>
+        )}
       </Flex>
       {model ? (
         <div style={{ flex: 1, minHeight: 0 }}>
@@ -253,6 +263,7 @@ function Viewer3dPanel() {
             // and decline one that points at another cave's.
             surveyModelId={model.id}
             compare={compare}
+            fullView={{ source: { kind: 'model', id: model.id }, onOffer: setFullView }}
           />
         </div>
       ) : (

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { Spin, Tooltip } from 'antd';
 import { ExpandOutlined, ExportOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,8 @@ import { useSurveyViewerChoice } from '../../../caveview/useSurveyViewerChoice.t
 import type { PanePlace } from '../../../stores/workspacePrefs.ts';
 import Button from '../../Button.tsx';
 import { lazyRetrying } from '../../../codeLoading.ts';
+import FullViewButton from '../../caveview/FullViewButton.tsx';
+import type { FullViewOffer } from '../../caveview/SecondViewerPanel.tsx';
 import SurveyViewerSwitch from '../../caveview/SurveyViewerSwitch.tsx';
 import PaneHeader, { type PaneDestination } from './PaneHeader.tsx';
 import type { PaneRoot } from './paneRoot.ts';
@@ -51,6 +53,9 @@ export default function CaveViewPane({
   // Which viewer draws the model here; each model opened in the pane starts from the reader's
   // remembered choice, and a choice made in another place leaves the model on screen alone.
   const viewerChoice = useSurveyViewerChoice('mapPane', caveViewModel?.id ?? null);
+  // The viewer's whole interface in a window, while the viewer on screen has one to open: the pane
+  // shows the 3D view alone, so the button is the pane's, beside the switch.
+  const [fullView, setFullView] = useState<FullViewOffer | null>(null);
   return (
     <div {...paneRoot('caveview', 'workspace-pane map-caveview-pane')}>
       <PaneHeader
@@ -67,6 +72,7 @@ export default function CaveViewPane({
           caveViewModel && (
             <>
               <SurveyViewerSwitch choice={viewerChoice} />
+              <FullViewButton offer={fullView} />
               <Tooltip title={t('surveyModels.openOverlay')}>
                 <Button
                   size="small"
@@ -101,6 +107,7 @@ export default function CaveViewPane({
               height="100%"
               surveyModelId={caveViewModel.id}
               compare={caveViewCompare}
+              fullView={{ source: { kind: 'model', id: caveViewModel.id }, onOffer: setFullView }}
             />
           </Suspense>
         ) : (
