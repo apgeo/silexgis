@@ -9,18 +9,21 @@ pane beside the map, the pop-out 3D window and the page of an upload's results â
 page as a library (`src/caveview/loadDankezCaveView.ts`, `src/caveview/secondViewerHost.ts`,
 `src/components/caveview/SecondViewerPanel.tsx`). CaveView.js stays the default.
 
-## The library: `lib/v2.5.15-slx.7/`
+## The library: `lib/v2.5.15-slx.8/`
 
-Release `v2.5.15-slx.7` of this project's fork, https://github.com/apgeo/CaveView.js: tag
-`v2.5.15-slx.7`, branch `modernized/component` at commit `692ca849`. The viewer reports itself as
-`2.5.15+692ca849`. 27 files, 4,301,885 bytes; the JavaScript is about 2.5 MB (0.8 MB compressed) and
-the wall texture alone 1.2 MB. Since `v2.5.15-slx.6` the viewer speaks Romanian, and for `.lox` and
-`.3d` files it lists exactly the stations CaveView.js lists for the same file; since this release a
-click on one of those stations reports it whether or not the station squares are shown, as CaveView.js
-picks stations with its stations layer off.
+Release `v2.5.15-slx.8` of this project's fork, https://github.com/apgeo/CaveView.js: branch
+`modernized/open-full` at commit `4bb727a0` (three commits on `modernized/component` `d57244b8`; staged,
+not yet tagged). The viewer reports itself as `2.5.15+4bb727a0`. 27 files, 4,305,478 bytes; the
+JavaScript is about 2.5 MB (0.8 MB compressed) and the wall texture alone 1.2 MB. Since `v2.5.15-slx.6`
+the viewer speaks Romanian, and for `.lox` and `.3d` files it lists exactly the stations CaveView.js
+lists for the same file; since `v2.5.15-slx.7` a click on one of those stations reports it whether or
+not the station squares are shown, as CaveView.js picks stations with its stations layer off. Since
+this release its compact strip can offer "Open the full viewer" (the host opens the window and mounts
+the whole interface there), and a hosted viewer keeps the reader's view when it is resized or its
+projection is switched, where it used to frame the whole model again.
 
 **Vendored unchanged.** The folder is the release's `lib/` byte for byte, and
-`lib/v2.5.15-slx.7.SHA256SUMS` is the release's own checksum list for it. The client's unit
+`lib/v2.5.15-slx.8.SHA256SUMS` is the release's own checksum list for it. The client's unit
 tests check every file against that list and that the folder holds nothing else, so an edited or
 added file fails them. `src/caveview/lochviewer.d.ts` is the folder's `lochviewer.d.ts` with a
 header in front; the same tests check it is otherwise identical.
@@ -53,8 +56,9 @@ an exact allow-list.
 another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
-git clone --branch v2.5.15-slx.7 https://github.com/apgeo/CaveView.js
+git clone --branch modernized/open-full https://github.com/apgeo/CaveView.js
 cd CaveView.js
+git checkout 4bb727a0
 npm ci --ignore-scripts
 npm run build:library      # into dist-library/; ends by running npm run check:library
 ```
