@@ -190,6 +190,50 @@ test('a station is linked in either viewer and a link lands in the other', async
   await test.info().attach('model window, LochViewer, a station pressed', { body: await dialog.screenshot(), contentType: 'image/png' });
 });
 
+/**
+ * Takes the station squares off through the second viewer's own strip, as a reader would: its
+ * "Stations" control stands on the strip, or, on a narrow strip, in its "Layers" menu.
+ */
+async function hideStationSquares(page: Page, scope: Locator) {
+  const strip = scope.getByTestId('second-viewer-library').locator('.lv-strip');
+  await expect(strip).toBeVisible({ timeout: 30_000 });
+  const onStrip = strip.getByRole('button', { name: 'Stations', exact: true });
+  const layers = strip.getByRole('button', { name: 'Layers', exact: true });
+  const inMenu = (await onStrip.count()) === 0;
+  if (inMenu) {
+    await layers.click();
+  }
+  const control = inMenu
+    ? scope.getByTestId('second-viewer-library').locator('.lv-strip-menu').getByRole('menuitemcheckbox', { name: 'Stations', exact: true })
+    : onStrip;
+  const shown = async () => ((await control.getAttribute('aria-pressed')) ?? (await control.getAttribute('aria-checked'))) === 'true';
+  if (await shown()) {
+    await control.click();
+  }
+  await expect.poll(shown, { message: 'the strip still shows the station squares' }).toBe(false);
+  if (inMenu && (await control.isVisible())) {
+    await layers.click();
+  }
+  // The squares gone from the drawing before any press is aimed at it.
+  await page.waitForTimeout(1_000);
+}
+
+test('in the second viewer a station pressed with its squares hidden is still offered to be linked', async ({ page }) => {
+  test.setTimeout(900_000);
+  await login(page);
+  const { caveId } = await caveWithModel(page, madeCaves);
+  await openModel(page, caveId);
+  const dialog = page.getByRole('dialog');
+  await switchTo(dialog, 'LochViewer');
+  await secondViewerShown(page, dialog);
+
+  await hideStationSquares(page, dialog);
+  const pressed = await pressStationInSecondViewer(page, dialog);
+  expect(pressed, 'no press on the drawing with the station squares hidden was offered as a station to link').not.toBeNull();
+  await expect(dialog.getByRole('button', { name: /Link this/ })).toBeVisible();
+  await test.info().attach('model window, LochViewer, squares hidden, a station pressed', { body: await dialog.screenshot(), contentType: 'image/png' });
+});
+
 /** A map sheet of this run's own declared as a plan of the model, as the declare dialog would write it. */
 async function declaredMap(page: Page, modelId: string): Promise<{ name: string; documentId: string; token: string }> {
   const name = `E2E viewer switch sheet ${Date.now()}`;
