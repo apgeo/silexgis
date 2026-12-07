@@ -89,7 +89,7 @@ public static class TestDataDevicesWriter
                 Id = Guid.CreateVersion7(),
                 CaveFeatureId = session.Caves[cave.Index],
                 Title = trip.Title,
-                Description = TestDataGeodataWriter.Footer(session, "Tură înregistrată pe telefon, cu marcajele scanate pe drum."),
+                Description = session.Mark(session.Phrases.RecordingDescription),
                 StartedAt = started,
                 EndedAt = started.AddHours(rng.Between(2, 9)),
                 OwnerUserId = account,
@@ -106,7 +106,7 @@ public static class TestDataDevicesWriter
                     Id = Guid.CreateVersion7(),
                     RecordingId = recording.Id,
                     ScannedAt = at,
-                    Notes = p == 0 ? "intrare" : rng.Chance(0.3) ? TestDataCorpusRo.ChamberName(rng) : null,
+                    Notes = p == 0 ? session.Phrases.RecordingEntranceNote : rng.Chance(0.3) ? session.Pack.ChamberName(rng) : null,
                 });
             }
 
@@ -128,7 +128,7 @@ public static class TestDataDevicesWriter
             var club = clubs[n % clubs.Count];
             var set = new SyncSet
             {
-                Name = $"Telefoanele clubului {club.Name}",
+                Name = session.Pack.Format(session.Phrases.ClubPhones, club.Name),
                 OwnerUserId = TestDataGeodataWriter.AccountOwner(session, rng),
                 CavingGroupId = session.Clubs[club.Index],
                 UploadVisibility = Visibility.CavingGroup,
@@ -189,8 +189,8 @@ public static class TestDataDevicesWriter
             var options = System.Text.Json.JsonSerializer.Serialize(
                 new SurveyUploadRunOptions(true, outputs, SurveyUploadRunOptions.DefaultMapScale), System.Text.Json.JsonSerializerOptions.Web);
             var entrance = cave.Entrances[0];
-            var archive = TestDataTopoDroid.Archive(cave.Network!, surveyName, cave.Name, team, entrance.Lon, entrance.Lat, entrance.AltitudeM);
-            await UploadAsync(db, documents, intake, links, session, cave, owner, SurveyOrigin.TopoDroid, $"Topografia {cave.Name}", surveyName,
+            var archive = TestDataTopoDroid.Archive(cave.Network!, surveyName, cave.Name, team, entrance.Lon, entrance.Lat, entrance.AltitudeM, session.Phrases.InventedSurvey);
+            await UploadAsync(db, documents, intake, links, session, cave, owner, SurveyOrigin.TopoDroid, session.Pack.Format(session.Phrases.SurveyTitle, cave.Name), surveyName,
                 [(surveyName + ".zip", archive, SurveyUploadFileRole.Archive), (surveyName + ".th", th, SurveyUploadFileRole.TherionSource)], options, ct);
         }
 
@@ -224,7 +224,7 @@ public static class TestDataDevicesWriter
 
             var las = TestDataLas.Write(TestDataLas.PassageCloud(rng, cave.Network!, 20_000));
             var scanName = $"scan-{Tag.Slugify(cave.Name)}-{n + 1}";
-            await UploadAsync(db, documents, intake, links, session, cave, owner, SurveyOrigin.PointCloud, $"Scanare {cave.Name}", scanName,
+            await UploadAsync(db, documents, intake, links, session, cave, owner, SurveyOrigin.PointCloud, session.Pack.Format(session.Phrases.ScanTitle, cave.Name), scanName,
                 [(scanName + ".las", las, SurveyUploadFileRole.Archive)], ScanRecipes.ToOptionsJson(recipe), ct);
             await profiles.RememberAsync(owner, chosen, ct);
         }
@@ -237,18 +237,18 @@ public static class TestDataDevicesWriter
         ArgumentNullException.ThrowIfNull(session);
         foreach (var (account, i) in session.Users.Values.OrderBy(u => u).Take(2).Select((a, i) => (a, i)))
         {
-            var name = i == 0 ? "Regulile mele pentru GPS" : "Reguli de club (copie)";
+            var name = session.Phrases.TermRuleSetNames[i == 0 ? 0 : 1];
             db.TermRuleSets.Add(new TermRuleSet
             {
                 Name = name,
-                Description = "Copie a regulilor livrate, folosită la importul punctelor din GPS.",
+                Description = session.Phrases.TermRuleSetDescription,
                 Scope = TermRuleScope.User,
                 OwnerUserId = account,
                 IsDefault = !await db.TermRuleSets.AnyAsync(s => s.Scope == TermRuleScope.User && s.OwnerUserId == account && s.IsDefault, ct),
                 Rules = ImportJson.Serialize(new TermRuleDocument
                 {
                     Name = name,
-                    Description = "Copie a regulilor livrate.",
+                    Description = session.Phrases.TermRuleDocumentDescription,
                     Rules = TermRuleSeeds.Default,
                 }),
             });
@@ -409,8 +409,8 @@ public static class TestDataDevicesWriter
         var profile = new ProcessingProfile
         {
             StepId = step.StepId,
-            Name = "Setările mele pentru scanări",
-            Description = "Setarea pe care o folosesc la scanările din peșteri mari.",
+            Name = session.Phrases.ScanProfileName,
+            Description = session.Phrases.ScanProfileDescription,
             Scope = ProcessingProfileScope.Personal,
             OwnerUserId = owner,
             Values = step.Parameters.GetRawText(),

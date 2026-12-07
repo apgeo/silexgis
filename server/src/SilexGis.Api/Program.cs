@@ -945,7 +945,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     }
 
     // `dotnet run -- generate-test-data [--profile small|default|large|<file.json>] [--seed <n>]
-    // [--alongside-existing-data]`: runs the administrators' test-data generator in this process
+    // [--locale ro|en] [--alongside-existing-data]`: runs the administrators' test-data generator in this process
     // for the bootstrap admin and exits; `remove-test-data <run id>` removes what a run wrote.
     if (args.Contains("generate-test-data") || args.Contains("remove-test-data"))
     {

@@ -8,12 +8,19 @@ namespace SilexGis.Domain.TestData;
 /// </summary>
 public static class TestDataPlanner
 {
-    public static TestDataWorldPlan Plan(TestDataProfile profile)
+    /// <param name="profile">What to generate.</param>
+    /// <param name="ground">
+    /// The heights read from the installation's terrain, when it has any; without it every region
+    /// gets the invented surface. The plan is a function of the profile and the ground together.
+    /// </param>
+    public static TestDataWorldPlan Plan(TestDataProfile profile, TestDataGround? ground = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        ground ??= new TestDataGround(profile.Seed);
         var seed = profile.Seed;
         var regions = Regions(profile);
         var marking = profile.Marking;
+        var pack = TestDataLanguagePacks.For(profile.Locale);
 
         var plannedRegions = regions
             .Select(region =>
@@ -21,13 +28,13 @@ public static class TestDataPlanner
                 var rng = TestDataRng.For(seed, "region:" + region.Code);
                 return new PlannedRegion(
                     region,
-                    Mark(TestDataTextRo.AreaDescription(rng, region.MassifName, region.County), marking),
+                    pack.Mark(pack.AreaDescription(rng, region.MassifName, region.County), marking),
                     [.. region.SubAreas.Select(a => new PlannedSubArea(
-                        a, Mark(TestDataTextRo.AreaDescription(rng, a.Name, region.County), marking)))]);
+                        a, pack.Mark(pack.AreaDescription(rng, a.Name, region.County), marking)))]);
             })
             .ToList();
 
-        var caves = Caves(profile, regions);
+        var caves = Caves(profile, regions, pack, ground);
         var people = TestDataPeoplePlanner.Plan(profile, regions, caves);
         if (people.Clubs.Count > 0)
         {
@@ -39,7 +46,7 @@ public static class TestDataPlanner
         var activity = TestDataActivityPlanner.Plan(profile, regions, caves, people);
         if (profile.Realism.EdgeCases)
         {
-            var (edgeCaves, edgePeople, edgeActivity) = TestDataEdgeCases.Apply(caves, people, activity, marking);
+            var (edgeCaves, edgePeople, edgeActivity) = TestDataEdgeCases.Apply(caves, people, activity, marking, pack);
             return new TestDataWorldPlan(profile, plannedRegions, edgeCaves, edgePeople, edgeActivity);
         }
 
@@ -50,15 +57,15 @@ public static class TestDataPlanner
     public static IReadOnlyList<TestDataRegion> Regions(TestDataProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        var pack = TestDataRegions.ForLocale(profile.Locale);
         return profile.Regions is { Count: > 0 } chosen
-            ? [.. pack.Where(r => chosen.Contains(r.Code))]
-            : pack;
+            ? [.. TestDataRegions.All.Where(r => chosen.Contains(r.Code))]
+            : TestDataRegions.ForLocale(profile.Locale);
     }
 
     /// <summary>
-    /// The ground height of a region at a point: a smooth invented surface between the region's
-    /// lowest and highest ground. A terrain build, where one exists, gives the real height instead.
+    /// The invented ground height of a region at a point: a smooth surface between the region's
+    /// lowest and highest ground. <see cref="TestDataGround"/> answers with the real height instead
+    /// wherever the installation's terrain was read.
     /// </summary>
     public static double SurfaceHeight(TestDataRegion region, long seed, double lon, double lat)
     {
@@ -73,7 +80,8 @@ public static class TestDataPlanner
         return region.SurfaceMinM + (unit * (region.SurfaceMaxM - region.SurfaceMinM));
     }
 
-    private static List<PlannedCave> Caves(TestDataProfile profile, IReadOnlyList<TestDataRegion> regions)
+    private static List<PlannedCave> Caves(
+        TestDataProfile profile, IReadOnlyList<TestDataRegion> regions, TestDataLanguagePack pack, TestDataGround ground)
     {
         var seed = profile.Seed;
         var count = profile.Caves.Count;
@@ -113,9 +121,9 @@ public static class TestDataPlanner
             var rock = rng.Weighted(region.RockWeights);
 
             var (lon, lat, subArea) = Place(rng, region);
-            var altitude = SurfaceHeight(region, seed, lon, lat);
+            var altitude = ground.HeightAt(region, lon, lat);
 
-            var name = TestDataNamesRo.Distinct(TestDataNamesRo.CaveName(rng, type, region), takenNames, rng);
+            var name = pack.DistinctName(pack.CaveName(rng, type, region), takenNames, rng);
             nextNumber[region.Code] += rng.Between(1, 3);
             var code = $"{region.BasinCode}/{nextNumber[region.Code]}";
 
@@ -128,12 +136,12 @@ public static class TestDataPlanner
             }
 
             var entranceCount = multiEntrance[i] ? rng.Between(2, type == "pit" ? 2 : 4) : 1;
-            var entrances = Entrances(rng, region, seed, lon, lat, altitude, entranceCount, type);
+            var entrances = Entrances(rng, region, ground, pack, lon, lat, altitude, entranceCount, type);
             var valley = rng.Pick(region.Valleys);
             var village = rng.Pick(region.Villages);
 
             var facts = new PlannedCaveFacts(type, region.MassifName, valley, altitude, measures.Length, measures.Depth, status == ExplorationStatus.Ongoing);
-            caves.Add(Surveyed(region, seed, surveyed[i], profile.Marking, new PlannedCave
+            caves.Add(Surveyed(region, seed, ground, pack, surveyed[i], profile.Marking, new PlannedCave
             {
                 Index = i,
                 RegionCode = region.Code,
@@ -145,17 +153,17 @@ public static class TestDataPlanner
                 Visibility = visibility[i],
                 LocationProtected = protectedFlags[i],
                 Entrances = entrances,
-                Description = Mark(TestDataTextRo.CaveDescription(rng, facts), profile.Marking),
-                OtherToponyms = rng.Chance(0.2) ? TestDataNamesRo.OtherToponym(rng, region) : null,
-                Website = isShowCave ? $"https://www.example.org/pesteri/{Slug(name)}" : null,
+                Description = pack.Mark(pack.CaveDescription(rng, facts), profile.Marking),
+                OtherToponyms = rng.Chance(0.2) ? pack.OtherToponym(rng, region) : null,
+                Website = isShowCave ? $"https://www.example.org/{pack.Phrases.ShowCaveWebPath}/{Slug(name)}" : null,
                 Region = region.County,
                 HydrographicBasin = region.Basin,
                 Valley = valley,
                 TributaryRiver = rng.Chance(0.7) ? rng.Pick(region.Rivers) : null,
-                ClosestAddress = rng.Chance(0.8) ? $"{village}, jud. {region.County}" : null,
-                LandRegistryNumber = rng.Chance(0.1) ? $"CF {rng.Between(10_000, 99_999)}" : null,
-                LocationNotes = rng.Chance(0.5) ? TestDataTextRo.LocationNotes(rng, village, valley) : null,
-                RockAge = rng.Chance(0.6) ? rng.Pick(TestDataVocabulary.RockAgesRo) : null,
+                ClosestAddress = rng.Chance(0.8) ? pack.Format(pack.Phrases.ClosestAddress, village, region.County) : null,
+                LandRegistryNumber = rng.Chance(0.1) ? pack.Format(pack.Phrases.LandRegistryNumber, rng.Between(10_000, 99_999)) : null,
+                LocationNotes = rng.Chance(0.5) ? pack.LocationNotes(rng, village, valley) : null,
+                RockAge = rng.Chance(0.6) ? rng.Pick(pack.RockAges) : null,
                 SurveyedLength = measures.Length,
                 EstimatedLength = status == ExplorationStatus.Ongoing && measures.Length is { } l
                     ? Round(l * (decimal)rng.Between(1.2, 3.0)) : null,
@@ -175,8 +183,8 @@ public static class TestDataPlanner
                 ProtectionClass = rng.Chance(0.4) ? rng.Weighted(new Dictionary<string, int> { ["A"] = 5, ["B"] = 25, ["C"] = 40, ["D"] = 30 }) : null,
                 IsShowCave = isShowCave,
                 ShowCaveLength = isShowCave && measures.Length is { } shown ? Round(shown * 0.4m) : null,
-                DiscoveryDate = rng.Chance(0.85) ? DiscoveryDate(rng) : null,
-                Discoverer = rng.Chance(0.75) ? Discoverer(rng, village) : null,
+                DiscoveryDate = rng.Chance(0.85) ? DiscoveryDate(rng, pack) : null,
+                Discoverer = rng.Chance(0.75) ? Discoverer(rng, village, pack) : null,
             }));
         }
 
@@ -191,7 +199,8 @@ public static class TestDataPlanner
     /// and puts the survey's own measures in their place — so a cave's length, depth, extension,
     /// area and volume are its survey's, whether or not the survey itself is written.
     /// </summary>
-    private static PlannedCave Surveyed(TestDataRegion region, long seed, bool withSurvey, TestDataMarkingProfile marking, PlannedCave cave)
+    private static PlannedCave Surveyed(
+        TestDataRegion region, long seed, TestDataGround ground, TestDataLanguagePack pack, bool withSurvey, TestDataMarkingProfile marking, PlannedCave cave)
     {
         var rng = TestDataRng.For(seed, "network", cave.Index);
         var main = cave.Entrances[0];
@@ -208,7 +217,7 @@ public static class TestDataPlanner
                 (double)(cave.Depth ?? 10),
                 region.FractureAzimuthsDeg,
                 others,
-                (x, y) => SurfaceHeight(region, seed, main.Lon + (x / metresPerLon), main.Lat + (y / metresPerLat)) - main.AltitudeM,
+                (x, y) => ground.HeightAt(region, main.Lon + (x / metresPerLon), main.Lat + (y / metresPerLat)) - main.AltitudeM,
                 first,
                 LastDay),
             rng);
@@ -221,10 +230,10 @@ public static class TestDataPlanner
         var facts = new PlannedCaveFacts(
             cave.CaveTypeCode, region.MassifName, cave.Valley, (double)(cave.Altitude ?? 0), length, Round((decimal)network.DepthM),
             cave.ExplorationStatus == ExplorationStatus.Ongoing);
-        var description = TestDataTextRo.CaveDescription(TestDataRng.For(seed, "description", cave.Index), facts);
+        var description = pack.CaveDescription(TestDataRng.For(seed, "description", cave.Index), facts);
         return cave with
         {
-            Description = Mark(description, marking),
+            Description = pack.Mark(description, marking),
             Network = network,
             WithSurvey = withSurvey,
             SurveyedLength = length,
@@ -364,7 +373,7 @@ public static class TestDataPlanner
         };
 
     private static List<PlannedEntrance> Entrances(
-        TestDataRng rng, TestDataRegion region, long seed, double lon, double lat, double altitude, int count, string type)
+        TestDataRng rng, TestDataRegion region, TestDataGround ground, TestDataLanguagePack pack, double lon, double lat, double altitude, int count, string type)
     {
         var entrances = new List<PlannedEntrance>(count);
         for (var e = 0; e < count; e++)
@@ -377,7 +386,7 @@ public static class TestDataPlanner
                 var bearing = rng.Between(0, 2 * Math.PI);
                 eLat = lat + (distanceM * Math.Cos(bearing) / 110_570);
                 eLon = lon + (distanceM * Math.Sin(bearing) / (111_320 * Math.Cos(lat * Math.PI / 180)));
-                eAlt = SurfaceHeight(region, seed, eLon, eLat);
+                eAlt = ground.HeightAt(region, eLon, eLat);
             }
 
             var quality = rng.Weighted(new Dictionary<string, int> { ["gps"] = 60, ["map"] = 20, ["estimated"] = 10, ["unknown"] = 10 }) switch
@@ -389,7 +398,7 @@ public static class TestDataPlanner
             };
 
             entrances.Add(new PlannedEntrance(
-                TestDataNamesRo.EntranceName(e),
+                pack.EntranceName(e),
                 eLon,
                 eLat,
                 Math.Round(eAlt, 1),
@@ -402,27 +411,24 @@ public static class TestDataPlanner
         return entrances;
     }
 
-    private static string DiscoveryDate(TestDataRng rng)
+    private static string DiscoveryDate(TestDataRng rng, TestDataLanguagePack pack)
     {
         var year = (int)Math.Round(1952 + (73 * Math.Pow(rng.NextDouble(), 0.8)));
         return rng.Next(10) switch
         {
             < 6 => year.ToString(System.Globalization.CultureInfo.InvariantCulture),
             < 9 => new DateOnly(year, rng.Between(1, 12), rng.Between(1, 28)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-            _ => rng.Pick(["anii '60", "anii '70", "înainte de 1950", "cunoscută de localnici"]),
+            _ => rng.Pick(pack.Phrases.DiscoveryEras),
         };
     }
 
-    private static string Discoverer(TestDataRng rng, string village) =>
+    private static string Discoverer(TestDataRng rng, string village, TestDataLanguagePack pack) =>
         rng.Next(10) switch
         {
-            < 7 => TestDataNamesRo.PersonName(rng),
-            < 9 => $"{TestDataNamesRo.PersonName(rng)}, {TestDataNamesRo.PersonName(rng)}",
-            _ => $"localnici din {village}",
+            < 7 => pack.HistoricPersonName(rng),
+            < 9 => $"{pack.HistoricPersonName(rng)}, {pack.HistoricPersonName(rng)}",
+            _ => pack.Format(pack.Phrases.DiscoveredByLocals, village),
         };
-
-    private static string Mark(string text, TestDataMarkingProfile marking) =>
-        marking.DescriptionFooter ? $"{text}\n\n{TestDataTextRo.Footer(marking.Tag)}" : text;
 
     private static decimal Round(decimal value) => Math.Round(value, 1);
 

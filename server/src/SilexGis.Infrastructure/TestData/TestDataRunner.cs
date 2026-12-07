@@ -6,10 +6,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Terrain;
 using SilexGis.Domain.TestData;
 using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Identity;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Terrain;
 
 namespace SilexGis.Infrastructure.TestData;
 
@@ -61,13 +63,26 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
             var profile = TestDataProfile.FromJson(run.Profile);
             var owner = run.RequestedBy
                 ?? throw new InvalidOperationException("A test-data run needs the account it is generated for.");
-            var plan = TestDataPlanner.Plan(profile);
+            TestDataGround ground;
+            await using (var scope = scopes.CreateAsyncScope())
+            {
+                ground = await TestDataTerrainReader.ReadAsync(
+                    scope.ServiceProvider.GetRequiredService<TerrainRasterIndex>(),
+                    scope.ServiceProvider.GetRequiredService<IDemSampleService>(),
+                    profile.Seed,
+                    TestDataPlanner.Regions(profile),
+                    ct);
+            }
+
+            var plan = TestDataPlanner.Plan(profile, ground);
             session = new TestDataSession(run.Id, owner, plan)
             {
                 AccountPasswordHash = run.AccountPasswordHash,
                 AlongsideExistingData = run.AlongsideExistingData,
             };
-            session.Note(TestDataNotes.InventedElevations);
+            session.Note(ground.MeasuredRegions.Count == 0
+                ? TestDataNotes.InventedElevations
+                : TestDataNotes.WithCount(TestDataNotes.TerrainElevations, ground.MeasuredRegions.Count));
             var holders = plan.People.AccountHolders.ToList();
             if (holders.Count > 0)
             {

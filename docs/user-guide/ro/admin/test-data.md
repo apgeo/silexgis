@@ -16,8 +16,11 @@ unui registru adevărat, fără peșterile, oamenii sau coordonatele reale ale c
 
 O rulare inventează un registru întreg, în ordinea aceasta:
 
-- **Locuri** — masive carstice reale din România, cu peșteri, intrări și zone carstice inventate în
-  ele. Câteva peșteri sunt protejate, unele sunt vizibile doar unui club.
+- **Locuri** — masive carstice reale (din România sau, pentru o rulare în engleză, din Marea
+  Britanie), cu peșteri, intrări și zone carstice inventate în ele. Acolo unde instalarea are o
+  construcție de teren peste un masiv, intrările stau pe terenul real și fiecare galerie rămâne sub
+  el; în rest, terenul este o suprafață inventată. Câteva peșteri sunt protejate, unele sunt
+  vizibile doar unui club.
 - **Oameni** — cluburi și organizații, speologii din evidențele lor și conturi pentru unii dintre
   ei, câte unul din fiecare fel. Adresele de e-mail și numerele de telefon sunt rezervate și nu
   ajung la nimeni.
@@ -33,12 +36,19 @@ O rulare inventează un registru întreg, în ordinea aceasta:
   pentru procesare; ture înregistrate pe telefon; exportul datelor unui cont.
 
 Fiecare obiect poartă eticheta **testgenerated**, iar fiecare descriere se încheie cu un rând care
-spune că sunt date de test. Același profil și aceeași sămânță dau mereu aceleași date.
+spune că sunt date de test. Același profil și aceeași sămânță dau mereu aceleași date pe aceeași
+instalare (terenul, când există, face parte din ce hotărăște unde stau peșterile).
+
+**Limba.** O rulare scrie în română sau în engleză: numele peșterilor, locurilor, oamenilor și
+cluburilor, fiecare text și fiecare etichetă. Rulările în engleză folosesc carstul britanic
+(Yorkshire Dales, Mendip, Țara Galilor de Sud și altele), dacă profilul nu numește alte regiuni;
+orice limbă poate fi așezată în orice regiune. Puținele rânduri făcute anume incomode (nume foarte
+lungi, toate diacriticele) rămân în română în ambele limbi.
 
 ## Pornirea unei rulări
 
 1. Alege un profil — **Mic** (25 de peșteri, un minut sau două), **Implicit** (500) sau **Mare**
-   (5.000) — și schimbă câmpurile arătate sau tot profilul, ca text, sub ele.
+   (5.000) — și o limbă, apoi schimbă câmpurile arătate sau tot profilul, ca text, sub ele.
 2. Ca să te poți autentifica mai târziu în conturile generate, dă-le o parolă; se păstrează doar
    amprenta ei.
 3. Apasă **Generează**. Dacă instalarea are deja peșteri, ture sau documente pe care nicio rulare nu

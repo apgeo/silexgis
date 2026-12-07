@@ -10,6 +10,10 @@ namespace SilexGis.Domain.TestData;
 /// optional field filled in, a caver whose name has an apostrophe and a hyphen, a trip whose title
 /// carries emoji. The same rows are chosen for the same plan every time.
 /// </summary>
+/// <remarks>
+/// The awkward texts stay Romanian in every language pack: diacritics are the point of them, and
+/// an English run needs its screens tested against them as much as a Romanian one does.
+/// </remarks>
 public static class TestDataEdgeCases
 {
     /// <summary>
@@ -27,17 +31,18 @@ public static class TestDataEdgeCases
     public const string EmojiTitle = "Tură de explorare 🦇🔦 — sifon depășit ✅";
 
     public static (IReadOnlyList<PlannedCave> Caves, TestDataPeoplePlan People, TestDataActivityPlan Activity) Apply(
-        IReadOnlyList<PlannedCave> caves, TestDataPeoplePlan people, TestDataActivityPlan activity, TestDataMarkingProfile marking)
+        IReadOnlyList<PlannedCave> caves, TestDataPeoplePlan people, TestDataActivityPlan activity, TestDataMarkingProfile marking, TestDataLanguagePack pack)
     {
         ArgumentNullException.ThrowIfNull(caves);
         ArgumentNullException.ThrowIfNull(people);
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(marking);
+        ArgumentNullException.ThrowIfNull(pack);
         var edited = caves.ToList();
         if (edited.Count >= 3)
         {
             edited[0] = edited[0] with { Name = LongName.Length > LongestName ? LongName[..LongestName].TrimEnd() : LongName };
-            edited[1] = edited[1] with { Description = LongDescription(edited[1].Name, marking) };
+            edited[1] = edited[1] with { Description = LongDescription(edited[1].Name, marking, pack) };
             edited[2] = edited[2] with
             {
                 OtherToponyms = null,
@@ -72,7 +77,7 @@ public static class TestDataEdgeCases
     }
 
     /// <summary>About thirty thousand characters: every diacritic, emoji, a long unbroken word, lines of every length.</summary>
-    private static string LongDescription(string caveName, TestDataMarkingProfile marking)
+    private static string LongDescription(string caveName, TestDataMarkingProfile marking, TestDataLanguagePack pack)
     {
         var text = new StringBuilder();
         text.Append(caveName).Append(" — descriere foarte lungă, păstrată întreagă din jurnalele clubului.\n\n");
@@ -86,6 +91,6 @@ public static class TestDataEdgeCases
             }
         }
 
-        return marking.DescriptionFooter ? $"{text}\n\n{TestDataTextRo.Footer(marking.Tag)}" : text.ToString();
+        return pack.Mark(text.ToString(), marking);
     }
 }

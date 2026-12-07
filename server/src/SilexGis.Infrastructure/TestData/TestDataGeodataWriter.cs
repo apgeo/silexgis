@@ -66,15 +66,15 @@ public static class TestDataGeodataWriter
             {
                 var near = caves[0].Entrances[0];
                 waypoints.Add(new TestDataWaypoint(
-                    $"Aven nou {rng.Between(1, 40)}", near.Lat + rng.Between(-0.004, 0.004), near.Lon + rng.Between(-0.004, 0.004),
-                    Math.Round(near.AltitudeM + rng.Between(-30.0, 30.0), 1), "găsit la tura de prospecție"));
+                    session.Pack.Format(session.Phrases.NewShaftWaypoint, rng.Between(1, 40)), near.Lat + rng.Between(-0.004, 0.004), near.Lon + rng.Between(-0.004, 0.004),
+                    Math.Round(near.AltitudeM + rng.Between(-30.0, 30.0), 1), session.Phrases.NewShaftNote));
             }
 
             var start = caves[0].Entrances[0];
             var track = TestDataGeoFiles.ApproachTrack(
                 rng, start.Lat - rng.Between(0.006, 0.015), start.Lon - rng.Between(-0.01, 0.01), start.AltitudeM - rng.Between(80.0, 300.0),
                 start.Lat, start.Lon, start.AltitudeM, day.ToDateTime(new TimeOnly(rng.Between(7, 10), rng.Between(0, 59)), DateTimeKind.Utc));
-            var tracks = new List<TestDataTrack> { new($"Abordare {caves[0].Name}", track) };
+            var tracks = new List<TestDataTrack> { new(session.Pack.Format(session.Phrases.ApproachTrack, caves[0].Name), track) };
             var format = Formats[n % Formats.Length];
             var name = $"{Tag.Slugify(Massif(caves[0].RegionCode))}-{day:yyyy-MM-dd}";
             var (bytes, extension, mime) = format switch
@@ -94,7 +94,7 @@ public static class TestDataGeodataWriter
             var geofile = new Geofile
             {
                 Name = name,
-                Description = Footer(session, $"Punctele și traseul turei din {day:d MMMM yyyy}."),
+                Description = session.Mark(session.Pack.Format(session.Phrases.GeofileDescription, day)),
                 FileId = stored.Id,
                 Format = format,
                 OwnerUserId = owner,
@@ -230,12 +230,12 @@ public static class TestDataGeodataWriter
                 (mime, kind) = ("image/tiff", FileKind.Raster);
                 map = new GeoreferencedMap
                 {
-                    Name = $"Harta geologică — {region.MassifName}",
-                    Description = Footer(session, "Hartă geologică inventată: zone de rocă trasate de generator după direcțiile de fracturare ale masivului."),
+                    Name = session.Pack.Format(session.Phrases.GeologicalMap, region.MassifName),
+                    Description = session.Mark(session.Phrases.GeologicalMapDescription),
                     MapKind = MapKind.Geological,
                     OwnerUserId = owner,
                     Visibility = Visibility.Authenticated,
-                    Attribution = "Generator de date de test",
+                    Attribution = session.Phrases.GeneratorCredit,
                     FileId = Guid.Empty,
                 };
             }
@@ -247,8 +247,8 @@ public static class TestDataGeodataWriter
                 (mime, kind) = ("image/png", FileKind.Image);
                 map = new GeoreferencedMap
                 {
-                    Name = $"Planșa {cave.Name}",
-                    Description = Footer(session, "Planșa peșterii, scanată; se așază pe hartă cu mâna."),
+                    Name = session.Pack.Format(session.Phrases.CaveSheet, cave.Name),
+                    Description = session.Mark(session.Phrases.CaveSheetDescription),
                     MapKind = MapKind.CaveMap,
                     CaveFeatureId = session.Caves[cave.Index],
                     OwnerUserId = owner,
@@ -263,8 +263,8 @@ public static class TestDataGeodataWriter
                 (mime, kind) = ("image/png", FileKind.Image);
                 map = new GeoreferencedMap
                 {
-                    Name = $"Foaie topografică veche {rng.Between(1, 60)}",
-                    Description = Footer(session, "Foaie topografică veche, scanată fără coordonate."),
+                    Name = session.Pack.Format(session.Phrases.OldMapSheet, rng.Between(1, 60)),
+                    Description = session.Mark(session.Phrases.OldMapSheetDescription),
                     MapKind = MapKind.Topographic,
                     OwnerUserId = owner,
                     Visibility = Visibility.Authenticated,
@@ -304,7 +304,7 @@ public static class TestDataGeodataWriter
         {
             var rng = TestDataRng.For(session.Profile.Seed, "plan", cave.Index);
             var owner = AccountOwner(session, rng);
-            var title = $"Plan {cave.Name}";
+            var title = session.Pack.Format(session.Phrases.CavePlan, cave.Name);
             await using var stream = new MemoryStream(TestDataMapPictures.CavePlanPng(cave.Network!), writable: false);
             var content = await intake.FromStreamAsync(stream, $"plan-{Tag.Slugify(cave.Name)}.png", "image/png", ct);
             var made = documents.Create(content with { Kind = FileKind.Image }, title, owner, owner, cave.Network!.Surveys[^1].Date);
@@ -398,12 +398,12 @@ public static class TestDataGeodataWriter
         {
             var (deviceUser, accountOf) = session.DevicePeople[0];
             var places = Enumerable.Range(0, 4).Select(i => new TestDataPhonePlace(
-                Guid.CreateVersion7(), i == 0 ? "Intrare" : $"Marcaj {i}", $"P{i + 1}", i == 0 ? 0 : -rng.Between(10.0, 120.0), i == 0)).ToList();
+                Guid.CreateVersion7(), i == 0 ? session.Phrases.PhoneEntrance : session.Pack.Format(session.Phrases.PhoneMarker, i), $"P{i + 1}", i == 0 ? 0 : -rng.Between(10.0, 120.0), i == 0)).ToList();
             var started = new DateTimeOffset(TestDataPlanner.LastDay.Year - 1, rng.Between(5, 9), rng.Between(1, 28), rng.Between(7, 10), 0, 0, TimeSpan.Zero);
-            var scans = places.Select((p, i) => new TestDataPhoneScan(p.Id, started.AddMinutes(20 + (i * rng.Between(15, 40))), i == 1 ? "coardă fixată" : null)).ToList();
+            var scans = places.Select((p, i) => new TestDataPhoneScan(p.Id, started.AddMinutes(20 + (i * rng.Between(15, 40))), i == 1 ? session.Phrases.FixedRope : null)).ToList();
             var archive = TestDataSpeleolocArchive.Write(
                 ScratchDirectory, deviceUser, Guid.CreateVersion7(), archiveCave.Name, archiveCave.IdentificationCode, places,
-                Guid.CreateVersion7(), $"Tură în {archiveCave.Name}", started, scans[^1].At.AddMinutes(90), "jurnal din telefon", scans);
+                Guid.CreateVersion7(), session.Pack.Format(session.Phrases.PhoneTrip, archiveCave.Name), started, scans[^1].At.AddMinutes(90), session.Phrases.PhoneLog, scans);
             var file = await StoreAsync(archive, $"speleo_loc_{started:yyyy-MM-dd_HH-mm-ss}.zip", "application/zip", accountOf);
             db.SpeleolocImportSessions.Add(new SpeleolocImportSession
             {
@@ -450,7 +450,7 @@ public static class TestDataGeodataWriter
                     Derivative = derivative,
                     Settings = TerrainDerivativeRegistry.Describe(settings),
                     SettingsHash = hash,
-                    Name = derivative == TerrainDerivative.Hillshade ? "Relief umbrit (generat)" : "Pantă (generată)",
+                    Name = derivative == TerrainDerivative.Hillshade ? session.Phrases.HillshadeLayer : session.Phrases.SlopeLayer,
                 };
                 db.TerrainDerivativeLayers.Add(layer);
                 db.ProcessingJobs.Add(Job(ProcessingJobKinds.TerrainDerivative, new TerrainDerivativePayload(layer.Id)));
@@ -513,7 +513,7 @@ public static class TestDataGeodataWriter
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(session);
-        var name = $"Hartă turistică club ({session.Profile.Seed.ToString(CultureInfo.InvariantCulture)})";
+        var name = session.Pack.Format(session.Phrases.ClubMapLayer, session.Profile.Seed.ToString(CultureInfo.InvariantCulture));
         if (await db.MapLayers.AnyAsync(l => l.Name == name, ct))
         {
             return;
@@ -524,8 +524,8 @@ public static class TestDataGeodataWriter
             Name = name,
             LayerKind = MapLayerKind.Xyz,
             UrlTemplate = "https://tiles.club.invalid/{z}/{x}/{y}.png",
-            Attribution = "Generator de date de test",
-            GroupName = "Generat",
+            Attribution = session.Phrases.GeneratorCredit,
+            GroupName = session.Phrases.GeneratedLayerGroup,
             MinZoom = 8,
             MaxZoom = 17,
             Enabled = false,
@@ -551,8 +551,6 @@ public static class TestDataGeodataWriter
         return rng.Pick(accounts);
     }
 
-    internal static string Footer(TestDataSession session, string text) =>
-        session.Profile.Marking.DescriptionFooter ? $"{text}\n\n{TestDataTextRo.Footer(session.Profile.Marking.Tag)}" : text;
 
     internal static ProcessingJob Job<T>(string kind, T payload) => new() { Kind = kind, Payload = Payload(payload) };
 
@@ -587,7 +585,10 @@ public static class TestDataGeodataWriter
         return member.Id;
     }
 
-    /// <summary>A club's sheet of past trips, in the columns and the words clubs use.</summary>
+    /// <summary>
+    /// A club's sheet of past trips, in the columns and the words clubs use. It stays Romanian in
+    /// every language pack: it is the spreadsheet layout the trip-journal import reads.
+    /// </summary>
     private static string TripSheet(TestDataSession session, TestDataRng rng)
     {
         var text = new StringBuilder("Nr crt,Data inceput,Data sfarsit,Titlu,Tara,Masiv/Zona,Pesteri,Propus de,Participanti,Detalii,Tip\n");

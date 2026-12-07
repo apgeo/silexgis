@@ -38,15 +38,6 @@ public static class TestDataDocumentsWriter
 
     public const string DocumentTypeCode = "testgen_survey_notes";
 
-    private const string DocumentTypeSchema =
-        """
-        {"type":"object","properties":{
-          "cave_name":{"type":"string","title":"Peșteră"},
-          "surveyed_length_m":{"type":"number","title":"Lungime cartată (m)","minimum":0},
-          "grade":{"type":"string","title":"Grad BCRA","enum":["2","3","4","5","6","X"]}
-        }}
-        """;
-
     private static readonly string[] Licences = [PhotoLicences.AllRightsReserved, PhotoLicences.CcBy, PhotoLicences.CcBySa, PhotoLicences.Cc0, PhotoLicences.CcByNc];
 
     /// <summary>The run's own document type, with a metadata schema; made in a step without the run's transaction (its writer keeps its own).</summary>
@@ -62,7 +53,8 @@ public static class TestDataDocumentsWriter
         }
 
         var type = await types.CreateAsync(new DocumentTypeInput(
-            DocumentTypeCode, "Note de cartare (generate)", "Notele unei echipe de cartare; tip adăugat de generatorul de date de test.", 900, DocumentTypeSchema), ct);
+            DocumentTypeCode, session.Phrases.SurveyNotesDocumentType, session.Phrases.SurveyNotesDocumentTypeDescription, 900,
+            TestDataSchemas.SurveyNotes(session.Phrases)), ct);
         session.Register(db, "document_types", type.Id);
         session.Count(TestDataSession.CountKind("document_types"));
         await db.SaveChangesAsync(ct);
@@ -79,17 +71,17 @@ public static class TestDataDocumentsWriter
         foreach (var club in session.Plan.People.Clubs)
         {
             var rng = TestDataRng.For(session.Profile.Seed, "cabinet", club.Index);
-            var name = TestDataCorpusRo.CabinetName(rng, club.Name);
+            var name = session.Pack.CabinetName(rng, club.Name);
             for (var n = 2; taken.Contains(name); n++)
             {
-                name = $"{TestDataCorpusRo.CabinetName(rng, club.Name)} ({n})";
+                name = $"{session.Pack.CabinetName(rng, club.Name)} ({n})";
             }
 
             taken.Add(name);
-            var root = await cabinets.CreateAsync(name, $"Arhiva clubului {club.Name}.", null, ct);
+            var root = await cabinets.CreateAsync(name, session.Pack.Format(session.Phrases.ClubArchiveDescription, club.Name), null, ct);
             root.DefaultVisibility = Visibility.Authenticated;
             await session.SaveAndRegisterAsync(db, ct);
-            var shelf = await cabinets.CreateAsync("Rapoarte de tură", "Rapoartele turelor clubului.", root.Id, ct);
+            var shelf = await cabinets.CreateAsync(session.Phrases.TripReportShelf, session.Phrases.TripReportShelfDescription, root.Id, ct);
             await session.SaveAndRegisterAsync(db, ct);
             session.ClubCabinets[club.Index] = shelf.Id;
         }
@@ -120,7 +112,7 @@ public static class TestDataDocumentsWriter
                 {
                     var visit = visits.Count > 0 ? rng.Pick(visits) : null;
                     var scene = p == 0 ? TestDataPictureScene.Entrance : rng.Chance(0.75) ? TestDataPictureScene.Interior : TestDataPictureScene.Surface;
-                    var chamber = scene == TestDataPictureScene.Interior ? TestDataCorpusRo.ChamberName(rng) : null;
+                    var chamber = scene == TestDataPictureScene.Interior ? session.Pack.ChamberName(rng) : null;
                     var entrance = cave.Entrances[0];
                     var day = visit?.Date ?? new DateOnly(rng.Between(2005, 2025), rng.Between(5, 9), rng.Between(1, 28));
                     var facts = new TestDataPictureFacts(
@@ -131,7 +123,7 @@ public static class TestDataDocumentsWriter
                         TestDataPictures.Camera(rng),
                         scene == TestDataPictureScene.Interior ? null : rng.Between(0.0, 359.0));
                     var bytes = TestDataPictures.Jpeg(rng, scene, facts, profile.PhotoWidth);
-                    var caption = TestDataCorpusRo.PhotoCaption(rng, cave.Name, chamber);
+                    var caption = session.Pack.PhotoCaption(rng, cave.Name, chamber);
                     var file = await StoreAsync(services, stored, bytes, $"IMG_{day:yyyyMMdd}_{rng.Between(1000, 9999)}.jpg", "image/jpeg", caption, Owner(session, visit), day, club, ct);
                     var photographer = visit?.Members.Count > 0 ? rng.Pick(visit.Members).CaverIndex : (int?)null;
                     db.PhotoDetails.Add(new PhotoDetails
@@ -139,7 +131,7 @@ public static class TestDataDocumentsWriter
                         DocumentId = file.Version.DocumentId,
                         Caption = caption,
                         PhotographerCaverId = photographer is { } ph ? session.Cavers[ph] : null,
-                        PhotographerName = photographer is null ? "Arhiva clubului" : null,
+                        PhotographerName = photographer is null ? session.Phrases.ClubArchiveCredit : null,
                         LicenceCode = rng.Pick(Licences),
                         PlaceName = chamber,
                     });
@@ -168,8 +160,8 @@ public static class TestDataDocumentsWriter
                     var kind = rng.Pick([TestDataDocumentKind.SurveyNotes, TestDataDocumentKind.Article, TestDataDocumentKind.Permit, TestDataDocumentKind.BiologyNote]);
                     var year = (visits.Count > 0 ? rng.Pick(visits).Date.Year : rng.Between(1990, 2025));
                     var people = visits.SelectMany(v => v.Members).Select(m => session.Plan.People.Cavers[m.CaverIndex].FullName).Distinct().Take(5).ToList();
-                    var title = TestDataCorpusRo.DocumentTitle(rng, kind, cave.Name, year);
-                    var body = Footer(session, TestDataCorpusRo.DocumentBody(rng, kind, cave.Name, Massif(session, cave), year, people));
+                    var title = session.Pack.DocumentTitle(rng, kind, cave.Name, year);
+                    var body = session.Mark(session.Pack.DocumentBody(rng, kind, cave.Name, Massif(session, cave), year, people));
                     var (bytes, extension, mime) = kind switch
                     {
                         TestDataDocumentKind.Article or TestDataDocumentKind.Permit => (Pdf(title, body), ".pdf", "application/pdf"),
@@ -201,9 +193,9 @@ public static class TestDataDocumentsWriter
                 // A recording of water dripping in the largest caves.
                 if (cave.SurveyedLength is > 2000 && rng.Chance(0.5))
                 {
-                    var file = await StoreAsync(services, stored, TestDataPictures.DripWav(rng), $"picaturi-{Tag.Slugify(cave.Name)}.wav", "audio/wav",
-                        $"Picături în {cave.Name}", session.OwnerUserId, null, club, ct);
-                    db.Attachments.Add(new Attachment { FileId = file.File.Id, FeatureId = caveId, Role = AttachmentRole.Other, Caption = "Înregistrare de sunet", SortOrder = 200, AddedBy = session.OwnerUserId });
+                    var file = await StoreAsync(services, stored, TestDataPictures.DripWav(rng), $"{session.Phrases.DripRecordingFile}-{Tag.Slugify(cave.Name)}.wav", "audio/wav",
+                        session.Pack.Format(session.Phrases.DripRecordingTitle, cave.Name), session.OwnerUserId, null, club, ct);
+                    db.Attachments.Add(new Attachment { FileId = file.File.Id, FeatureId = caveId, Role = AttachmentRole.Other, Caption = session.Phrases.SoundRecordingCaption, SortOrder = 200, AddedBy = session.OwnerUserId });
                 }
             }
 
@@ -238,12 +230,12 @@ public static class TestDataDocumentsWriter
                 var cave = session.Plan.Caves[trip.CaveIndices[0]];
                 var guest = trip.Members.Select(m => session.Plan.People.Cavers[m.CaverIndex]).FirstOrDefault(c => c.ForeignGuest);
                 var kind = trip.ExpeditionIndex is null ? TestDataDocumentKind.TripReport : TestDataDocumentKind.ExpeditionReport;
-                var title = TestDataCorpusRo.DocumentTitle(rng, kind, cave.Name, trip.Date.Year);
+                var title = session.Pack.DocumentTitle(rng, kind, cave.Name, trip.Date.Year);
                 var people = trip.Members.Select(m => session.Plan.People.Cavers[m.CaverIndex].FullName).ToList();
                 var body = guest is not null
-                    ? TestDataCorpusRo.EnglishGuestReport(rng, cave.Name, trip.Date.Year)
-                    : TestDataCorpusRo.DocumentBody(rng, kind, cave.Name, Massif(session, cave), trip.Date.Year, people);
-                var file = await StoreAsync(services, stored, services.Docx.Write(Blocks(title, Footer(session, body))), Tag.Slugify(title) + ".docx",
+                    ? session.Pack.GuestReport(rng, cave.Name, trip.Date.Year)
+                    : session.Pack.DocumentBody(rng, kind, cave.Name, Massif(session, cave), trip.Date.Year, people);
+                var file = await StoreAsync(services, stored, services.Docx.Write(Blocks(title, session.Mark(body))), Tag.Slugify(title) + ".docx",
                     services.Docx.ContentType, title, Owner(session, trip), trip.Date, trip.ClubIndex is { } c ? session.Clubs[c] : null, ct);
                 db.Attachments.Add(new Attachment { FileId = file.File.Id, EntityType = AttachedEntityType.TripLog, EntityId = session.Trips[trip.Index], Role = AttachmentRole.Report, AddedBy = session.OwnerUserId });
                 Comments(db, session, rng, file.Version.DocumentId);
@@ -288,8 +280,8 @@ public static class TestDataDocumentsWriter
             {
                 var album = new Album
                 {
-                    Title = TestDataCorpusRo.AlbumTitle(rng, camp.Name, camp.Start.Year),
-                    Description = Footer(session, "Fotografiile taberei."),
+                    Title = session.Pack.AlbumTitle(rng, camp.Name, camp.Start.Year),
+                    Description = session.Mark(session.Phrases.CampPhotosDescription),
                     OwnerUserId = session.OwnerUserId,
                     CavingGroupId = session.Clubs[camp.ClubIndex],
                     Visibility = camp.Visibility,
@@ -317,11 +309,11 @@ public static class TestDataDocumentsWriter
 
             if (inMassif.Count > 0)
             {
-                var name = $"Obiectivele: {camp.Name}";
+                var name = session.Pack.Format(session.Phrases.CampTargets, camp.Name);
                 var slug = Tag.Slugify(name);
                 if (takenSets.Add(slug))
                 {
-                    var set = new FeatureSet { Name = name.Length > 100 ? name[..100] : name, Slug = slug.Length > 100 ? slug[..100] : slug, Description = "Peșterile pe care tabăra și-a propus să le exploreze." };
+                    var set = new FeatureSet { Name = name.Length > 100 ? name[..100] : name, Slug = slug.Length > 100 ? slug[..100] : slug, Description = session.Phrases.CampTargetsDescription };
                     db.FeatureSets.Add(set);
                     foreach (var cave in inMassif.Take(rng.Between(3, 12)))
                     {
@@ -339,14 +331,15 @@ public static class TestDataDocumentsWriter
             foreach (var club in session.Plan.People.Clubs.Where(c => session.ClubCabinets.ContainsKey(c.Index)))
             {
                 var rng = TestDataRng.For(session.Profile.Seed, "inventory", club.Index);
-                var rows = new List<IReadOnlyList<SheetCell>> { new[] { SheetCell.Title("Obiect"), SheetCell.Title("Cantitate"), SheetCell.Title("Stare") } };
-                foreach (var item in new[] { "Coardă statică 10,5 mm, 50 m", "Coardă statică 9 mm, 30 m", "Blocator de piept", "Descensor", "Cască", "Lampă frontală", "Plăcuțe de ancorare", "Carabiniere cu siguranță", "Sac de transport", "Trusă de prim ajutor" })
+                var phrases = session.Phrases;
+                var rows = new List<IReadOnlyList<SheetCell>> { phrases.InventoryHeadings.Select(SheetCell.Title).ToArray() };
+                foreach (var item in phrases.InventoryItems)
                 {
-                    rows.Add([SheetCell.Of(item), SheetCell.Of(rng.Between(1, 40)), SheetCell.Of(rng.Pick(["bună", "uzată", "de verificat", "nouă"]))]);
+                    rows.Add([SheetCell.Of(item), SheetCell.Of(rng.Between(1, 40)), SheetCell.Of(rng.Pick(phrases.InventoryConditions))]);
                 }
 
-                var title = $"Inventarul echipamentului {club.Name}";
-                var file = await StoreAsync(services, stored, services.Xlsx.Write("Inventar", rows), Tag.Slugify(title) + ".xlsx", services.Xlsx.ContentType,
+                var title = session.Pack.Format(session.Phrases.InventoryTitle, club.Name);
+                var file = await StoreAsync(services, stored, services.Xlsx.Write(session.Phrases.InventorySheet, rows), Tag.Slugify(title) + ".xlsx", services.Xlsx.ContentType,
                     title, session.OwnerUserId, TestDataPlanner.LastDay, session.Clubs[club.Index], ct);
                 db.CabinetDocuments.Add(new CabinetDocument { CabinetId = session.ClubCabinets[club.Index], DocumentId = file.Version.DocumentId });
             }
@@ -389,7 +382,7 @@ public static class TestDataDocumentsWriter
             return;
         }
 
-        var batch = await batches.OpenAsync(session.OwnerUserId, UploadSource.Archive, "Fotografii din arhiva clubului (generate)", null, null, "Generatorul de date de test", ct);
+        var batch = await batches.OpenAsync(session.OwnerUserId, UploadSource.Archive, session.Phrases.ArchivePhotoBatch, null, null, session.Phrases.GeneratorName, ct);
         session.Register(db, "upload_batches", batch.Id);
         session.Count(TestDataSession.CountKind("upload_batches"));
         await db.SaveChangesAsync(ct);
@@ -413,11 +406,11 @@ public static class TestDataDocumentsWriter
             return;
         }
 
-        var first = new DocumentComment { DocumentId = document, Body = Body(TestDataCorpusRo.Comment(rng)), AuthorId = rng.Pick(authors) };
+        var first = new DocumentComment { DocumentId = document, Body = Body(session.Pack.Comment(rng)), AuthorId = rng.Pick(authors) };
         db.DocumentComments.Add(first);
         for (var r = 0; r < rng.Between(0, 2); r++)
         {
-            db.DocumentComments.Add(new DocumentComment { DocumentId = document, ParentId = first.Id, Body = Body(TestDataCorpusRo.Comment(rng)), AuthorId = rng.Pick(authors) });
+            db.DocumentComments.Add(new DocumentComment { DocumentId = document, ParentId = first.Id, Body = Body(session.Pack.Comment(rng)), AuthorId = rng.Pick(authors) });
         }
 
         // Held to the length a comment may have, as a person's is.
@@ -524,6 +517,4 @@ public static class TestDataDocumentsWriter
     private static string Massif(TestDataSession session, PlannedCave cave) =>
         session.Plan.Regions.FirstOrDefault(r => r.Region.Code == cave.RegionCode)?.Region.MassifName ?? cave.Region;
 
-    private static string Footer(TestDataSession session, string text) =>
-        session.Profile.Marking.DescriptionFooter ? $"{text}\n\n{TestDataTextRo.Footer(session.Profile.Marking.Tag)}" : text;
 }

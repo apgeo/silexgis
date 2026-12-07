@@ -20,7 +20,8 @@ public static class TestDataTopoDroid
     public const int DatabaseVersion = 60;
 
     public static byte[] Archive(
-        CaveNetwork network, string surveyName, string caveTitle, IReadOnlyList<string> team, double entranceLon, double entranceLat, double entranceAltitudeM)
+        CaveNetwork network, string surveyName, string caveTitle, IReadOnlyList<string> team, double entranceLon, double entranceLat, double entranceAltitudeM,
+        string note = "Topografie inventată de generatorul de date de test. Nu este o peșteră reală.")
     {
         ArgumentNullException.ThrowIfNull(network);
         ArgumentNullException.ThrowIfNull(team);
@@ -53,7 +54,7 @@ public static class TestDataTopoDroid
         {
             Entry(archive, "manifest", manifest);
             Entry(archive, "survey.sql", sql.ToString());
-            Entry(archive, name + ".txt", "Topografie inventată de generatorul de date de test. Nu este o peșteră reală.\n");
+            Entry(archive, name + ".txt", note + "\n");
         }
 
         return buffer.ToArray();

@@ -17,7 +17,8 @@ public sealed record TestDataActivityVocabulary(
     IReadOnlyDictionary<string, long> ParticipantRoles,
     IReadOnlyDictionary<string, long> RosterRoles,
     Guid ChecklistId,
-    IReadOnlyList<Guid> ChecklistItems);
+    IReadOnlyList<Guid> ChecklistItems,
+    IReadOnlyList<string> SurveyMethods);
 
 /// <summary>
 /// Writes what the run's people did: trips through the trip writer (so rosters, cave links and
@@ -29,26 +30,9 @@ public static class TestDataActivityWriter
 {
     public const int TripChunk = 100;
 
-    public const string ChecklistTitle = "Echipament de cartare (generat)";
-
     public const string AddedParticipantRole = "testgen_rigger";
 
     public const string AddedRosterRole = "testgen_scientist";
-
-    private const string FieldDataSchema =
-        """
-        {"type":"object","properties":{
-          "length_m":{"type":"number","title":"Lungime cartată (m)","minimum":0},
-          "stations":{"type":"integer","title":"Stații","minimum":0},
-          "method":{"type":"string","title":"Metodă","enum":["DistoX","busolă și clinometru","stație totală"]}
-        }}
-        """;
-
-    private static readonly string[] ChecklistItems =
-    [
-        "DistoX încărcat și calibrat", "Carnet de teren și creioane", "Ruletă de rezervă", "Lampă de rezervă",
-        "Baterii pentru toate aparatele", "Hartă cu stațiile cunoscute",
-    ];
 
     /// <summary>
     /// The run's own trip type (a mapping trip whose field data has a schema), its checklist, and an
@@ -61,31 +45,32 @@ public static class TestDataActivityWriter
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(tripTypes);
         ArgumentNullException.ThrowIfNull(session);
-        var checklist = await db.Checklists.FirstOrDefaultAsync(c => c.Title == ChecklistTitle && c.OwnerUserId == session.OwnerUserId, ct);
+        var phrases = session.Phrases;
+        var checklist = await db.Checklists.FirstOrDefaultAsync(c => c.Title == phrases.SurveyChecklistTitle && c.OwnerUserId == session.OwnerUserId, ct);
         if (checklist is null)
         {
             checklist = new Checklist
             {
-                Title = ChecklistTitle,
-                Description = "Ce verifică echipa de cartare înainte să plece; listă adăugată de generatorul de date de test.",
+                Title = phrases.SurveyChecklistTitle,
+                Description = phrases.SurveyChecklistDescription,
                 OwnerUserId = session.OwnerUserId,
                 Visibility = Visibility.Authenticated,
             };
             db.Checklists.Add(checklist);
-            for (var i = 0; i < ChecklistItems.Length; i++)
+            for (var i = 0; i < phrases.SurveyChecklistItems.Count; i++)
             {
-                db.ChecklistItems.Add(new ChecklistItem { ChecklistId = checklist.Id, Text = ChecklistItems[i], SortOrder = i });
+                db.ChecklistItems.Add(new ChecklistItem { ChecklistId = checklist.Id, Text = phrases.SurveyChecklistItems[i], SortOrder = i });
             }
         }
 
         if (!await db.TripParticipantRoles.AnyAsync(r => r.Code == AddedParticipantRole, ct))
         {
-            db.TripParticipantRoles.Add(new TripParticipantRole { Code = AddedParticipantRole, Name = "Echipator (generat)", SortOrder = 900 });
+            db.TripParticipantRoles.Add(new TripParticipantRole { Code = AddedParticipantRole, Name = phrases.AddedParticipantRole, SortOrder = 900 });
         }
 
         if (!await db.ExpeditionRosterRoles.AnyAsync(r => r.Code == AddedRosterRole, ct))
         {
-            db.ExpeditionRosterRoles.Add(new ExpeditionRosterRole { Code = AddedRosterRole, Name = "Cercetător (generat)", SortOrder = 900 });
+            db.ExpeditionRosterRoles.Add(new ExpeditionRosterRole { Code = AddedRosterRole, Name = phrases.AddedRosterRole, SortOrder = 900 });
         }
 
         await session.SaveAndRegisterAsync(db, ct);
@@ -94,10 +79,10 @@ public static class TestDataActivityWriter
         {
             var type = await tripTypes.CreateAsync(new TripTypeInput(
                 TestDataActivityPlanner.AddedTripTypeCode,
-                "Cartare de tabără (generată)",
-                "O tură de cartare făcută dintr-o tabără, cu lungimea, stațiile și metoda în datele de teren.",
+                phrases.CampSurveyTripType,
+                phrases.CampSurveyTripTypeDescription,
                 900,
-                FieldDataSchema,
+                TestDataSchemas.TripFieldData(phrases),
                 null,
                 null,
                 checklist.Id), ct);
@@ -112,7 +97,11 @@ public static class TestDataActivityWriter
             await db.TripParticipantRoles.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, ct),
             await db.ExpeditionRosterRoles.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, ct),
             checklist.Id,
-            items);
+            items,
+            TestDataSchemas.AllowedValues(
+                await db.TripTypes.AsNoTracking().Where(t => t.Code == TestDataActivityPlanner.AddedTripTypeCode).Select(t => t.FieldDataSchema).FirstOrDefaultAsync(ct),
+                "method",
+                phrases.SurveyMethods));
     }
 
     public static async Task WriteExpeditionsAsync(SilexGisDbContext db, TestDataSession session, CancellationToken ct)
@@ -206,7 +195,7 @@ public static class TestDataActivityWriter
                 RopeMetres = planned.RopeMetres,
                 HadIncident = planned.HadIncident,
                 Sections = planned.TypeCode == TestDataActivityPlanner.AddedTripTypeCode && !planned.Future
-                    ? new TripSectionWrite(FieldData(planned), null, null)
+                    ? new TripSectionWrite(FieldData(planned, vocabulary.SurveyMethods), null, null)
                     : new TripSectionWrite(null, null, null),
             };
             var trip = await trips.CreateAsync(
@@ -349,12 +338,12 @@ public static class TestDataActivityWriter
         return session.OwnerUserId;
     }
 
-    private static string FieldData(PlannedTrip trip) =>
+    private static string FieldData(PlannedTrip trip, IReadOnlyList<string> methods) =>
         System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["length_m"] = (double)(trip.LengthSurveyedM ?? 40),
             ["stations"] = trip.SurveyStations ?? 8,
-            ["method"] = trip.Index % 3 == 0 ? "busolă și clinometru" : "DistoX",
+            ["method"] = methods[trip.Index % 3 == 0 && methods.Count > 1 ? 1 : 0],
         });
 
     private static DateTimeOffset At(DateOnly day) => new(day.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);

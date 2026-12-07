@@ -24,6 +24,15 @@ public sealed class TestDataSession(Guid runId, Guid ownerUserId, TestDataWorldP
 
     public TestDataProfile Profile => Plan.Profile;
 
+    /// <summary>The language the run writes in.</summary>
+    public TestDataLanguagePack Pack => TestDataLanguagePacks.For(Profile.Locale);
+
+    /// <summary>The run's language's labels and templates.</summary>
+    public TestDataPhrases Phrases => Pack.Phrases;
+
+    /// <summary>A description with the generated-data footer, when the profile asks for one.</summary>
+    public string Mark(string text) => Pack.Mark(text, Profile.Marking);
+
     public SortedDictionary<string, int> Counts { get; } = new(StringComparer.Ordinal);
 
     public List<string> Notes { get; } = [];

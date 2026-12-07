@@ -11,8 +11,11 @@ namespace SilexGis.Infrastructure.TestData;
 /// </summary>
 public static class TestDataNotes
 {
-    /// <summary>Elevations come from an invented surface, not from a terrain build.</summary>
+    /// <summary>Elevations come from an invented surface: the installation has no terrain build over the run's regions.</summary>
     public const string InventedElevations = "inventedElevations";
+
+    /// <summary>Elevations in this many regions come from the installation's terrain build.</summary>
+    public const string TerrainElevations = "terrainElevations";
 
     /// <summary>Club-only visibility was written as signed-in-only: the run made no caving group to bind caves to.</summary>
     public const string ClubOnlyAsSignedIn = "clubOnlyAsSignedIn";

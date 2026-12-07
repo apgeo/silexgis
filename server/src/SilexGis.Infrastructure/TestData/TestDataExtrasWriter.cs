@@ -15,7 +15,8 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.TestData;
 
 /// <summary>The vocabulary a run adds beside the shipped one: its own rows, or the same codes an earlier run left.</summary>
-public sealed record TestDataExtraVocabulary(long CaveTypeId, long EntranceTypeId, long RockTypeId, long LinkKindId, long FeatureTypeId);
+public sealed record TestDataExtraVocabulary(
+    long CaveTypeId, long EntranceTypeId, long RockTypeId, long LinkKindId, long FeatureTypeId, IReadOnlyList<string> SpringUses);
 
 /// <summary>
 /// The rest of what the people part owns: vocabulary an installation adds of its own (a cave
@@ -31,15 +32,6 @@ public static class TestDataExtrasWriter
     public const string RockTypeCode = "testgen_travertine";
     public const string LinkKindCode = "testgen_dye_trace";
     public const string FeatureTypeCode = "testgen_captured_spring";
-
-    private const string FeatureTypeSchema =
-        """
-        {"type":"object","properties":{
-          "debit_ls":{"type":"number","title":"Debit (l/s)","minimum":0},
-          "captat_in":{"type":"integer","title":"Captat în anul","minimum":1900},
-          "folosinta":{"type":"string","title":"Folosință","enum":["apă potabilă","irigații","abandonat"]}
-        }}
-        """;
 
     /// <summary>Which planned caves take the added cave type and rock: a few, spread over the run.</summary>
     public static bool TakesExtraCaveType(PlannedCave cave) => cave is not null && cave.Index % 40 == 7;
@@ -70,14 +62,15 @@ public static class TestDataExtrasWriter
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(featureTypes);
         ArgumentNullException.ThrowIfNull(session);
+        var phrases = session.Phrases;
         var caveType = await db.CaveTypes.FirstOrDefaultAsync(t => t.Code == CaveTypeCode, ct)
-            ?? db.CaveTypes.Add(new CaveType { Code = CaveTypeCode, Name = "Peșteră cu gheață (generată)", SortOrder = 900 }).Entity;
+            ?? db.CaveTypes.Add(new CaveType { Code = CaveTypeCode, Name = phrases.IceCaveType, SortOrder = 900 }).Entity;
         var entranceType = await db.EntranceTypes.FirstOrDefaultAsync(t => t.Code == EntranceTypeCode, ct)
-            ?? db.EntranceTypes.Add(new EntranceType { Code = EntranceTypeCode, Name = "Gură de aven (generată)", SortOrder = 900 }).Entity;
+            ?? db.EntranceTypes.Add(new EntranceType { Code = EntranceTypeCode, Name = phrases.ShaftEntranceType, SortOrder = 900 }).Entity;
         var rockType = await db.RockTypes.FirstOrDefaultAsync(t => t.Code == RockTypeCode, ct)
-            ?? db.RockTypes.Add(new RockType { Code = RockTypeCode, Name = "Travertin (generat)", SortOrder = 900 }).Entity;
+            ?? db.RockTypes.Add(new RockType { Code = RockTypeCode, Name = phrases.TravertineRock, SortOrder = 900 }).Entity;
         var linkKind = await db.LinkKinds.FirstOrDefaultAsync(t => t.Code == LinkKindCode, ct)
-            ?? db.LinkKinds.Add(new LinkKind { Code = LinkKindCode, Name = "Trasare cu colorant (generată)", SortOrder = 900, Locating = false }).Entity;
+            ?? db.LinkKinds.Add(new LinkKind { Code = LinkKindCode, Name = phrases.DyeTraceLinkKind, SortOrder = 900, Locating = false }).Entity;
         await session.SaveAndRegisterAsync(db, ct);
 
         // The kind writer saves by itself, so the kind it makes is listed by hand.
@@ -86,8 +79,8 @@ public static class TestDataExtrasWriter
         {
             featureType = await featureTypes.CreateAsync(new FeatureTypeInput(
                 FeatureTypeCode,
-                "Izvor captat (generat)",
-                "Un izvor carstic captat, cu debitul și folosința lui; tip adăugat de generatorul de date de test.",
+                phrases.CapturedSpringType,
+                phrases.CapturedSpringTypeDescription,
                 900,
                 FeatureCategory.Surface,
                 [GeometryClass.Point],
@@ -95,13 +88,15 @@ public static class TestDataExtrasWriter
                 ProtectedDisplay.SnapPoint,
                 SymbolFile: null,
                 Style: null,
-                FeatureTypeSchema), ct);
+                TestDataSchemas.CapturedSpring(phrases)), ct);
             session.Register(db, "feature_types", featureType.Id);
             session.Count(TestDataSession.CountKind("feature_types"));
             await db.SaveChangesAsync(ct);
         }
 
-        return new TestDataExtraVocabulary(caveType.Id, entranceType.Id, rockType.Id, linkKind.Id, featureType.Id);
+        return new TestDataExtraVocabulary(
+            caveType.Id, entranceType.Id, rockType.Id, linkKind.Id, featureType.Id,
+            TestDataSchemas.AllowedValues(featureType.PropertiesSchema, "folosinta", phrases.SpringUses));
     }
 
     /// <summary>Links between caves of one massif, every kind of link at least once, the added kind included.</summary>
@@ -160,7 +155,7 @@ public static class TestDataExtrasWriter
                     FromId = key.Item1,
                     ToId = key.Item2,
                     LinkKindId = kind,
-                    Note = rng.Chance(0.5) ? $"Legătură între {from.Name} și {to.Name}, după observațiile de teren." : null,
+                    Note = rng.Chance(0.5) ? session.Pack.Format(session.Phrases.FeatureLinkNote, from.Name, to.Name) : null,
                 });
             }
         }
@@ -230,14 +225,14 @@ public static class TestDataExtrasWriter
             {
                 ["debit_ls"] = Math.Round(rng.Between(0.5, 120.0), 1),
                 ["captat_in"] = rng.Between(1950, 2015),
-                ["folosinta"] = rng.Pick(["apă potabilă", "irigații", "abandonat"]),
+                ["folosinta"] = rng.Pick(extra.SpringUses),
             });
             var spring = await writer.CreateGenericAsync(
                 new Feature
                 {
                     FeatureTypeId = extra.FeatureTypeId,
-                    Name = $"Izvorul captat de la {rng.Pick(region.Villages)}",
-                    Description = TestDataTextRo.Footer(session.Profile.Marking.Tag),
+                    Name = session.Pack.Format(session.Phrases.CapturedSpringName, rng.Pick(region.Villages)),
+                    Description = session.Pack.Footer(session.Profile.Marking.Tag),
                     Geom = new Point(lon, lat) { SRID = 4326 },
                     Properties = properties,
                     OwnerUserId = session.OwnerUserId,

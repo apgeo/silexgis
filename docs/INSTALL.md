@@ -152,8 +152,13 @@ what it is: a second party that exists so location protection can be watched wor
 
 A full administrator can fill an installation with invented, realistic test data from
 **Administration → Test data**: caves with every register field, their entrances and the karst
-areas around them, placed in real Romanian karst massifs with real village, valley and river names
-around them — the caves themselves are invented. A run is repeatable (the same profile and seed give
+areas around them, placed in real karst massifs with real village, valley and river names around
+them — the caves themselves are invented. A run writes in Romanian (the default, in Romanian massifs)
+or in English (British-style names and texts, in the Yorkshire Dales, Mendip, South Wales and other
+British karst); the profile's `locale` chooses, and its `regions` can put either language in any
+massif. Where the installation has a terrain build over a massif, the generated entrances stand on
+its real ground and every passage stays under it; elsewhere, and on an installation without terrain,
+the ground is an invented surface and the run's notes say so. A run is repeatable (the same profile and seed give
 the same data), listed row by row, and removable from the same page; removal never touches data the
 run did not create, and keeps a generated area that somebody has since put a cave of their own in.
 
@@ -166,6 +171,7 @@ The same is available from the command line, for the bootstrap administrator:
 ```bash
 docker compose exec api dotnet SilexGis.Api.dll generate-test-data --profile small
 docker compose exec api dotnet SilexGis.Api.dll generate-test-data --profile default --seed 7 --alongside-existing-data
+docker compose exec api dotnet SilexGis.Api.dll generate-test-data --profile small --locale en
 docker compose exec api dotnet SilexGis.Api.dll remove-test-data <run id>
 ```
 

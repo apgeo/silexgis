@@ -30,19 +30,6 @@ public static class TestDataActivityPlanner
         [AddedTripTypeCode] = 8,
     };
 
-    private static readonly IReadOnlyDictionary<string, string> TypeWords = new Dictionary<string, string>
-    {
-        ["exploration"] = "Explorare în",
-        ["survey"] = "Cartare în",
-        ["maintenance"] = "Echipare în",
-        ["training"] = "Antrenament în",
-        ["tourism"] = "Vizită în",
-        ["science"] = "Cercetare în",
-        ["rescue"] = "Exercițiu de salvare în",
-        ["other"] = "Tură în",
-        [AddedTripTypeCode] = "Cartare de tabără în",
-    };
-
     private static readonly IReadOnlyDictionary<string, int> PastStates = new Dictionary<string, int>
     {
         [nameof(ActivityState.Done)] = 76,
@@ -75,20 +62,6 @@ public static class TestDataActivityPlanner
         ["7"] = 14, ["8"] = 14, ["9"] = 11, ["10"] = 9, ["11"] = 5, ["12"] = 4,
     };
 
-    private static readonly string[] Weather =
-    [
-        "Senin, cald.", "Înnorat, fără precipitații.", "Ploaie toată ziua; apă mare la intrare.", "Ninsoare ușoară.",
-        "Ceață pe platou.", "Vânt puternic pe creastă.", "Vreme bună, drum de acces uscat.",
-    ];
-
-    private static readonly string[] Results =
-    [
-        "Am ajuns până la capătul cunoscut; continuarea rămâne de forțat.", "Am echipat puțurile până la -{0} m.",
-        "Am cartat galeria laterală și am închis o buclă.", "Traseu parcurs fără probleme; echipamentul a fost verificat.",
-        "Am găsit o continuare îngustă cu curent de aer.", "Am fotografiat sala principală și formațiunile.",
-        "Am recuperat corzile vechi și am refăcut ancorajele.", "Exercițiul s-a încheiat în timpul planificat.",
-    ];
-
     public static TestDataActivityPlan Plan(
         TestDataProfile profile,
         IReadOnlyList<TestDataRegion> regions,
@@ -99,6 +72,7 @@ public static class TestDataActivityPlanner
         ArgumentNullException.ThrowIfNull(regions);
         ArgumentNullException.ThrowIfNull(caves);
         ArgumentNullException.ThrowIfNull(people);
+        var pack = TestDataLanguagePacks.For(profile.Locale);
         var timeline = profile.Timeline;
         if (timeline.Trips <= 0 || caves.Count == 0 || people.Cavers.Count == 0)
         {
@@ -130,7 +104,7 @@ public static class TestDataActivityPlanner
                     LengthSurveyedM = Math.Round((decimal)legs.Sum(network.Length), 1),
                     SurveyStations = stations,
                     State = rng.Chance(0.15) ? ActivityState.Published : ActivityState.Done,
-                    Results = $"Am cartat {Math.Round(legs.Sum(network.Length))} m în {stations} stații ({network.Surveys[s].Prefix}).",
+                    Results = pack.Format(pack.Phrases.SurveyTripResult, Math.Round(legs.Sum(network.Length)), stations, network.Surveys[s].Prefix),
                 });
             }
         }
@@ -217,6 +191,8 @@ public static class TestDataActivityPlanner
         Dictionary<string, List<int>> locals,
         TestDataProfile profile)
     {
+        var pack = TestDataLanguagePacks.For(profile.Locale);
+        var phrases = pack.Phrases;
         var cave = caves[visited[0]];
         var pool = locals[cave.RegionCode];
         var size = Math.Min(pool.Count, type == "tourism" ? rng.Between(4, 10) : rng.Between(2, 7));
@@ -250,14 +226,14 @@ public static class TestDataActivityPlanner
             ? Shuffle(rng, outsiders).Take(rng.Between(1, 4)).Select(c => new PlannedInvitation(
                 c,
                 rng.Pick([TripInvitationResponse.Pending, TripInvitationResponse.Yes, TripInvitationResponse.No, TripInvitationResponse.Maybe]),
-                rng.Chance(0.3) ? rng.Pick(["Vin doar sâmbătă.", "Aduc corzile clubului.", "Depinde de vreme.", "Nu pot, sunt plecat."]) : null)).ToList()
+                rng.Chance(0.3) ? rng.Pick(phrases.InvitationReplies) : null)).ToList()
             : [];
         var depth = cave.Depth is { } d && d > 0 ? Math.Round(d * (decimal)rng.Between(0.3, 1.0), 1) : (decimal?)null;
-        var titleCave = visited.Count > 1 ? $"{cave.Name} și {caves[visited[1]].Name}" : cave.Name;
+        var titleCave = visited.Count > 1 ? pack.Format(phrases.TwoCaves, cave.Name, caves[visited[1]].Name) : cave.Name;
         return new PlannedTrip
         {
             Index = index,
-            Title = $"{TypeWords[type]} {titleCave}",
+            Title = $"{phrases.TripTitlePrefixes[type]} {titleCave}",
             TypeCode = type,
             Date = date,
             DateEnd = rng.Chance(0.12) ? date.AddDays(rng.Between(1, 3)) : null,
@@ -269,15 +245,15 @@ public static class TestDataActivityPlanner
             Members = members,
             Proposers = future ? [picked[0]] : [],
             Invitations = invitations,
-            Teams = members.Count >= 6 ? ["Echipa de front", "Echipa de suport"] : [],
+            Teams = members.Count >= 6 ? phrases.TripTeams : [],
             ClubIndex = visibility == Visibility.CavingGroup ? club : null,
             OrganizingClubIndex = club is not null && rng.Chance(0.7) ? club : null,
             Visibility = visibility,
-            Description = Mark(future
-                ? $"Tură planificată în {titleCave}. Întâlnire la {rng.Pick(["intrare", "parcarea din sat", "cabana clubului"])}."
-                : $"Tură în {titleCave}, {members.Count} participanți.", profile.Marking),
-            Results = future ? null : string.Format(CultureInfo.InvariantCulture, rng.Pick(Results), depth ?? 0),
-            Weather = future ? null : rng.Pick(Weather),
+            Description = pack.Mark(future
+                ? pack.Format(phrases.PlannedTripDescription, titleCave, rng.Pick(phrases.MeetingPoints))
+                : pack.Format(phrases.DoneTripDescription, titleCave, members.Count), profile.Marking),
+            Results = future ? null : pack.Format(rng.Pick(phrases.TripResults), depth ?? 0),
+            Weather = future ? null : rng.Pick(phrases.Weather),
             DepthReachedM = future ? null : depth,
             RopeMetres = cave.CaveTypeCode == "pit" && !future ? Math.Round((decimal)((double)(cave.Depth ?? 20) * rng.Between(1.1, 1.6))) : null,
             HadIncident = !future && rng.Chance(0.02),
@@ -315,6 +291,7 @@ public static class TestDataActivityPlanner
         Dictionary<string, List<int>> locals)
     {
         var camps = new List<PlannedExpedition>();
+        var pack = TestDataLanguagePacks.For(profile.Locale);
         var clubs = people.Clubs.Where(c => c.Type != CavingGroupType.Organization).ToList();
         if (clubs.Count == 0 || profile.Timeline.ExpeditionYears <= 0)
         {
@@ -352,7 +329,7 @@ public static class TestDataActivityPlanner
                 var areaName = region?.SubAreas.Count > 0 ? region.SubAreas[(year + k) % region.SubAreas.Count].Name : region?.MassifName ?? regionCode;
                 camps.Add(new PlannedExpedition(
                     camps.Count,
-                    $"Tabăra de explorare {areaName} {year}",
+                    pack.Format(pack.Phrases.CampName, areaName, year),
                     regionCode,
                     region?.SubAreas.Count > 0 ? (year + k) % region.SubAreas.Count : null,
                     start,
@@ -360,8 +337,8 @@ public static class TestDataActivityPlanner
                     future ? ActivityState.Planned : rng.Chance(0.3) ? ActivityState.Published : ActivityState.Done,
                     club.Index,
                     rng.Chance(0.2) ? Visibility.CavingGroup : Visibility.Authenticated,
-                    Mark($"Tabăra de vară a clubului {club.Name} în {areaName}: explorare, cartare și echiparea puțurilor noi.", profile.Marking),
-                    rng.Chance(0.5) ? "Tabăra este deschisă și membrilor altor cluburi; scrieți-ne înainte să veniți." : null,
+                    pack.Mark(pack.Format(pack.Phrases.CampDescription, club.Name, areaName), profile.Marking),
+                    rng.Chance(0.5) ? pack.Phrases.CampOpenNote : null,
                     roster));
             }
         }
@@ -373,6 +350,8 @@ public static class TestDataActivityPlanner
     private static List<PlannedEventSeries> Events(TestDataProfile profile, TestDataPeoplePlan people)
     {
         var events = new List<PlannedEventSeries>();
+        var pack = TestDataLanguagePacks.For(profile.Locale);
+        var phrases = pack.Phrases;
         var year = TestDataPlanner.LastDay.Year;
         foreach (var club in people.Clubs)
         {
@@ -381,11 +360,11 @@ public static class TestDataActivityPlanner
             var invitees = Shuffle(rng, members).Take(Math.Min(members.Count, 3))
                 .Select(c => new PlannedInvitation(c, rng.Pick([TripInvitationResponse.Yes, TripInvitationResponse.No, TripInvitationResponse.Maybe, TripInvitationResponse.Pending]), null))
                 .ToList();
-            var place = club.Town.Length > 0 ? $"Sediul clubului, {club.Town}" : "Online";
+            var place = club.Town.Length > 0 ? pack.Format(phrases.ClubPremises, club.Town) : phrases.Online;
             if (club.Type == CavingGroupType.Organization)
             {
-                events.Add(Single(events.Count, $"Simpozionul anual {club.Name}", EventKind.Conference, new DateOnly(year, 11, 14), 2, place, club.Index, rng, profile, []));
-                events.Add(Single(events.Count, "Termen: raportul anual de activitate", EventKind.Deadline, new DateOnly(year + 1, 1, 31), 0, null, club.Index, rng, profile, []));
+                events.Add(Single(events.Count, pack.Format(phrases.AnnualSymposium, club.Name), EventKind.Conference, new DateOnly(year, 11, 14), 2, place, club.Index, rng, profile, []));
+                events.Add(Single(events.Count, phrases.AnnualReportDeadline, EventKind.Deadline, new DateOnly(year + 1, 1, 31), 0, null, club.Index, rng, profile, []));
                 continue;
             }
 
@@ -395,7 +374,7 @@ public static class TestDataActivityPlanner
             start = start.AddDays((weekday - (int)start.DayOfWeek + 7) % 7);
             events.Add(new PlannedEventSeries(
                 events.Count,
-                $"Ședința săptămânală {club.Name}",
+                pack.Format(phrases.WeeklyMeeting, club.Name),
                 EventKind.ClubMeeting,
                 start,
                 0,
@@ -407,13 +386,13 @@ public static class TestDataActivityPlanner
                 ActivityState.Planned,
                 EventRecurrenceFrequency.Weekly,
                 rng.Between(20, 40),
-                "În fiecare săptămână, în aceeași zi",
-                Mark("Ședința clubului: planificarea turelor, echipament, noutăți.", profile.Marking),
+                phrases.WeeklyRecurrence,
+                pack.Mark(phrases.WeeklyMeetingDescription, profile.Marking),
                 null,
                 []));
-            events.Add(Single(events.Count, "Antrenament de tehnică pe coardă", EventKind.Training, new DateOnly(year, rng.Between(3, 5), rng.Between(1, 25)), 1, "Falezele din apropiere", club.Index, rng, profile, invitees));
-            events.Add(Single(events.Count, "Verificarea echipamentului colectiv", EventKind.GearCheck, new DateOnly(year, 10, rng.Between(1, 25)), 0, place, club.Index, rng, profile, []));
-            events.Add(Single(events.Count, "Zi de lucru la depozitul clubului", EventKind.MaintenanceDay, new DateOnly(year + 1, 2, rng.Between(1, 25)), 0, place, club.Index, rng, profile, []));
+            events.Add(Single(events.Count, phrases.RopeTraining, EventKind.Training, new DateOnly(year, rng.Between(3, 5), rng.Between(1, 25)), 1, phrases.NearbyCrags, club.Index, rng, profile, invitees));
+            events.Add(Single(events.Count, phrases.GearCheck, EventKind.GearCheck, new DateOnly(year, 10, rng.Between(1, 25)), 0, place, club.Index, rng, profile, []));
+            events.Add(Single(events.Count, phrases.StoreWorkDay, EventKind.MaintenanceDay, new DateOnly(year + 1, 2, rng.Between(1, 25)), 0, place, club.Index, rng, profile, []));
         }
 
         return events;
@@ -424,7 +403,7 @@ public static class TestDataActivityPlanner
         new(index, title, kind, day, span, kind is EventKind.Deadline ? null : new TimeOnly(9, 0), kind is EventKind.Deadline ? null : new TimeOnly(17, 0),
             place, club, rng.Chance(0.5) ? Visibility.Authenticated : Visibility.CavingGroup,
             day > TestDataPlanner.LastDay ? ActivityState.Planned : ActivityState.Done, null, 1, null,
-            Mark($"{title}.", profile.Marking), kind == EventKind.Training ? 12 : null, invitations);
+            TestDataLanguagePacks.For(profile.Locale).Mark($"{title}.", profile.Marking), kind == EventKind.Training ? 12 : null, invitations);
 
     private static List<int> Shuffle(TestDataRng rng, IReadOnlyList<int> items)
     {
@@ -437,7 +416,4 @@ public static class TestDataActivityPlanner
 
         return list;
     }
-
-    private static string Mark(string text, TestDataMarkingProfile marking) =>
-        marking.DescriptionFooter ? $"{text}\n\n{TestDataTextRo.Footer(marking.Tag)}" : text;
 }

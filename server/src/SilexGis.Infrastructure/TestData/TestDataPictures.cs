@@ -88,7 +88,7 @@ public static class TestDataPictures
         var (make, model) = (facts.Camera.Split('|')[0], facts.Camera.Split('|')[^1]);
         exif.SetValue(ExifTag.Make, make);
         exif.SetValue(ExifTag.Model, model);
-        exif.SetValue(ExifTag.Software, "Generator de date de test");
+        exif.SetValue(ExifTag.Software, "SilexGIS test-data generator");
         exif.SetValue(ExifTag.DateTimeOriginal, facts.TakenAt.ToString("yyyy:MM:dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
         exif.SetValue(ExifTag.OffsetTimeOriginal, "+03:00");
         exif.SetValue(ExifTag.Orientation, (ushort)1);

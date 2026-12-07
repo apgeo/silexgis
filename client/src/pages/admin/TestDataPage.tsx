@@ -387,6 +387,17 @@ export default function TestDataPage() {
                 data-testid="test-data-profile"
               />
             </Form.Item>
+            <Form.Item label={t('testData.language')}>
+              <Select<string>
+                aria-label={t('testData.language')}
+                value={parsed?.locale ?? 'ro'}
+                disabled={!parsed}
+                onChange={(value) => patch((p) => ({ ...p, locale: value }))}
+                options={LANGUAGES.map((code) => ({ value: code, label: t(LANGUAGE_KEYS[code]) }))}
+                style={{ minWidth: 140 }}
+                data-testid="test-data-language"
+              />
+            </Form.Item>
             <Form.Item label={t('testData.caveCount')}>
               <InputNumber
                 aria-label={t('testData.caveCount')}
@@ -585,11 +596,20 @@ export default function TestDataPage() {
   );
 }
 
+/** The language packs a run can write in. */
+const LANGUAGES = ['ro', 'en'] as const;
+
+const LANGUAGE_KEYS: Record<(typeof LANGUAGES)[number], string> = {
+  ro: 'testData.languages.ro',
+  en: 'testData.languages.en',
+};
+
 /** The keys of the notes the server writes as codes (`code` or `code:count`). */
 const NOTE_KEYS: Record<string, string> = {
   keptInUse: 'testData.noteCodes.keptInUse',
   keptBeneath: 'testData.noteCodes.keptBeneath',
   inventedElevations: 'testData.noteCodes.inventedElevations',
+  terrainElevations: 'testData.noteCodes.terrainElevations',
   clubOnlyAsSignedIn: 'testData.noteCodes.clubOnlyAsSignedIn',
   codesTaken: 'testData.noteCodes.codesTaken',
   emailsTaken: 'testData.noteCodes.emailsTaken',

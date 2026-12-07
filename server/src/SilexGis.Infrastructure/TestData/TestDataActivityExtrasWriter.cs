@@ -82,7 +82,7 @@ public static class TestDataActivityExtrasWriter
                 Report(TripPositionEventKind.AtStation, station.Name, null, start.AddHours(2));
                 if (k == 0)
                 {
-                    Report(TripPositionEventKind.Note, null, "Totul în regulă; continuăm cartarea.", start.AddHours(3));
+                    Report(TripPositionEventKind.Note, null, session.Phrases.PositionReport, start.AddHours(3));
                 }
 
                 Report(TripPositionEventKind.Exited, null, null, start.AddHours(5).AddMinutes(10 * k));
@@ -121,8 +121,8 @@ public static class TestDataActivityExtrasWriter
             relation = new ResLinkRelationType
             {
                 Code = RelationTypeCode,
-                Name = "Explorată împreună cu (generat)",
-                Description = "Două peșteri explorate în aceeași campanie; tip de legătură adăugat de generatorul de date de test.",
+                Name = session.Phrases.ExploredTogether,
+                Description = session.Phrases.ExploredTogetherDescription,
                 Directed = false,
                 SortOrder = 900,
             };
@@ -149,7 +149,7 @@ public static class TestDataActivityExtrasWriter
         {
             var a = rng.Pick(caves);
             var b = rng.Pick(caves.Where(c => c.RegionCode == a.RegionCode && c.Index != a.Index).DefaultIfEmpty(caves.First(c => c.Index != a.Index)).ToList());
-            Link(relation.Id, false, [Feature(session.Caves[a.Index]), Feature(session.Caves[b.Index])], "Explorate în aceeași campanie.");
+            Link(relation.Id, false, [Feature(session.Caves[a.Index]), Feature(session.Caves[b.Index])], session.Phrases.ExploredTogetherNote);
         }
 
         // A caver and the caves they know best.
@@ -167,7 +167,7 @@ public static class TestDataActivityExtrasWriter
         {
             Link(relations["documents"], true,
                 [Feature(session.Caves[caves[0].Index], main: true), .. busy.Select(t => Entity(AttachedEntityType.TripLog, session.Trips[t.Index]))],
-                "Turele care au lăsat urme în această peșteră.");
+                session.Phrases.TripsInCaveNote);
         }
 
         await session.SaveAndRegisterAsync(db, ct);
@@ -204,8 +204,8 @@ public static class TestDataActivityExtrasWriter
             var user = session.Users[holder.Index];
             db.MapViews.Add(new MapView
             {
-                Name = $"{region.MassifName} — vedere de ansamblu",
-                Description = "O vedere salvată de generatorul de date de test.",
+                Name = session.Pack.Format(session.Phrases.SavedViewName, region.MassifName),
+                Description = session.Phrases.SavedViewDescription,
                 Config = JsonSerializer.Serialize(new { center = new[] { (region.West + region.East) / 2, (region.South + region.North) / 2 }, zoom = 12 }),
                 OwnerUserId = user,
                 Visibility = n % 3 == 0 ? Visibility.Authenticated : Visibility.Private,
@@ -221,8 +221,8 @@ public static class TestDataActivityExtrasWriter
 
             db.SavedFilters.Add(new SavedFilter
             {
-                Name = n % 2 == 0 ? "Peșteri peste 500 m" : "Peșteri joase, cele mai noi întâi",
-                Description = "Un filtru salvat de generatorul de date de test.",
+                Name = session.Phrases.SavedFilterNames[n % 2],
+                Description = session.Phrases.SavedFilterDescription,
                 Document = FilterDocument.Serialize(document),
                 OwnerUserId = user,
                 Visibility = Visibility.Private,
@@ -241,19 +241,19 @@ public static class TestDataActivityExtrasWriter
         if (vocabulary.TripTypes.TryGetValue(TestDataActivityPlanner.AddedTripTypeCode, out var type)
             && !await db.ReportTemplates.AnyAsync(t => t.TripTypeId == type, ct))
         {
-            const string body = "# Raportul unei ture de cartare\ntitle: {title}\nnote: {dates}\nfield: Peșteri = {caves}\nfield: Lungime cartată = {length}\nfield: Stații = {stations}\nheading: Ce s-a făcut\ntext: {description}\ntext: {results}\nheading: Echipa\nroster:\n";
+            var body = session.Phrases.ReportTemplateBody;
             if (!ReportTemplateFormat.Parse(body, ReportTemplateKind.Trip).Ok)
             {
                 throw new InvalidOperationException("The generated report template does not parse.");
             }
 
-            db.ReportTemplates.Add(new ReportTemplate { Name = "Raport de cartare (generat)", Kind = ReportTemplateKind.Trip, Body = body, TripTypeId = type });
+            db.ReportTemplates.Add(new ReportTemplate { Name = session.Phrases.ReportTemplateName, Kind = ReportTemplateKind.Trip, Body = body, TripTypeId = type });
         }
 
         db.CavePotentialModels.Add(new CavePotentialModel
         {
-            Name = "Potențial carstic după pantă (generat)",
-            Description = "Un model simplu: pantele line sunt mai favorabile; adăugat de generatorul de date de test.",
+            Name = session.Phrases.PotentialModelName,
+            Description = session.Phrases.PotentialModelDescription,
             Method = CavePotentialMethod.DirectWeights,
             Definition = CavePotentialModelDefinition.Serialize(new CavePotentialModelDefinition(
                 [new EvidenceLayerSetting("slope", new EvidenceTransform(EvidenceTransformKind.FuzzyLinear, Low: 35, High: 5), 1)])),
@@ -268,9 +268,9 @@ public static class TestDataActivityExtrasWriter
             {
                 CavingGroupId = session.Clubs[club.Index],
                 SenderUserId = session.OwnerUserId,
-                Message = "Ședința de joi se mută la ora 19:30. Aduceți echipamentul pentru verificare.",
+                Message = session.Phrases.ClubMessage,
                 CavingGroupName = club.Name,
-                SenderName = "Generatorul de date de test",
+                SenderName = session.Phrases.GeneratorName,
                 RecipientCount = members,
                 SegmentsPerCopy = 1,
 

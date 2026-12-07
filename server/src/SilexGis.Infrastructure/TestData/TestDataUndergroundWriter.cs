@@ -85,9 +85,9 @@ public static class TestDataUndergroundWriter
             var survey = new CaveSurvey
             {
                 CaveFeatureId = caveId,
-                Title = $"Topografia {cave.Name}",
+                Title = session.Pack.Format(session.Phrases.SurveyTitle, cave.Name),
                 Source = SurveyOrigin.Other,
-                Description = Footer(session, $"Cartată în {network.Surveys.Count} ture, între {network.Surveys[0].Date.Year} și {last.Year}."),
+                Description = session.Mark(session.Pack.Format(session.Phrases.SurveyDescription, network.Surveys.Count, network.Surveys[0].Date.Year, last.Year)),
             };
             db.CaveSurveys.Add(survey);
 
@@ -100,7 +100,7 @@ public static class TestDataUndergroundWriter
                 Name = $"{cave.Name} ({last.Year})",
                 FileId = (await StoreAsync(documents, files, owner, image, Slug(cave.Name) + (therion ? ".lox" : ".3d"), "application/octet-stream", FileKind.Survey, ct)).File.Id,
                 Format = therion ? SurveyModelFormat.Lox : SurveyModelFormat.Survex3d,
-                Description = Footer(session, "Topografie inventată de generatorul de date de test."),
+                Description = session.Mark(session.Phrases.InventedSurvey),
                 SurveyedAt = last,
                 CaveSurveyId = survey.Id,
 
@@ -117,14 +117,14 @@ public static class TestDataUndergroundWriter
             SurveyModelReading.QueueFirst(db, model, requestedBy: null);
             await SurveyModelCurrency.TakeIfUnclaimedAsync(db, model, ct);
 
-            var source = Svx(cave, network);
+            var source = Svx(cave, network, session.Phrases.InventedSurvey);
             var sourceFile = await StoreAsync(documents, files, owner, source, Slug(cave.Name) + ".svx", "text/plain", FileKind.Document, ct);
             db.SurveySources.Add(new SurveySource
             {
                 CaveFeatureId = caveId,
                 DocumentId = sourceFile.Version.DocumentId,
                 Kind = SurveySourceKind.SurvexSource,
-                Name = $"Sursa topografiei {cave.Name}",
+                Name = session.Pack.Format(session.Phrases.SurveySourceName, cave.Name),
                 OriginalFileName = Slug(cave.Name) + ".svx",
                 CaveSurveyId = survey.Id,
             });
@@ -139,7 +139,7 @@ public static class TestDataUndergroundWriter
                     CaveFeatureId = caveId,
                     DepthM = Math.Round((decimal)-deepest.Z, 1),
                     ViewerStationName = deepest.Name,
-                    PlaceLabel = "Punctul cel mai adânc",
+                    PlaceLabel = session.Phrases.DeepestPoint,
                     IsLandmark = true,
                 });
             }
@@ -153,8 +153,8 @@ public static class TestDataUndergroundWriter
                     CaveFeatureId = caveId,
                     DepthM = Math.Round((decimal)-landmark.Z, 1),
                     ViewerStationName = landmark.Name,
-                    PlaceLabel = "Sala Mare",
-                    Note = "Cea mai largă sală a peșterii.",
+                    PlaceLabel = session.Phrases.BigChamber,
+                    Note = session.Phrases.BigChamberNote,
                 });
             }
 
@@ -170,10 +170,10 @@ public static class TestDataUndergroundWriter
                     ConfirmedBy = owner,
                     Bands = JsonSerializer.Serialize(new[]
                     {
-                        new { FromM = Math.Round(bottom, 1), ToM = middle, Label = (string?)"Nivelul inferior" },
-                        new { FromM = middle, ToM = Math.Round(top, 1), Label = (string?)"Nivelul superior" },
+                        new { FromM = Math.Round(bottom, 1), ToM = middle, Label = (string?)session.Phrases.LowerLevel },
+                        new { FromM = middle, ToM = Math.Round(top, 1), Label = (string?)session.Phrases.UpperLevel },
                     }),
-                    Note = "Nivelurile propuse de generatorul de date de test.",
+                    Note = session.Phrases.LevelsNote,
                 });
             }
 
@@ -261,13 +261,13 @@ public static class TestDataUndergroundWriter
     /// The survey's source as a Survex text file: one block per survey with its date, legs as
     /// tape, compass and clino, and the passage sizes — what the surveyors would have typed in.
     /// </summary>
-    public static byte[] Svx(PlannedCave cave, CaveNetwork network)
+    public static byte[] Svx(PlannedCave cave, CaveNetwork network, string note)
     {
         ArgumentNullException.ThrowIfNull(cave);
         ArgumentNullException.ThrowIfNull(network);
         var text = new StringBuilder();
         var c = CultureInfo.InvariantCulture;
-        text.Append("; ").Append(cave.Name).Append(" — topografie inventată de generatorul de date de test\n");
+        text.Append("; ").Append(cave.Name).Append(" — ").Append(note).Append('\n');
         text.Append("*begin ").Append(Slug(cave.Name).Replace('-', '_')).Append('\n');
         text.Append("*entrance ").Append(network.Stations[0].Name).Append('\n');
         for (var s = 0; s < network.Surveys.Count; s++)
@@ -342,8 +342,6 @@ public static class TestDataUndergroundWriter
         public string GetAbsolutePath(string storagePath) => inner.GetAbsolutePath(storagePath);
     }
 
-    private static string Footer(TestDataSession session, string text) =>
-        session.Profile.Marking.DescriptionFooter ? $"{text}\n\n{TestDataTextRo.Footer(session.Profile.Marking.Tag)}" : text;
 
     private static string Slug(string name) => Tag.Slugify(name);
 }

@@ -87,8 +87,9 @@ public static class TestDataPeoplePlanner
     private static List<PlannedClub> Clubs(TestDataProfile profile, IReadOnlyList<TestDataRegion> regions)
     {
         var people = profile.People;
-        var qualifiers = TestDataPeopleRo.ShuffledQualifiers(TestDataRng.For(profile.Seed, "clubs:names"));
-        var towns = TestDataPeopleRo.Towns.OrderByDescending(t => t.Weight).ThenBy(t => t.Name, StringComparer.Ordinal).ToList();
+        var pack = TestDataLanguagePacks.For(profile.Locale);
+        var qualifiers = pack.ShuffledClubQualifiers(TestDataRng.For(profile.Seed, "clubs:names"));
+        var towns = pack.Towns.OrderByDescending(t => t.Weight).ThenBy(t => t.Name, StringComparer.Ordinal).ToList();
         var regionCodes = regions.Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
         var clubs = new List<PlannedClub>(people.Clubs + people.Organisations);
         var takenNames = new HashSet<string>(StringComparer.Ordinal);
@@ -106,16 +107,16 @@ public static class TestDataPeoplePlanner
             // The towns in turn, the largest first, so a run of a few clubs still spreads them.
             var town = towns[i % towns.Count];
             var home = regionCodes.Contains(town.HomeRegionCode) ? town.HomeRegionCode : regions.Count > 0 ? regions[i % regions.Count].Code : town.HomeRegionCode;
-            var massif = regions.FirstOrDefault(r => r.Code == home)?.MassifName ?? "munții din apropiere";
+            var massif = regions.FirstOrDefault(r => r.Code == home)?.MassifName ?? pack.Phrases.NearbyMountains;
             var name = organisation
-                ? TestDataPeopleRo.OrganisationName(rng, qualifier)
-                : TestDataPeopleRo.ClubName(rng, qualifier, town.Name);
-            name = TestDataNamesRo.Distinct(name, takenNames, rng);
+                ? pack.OrganisationName(rng, qualifier)
+                : pack.ClubName(rng, qualifier, town.Name);
+            name = pack.DistinctName(name, takenNames, rng);
             var founded = rng.Between(1955, 2018);
             var description = organisation
-                ? TestDataPeopleRo.OrganisationDescription(name)
-                : TestDataPeopleRo.ClubDescription(rng, name, town.Name, massif, founded);
-            var marked = Mark(description, profile.Marking);
+                ? pack.OrganisationDescription(name)
+                : pack.ClubDescription(rng, name, town.Name, massif, founded);
+            var marked = pack.Mark(description, profile.Marking);
             var slug = Entities.Tag.Slugify(name);
             clubs.Add(new PlannedClub(
                 i,
@@ -158,7 +159,8 @@ public static class TestDataPeoplePlanner
         var twoClubs = TestDataQuota.Flags(count, people.TwoClubsPercent, quotaRng);
         var realClubs = clubs.Where(c => c.Type != CavingGroupType.Organization).ToList();
         var organisations = clubs.Where(c => c.Type == CavingGroupType.Organization).ToList();
-        var townsByName = TestDataPeopleRo.Towns.ToDictionary(t => t.Name, StringComparer.Ordinal);
+        var pack = TestDataLanguagePacks.For(profile.Locale);
+        var townsByName = pack.Towns.ToDictionary(t => t.Name, StringComparer.Ordinal);
         var drafts = new List<Draft>(count);
 
         for (var i = 0; i < count; i++)
@@ -166,8 +168,8 @@ public static class TestDataPeoplePlanner
             var rng = TestDataRng.For(profile.Seed, "caver", i);
             if (guests[i])
             {
-                var country = rng.Pick(TestDataPeopleRo.GuestCountries);
-                drafts.Add(new Draft { Index = i, Name = TestDataPeopleRo.Guest(rng, country), Guest = country });
+                var country = rng.Pick(pack.GuestCountries);
+                drafts.Add(new Draft { Index = i, Name = pack.Guest(rng, country), Guest = country });
                 continue;
             }
 
@@ -177,7 +179,7 @@ public static class TestDataPeoplePlanner
                 ? realClubs[i]
                 : realClubs.Count == 0 ? null : WeightedClub(rng, realClubs, townsByName);
             var town = home is not null && townsByName.TryGetValue(home.Town, out var t) ? t : null;
-            var draft = new Draft { Index = i, Name = TestDataPeopleRo.Person(rng, town?.MinorityShare ?? 0), Town = town };
+            var draft = new Draft { Index = i, Name = pack.Person(rng, town?.MinorityShare ?? 0), Town = town };
             if (home is not null)
             {
                 draft.Memberships.Add((home.Index, CavingGroupRole.Member));
@@ -224,11 +226,11 @@ public static class TestDataPeoplePlanner
             {
                 Index = draft.Index,
                 FullName = draft.Name.Full,
-                ShortName = draft.Guest is null && rng.Chance(0.25) ? TestDataPeopleRo.Nickname(rng) : null,
+                ShortName = draft.Guest is null && rng.Chance(0.25) ? pack.Nickname(rng) : null,
                 Email = account is not null || rng.Chance(0.6) ? email : null,
                 // One number per person, by their place on the roster, while the fictional range lasts.
                 Phone = draft.Index < 1000 && rng.Chance(0.45) ? PhonePrefix + draft.Index.ToString("D3", CultureInfo.InvariantCulture) : null,
-                Notes = rng.Chance(0.15) ? TestDataPeopleRo.CaverNote(rng) : null,
+                Notes = rng.Chance(0.15) ? pack.CaverNote(rng) : null,
                 ForeignGuest = draft.Guest is not null,
                 Memberships = [.. draft.Memberships.Select(m => new PlannedMembership(m.Club, m.Role))],
                 Account = account,
@@ -286,21 +288,24 @@ public static class TestDataPeoplePlanner
         TestDataProfile profile, Draft draft, TestDataAccountKind kind, int order, string email, IReadOnlyList<PlannedClub> clubs)
     {
         var rng = TestDataRng.For(profile.Seed, "account", draft.Index);
+        var pack = TestDataLanguagePacks.For(profile.Locale);
+        var phrases = pack.Phrases;
         var guest = draft.Guest;
         var addresses = new List<PlannedAddress>();
         if (order < 3 || rng.Chance(0.6))
         {
-            // A point only at home in Romania, near the town's centre; a guest's address abroad is text alone.
+            // A point only at home, near the town's centre; a guest's address abroad is text alone.
             var (country, city) = guest is not null
                 ? (guest.Country, rng.Pick(guest.Towns))
-                : ("România", draft.Town?.Name ?? "București");
-            double? lon = guest is null ? (draft.Town?.Lon ?? 26.103) + rng.Between(-0.02, 0.02) : null;
-            double? lat = guest is null ? (draft.Town?.Lat ?? 44.427) + rng.Between(-0.015, 0.015) : null;
+                : (phrases.HomeCountry, draft.Town?.Name ?? phrases.DefaultTown);
+            double? lon = guest is null ? (draft.Town?.Lon ?? phrases.DefaultTownLon) + rng.Between(-0.02, 0.02) : null;
+            double? lat = guest is null ? (draft.Town?.Lat ?? phrases.DefaultTownLat) + rng.Between(-0.015, 0.015) : null;
+            var street = pack.Street(rng);
             addresses.Add(new PlannedAddress(
-                "Acasă",
+                phrases.HomeAddressLabel,
                 country,
                 city,
-                $"{TestDataPeopleRo.Street(rng)} nr. {rng.Between(1, 120)}, {city}",
+                pack.Format(phrases.StreetAddress, street, rng.Between(1, 120), city),
                 lon,
                 lat));
         }
@@ -309,10 +314,10 @@ public static class TestDataPeoplePlanner
         {
             var club = draft.Memberships.Count > 0 ? clubs[draft.Memberships[0].Club] : null;
             addresses.Add(new PlannedAddress(
-                "Cabana clubului",
-                "România",
-                club?.Town ?? "Arieșeni",
-                $"Cabana din {club?.Town ?? "Arieșeni"}",
+                phrases.ClubHutLabel,
+                phrases.HomeCountry,
+                club?.Town ?? phrases.ClubHutDefaultTown,
+                pack.Format(phrases.ClubHutAddress, club?.Town ?? phrases.ClubHutDefaultTown),
                 null,
                 null));
         }
@@ -320,9 +325,9 @@ public static class TestDataPeoplePlanner
         var roll = order switch { 0 => 0, 1 => 1, 2 => 2, _ => rng.Next(20) };
         PlannedAccessKey? key = roll switch
         {
-            0 or 3 => new PlannedAccessKey("Telefonul de teren", 365, Revoked: false),
-            1 => new PlannedAccessKey("Tableta veche", -10, Revoked: false),
-            2 => new PlannedAccessKey("Cheie retrasă", 200, Revoked: true),
+            0 or 3 => new PlannedAccessKey(phrases.AccessKeyNames[0], 365, Revoked: false),
+            1 => new PlannedAccessKey(phrases.AccessKeyNames[1], -10, Revoked: false),
+            2 => new PlannedAccessKey(phrases.AccessKeyNames[2], 200, Revoked: true),
             _ => null,
         };
 
@@ -333,9 +338,9 @@ public static class TestDataPeoplePlanner
             FirstName = rng.Chance(0.8) ? draft.Name.Given : null,
             LastName = rng.Chance(0.8) ? draft.Name.Surname : null,
             Kind = kind,
-            Locale = guest?.Locale ?? (rng.Chance(0.85) ? TestDataLocales.Romanian : TestDataLocales.English),
-            TimeZone = guest?.TimeZone ?? "Europe/Bucharest",
-            Bio = rng.Chance(0.4) ? TestDataPeopleRo.Bio(rng) : null,
+            Locale = guest?.Locale ?? (rng.Chance(0.85) ? pack.Locale : TestDataLocales.All.First(l => l != pack.Locale)),
+            TimeZone = guest?.TimeZone ?? phrases.HomeTimeZone,
+            Bio = rng.Chance(0.4) ? pack.Bio(rng) : null,
             AvatarPreset = rng.Chance(0.5) ? rng.Pick(AvatarPresets.Ids) : null,
             UploadsNeedReview = rng.Chance(0.1),
             StorageQuotaBytes = rng.Chance(0.1) ? 2L * 1024 * 1024 * 1024 : null,
@@ -347,7 +352,7 @@ public static class TestDataPeoplePlanner
             AddressVisibility = Visibility(rng),
             AddressPointVisibility = Visibility(rng),
             Addresses = addresses,
-            CalendarFeedLabel = order == 3 || rng.Chance(0.2) ? "Calendarul de pe telefon" : null,
+            CalendarFeedLabel = order == 3 || rng.Chance(0.2) ? phrases.CalendarFeedLabel : null,
             AccessKey = key,
         };
     }
@@ -471,7 +476,4 @@ public static class TestDataPeoplePlanner
 
         return grants;
     }
-
-    private static string Mark(string text, TestDataMarkingProfile marking) =>
-        marking.DescriptionFooter ? $"{text}\n\n{TestDataTextRo.Footer(marking.Tag)}" : text;
 }

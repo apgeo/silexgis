@@ -10519,7 +10519,8 @@
     "noteCodes": {
       "keptInUse": "{{count}} generated cave(s) or place(s) were kept because they are in use: somebody attached a file, uploaded a survey, linked a trip, a document or another feature, or drew a map for them.",
       "keptBeneath": "{{count}} generated area(s) or cave(s) were kept because data not created by a test-data run is attached beneath them.",
-      "inventedElevations": "Elevations come from an invented surface; real ground heights from a terrain build come in a later part of the generator.",
+      "inventedElevations": "Elevations come from an invented surface: this installation has no terrain build over the run's regions. A run made after a terrain build places its caves on the real ground.",
+      "terrainElevations": "Elevations in {{count}} region(s) come from this installation's terrain build; any other region uses an invented surface.",
       "clubOnlyAsSignedIn": "Club-only visibility is written as signed-in-only, because this run creates no caving groups to bind caves to.",
       "codesTaken": "{{count}} generated cave(s) were written without an identification code, because a cave on this installation already carries the code planned for them.",
       "emailsTaken": "{{count}} generated account(s) were given a tagged address, because an account on this installation already has the planned one.",
@@ -10562,6 +10563,11 @@
     "accountPasswordHelp": "Optional. Every generated account can then be signed in to with this password (it is kept only as a hash). Leave it empty and the accounts exist but cannot be signed in to.",
     "caverCount": "Cavers",
     "accountCount": "Accounts",
+    "language": "Language",
+    "languages": {
+      "ro": "Romanian",
+      "en": "English"
+    },
     "passwordInvalid": "The password is refused: {{problems}}"
   },
   "flyby": {

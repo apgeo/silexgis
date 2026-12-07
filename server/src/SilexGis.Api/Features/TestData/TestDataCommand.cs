@@ -172,6 +172,17 @@ public static class TestDataCommand
             profile = profile with { Seed = parsed };
         }
 
+        if (Value(args, "--locale") is { } locale)
+        {
+            if (!TestDataLocales.All.Contains(locale))
+            {
+                logger.LogError("--locale must be {Locales}", string.Join(", ", TestDataLocales.All));
+                return null;
+            }
+
+            profile = profile with { Locale = locale };
+        }
+
         return profile;
     }
 
