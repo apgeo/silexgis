@@ -135,7 +135,7 @@ public static class TestDataPeoplePlanner
     {
         public required int Index { get; init; }
 
-        public required TestDataPeopleRo.PersonName Name { get; init; }
+        public required TestDataPersonName Name { get; init; }
 
         public TestDataGuestCountry? Guest { get; init; }
 
@@ -177,7 +177,7 @@ public static class TestDataPeoplePlanner
                 ? realClubs[i]
                 : realClubs.Count == 0 ? null : WeightedClub(rng, realClubs, townsByName);
             var town = home is not null && townsByName.TryGetValue(home.Town, out var t) ? t : null;
-            var draft = new Draft { Index = i, Name = TestDataPeopleRo.Person(rng, town?.HungarianShare ?? 0), Town = town };
+            var draft = new Draft { Index = i, Name = TestDataPeopleRo.Person(rng, town?.MinorityShare ?? 0), Town = town };
             if (home is not null)
             {
                 draft.Memberships.Add((home.Index, CavingGroupRole.Member));
@@ -358,7 +358,7 @@ public static class TestDataPeoplePlanner
     /// A generated address: the person's name in plain letters and their place on the roster, under
     /// the reserved domain. The number makes it unique within a run whatever the names.
     /// </summary>
-    public static string Email(TestDataPeopleRo.PersonName name, int index)
+    public static string Email(TestDataPersonName name, int index)
     {
         ArgumentNullException.ThrowIfNull(name);
         var local = Entities.Tag.Slugify(name.Full).Replace('-', '.');

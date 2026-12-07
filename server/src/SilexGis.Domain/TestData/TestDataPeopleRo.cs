@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 namespace SilexGis.Domain.TestData;
 
-/// <summary>A real town clubs are based in, with the massif its cavers go to most.</summary>
-public sealed record TestDataTown(string Name, string County, double Lon, double Lat, string HomeRegionCode, double HungarianShare, int Weight);
+/// <summary>A person's name, given name first when written in full.</summary>
+public sealed record TestDataPersonName(string Given, string Surname, bool Feminine)
+{
+    public string Full => $"{Given} {Surname}";
+}
+
+/// <summary>
+/// A real town clubs are based in, with the massif its cavers go to most. <see cref="MinorityShare"/>
+/// is the share of its cavers named in the region's second naming tradition: Hungarian in
+/// Transylvania, Welsh in South Wales.
+/// </summary>
+public sealed record TestDataTown(string Name, string County, double Lon, double Lat, string HomeRegionCode, double MinorityShare, int Weight);
 
 /// <summary>A country foreign guests come from: how their names are made, and the language and clock their accounts use.</summary>
 public sealed record TestDataGuestCountry(
@@ -203,30 +213,25 @@ public static class TestDataPeopleRo
             ["Rossi", "Russo", "Ferrari", "Esposito", "Bianchi", "Romano"], ["Trieste", "Torino", "Bologna"]),
     ];
 
-    public sealed record PersonName(string Given, string Surname, bool Feminine)
-    {
-        public string Full => $"{Given} {Surname}";
-    }
-
     /// <summary>A person's name: Romanian, or Hungarian at the share a town's clubs carry.</summary>
-    public static PersonName Person(TestDataRng rng, double hungarianShare)
+    public static TestDataPersonName Person(TestDataRng rng, double minorityShare)
     {
         ArgumentNullException.ThrowIfNull(rng);
         var feminine = rng.Chance(0.3);
-        if (hungarianShare > 0 && rng.Chance(hungarianShare))
+        if (minorityShare > 0 && rng.Chance(minorityShare))
         {
-            return new PersonName(rng.Pick(feminine ? HungarianFemaleGiven : HungarianMaleGiven), rng.Pick(HungarianSurnames), feminine);
+            return new TestDataPersonName(rng.Pick(feminine ? HungarianFemaleGiven : HungarianMaleGiven), rng.Pick(HungarianSurnames), feminine);
         }
 
-        return new PersonName(rng.Pick(feminine ? FemaleGiven : MaleGiven), rng.Pick(Surnames), feminine);
+        return new TestDataPersonName(rng.Pick(feminine ? FemaleGiven : MaleGiven), rng.Pick(Surnames), feminine);
     }
 
-    public static PersonName Guest(TestDataRng rng, TestDataGuestCountry country)
+    public static TestDataPersonName Guest(TestDataRng rng, TestDataGuestCountry country)
     {
         ArgumentNullException.ThrowIfNull(rng);
         ArgumentNullException.ThrowIfNull(country);
         var feminine = rng.Chance(0.3);
-        return new PersonName(rng.Pick(feminine ? country.FemaleGiven : country.MaleGiven), rng.Pick(country.Surnames), feminine);
+        return new TestDataPersonName(rng.Pick(feminine ? country.FemaleGiven : country.MaleGiven), rng.Pick(country.Surnames), feminine);
     }
 
     public static string Nickname(TestDataRng rng) => rng.Pick(Nicknames);
