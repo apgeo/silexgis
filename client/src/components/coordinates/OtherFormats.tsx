@@ -8,6 +8,7 @@ import { DEFAULT_PROTECTION_GRID_METRES } from '../../geo/formats/protection.ts'
 import { writePosition } from '../../geo/formats/registry.ts';
 import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import Button from '../Button.tsx';
+import { CoordinateText } from './CoordinateText.tsx';
 import { formatLabel } from './formatLabels.ts';
 
 /**
@@ -68,7 +69,7 @@ export default function OtherFormats({ lon, lat, approximate = false }: { lon: n
             <Flex key={id} gap={8} wrap>
               <Typography.Text type="secondary">{formatLabel(t, id)}</Typography.Text>
               <Typography.Text copyable={{ text }} data-testid={`other-format-${id}`}>
-                {text}
+                <CoordinateText>{text}</CoordinateText>
               </Typography.Text>
             </Flex>
           ))}

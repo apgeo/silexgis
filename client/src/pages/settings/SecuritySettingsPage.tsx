@@ -6,7 +6,6 @@ import {
   GoogleOutlined,
   LinkOutlined,
   LoginOutlined,
-  SafetyOutlined,
 } from '@ant-design/icons';
 import { Alert, App, Card, Flex, Popconfirm, Spin, Tag, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
@@ -134,10 +133,6 @@ export default function SecuritySettingsPage() {
 
   return (
     <Flex vertical gap={16}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        <SafetyOutlined /> {t('security.title')}
-      </Typography.Title>
-
       <Card
         size="small"
         title={t('security.mfa')}

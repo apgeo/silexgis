@@ -122,7 +122,7 @@ export default function CavePotentialPage() {
 
   return (
     <div style={{ padding: 24 }} data-testid="cave-potential-page">
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('cavePotential.page.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary">{t('cavePotential.page.intro')}</Typography.Paragraph>

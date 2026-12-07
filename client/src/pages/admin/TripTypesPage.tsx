@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from 'react';
 import { CompassOutlined, PlusOutlined } from '@ant-design/icons';
-import { Alert, App, Flex, Form, Input, InputNumber, Modal, Popconfirm, Select, Table, Tag, Typography } from 'antd';
+import { Alert, App, Flex, Form, Input, InputNumber, Modal, Popconfirm, Select, Table, Tag, Tooltip, Typography } from 'antd';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import Button from '../../components/Button.tsx';
 import { KEEP_OPEN_ON_OUTSIDE_CLICK, useDiscardGuard, useFormEdits } from '../../components/useDiscardGuard.ts';
@@ -35,6 +35,16 @@ const emptyDraft: TripTypeWrite = {
 /** The three schema boxes, in the order a report is written in. */
 const SCHEMA_FIELDS = ['fieldDataSchema', 'logisticsSchema', 'safetySchema'] as const;
 type SchemaField = (typeof SCHEMA_FIELDS)[number];
+
+/**
+ * How the list names each section: by what it asks of a report ("Field data — 5 questions"). The
+ * edit form keeps the schema wording, because that is where the schema itself is written.
+ */
+const SECTION_SUMMARY_KEYS: Record<SchemaField, string> = {
+  fieldDataSchema: 'admin.tripTypes.summaryFieldData',
+  logisticsSchema: 'admin.tripTypes.summaryLogistics',
+  safetySchema: 'admin.tripTypes.summarySafety',
+};
 
 /**
  * What trips at this installation are recorded as being for, and what each purpose asks a
@@ -133,7 +143,7 @@ export default function TripTypesPage() {
 
   return (
     <Flex vertical gap={16} style={{ padding: 16 }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
         <CompassOutlined /> {t('admin.tripTypes.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
@@ -190,9 +200,14 @@ export default function TripTypesPage() {
               ) : (
                 <Flex gap={4} wrap>
                   {SCHEMA_FIELDS.map((field, index) => (
-                    <Tag key={field}>
-                      {t(`admin.tripTypes.${field}`)} · {counts[index]} · v{type[versionOf(field)]}
-                    </Tag>
+                    // The version matters to whoever is comparing reports written under
+                    // different revisions, so it stays one hover away rather than in the label.
+                    <Tooltip
+                      key={field}
+                      title={t('admin.tripTypes.summaryVersion', { version: type[versionOf(field)] })}
+                    >
+                      <Tag>{t(SECTION_SUMMARY_KEYS[field], { count: counts[index] })}</Tag>
+                    </Tooltip>
                   ))}
                 </Flex>
               );

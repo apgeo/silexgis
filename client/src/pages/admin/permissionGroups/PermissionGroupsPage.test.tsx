@@ -60,6 +60,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('PermissionGroupsPage', () => {
+  // A built-in group reads in the reader's language and says in one line what it is for:
+  // "Administrators" and "Full Administrators" could not be told apart by name alone.
+  it('names a built-in group in the reader’s language, with a line on what it is for', async () => {
+    await i18n.changeLanguage('ro');
+    try {
+      show();
+      const row = rowOf('Administratori deplini');
+      expect(row).toHaveTextContent(i18n.getFixedT('ro')('builtIn.permissionGroupDescriptions.full-administrators'));
+      // A group the installation made keeps its own name and description.
+      expect(rowOf('Surveyors')).toBeTruthy();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('offers no delete on a protected group, and offers it on an ordinary one', () => {
     show();
 

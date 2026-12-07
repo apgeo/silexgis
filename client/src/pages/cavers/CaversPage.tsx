@@ -221,7 +221,7 @@ export default function CaversPage() {
   return (
     <div style={{ padding: 24, maxWidth: 1000 }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 16 }} gap={12}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('cavers.title')}
         </Typography.Title>
         <Flex gap={8}>

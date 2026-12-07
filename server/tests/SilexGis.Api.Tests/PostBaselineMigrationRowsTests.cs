@@ -378,6 +378,70 @@ public sealed class PostBaselineMigrationRowsTests : IAsyncLifetime, IClassFixtu
         (await CountAsync(connectionString, $"SELECT count(*) FROM survey_shots WHERE survey_model_id = '{model}'")).ShouldBe(2);
     }
 
+    // ---- a survey model records which reader read it --------------------------------------------
+
+    private const string BeforeReaderVersion = "20261127205914_RenderNodeClaimLimits";
+    private const string ReaderVersion = "20261204104009_SurveyModelReaderVersion";
+
+    /// <summary>
+    /// A model that holds a reading is marked as read by an unknown, older reader (0); one that
+    /// holds none — a Survex model kept beside a Therion one and never read, a wall mesh — is given
+    /// no version. Stepping back drops the column and keeps the models.
+    /// </summary>
+    [Fact]
+    public async Task Models_holding_a_reading_are_marked_as_read_by_an_older_reader_and_the_rest_get_no_version()
+    {
+        var connectionString = await DatabaseAtAsync(BeforeReaderVersion);
+        var owner = Guid.CreateVersion7();
+        var cave = Guid.CreateVersion7();
+        var read = Guid.CreateVersion7();
+        var unread = Guid.CreateVersion7();
+        var mesh = Guid.CreateVersion7();
+        var (readFile, unreadFile, meshFile) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var sql = new StringBuilder();
+        sql.AppendLine(User(owner, "reader-version-owner"));
+        sql.AppendLine($"""
+            INSERT INTO features (id, kind, category, name, owner_user_id, visibility, location_protected,
+                is_protected_effective, created_at, updated_at)
+            VALUES ('{cave}', {(short)FeatureKind.Cave}, 1, 'Pestera 1', '{owner}', 0, false, false, now(), now());
+            INSERT INTO cave_types (code, name, sort_order, created_at, updated_at)
+            VALUES ('invented_reader_version', 'Invented', 990, now(), now());
+            INSERT INTO caves (id, cave_type_id, exploration_status, is_show_cave, entrance_count)
+            SELECT '{cave}', id, 0, false, 0 FROM cave_types WHERE code = 'invented_reader_version';
+            """);
+        sql.AppendLine(DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), readFile, "invented-read", (short)FileKind.Survey, "read.lox"));
+        sql.AppendLine(DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), unreadFile, "invented-unread", (short)FileKind.Survey, "unread.3d"));
+        sql.AppendLine(DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), meshFile, "invented-mesh", (short)FileKind.Survey, "walls.stl"));
+        sql.AppendLine($"""
+            INSERT INTO survey_models (id, cave_feature_id, name, file_id, format, is_current, created_at, updated_at)
+            VALUES ('{read}', '{cave}', 'Read', '{readFile}', {(short)SurveyModelFormat.Lox}, true, now(), now()),
+                   ('{unread}', '{cave}', 'Unread', '{unreadFile}', {(short)SurveyModelFormat.Survex3d}, false, now(), now()),
+                   ('{mesh}', '{cave}', 'Walls', '{meshFile}', {(short)SurveyModelFormat.Stl}, false, now(), now());
+            INSERT INTO survey_stations (survey_model_id, name, position, flags, raw_flags)
+            VALUES ('{read}', 'a', ST_GeomFromText('POINT Z (7.5 41.25 800)', 4326), 0, 0),
+                   ('{read}', 'b', ST_GeomFromText('POINT Z (7.5001 41.25 790)', 4326), 0, 0);
+            """);
+        await ExecuteAsync(connectionString, sql.ToString());
+
+        await MigrateToAsync(connectionString, ReaderVersion);
+
+        (await CountAsync(connectionString,
+                "SELECT count(*) FROM information_schema.columns WHERE table_name = 'survey_models' AND column_name = 'reader_version' "
+                + "AND data_type = 'integer' AND is_nullable = 'YES'"))
+            .ShouldBe(1);
+        (await CountAsync(connectionString, $"SELECT count(*) FROM survey_models WHERE id = '{read}' AND reader_version = 0")).ShouldBe(1);
+        (await CountAsync(connectionString,
+                $"SELECT count(*) FROM survey_models WHERE id IN ('{unread}', '{mesh}') AND reader_version IS NULL"))
+            .ShouldBe(2);
+
+        await MigrateToAsync(connectionString, BeforeReaderVersion);
+        (await CountAsync(connectionString,
+                "SELECT count(*) FROM information_schema.columns WHERE table_name = 'survey_models' AND column_name = 'reader_version'"))
+            .ShouldBe(0);
+        (await CountAsync(connectionString, $"SELECT count(*) FROM survey_models WHERE cave_feature_id = '{cave}'")).ShouldBe(3);
+        (await CountAsync(connectionString, $"SELECT count(*) FROM survey_stations WHERE survey_model_id = '{read}'")).ShouldBe(2);
+    }
+
     // ---- rows of the older steps --------------------------------------------------------------
 
     private static string FeatureType(string code, string name) => $$"""

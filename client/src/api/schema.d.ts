@@ -75,7 +75,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Application name, version, license and source-code location. */
+        /** Application name, version, license, source-code location and the installation's own name. */
         get: operations["aboutGet"];
         put?: never;
         post?: never;
@@ -1085,7 +1085,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a one-off backfill of EXIF GPS points onto existing photos; requires Execute on the Jobs domain. */
+        /** Enqueues a one-off backfill of EXIF GPS points onto existing photos; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueuePhotoGeoBackfill"];
         delete?: never;
         options?: never;
@@ -1102,7 +1102,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that reads the text of stored files nothing has read, or that a newer reader should read again; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that reads the text of stored files nothing has read, or that a newer reader should read again; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueTextExtractionBackfill"];
         delete?: never;
         options?: never;
@@ -1119,7 +1119,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that makes a readable copy of every office document that has none yet; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that makes a readable copy of every office document that has none yet; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueDocumentConversionBackfill"];
         delete?: never;
         options?: never;
@@ -1136,7 +1136,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that reads every line-plot survey again, so that surveys read by an earlier version get what the present reader produces; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that reads every line-plot survey again, so that surveys read by an earlier version get what the present reader produces; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueSurveyReadingBackfill"];
         delete?: never;
         options?: never;
@@ -1153,8 +1153,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueues a sweep that reads again every Survex survey whose legs carry no survey date, so that surveys read before the dates were kept gain them; requires Execute on the Jobs domain. */
+        /** Enqueues a sweep that reads again every line-plot survey an older version of the reader read, so that surveys read before the leg dates were kept gain them; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
         post: operations["jobEnqueueSurveyLegDatesBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/sweeps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The maintenance sweeps and the latest job of each; requires Read on the Jobs domain. */
+        get: operations["jobSweeps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/survey-leg-dates-backfill/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many line-plot surveys an older version of the reader read, which the survey-dates sweep would read again; requires Read on the Jobs domain. */
+        get: operations["jobSurveyReaderStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2988,6 +3022,23 @@ export interface paths {
         put?: never;
         /** Creates a cave (Create permission in the target context); the caller becomes owner. */
         post: operations["caveCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/caves/distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the caves a list request narrows to are distributed — counts by surveyed length and by cave type over the whole narrowed set, not one page of it. Takes the list's narrowing parameters and applies the same visibility filter; only counts leave. */
+        get: operations["caveDistribution"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9779,7 +9830,7 @@ export interface paths {
         };
         /**
          * The latest storage report: totals by kind, cave and account, the largest files, growth, and what could be deleted.
-         * @description Written once a day by a scheduled job; 404 storage.report_missing before the first. Full administrators only: the report names caves, files and their owners across the whole installation, unfiltered, so a grant over the settings domain alone is not enough. Usable by an operator's monitoring, signed in as a full administrator, as it is.
+         * @description Written once a day by a scheduled job; an empty 204 before the first has been written. Full administrators only: the report names caves, files and their owners across the whole installation, unfiltered, so a grant over the settings domain alone is not enough. Usable by an operator's monitoring, signed in as a full administrator, as it is.
          */
         get: operations["storageReportLatest"];
         put?: never;
@@ -9928,6 +9979,7 @@ export interface components {
             version: string;
             license: string;
             sourceUrl: string;
+            instanceName: string;
         };
         AccessAction: string;
         AccessCatalogDomainDto: {
@@ -10461,6 +10513,7 @@ export interface components {
             rootEntityType: null | string;
             rootEntityId: null | string;
             changes: null | components["schemas"]["JsonElement"];
+            recordName: null | string;
         };
         AuthConfigDto: {
             openRegistration: boolean;
@@ -10875,6 +10928,14 @@ export interface components {
             /** Format: double */
             sinuosity: null | number;
         };
+        CaveLengthIntervalDto: {
+            /** Format: double */
+            lowerBound: number;
+            /** Format: double */
+            upperBound: number;
+            /** Format: int32 */
+            count: number;
+        };
         CaveLevelBandsDto: {
             /** Format: uuid */
             caveId: string;
@@ -10885,6 +10946,14 @@ export interface components {
             confirmedBy: null | string;
             /** Format: date-time */
             confirmedAt: null | string;
+        };
+        CaveListDistributionDto: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            measured: number;
+            lengths: components["schemas"]["CaveLengthIntervalDto"][];
+            byType: components["schemas"]["CaveTypeCountDto"][];
         };
         CaveListItemDto: {
             /** Format: uuid */
@@ -11471,6 +11540,12 @@ export interface components {
             averageClusteringCoefficient: null | number;
             /** Format: date-time */
             computedAt: string;
+        };
+        CaveTypeCountDto: {
+            /** Format: int64 */
+            caveTypeId: number;
+            /** Format: int32 */
+            count: number;
         };
         CaveWriteRequest: {
             name: string;
@@ -12593,6 +12668,9 @@ export interface components {
             closedAt?: null | string;
             /** Format: date-time */
             expectedReturnAt?: null | string;
+            calloutState: components["schemas"]["TripCalloutState"];
+            /** Format: date-time */
+            calloutAlarmAt?: null | string;
             /** Format: int32 */
             underground: number;
             /** Format: int32 */
@@ -13345,12 +13423,18 @@ export interface components {
         FlybyBundleQuality: "low" | "medium" | "high";
         /** @enum {unknown} */
         FlybyBundleRevealBy: "distance" | "date";
+        /** @enum {unknown} */
+        FlybyBundleRevealCounter: "year" | "month";
+        /** @enum {unknown} */
+        FlybyBundleRevealPacing: "even" | "perDate";
         FlybyBundleRevealRequest: {
             by: null | components["schemas"]["FlybyBundleRevealBy"];
             /** Format: double */
             startS: number;
             /** Format: double */
             endS: number;
+            counter?: null | components["schemas"]["FlybyBundleRevealCounter"];
+            pacing?: null | components["schemas"]["FlybyBundleRevealPacing"];
         };
         FlybyBundleShownKeyRequest: {
             /** Format: int32 */
@@ -14334,6 +14418,10 @@ export interface components {
         };
         /** @enum {unknown} */
         MailTransportSecurity: "auto" | "none" | "startTls" | "sslOnConnect";
+        MaintenanceSweepDto: {
+            kind: string;
+            latest: null | components["schemas"]["ProcessingJobDto"];
+        };
         MapBackgroundChoiceRequest: {
             choice: null | components["schemas"]["MapLayerDocumentChoice"];
         };
@@ -17718,6 +17806,9 @@ export interface components {
             anonymousStationCount: null | number;
             readingAgain: boolean;
             altitudesRelative: boolean;
+            /** Format: int32 */
+            readerVersion: null | number;
+            readByOlderReader: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -17766,6 +17857,14 @@ export interface components {
         SurveyPublicLinkCapabilitiesDto: {
             enabled: boolean;
             defaultAudience: components["schemas"]["SurveyUploadLinkAudience"];
+        };
+        SurveyReaderStatusDto: {
+            /** Format: int32 */
+            readerVersion: number;
+            /** Format: int32 */
+            readByOlderReader: number;
+            /** Format: int32 */
+            readingQueued: number;
         };
         SurveyRecordingCapabilitiesDto: {
             /** Format: int64 */
@@ -23767,6 +23866,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     jobEnqueueTextExtractionBackfill: {
@@ -23789,6 +23897,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23825,6 +23942,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     jobEnqueueSurveyReadingBackfill: {
@@ -23854,6 +23980,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     jobEnqueueSurveyLegDatesBackfill: {
@@ -23872,6 +24007,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcessingJobDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    jobSweeps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSweepDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    jobSurveyReaderStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyReaderStatusDto"];
                 };
             };
             /** @description Unauthorized */
@@ -28452,6 +28654,63 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    caveDistribution: {
+        parameters: {
+            query?: {
+                filter?: string;
+                savedFilterId?: string;
+                caveTypeId?: number;
+                region?: string;
+                search?: string;
+                minLength?: number;
+                bbox?: string;
+                tag?: string;
+                unplaced?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaveListDistributionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -48625,6 +48884,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StorageReportDto"];
                 };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

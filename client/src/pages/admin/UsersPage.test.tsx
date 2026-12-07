@@ -102,6 +102,9 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
+
 const { default: UsersPage } = await import('./UsersPage.tsx');
 const { userAdminProblem } = await import('./userAdminProblems.ts');
 
@@ -121,6 +124,7 @@ beforeEach(async () => {
   usersRefetch.mockReset();
   pagesAsked.length = 0;
   meKnown = true;
+  phone.on = false;
 });
 afterEach(cleanup);
 
@@ -138,8 +142,47 @@ function row(name: string) {
   return screen.getByText(name).closest('tr') as HTMLElement;
 }
 
+/** Opens an account row's actions menu and returns what it offers; none when the row has no menu. */
+async function menuItemsOf(name: string): Promise<HTMLElement[]> {
+  const more = within(row(name)).queryByRole('button', { name: /More actions/ });
+  if (!more) {
+    return [];
+  }
+  fireEvent.click(more);
+  const menu = (await screen.findAllByRole('menu')).at(-1)!;
+  return within(menu).getAllByRole('menuitem');
+}
+
+async function labelsOf(name: string): Promise<string[]> {
+  const items = (await menuItemsOf(name)).map((item) => item.textContent ?? '');
+  // Close it again so the next row's menu is the last one opened.
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+  return items;
+}
+
+async function chooseFromMenu(name: string, item: RegExp) {
+  const found = (await menuItemsOf(name)).find((entry) => item.test(entry.textContent ?? ''));
+  if (!found) {
+    throw new Error(`no ${item} in the menu of ${name}`);
+  }
+  fireEvent.click(found);
+}
+
 describe('UsersPage', () => {
-  it('says of each account whether it can sign in, and offers nothing that would act on the caller', () => {
+  it('draws each account as a card of its own on a phone, every value named, and a table on a wide screen', () => {
+    phone.on = true;
+    show();
+    const ana = screen.getByText('Ana Pop');
+    expect(ana.closest('.table-stacked-on-phone')).not.toBeNull();
+    expect(within(row('Ana Pop')).getByText('Can sign in').closest('td')).toHaveAttribute('data-label', 'Status');
+    cleanup();
+
+    phone.on = false;
+    show();
+    expect(screen.getByText('Ana Pop').closest('.table-stacked-on-phone')).toBeNull();
+  });
+
+  it('says of each account whether it can sign in, and offers nothing that would act on the caller', async () => {
     show();
 
     expect(within(row('Ion Blocat')).getByText('Locked')).toBeInTheDocument();
@@ -151,11 +194,27 @@ describe('UsersPage', () => {
     const own = row('Operator');
     expect(within(own).getByText('you')).toBeInTheDocument();
     expect(within(own).queryByRole('button', { name: /Lock/ })).toBeNull();
-    expect(within(own).queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(await labelsOf('Operator')).not.toContain('Delete');
 
     expect(within(row('Ion Blocat')).getByRole('button', { name: /Unlock/ })).toBeInTheDocument();
-    expect(within(row('Ion Blocat')).getByRole('button', { name: /Send the invitation again/ })).toBeInTheDocument();
-    expect(within(row('Ana Pop')).queryByRole('button', { name: /Send the invitation again/ })).toBeNull();
+    expect(await labelsOf('Ion Blocat')).toContain('Send the invitation again');
+    expect(await labelsOf('Ana Pop')).not.toContain('Send the invitation again');
+  });
+
+  it('keeps Lock on the row and puts the other account actions in one menu, Delete last', async () => {
+    show();
+
+    const ana = row('Ana Pop');
+    expect(within(ana).getByRole('button', { name: /Lock/ })).toBeInTheDocument();
+    // In Romanian the wide buttons pushed Delete off the screen; the row now holds one short button
+    // and a menu whatever the language.
+    expect(within(ana).queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(within(ana).queryByRole('button', { name: /Hold uploads for review/ })).toBeNull();
+
+    const items = await menuItemsOf('Ana Pop');
+    expect(items.map((item) => item.textContent)).toEqual(['Hold uploads for review', 'Delete']);
+    // The browser specs find the mark's switch by this id inside the menu.
+    expect(items[0]).toHaveAttribute('data-testid', 'user-upload-review-toggle');
   });
 
   it('marks an account for upload review and clears the mark', async () => {
@@ -165,34 +224,34 @@ describe('UsersPage', () => {
     expect(within(row('Rareș Held')).getByText('Uploads need review')).toBeTruthy();
     expect(within(row('Ana Pop')).queryByText('Uploads need review')).toBeNull();
 
-    fireEvent.click(within(row('Ana Pop')).getByRole('button', { name: /Hold uploads for review/ }));
+    await chooseFromMenu('Ana Pop', /Hold uploads for review/);
     await waitFor(() => expect(uploadReviewMutate).toHaveBeenCalledWith({ id: 'ana', uploadsNeedReview: true }));
 
-    fireEvent.click(within(row('Rareș Held')).getByRole('button', { name: /Stop holding uploads/ }));
+    await chooseFromMenu('Rareș Held', /Stop holding uploads/);
     await waitFor(() => expect(uploadReviewMutate).toHaveBeenCalledWith({ id: 'rev', uploadsNeedReview: false }));
   });
 
-  it('offers the upload-review mark only with the right to write accounts, and not above the caller', () => {
+  it('offers the upload-review mark only with the right to write accounts, and not above the caller', async () => {
     rights = 'read';
     show();
-    expect(screen.queryByRole('button', { name: /Hold uploads for review/ })).toBeNull();
+    expect(await labelsOf('Ana Pop')).not.toContain('Hold uploads for review');
 
     rights = 'read, write';
     callerIsFullAdmin = false;
     cleanup();
     show();
     // A full administrator's account is out of reach of a caller who is not one.
-    expect(within(row('Alt Administrator')).queryByRole('button', { name: /Hold uploads for review/ })).toBeNull();
-    expect(within(row('Ana Pop')).getByRole('button', { name: /Hold uploads for review/ })).toBeTruthy();
+    expect(await labelsOf('Alt Administrator')).not.toContain('Hold uploads for review');
+    expect(await labelsOf('Ana Pop')).toContain('Hold uploads for review');
   });
 
-  it('offers only the controls the caller holds the right for', () => {
+  it('offers only the controls the caller holds the right for', async () => {
     rights = 'read';
     show();
 
     expect(screen.queryByRole('button', { name: /Invite someone/ })).toBeNull();
     expect(within(row('Ana Pop')).queryByRole('button', { name: /Lock/ })).toBeNull();
-    expect(within(row('Ana Pop')).queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(await labelsOf('Ana Pop')).toEqual([]);
   });
 
   it('locks an account and lets a locked one back in', async () => {
@@ -209,8 +268,8 @@ describe('UsersPage', () => {
     deleteMutate.mockRejectedValue(new ApiError(409, 'permission_group.last_full_admin'));
     show();
 
-    fireEvent.click(within(row('Ana Pop')).getByRole('button', { name: /Delete/ }));
-    expect(await screen.findByText('Delete the account of Ana Pop?')).toBeInTheDocument();
+    await chooseFromMenu('Ana Pop', /Delete/);
+    expect((await screen.findAllByText('Delete the account of Ana Pop?')).length).toBeGreaterThan(0);
 
     const confirm = screen.getAllByRole('button', { name: 'Delete' }).at(-1)!;
     fireEvent.click(confirm);
@@ -219,38 +278,39 @@ describe('UsersPage', () => {
     expect(await screen.findByText(/This is the last full administrator who can sign in/)).toBeInTheDocument();
   });
 
-  it('offers a second-factor reset only where there is one to reset and the caller may', () => {
+  it('offers a second-factor reset only where there is one to reset and the caller may', async () => {
     show();
 
-    const reset = { name: /Reset second factor/ };
+    const reset = 'Reset second factor';
     expect(within(row('Dana Cheie')).getByText('Second factor on')).toBeInTheDocument();
-    expect(within(row('Dana Cheie')).getByRole('button', reset)).toBeInTheDocument();
-    expect(within(row('Alt Administrator')).getByRole('button', reset)).toBeInTheDocument();
-    expect(within(row('Ana Pop')).queryByRole('button', reset)).toBeNull();
-    expect(within(row('Operator')).queryByRole('button', reset)).toBeNull();
+    expect(await labelsOf('Dana Cheie')).toContain(reset);
+    expect(await labelsOf('Alt Administrator')).toContain(reset);
+    expect(await labelsOf('Ana Pop')).not.toContain(reset);
+    expect(await labelsOf('Operator')).not.toContain(reset);
   });
 
-  it('keeps a full administrator\'s second factor to full administrators, and needs the write right', () => {
+  it('keeps a full administrator\'s second factor to full administrators, and needs the write right', async () => {
     callerIsFullAdmin = false;
     const { unmount } = show();
-    expect(within(row('Dana Cheie')).getByRole('button', { name: /Reset second factor/ })).toBeInTheDocument();
-    expect(within(row('Alt Administrator')).queryByRole('button', { name: /Reset second factor/ })).toBeNull();
+    expect(await labelsOf('Dana Cheie')).toContain('Reset second factor');
+    expect(await labelsOf('Alt Administrator')).not.toContain('Reset second factor');
     // Lock and delete stop at the same seat.
     expect(within(row('Alt Administrator')).queryByRole('button', { name: /Lock/ })).toBeNull();
-    expect(within(row('Alt Administrator')).queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(await labelsOf('Alt Administrator')).not.toContain('Delete');
     expect(within(row('Ana Pop')).getByRole('button', { name: /Lock/ })).toBeInTheDocument();
+    expect(await labelsOf('Ana Pop')).toContain('Delete');
     unmount();
 
     rights = 'read';
     show();
-    expect(within(row('Dana Cheie')).queryByRole('button', { name: /Reset second factor/ })).toBeNull();
+    expect(await labelsOf('Dana Cheie')).not.toContain('Reset second factor');
   });
 
   it('says in the confirmation what a reset does, and resets on confirming', async () => {
     show();
 
-    fireEvent.click(within(row('Dana Cheie')).getByRole('button', { name: /Reset second factor/ }));
-    expect(await screen.findByText('Reset the second factor of Dana Cheie?')).toBeInTheDocument();
+    await chooseFromMenu('Dana Cheie', /Reset second factor/);
+    expect((await screen.findAllByText('Reset the second factor of Dana Cheie?')).length).toBeGreaterThan(0);
     expect(screen.getByText(/signed out on every device and are told by email/)).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Reset second factor' }).at(-1)!);
@@ -262,7 +322,7 @@ describe('UsersPage', () => {
     resetMutate.mockRejectedValue(new ApiError(403, 'access_entry.exceeds_own_rights'));
     show();
 
-    fireEvent.click(within(row('Alt Administrator')).getByRole('button', { name: /Reset second factor/ }));
+    await chooseFromMenu('Alt Administrator', /Reset second factor/);
     fireEvent.click((await screen.findAllByRole('button', { name: 'Reset second factor' })).at(-1)!);
 
     expect(

@@ -97,6 +97,13 @@ keeps the reading it had and whoever asked is notified why. Only a model that ho
 whose reading failed — goes back to **Waiting its turn**. A wall mesh (`.stl`) can be converted
 again the same way, and its earlier conversion is replaced.
 
+A line plot read by an earlier version of SilexGIS than the one now running says **Read by an
+earlier version** beside **Ready**. Every model records which version of the reader produced its
+stations and legs, and a later one may keep more of the file — the day each leg was surveyed, for
+one. The model is in use as it is; **Read again** gives it what the present version keeps, and an
+administrator does that for every such model at once with the survey-dates sweep — see
+[Maintenance sweeps](../admin/maintenance.md#survey-dates).
+
 **Stations the file gives no name.** A compiled survey can hold a station its file wrote no name
 for — only a number, the place the station has in that file. It is a station like any other and is
 read like any other. What it is called follows the drawing, so that a station pressed in the model

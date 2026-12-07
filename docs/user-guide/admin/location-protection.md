@@ -121,7 +121,7 @@ Deliberately:
 
 There is one deliberate exception, and it is a switch:
 
-**Administration → Messaging → Location protection → "Show attachments of protected caves to
+**Administration → Installation settings → Location protection → "Show attachments of protected caves to
 everyone who can read them."**
 
 Off by default. Location protection normally withholds *the fact that a document points at

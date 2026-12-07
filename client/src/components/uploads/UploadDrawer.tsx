@@ -210,6 +210,33 @@ export default function UploadDrawer({
     return false as const;
   };
 
+  // Close is a plain button: the drawer's own cross sits beside it, and a primary one read as a
+  // second, weightier action rather than the same one.
+  const controls = (
+    <Space>
+      {summary.running && (
+        <Button icon={<StopOutlined />} danger onClick={close} data-testid="upload-stop">
+          {t('uploads.stop')}
+        </Button>
+      )}
+      {summary.failed > 0 && (
+        <Button icon={<ReloadOutlined />} onClick={retryFailed} disabled={summary.running}>
+          {t('uploads.retryFailed', { count: summary.failed })}
+        </Button>
+      )}
+      {/* Named for a test as well as for a person: the drawer draws a close control of
+          its own, and two buttons with the same label are two things a spec cannot tell
+          apart. */}
+      <Button
+        onClick={finish}
+        disabled={summary.running}
+        data-testid="upload-done"
+      >
+        {t('common.close')}
+      </Button>
+    </Space>
+  );
+
   return (
     <Drawer
       open={open}
@@ -217,32 +244,15 @@ export default function UploadDrawer({
       size="large"
       destroyOnHidden
       title={cabinetName ? t('uploads.titleInto', { cabinet: cabinetName }) : t('uploads.title')}
-      extra={
-        <Space>
-          {summary.running && (
-            <Button icon={<StopOutlined />} danger onClick={close} data-testid="upload-stop">
-              {t('uploads.stop')}
-            </Button>
-          )}
-          {summary.failed > 0 && (
-            <Button icon={<ReloadOutlined />} onClick={retryFailed} disabled={summary.running}>
-              {t('uploads.retryFailed', { count: summary.failed })}
-            </Button>
-          )}
-          {/* Named for a test as well as for a person: the drawer draws a close control of
-              its own, and two buttons with the same label are two things a spec cannot tell
-              apart. */}
-          <Button
-            type="primary"
-            onClick={finish}
-            disabled={summary.running}
-            data-testid="upload-done"
-          >
-            {t('common.close')}
-          </Button>
-        </Space>
-      }
+      // On a phone the title and three buttons do not fit on one line; the buttons go under it.
+      extra={isMobile ? undefined : controls}
     >
+      {isMobile && (
+        <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+          {controls}
+        </Flex>
+      )}
+
       {config && (
         <Alert
           type="info"
@@ -314,7 +324,7 @@ export default function UploadDrawer({
             <p className="ant-upload-drag-icon">
               <InboxOutlined />
             </p>
-            <p className="ant-upload-text">{t('uploads.dropFiles')}</p>
+            <p className="ant-upload-text">{t(isMobile ? 'uploads.dropFilesTouch' : 'uploads.dropFiles')}</p>
           </Upload.Dragger>
         </div>
         <div data-testid="upload-folder">

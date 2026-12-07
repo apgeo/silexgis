@@ -194,6 +194,46 @@ public sealed class AlbumAndPublicGalleryTests : IAsyncLifetime, IDisposable, IC
     }
 
     [Fact]
+    public async Task An_album_with_no_cover_chosen_shows_its_first_picture_the_reader_may_see()
+    {
+        var albumId = await CreateAlbumAsync(Visibility.Authenticated);
+        var closed = await UploadPhotoAsync(owner, "first-closed.png");
+        var open = await UploadPhotoAsync(owner, "second-open.png");
+        await SetVisibilityAsync(open, "authenticated");
+        await AddAsync(albumId, closed, open);
+
+        // The member holds no grant over the owner's private picture, so their grid has only the
+        // second; the owner, who may see both, is shown the first one.
+        (await GalleryAsync(member, $"albumId={albumId}")).ShouldBe([open]);
+        (await AlbumOrderAsync(albumId)).ShouldBe([closed, open]);
+
+        var asOwner = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/albums/{albumId}");
+        asOwner.GetProperty("coverDocumentId").ValueKind.ShouldBe(JsonValueKind.Null);
+        asOwner.GetProperty("coverThumbnailUrl").GetString()!
+            .ShouldContain($"/api/v1/files/{await CurrentFileAsync(closed)}/thumbnail?");
+
+        // A hidden picture is never the cover: the reader is shown the first one they may see.
+        var asMember = await member.GetFromJsonAsync<JsonElement>($"/api/v1/albums/{albumId}");
+        asMember.GetProperty("coverDocumentId").ValueKind.ShouldBe(JsonValueKind.Null);
+        var memberCover = asMember.GetProperty("coverThumbnailUrl").GetString()!;
+        memberCover.ShouldContain($"/api/v1/files/{await CurrentFileAsync(open)}/thumbnail?");
+        memberCover.ShouldNotContain((await CurrentFileAsync(closed)).ToString());
+
+        // The shelf's listing reads the same rule.
+        var listed = await member.GetFromJsonAsync<JsonElement>("/api/v1/albums?pageSize=100");
+        listed.GetProperty("items").EnumerateArray()
+            .Single(a => a.GetProperty("id").GetGuid() == albumId)
+            .GetProperty("coverThumbnailUrl").GetString()!
+            .ShouldContain($"/api/v1/files/{await CurrentFileAsync(open)}/thumbnail?");
+
+        // Nothing the reader may see in it: no picture at all.
+        var empty = await CreateAlbumAsync(Visibility.Authenticated);
+        await AddAsync(empty, closed);
+        (await member.GetFromJsonAsync<JsonElement>($"/api/v1/albums/{empty}"))
+            .GetProperty("coverThumbnailUrl").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task A_share_link_opens_the_album_to_somebody_who_is_not_signed_in()
     {
         var albumId = await CreateAlbumAsync();
@@ -737,6 +777,16 @@ public sealed class AlbumAndPublicGalleryTests : IAsyncLifetime, IDisposable, IC
         var file = await db.StoredFiles.AsNoTracking().FirstAsync(f => f.Id == fileId);
         var version = await db.DocumentVersions.AsNoTracking().FirstAsync(v => v.Id == file.DocumentVersionId);
         return version.DocumentId;
+    }
+
+    private async Task<Guid> CurrentFileAsync(Guid documentId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await (from file in db.StoredFiles.AsNoTracking()
+                      join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
+                      where version.DocumentId == documentId && version.IsCurrent
+                      select file.Id).FirstAsync();
     }
 
     private async Task SetVisibilityAsync(Guid documentId, string visibility)

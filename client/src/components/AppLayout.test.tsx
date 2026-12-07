@@ -368,7 +368,8 @@ describe('AppLayout nav gating', () => {
 
     expect(screen.getByText('Permission groups')).toBeInTheDocument();
     expect(screen.getByText('Audit')).toBeInTheDocument();
-    expect(screen.queryByText('Messaging')).toBeNull();
+    // The installation-settings page needs the settings capability, which this account lacks.
+    expect(screen.queryByText(i18n.t('nav.messaging'))).toBeNull();
     // Configuration holds the other three, and none of them was earned, so the group itself
     // never appears — there is nothing to open.
     expect(screen.queryByText('Configuration')).toBeNull();

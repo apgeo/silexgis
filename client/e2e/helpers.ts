@@ -66,6 +66,33 @@ export async function confirmOk(
 }
 
 /**
+ * Presses one item of a page header's "More" menu: the actions a trip or camp page does not keep
+ * in view, Delete always the last of them.
+ */
+export async function pressMore(page: Page, moreTestId: string, itemTestId: string) {
+  await page.getByTestId(moreTestId).click();
+  const item = page.getByTestId(itemTestId);
+  await expect(item).toBeVisible({ timeout: 15_000 });
+  await item.click();
+}
+
+/** Confirms a Delete pressed from a "More" menu: a dialog whose button says Delete. */
+export async function confirmDelete(page: Page) {
+  await confirmOk(page, { scope: page.getByRole('dialog'), name: 'Delete', exact: true });
+}
+
+/**
+ * Moves a trip or camp through the page's one stage control. Announcing is a button of its own
+ * beside it and is pressed directly; every other move is listed under the stage.
+ */
+export async function moveStage(page: Page, name: string) {
+  await page.getByTestId('activity-stage').click();
+  const move = page.getByTestId('activity-stage-moves').getByRole('button', { name, exact: true });
+  await expect(move).toBeVisible({ timeout: 15_000 });
+  await move.click();
+}
+
+/**
  * Closes a window the application opened (a pane sent to its own window), and waits a bounded time
  * for it to be gone.
  *

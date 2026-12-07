@@ -107,3 +107,87 @@ describe("a place's name in the photo review", () => {
     expect(input.value).toBe('Sample place');
   });
 });
+
+describe('the Decision column of the photo review', () => {
+  function Ticked({
+    initiallyTicked,
+    defaultKind = 'caveEntrance',
+    defaultFeatureTypeCode = null,
+  }: {
+    initiallyTicked: boolean;
+    defaultKind?: 'cave' | 'caveEntrance' | 'surfaceFeature';
+    defaultFeatureTypeCode?: string | null;
+  }) {
+    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set(initiallyTicked ? ['file-1'] : []));
+    return (
+      <PhotoCandidateTable
+        items={[place]}
+        defaultKind={defaultKind}
+        defaultFeatureTypeCode={defaultFeatureTypeCode}
+        decisions={{}}
+        selected={selected}
+        selectableKeys={['file-1']}
+        onSelectedChange={setSelected}
+        onDecision={vi.fn()}
+        onFocus={vi.fn()}
+        page={1}
+        pageSize={25}
+        total={1}
+        onPageChange={vi.fn()}
+      />
+    );
+  }
+  const decisionCell = () => document.querySelector<HTMLElement>('tr[data-row-key="file-1"] td:last-child')!;
+
+  it('says a place that is not ticked is left out, and a ticked one is created', () => {
+    render(<Ticked initiallyTicked={false} />);
+    expect(decisionCell()).toHaveTextContent('Skip');
+    fireEvent.click(
+      document.querySelector<HTMLInputElement>('tr[data-row-key="file-1"] .ant-table-selection-column input')!,
+    );
+    expect(decisionCell()).toHaveTextContent('Create');
+  });
+
+  it('says a ticked surface feature with no kind chosen still needs one, rather than that it will be created', () => {
+    // A cave or an entrance with no type is created as the installation's default; a surface
+    // feature has no default, and the confirmation would refuse it.
+    render(<Ticked initiallyTicked defaultKind="surfaceFeature" />);
+    expect(decisionCell()).toHaveTextContent('Needs a type');
+    expect(decisionCell()).not.toHaveTextContent('Create');
+  });
+
+  it('lets a surface feature be created when the import names a default kind for it', () => {
+    render(<Ticked initiallyTicked defaultKind="surfaceFeature" defaultFeatureTypeCode="spring" />);
+    expect(decisionCell()).toHaveTextContent('Create');
+  });
+});
+
+describe('choosing places in the photo review', () => {
+  // The same All / None / Invert as the other import reviews, over every place the server says
+  // may be created — not only the ones on this page.
+  it('ticks every place, none, or the other ones at once', () => {
+    const onSelectedChange = vi.fn();
+    render(
+      <PhotoCandidateTable
+        items={[place]}
+        defaultKind="caveEntrance"
+        decisions={{}}
+        selected={new Set(['file-1'])}
+        selectableKeys={['file-1', 'file-2', 'file-3']}
+        onSelectedChange={onSelectedChange}
+        onDecision={vi.fn()}
+        onFocus={vi.fn()}
+        page={1}
+        pageSize={25}
+        total={3}
+        onPageChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    expect([...onSelectedChange.mock.lastCall![0]]).toEqual(['file-1', 'file-2', 'file-3']);
+    fireEvent.click(screen.getByRole('button', { name: 'None' }));
+    expect([...onSelectedChange.mock.lastCall![0]]).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Invert' }));
+    expect([...onSelectedChange.mock.lastCall![0]]).toEqual(['file-2', 'file-3']);
+  });
+});

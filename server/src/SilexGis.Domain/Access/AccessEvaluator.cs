@@ -116,23 +116,42 @@ public static class AccessEvaluator
         decision is { Allowed: false, Source: AccessDecisionSource.DefaultDeny };
 
     /// <summary>
-    /// The read-time visibility cascade (the D1d rule): a row is visibility-readable
-    /// when its own row or any ancestor admits the caller — authenticated/public admit
-    /// any signed-in caller (anonymous never reaches this method at all); caving-group
-    /// visibility admits callers sharing THAT link's owning caving group.
+    /// The read-time visibility cascade: a row is visibility-readable when its own row or
+    /// any ancestor admits the caller — authenticated/public admit any signed-in caller
+    /// (anonymous never reaches this method at all); caving-group visibility admits callers
+    /// sharing THAT link's owning caving group.
+    /// <para>
+    /// A row marked "caving group" that names no group is an unfinished record, and the
+    /// cascade does not pass through it: an ancestor's visibility admits nothing at or below
+    /// such a row, so the record and what sits inside it stay with the people who may edit it
+    /// (its owner and whoever an access entry admits) until a group is named. An unnamed row
+    /// stops only the ancestors it lies inside: one the evaluated row also sits under through
+    /// another parent, outside the admitting ancestor, stops nothing. A row's own visibility
+    /// admits by itself, whatever sits above it. The chain starts with the row's own facts.
+    /// </para>
     /// </summary>
     public static bool VisibilityAdmits(AccessContext ctx, AccessTargetFacts target)
     {
-        foreach (var fact in target.VisibilityChain)
+        var chain = target.VisibilityChain;
+        if (chain.Count == 0)
         {
-            if (fact.Visibility >= Visibility.Authenticated)
-            {
-                return true;
-            }
+            return false;
+        }
 
-            if (fact.Visibility == Visibility.CavingGroup
-                && fact.CavingGroupId is { } cavingGroupId
-                && ctx.CavingGroupIds.Contains(cavingGroupId))
+        if (Admits(ctx, chain[0]))
+        {
+            return true;
+        }
+
+        if (IsUnnamedCavingGroup(chain[0]))
+        {
+            return false;
+        }
+
+        for (var i = 1; i < chain.Count; i++)
+        {
+            var ancestor = chain[i];
+            if (Admits(ctx, ancestor) && !chain.Any(link => LiesBelow(link, ancestor)))
             {
                 return true;
             }
@@ -140,6 +159,30 @@ public static class AccessEvaluator
 
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="link"/> is an unnamed caving-group row at or below
+    /// <paramref name="ancestor"/> — on the way from the evaluated row up to it. Every link of
+    /// the chain is already an ancestor of the evaluated row, so it is enough that the
+    /// admitting row is among the link's own ancestors. A link whose ancestry is unknown is
+    /// taken to lie on the way.
+    /// </summary>
+    private static bool LiesBelow(VisibilityFact link, VisibilityFact ancestor) =>
+        IsUnnamedCavingGroup(link)
+        && (link.AncestorIds is null || link.AncestorIds.Contains(ancestor.Id));
+
+    /// <summary>
+    /// Whether a row is marked "caving group" without naming one — the shape the visibility
+    /// cascade does not pass through.
+    /// </summary>
+    public static bool IsUnnamedCavingGroup(VisibilityFact fact) =>
+        fact.Visibility == Visibility.CavingGroup && fact.CavingGroupId is null;
+
+    private static bool Admits(AccessContext ctx, VisibilityFact fact) =>
+        fact.Visibility >= Visibility.Authenticated
+        || (fact.Visibility == Visibility.CavingGroup
+            && fact.CavingGroupId is { } cavingGroupId
+            && ctx.CavingGroupIds.Contains(cavingGroupId));
 
     /// <summary>
     /// The level an entry matches the context at, or null when it does not match.

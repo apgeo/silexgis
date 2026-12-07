@@ -7,6 +7,7 @@ import {
   isTripListNarrowed,
   readTripListFilter,
   tripFacetQuery,
+  tripListFoldedCount,
   tripListQuery,
   writeTripListFilter,
 } from './tripListFilter.ts';
@@ -95,5 +96,20 @@ describe('the trip listing filter in the address', () => {
     expect(isTripListNarrowed(read('caveId=c1'))).toBe(true);
     expect(isTripListNarrowed(read('expeditionId=e1'))).toBe(true);
     expect(clearedTripListFilter(read('caveId=c1')).caveId).toBeUndefined();
+  });
+});
+
+describe('the count on a phone\'s filter button', () => {
+  it('counts every narrowing but the search box, and a date range once', () => {
+    expect(tripListFoldedCount({ ...EmptyTripListFilter, search: 'coiba' })).toBe(0);
+    expect(
+      tripListFoldedCount({
+        ...EmptyTripListFilter,
+        from: '2026-01-01',
+        to: '2026-02-01',
+        types: ['3'],
+        hadIncident: false,
+      }),
+    ).toBe(3);
   });
 });

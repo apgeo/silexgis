@@ -51,26 +51,51 @@ public static class GeneratedWriteUpCleanup
     /// The mark is empty. An empty mark would recognise every report in the slot as generated, a
     /// club's own included, and the step after this one deletes what this one recognises.
     /// </exception>
-    public static async Task<IReadOnlyList<Guid>> FiledOnAsync(
+    public static Task<IReadOnlyList<Guid>> FiledOnAsync(
         SilexGisDbContext db,
         AttachedEntityType entityType,
         Guid entityId,
         string generatedPrefix,
         CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(db);
         ArgumentException.ThrowIfNullOrWhiteSpace(generatedPrefix);
+        return FiledOnAsync(
+            db, entityType, entityId, name => name.StartsWith(generatedPrefix, StringComparison.Ordinal), ct);
+    }
 
-        return await (
+    /// <summary>
+    /// The stored files of the generated write-ups filed in a record's report slot, recognised by a
+    /// rule over the file's name that the record's kind states once, where its names are made.
+    /// </summary>
+    /// <param name="isGenerated">
+    /// Whether a file name is the mark of a generated write-up of this record. The name is the only
+    /// mark there is: the document is filed through the same ingest as any upload, so no column
+    /// says where it came from. What it recognises is deleted by the step after this one, so it
+    /// must never recognise a club's own report.
+    /// </param>
+    public static async Task<IReadOnlyList<Guid>> FiledOnAsync(
+        SilexGisDbContext db,
+        AttachedEntityType entityType,
+        Guid entityId,
+        Func<string, bool> isGenerated,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(isGenerated);
+
+        // The report slot of one record holds a handful of files, so they are read whole and the
+        // mark asked of each here: the rule that recognises a generated name stays in one place
+        // rather than being restated as a query.
+        var filed = await (
             from attachment in db.Attachments.AsNoTracking()
             join file in db.StoredFiles.AsNoTracking() on attachment.FileId equals file.Id
             where attachment.EntityType == entityType
                 && attachment.EntityId == entityId
                 && attachment.Role == AttachmentRole.Report
-                && file.OriginalName.StartsWith(generatedPrefix)
-            select file.Id)
-            .Distinct()
+            select new { file.Id, file.OriginalName })
             .ToListAsync(ct);
+
+        return [.. filed.Where(f => isGenerated(f.OriginalName)).Select(f => f.Id).Distinct()];
     }
 
     /// <summary>

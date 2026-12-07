@@ -120,6 +120,16 @@ html[data-theme='dark'] .map-workspace-panel {
   --map-popout-reserve: 0px;
 }
 
+/* A desktop pane as narrow as a phone (the map beside the 3D scene): search keeps the desktop's
+   row of pane buttons, so it takes the full width on the line under them rather than the scrap of
+   width beside them, where it was squeezed to a magnifier with the buttons drawn over it. */
+.map-search-overlay-narrow {
+  top: 52px;
+  right: 12px;
+  max-width: none;
+  --map-popout-reserve: 0px;
+}
+
 /* The quick-filter chips take a row of their own under search and the selector, led by the
    "list what is in view" button. */
 .map-filter-row {
@@ -211,6 +221,19 @@ html[data-theme='dark'] .map-workspace-panel {
   height: 40px;
 }
 
+/* An armed placing tool: what the next click does, above the tools. */
+.map-placing-bar {
+  display: flex;
+  justify-content: center;
+  text-align: center;
+}
+
+/* The placing cursor outranks the inline cursor the hover handler sets on every pointer move. */
+.map-placing,
+.map-placing .ol-viewport {
+  cursor: crosshair !important;
+}
+
 /* Phone: a full-width bottom bar rather than a centred island. */
 .map-edit-overlay-mobile {
   left: 8px;
@@ -247,6 +270,19 @@ html[data-theme='dark'] .map-workspace-panel {
 
 .map-edit-save {
   flex: 0 0 auto;
+}
+
+/* The phone's bar: the tools strip, when opened, on a line of its own above the row that keeps
+   Tools, Save, Discard and Done in sight. */
+.map-edit-toolbar-phone {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.map-edit-phone-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .map-hover-tooltip {

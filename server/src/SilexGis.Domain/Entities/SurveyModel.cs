@@ -314,6 +314,28 @@ public class SurveyModel : ITimestamped, IAuditable, IAuditChild
     public string? RootSurveyName { get; set; }
 
     /// <summary>
+    /// Which version of the line-plot reader produced the station and leg rows this model holds;
+    /// null for a model no reading has filled — a wall mesh, a point cloud, a line plot still
+    /// waiting for its first reading, or one kept beside another and never read.
+    ///
+    /// <para>
+    /// The rows are an index derived from the stored file, and what they say depends on the
+    /// reader as much as on the file: a reader that keeps a leg's survey date fills a column that
+    /// an older one left empty, and the empty column of an older reading looks exactly like a file
+    /// that gives no dates. Recording the version is what tells the two apart. A model whose
+    /// version is below the one the reader has now was read by an older reader and is worth
+    /// reading again; one whose version is current gains nothing from it.
+    /// </para>
+    ///
+    /// <para>
+    /// 0 marks the rows read before the version was recorded: the update that added this column
+    /// gave it to every model that held a reading then, because which reader that was is unknown.
+    /// The current version is the reader's own to say (<c>SurveyModelReading.ReaderVersion</c>).
+    /// </para>
+    /// </summary>
+    public int? ReaderVersion { get; set; }
+
+    /// <summary>
     /// The survey this model was compiled from, when a survey upload produced it; null for a model
     /// uploaded by hand, which belongs to the cave alone.
     /// </summary>

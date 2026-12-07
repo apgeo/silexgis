@@ -49,9 +49,6 @@ export default function ScanProfileSettingsPage() {
 
   return (
     <Flex vertical gap={16}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t('settings.scanProfiles.title')}
-      </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
         {t('settings.scanProfiles.intro')}
       </Typography.Paragraph>

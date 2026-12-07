@@ -7,6 +7,7 @@ import '../../i18n';
 import type { ResLink, SurveyModelInfo } from '../../api/hooks.ts';
 import type { PickedModelPart } from '../../caveview/modelParts.ts';
 import type { SurveyCompareOffer } from '../../caveview/surveyCompare.ts';
+import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import SurveyModelViewerModal from './SurveyModelViewerModal.tsx';
 
 /**
@@ -183,6 +184,27 @@ beforeEach(() => {
   comparedModel = undefined;
 });
 
+// The second viewer, faked the same way: what is proved here is which of the two is mounted.
+const secondLifecycle = { mounts: 0, unmounts: 0 };
+
+vi.mock('./SecondViewerPanel.tsx', () => ({
+  default: function FakeSecondViewerPanel({ place }: { place: string }) {
+    useEffect(() => {
+      secondLifecycle.mounts += 1;
+      return () => {
+        secondLifecycle.unmounts += 1;
+      };
+    }, []);
+    return <div data-testid="fake-second-viewer" data-place={place} />;
+  },
+}));
+
+beforeEach(() => {
+  useUiPrefsStore.setState({ surveyViewer: undefined });
+  secondLifecycle.mounts = 0;
+  secondLifecycle.unmounts = 0;
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -207,7 +229,7 @@ describe('SurveyModelViewerModal', () => {
     expect(screen.getByTestId('rastermap-add-map')).toHaveTextContent('Add map');
   });
 
-  it('shows the strip with only the viewer tabs and the add-map doorway while no maps are declared', () => {
+  it('shows the strip with only the model\'s tab, the viewer switch and the add-map doorway while no maps are declared', () => {
     linksAnswer = [];
     show();
 
@@ -216,9 +238,10 @@ describe('SurveyModelViewerModal', () => {
     // a model its first map — declaring one needs only what being here proves (a
     // signed-in reader of the model), which is the same floor the server's link create
     // asks for.
-    expect(screen.getByRole('tab', { name: '3D' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'LochViewer (trial)' })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('tab', { name: 'Survey model' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByTestId('survey-viewer-switch')).toBeInTheDocument();
+    expect(screen.queryByText(/trial/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('rastermap-add-map')).toBeInTheDocument();
     expect(screen.queryByTestId('fake-declare-map')).not.toBeInTheDocument();
 
@@ -246,27 +269,51 @@ describe('SurveyModelViewerModal', () => {
     expect(panelLifecycle.unmounts).toBe(0);
   });
 
-  it('loads the trial viewer only while its tab is shown, without remounting the embedded one', () => {
-    linksAnswer = [];
-    const fetched = vi.fn(async () => new Response(new ArrayBuffer(8)));
-    vi.stubGlobal('fetch', fetched);
+  it('mounts one viewer at a time, and a flip keeps what was picked and the station armed for a map', () => {
+    linksAnswer = [mapLink('link-a', 'Plan sheet')];
     show();
-    // Nothing of the second viewer is loaded, and the file is not read for it, until somebody asks.
-    expect(screen.queryByTestId('dankez-caveview-frame')).not.toBeInTheDocument();
-    expect(fetched).not.toHaveBeenCalled();
+    expect(screen.getByTestId('fake-caveview')).toBeInTheDocument();
+    expect(screen.queryByTestId('fake-second-viewer')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'LochViewer (trial)' }));
-    const frame = screen.getByTestId('dankez-caveview-frame');
-    // The viewer is handed the bytes; its own address carries nothing of where they came from.
-    expect(frame.getAttribute('src')).not.toContain('files.local');
-    expect(fetched).toHaveBeenCalledWith('http://files.local/model');
+    fireEvent.click(screen.getByTestId('fake-press-station'));
+    expect(screen.getByRole('button', { name: /Link this/ })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
-    // Its drawing context is given back the moment it is off screen…
-    expect(screen.queryByTestId('dankez-caveview-frame')).not.toBeInTheDocument();
-    // …and the embedded viewer was never taken down to make room for it.
-    expect(panelLifecycle.mounts).toBe(1);
-    expect(panelLifecycle.unmounts).toBe(0);
+    fireEvent.click(screen.getByText('LochViewer'));
+    expect(screen.queryByTestId('fake-caveview')).not.toBeInTheDocument();
+    expect(screen.getByTestId('fake-second-viewer')).toHaveAttribute('data-place', 'modelWindow');
+    expect(panelLifecycle.unmounts).toBe(1);
+    // What was picked in the other viewer is still on offer.
+    expect(screen.getByRole('button', { name: /Link this/ })).toBeInTheDocument();
+    expect(useUiPrefsStore.getState().surveyViewer).toBe('lochviewer');
+
+    fireEvent.click(screen.getByText('CaveView'));
+    expect(secondLifecycle.unmounts).toBe(1);
+    expect(screen.getByTestId('fake-caveview')).toBeInTheDocument();
+
+    // A station armed for a map's pin stays armed across a flip.
+    fireEvent.click(screen.getByRole('tab', { name: /Plan sheet/ }));
+    fireEvent.click(screen.getByTestId('fake-toggle-define-link-a'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
+    fireEvent.click(screen.getByTestId('fake-press-station'));
+    expect(screen.getByTestId('rastermap-armed')).toHaveTextContent('p.g.7');
+    fireEvent.click(screen.getByText('LochViewer'));
+    expect(screen.getByTestId('fake-second-viewer')).toBeInTheDocument();
+    expect(screen.getByTestId('rastermap-armed')).toHaveTextContent('p.g.7');
+  });
+
+  it('shows the viewer switch only beside the model\'s own tab', () => {
+    linksAnswer = [mapLink('link-a', 'Plan sheet')];
+    show();
+    expect(screen.getByTestId('survey-viewer-switch')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Plan sheet/ }));
+    expect(screen.queryByTestId('survey-viewer-switch')).not.toBeInTheDocument();
+  });
+
+  it('opens another model in the viewer the reader last chose', () => {
+    useUiPrefsStore.setState({ surveyViewer: 'lochviewer' });
+    linksAnswer = [];
+    show();
+    expect(screen.getByTestId('fake-second-viewer')).toBeInTheDocument();
   });
 
   it('never remounts the viewer across tab switches, and keeps the hidden pane in the DOM', () => {
@@ -282,9 +329,9 @@ describe('SurveyModelViewerModal', () => {
     expect(panelLifecycle.unmounts).toBe(0);
 
     // …and back, twice, for good measure.
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
     fireEvent.click(screen.getByRole('tab', { name: /Plan sheet/ }));
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
 
     expect(panelLifecycle.mounts).toBe(1);
     expect(panelLifecycle.unmounts).toBe(0);
@@ -398,7 +445,7 @@ describe('the paired define mode', () => {
 
     // To the 3D pane and back: the mode and the armed station both hold, because the 3D
     // pane is half of the paired mode.
-    fireEvent.click(screen.getByRole('tab', { name: '3D' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Survey model' }));
     expect(screen.getByTestId('rastermap-armed')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Plan sheet/ }));
     expect(screen.getByTestId('fake-map-pane-link-a')).toHaveAttribute('data-defining', 'true');

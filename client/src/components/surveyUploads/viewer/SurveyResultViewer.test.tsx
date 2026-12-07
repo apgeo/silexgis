@@ -8,8 +8,10 @@ import '../../../i18n';
 import type { SurveyLogFigures } from '../../../api/hooks.ts';
 import type { SurveyResultViewerProps } from './SurveyResultViewer.tsx';
 
-vi.mock('../../caveview/SurveyModelTabs.tsx', () => ({
-  default: ({ model }: { model: { modelUrl: string } }) => <div data-testid="survey-model-tabs" data-url={model.modelUrl} />,
+vi.mock('../../caveview/SurveyModelBlock.tsx', () => ({
+  default: ({ model, publicPage }: { model: { modelUrl: string }; publicPage: boolean }) => (
+    <div data-testid="survey-model-block" data-url={model.modelUrl} data-public={String(publicPage)} />
+  ),
 }));
 vi.mock('./SurveyLineMap.tsx', () => ({
   default: ({ layers }: { layers: unknown }) => (
@@ -71,6 +73,7 @@ function show(over: Partial<SurveyResultViewerProps> = {}) {
     figures: { data: figures, isPending: false, isError: false },
     analyses: null,
     geo: { kind: 'unplaced' },
+    publicPage: false,
     ...over,
   };
   const client = new QueryClient();
@@ -94,13 +97,19 @@ afterEach(() => {
 const lineWork = { type: 'FeatureCollection' as const, features: [] };
 
 describe('the page of one upload\'s results', () => {
+  it('tells the model block when it is the page of a public link, read without an account', () => {
+    show({ publicPage: true });
+    expect(screen.getByTestId('survey-model-block')).toHaveAttribute('data-public', 'true');
+  });
+
   it('shows the title, the model, the figures and copies its link', async () => {
     const writeText = vi.fn(async () => {});
     Object.assign(navigator, { clipboard: { writeText } });
     show();
 
     expect(screen.getByTestId('survey-viewer-title')).toHaveTextContent('Invented survey');
-    expect(screen.getByTestId('survey-model-tabs')).toHaveAttribute('data-url', '/f/lox?token=1');
+    expect(screen.getByTestId('survey-model-block')).toHaveAttribute('data-url', '/f/lox?token=1');
+    expect(screen.getByTestId('survey-model-block')).toHaveAttribute('data-public', 'false');
     expect(screen.getByTestId('survey-viewer-total-length')).toHaveTextContent('312.4 m');
     expect(screen.getByText('Compiled')).toBeInTheDocument();
     expect(screen.getByTestId('survey-viewer-share-kind')).toHaveAttribute('data-share-kind', 'public');

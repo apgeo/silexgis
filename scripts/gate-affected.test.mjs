@@ -35,9 +35,11 @@ describe('classification', () => {
     const r = classify(['server/src/SilexGis.Api/Features/Cabinets/CabinetEndpoints.cs'], map);
     assert.equal(r.mode, 'targeted');
     assert.deepEqual(r.classes, [
-      'CabinetApiTests', 'CabinetTreeTests', 'FilterWorldConformanceTests', 'FilterWorldListParityTests',
-      'GraphRelationParityTests',
       // Every feature slice also answers to the walks over the whole endpoint table.
+      'AnonymousSurfaceTests',
+      'CabinetApiTests', 'CabinetTreeTests',
+      'EnumBindingTests',
+      'FilterWorldConformanceTests', 'FilterWorldListParityTests', 'GraphRelationParityTests',
       'RequestValidationCoverageTests',
     ]);
   });
@@ -46,9 +48,11 @@ describe('classification', () => {
     const feature = classify(['server/src/SilexGis.Api/Features/TripLogs/TripEndpoints.cs'], map);
     const domain = classify(['server/src/SilexGis.Domain/Trips/TripPlan.cs'], map);
     assert.equal(domain.mode, 'targeted');
-    // The endpoint-table walks come with the Api slice only: a Domain file maps no route.
-    const walks = new Set(map.routeTableWalks.classes);
-    assert.deepEqual(domain.classes, feature.classes.filter((c) => !walks.has(c)));
+    // The endpoint-table walks come with the Api slice only: a Domain file maps no route. A walk
+    // the group itself names (the trips group names the enum-binding guard) stays in both.
+    const walks = map.routeTableWalks.classes;
+    assert.deepEqual([...new Set([...domain.classes, ...walks])].sort(), [...feature.classes].sort());
+    assert.ok(walks.some((c) => !domain.classes.includes(c)));
   });
 
   it('an unclaimed server path fails closed to the full suite', () => {

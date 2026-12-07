@@ -47,7 +47,7 @@ export default function CoordinateConverterPage() {
   const { t } = useTranslation();
   return (
     <Flex vertical gap={16} style={{ maxWidth: 1100 }}>
-      <Typography.Title level={3} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
         {t('coordinates.converter.title')}
       </Typography.Title>
       <Typography.Text type="secondary">{t('coordinates.converter.intro')}</Typography.Text>

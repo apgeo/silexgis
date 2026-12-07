@@ -12,6 +12,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Surveys;
 using Therion.Cave3D;
 using CaveSurvey = Therion.Cave3D.CaveSurvey;
 using Therion.Cave3D.Parsing;
@@ -842,6 +843,56 @@ public sealed class SurveyModelReadingTests : IAsyncLifetime, IDisposable, IClas
     }
 
     [Fact]
+    public async Task The_sweep_passes_over_the_survex_model_an_upload_keeps_beside_its_therion_model()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+
+        // One compile's two models: the .lox read, the .3d kept beside it unread, ready and with
+        // nothing queued — as the upload stores them.
+        var compiled = await UploadAsync(caveId, "Compiled.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+        var companion = await UploadAsync(caveId, "Compiled.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, compiled, companion);
+        await RunQueuedReadingAsync(compiled);
+        await KeepUnreadAsync(companion);
+
+        // An upload whose compile stored no Therion model: its .3d is its line plot, and is read.
+        var onlyPlot = await UploadAsync(caveId, "Only.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, onlyPlot);
+        await RunQueuedReadingAsync(onlyPlot);
+
+        // A .3d uploaded by hand belongs to no upload's compile, and is read.
+        var byHand = await UploadAsync(caveId, "ByHand.3d", DatedSurvex(), DeclareOrigin);
+        await RunQueuedReadingAsync(byHand);
+
+        await RunSweepAsync();
+
+        (await QueuedReadingsAsync(compiled)).ShouldBe(1);
+        (await QueuedReadingsAsync(onlyPlot)).ShouldBe(1);
+        (await QueuedReadingsAsync(byHand)).ShouldBe(1);
+        (await QueuedReadingsAsync(companion)).ShouldBe(0);
+        (await CountRowsAsync(companion)).ShouldBe((Stations: 0, Shots: 0));
+
+        // The .lox it did queue still takes its legs' days from the companion it left alone.
+        await RunQueuedReadingAsync(compiled);
+        (await DaysAsync(compiled)).ShouldBe([LegDay, LegDay, null], ignoreOrder: true);
+    }
+
+    /// <summary>
+    /// Leaves a model as a survey upload leaves the Survex model beside a Therion one: ready, with
+    /// no reading queued and none held.
+    /// </summary>
+    private async Task KeepUnreadAsync(Guid modelId)
+    {
+        foreach (var job in await QueuedForAsync(ProcessingJobKinds.SurveyGraph, modelId))
+        {
+            await SetJobStatusAsync(job.Id, ProcessingJobStatus.Succeeded);
+        }
+
+        await SetStatusAsync(modelId, SurveyModelStatus.Ready);
+        (await CountRowsAsync(modelId)).ShouldBe((Stations: 0, Shots: 0));
+    }
+
+    [Fact]
     public async Task A_survex_survey_keeps_the_day_each_leg_was_surveyed_and_a_therion_one_has_none()
     {
         var caveId = await CreateCaveAsync(locationProtected: false);
@@ -881,29 +932,40 @@ public sealed class SurveyModelReadingTests : IAsyncLifetime, IDisposable, IClas
     }
 
     [Fact]
-    public async Task The_sweep_over_survey_dates_reads_again_only_the_survex_surveys_whose_legs_have_none()
+    public async Task The_sweep_over_survey_dates_reads_again_exactly_the_surveys_an_older_reader_read()
     {
         var caveId = await CreateCaveAsync(locationProtected: false);
 
-        // Read before the dates were kept: the same file, its legs' days taken off as an older
-        // reading left them.
+        // Read before the dates were kept: the same file, its legs' days taken off and its
+        // version set back as an older reading left them.
         var older = await UploadAsync(caveId, "Older.3d", DatedSurvex(), DeclareOrigin);
         await RunQueuedReadingAsync(older);
         await ForgetDaysAsync(older);
+        await SetReaderVersionAsync(older, 0);
+
+        // A .lox an older reader read: it gains no dates, but it is an older reader's answer.
+        var olderLox = await UploadLocalLoxAsync(caveId, NamedRootCave());
+        await RunQueuedReadingAsync(olderLox);
+        await SetReaderVersionAsync(olderLox, 0);
 
         var current = await UploadAsync(caveId, "Current.3d", DatedSurvex(), DeclareOrigin);
         await RunQueuedReadingAsync(current);
-        var lox = await UploadLocalLoxAsync(caveId, NamedRootCave());
-        await RunQueuedReadingAsync(lox);
 
-        // Still waiting for the reading its upload queued: it holds no legs yet.
+        // Read by the present reader from a file that dates none of its legs: before the version
+        // was recorded this one was read again on every run, for nothing.
+        var dateless = await UploadAsync(caveId, "Dateless.3d", DatelessSurvex(), DeclareOrigin);
+        await RunQueuedReadingAsync(dateless);
+        (await DaysAsync(dateless)).ShouldAllBe(day => day == null);
+
+        // Still waiting for the reading its upload queued: it has no version yet.
         var waiting = await UploadAsync(caveId, "Waiting.3d", DatedSurvex(), DeclareOrigin);
 
         await RunSweepAsync(ProcessingJobKinds.SurveyLegDatesBackfill);
 
         (await QueuedReadingsAsync(older)).ShouldBe(1);
+        (await QueuedReadingsAsync(olderLox)).ShouldBe(1);
         (await QueuedReadingsAsync(current)).ShouldBe(0);
-        (await QueuedReadingsAsync(lox)).ShouldBe(0);
+        (await QueuedReadingsAsync(dateless)).ShouldBe(0);
         (await QueuedReadingsAsync(waiting)).ShouldBe(1);
         (await RequestersOfQueuedReadingsAsync(older)).ShouldBe(new Guid?[] { null });
 
@@ -915,11 +977,197 @@ public sealed class SurveyModelReadingTests : IAsyncLifetime, IDisposable, IClas
         await RunSweepAsync(ProcessingJobKinds.SurveyLegDatesBackfill);
         (await QueuedReadingsAsync(older)).ShouldBe(1);
 
-        // The reading it queued puts the days back, and the survey is passed over from then on.
+        // The reading it queued puts the days back and records the present reader, and the survey
+        // is passed over from then on.
         await RunQueuedReadingAsync(older);
+        await RunQueuedReadingAsync(olderLox);
         (await DaysAsync(older)).ShouldBe([LegDay, LegDay, null], ignoreOrder: true);
+        (await ReaderVersionAsync(older)).ShouldBe(SurveyModelReading.ReaderVersion);
+        (await ReaderVersionAsync(olderLox)).ShouldBe(SurveyModelReading.ReaderVersion);
         await RunSweepAsync(ProcessingJobKinds.SurveyLegDatesBackfill);
         (await QueuedReadingsAsync(older)).ShouldBe(0);
+        (await QueuedReadingsAsync(olderLox)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_survey_an_older_reader_read_says_so_and_is_counted_for_an_operator()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        var older = await UploadAsync(caveId, "Older.3d", DatedSurvex(), DeclareOrigin);
+        var waiting = await UploadAsync(caveId, "Waiting.3d", DatedSurvex(), DeclareOrigin);
+
+        // Not yet read: no version, and nothing an older reader did.
+        var unread = await ModelJsonAsync(waiting);
+        unread.GetProperty("readerVersion").ValueKind.ShouldBe(JsonValueKind.Null);
+        unread.GetProperty("readByOlderReader").GetBoolean().ShouldBeFalse();
+
+        await RunQueuedReadingAsync(older);
+        var read = await ModelJsonAsync(older);
+        read.GetProperty("readerVersion").GetInt32().ShouldBe(SurveyModelReading.ReaderVersion);
+        read.GetProperty("readByOlderReader").GetBoolean().ShouldBeFalse();
+
+        await SetReaderVersionAsync(older, 0);
+        (await ModelJsonAsync(older)).GetProperty("readByOlderReader").GetBoolean().ShouldBeTrue();
+
+        // The count is an operator's, like the sweep: one with Read on the Jobs domain.
+        _ = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, $"srv-adm-{suffix}@t.local");
+        using var admin = await AuthHelper.BearerClientAsync(factory, $"srv-adm-{suffix}@t.local");
+        using var anonymous = factory.CreateClient();
+        (await anonymous.GetAsync("/api/v1/jobs/survey-leg-dates-backfill/due")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await owner.GetAsync("/api/v1/jobs/survey-leg-dates-backfill/due")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        // Other tests share the installation, so the counts are at least this test's own.
+        var due = await DueAsync(admin);
+        due.GetProperty("readerVersion").GetInt32().ShouldBe(SurveyModelReading.ReaderVersion);
+        due.GetProperty("readByOlderReader").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+
+        await RunSweepAsync(ProcessingJobKinds.SurveyLegDatesBackfill);
+        (await DueAsync(admin)).GetProperty("readingQueued").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+
+        await RunQueuedReadingAsync(older);
+        (await ModelJsonAsync(older)).GetProperty("readByOlderReader").GetBoolean().ShouldBeFalse();
+    }
+
+    private async Task<JsonElement> ModelJsonAsync(Guid modelId)
+    {
+        var response = await owner.GetAsync($"/api/v1/survey-models/{modelId}");
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    private static async Task<JsonElement> DueAsync(HttpClient client)
+    {
+        var response = await client.GetAsync("/api/v1/jobs/survey-leg-dates-backfill/due");
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    /// <summary>Sets the version a model says its rows were read by, as an older reading left it.</summary>
+    private async Task SetReaderVersionAsync(Guid modelId, int? version)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await db.SurveyModels.Where(m => m.Id == modelId)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.ReaderVersion, version));
+    }
+
+    private async Task<int?> ReaderVersionAsync(Guid modelId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.SurveyModels.AsNoTracking().Where(m => m.Id == modelId).Select(m => m.ReaderVersion).SingleAsync();
+    }
+
+    /// <summary>The legs of <see cref="DatedSurvex"/>, none of them given a day.</summary>
+    private static byte[] DatelessSurvex()
+    {
+        SilexGis.Infrastructure.Surveys.InventedSurveyFile.Station[] stations =
+        [
+            new("s0", 0, 0, 0), new("s1", 10, 0, -2), new("s2", 20, 4, -5),
+        ];
+        SilexGis.Infrastructure.Surveys.InventedSurveyFile.Leg Leg(int from, int to) =>
+            new((stations[from].X, stations[from].Y, stations[from].Z), (stations[to].X, stations[to].Y, stations[to].Z));
+        return SilexGis.Infrastructure.Surveys.InventedSurveyFile.Survex3d(stations, [Leg(0, 1), Leg(1, 2)], []);
+    }
+
+    [Fact]
+    public async Task A_therion_survey_an_upload_compiled_takes_its_legs_days_from_the_survex_file_of_the_same_compile()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+
+        // The two files one compile writes: the .lox has nowhere for a date, the .3d dates its legs.
+        var compiled = await UploadAsync(caveId, "Compiled.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+        var partner = await UploadAsync(caveId, "Compiled.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, compiled, partner);
+
+        // The same .lox uploaded by hand, beside a dated .3d of the same cave: nothing says the two
+        // are one survey, so it takes nothing from it.
+        var byHand = await UploadAsync(caveId, "ByHand.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+
+        await RunQueuedReadingAsync(compiled);
+        await RunQueuedReadingAsync(byHand);
+
+        (await DaysAsync(compiled)).ShouldBe([LegDay, LegDay, null], ignoreOrder: true);
+        (await DaysAsync(byHand)).ShouldAllBe(day => day == null);
+        (await ReaderVersionAsync(compiled)).ShouldBe(SurveyModelReading.ReaderVersion);
+    }
+
+    [Fact]
+    public async Task A_therion_survey_whose_survex_partner_cannot_be_read_is_read_without_days()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        var compiled = await UploadAsync(caveId, "Compiled.lox", UndatedLoxOfDatedSurvex(), DeclareOrigin);
+        var partner = await UploadAsync(caveId, "Compiled.3d", DatedSurvex(), DeclareOrigin);
+        await FileUnderOneSurveyUploadAsync(caveId, compiled, partner);
+        await BreakStoredFileAsync(partner);
+
+        await RunQueuedReadingAsync(compiled);
+
+        (await StatusAsync(compiled)).ShouldBe(SurveyModelStatus.Ready);
+        (await CountRowsAsync(compiled)).Shots.ShouldBe(3);
+        (await DaysAsync(compiled)).ShouldAllBe(day => day == null);
+    }
+
+    /// <summary>The legs of <see cref="DatedSurvex"/> as a Therion .lox, which carries no dates.</summary>
+    private static byte[] UndatedLoxOfDatedSurvex()
+    {
+        SilexGis.Infrastructure.Surveys.InventedSurveyFile.Station[] stations =
+        [
+            new("s0", 0, 0, 0), new("s1", 10, 0, -2), new("s2", 20, 4, -5), new("s3", 25, 12, -9),
+        ];
+        SilexGis.Infrastructure.Surveys.InventedSurveyFile.Leg Leg(int from, int to) =>
+            new((stations[from].X, stations[from].Y, stations[from].Z), (stations[to].X, stations[to].Y, stations[to].Z));
+        return SilexGis.Infrastructure.Surveys.InventedSurveyFile.Lox(stations, [Leg(0, 1), Leg(1, 2), Leg(2, 3)]);
+    }
+
+    /// <summary>
+    /// Files two models under one invented survey upload, as the upload's compile stores the .lox
+    /// and the .3d it produced.
+    /// </summary>
+    private async Task FileUnderOneSurveyUploadAsync(Guid caveId, params Guid[] modelIds)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var ownerId = await db.Users.Where(u => u.Email == $"srd-own-{suffix}@t.local").Select(u => u.Id).SingleAsync();
+        var survey = new SilexGis.Domain.Entities.CaveSurvey
+        {
+            CaveFeatureId = caveId,
+            Title = "Invented survey",
+            Source = SurveyOrigin.TopoDroid,
+            ExternalKey = $"compiled-{Guid.NewGuid():N}",
+        };
+        var batch = new UploadBatch { StartedByUserId = ownerId, Source = UploadSource.Interactive, Label = "invented survey upload" };
+        var version = DateTimeOffset.UtcNow;
+        var upload = new SurveyUpload
+        {
+            CaveFeatureId = caveId,
+            CaveSurveyId = survey.Id,
+            UploadBatchId = batch.Id,
+            Source = SurveyOrigin.TopoDroid,
+            SurveyTitle = "Invented survey",
+            VersionAt = version,
+            RequestedBy = ownerId,
+            ExpiresAt = version.AddHours(24),
+        };
+        db.AddRange(survey, batch, upload);
+        await db.SaveChangesAsync();
+        await db.SurveyModels.Where(m => modelIds.Contains(m.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.SurveyUploadId, upload.Id));
+    }
+
+    /// <summary>Overwrites the stored bytes of a model's file with something no reader accepts.</summary>
+    private async Task BreakStoredFileAsync(Guid modelId)
+    {
+        Guid fileId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            fileId = await db.SurveyModels.Where(m => m.Id == modelId).Select(m => m.FileId).SingleAsync();
+        }
+
+        await File.WriteAllBytesAsync(await AbsolutePathOfAsync(fileId), "not a survey"u8.ToArray());
     }
 
     /// <summary>The day the first two legs of <see cref="DatedSurvex"/> are said to have been surveyed.</summary>

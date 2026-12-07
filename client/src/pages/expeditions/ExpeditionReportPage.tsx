@@ -72,7 +72,7 @@ function shapeLabel(type: string, t: TFunction): string {
 function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="trip-report-section" style={{ marginTop: 24 }}>
-      <Typography.Title level={3} style={{ marginBottom: 8 }}>
+      <Typography.Title level={2} className="page-title-3" style={{ marginBottom: 8 }}>
         {title}
       </Typography.Title>
       {children}
@@ -257,7 +257,7 @@ export default function ExpeditionReportPage() {
       </Flex>
 
       <article data-testid="expedition-report">
-        <Typography.Title level={2} style={{ marginBottom: 4 }} data-testid="expedition-report-name">
+        <Typography.Title level={1} className="page-title-2" style={{ marginBottom: 4 }} data-testid="expedition-report-name">
           {camp.name}
         </Typography.Title>
         <Flex align="center" gap={8} wrap style={{ marginBottom: 16 }}>

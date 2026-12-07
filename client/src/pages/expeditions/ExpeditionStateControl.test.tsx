@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { App } from 'antd';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import type { ActivityState } from '../../api/hooks.ts';
@@ -13,12 +13,18 @@ vi.mock('../../api/hooks.ts', () => ({
 
 const { default: ExpeditionStateControl } = await import('./ExpeditionStateControl.tsx');
 
+/** The control with its stage list opened, where every move but announcing is offered. */
 function show(state: ActivityState, canEdit = true) {
-  return render(
+  const view = render(
     <App>
       <ExpeditionStateControl expeditionId="camp-1" state={state} visibility="cavingGroup" canEdit={canEdit} />
     </App>,
   );
+  const stage = screen.queryByTestId('activity-stage');
+  if (stage) {
+    fireEvent.click(stage);
+  }
+  return view;
 }
 
 const publishButton = () => screen.queryByRole('button', { name: 'Publish' });
@@ -44,18 +50,21 @@ describe('ExpeditionStateControl', () => {
     await vi.waitFor(() => expect(move).toHaveBeenCalledWith({ id: 'camp-1', state: 'proposed' }));
   });
 
-  it('asks before announcing, in words that promise no notification and name the audience', async () => {
-    // Nothing notifies on a camp when it is announced. The trip's question says the people on
+  it('asks before publishing, in words that promise no notification and name the audience', async () => {
+    // Nothing notifies on a camp when it is published. The trip's question says the people on
     // it will be told; a camp's must not, because a confirmation that promises what will not
     // happen is the worst kind of wrong.
     show('done');
     fireEvent.click(publishButton()!);
-    const question = await screen.findByText(/Announce this camp\?/);
+    const question = await screen.findByText(/Publish this camp\?/);
     expect(question.textContent).toContain('Nobody is notified');
     expect(question.textContent).toContain('your caving group');
     expect(move).not.toHaveBeenCalled();
-    // Its button names the act in the camp's words, which promise nobody a notification.
-    expect(screen.getByRole('button', { name: 'Announce' })).toBeInTheDocument();
+    // Its button names the act as the camp's Publish button does, and — unlike a trip's
+    // "Publish and notify" — promises nobody a notification.
+    const asked = question.closest('.ant-popconfirm') as HTMLElement;
+    expect(within(asked).getByRole('button', { name: 'Publish' })).toBeInTheDocument();
+    expect(within(asked).queryByRole('button', { name: /notify/i })).toBeNull();
     expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
   });
 

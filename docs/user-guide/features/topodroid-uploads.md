@@ -99,7 +99,7 @@ or protect it on the cave's page as soon as it appears.
 cave, and the cave has no other model, the first upload's Therion model becomes the cave's current
 model and its centreline the line the cave is drawn with. Later versions, and uploads to a cave that
 already existed, never take that place on their own: which survey draws the cave stays somebody's
-choice on the cave's page. The administrator can switch this off (**Administration → Messaging →
+choice on the cave's page. The administrator can switch this off (**Administration → Installation settings →
 Survey uploads**).
 
 A cave can hold **many surveys**, and none is "the" survey. Each time the same survey is sent

@@ -74,6 +74,7 @@ public static class MeEmailEndpoints
         IConfiguration configuration,
         IWebHostEnvironment environment,
         HttpContext http,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var user = await userManager.GetUserAsync(principal);
@@ -93,7 +94,7 @@ public static class MeEmailEndpoints
         // Checked before the address is looked up, and the time is recorded below for every request
         // that gets past the checks, taken address or not — otherwise whether the NEXT request is
         // refused would tell the caller whether this address has an account.
-        if (TooSoon(user.PendingEmailRequestedAt))
+        if (TooSoon(user.PendingEmailRequestedAt, clock))
         {
             return ApiProblems.BadRequest("me.email_resend_too_soon", "Wait a minute before asking again.");
         }
@@ -112,7 +113,7 @@ public static class MeEmailEndpoints
         // probe the profile visibility rules exist to remove. A user who mistypes someone else's
         // address simply never receives the message.
         var free = await userManager.FindByEmailAsync(newEmail) is null;
-        user.PendingEmailRequestedAt = DateTimeOffset.UtcNow;
+        user.PendingEmailRequestedAt = clock.GetUtcNow();
         if (free)
         {
             user.PendingEmail = newEmail;
@@ -234,6 +235,7 @@ public static class MeEmailEndpoints
         SilexGisDbContext db,
         IMessageDispatcher dispatcher,
         IConfiguration configuration,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var user = await userManager.GetUserAsync(principal);
@@ -247,12 +249,12 @@ public static class MeEmailEndpoints
             return ApiProblems.BadRequest("me.email_change_missing", "There is no pending change.");
         }
 
-        if (TooSoon(user.PendingEmailRequestedAt))
+        if (TooSoon(user.PendingEmailRequestedAt, clock))
         {
             return ApiProblems.BadRequest("me.email_resend_too_soon", "Wait a minute before asking again.");
         }
 
-        user.PendingEmailRequestedAt = DateTimeOffset.UtcNow;
+        user.PendingEmailRequestedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         await SendChangeMessageAsync(user, pending, userManager, dispatcher, configuration, ct);
         return TypedResults.Accepted((string?)null);
@@ -264,6 +266,7 @@ public static class MeEmailEndpoints
         SilexGisDbContext db,
         IMessageDispatcher dispatcher,
         IConfiguration configuration,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var user = await userManager.GetUserAsync(principal);
@@ -277,12 +280,12 @@ public static class MeEmailEndpoints
             return ApiProblems.BadRequest("me.email_already_confirmed", "That address is already confirmed.");
         }
 
-        if (TooSoon(user.PendingEmailRequestedAt))
+        if (TooSoon(user.PendingEmailRequestedAt, clock))
         {
             return ApiProblems.BadRequest("me.email_resend_too_soon", "Wait a minute before asking again.");
         }
 
-        user.PendingEmailRequestedAt = DateTimeOffset.UtcNow;
+        user.PendingEmailRequestedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
 
         var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
@@ -316,8 +319,8 @@ public static class MeEmailEndpoints
         userManager.Options.User.AllowedUserNameCharacters is not { Length: > 0 } allowed
         || address.All(allowed.Contains);
 
-    private static bool TooSoon(DateTimeOffset? lastRequestedAt) =>
-        lastRequestedAt is { } last && DateTimeOffset.UtcNow - last < ResendInterval;
+    private static bool TooSoon(DateTimeOffset? lastRequestedAt, TimeProvider clock) =>
+        lastRequestedAt is { } last && clock.GetUtcNow() - last < ResendInterval;
 
     /// <summary>
     /// Sends without letting a mail failure fail the request. The address change is already

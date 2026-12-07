@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState } from 'react';
 import { GithubOutlined, GoogleOutlined, InfoCircleOutlined, LoginOutlined } from '@ant-design/icons';
-import { Alert, Card, Divider, Flex, Form, Input, Popover, Segmented, Typography } from 'antd';
+import { Alert, Divider, Flex, Form, Input, Popover, Segmented, Typography } from 'antd';
 import Button from '../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 import { authTransportProblem, fetchOrNull } from '../auth/authTransportProblem.ts';
 import { useAuthConfig } from '../auth/useAuthConfig.ts';
+import AuthCardFrame from './AuthCardFrame.tsx';
 
 type TwoFactorMethod = 'authenticator' | 'email' | 'sms';
 
@@ -423,9 +424,8 @@ export default function LoginPage() {
   return (
     // The page's main landmark, so that a screen reader's "go to main" lands on the form; and a
     // card that gives way on a screen narrower than itself rather than pushing the page sideways.
-    <Flex component="main" align="center" justify="center" style={{ minHeight: '100%' }}>
-      <Card style={{ width: 360, maxWidth: '100%' }}>
-        <Typography.Title level={3} style={{ textAlign: 'center' }}>
+    <AuthCardFrame>
+        <Typography.Title level={1} className="page-title-3" style={{ textAlign: 'center' }}>
           {t('app.name')}
         </Typography.Title>
         {error && <Alert type="error" title={error} style={{ marginBottom: 16 }} />}
@@ -514,14 +514,19 @@ export default function LoginPage() {
               name="password"
               label={t('auth.password')}
               rules={[{ required: true }]}
-              extra={
-                // The server answers a reset request the same way whether or not the address has an
-                // account, so the link is offered to everybody who signs in with a password.
-                challenge === null && <Link to="/forgot-password">{t('auth.forgotPassword')}</Link>
-              }
+              style={challenge === null ? { marginBottom: 8 } : undefined}
             >
               <Input.Password autoComplete="current-password" disabled={challenge !== null} />
             </Form.Item>
+            {challenge === null && (
+              // The server answers a reset request the same way whether or not the address has an
+              // account, so the link is offered to everybody who signs in with a password. A line
+              // of its own rather than the field's note: the note was laid out inside the field's
+              // margin, and the error lines an empty submit adds pushed it down onto the button.
+              <div style={{ marginBottom: 16 }}>
+                <Link to="/forgot-password">{t('auth.forgotPassword')}</Link>
+              </div>
+            )}
 
             {challenge && (
               <TwoFactorFields
@@ -589,7 +594,6 @@ export default function LoginPage() {
             </Flex>
           </>
         )}
-      </Card>
-    </Flex>
+    </AuthCardFrame>
   );
 }

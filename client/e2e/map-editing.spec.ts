@@ -68,8 +68,18 @@ test('cave add on map: place a new cave with its entrance by clicking the canvas
   const toolbar = page.locator('.map-edit-overlay');
   await expect(toolbar).toBeVisible();
 
+  // An armed tool says on the map what the next click does; Escape puts it down again.
+  await toolbar.getByTestId('tool-add-cave').click();
+  const placingBar = page.getByTestId('map-placing-bar');
+  await expect(placingBar).toContainText('Click the map where the new cave is.');
+  await expect(page.locator('.map-placing')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(placingBar).toHaveCount(0);
+  await expect(page.locator('.map-placing')).toHaveCount(0);
+
   // Arm the tool, click the map, and fill the quick-create dialog.
   await toolbar.getByTestId('tool-add-cave').click();
+  await expect(placingBar).toBeVisible();
   await page.locator('.map-canvas').click({ position: { x: 400, y: 240 } });
   const modal = page.getByRole('dialog');
   await expect(modal.getByText(/New cave here/)).toBeVisible();

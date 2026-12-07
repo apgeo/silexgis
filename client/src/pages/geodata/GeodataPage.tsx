@@ -28,6 +28,7 @@ import {
 } from 'antd';
 import Button from '../../components/Button.tsx';
 import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
+import { geofileUploadLine } from '../../components/geodata/uploadFollowUp.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
@@ -221,7 +222,7 @@ export default function GeodataPage() {
           prompt={t('geodata.uploadPrompt')}
           hint={t('geodata.uploadHint')}
           upload={(file, onProgress) => upload.mutateAsync({ file, onProgress })}
-          doneText={(name) => t('geodata.uploadQueued', { name })}
+          doneText={(created) => geofileUploadLine(t, created, data?.items)}
         />
       )}
 
@@ -459,7 +460,7 @@ export default function GeodataPage() {
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 16 }} gap={12} wrap>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('geodata.title')}
         </Typography.Title>
         <Button

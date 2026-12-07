@@ -103,6 +103,14 @@ păstrează citirea pe care o avea, iar cine a cerut-o este înștiințat de ce.
 conține nimic — unul a cărui citire a eșuat — se întoarce la **Așteaptă la rând**. Pereții (`.stl`) pot fi
 convertiți din nou în același fel, iar conversia anterioară este înlocuită.
 
+Un model de drumuire citit de o versiune a SilexGIS mai veche decât cea care rulează acum arată
+**Citit de o versiune anterioară** lângă **Gata**. Fiecare model ține minte ce versiune a
+cititorului i-a produs stațiile și vizele, iar una mai nouă poate păstra mai mult din fișier — de
+pildă ziua în care a fost ridicată fiecare viză. Modelul este folosit așa cum este; **Citește din
+nou** îi dă ce păstrează versiunea de acum, iar un administrator face asta pentru toate modelele de
+acest fel deodată, cu operațiunea pentru datele topografiilor — vezi
+[Operațiuni de întreținere](../admin/maintenance.md#datele-topografiilor).
+
 **Stațiile cărora fișierul nu le dă nume.** O topografie compilată poate conține o stație pentru
 care fișierul nu a scris niciun nume — doar un număr, locul pe care stația îl are în acel fișier.
 Este o stație ca oricare alta și este citită ca oricare alta. Cum se numește urmează desenul, astfel

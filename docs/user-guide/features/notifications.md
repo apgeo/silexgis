@@ -3,7 +3,7 @@
 🇬🇧 **English** · 🇷🇴 [Română](../ro/features/notifications.md)
 
 [← Feature reference](README.md) · Related:
-[Your account and settings](account-and-settings.md) · [Messaging](../admin/messaging.md)
+[Your account and settings](account-and-settings.md) · [Installation settings](../admin/messaging.md)
 
 ---
 
@@ -128,4 +128,4 @@ Whether messages are actually leaving the server is a page of its own —
 
 Related: [Checklists and the callout](checklists-and-callout.md#the-callout) ·
 [People and clubs](people-and-clubs.md#announcing-to-a-club) ·
-[Messaging](../admin/messaging.md)
+[Installation settings](../admin/messaging.md)

@@ -95,12 +95,21 @@ export function shortNameOf(path: string): string {
   return cut < 0 ? path : path.slice(cut + 1);
 }
 
+/**
+ * A station as a link member, from its full path.
+ *
+ * The one place the anchor of a station is composed, whichever viewer the path came from: the
+ * embedded viewer hands over an object that names itself, the second viewer hands over the path,
+ * and a station linked from either has to be the same member.
+ */
+export function stationPart(path: string): PickedModelPart {
+  return { anchorKind: 'modelStation' as AnchorKind, anchor: { station: path }, label: path };
+}
+
 /** A station picked in the viewer, or null when it cannot be named. */
 export function partFromStation(node: unknown): PickedModelPart | null {
   const path = pathOf(node);
-  return path === null
-    ? null
-    : { anchorKind: 'modelStation' as AnchorKind, anchor: { station: path }, label: path };
+  return path === null ? null : stationPart(path);
 }
 
 /**
@@ -139,9 +148,17 @@ export function partFromLeg(leg: unknown): PickedModelPart | null {
     return null;
   }
 
+  return legPart(from, to);
+}
+
+/**
+ * A leg as a link member, from the full paths of its two stations — the one place the run between
+ * two stations is composed, whichever viewer the paths came from. Null for no leg at all.
+ */
+export function legPart(from: string, to: string): PickedModelPart | null {
   // A shot from a station to itself is not a leg; it is the viewer handing over something this
   // does not understand, and an anchor from it would name a run of no length.
-  if (from === to) {
+  if (from.length === 0 || to.length === 0 || from === to) {
     return null;
   }
 

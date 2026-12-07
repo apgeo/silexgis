@@ -19,6 +19,7 @@ import {
   viewFlyTo,
 } from '../../workspace/viewCamera.ts';
 import { afterRejectionsAreReported } from '../../testEventLoop.ts';
+import { dismissedSceneNotices } from '../../stores/sceneNoticesStore.ts';
 
 // The engine library is replaced by the same double the scene module's own suite uses; the test
 // runner has no graphics context to give it.
@@ -359,6 +360,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  dismissedSceneNotices.getState().reset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -563,6 +565,48 @@ describe('Scene3DView', () => {
     renderView();
 
     expect(await screen.findByText(/drawn on the surface/)).toBeInTheDocument();
+  });
+
+  it('says one flat centerline in the singular, and lets it be put away for the rest of the visit', async () => {
+    withWebGl2(true);
+    centerlineResponse = {
+      type: 'FeatureCollection',
+      features: [],
+      withheldCount: 0,
+      detail: false,
+      flatCount: 1,
+    };
+    renderView();
+
+    const notice = await screen.findByText(
+      '1 centerline is drawn on the surface because it has no surveyed depths.',
+    );
+    fireEvent.click(within(notice.closest('.scene3d-notice') as HTMLElement).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByText(/drawn on the surface/)).toBeNull());
+
+    // Opened again in the same visit, the scene does not bring back what was put away.
+    // The other notice the same answer brings is still said, so the data did arrive.
+    cleanup();
+    centerlineResponse = {
+      type: 'FeatureCollection',
+      features: [],
+      withheldCount: 2,
+      detail: false,
+      flatCount: 1,
+    };
+    renderView();
+    expect(await screen.findByText(/not shown at this zoom/)).toBeInTheDocument();
+    expect(screen.queryByText(/drawn on the surface/)).toBeNull();
+  });
+
+  it('says a Romanian count of one in the singular', async () => {
+    await i18n.changeLanguage('ro');
+    try {
+      expect(i18n.t('scene3d.centerlinesFlat', { count: 1 })).toMatch(/^1 drumuire este desenată/);
+      expect(i18n.t('scene3d.centerlinesFlat', { count: 3 })).toMatch(/^3 drumuiri sunt desenate/);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('puts a click in the scene into the same selection the flat map writes', async () => {

@@ -104,6 +104,20 @@ export default function DocumentDetailPage() {
   if (isError) {
     return (
       <div style={{ padding: 24 }}>
+        {/* The way back is kept even when the document is not there: a deleted one and one never
+            filed look the same from here, so only the top of the tree can be offered. */}
+        <Breadcrumb
+          style={{ marginBottom: 12 }}
+          items={[
+            {
+              title: (
+                <Typography.Link onClick={() => navigate('/cabinets')}>
+                  {t('cabinets.title')}
+                </Typography.Link>
+              ),
+            },
+          ]}
+        />
         <Alert
           type="error"
           showIcon
@@ -193,7 +207,7 @@ export default function DocumentDetailPage() {
       />
 
       <Flex justify="space-between" align="center" gap={12} wrap style={{ marginTop: 8 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {document.title}
         </Typography.Title>
         {/*
@@ -201,8 +215,11 @@ export default function DocumentDetailPage() {
           from the same edge rather than stranded against the right one.
         */}
         <Flex gap={8} wrap justify={isMobile ? 'start' : 'end'} align="center">
-          {mayWrite && <DocumentMetadata documentId={document.id} />}
+          {/* Named on a wide screen, where there is room for the words; a phone keeps the icons
+              (their names are still spoken) so the row does not grow a line per button. */}
+          {mayWrite && <DocumentMetadata documentId={document.id} labelled={!isMobile} />}
           <FileVersions
+            labelled={!isMobile}
             fileId={document.currentFileId}
             versionNumber={document.currentVersionNumber}
             canEdit={mayWrite}

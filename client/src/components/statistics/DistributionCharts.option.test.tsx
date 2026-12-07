@@ -110,3 +110,20 @@ describe('the registry distribution on a logarithmic count axis', () => {
     expect(bars[1].value).toBe(1);
   });
 });
+
+describe('the histogram axis in the page language', () => {
+  it('writes the bin edges as the page language groups thousands, not as the browser does', async () => {
+    const { default: i18n } = await import('../../i18n');
+    await i18n.changeLanguage('ro');
+    try {
+      render(<HistogramChart values={lengths} xLabel="Lungime (m)" />);
+      const labels = (drawn!.xAxis as { data: string[] }).data;
+      // The largest bin starts above a thousand metres; Romanian groups it with a dot.
+      const big = labels.find((label) => /\d[.,]\d{3}$/.test(label));
+      expect(big).toBeDefined();
+      expect(big).toMatch(/^\d{1,3}\.\d{3}$/);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+});

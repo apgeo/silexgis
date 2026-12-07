@@ -26,7 +26,7 @@
     "cavingGroups": "Grupuri de speologie",
     "cavers": "Speologi",
     "settings": "Setări",
-    "messaging": "Mesagerie",
+    "messaging": "Setările instalației",
     "templates": "Texte mesaje",
     "permissionGroups": "Grupuri de permisiuni",
     "users": "Conturi",
@@ -69,7 +69,8 @@
     "cavePotential": "Potențial speologic",
     "publishedTrips": "Ture publicate",
     "testData": "Date de test",
-    "renderNodes": "Noduri de randare"
+    "renderNodes": "Noduri de randare",
+    "maintenance": "Întreținere"
   },
   "terrain": {
     "title": "Relief",
@@ -436,7 +437,8 @@
     },
     "recentActivity": "Activitate recentă",
     "quickActions": "Acțiuni rapide",
-    "myViews": "Vederile mele salvate",
+    "savedViews": "Vederi salvate",
+    "sharedView": "Partajată cu tine",
     "importFile": "Importă fișier",
     "noActivity": "Nu a fost adăugat nimic încă.",
     "loadFailed": "Panoul de bord nu a putut fi încărcat.",
@@ -553,6 +555,9 @@
     }
   },
   "common": {
+    "foldMore": "Mai mult",
+    "foldLess": "Mai puțin",
+    "pageMore": "Mai multe",
     "loading": "Se încarcă…",
     "language": "Limbă",
     "save": "Salvează",
@@ -605,7 +610,8 @@
       "arrayMax": "Alege cel mult ${max} la „${label}”.",
       "arrayRange": "Alege între ${min} și ${max} la „${label}”.",
       "pattern": "Verifică „${label}”: nu are forma așteptată."
-    }
+    },
+    "moreActions": "Mai multe"
   },
   "notFoundPage": {
     "title": "Nicio pagină la această adresă",
@@ -620,6 +626,10 @@
     "downloadDescription": "Conexiunea a fost prea lentă sau s-a întrerupt înainte să ajungă această parte din SilexGIS, ori SilexGIS a fost actualizat de când a fost deschisă pagina. Datele tale nu au nicio problemă. Verifică conexiunea și reîncarcă pagina."
   },
   "map": {
+    "phoneMoreTools": "Mai multe unelte",
+    "phoneOpen3d": "Deschide vederea 3D",
+    "phoneFullscreen": "Ecran complet",
+    "phoneExitFullscreen": "Ieși din ecranul complet",
     "baseLayers": "Hărți de bază",
     "tileOverlays": "Hărți suprapuse",
     "activeOverlays": "Straturi pe hartă",
@@ -772,7 +782,8 @@
     },
     "scaleInvalid": "Scrie o scară, de exemplu 1:25000 sau 25000.",
     "overviewMap": "Hartă de ansamblu",
-    "noSelectionInScene": "Apasă pe un obiect din scenă pentru detalii."
+    "noSelectionInScene": "Apasă pe un obiect din scenă pentru detalii.",
+    "viaEntrance": "prin {{name}}"
   },
   "dialog": {
     "dockToSide": "Andochează lângă hartă",
@@ -944,6 +955,7 @@
       "clubFields": "Câmpurile clubului"
     },
     "fields": {
+      "cavingGroup": "Grup de speologie",
       "otherToponyms": "Alte toponime",
       "description": "Descriere",
       "website": "Site web",
@@ -981,6 +993,10 @@
       "cavingGroup": "Grup de speologie",
       "authenticated": "Utilizatori autentificați",
       "public": "Publică"
+    },
+    "unnamedGroup": {
+      "formWarning": "Nu este numit niciun grup de speologie. Până când este numit unul, doar cei care pot modifica această peșteră o pot vedea — nici membrii vreunui grup, nici alți utilizatori autentificați.",
+      "pageWarning": "Această peșteră este marcată „Grup de speologie”, dar nu numește niciun grup, așa că doar cei care o pot modifica o văd. Numește un grup în pagina ei de modificare pentru a o împărți cu acel grup."
     },
     "explorationValues": {
       "unknown": "Necunoscut",
@@ -1184,6 +1200,7 @@
     "empty": "Încă nu există fotografii sau documente.",
     "loadFailed": "Atașamentele nu au putut fi citite acum. Asta nu spune nimic despre ce este atașat.",
     "versions": "Versiuni",
+    "versionsWithNumber": "Versiuni · versiunea {{version}}",
     "uploadVersion": "Încarcă o versiune nouă",
     "currentVersion": "curentă",
     "noVersions": "Încă nu există versiuni.",
@@ -1253,6 +1270,7 @@
       "en": "Engleză"
     },
     "metadata": "Proprietăți document",
+    "metadataButton": "Proprietăți",
     "title": "Titlu",
     "type": "Tip de document",
     "noType": "Niciun tip ales",
@@ -1494,6 +1512,9 @@
     "current": "Acum",
     "proposed": "Propus",
     "unchanged": "la fel",
+    "unchangedCount_one": "{{count}} câmp neschimbat",
+    "unchangedCount": "{{count}} de câmpuri neschimbate",
+    "hideUnchanged": "Ascunde câmpurile neschimbate",
     "acceptField": "Acceptă {{field}}",
     "acceptedFields": "Acceptat: {{fields}}",
     "changedSince": "Modificat după ce l-a citit telefonul",
@@ -1593,6 +1614,7 @@
     "titleInto": "Încarcă în {{cabinet}}",
     "upload": "Încarcă",
     "dropFiles": "Trage fișiere aici sau apasă pentru a le alege",
+    "dropFilesTouch": "Atinge pentru a alege fișiere",
     "chooseFolder": "Alege un folder",
     "label": "Numele acestui lot",
     "labelHint": "Opțional. Tot ce se încarcă împreună poate fi regăsit după acest nume.",
@@ -1668,6 +1690,11 @@
       "importPathNotAllowed": "Directorul este în afara celor din care această instalare poate importa",
       "importNoRoots": "Această instalare nu are configurat niciun director de import"
     },
+    "batchColumn": "Lot",
+    "filedInto": "Așezat în",
+    "filedIntoUnread": "Necitit",
+    "cabinetsLoadFailed": "Dulapurile nu au putut fi citite acum, așa că nu se arată unde a fost așezat fiecare lot.",
+    "unnamedBatch": "{{when}} → {{cabinet}}",
     "batchStarted": "Încărcat"
   },
   "gallery": {
@@ -1766,10 +1793,10 @@
     "makeCover": "Folosește ca și copertă",
     "removeFromAlbum": "Scoate din album",
     "removedFromAlbum": "Scoasă din album.",
-    "openInGallery": "Deschide în galerie",
+    "openInGallery": "Deschide în Fotografii",
     "arrangeHint": "Trage o fotografie peste locul unde o vrei, sau mut-o cu săgețile.",
     "albumEmpty": "Încă nu are fotografii",
-    "albumAddPhotos": "Adaugă fotografii din galerie",
+    "albumAddPhotos": "Adaugă fotografii",
     "albumNotFound": "Albumul nu există",
     "albumNotFoundDetail": "Acest album nu există sau a fost șters.",
     "albumPhotosLoadFailed": "Fotografiile din acest album nu au putut fi citite acum. Asta nu spune nimic despre dacă are vreuna.",
@@ -1786,7 +1813,8 @@
     "clearFilters": "Șterge filtrele",
     "count_one": "{{count}} fotografie",
     "count": "{{count}} fotografii",
-    "albumCreated": "Albumul a fost creat."
+    "albumCreated": "Albumul a fost creat.",
+    "sharePrivateWarning": "Oricine are acest link poate vedea aceste fotografii fără cont, chiar dacă albumul este marcat ca privat."
   },
   "geodata": {
     "refusals": {
@@ -1824,6 +1852,11 @@
     "uploadPrompt": "Apasă sau trage fișiere vectoriale aici pentru încărcare",
     "uploadHint": "GPX, KML, KMZ, GeoJSON, shapefile arhivat, CSV cu coloane de coordonate, WKT — importate în fundal. Cel mult 150 MB pe fișier.",
     "uploadQueued": "{{name}} încărcat — importul a fost programat.",
+    "uploadImported_one": "{{name}} importat — {{count}} obiect.",
+    "uploadImported": "{{name}} importat — {{count}} de obiecte.",
+    "uploadImportFailed": "{{name}} nu a putut fi importat — vezi rândul lui mai jos.",
+    "uploadReady": "{{name}} este gata.",
+    "uploadUnplaced": "{{name}} încărcat — acum trebuie așezat pe hartă.",
     "encoding": {
       "action": "Codificarea caracterelor",
       "title": "Codificarea caracterelor acestui tabel",
@@ -2029,6 +2062,9 @@
     "tabImports": "Importuri"
   },
   "mapEdit": {
+    "phoneStart": "Editează",
+    "phoneTools": "Unelte",
+    "phoneDone": "Gata",
     "entranceNotCreated": "Peștera a fost creată, dar intrarea ei nu: {{problem}}",
     "entranceNotCreatedTitle": "Peștera a fost creată, dar intrarea ei nu.",
     "entranceRetryHint": "Apasă OK pentru a adăuga doar intrarea acestei peșteri; peștera nu este creată a doua oară. Dacă închizi, peștera rămâne fără intrare, iar intrarea poate fi adăugată din fișa ei.",
@@ -2074,6 +2110,9 @@
     "unpinType": "Scoate din bara de instrumente",
     "newCaveHere": "Peșteră nouă aici (clic pe hartă)",
     "newEntranceHere": "Intrare nouă aici (clic pe hartă)",
+    "placingCave": "Fă clic pe hartă acolo unde este peștera nouă.",
+    "placingEntrance": "Fă clic pe hartă acolo unde este intrarea nouă.",
+    "placingEscape": "Esc anulează.",
     "entranceType": "Tip intrare",
     "locationProtected": "Protejează locația exactă",
     "pickCaveForEntrance": "Alege peștera căreia îi aparține intrarea.",
@@ -2359,7 +2398,7 @@
     "rolesLoadFailed": "Rolurile nu au putut fi citite acum.",
     "galleryVisibleToYou": "Fotografiile pe care le poți vedea. Altcineva poate vedea mai multe sau mai puține.",
     "report": {
-      "open": "Vezi raportul",
+      "open": "Raport",
       "backToTrip": "Înapoi la tură",
       "print": "Tipărește",
       "account": "Relatare",
@@ -2946,7 +2985,7 @@
         "pictureNotFound": "Acea fotografie nu mai este la acest moment — s-ar putea să o fi scos altcineva."
       },
       "publish": {
-        "title": "Link de urmărire — oricine are linkul, fără cont",
+        "title": "Link public de urmărire — oricine are adresa, fără cont",
         "explain": "Un link de urmărire lasă pe cineva fără cont să vadă echipa ieșind: numele turei, cine este în ea, unde a fost raportat ultima dată fiecare și topografia cu toți pe ea. O peșteră cu coordonate protejate nu poate fi publicată deloc.",
         "namesShown": "Această instalare publică numele reale. Toți cei din această tură sunt numiți pe pagină — și în orice bloc de site care o arată — cu numele pe care îl are lista pentru ei, în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture, care se arată în locul lui.",
         "namesHidden": "Aici numele nu se publică. Toți cei din această tură apar ca un loc în echipă — Speolog 1, Speolog 2 — în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture.",
@@ -2986,7 +3025,13 @@
         "boundsWarning": "O peșteră protejată, sau una dintre intrările ei, se află în zona acoperită de topografia acestei ture. Verificarea se face doar după poziție și nu poate vedea în interiorul fișierului — se poate ca topografia să nu intre deloc în acea peșteră. Nimic nu a fost refuzat: uită-te la topografie și retrage linkul dacă arată ce nu ar trebui publicat.",
         "statusRanOut": "Expirat",
         "ranOutAt": "A expirat la {{when}}. Nu mai urmărește pe nimeni — dar cât timp nu îl retrage nimeni, poate ține în continuare această tură în lista de ture trecute a peșterii, iar adresa lui încă o deschide.",
-        "revokeRanOutConfirm": "Retragi acest link de urmărire? Deja nu mai urmărește pe nimeni. Retragerea scoate și această tură din lista de ture trecute a peșterii, dacă nu mai rămâne alt link al turei."
+        "revokeRanOutConfirm": "Retragi acest link de urmărire? Deja nu mai urmărește pe nimeni. Retragerea scoate și această tură din lista de ture trecute a peșterii, dacă nu mai rămâne alt link al turei.",
+        "mintQuestionTitle": "Creezi un link public de urmărire?",
+        "mintQuestionAudience": "Oricine are adresa poate deschide pagina fără cont — inclusiv oricine primește adresa mai departe.",
+        "mintQuestionShowsNames": "Arată numele turei, pe toți cei din ea cu numele lor reale, unde a fost raportat ultima dată fiecare și topografia — în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture, care se arată în locul numelui real.",
+        "mintQuestionShowsPlaces": "Arată numele turei, pe toți cei din ea ca Speolog 1, Speolog 2…, unde a fost raportat ultima dată fiecare și topografia — în afară de cazul în care cuiva i s-a dat un nume propriu pentru pagina acestei ture, care se arată în locul lui.",
+        "mintQuestionUntil": "Urmărește echipa până când urmărirea este încheiată și cel târziu până în ziua arătată lângă adresă după ce este creată. După aceea deschide în continuare această tură printre turele trecute ale peșterii, până când o retragi.",
+        "mintQuestionOk": "Creează linkul"
       },
       "published": {
         "title": "Această tură este publicată",
@@ -3227,7 +3272,13 @@
         "area": "Zonă",
         "participant": "Persoană"
       }
-    }
+    },
+    "stageControl": "Etapă: {{state}}",
+    "tabPlan": "Plan",
+    "planReportLater": "Raport — se completează după tură",
+    "planExpectedBack": "Întoarcere estimată",
+    "planGoingIn": "Intrare",
+    "planNothingYet": "Nimic din plan nu este încă scris: locul de întâlnire, ora intrării și cine organizează se adaugă editând tura."
   },
   "expeditions": {
     "problems": {
@@ -3302,7 +3353,10 @@
       "closedAt": "Încheiată",
       "partyEmpty": "Nimeni nu este pe lista acestei ture.",
       "unnamed": "Persoană fără nume",
-      "openTracking": "Deschide urmărirea acestei ture"
+      "openTracking": "Deschide urmărirea acestei ture",
+      "callout": "Apel de urgență {{at}}",
+      "calloutNone": "Niciun apel de urgență stabilit",
+      "openCallout": "Deschide apelul de urgență al acestei ture"
     },
     "albums": "Albume despre această tabără",
     "noAlbums": "Încă niciun album despre această tabără.",
@@ -3318,7 +3372,7 @@
       "guest": "Invitat"
     },
     "leadsCount": "Continuări în această listă: {{count}} — numărate o singură dată, oricâte ture ale taberei le-au numit.",
-    "leadsEmpty": "Turele acestei tabere nu au lăsat nimic deschis — sau nimic ce ți se poate arăta.",
+    "leadsEmpty": "Turele acestei tabere nu au încă nicio continuare deschisă.",
     "leadsAsVisible": "Afișat așa cum îl vezi tu: continuări găsite pe turele pe care le poți citi și numai cele al căror loc ți se poate spune.",
     "leadsUnavailable": "Continuările nu au putut fi citite.",
     "leadsTruncated": "Tabăra are mai multe continuări decât arată lista.",
@@ -3339,13 +3393,13 @@
     "workingAreaHint": "Aproximativ unde lucrează tabăra: forma trasată pe plan, nu o poziție după care navighează cineva și nu derivată din peșterile la care ajung turele taberei.",
     "workingAreaWarning": "Arătată exact tuturor celor care pot citi tabăra.",
     "workingAreaWarningDetail": "Zona de lucru nu are protecție de locație — este forma pe care a trasat-o cineva pe plan. Trasează-o aproximativ și niciodată strâns în jurul unei intrări care trebuie să rămână protejată.",
-    "publishConfirm": "Anunți această tabără? Nimeni nu este notificat prin aceasta; marchează tabăra ca anunțată. Cine o poate citi nu se schimbă: rămâne vizibilă pentru {{audience}}. Lărgirea accesului este o modificare separată.",
-    "publishConfirmOk": "Anunță",
-    "publishSuccess": "Anunțată.",
+    "publishConfirm": "Publici această tabără? Nimeni nu este notificat prin aceasta; marchează tabăra ca publicată. Cine o poate citi nu se schimbă: rămâne vizibilă pentru {{audience}}. Lărgirea accesului este o modificare separată.",
+    "publishConfirmOk": "Publică",
+    "publishSuccess": "Publicată.",
     "callOff": "Anulează tabăra",
     "callOffConfirm": "Anulezi această tabără? Se păstrează și poate fi readusă la ciornă.",
     "deleteConfirm": "Ștergi această tabără? Turele adunate în ea rămân; dispare tabăra, cu regulile ei proprii și cu orice raport salvat la ea.",
-    "draftNotice": "Aceasta este o ciornă. Nu a fost anunțată încă — anunț-o când planul este stabilit sau marcheaz-o efectuată după ce a avut loc.",
+    "draftNotice": "Aceasta este o ciornă. Nu a fost publicată încă — public-o când planul este stabilit sau marcheaz-o efectuată după ce a avut loc.",
     "sharing": {
       "title": "Partajează tabăra",
       "button": "Partajează",
@@ -3397,7 +3451,13 @@
     "tabPhotos": "Fotografii",
     "noPhotographs": "Nicio fotografie nu este atașată acestei tabere sau turelor din ea pe care le poți citi.",
     "photosUnavailable": "Fotografiile acestei tabere nu au putut fi citite acum. Asta nu spune nimic despre ce fotografii sunt atașate aici.",
-    "galleryVisibleToYou": "Fotografiile pe care le poți vedea, din tabără și din turele ei pe care le poți citi. Altcineva poate vedea mai multe sau mai puține."
+    "galleryVisibleToYou": "Fotografiile pe care le poți vedea, din tabără și din turele ei pe care le poți citi. Altcineva poate vedea mai multe sau mai puține.",
+    "tabPicker": "Secțiunea taberei",
+    "mapLegend": {
+      "area": "Zona de lucru",
+      "trip": "Schița turei",
+      "entrance": "Intrare de peșteră"
+    }
   },
   "tags": {
     "title": "Etichete",
@@ -3412,6 +3472,7 @@
     "action": "Acțiune",
     "entityType": "Entitate",
     "entityId": "Id entitate",
+    "record": "Înregistrare",
     "actions": {
       "created": "Creat",
       "updated": "Modificat",
@@ -4039,7 +4100,6 @@
     "createFailed": "Grupul de speologie nu a putut fi adăugat."
   },
   "security": {
-    "title": "Securitatea contului",
     "password": {
       "title": "Parolă",
       "intro": "Schimbă parola cu care te autentifici. Ai nevoie de cea pe care o folosești acum.",
@@ -4302,7 +4362,9 @@
     "downloadFailedTitle": "Vizualizarea 3D nu s-a descărcat complet",
     "downloadFailedHint": "Vizualizarea 3D este o descărcare mare (aproximativ un megaoctet), iar conexiunea a fost prea lentă sau s-a întrerupt înainte să ajungă. Harta și datele nu au nicio problemă. Încearcă din nou sau reîncarcă pagina dacă SilexGIS a fost actualizat de când ai deschis-o.",
     "downloadFailedRetry": "Încearcă din nou",
-    "centerlinesFlat": "{{count}} drumuiri desenate la suprafață — pentru ele nu au fost disponibile adâncimi topografiate.",
+    "centerlinesFlat_one": "{{count}} drumuire este desenată la suprafață, pentru că nu are adâncimi topografiate.",
+    "centerlinesFlat": "{{count}} drumuiri sunt desenate la suprafață, pentru că nu au adâncimi topografiate.",
+    "dismissNotice": "Ascunde",
     "surfaceTitle": "Terenul de deasupra peșterii",
     "surfaceOverlay": "Arată peștera prin el",
     "surfaceOverlayHint": "Drumuirea este desenată peste teren și rămâne vizibilă din orice unghi. Cât de adâncă este o galerie se vede din culoarea liniei, nu din ce o acoperă.",
@@ -4438,13 +4500,23 @@
     "tracksFailed": "Liniile unui fișier importat nu au putut fi încărcate.",
     "layersFailed": "Unele straturi oferite de această vedere nu au putut fi citite.",
     "filterLayersFailed": "Un strat desenat dintr-un filtru nu a putut fi încărcat.",
-    "tryAgain": "Încearcă din nou"
+    "tryAgain": "Încearcă din nou",
+    "entranceOfCave": "Intrare · {{cave}}",
+    "entranceKind": "Intrare"
   },
   "caveview": {
-    "dankezCaveView": {
-      "tab": "LochViewer (de probă)",
-      "trialNotice": "Un al doilea vizualizator, de probă, care arată același fișier. Este o aplicație separată: setările, măsurătorile și partajarea lui sunt ale lui și nu se salvează aici. Dacă rama de mai jos rămâne goală, această instalare nu permite încadrarea lui: deschide-l într-o fereastră nouă.",
-      "openWindow": "Deschide într-o fereastră nouă",
+    "viewer": {
+      "label": "Vizualizator 3D",
+      "names": {
+        "caveview": "CaveView",
+        "lochviewer": "LochViewer"
+      },
+      "without": {
+        "stationMedia": "Fotografiile de la stații se văd în CaveView.",
+        "compare": "Compararea a două topografii se face în CaveView."
+      },
+      "viewingOnly": "Acest vizualizator arată fișierul, dar nu îi poate numi stațiile: alegerea, lista de stații și legăturile funcționează în CaveView.",
+      "fellBack": "Celălalt vizualizator nu a putut fi folosit aici; se arată CaveView.",
       "sending": "Se predă topografia vizualizatorului…",
       "loaded": "Stații încărcate: {{count}}",
       "station": "Stație aleasă: {{name}}"
@@ -4806,7 +4878,8 @@
       "percent": "{{value}} %",
       "zScaleHelp": "×1, la marcaj, este înălțimea reală."
     },
-    "labelSizeShort": "Etichete"
+    "labelSizeShort": "Etichete",
+    "surveyModelTab": "Model topografic"
   },
   "surveyModels": {
     "loadFailed": "Modelele 3D ale acestei peșteri nu au putut fi citite acum. Asta nu spune nimic despre dacă a fost încărcat vreunul.",
@@ -4899,6 +4972,8 @@
     },
     "readingAgain": "Se citește din nou",
     "convertingAgain": "Se convertește din nou",
+    "readByOlderReader": "Citit de o versiune anterioară",
+    "readByOlderReaderHint": "Această topografie a fost citită de o versiune anterioară a SilexGIS, care păstra din fișier mai puțin decât cea de acum — printre altele, ziua în care a fost ridicată fiecare viză. „Citește din nou” îi dă ce păstrează versiunea de acum; un administrator face asta pentru toate topografiile de acest fel deodată, cu operațiunea pentru datele topografiilor.",
     "currentHint": "Modelul de drumuire curent este cel pe care îl citesc harta și măsurătorile; pereții curenți sunt cei pe care îi desenează scena 3D. Primul model de fiecare fel rămâne curent până când alegi altul aici; alegerea unui model de drumuire face și din drumuirea lui forma peșterii pe hartă.",
     "precisionLost": "Fișierul a pierdut precizie înainte să ajungă aici",
     "precisionLostHint": "Coordonatele din acest fișier au fost prea mari pentru numerele în care sunt stocate, așa că topografia este mai grosieră decât a fost cartată. Reexportă fișierul față de o origine locală ca să recuperezi detaliul.",
@@ -5028,7 +5103,6 @@
       "preferencesBusy": "Preferințele tale se salvează chiar acum din altă fereastră sau de pe alt dispozitiv. Încearcă din nou peste câteva clipe."
     },
     "scanProfiles": {
-      "title": "Profiluri de procesare",
       "intro": "Seturi de setări cu nume după care rulează un pas de procesare a scanărilor. Le poți păstra pentru tine, pentru un grup speologic sau pentru toată instalarea, poți alege unul când încarci o înregistrare și poți aduce sau scoate fișierele de parametri ale HDMapping.",
       "stepLabel": "Pas de procesare",
       "step": {
@@ -5159,8 +5233,10 @@
       "manageElsewhere": "Modifică",
       "firstName": "Prenume",
       "lastName": "Nume",
+      "lastNameAudience": "Văzut de aceleași persoane ca prenumele: iconița de lângă Prenume le stabilește pe amândouă.",
       "displayName": "Nume afișat",
       "displayNameHint": "Apare lângă tot ce adaugi. Fără el apari sub un nume generat.",
+      "displayNameAudience": "Oricine este autentificat vede mereu numele afișat; nu are comutator.",
       "bio": "Descriere",
       "phone": "Telefon",
       "phoneNone": "Nesetat",
@@ -5269,7 +5345,9 @@
         "revoke": "Revocă",
         "revokeConfirm": "Revoci această adresă? Un calendar care o folosește încă nu se va mai actualiza.",
         "revokedMessage": "Adresă revocată."
-      }
+      },
+      "languageRegion": "Limbă și regiune",
+      "languageRegionHint": "Limba tuturor paginilor și a mesajelor pe care le primești, și felul în care se scriu datele și numerele. Te urmează pe orice dispozitiv pe care te conectezi."
     },
     "notifications": {
       "categories": "Despre ce să fiu anunțat și unde",
@@ -5357,7 +5435,9 @@
       "mapChrome": "Ascunde controalele de pe hartă",
       "reset": "Resetează",
       "resetDone": "Resetat.",
-      "overviewMap": "Hartă de ansamblu pe hartă"
+      "overviewMap": "Hartă mică de ansamblu în colțul hărții",
+      "overviewMapHint": "Arată unde se află porțiunea de hartă de pe ecran în zona mai largă.",
+      "mapChromeHint": "Lasă harta fără butoanele și panourile de pe ea în acest browser — loc de văzut pe un ecran mic."
     },
     "advanced": {
       "wallsHeading": "Pereții peșterilor în vizualizarea 3D",
@@ -5481,6 +5561,7 @@
       "handOverDone": "L-am copiat",
       "statusTwoFactor": "Al doilea factor activ",
       "statusUploadReview": "Încărcările necesită verificare",
+      "moreActions": "Mai multe acțiuni pentru {{name}}",
       "uploadReviewMark": "Ține încărcările pentru verificare",
       "uploadReviewClear": "Nu mai ține încărcările",
       "uploadReviewSet": "Tot ce încarcă {{name}} va aștepta acum un verificator.",
@@ -5542,8 +5623,8 @@
       "noticeUnworded": "Setările au fost salvate, dar serverul a semnalat ceva despre această salvare pe care pagina nu îl poate exprima. Verifică valorile secțiunii."
     },
     "messaging": {
-      "title": "Mesagerie",
-      "intro": "Unde ajung e-mailurile și SMS-urile și ce necesită autentificarea. Acestea pot fi setate și din mediul de instalare; ce salvezi aici înlocuiește acele valori.",
+      "title": "Setările instalației",
+      "intro": "Setări pentru întreaga instalație: e-mail, SMS, regulile de autentificare, protecția locațiilor, importul vectorial, sincronizarea cu telefonul, notificările, bibliotecile foto, încărcarea topografiilor, simbolurile și fundalurile hărții, zona de lucru implicită și datele de test. Cele mai multe pot fi setate și din mediul de instalare; ce salvezi aici înlocuiește acele valori.",
       "mailTab": "E-mail",
       "smsTab": "SMS",
       "policyTab": "Politică de autentificare",
@@ -5839,6 +5920,13 @@
       "source": "De unde provine",
       "seeded": "Vine cu produsul",
       "custom": "Adăugat aici",
+      "summaryFieldData_one": "Date de teren — {{count}} întrebare",
+      "summaryFieldData": "Date de teren — {{count}} întrebări",
+      "summaryLogistics_one": "Logistică — {{count}} întrebare",
+      "summaryLogistics": "Logistică — {{count}} întrebări",
+      "summarySafety_one": "Siguranță — {{count}} întrebare",
+      "summarySafety": "Siguranță — {{count}} întrebări",
+      "summaryVersion": "Versiunea {{version}} a acestei secțiuni",
       "fieldDataSchema": "Schema datelor de teren (JSON Schema)",
       "logisticsSchema": "Schema logisticii (JSON Schema)",
       "safetySchema": "Schema de siguranță (JSON Schema)",
@@ -6623,6 +6711,9 @@
     "saveFailedHint": "Confirmarea așteaptă până sunt salvate, ca să creeze ce vezi aici. Încearcă din nou sau fă o altă modificare pentru a salva din nou.",
     "held": "Importurile contului tău așteaptă un recenzent. Nu s-a creat nimic încă; se va crea după ce un recenzent le acceptă."
   },
+  "importOptions": {
+    "metres": "{{value}} m"
+  },
   "vectorImport": {
     "previewFailed": "Revizuirea nu a putut fi calculată pentru aceste setări.",
     "sessionFailed": "Revizuirea salvată nu a putut fi citită.",
@@ -6646,7 +6737,7 @@
     "languagesAll": "Tot ce conține setul",
     "languagesHint": "Participă doar termenii din aceste limbi. Termenii marcați ca aparținând niciunei limbi participă întotdeauna.",
     "namePrefix": "Prefix pentru nume",
-    "duplicateRadius": "Caută ceva deja existent pe o rază de",
+    "duplicateRadius": "Distanța până la care se caută ceva deja existent",
     "duplicateRadiusHint": "Se măsoară doar față de obiectele a căror poziție exactă o poți vedea. Despre o peșteră protejată pe care nu o poți localiza nu se răspunde.",
     "elevation": "Altitudinea GPS",
     "elevationKeep": "Păstrează ce spune fișierul",
@@ -6690,6 +6781,7 @@
     "selectInvertPages": "Inversează pe toate paginile ({{count}})",
     "selectNone": "Niciuna",
     "selectInvert": "Inversează",
+    "selectRows": "Selectează rânduri",
     "selectedCount": "{{count}} din {{total}} selectate",
     "searchPlaceholder": "Caută în nume…",
     "filterByRule": "După regulă",
@@ -6724,6 +6816,7 @@
       "skip": "Omite"
     },
     "noRule": "Nicio regulă nu a revendicat-o",
+    "legendSelected": "Bifat pentru import",
     "conflict": "Două reguli au revendicat-o",
     "conflictHint": "Revendicată și de: {{rules}}. Câștigă regula aflată mai sus în set.",
     "nothingNearby": "Nimic în apropiere",
@@ -6832,11 +6925,16 @@
     "filedUnderTrip": "Atașat acestei ture",
     "mapPreview": "Previzualizare pe hartă",
     "dropTitle": "Trage aici fotografiile unei ture",
+    "dropTitleTouch": "Atinge pentru a alege fotografii",
+    "chosenStatus_one": "{{count}} fotografie, {{places}} — verifică-le mai jos.",
+    "chosenStatus": "{{count}} de fotografii, {{places}} — verifică-le mai jos.",
+    "placeCount_one": "{{count}} loc",
+    "placeCount": "{{count}} de locuri",
     "dropHint": "Pozele care rețin unde au fost făcute sunt grupate pe locuri. Cele care nu rețin pot fi potrivite după un traseu sau așezate pe hartă manual.",
     "uploading": "Se încarcă… {{count}} rămase",
     "uploadFailed": "Fotografiile nu au putut fi încărcate.",
     "commitFailed": "Nu s-a putut crea nimic din selecție.",
-    "createSelected": "Creează {{count}} selectate",
+    "createSelected": "Creează {{count}} obiecte",
     "unreadable": "{{count}} dintre fișierele alese nu au putut fi citite și nu apar în revizuire.",
     "unplacedTitle": "{{count}} dintre fotografii nu au poziție",
     "unplacedHint": "Alege un traseu față de care să fie potrivite după ora capturii sau selectează un rând și așază-l manual pe hartă.",
@@ -6856,9 +6954,9 @@
     "optionsClock": "Fotografii fără poziție",
     "defaultKind": "Fiecare loc devine",
     "namePrefix": "Prefix de nume",
-    "clusterRadius": "Două fotografii sunt același loc în limita a",
+    "clusterRadius": "Distanța până la care două fotografii sunt același loc",
     "clusterRadiusHint": "Douăsprezece fotografii ale aceleiași intrări sunt un singur candidat cu galerie. Un aven fotografiat de pe buză și de pe fundul dolinei are treizeci de metri între poze și rămâne o singură gaură.",
-    "proximityRadius": "Caută ceva deja existent în limita a",
+    "proximityRadius": "Distanța până la care se caută ceva deja existent",
     "proximityRadiusHint": "Se măsoară doar față de obiectele a căror poziție exactă o poți vedea. Despre o peșteră protejată pe care nu o poți localiza nu se răspunde.",
     "elevation": "Altitudinea capturii",
     "elevationHint": "Altitudinea GPS a unui telefon este cel mai nesigur dintre cele trei numere pe care le raportează, așa că este lăsată deoparte dacă nu o ceri.",
@@ -6907,7 +7005,9 @@
       "attach": "Atașează la",
       "attachHint": "Nu se creează nimic nou; fotografiile se atașează obiectului deja existent.",
       "skip": "Omite",
-      "skipHint": "Lăsat în afara acestei confirmări."
+      "skipHint": "Lăsat în afara acestei confirmări.",
+      "needsType": "Trebuie un tip",
+      "needsTypeHint": "Un obiect de suprafață se creează ca un anumit fel de lucru. Alege-l în coloana Tip, altfel locul acesta nu poate fi creat."
     }
   },
   "photoFacts": {
@@ -7005,6 +7105,8 @@
     }
   },
   "filters": {
+    "phoneFold": "Filtre",
+    "phoneFoldCount": "Filtre ({{count}})",
     "typed": {
       "understood": "Înțeles ca: {{text}}",
       "unreadable": "Textul nu a putut fi citit, așa că nu se aplică nimic. Scrie un număr, de exemplu 300, sau o comparație, de exemplu >300, <=30, !=300 sau 300..500.",
@@ -7036,7 +7138,7 @@
         "malformed": "Filtrul nu a putut fi citit. Reîncarcă pagina sau reconstruiește condiția și aplic-o din nou.",
         "unreadable": "Filtrul salvat nu poate fi citit cu accesul tău, deci nu a fost aplicat."
       },
-      "sort": "Ordine",
+      "sort": "Sortează după",
       "descending": "Descrescător",
       "ascending": "Crescător",
       "spatial": {
@@ -7270,7 +7372,7 @@
       "placeholder": "Caută",
       "typeToSearch": "Scrie cel puțin {{count}} caractere",
       "noMatches": "Nu se potrivește nimic",
-      "nothingChosen": "Nimic ales",
+      "nothingChosen": "Alege…",
       "chosen": "{{count}} alese",
       "restricted": "{{count}} neafișate — dispărute sau nu îți sunt vizibile",
       "placeable": "Ți se poate arăta unde este",
@@ -7423,7 +7525,7 @@
     "deliveriesLoadFailed": "Livrările nu au putut fi citite acum. Asta nu spune nimic despre ce așteaptă.",
     "intro": "Dacă mesajele ies din această instalare. Fiecare rând de aici este unul pe care cineva trebuia să îl primească: un canal pe care o persoană l-a oprit nu produce niciun rând, deci o coadă rămasă în urmă este întotdeauna o problemă.",
     "stalled": "Nu s-a mai trimis nimic de {{age}}.",
-    "stalledHint": "Cel mai vechi mesaj care încă așteaptă a fost pus la coadă atunci. Verifică setările serverului de e-mail și trimiterea de probă din pagina de mesagerie.",
+    "stalledHint": "Cel mai vechi mesaj care încă așteaptă a fost pus la coadă atunci. Verifică setările serverului de e-mail și trimiterea de probă din pagina setărilor instalației (fila E-mail).",
     "oldestPending": "Cel mai vechi în așteptare",
     "nothingWaiting": "Nimic în așteptare",
     "paidToday": "Segmente de mesaj taxate astăzi",
@@ -7467,7 +7569,7 @@
     },
     "loggedOnly": "Unele mesaje nu au ajuns la nimeni: când au fost procesate, nu era configurat nimic care să le trimită.",
     "loggedOnlyHint": "Au fost scrise în jurnalul serverului în loc să fie trimise — e-mailurile cât timp nu era configurat un server de e-mail, SMS-urile cât timp nu era configurat un furnizor de SMS — și nu se mai trimit ulterior. După ce configurezi canalul, mesajele de atunci încolo pleacă normal; acestea rămân în listă până când perioada de păstrare le șterge.",
-    "mailSettings": "Deschide setările de mesagerie",
+    "mailSettings": "Deschide setările de e-mail",
     "nothingNeedsAttention": "Nimic nu necesită atenție.",
     "nothingListed": "Niciun mesaj nu se potrivește."
   },
@@ -7870,7 +7972,7 @@
     "recording": {
       "kindFile": "Un fișier nor de puncte",
       "kindRecording": "Dosarul unei înregistrări de scaner",
-      "chooseFolder": "Trageți aici dosarul înregistrării scanerului sau faceți clic pentru a-l alege",
+      "chooseFolder": "Trage aici dosarul înregistrării scanerului sau fă clic pentru a-l alege",
       "folderHint": "Fișiere lidarNNNN.laz cu jurnalele lor imuNNNN.csv și, opțional, .sn, .gnss, .nmea și calibration.json. Dosarele camerelor sunt lăsate deoparte. Cel mult {{max}} și {{files}} fișiere în total.",
       "files": "Fișiere de trimis",
       "size": "Mărime",
@@ -8316,7 +8418,13 @@
     "viewByType": "După tip",
     "viewHistogram": "Lungime",
     "viewLengthDepth": "Lungime vs denivelare",
-    "viewRankSize": "Rang–mărime"
+    "viewRankSize": "Rang–mărime",
+    "countsFailed": "Numărătoarea pe toată lista nu a putut fi citită. Încearcă din nou peste câteva momente.",
+    "nothingListed": "Lista nu conține nicio peșteră.",
+    "nothingMeasuredWhole": "Nicio peșteră din această listă nu are lungime măsurată.",
+    "typeAxis": "Tip de peșteră",
+    "wholeLengthNote": "Numărat pe toate cele {{total}} peșteri din această listă, nu doar pe pagina de față; {{measured}} dintre ele au o lungime măsurată. Peșterile fără lungime lipsesc, nu sunt numărate ca zero.",
+    "wholeTypeNote": "Numărat pe toate cele {{total}} peșteri din această listă, nu doar pe pagina de față."
   },
   "registryStats": {
     "basis": {
@@ -8537,6 +8645,8 @@
     "openInPortal": "Deschide pe speologie.org",
     "notConfigured": {
       "title": "Această instalare nu are cheie pentru catalog",
+      "adminHow": "Cheia este o setare a serverului, făcută de cine administrează această instalare: SILEXGIS__Speologie__ApiKey în mediul ei (ghidul de instalare o enumeră alături de celelalte setări).",
+      "askAdmin": "Cere unui administrator al acestei instalări să seteze cheia.",
       "body": "Căutarea pe speologie.org are nevoie de o cheie API personală, obținută dintr-un profil de pe acel site și configurată de un administrator. Până atunci, acest ecran nu poate afișa nimic."
     },
     "search": {
@@ -8835,7 +8945,8 @@
       "matched": "Cu ce s-a potrivit",
       "outcome": "Ce ar face confirmarea",
       "instead": "Sau îndreapt-o către"
-    }
+    },
+    "takeLine": "Ia linia {{line}}"
   },
   "speleolocImport": {
     "title": "Importă o tură înregistrată pe telefon",
@@ -8979,7 +9090,8 @@
       "commitFailed": "Înregistrarea nu a putut fi importată.",
       "previewFailed": "Această arhivă nu a putut fi citită cu alegerile curente.",
       "uploadFailed": "Arhiva nu a putut fi încărcată."
-    }
+    },
+    "takeScan": "Ia această scanare"
   },
   "hypsometry": {
     "altitudesRelative": "Topografia a fost încărcată fără altitudinea punctului său zero: aceste înălțimi sunt relative la acel punct, nu deasupra nivelului mării, iar nivelurile izvoarelor nu sunt afișate.",
@@ -9630,6 +9742,9 @@
     "emptyLongRunning": "Nicio tură publicată nu are urmărirea pornită de atât timp.",
     "emptyBoth": "Niciun link nu are această stare și urmărirea pornită de atât timp.",
     "seenFrom": "Această cerere a ajuns la server de la:",
+    "proxyCheck": {
+      "title": "Verificarea configurării serverului: adresa sub care sunt numărate cererile"
+    },
     "seenFromExplain": "Dacă este adresa ta, setările pentru proxy sunt corecte. Dacă este adresa unui reverse proxy aflat în fața acestei instalări — unul care adaugă el însuși adresa fiecărui apelant în X-Forwarded-For — numărul declarat de proxy-uri este prea mic: toți cititorii din spatele acelui proxy sunt numărați ca unul singur și împart același buget de cereri, așa că paginile publicate încep să refuze cititori când este aglomerat. Ghidul de instalare arată cum se setează SILEXGIS__Proxy__Hops. Dacă este în schimb un gateway care doar transmite conexiunile mai departe și nu scrie acest antet (de exemplu adresa de gateway a unei rețele Docker), nu mări numărul: nicio valoare nu rezolvă asta, iar numărarea lui ar permite unui apelant să își aleagă adresa sub care este numărat.",
     "seenFromUnknown": "Serverul nu a putut stabili de la ce adresă a venit această cerere.",
     "longRunning": {
@@ -9806,12 +9921,14 @@
     "activeUnnamed": "Hartă filtrată după un filtru dintr-un link sau dintr-o vedere salvată",
     "savedUnavailable": "un filtru salvat pe care nu îl poți deschide",
     "clear": "Golește filtrul hărții",
-    "edit": "Condiții…",
-    "editTitle": "Condițiile hărții",
+    "edit": "Filtru…",
+    "editTitle": "Filtrul hărții",
     "applySaved": "Aplică un filtru salvat…",
     "noSaved": "Încă nu există filtre salvate",
     "saveAs": "Salvează ca filtru…",
     "saveTitle": "Salvează aceste condiții ca filtru",
+    "saveNothingYet": "Aplică mai întâi câteva condiții: deocamdată nu e nimic de salvat.",
+    "saveFollowsSaved": "Harta urmează deja un filtru salvat; schimbă o condiție ca să salvezi unul nou.",
     "saved": "„{{name}}” a fost salvat — harta îl urmează acum",
     "drawHint": "Apasă pentru a pune colțurile, dublu clic pentru a termina. Apasă Escape pentru a renunța."
   },
@@ -10635,7 +10752,13 @@
       "revealByDistance": "De la intrări",
       "revealByDate": "După data ridicării",
       "revealHelp": "De la intrări spre interior, după distanța de-a lungul galeriilor, pe durata zborului dintre titlu și cadrul final; peșterile rămân întregi în ultima lui cincime. O peșteră fără nicio intrare marcată în ridicare pornește de la prima ei stație.",
-      "revealDateHelp": "În ordinea în care au fost explorate: fiecare viză în ziua în care a fost ridicată, toate peșterile pe același ceas al anilor, cu anul numărat în stânga jos. O viză fără dată este acolo de la început, la fel o peșteră fără nicio dată; o peșteră a cărei ridicare are o singură dată pentru întreaga ridicare apare întreagă la acea dată. Un fișier Survex .3d spune când a fost ridicată fiecare viză; un fișier Therion .lox nu.",
+      "revealDateHelp": "În ordinea în care au fost explorate: fiecare viză în ziua în care a fost ridicată, toate peșterile pe același ceas al anilor, cu anul numărat în stânga jos. O viză fără dată este acolo de la început, la fel o peșteră fără nicio dată; o peșteră a cărei ridicare are o singură dată pentru întreaga ridicare apare întreagă la acea dată. Un fișier Survex .3d spune când a fost ridicată fiecare viză; un fișier Therion .lox nu, decât dacă SilexGIS l-a compilat dintr-o încărcare de ridicare, care își ia zilele din .3d-ul aceleiași compilări.",
+      "revealCounter": "Ce arată contorul",
+      "revealCounterYear": "Numără anii",
+      "revealCounterMonth": "Numără lunile (2019-03)",
+      "revealPacing": "Cum se împarte timpul",
+      "revealPacingEven": "Anii în mod egal",
+      "revealPacingPerDate": "Sari peste anii fără ridicări",
       "leftOutTitle": "Nu sunt în pachet",
       "leftOutHelp": "Pachetul se face oricum, iar fișierul README din el spune același lucru.",
       "daylight": "În randare, soarele și cerul se sting cât timp camera este sub teren și revin când iese. Lampa de pe cameră luminează atunci pereții de la distanța la care se află cel mai apropiat dintre ei; drumuirile își păstrează culorile în orice lumină.",
@@ -11550,6 +11673,52 @@
       "too_many_features": "prea multe obiecte înregistrate în rază"
     }
   },
+  "maintenance": {
+    "title": "Întreținere",
+    "intro": "O parte din muncă se face când sosește un fișier: i se citește textul, un document de birou este paginat pentru citire, poziția unei fotografii este scoasă din datele aparatului, o topografie este citită în stații și vize. Fiecare operațiune de mai jos face din nou această muncă pentru ce ține deja instalarea — pentru ce a sosit înainte să existe munca aceea sau după o actualizare care a schimbat-o. O operațiune așteaptă după orice muncă pe care o așteaptă cineva, iar rularea ei de două ori nu strică nimic.",
+    "readOnly": "Poți vedea aceste operațiuni și cum au decurs. Pornirea uneia cere dreptul de Rulare pe Sarcini.",
+    "run": "Rulează",
+    "started": "Operațiunea a fost pusă la coadă. Cum decurge se vede pe cardul ei.",
+    "alreadyRunning": "Această operațiune este deja la coadă sau în curs. Cardul ei arată rularea aceea; poate fi pornită din nou după ce s-a încheiat.",
+    "startFailed": "Operațiunea nu a putut fi pornită. Încearcă din nou peste puțin timp.",
+    "loadFailed": "Operațiunile de întreținere nu au putut fi citite.",
+    "lastRun": "Ultima rulare:",
+    "neverRun": "Nu a rulat niciodată aici.",
+    "queuedHint": "Este luată când nu mai așteaptă nicio altă muncă.",
+    "queuedAgain": "Ultima încercare nu s-a încheiat ({{error}}); va fi reîncercată.",
+    "statuses": {
+      "queued": "La coadă",
+      "running": "În curs",
+      "succeeded": "Încheiată",
+      "failed": "Eșuată"
+    },
+    "due_one": "{{count}} topografie a fost citită de o versiune anterioară și ar fi citită din nou ({{queued}} deja la coadă sau în curs de citire).",
+    "due": "{{count}} de topografii au fost citite de o versiune anterioară și ar fi citite din nou ({{queued}} deja la coadă sau în curs de citire).",
+    "dueNone": "Nimic de făcut: fiecare topografie a fost citită de versiunea de acum.",
+    "dueFailed": "Câte topografii au rămas nu s-a putut citi acum.",
+    "sweeps": {
+      "textExtraction": {
+        "title": "Citirea textului",
+        "body": "Citește textul fișierelor stocate pe care nu le-a citit nimic, sau pe care un cititor mai nou ar trebui să le citească din nou, ca să apară în căutări. Fișierele care nu conțin text, cum sunt scanările și PDF-urile doar-imagine, vor spune tot asta; nimic nu recunoaște text dintr-o fotografie."
+      },
+      "documentConversion": {
+        "title": "Conversia documentelor",
+        "body": "Face o copie lizibilă pentru fiecare document de birou care nu are încă una — paginile arătate pentru fișiere Word, Excel, PowerPoint și OpenDocument. Rulează-o după instalarea serviciului de conversie, pentru documentele încărcate înainte ca el să existe."
+      },
+      "photoGeo": {
+        "title": "Recuperarea pozițiilor fotografiilor",
+        "body": "Pune poziția înregistrată de un aparat pe fotografiile stocate fără una, ca să apară pe stratul de fotografii geolocalizate al hărții. Citește doar ce este în fișiere, nu inventează nimic și nu scrie nimic înapoi în ele."
+      },
+      "surveyReading": {
+        "title": "Citirea topografiilor",
+        "body": "Citește din nou fiecare topografie de drumuire (.lox, .3d) din fișierul deja păstrat, după o actualizare care citește topografiile altfel, și reîncearcă topografiile care nu au putut fi citite. Le ia pe toate, așa că durează cât citirea fiecărei topografii o dată. Fișierul .3d pe care o încărcare Therion îl păstrează lângă .lox-ul ei este lăsat în pace: .lox-ul este topografia citită. Topografiile rămân în uz cât rulează."
+      },
+      "surveyLegDates": {
+        "title": "Datele topografiilor",
+        "body": "Citește din nou doar topografiile citite de o versiune anterioară a SilexGIS — cele marcate „Citit de o versiune anterioară” în lista peșterii —, ca vizele lor să capete ziua în care au fost ridicate. Rulează-o după o actualizare ale cărei note spun că topografiile sunt citite altfel; după ce citirile ei s-au încheiat, o a doua rulare nu mai găsește nimic de făcut."
+      }
+    }
+  },
   "renderNodes": {
     "title": "Noduri de randare",
     "intro": "Un nod de randare este un calculator — de obicei unul cu placă grafică — pe care rulezi programul de randare al ThIDE. Preia survolurile pe care cititorii cer să fie randate pe server, le randează cu Blender și trimite filmele înapoi. Serverul nu pornește nimic pe nod și nu se conectează niciodată la el: nodul se anunță singur, cu tokenul său. Emite câte un token pentru fiecare calculator.",
@@ -11586,6 +11755,95 @@
       "container": "A lăsat {{count}} randări în așteptare altor noduri: formatul filmului lor este unul pe care acest nod nu îl scrie.",
       "disk_one": "A lăsat 1 randare în așteptare altor noduri: are nevoie de circa {{needs}} pe disc, iar acest nod a spus că are {{free}} liberi.",
       "disk": "A lăsat {{count}} randări în așteptare altor noduri: una are nevoie de circa {{needs}} pe disc, iar acest nod a spus că are {{free}} liberi."
+    }
+  },
+  "welcome": {
+    "title": "Bine ai venit în SilexGIS",
+    "seeNow": "Deocamdată vezi ce este partajat cu toate conturile: peșterile și hărțile pe care instalația le-a deschis tuturor membrilor.",
+    "joinGroup": "Ca să vezi ce păstrează clubul tău pentru membri, cere unui administrator al grupului clubului să te adauge în grupul lui.",
+    "confirmEmail": "Confirmă adresa de email: deschide linkul trimis la {{email}}.",
+    "toCaves": "Peșteri",
+    "toDashboard": "Panou de bord",
+    "toSettings": "Profilul tău",
+    "close": "Am înțeles",
+    "inGroup": "Contul tău face deja parte dintr-un grup speologic, așa că vezi ce împarte instalarea cu toate conturile și ce păstrează acel grup pentru membrii lui."
+  },
+  "builtIn": {
+    "caveTypes": {
+      "cave": "Peșteră",
+      "pit": "Aven / Puț",
+      "spring_cave": "Peșteră-izbuc",
+      "mine": "Mină / Cavitate artificială",
+      "rock_shelter": "Adăpost sub stâncă"
+    },
+    "entranceTypes": {
+      "natural": "Naturală",
+      "excavated": "Săpată / Deschisă prin dezobstrucție",
+      "artificial": "Artificială / Galerie de acces",
+      "collapsed": "Prăbușită"
+    },
+    "rockTypes": {
+      "limestone": "Calcar",
+      "dolomite": "Dolomit",
+      "marble": "Marmură",
+      "gypsum": "Gips",
+      "salt": "Sare",
+      "conglomerate": "Conglomerat",
+      "sandstone": "Gresie",
+      "volcanic": "Rocă vulcanică",
+      "other": "Altă rocă"
+    },
+    "featureTypes": {
+      "sinkhole": "Dolină",
+      "pitch": "Săritoare",
+      "chimney": "Horn",
+      "tunnel": "Tunel",
+      "lake": "Lac / Baltă",
+      "water_flow": "Izvor / Curs de apă",
+      "fracture_line": "Linie de fractură / Falie",
+      "peak": "Vârf",
+      "wall": "Perete / Abrupt",
+      "bivouac": "Bivuac",
+      "exploration_point": "Punct de explorare",
+      "desobstruction": "Dezobstrucție",
+      "continuation": "Continuare",
+      "calm": "Zonă calmă",
+      "detritus": "Detritus",
+      "driller": "Punct de forare",
+      "flag": "Semn / Marcaj",
+      "generic": "Obiect generic",
+      "arrow": "Săgeată / Direcție",
+      "stalactite": "Stalactită / Speleotemă",
+      "calcite_dome": "Dom de calcit",
+      "cave_sector": "Sector de peșteră",
+      "karst_area": "Zonă carstică",
+      "massif": "Masiv / Munte",
+      "cave_system": "Sistem de peșteri",
+      "building": "Clădire",
+      "work_area": "Zonă de lucru",
+      "cave_area": "Zonă din peșteră",
+      "cave_place": "Loc din peșteră",
+      "surface_area": "Zonă de suprafață",
+      "cave": "Peșteră",
+      "hill": "Deal",
+      "geological_unit": "Unitate geologică",
+      "structural_measurement": "Măsurătoare structurală"
+    },
+    "permissionGroups": {
+      "full-administrators": "Administratori deplini",
+      "all-users": "Toți utilizatorii",
+      "administrators": "Administratori",
+      "caving-group-managers": "Responsabili de grupuri speologice",
+      "editors": "Editori",
+      "reviewers": "Verificatori"
+    },
+    "permissionGroupDescriptions": {
+      "full-administrators": "Pot face orice și nicio regulă nu le poate lua asta; instalarea păstrează mereu cel puțin unul.",
+      "all-users": "Orice cont face parte din el fără să fie adăugat: ce acordă are oricine este conectat.",
+      "administrators": "Pot citi și schimba aproape orice, prin reguli pe care o instalare le poate modifica — spre deosebire de Administratorii deplini.",
+      "caving-group-managers": "Pot adăuga oameni în grupurile speologice și îi pot scoate, ceea ce schimbă ce pot vedea acei oameni.",
+      "editors": "Pot adăuga, schimba și partaja conținutul: peșteri, hărți, ture și documente.",
+      "reviewers": "Pot citi dincolo de cui i-a fost partajată o intrare, pentru a o verifica; nu schimbă nimic prin faptul că sunt aici."
     }
   }
 }

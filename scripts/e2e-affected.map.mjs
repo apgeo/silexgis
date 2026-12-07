@@ -36,7 +36,7 @@ export const specs = {
     'users-admin.spec.ts',
     'feature-sets.spec.ts',
     'users-admin.spec.ts', 'map-background-kinds.spec.ts', 'sync-settings-admin.spec.ts',
-    'storage-admin.spec.ts', 'report-layouts.spec.ts',
+    'storage-admin.spec.ts', 'report-layouts.spec.ts', 'maintenance-admin.spec.ts',
   ],
   audit: ['panel.spec.ts', 'history-phone-upload.spec.ts'],
   cabinets: ['documents.spec.ts'],
@@ -84,7 +84,7 @@ export const specs = {
   events: ['events.spec.ts', 'calendar.spec.ts'],
   expeditions: [
     'expeditions.spec.ts', 'expedition-sharing.spec.ts', 'calendar.spec.ts',
-    'expedition-watch.spec.ts', 'expedition-watch-mobile.spec.ts',
+    'expedition-watch.spec.ts', 'expedition-watch-mobile.spec.ts', 'expedition-sections-phone.spec.ts',
   ],
   exports: [
     'karstlink-export.spec.ts', 'registry-statistics.spec.ts', 'trip-list.spec.ts',
@@ -97,6 +97,7 @@ export const specs = {
     'attachment-default-set.spec.ts', 'place-map.spec.ts',
   ],
   filters: [
+    'filter-editor-row-layout.spec.ts',
     'trip-list.spec.ts', 'trip-map.spec.ts', 'registry-statistics.spec.ts',
     'cave-registry-filters.spec.ts', 'gallery-filters.spec.ts', 'reslinks.spec.ts',
     'map-filters.spec.ts', 'table-map.spec.ts', 'filter-spatial.spec.ts',
@@ -135,8 +136,11 @@ export const specs = {
     // A phone recording reviewed and recorded onto a trip.
     'speleoloc-recording-commit.spec.ts',
   ],
-  jobs: ['survey-extraction.spec.ts', 'documents.spec.ts'],
+  jobs: ['survey-extraction.spec.ts', 'documents.spec.ts', 'maintenance-admin.spec.ts'],
   map: [
+    'map-workspace-narrow-pane.spec.ts',
+    // A window narrowed to a phone's width and widened again under an open map.
+    'map-window-resize.spec.ts',
     'map-editing.spec.ts', 'cave-clustering.spec.ts', 'karst-density.spec.ts', 'karst-autocorrelation.spec.ts',
     'karst-layers.spec.ts', 'geology.spec.ts', 'passage-depth-layer.spec.ts', 'trip-map.spec.ts', 'panel.spec.ts', 'mobile.spec.ts', 'mobile-ios.spec.ts',
     'accessibility.spec.ts', 'workspace-state.spec.ts', 'map-filters.spec.ts', 'table-map.spec.ts',
@@ -183,6 +187,7 @@ export const specs = {
     'place-station.spec.ts',
   ],
   scene: [
+    'scene3d-details-layout.spec.ts',
     'scene3d.spec.ts', 'scene3d-walls.spec.ts', 'scene3d-cutaway.spec.ts', 'scene3d-mobile.spec.ts', 'survey-photos.spec.ts', 'scene3d-backgrounds.spec.ts',
     // A tiled scan drawn in the scene and opened in the local viewer.
     'point-clouds.spec.ts',
@@ -212,7 +217,7 @@ export const specs = {
   ],
   search: ['documents.spec.ts'],
   settings: [
-    'settings.spec.ts', 'not-found.spec.ts', 'saved-filter-audience.spec.ts', 'coordinate-converter.spec.ts',
+    'settings.spec.ts', 'settings-language-nav.spec.ts', 'not-found.spec.ts', 'saved-filter-audience.spec.ts', 'coordinate-converter.spec.ts',
     'accessibility.spec.ts', 'account-identity.spec.ts', 'two-factor-sign-in.spec.ts',
   ],
   sms: ['notifications.spec.ts', 'notification-health.spec.ts'],
@@ -237,11 +242,16 @@ export const specs = {
     'caveview-label-size-mobile.spec.ts', 'caveview-touch-mobile.spec.ts',
     // A survey opened and closed many times in its dialog without a page load: one live drawing.
     'caveview-open-close.spec.ts',
+    // The switch between the two survey viewers at each place, and the second viewer's library.
+    'survey-viewer-switch.spec.ts', 'survey-viewer-switch-mobile.spec.ts', 'survey-viewer-conformance.spec.ts',
+    'dankez-caveview-library.spec.ts',
   ],
   // Surveys sent from a field device: the access-key and upload settings, the cave's list of
   // surveys, the status page of one upload and the page behind its public link.
   surveyUploads: [
     'access-keys.spec.ts', 'survey-uploads.spec.ts', 'public-survey.spec.ts', 'survey-viewer.spec.ts',
+    // The second viewer's library, mounted in the page of an upload's results.
+    'dankez-caveview-library.spec.ts',
     // A point cloud dropped on a cave: its facts, the downsample choice, the scan card and its placement.
     'point-clouds.spec.ts',
     // A scanner's recording folder dropped on a cave, and the card's facts of what reading it found.
@@ -262,6 +272,7 @@ export const specs = {
     'area-terrain-statistics.spec.ts',
   ],
   trips: [
+    'page-header-delete-place.spec.ts', 'public-trip-viewer-furniture.spec.ts',
     'trips.spec.ts', 'trip-list.spec.ts', 'trip-stats.spec.ts', 'trip-map.spec.ts', 'trip-two-sessions.spec.ts',
     'trip-import.spec.ts', 'trip-restore.spec.ts', 'trip-report-map.spec.ts',
     'trip-tracking-writes.spec.ts', 'trip-tracking-writes-mobile.spec.ts', 'my-trips.spec.ts',
@@ -280,12 +291,17 @@ export const specs = {
   proximity: ['vector-import.spec.ts', 'photo-import.spec.ts', 'trip-import.spec.ts'],
   uploads: ['uploads.spec.ts'],
   users: [
-    'settings.spec.ts', 'permission-groups.spec.ts', 'users-admin.spec.ts', 'account-identity.spec.ts',
+    'settings.spec.ts', 'permission-groups.spec.ts', 'users-admin.spec.ts', 'users-admin-row-actions.spec.ts', 'account-identity.spec.ts',
     'two-factor-sign-in.spec.ts',
     // The application's frame on a phone: the header's account button and navigation button.
     'phone-header.spec.ts',
     // The shared heading row of the detail pages, measured at a phone's width and a desktop's.
     'page-header.spec.ts',
+    // Every page's one first-level heading, and the number fields' arrows on a touch screen.
+    'page-headings.spec.ts',
+    // What a phone gets instead of the desktop's layout: folded filters and buttons, a card per
+    // row, the map's tools behind one button, and touch-sized targets.
+    'phone-layout.spec.ts',
   ],
   // Which protected rows a window holds, decided on the position each reader is shown — the
   // workspace map's entrance and feature layers, and a shared view's link.

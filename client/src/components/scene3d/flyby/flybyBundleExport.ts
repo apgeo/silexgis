@@ -17,6 +17,7 @@ import {
   type FlybyBundleOmission,
   type FlybyBundleRefusal,
   type FlybyBundleRevealBy,
+  type FlybyBundleRevealDateOptions,
 } from '../../../flyby/flybyBlenderBundle.ts';
 import { FLYBY_NAMED_LAYERS, flybyFeatureLayerKey, type FlybyDocument, type FlybyLayerKey } from '../../../flyby/flybyDocument.ts';
 import { featuresOfTypesDocument } from '../../../flyby/flybyFilters.ts';
@@ -156,6 +157,8 @@ export interface FlybyBundleAsked {
   language?: string;
   /** How the caves appear part by part; left out, they are there from the first frame. */
   reveal?: FlybyBundleRevealBy | null;
+  /** By date, what the counter shows and how the time is shared out. */
+  revealDate?: FlybyBundleRevealDateOptions;
   signal?: AbortSignal;
 }
 
@@ -341,6 +344,7 @@ async function bundleRequest(asked: FlybyBundleAsked): Promise<FlybyBundleReques
     language: asked.language,
     markers,
     reveal: asked.reveal ?? null,
+    ...(asked.revealDate ? { revealDate: asked.revealDate } : {}),
   });
   if (refusal !== null) {
     throw new FlybyBundleRefused(refusal);

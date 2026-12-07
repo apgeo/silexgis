@@ -97,6 +97,8 @@ vi.mock('../../components/catalogue/CataloguePlacementMap.tsx', () => ({
   },
 }));
 
+vi.mock('../../components/reslinks/permissions.ts', () => ({ useIsFullAdmin: () => false }));
+
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
   return {
@@ -124,7 +126,7 @@ describe('SpeologieImportPage', () => {
   it('keeps the page title and frame when nothing was chosen to import', () => {
     ids = '';
     show();
-    expect(screen.getByRole('heading', { level: 3, name: 'Import from the catalogue' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Import from the catalogue' })).toBeInTheDocument();
     expect(
       screen.getByText('Nothing was chosen. Go back to the search and pick the caves to import.'),
     ).toBeInTheDocument();

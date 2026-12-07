@@ -229,7 +229,7 @@ export default function FeatureDetailPage() {
 
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>
         <Flex align="center" gap={12}>
-          <Typography.Title level={3} style={{ margin: 0 }}>
+          <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
             {displayName}
           </Typography.Title>
           <Tag>{t(`features.kinds.${envelope.kind}`)}</Tag>

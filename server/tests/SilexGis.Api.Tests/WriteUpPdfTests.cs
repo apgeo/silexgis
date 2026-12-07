@@ -90,7 +90,7 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
         var campId = await CreateCampAsync(owner);
 
         using var trip = await owner.GetAsync($"/api/v1/trip-logs/{tripId}/report?{PdfUrlSuffix}");
-        await ShouldBeAPdfAsync(trip, "trip-report-");
+        await ShouldBeAPdfAsync(trip, TripWriteUpName);
 
         // The service was given a word-processor document, by a name ending in its extension —
         // a converter chooses its reader by the extension, so the name is content.
@@ -98,12 +98,12 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
         converter.LastSourceWasAZipPackage.ShouldBeTrue();
 
         using var camp = await owner.GetAsync($"/api/v1/expeditions/{campId}/report?{PdfUrlSuffix}");
-        await ShouldBeAPdfAsync(camp, "expedition-report-");
+        await ShouldBeAPdfAsync(camp, "^expedition-report-");
 
         // The download that carries its reader's map, with no map sent: still the document, as
         // a portable one. And with a map: the same, the picture having gone in before conversion.
         using var bare = await owner.PostAsync($"/api/v1/trip-logs/{tripId}/report/download?{PdfUrlSuffix}", null);
-        await ShouldBeAPdfAsync(bare, "trip-report-");
+        await ShouldBeAPdfAsync(bare, TripWriteUpName);
 
         using var form = new MultipartFormDataContent();
         var picture = new ByteArrayContent(SmallPng());
@@ -111,7 +111,7 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
         form.Add(picture, "map", "map.png");
         using var mapped = await owner.PostAsync(
             $"/api/v1/trip-logs/{tripId}/report/download?{PdfUrlSuffix}", form);
-        await ShouldBeAPdfAsync(mapped, "trip-report-");
+        await ShouldBeAPdfAsync(mapped, TripWriteUpName);
 
         // Naming the other format, or none, is the document as it always was.
         using var word = await owner.GetAsync($"/api/v1/trip-logs/{tripId}/report?format=docx");
@@ -289,7 +289,7 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
 
         // And the entitled caller, over the same fixture, gets the document.
         using var entitled = await owner.GetAsync($"/api/v1/trip-logs/{closedTrip}/report?{PdfUrlSuffix}");
-        await ShouldBeAPdfAsync(entitled, "trip-report-");
+        await ShouldBeAPdfAsync(entitled, TripWriteUpName);
     }
 
     /// <summary>
@@ -367,12 +367,15 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
     private SilexGisApiFactory WithoutAConverter() =>
         new(postgres.ConnectionString, Settings("bare"), ownHost: true);
 
-    private static async Task ShouldBeAPdfAsync(HttpResponseMessage response, string namePrefix)
+    /// <summary>What a trip's write-up is called, in either language: the word, the title, the date, the mark.</summary>
+    private const string TripWriteUpName = @"^(Trip report|Raport de tură) - .+ - \d{4}-\d{2}-\d{2} - [0-9a-f]{8}\.pdf$";
+
+    private static async Task ShouldBeAPdfAsync(HttpResponseMessage response, string namePattern)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         response.Content.Headers.ContentType!.MediaType.ShouldBe("application/pdf");
         var name = response.Content.Headers.ContentDisposition!.FileName.ShouldNotBeNull().Trim('"');
-        name.ShouldStartWith(namePrefix);
+        name.ShouldMatch(namePattern);
         name.ShouldEndWith(".pdf");
 
         var bytes = await response.Content.ReadAsByteArrayAsync();

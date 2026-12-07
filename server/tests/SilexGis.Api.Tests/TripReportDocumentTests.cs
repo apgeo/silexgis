@@ -12,6 +12,7 @@ using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -384,7 +385,62 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
         reports.Count(name => name == ClubsOwn).ShouldBe(1, "the club's own report was taken off the trip");
 
         // …and the generated ones still replace each other rather than accumulate.
-        reports.Count(name => name.StartsWith("trip-report-", StringComparison.Ordinal)).ShouldBe(1);
+        reports.Count(name => TripReportNaming.IsGenerated(tripId, name)).ShouldBe(1);
+    }
+
+    /// <summary>
+    /// A write-up is named for its reader: the downloaded file and the kept copy both say what they
+    /// are in the language asked for, which trip it is and the trip's date — never only an
+    /// identifier fragment in English. The mark stays last, so the copy kept on the trip is still
+    /// the one a regeneration replaces.
+    /// </summary>
+    [Fact]
+    public async Task A_write_up_is_named_from_the_trips_title_and_date_in_the_readers_language()
+    {
+        var title = $"Peștera Mare {Guid.NewGuid():N}"[..20];
+        var tripId = await CreateTripAsync(body =>
+        {
+            body["title"] = title;
+            body["tripDate"] = "2026-07-04";
+        });
+        var mark = tripId.ToString("N")[..8];
+
+        foreach (var (language, word) in new[] { ("en", "Trip report"), ("ro", "Raport de tură") })
+        {
+            using var download = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/trip-logs/{tripId}/report");
+            download.Headers.AcceptLanguage.ParseAdd(language);
+            using var answered = await owner.SendAsync(download);
+            answered.StatusCode.ShouldBe(HttpStatusCode.OK, await answered.Content.ReadAsStringAsync());
+            answered.Content.Headers.ContentDisposition!.FileNameStar
+                .ShouldBe($"{word} - {title} - 2026-07-04 - {mark}.docx");
+        }
+
+        using var filing = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/trip-logs/{tripId}/report");
+        filing.Headers.AcceptLanguage.ParseAdd("ro");
+        using var filed = await owner.SendAsync(filing);
+        filed.StatusCode.ShouldBe(HttpStatusCode.OK, await filed.Content.ReadAsStringAsync());
+        var kept = $"Raport de tură - {title} - 2026-07-04 - {mark}.docx";
+        (await filed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("fileName").GetString().ShouldBe(kept);
+        (await ReportsOnTripAsync(owner, tripId)).ShouldBe([kept]);
+    }
+
+    /// <summary>
+    /// A write-up filed before the name changed carries the earlier name; it is still the generated
+    /// copy, so the next one filed takes its place rather than sitting beside it.
+    /// </summary>
+    [Fact]
+    public async Task A_write_up_filed_under_the_earlier_name_is_replaced_by_the_next_one()
+    {
+        var tripId = await CreateTripAsync(_ => { });
+        // Any file under that name is what the earlier version filed; a picture is the simplest to send.
+        var earlier = $"trip-report-{tripId.ToString("N")[..8]}-20261006.jpg";
+        await AttachToTripAsync(await UploadAsync(earlier, GeotaggedJpeg(SketchLat, SketchLon)), tripId, role: "report");
+
+        (await owner.PostAsync($"/api/v1/trip-logs/{tripId}/report", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var reports = await ReportsOnTripAsync(owner, tripId);
+        reports.ShouldNotContain(earlier);
+        reports.Count(name => TripReportNaming.IsGenerated(tripId, name)).ShouldBe(1);
     }
 
     /// <summary>A trip nobody may read has no document either — the page's own refusal.</summary>
@@ -411,8 +467,8 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         response.Content.Headers.ContentType!.MediaType.ShouldBe(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-        response.Content.Headers.ContentDisposition!.FileName
-            .ShouldNotBeNull().ShouldContain("trip-report");
+        TripReportNaming.IsGenerated(tripId, response.Content.Headers.ContentDisposition!.FileName.ShouldNotBeNull().Trim('"'))
+            .ShouldBeTrue();
 
         using var bytes = new MemoryStream(await response.Content.ReadAsByteArrayAsync());
         using var document = WordprocessingDocument.Open(bytes, false);

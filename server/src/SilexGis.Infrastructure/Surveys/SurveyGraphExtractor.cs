@@ -5,6 +5,7 @@ using SilexGis.Domain.Geo;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Geodata;
 using Therion.Cave3D;
+using Therion.CaveGeometry;
 
 namespace SilexGis.Infrastructure.Surveys;
 
@@ -101,8 +102,14 @@ public sealed class SurveyGraphExtractor(ICoordinateProjector projector)
     /// it names two of its own stations identically inside one survey, so the two cannot be told
     /// apart — see <see cref="RefuseCollidingNames"/>.
     /// </exception>
+    /// <param name="datesElsewhere">
+    /// The days another file of the same survey gives its legs, for a file that has none of its
+    /// own to give — a Therion <c>.lox</c> beside the <c>.3d</c> of the same compile —, looked up
+    /// by the survey library's rule: a leg is found by where its two ends are, to the centimetre,
+    /// in the coordinates of the files. A leg the file itself dates keeps its own day.
+    /// </param>
     public SurveyGraphExtraction Extract(
-        CaveModel source, Guid surveyModelId, SurveySourceDeclaration declaration)
+        CaveModel source, Guid surveyModelId, SurveySourceDeclaration declaration, SurveyLegDates? datesElsewhere = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(declaration);
@@ -225,8 +232,9 @@ public sealed class SurveyGraphExtractor(ICoordinateProjector projector)
                 Flags = flags,
                 RawFlags = shot.RawFlags,
 
-                // The first day of the leg's range: when the passage was first measured.
-                SurveyedOn = shot.DateFrom,
+                // The first day of the leg's range: when the passage was first measured. Positions
+                // here are still the file's own, which is what the other file is indexed by.
+                SurveyedOn = shot.DateFrom ?? datesElsewhere?.DateOf(shot.FromPosition, shot.ToPosition),
             };
 
             shots.Add(leg);

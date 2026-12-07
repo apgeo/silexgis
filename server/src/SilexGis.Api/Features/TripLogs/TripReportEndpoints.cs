@@ -374,14 +374,19 @@ internal static class TripReportEndpoints
         // slot, and it is reachable through the trip and nowhere else — taking it off the trip
         // would leave nobody but whoever uploaded it able to find it again, silently, because
         // somebody else generated a write-up.
-        var prefix = TripReportNaming.GeneratedPrefix(id);
-        var superseded = await db.Attachments
-            .Where(a => a.EntityType == AttachedEntityType.TripLog
-                && a.EntityId == id
-                && a.Role == AttachmentRole.Report
-                && a.FileId != outcome.Content.File.Id
-                && db.StoredFiles.Any(f => f.Id == a.FileId && f.OriginalName.StartsWith(prefix)))
+        var inSlot = await (
+            from attachment in db.Attachments
+            join file in db.StoredFiles on attachment.FileId equals file.Id
+            where attachment.EntityType == AttachedEntityType.TripLog
+                && attachment.EntityId == id
+                && attachment.Role == AttachmentRole.Report
+                && attachment.FileId != outcome.Content.File.Id
+            select new { Attachment = attachment, file.OriginalName })
             .ToListAsync(ct);
+        var superseded = inSlot
+            .Where(row => TripReportNaming.IsGenerated(id, row.OriginalName))
+            .Select(row => row.Attachment)
+            .ToList();
         if (superseded.Count > 0)
         {
             db.Attachments.RemoveRange(superseded);
@@ -721,7 +726,10 @@ internal static class TripReportEndpoints
             language,
             stations);
 
-        var fileName = $"{TripReportNaming.GeneratedPrefix(id)}{DateTime.UtcNow:yyyyMMdd}.{writer.Extension}";
+        // Named for whoever the file is for, in their language: the filer's for the kept copy, the
+        // downloader's for a download. The date is the trip's, not the day the file was made.
+        var nameLanguage = language ?? await ReadingLanguage.ForAccountAsync(db, user?.UserId, acceptLanguage, ct);
+        var fileName = TripReportNaming.FileName(id, trip.Title, trip.TripDate, nameLanguage, writer.Extension);
         return new BuiltReport(writer.Write(TripReportDocument.Blocks(content, parts)), fileName, null);
     }
 
@@ -770,15 +778,6 @@ internal static class TripReportEndpoints
     /// </remarks>
     private static string? LanguageOf(HttpRequest request) =>
         request.Headers.AcceptLanguage.ToString();
-
-    /// <summary>
-    /// What every generated write-up of this trip is called, up to the day it was produced.
-    /// </summary>
-    /// <remarks>
-    /// One definition, because it is also how a previously generated write-up is recognised when
-    /// a new one takes its place. Written down here rather than inferred, so the two can never
-    /// come to mean different things.
-    /// </remarks>
 
     /// <summary>
     /// The pictures, obtained the way the gallery obtains them.

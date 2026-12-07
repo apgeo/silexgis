@@ -70,7 +70,7 @@ ce alte reguli l-au mai pretins.
   ai voie s-o vezi; o peșteră protejată pe care nu o poți localiza nu este folosită tacit
   ca potrivire. Distanța de pornire și cât de asemănătoare trebuie să fie două nume ca să conteze
   drept același lucru se stabilesc pentru toată instalarea la
-  [Mesagerie → Import vectorial](../admin/messaging.md#import-vectorial).
+  [Setările instalației → Import vectorial](../admin/messaging.md#import-vectorial).
 - **Altitudinea GPS** — păstrează ce spune fișierul, lasă gol, sau decide per candidat. Nu se
   ia nimic dintr-un model de elevație: o grilă publică lângă o faleză nu este o îmbunătățire
   față de un număr măsurat.

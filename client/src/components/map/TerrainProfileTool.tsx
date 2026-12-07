@@ -8,6 +8,7 @@ import Button from '../Button.tsx';
 import { useTerrainProfile } from '../../api/hooks/karstProfiles.ts';
 import { armTerrainProfileDraw, showTerrainProfileLine } from '../../map/terrainProfileTool.ts';
 import { EnvelopeChart } from '../statistics/DistributionCharts.tsx';
+import { formatFigure } from '../../i18n/numberFormat.ts';
 
 /**
  * "Draw a line, get the ground under it." A button arms a one-line draw on the map; the finished
@@ -22,7 +23,7 @@ import { EnvelopeChart } from '../statistics/DistributionCharts.tsx';
  * </p>
  */
 export default function TerrainProfileTool() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [armed, setArmed] = useState(false);
   const disarm = useRef<(() => void) | null>(null);
   const profile = useTerrainProfile();
@@ -71,8 +72,8 @@ export default function TerrainProfileTool() {
     (value: number | null | undefined) =>
       value === null || value === undefined
         ? '—'
-        : t('terrainProfile.unitMetres', { value: (Math.round(value * 10) / 10).toFixed(1) }),
-    [t],
+        : t('terrainProfile.unitMetres', { value: formatFigure(value, i18n.language, 1, 1) }),
+    [t, i18n.language],
   );
 
   const tooltipFormatter = useCallback(

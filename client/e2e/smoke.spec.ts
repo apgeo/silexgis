@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, type Page } from '@playwright/test';
 import { ownContext, test } from './consoleGuard.ts';
-import { gotoRoute, login, openCaveFromRegistry, overlayTreeNode, confirmOk, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, openCaveFromRegistry, overlayTreeNode, confirmOk, confirmDelete, pickCaveType, pressMore } from './helpers.ts';
 
 test('login, map workspace and cave registry work end to end', async ({ page }) => {
   await login(page);
@@ -403,8 +403,8 @@ test('trip log with participants, tags and the audit trail', async ({ page }) =>
   // it is the one that gets pressed, and the run stands on the list of deleted trips waiting
   // for a confirmation nobody asked.
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('trip-delete').click();
-  await confirmOk(page, { scope: page.getByRole('tooltip'), exact: true });
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.')).toBeVisible({ timeout: 15_000 });
   // Back on the list, the deleted trip's row is gone (scope to a table cell — the title also
   // lingered briefly in the detail heading/timeline during the post-delete navigation).
@@ -476,15 +476,16 @@ test('layer composer: entrance heatmap toggle and per-base opacity', async ({ pa
     expect(await viewportCanvases.count()).toBe(canvasesBefore);
   }).toPass({ timeout: 10_000 });
 
-  // Each base row carries its own opacity slider; dimming the active base (OSM)
-  // drops its handle below 100% — the base is not radio-only anymore.
+  // The drawn base (OSM) carries an opacity slider; dimming it drops its handle below 100%.
+  // The bases not drawn carry none, so exactly one slider is in the base list.
   // Found by its radio's exact name: the rows of the other OpenStreetMap sources contain that
-  // text too, and their sliders are just as much at 100%.
+  // text too.
   const osmRow = page
     .locator('.base-layer-row')
     .filter({ has: page.getByRole('radio', { name: 'OpenStreetMap', exact: true }) });
   const handle = osmRow.locator('.ant-slider-handle');
   await expect(handle).toHaveAttribute('aria-valuenow', '100');
+  await expect(page.locator('.base-layer-opacity')).toHaveCount(1);
   await handle.click();
   await page.keyboard.press('ArrowLeft');
   await expect(handle).toHaveAttribute('aria-valuenow', '99');

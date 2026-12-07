@@ -235,6 +235,16 @@ export default function SurveyModelSection({
             {t(walls ? 'surveyModels.convertingAgain' : 'surveyModels.readingAgain')}
           </Tag>
         )}
+        {/* Ready, from rows an older version of the reader produced: in use as they are, and
+            worth reading again for what the present reader keeps. Not said while that reading
+            is already on its way. */}
+        {model.readByOlderReader && !model.readingAgain && (
+          <Tooltip title={t('surveyModels.readByOlderReaderHint')}>
+            <Tag color="warning" data-testid={`survey-model-read-by-older-reader-${model.id}`}>
+              {t('surveyModels.readByOlderReader')}
+            </Tag>
+          </Tooltip>
+        )}
         {model.triangleCount !== null && (
           <Flex gap={6}>
             <Typography.Text type="secondary" className="hint-text">

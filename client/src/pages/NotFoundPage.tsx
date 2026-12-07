@@ -16,7 +16,8 @@ export default function NotFoundPage() {
   return (
     <Result
       status="404"
-      title={t('notFoundPage.title')}
+      // The page's first-level heading, drawn as the result's own title rather than at a heading's size.
+      title={<h1 style={{ font: 'inherit', color: 'inherit', margin: 0 }}>{t('notFoundPage.title')}</h1>}
       subTitle={t('notFoundPage.description')}
       extra={
         <Button type="primary" onClick={() => void navigate('/')}>

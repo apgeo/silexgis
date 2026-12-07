@@ -720,11 +720,36 @@ public static class AlbumEndpoints
                      select new { version.DocumentId, file.Id, file.Geom })
                 .ToDictionaryAsync(x => x.DocumentId, x => x, ct);
 
+        // An album with no cover chosen — or one whose chosen cover this reader may not see —
+        // is shown by its first picture the reader may see, in the order its grid shows them.
+        // The same visibility rule as the grid and the count, so a picture withheld from the
+        // reader is never what the shelf shows them.
+        var uncovered = albums
+            .Where(a => a.CoverDocumentId is not { } chosen || !covers.ContainsKey(chosen))
+            .Select(a => a.Id)
+            .ToList();
+        var firstVisible = uncovered.Count == 0
+            ? []
+            : await (from item in db.AlbumItems.AsNoTracking()
+                     join version in db.DocumentVersions.AsNoTracking()
+                         on item.DocumentId equals version.DocumentId
+                     join file in db.StoredFiles.AsNoTracking()
+                         on version.Id equals file.DocumentVersionId
+                     where uncovered.Contains(item.AlbumId)
+                         && version.IsCurrent
+                         && photographs.Any(d => d.Id == item.DocumentId)
+                     select new { item.AlbumId, item.SortOrder, item.DocumentId, FileId = file.Id })
+                .GroupBy(x => x.AlbumId)
+                .Select(g => g.OrderBy(x => x.SortOrder).ThenBy(x => x.DocumentId).First())
+                .ToDictionaryAsync(x => x.AlbumId, x => x.FileId, ct);
+
         return
         [
             .. albums.Select(a =>
             {
-                var cover = a.CoverDocumentId is { } coverId ? covers.GetValueOrDefault(coverId) : null;
+                Guid? coverFileId = a.CoverDocumentId is { } coverId && covers.TryGetValue(coverId, out var chosen)
+                    ? chosen.Id
+                    : firstVisible.TryGetValue(a.Id, out var first) ? first : null;
                 return new AlbumDto(
                     a.Id,
                     a.Title,
@@ -733,10 +758,10 @@ public static class AlbumEndpoints
                     // A cover is drawn as a rendering and never as the upload, and it is only
                     // offered when the reader may see that picture — a cover that vanished for
                     // some readers is why the cover has to be a member in the first place.
-                    cover is null
+                    coverFileId is not { } coverFile
                         ? null
-                        : $"/api/v1/files/{cover.Id}/thumbnail?size={PhotoMapping.ThumbnailSize}"
-                          + $"&token={Uri.EscapeDataString(tokens.CreateToken(cover.Id, FileDelivery.DerivativesOnly))}",
+                        : $"/api/v1/files/{coverFile}/thumbnail?size={PhotoMapping.ThumbnailSize}"
+                          + $"&token={Uri.EscapeDataString(tokens.CreateToken(coverFile, FileDelivery.DerivativesOnly))}",
                     a.SubjectFeatureId is not null
                         ? AttachmentTargets.FeatureName
                         : a.SubjectEntityType is { } type

@@ -53,6 +53,23 @@ public sealed class CaverRosterTests : IAsyncLifetime, IDisposable, IClassFixtur
         admin = await AuthHelper.BearerClientAsync(factory, $"ros-adm-{suffix}@t.local");
     }
 
+    /// <summary>
+    /// The roster's name search reads what is typed literally: a "%" is a percent sign the name
+    /// must hold, not a wildcard that finds every name around it.
+    /// </summary>
+    [Fact]
+    public async Task A_percent_sign_in_the_roster_search_matches_only_a_name_that_has_one()
+    {
+        var withSign = await CreateCaverAsync($"Pct 50% {suffix}");
+        await CreateCaverAsync($"Pct 500 {suffix}");
+
+        var response = await keeper.GetAsync($"/api/v1/cavers/?search={Uri.EscapeDataString($"50% {suffix}")}");
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, payload);
+        JsonDocument.Parse(payload).RootElement.EnumerateArray()
+            .Select(c => c.GetProperty("id").GetGuid()).ShouldBe([withSign]);
+    }
+
     // ---- the disclosure matrix ----
 
     [Fact]

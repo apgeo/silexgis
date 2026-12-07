@@ -1,58 +1,77 @@
-# Vendored dankez-caveview build (trial)
+# Vendored dankez-caveview library
 
 dankez-caveview is LochViewer (https://github.com/dankez/CaveView.js), a React 18 +
 react-three-fiber survey viewer that began as a rewrite of CaveView.js (MIT license, see `LICENSE`
 in this directory). It is **not** a build of CaveView.js and shares no code or programming
-interface with the CaveView.js runtime vendored under `../caveview/`. It is offered as a second
-viewer on trial, in its own tab of the survey model window. Nothing else in the application
-depends on it.
+interface with the CaveView.js runtime vendored under `../caveview/`. It is the second of the two
+survey viewers a reader can switch between where a survey is shown — the survey model window, the
+pane beside the map, the pop-out 3D window and the page of an upload's results — mounted in the
+page as a library (`src/caveview/loadDankezCaveView.ts`, `src/caveview/secondViewerHost.ts`,
+`src/components/caveview/SecondViewerPanel.tsx`). CaveView.js stays the default.
 
-Vendored build: **`v2.5.15-slx.2`**, built from branch `modernized/silexgis` at commit `d874290e`
-of this project's fork, https://github.com/apgeo/CaveView.js. The fork keeps LochViewer's code on
-branches prefixed `modernized/`, apart from its CaveView.js branches: `modernized/main` follows
-upstream's `main`, where its releases are made (here at `96601a9f`, package version 2.5.15; upstream's
-`dev` stopped at 2.3.0), each change sits on a branch of its own based on it so it can be offered
-upstream, and `modernized/silexgis` merges them:
+## The library: `lib/v2.5.15-slx.6/`
 
-- `modernized/fix-svx3d-reader` — Survex `.3d` files read item by item as the format defines them.
-  The upstream reader lost its place in many real files (error-info, cross-section and anonymous
-  station items, and every v3–v7 file) and failed with "Offset is outside the bounds of the
-  DataView".
-- `modernized/fix-base-path` — bundled assets resolved against the build's base path, so a build
-  served under a subpath (as here) loads its own texture rather than this site's `/assets/`.
-- `modernized/feature-embed-messages` — a host page hands the viewer a file's bytes by
-  `postMessage` instead of an address. The survey file is fetched here with its signed URL and only
-  the bytes cross over, so the token never appears in the viewer's address, a server log or a
-  Referer. Protocol: `src/caveview/dankezCaveView.ts`.
-- `modernized/feature-lazy-google-signin` — Google's sign-in script is loaded only when a Drive
-  upload is about to happen, instead of on every open.
+Release `v2.5.15-slx.6` of this project's fork, https://github.com/apgeo/CaveView.js: tag
+`v2.5.15-slx.6`, branch `modernized/component` at commit `d6df9d15`. The viewer reports itself as
+`2.5.15+d6df9d15`. 27 files, 4,301,682 bytes; the JavaScript is about 2.5 MB (0.8 MB compressed) and
+the wall texture alone 1.2 MB. Since this release the viewer speaks Romanian, and for `.lox` and `.3d`
+files it lists exactly the stations CaveView.js lists for the same file.
 
-## How it was built
+**Vendored unchanged.** The folder is the release's `lib/` byte for byte, and
+`lib/v2.5.15-slx.6.SHA256SUMS` is the release's own checksum list for it. The client's unit
+tests check every file against that list and that the folder holds nothing else, so an edited or
+added file fails them. `src/caveview/lochviewer.d.ts` is the folder's `lochviewer.d.ts` with a
+header in front; the same tests check it is otherwise identical.
 
-Node 24, from a checkout of `modernized/silexgis`:
+**What is known of it ahead of loading it** — its address, what it reports it can do, and the
+formats whose station names it has been shown to spell as CaveView.js does — is in
+`src/caveview/secondViewerRelease.ts`, held to the vendored files by
+`e2e/survey-viewer-conformance.spec.ts`.
+
+**How it is loaded.** By its address, as a native module, once per page — never through this
+application's bundler, which would rewrite its relative addresses and give it this application's
+React. It carries React 18 and three.js inside it, draws in a shadow root of the element it is
+mounted in, and fetches its own parts, workers, fonts and texture from beside `lochviewer.js`. So:
+
+- the folder is kept whole and served from this application's own origin (module workers start from
+  no other, and the library refuses to mount when its file came from elsewhere);
+- `.js` goes out as JavaScript, `.woff2` as `font/woff2`, `.png` as `image/png` — the development
+  server and nginx's own type map (as checked in the packaged image) both do; the packaged and the native nginx configurations answer
+  a missing file under `/dankez-caveview/lib/` with 404 rather than with the application's page, and
+  let browsers keep these files, whose release is in their path, for good;
+- a page that sets a Content-Security-Policy beyond `frame-ancestors` (this application does not)
+  needs `script-src 'self'`, `worker-src 'self'`, `font-src 'self'`, `img-src 'self' blob: data:`,
+  `connect-src 'self' blob:` and `style-src 'self'` — no `'unsafe-inline'` since this release.
+
+A hosted library never sends a request off this application's origin: its build has no map, terrain,
+proxy, Google or font-service code at all, and the fork's folder check refuses any address outside
+an exact allow-list.
+
+**How it was built** (in the fork, from a clean clone of the tag, Node 24 — a checkout sharing
+another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
+git clone --branch v2.5.15-slx.6 https://github.com/apgeo/CaveView.js
+cd CaveView.js
 npm ci --ignore-scripts
-npx vite build --config vite.silexgis.config.ts --outDir dist --emptyOutDir
-cp public/assets/cave_limestone.png dist/assets/
+npm run build:library      # into dist-library/; ends by running npm run check:library
 ```
 
-with `vite.silexgis.config.ts` (kept out of the fork's history):
+A new release goes into a new folder named by its release, beside its own `.SHA256SUMS`;
+`src/caveview/secondViewerRelease.ts` (its address and what it reports) and the copy of its declarations
+change with it.
 
-```ts
-import { defineConfig, mergeConfig } from 'vite'
-import base from './vite.config'
-export default mergeConfig(base, defineConfig({ base: '/dankez-caveview/v2.5.15-slx.2/', publicDir: false }))
-```
+## Fonts and licences
 
-`publicDir: false` leaves out the ~98 MB of demo models, terrain rasters and screenshots the
-repository serves from its `public/`; the one texture the viewer loads at runtime is copied by hand.
-The `base` is baked into the build, so a new build goes into a new directory and
-`DANKEZ_CAVEVIEW_PAGE` in `src/caveview/dankezCaveView.ts` changes with it.
+The library carries its own fonts, under `assets/` with hashed names, and their licence texts
+under `licenses/`. The same folder holds `THIRD-PARTY-NOTICES.txt`, the notices of every package
+compiled into the library's parts and workers (generated by its build), and `LICENSE-Apache-2.0.txt`
+for the one such package that ships no licence text of its own.
 
-## Which directories are kept
+| Font | Version | Source | Licence |
+|---|---|---|---|
+| Inter | 4.1 (font version 4.001) | https://github.com/rsms/inter/releases/tag/v4.1 | SIL Open Font License 1.1 |
+| JetBrains Mono | 2.304 | https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 | SIL Open Font License 1.1 |
+| Material Symbols Outlined (subset, 25 KB) | font version 2.978 | https://github.com/google/material-design-icons, `variablefont/` | Apache License 2.0 |
 
-The current build, and the one the last deployed release loads: a page served before an update
-still names that directory, and without it the frame would show this application's own page.
-`v2.3.0-slx.1` (built from `00dbf0f0`, upstream `dev` at `a7127cb1`) is kept for that reason and goes
-once the deployed installations run a release that loads `v2.5.15-slx.2`.
+How each file was made from its source is in the fork under `src/shared/fonts/`.

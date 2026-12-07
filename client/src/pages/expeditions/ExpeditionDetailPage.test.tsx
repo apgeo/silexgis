@@ -102,6 +102,21 @@ function renderPage(entry = `/expeditions/${CAMP}`) {
   );
 }
 
+/** Opens the page's "More" menu and answers its items, in the order they are listed. */
+async function openMore() {
+  fireEvent.click(screen.getByTestId('expedition-more'));
+  const menu = await screen.findByRole('menu');
+  return Array.from(menu.querySelectorAll('[role="menuitem"]')) as HTMLElement[];
+}
+
+/** Deletes the camp through More and the confirmation, pressing the newest dialog's Delete. */
+async function confirmDelete() {
+  await openMore();
+  fireEvent.click(screen.getByTestId('expedition-delete'));
+  const dialogs = await screen.findAllByRole('dialog');
+  fireEvent.click(within(dialogs.at(-1)!).getByRole('button', { name: 'Delete' }));
+}
+
 afterEach(cleanup);
 beforeEach(() => {
   campSpy.mockReturnValue({ data: camp(), isPending: false, isError: false });
@@ -119,6 +134,11 @@ describe('the camp page', () => {
       expect(within(line).getByTestId('expedition-name').textContent).toBe('Bihor summer camp');
       expect(line.style.flex).toBe('1 1 100%');
       expect(within(screen.getByTestId('page-header-actions')).getByTestId('expedition-open-report')).toBeTruthy();
+      // An organiser's header too: the stage, Edit and More under the name, nothing beside it.
+      cleanup();
+      accessSpy.mockReturnValue({ data: { actions: 'read,write,delete,managePermissions' } });
+      renderPage();
+      expect(within(screen.getByTestId('page-header-actions')).getByTestId('expedition-more')).toBeTruthy();
     } finally {
       window.innerWidth = desktopWidth;
     }
@@ -193,6 +213,27 @@ describe('the camp page', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it('reaches every one of its sections on a phone from a picker, not only the ones that fit', async () => {
+    // Eight tabs do not fit a phone: four showed, and the rest could be found only by swiping a
+    // strip with nothing saying there was more of it.
+    const desktopWidth = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      renderPage();
+      const picker = screen.getByRole('combobox', { name: 'Section of the camp' });
+      fireEvent.mouseDown(picker);
+      await screen.findAllByRole('option');
+      const options = Array.from(document.querySelectorAll('.ant-select-item-option'));
+      expect(options.map((option) => option.textContent)).toEqual([
+        'Trips', 'Who is underground', 'Map', 'Leads', 'Who was there', 'Photographs', 'Files', 'History',
+      ]);
+      fireEvent.click(within(document.body).getAllByText('History').at(-1)!);
+      expect(await screen.findByText('history for expedition')).toBeTruthy();
+    } finally {
+      window.innerWidth = desktopWidth;
+    }
+  });
+
   it('opens on its own tab, and reads the tab out of the address', () => {
     renderPage();
     expect(screen.getByText('the trips gathered into the camp')).toBeTruthy();
@@ -254,7 +295,23 @@ describe('the camp page', () => {
     );
   });
 
-  it('offers the permissions dialog only to somebody who may manage them, over the camp itself', () => {
+  // The camp's header used to hold every action as a button of equal weight, Delete among them.
+  // Edit stays in view; the rest go under one "More", and Delete is always its last item.
+  it('keeps Edit in view and puts the rest under More, with Delete always last', async () => {
+    accessSpy.mockReturnValue({ data: { actions: 'read,write,delete,managePermissions' } });
+    renderPage();
+    expect(screen.getByTestId('expedition-edit')).toBeVisible();
+    expect(screen.queryByTestId('expedition-delete')).toBeNull();
+    const items = await openMore();
+    expect(items.map((item) => item.getAttribute('data-testid'))).toEqual([
+      'expedition-open-report',
+      'expedition-permissions',
+      'expedition-share',
+      'expedition-delete',
+    ]);
+  });
+
+  it('offers the permissions dialog only to somebody who may manage them, over the camp itself', async () => {
     // Naming who may read a camp is its own right: a reader, and even an editor, is not shown
     // the door. The server refuses regardless; what is avoided is a dialog that always fails.
     accessSpy.mockReturnValue({ data: { actions: 'read,write' } });
@@ -264,9 +321,11 @@ describe('the camp page', () => {
     cleanup();
     accessSpy.mockReturnValue({ data: { actions: 'read,write,managePermissions' } });
     renderPage();
+    await openMore();
     fireEvent.click(screen.getByTestId('expedition-permissions'));
     expect(screen.getByText('permissions for expedition')).toBeTruthy();
     // Sharing takes the same right: the camp is where a person asks, each trip is what answers.
+    await openMore();
     fireEvent.click(screen.getByTestId('expedition-share'));
     expect(screen.getByText('sharing the camp')).toBeTruthy();
   });
@@ -345,8 +404,7 @@ describe('a camp delete', () => {
     campSpy.mockReturnValue({ data: shown, isPending: false, isError: false });
     accessSpy.mockReturnValue({ data: { actions: 'read,write,delete' } });
     renderPage();
-    fireEvent.click(screen.getByTestId('expedition-delete'));
-    fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+    await confirmDelete();
     await vi.waitFor(() =>
       expect(deleteCamp).toHaveBeenCalledWith({ id: CAMP, ifMatch: '"41"' }),
     );
@@ -357,8 +415,7 @@ describe('a camp delete that was not carried out', () => {
   async function deleteTheCamp() {
     accessSpy.mockReturnValue({ data: { actions: 'read,write,delete' } });
     renderPage();
-    fireEvent.click(screen.getByTestId('expedition-delete'));
-    fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+    await confirmDelete();
     await vi.waitFor(() =>
       expect(deleteCamp).toHaveBeenCalledWith(expect.objectContaining({ id: CAMP })),
     );
@@ -380,8 +437,7 @@ describe('a camp delete that was not carried out', () => {
     // is the witness: once its sentence is on screen, one the stale refusal had asked for would be
     // too — whatever words it would have used. No waiting on the clock.
     deleteCamp.mockRejectedValue(new ApiError(403, 'acl.forbidden'));
-    fireEvent.click(screen.getByTestId('expedition-delete'));
-    fireEvent.click((await screen.findAllByRole('button', { name: 'OK' })).at(-1)!);
+    await confirmDelete();
     await screen.findByText(i18n.t('expeditions.problems.forbidden'));
     expect(document.querySelectorAll('.ant-message-notice')).toHaveLength(1);
     expect(screen.queryByText(i18n.t('common.saveFailed'))).toBeNull();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutOutlined } from '@ant-design/icons';
+import { CloseOutlined, LayoutOutlined } from '@ant-design/icons';
 import { Alert, Popover, Result, Typography } from 'antd';
 import Button from '../Button.tsx';
 import Scene3DLoading from './Scene3DLoading.tsx';
@@ -166,6 +166,8 @@ import {
   type StationPhotos3DState,
 } from '../../scene3d/stationPhotos3d.ts';
 import { cutawayPauseMessage, terrainProblemMessage } from './surfaceMessages.ts';
+import { dismissedSceneNotices } from '../../stores/sceneNoticesStore.ts';
+import { watchCreditsHeight } from './creditsClearance.ts';
 import './Scene3DView.css';
 
 /** Whether two reports say the same, so a source repeating itself does not re-render the view. */
@@ -227,8 +229,18 @@ export interface Scene3DViewProps {
  */
 export default function Scene3DView({ height = '100%', syncUrlHash = false }: Scene3DViewProps) {
   const { t, i18n } = useTranslation();
+  const dismissedNotices = dismissedSceneNotices((state) => state.dismissed);
+  const dismissNotice = dismissedSceneNotices((state) => state.dismiss);
   const slotRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  // The notices over the bottom of the scene stand above the engine's attribution strip by its
+  // measured height, which changes with the scene's width and with what is drawn.
+  useEffect(() => {
+    const slot = slotRef.current;
+    const wrap = wrapRef.current;
+    return slot && wrap ? watchCreditsHeight(slot, wrap) : undefined;
+  }, []);
 
   // Answered once, before anything is downloaded: the engine chunk is a megabyte that a browser
   // which cannot draw the scene should never be asked to fetch.
@@ -1683,12 +1695,28 @@ export default function Scene3DView({ height = '100%', syncUrlHash = false }: Sc
 
   const scansInViewNotice = scansInViewNeedsNotice(scansInViewState) ? scansInViewMessage(scansInViewState, t) : undefined;
 
+  // What the scene says about the data in view is information, and a reader who has read it may
+  // put it away for the rest of the visit: it otherwise covers the bottom of a narrow pane for as
+  // long as the scene is open. Problems, a refused filter and the relief notice are not offered
+  // that — they say the picture is not what it appears to be.
+  const informational = [
+    { id: 'meshesInView', text: meshesInViewNotice },
+    { id: 'scansInView', text: scansInViewNotice },
+    {
+      id: 'centerlinesWithheld',
+      text: dataState.withheldCount > 0 ? t('map.centerlinesWithheld', { count: dataState.withheldCount }) : undefined,
+    },
+    {
+      id: 'centerlinesFlat',
+      text: dataState.flatCount > 0 ? t('scene3d.centerlinesFlat', { count: dataState.flatCount }) : undefined,
+    },
+  ].filter(
+    (notice): notice is { id: string; text: string } =>
+      notice.text !== undefined && !dismissedNotices.has(notice.id),
+  );
+
   const notices = [
     meshNotice(),
-    meshesInViewNotice,
-    scansInViewNotice,
-    dataState.withheldCount > 0 ? t('map.centerlinesWithheld', { count: dataState.withheldCount }) : undefined,
-    dataState.flatCount > 0 ? t('scene3d.centerlinesFlat', { count: dataState.flatCount }) : undefined,
     // A layer the server cut off at its per-request limit. Without this the scene showing fewer
     // features than the flat map cannot be told from a request that simply stopped.
     dataState.surfaceFeaturesCappedAt > 0
@@ -1950,6 +1978,19 @@ export default function Scene3DView({ height = '100%', syncUrlHash = false }: Sc
         data-loading={dataState.loading || meshLoading || tracksState.loading ? 'true' : 'false'}
         data-loaded={dataLoadedOnce ? 'true' : 'false'}
       >
+        {informational.map((notice) => (
+          <span key={notice.id} className="scene3d-notice scene3d-notice-offer" data-notice={notice.id}>
+            {notice.text}
+            <Button
+              size="small"
+              type="text"
+              icon={<CloseOutlined />}
+              aria-label={t('scene3d.dismissNotice')}
+              title={t('scene3d.dismissNotice')}
+              onClick={() => dismissNotice(notice.id)}
+            />
+          </span>
+        ))}
         {notices.map((notice) => (
           <span key={notice} className="scene3d-notice">
             {notice}

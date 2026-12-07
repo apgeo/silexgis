@@ -151,23 +151,32 @@ export default function SpeologieSearchPage() {
     },
   ];
 
+  const header = (
+    <Flex align="baseline" justify="space-between" wrap gap={8}>
+      <Space orientation="vertical" size={0}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
+          {t('speologie.title')}
+        </Typography.Title>
+        <Typography.Text type="secondary">{t('speologie.subtitle')}</Typography.Text>
+      </Space>
+      <Typography.Link
+        href={status.data?.portalUrl ?? 'https://www.speologie.org'}
+        target="_blank"
+        rel="noreferrer noopener"
+      >
+        {t('speologie.portalLink')}
+      </Typography.Link>
+    </Flex>
+  );
+
+  // With no key nothing can be asked. The search form stays, switched off, so the feature reads
+  // as present and unconfigured rather than missing; the results table and its paging go, since
+  // an empty table under that notice says nothing.
+  const unconfigured = status.data?.configured === false;
+
   return (
-    <Flex vertical gap={16}>
-      <Flex align="baseline" justify="space-between" wrap gap={8}>
-        <Space orientation="vertical" size={0}>
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            {t('speologie.title')}
-          </Typography.Title>
-          <Typography.Text type="secondary">{t('speologie.subtitle')}</Typography.Text>
-        </Space>
-        <Typography.Link
-          href={status.data?.portalUrl ?? 'https://www.speologie.org'}
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          {t('speologie.portalLink')}
-        </Typography.Link>
-      </Flex>
+    <Flex vertical gap={16} style={{ padding: 24 }} data-testid="speologie-search-page">
+      {header}
 
       <SpeologieStatusNotice status={status} />
 
@@ -292,7 +301,7 @@ export default function SpeologieSearchPage() {
 
       {/* A refused search is not an empty one: no table of nothing stands under the refusal, and
           rows kept from an earlier answer are not passed off as this one's. */}
-      {results.error ? null : (
+      {results.error || unconfigured ? null : (
         <Table<SpeologieCave>
           rowKey="id"
           size="small"
@@ -323,18 +332,20 @@ export default function SpeologieSearchPage() {
         />
       )}
 
-      <Flex justify="space-between" align="center">
-        <Button disabled={page <= 1 || results.isFetching} onClick={() => setPage((p) => p - 1)}>
-          {t('speologie.paging.previous')}
-        </Button>
-        <Typography.Text type="secondary">{t('speologie.paging.page', { page })}</Typography.Text>
-        <Button
-          disabled={!results.data?.hasMore || results.isFetching}
-          onClick={() => setPage((p) => p + 1)}
-        >
-          {t('speologie.paging.next')}
-        </Button>
-      </Flex>
+      {unconfigured ? null : (
+        <Flex justify="space-between" align="center">
+          <Button disabled={page <= 1 || results.isFetching} onClick={() => setPage((p) => p - 1)}>
+            {t('speologie.paging.previous')}
+          </Button>
+          <Typography.Text type="secondary">{t('speologie.paging.page', { page })}</Typography.Text>
+          <Button
+            disabled={!results.data?.hasMore || results.isFetching}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            {t('speologie.paging.next')}
+          </Button>
+        </Flex>
+      )}
 
       <SpeologieCaveDrawer cave={detail} onClose={() => setDetail(null)} />
     </Flex>

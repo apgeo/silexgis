@@ -26,6 +26,8 @@ import {
   type FieldDiff,
 } from '../../components/review/reviewModel.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { labelledCells, STACKED_TABLE_CLASS } from '../../components/table/stackedOnPhone.ts';
+import { useIsMobile } from '../../hooks/useIsMobile.ts';
 
 const DECISION_COLOR: Record<string, string> = {
   pending: 'gold',
@@ -101,14 +103,14 @@ function FieldValue({
       </Typography.Text>
     );
   }
-  const empty = <Typography.Text type="secondary">-</Typography.Text>;
+  const empty = <Typography.Text type="secondary">—</Typography.Text>;
   switch (fieldShape(field)) {
     case 'moment':
       return typeof value === 'string' ? <span>{when(value, locale)}</span> : empty;
     case 'span': {
       const span = spanOf(value);
       return span?.start ? (
-        <span>{t('review.timeRange', { start: when(span.start, locale), end: span.end ? when(span.end, locale) : '-' })}</span>
+        <span>{t('review.timeRange', { start: when(span.start, locale), end: span.end ? when(span.end, locale) : '—' })}</span>
       ) : (
         empty
       );
@@ -136,7 +138,13 @@ function FieldValue({
   }
 }
 
-/** The fields of an edit, the row now beside the proposal, with a box per field. */
+/**
+ * The fields of an edit, the row now beside the proposal, with a box per field.
+ *
+ * A field the edit leaves as it is folds under one count: a row reading the same value twice
+ * tells the reviewer nothing, and a box beside it invites a choice that changes nothing. One
+ * already ticked stays in view, so what will be sent is always on screen.
+ */
 function FieldTable({
   diffs,
   names,
@@ -151,42 +159,63 @@ function FieldTable({
   onChoose: (fields: string[]) => void;
 }) {
   const { t } = useTranslation();
+  const phone = useIsMobile();
+  const [showSame, setShowSame] = useState(false);
+  const folded = diffs.filter((d) => !d.differs && !ticked.includes(d.field));
+  const shown = showSame ? diffs : diffs.filter((d) => !folded.includes(d));
   return (
-    <Table<FieldDiff>
-      size="small"
-      pagination={false}
-      rowKey="field"
-      dataSource={diffs}
-      columns={[
-        {
-          title: <HiddenTitle>{t('a11y.acceptColumn')}</HiddenTitle>,
-          width: 40,
-          render: (_: unknown, d) => (
-            <Checkbox
-              data-testid={`review-field-${d.field}`}
-              aria-label={t('review.acceptField', { field: t(`review.field.${d.field}`, { defaultValue: d.field }) })}
-              disabled={!editable}
-              checked={ticked.includes(d.field)}
-              onChange={(e) => onChoose(e.target.checked ? [...ticked, d.field] : ticked.filter((f) => f !== d.field))}
-            />
-          ),
-        },
-        { title: t('review.field.label'), render: (_: unknown, d) => t(`review.field.${d.field}`, { defaultValue: d.field }) },
-        {
-          title: t('review.current'),
-          render: (_: unknown, d) => <FieldValue field={d.field} value={d.current} names={names} withheld={d.withheld} />,
-        },
-        {
-          title: t('review.proposed'),
-          render: (_: unknown, d) => (
-            <Flex gap={6} align="center" wrap>
-              <FieldValue field={d.field} value={d.proposed} names={names} />
-              {!d.differs && <Tag>{t('review.unchanged')}</Tag>}
-            </Flex>
-          ),
-        },
-      ]}
-    />
+    <>
+      <Table<FieldDiff>
+        size="small"
+        pagination={false}
+        rowKey="field"
+        dataSource={shown}
+        // On a phone each field is a card of its own, the value now and the one proposed each on
+        // a named line: side by side in three narrow columns the values broke mid-word.
+        className={phone ? STACKED_TABLE_CLASS : undefined}
+        columns={labelledCells<FieldDiff>([
+          {
+            title: <HiddenTitle>{t('a11y.acceptColumn')}</HiddenTitle>,
+            width: 40,
+            render: (_: unknown, d) => (
+              <Checkbox
+                data-testid={`review-field-${d.field}`}
+                aria-label={t('review.acceptField', { field: t(`review.field.${d.field}`, { defaultValue: d.field }) })}
+                disabled={!editable}
+                checked={ticked.includes(d.field)}
+                onChange={(e) => onChoose(e.target.checked ? [...ticked, d.field] : ticked.filter((f) => f !== d.field))}
+              />
+            ),
+          },
+          { title: t('review.field.label'), render: (_: unknown, d) => t(`review.field.${d.field}`, { defaultValue: d.field }) },
+          {
+            title: t('review.current'),
+            render: (_: unknown, d) => <FieldValue field={d.field} value={d.current} names={names} withheld={d.withheld} />,
+          },
+          {
+            title: t('review.proposed'),
+            render: (_: unknown, d) => (
+              <Flex gap={6} align="center" wrap>
+                <FieldValue field={d.field} value={d.proposed} names={names} />
+                {!d.differs && <Tag>{t('review.unchanged')}</Tag>}
+              </Flex>
+            ),
+          },
+        ])}
+      />
+      {folded.length > 0 && (
+        <Button
+          type="link"
+          size="small"
+          data-testid="review-unchanged-toggle"
+          aria-expanded={showSame}
+          style={{ alignSelf: 'flex-start', paddingInline: 0 }}
+          onClick={() => setShowSame((v) => !v)}
+        >
+          {showSame ? t('review.hideUnchanged') : t('review.unchangedCount', { count: folded.length })}
+        </Button>
+      )}
+    </>
   );
 }
 

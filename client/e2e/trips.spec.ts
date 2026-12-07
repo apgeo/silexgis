@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { gotoRoute, login, confirmOk } from './helpers.ts';
+import { gotoRoute, login, confirmOk, confirmDelete, moveStage, pressMore } from './helpers.ts';
 import { uniquePng } from './png.ts';
 
 /**
@@ -196,10 +196,11 @@ test('a trip records what it worked in, and the record survives a reload and can
   await expect(page).toHaveURL(`${tripUrl}?tab=links`);
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
-  await page.getByRole('button', { name: /Delete/ }).click();
-  const confirm = page.locator('.ant-popover:visible');
-  await expect(confirm.getByText('Delete this trip log?')).toBeVisible();
-  await confirmOk(page, { scope: confirm });
+  await pressMore(page, 'trip-more', 'trip-delete');
+  // Named by its question: the confirmation carries the question twice, once as the dialog's
+  // accessible name and once as the visible title, so a text search inside it matches both.
+  await expect(page.getByRole('dialog', { name: 'Delete this trip log?' })).toBeVisible();
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -244,8 +245,8 @@ test('a trip spans several days, carries a shape of its own, and says the shape 
   await expect(page.getByText(/never approximated/)).toBeVisible();
   await expect(page.getByText(/discloses that entrance/)).toBeVisible();
 
-  await page.getByRole('button', { name: /Delete/ }).click();
-  await confirmOk(page);
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -287,17 +288,17 @@ test('a trip is written as a draft and stays one until it is published', async (
 
   // And the reverse takes it back for more work without pretending the announcement never
   // happened — the date it first went out is kept.
-  await page.getByRole('button', { name: 'Back to draft', exact: true }).click();
+  await moveStage(page, 'Back to draft');
   await expect(page.getByTestId('trip-state')).toHaveText('Draft', { timeout: 15_000 });
   await expect(page.getByText('Published on')).toBeVisible();
 
   // A state a trip has always been allowed to hold and that no call could produce while
   // announcing and withdrawing were the only two verbs: recorded as having happened.
-  await page.getByRole('button', { name: 'Mark as done', exact: true }).click();
+  await moveStage(page, 'Mark as done');
   await expect(page.getByTestId('trip-state')).toHaveText('Done', { timeout: 15_000 });
 
-  await page.getByRole('button', { name: /Delete/ }).click();
-  await confirmOk(page);
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -326,8 +327,8 @@ test('a trip logged without touching the date control is a day trip today', asyn
   // Nothing was drawn, so the trip carries no sketch and the page shows no map at all.
   await expect(page.getByTestId('trip-geometry-map')).toHaveCount(0);
 
-  await page.getByRole('button', { name: /Delete/ }).click();
-  await confirmOk(page);
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -426,9 +427,8 @@ test('a photograph attached to a trip appears in the trip’s own gallery, and t
 
   await page.goto(tripUrl);
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole('button', { name: /Delete/ }).click();
-  const confirm = page.locator('.ant-popover:visible');
-  await confirmOk(page, { scope: confirm });
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -483,8 +483,8 @@ test('what a trip measured and what it found are stored on it, not held by the p
   await openSection(page, 'Field data');
   await expect(page.getByTestId('trip-section-field-instrument')).toHaveValue('DistoX2');
 
-  await page.getByRole('button', { name: /Delete/ }).click();
-  await confirmOk(page);
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -557,8 +557,8 @@ test('a trip records who was there, what one of them did, and when they came out
   // a reader without the edit button must be able to see it.
   await expect(page.getByTestId('roster-note')).toHaveText('turned back at the pitch head');
 
-  await page.getByRole('button', { name: /Delete/ }).click();
-  await confirmOk(page);
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -583,7 +583,7 @@ test('a trip is written up as a document, and the document is filed against the 
 
   // The report view is the same trip arranged to be read: the title heads it, and the notice
   // saying whose reading it is stays on the screen and off the paper.
-  await page.getByTestId('trip-open-report').click();
+  await pressMore(page, 'trip-more', 'trip-open-report');
   await expect(page.getByTestId('trip-report')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 
@@ -602,11 +602,13 @@ test('a trip is written up as a document, and the document is filed against the 
   // trip rather than by anybody or anywhere it mentions.
   await page.goto(`${tripUrl}?tab=files`);
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/trip-report-[0-9a-f]{8}-\d{8}\.docx/).first()).toBeVisible({
+  await expect(
+    page.getByText(new RegExp(`Trip report - ${title} - \\d{4}-\\d{2}-\\d{2} - [0-9a-f]{8}\\.docx`)).first(),
+  ).toBeVisible({
     timeout: 15_000,
   });
 
-  await page.getByTestId('trip-delete').click();
-  await confirmOk(page);
+  await pressMore(page, 'trip-more', 'trip-delete');
+  await confirmDelete(page);
   await expect(page.getByText('Deleted.').first()).toBeVisible({ timeout: 15_000 });
 });

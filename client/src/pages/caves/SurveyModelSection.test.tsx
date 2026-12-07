@@ -53,6 +53,9 @@ function model(overrides: Partial<SurveyModelInfo> = {}): SurveyModelInfo {
     unsizedPassageM: null,
     unsizedLegCount: null,
     estimatedLegCount: null,
+    readingAgain: false,
+    readerVersion: null,
+    readByOlderReader: false,
     createdAt: '2026-08-18T06:00:00Z',
     updatedAt: '2026-08-18T06:00:00Z',
     ...overrides,
@@ -349,6 +352,22 @@ describe('the survey model list', () => {
     expect(screen.queryByTestId('survey-model-read-again-again')).toBeNull();
     expect(screen.queryByTestId('survey-model-read-again-walls')).toBeNull();
     expect(screen.getByTestId('survey-model-read-again-done')).toBeInTheDocument();
+  });
+
+  it('says a line plot was read by an earlier version until another reading is on its way', async () => {
+    models = [
+      model({ id: 'older', format: 'survex3d', name: 'Older plot', readerVersion: 0, readByOlderReader: true, triangleCount: null }),
+      model({ id: 'queued', format: 'survex3d', name: 'Queued plot', readerVersion: 0, readByOlderReader: true, readingAgain: true, triangleCount: null }),
+      model({ id: 'current', format: 'survex3d', name: 'Current plot', readerVersion: 1, triangleCount: null }),
+    ];
+    show();
+    await screen.findByText('Older plot');
+
+    expect(screen.getByTestId('survey-model-read-by-older-reader-older')).toHaveTextContent('Read by an earlier version');
+    expect(screen.queryByTestId('survey-model-read-by-older-reader-queued')).toBeNull();
+    expect(screen.queryByTestId('survey-model-read-by-older-reader-current')).toBeNull();
+    // And reading it again is what is offered for it.
+    expect(screen.getByTestId('survey-model-read-again-older')).toBeInTheDocument();
   });
 
   it('offers a scan neither another reading nor the current mark, and says it is tiled, not read', async () => {

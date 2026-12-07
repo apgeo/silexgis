@@ -2,7 +2,7 @@
 import { App } from 'antd';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import '../../i18n';
+import i18n from '../../i18n';
 import type { AreaKarstStatistics } from '../../api/hooks.ts';
 
 const { statisticsSpy } = vi.hoisted(() => ({ statisticsSpy: vi.fn() }));
@@ -88,6 +88,28 @@ afterEach(() => {
 });
 
 describe('AreaKarstStatisticsCard', () => {
+  it('writes the area, the surveyed length and the score in the page language', async () => {
+    // A Romanian page groups thousands with a dot, so its decimal point has to be the comma —
+    // "12.35" beside "5.300" would read as twelve thousand.
+    statisticsSpy.mockReturnValue({
+      data: statistics({ areaKm2: 12.345, surveyedLengthM: 5300, surveyedMetresPerKm2: 1265 }),
+      isLoading: false,
+      isError: false,
+    });
+    await i18n.changeLanguage('ro');
+    try {
+      renderCard();
+      const text = (await screen.findByTestId('area-karst-statistics')).textContent ?? '';
+      expect(text).toContain('12,35');
+      expect(text).toContain('5.300');
+      expect(text).toContain('1.265');
+      expect(text).toContain('0,04');
+      expect(text).not.toContain('12.35');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('says the membership basis before it shows a single number', async () => {
     statisticsSpy.mockReturnValue({ data: statistics(), isLoading: false, isError: false });
 

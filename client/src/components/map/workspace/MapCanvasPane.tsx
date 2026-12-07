@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { isGenericFeatureType, type useFeatureTypes } from '../../../api/hooks.ts';
 import Button from '../../Button.tsx';
 import { MAP_CANVAS_ID } from '../../mapCanvasId.ts';
+import { useNarrowPane } from './useNarrowPane.ts';
 import QuickFilterChips from '../../filters/QuickFilterChips.tsx';
 import { getBaseLayerId, type getBaseLayers } from '../../../map/baseLayers.ts';
 import type { MapContextMenuTarget } from '../../../map/contextMenu.ts';
@@ -45,6 +46,7 @@ import TerrainProfileTool from '../TerrainProfileTool.tsx';
 import type { useEditScope } from '../useEditScope.ts';
 import type { PaneRoot } from './paneRoot.ts';
 import WorkspaceMenu from './WorkspaceMenu.tsx';
+import PhoneMapMoreTools from './PhoneMapMoreTools.tsx';
 
 export interface MapCanvasPaneProps {
   paneRoot: PaneRoot;
@@ -126,6 +128,10 @@ export default function MapCanvasPane({
   const maximised = useWorkspacePanesStore((s) => s.maximised);
   const scene3dOpen = useWorkspacePanesStore((s) => s.scene3dOpen);
   const setScene3dOpen = useWorkspacePanesStore((s) => s.setScene3dOpen);
+  // A desktop pane as narrow as a phone — the map beside the 3D scene — lays search and the
+  // editing bar out the way a phone does, by the pane's own width. The phone's other choices
+  // (no pop-out windows, the zoom buttons moved) stay with the phone.
+  const narrowPane = useNarrowPane(MAP_CANVAS_ID) && !isMobile;
   const mapMaximiseLabel =
     maximised === 'map'
       ? t('workspace.restore', { name: t('workspace.mapName') })
@@ -160,9 +166,13 @@ export default function MapCanvasPane({
         buttons no longer need. The selector sits beside it — search asks what mentions
         these words, the selector asks which of these things you mean — and stacks under
         it on a phone, where they cannot both have the strip. */}
-    <div className={`map-search-overlay map-chrome${isMobile ? ' map-search-overlay-mobile' : ''}`}>
-      <MapSearch fullWidth={isMobile} />
-      <MapObjectSelector fullWidth={isMobile} />
+    <div
+      className={`map-search-overlay map-chrome${
+        isMobile ? ' map-search-overlay-mobile' : narrowPane ? ' map-search-overlay-narrow' : ''
+      }`}
+    >
+      <MapSearch fullWidth={isMobile || narrowPane} />
+      <MapObjectSelector fullWidth={isMobile || narrowPane} />
       {/* A row of its own under search: on the first row the button ran on past the
           selector, under the pop-out buttons pinned at the top right, which then took
           every press meant for it. */}
@@ -290,7 +300,8 @@ export default function MapCanvasPane({
         onError={() => message.error(t('map.geolocationFailed'))}
       />
       {/* Pop-out windows are meaningless on a phone; the 3D viewer stays reachable
-          from the cave detail page. */}
+          from the cave detail page. What a phone can use of the rest is behind More tools. */}
+      {isMobile && <PhoneMapMoreTools onOpenHelp={onOpenShortcutHelp} />}
       {!isMobile && (
         <>
           <WorkspaceMenu />
@@ -368,8 +379,13 @@ export default function MapCanvasPane({
     </div>
     {mayReadTerrain && <TerrainProfileTool />}
     {toolbarShown && editController && (
-      <div className={`map-edit-overlay map-chrome${isMobile ? ' map-edit-overlay-mobile' : ''}`}>
-        <EditToolbar controller={editController} mayModify={mayReshapeSaved} rightsPending={rightsPending} />
+      <div className={`map-edit-overlay map-chrome${isMobile || narrowPane ? ' map-edit-overlay-mobile' : ''}`}>
+        <EditToolbar
+          controller={editController}
+          mayModify={mayReshapeSaved}
+          rightsPending={rightsPending}
+          compact={narrowPane}
+        />
       </div>
     )}
     <MapContextMenu

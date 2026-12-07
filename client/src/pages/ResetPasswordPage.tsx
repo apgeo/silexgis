@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { Alert, Card, Flex, Form, Input, Switch, Typography } from 'antd';
+import { Alert, Form, Input, Switch, Typography } from 'antd';
 import Button from '../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authTransportProblem, fetchOrNull } from '../auth/authTransportProblem.ts';
+import AuthCardFrame from './AuthCardFrame.tsx';
 
 interface ResetFormValues {
   newPassword: string;
@@ -84,9 +85,8 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <Flex align="center" justify="center" style={{ minHeight: '100%' }}>
-      <Card style={{ width: 400, maxWidth: '100%' }}>
-        <Typography.Title level={3} style={{ textAlign: 'center' }}>
+    <AuthCardFrame main={false}>
+        <Typography.Title level={1} className="page-title-3" style={{ textAlign: 'center' }}>
           {invite ? t('auth.invitePasswordTitle') : t('auth.resetPasswordTitle')}
         </Typography.Title>
         {invite && !done && (
@@ -159,7 +159,6 @@ export default function ResetPasswordPage() {
             </Button>
           </Form>
         )}
-      </Card>
-    </Flex>
+    </AuthCardFrame>
   );
 }

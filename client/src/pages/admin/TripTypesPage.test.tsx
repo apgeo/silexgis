@@ -85,6 +85,16 @@ function show() {
 }
 
 describe('TripTypesPage', () => {
+  it('says what each purpose asks in questions, not in schemas and versions', () => {
+    show();
+    expect(screen.getByText('Field data — 1 question')).toBeInTheDocument();
+    expect(screen.getByText('Logistics — 0 questions')).toBeInTheDocument();
+    expect(screen.getByText('Safety — 0 questions')).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(table).not.toHaveTextContent('JSON Schema');
+    expect(table).not.toHaveTextContent('v1');
+  });
+
   it('offers a delete only for a purpose the installation added', () => {
     show();
     // Two rows, one delete: the shipped purpose keeps its code and its row, because other

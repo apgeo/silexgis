@@ -21,10 +21,13 @@ export default function FileVersions({
   fileId,
   versionNumber,
   canEdit,
+  labelled = false,
 }: {
   fileId: string;
   versionNumber: number;
   canEdit: boolean;
+  /** Writes "Versions" on the button rather than leaving the icon to be hovered. */
+  labelled?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
@@ -154,9 +157,18 @@ export default function FileVersions({
 
   return (
     <Popover content={content} title={t('attachments.versions')} trigger="click" open={open} onOpenChange={setOpen}>
-      <Button size="small" type="text" icon={<HistoryOutlined />} aria-label={t('attachments.versions')}>
-        {versionNumber > 1 ? `v${versionNumber}` : null}
-      </Button>
+      {labelled ? (
+        // Named by its visible words, so what a speech user says is what they see.
+        <Button size="small" icon={<HistoryOutlined />}>
+          {versionNumber > 1
+            ? t('attachments.versionsWithNumber', { version: versionNumber })
+            : t('attachments.versions')}
+        </Button>
+      ) : (
+        <Button size="small" type="text" icon={<HistoryOutlined />} aria-label={t('attachments.versions')}>
+          {versionNumber > 1 ? `v${versionNumber}` : null}
+        </Button>
+      )}
     </Popover>
   );
 }

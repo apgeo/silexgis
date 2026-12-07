@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { Flex, Image, Input, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
+import RowPickButtons from './RowPickButtons.tsx';
+import { invertedChoice } from './rowChoice.ts';
 import {
   useCaveTypes,
   useEntranceTypes,
@@ -26,6 +28,12 @@ interface Props {
   pageSize: number;
   total: number;
   onPageChange: (page: number, pageSize: number) => void;
+  /**
+   * The import's own kind for a surface feature no row named one for. A cave or an entrance with
+   * no type is created as the installation's default; a surface feature has none, so without
+   * this a row has to be given one before it can be created.
+   */
+  defaultFeatureTypeCode?: string | null;
 }
 
 /**
@@ -83,6 +91,7 @@ function NameCell({
 export default function PhotoCandidateTable({
   items,
   defaultKind,
+  defaultFeatureTypeCode = null,
   decisions,
   selected,
   selectableKeys,
@@ -125,6 +134,9 @@ export default function PhotoCandidateTable({
     return decision?.featureTypeCode ?? undefined;
   };
 
+  const needsType = (row: PhotoCandidate) =>
+    effectiveKind(row) === 'surfaceFeature' && !typeValue(row) && !defaultFeatureTypeCode;
+
   const setType = (row: PhotoCandidate, code: string | undefined) => {
     const kind = effectiveKind(row);
     const key = kind === 'cave' ? 'caveTypeCode' : kind === 'caveEntrance' ? 'entranceTypeCode' : 'featureTypeCode';
@@ -132,186 +144,208 @@ export default function PhotoCandidateTable({
   };
 
   return (
-    <Table<PhotoCandidate>
-      rowKey="key"
-      size="small"
-      dataSource={items}
-      data-testid="photo-candidate-table"
-      onRow={(row) => ({ onMouseEnter: () => onFocus(row.key), onMouseLeave: () => onFocus(null) })}
-      rowSelection={{
-        selectedRowKeys: [...selected],
-        // A place nothing has put anywhere cannot be created, so it cannot be ticked. The
-        // server answers which rows those are, because a decision made on page one has to
-        // count for a row on page three.
-        getCheckboxProps: (row) => ({ disabled: !selectableKeys.includes(row.key) }),
-        onChange: (keys) => onSelectedChange(new Set(keys.map(String))),
-      }}
-      pagination={{
-        current: page,
-        pageSize,
-        total,
-        showSizeChanger: true,
-        onChange: onPageChange,
-      }}
-      columns={[
-        {
-          title: t('photoImport.columns.pictures'),
-          key: 'pictures',
-          width: 190,
-          render: (_, row) => (
-            <Flex gap={4} wrap>
-              <Image.PreviewGroup>
-                {row.members.slice(0, 4).map((member) => (
-                  <Image
-                    key={member.fileId}
-                    src={member.thumbnailUrl ?? undefined}
-                    alt={member.originalName}
-                    width={40}
-                    height={40}
-                    style={{ objectFit: 'cover', borderRadius: 4 }}
-                  />
-                ))}
-              </Image.PreviewGroup>
-              {row.members.length > 4 && (
-                <Typography.Text type="secondary">+{row.members.length - 4}</Typography.Text>
-              )}
-            </Flex>
-          ),
-        },
-        {
-          title: t('photoImport.columns.name'),
-          key: 'name',
-          render: (_, row) => (
-            <Flex vertical gap={2}>
-              <NameCell
-                stored={decisionOf(row)?.name}
-                proposed={row.proposedName}
-                placeholder={row.proposedName ?? t('photoImport.unnamed')}
-                onCommit={(name) => onDecision(row.key, { ...decisionOf(row), name })}
-              />
-              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                {row.members[0]?.originalName}
-                {row.members.length > 1 && ` +${row.members.length - 1}`}
-              </Typography.Text>
-            </Flex>
-          ),
-        },
-        {
-          title: t('photoImport.columns.becomes'),
-          key: 'kind',
-          width: 150,
-          render: (_, row) => (
-            <Select<ImportTargetKind>
-              size="small"
-              style={{ width: '100%' }}
-              value={effectiveKind(row)}
-              onChange={(kind) => onDecision(row.key, { ...decisionOf(row), kind })}
-              options={(['cave', 'caveEntrance', 'surfaceFeature'] as const).map((kind) => ({
-                value: kind,
-                label: t(`vectorImport.kinds.${kind}`),
-              }))}
-            />
-          ),
-        },
-        {
-          title: t('photoImport.columns.type'),
-          key: 'type',
-          width: 150,
-          render: (_, row) => (
-            <Select
-              size="small"
-              allowClear
-              style={{ width: '100%' }}
-              value={typeValue(row)}
-              placeholder={t('photoImport.typePlaceholder')}
-              options={typeOptions(effectiveKind(row))}
-              onChange={(code: string | undefined) => setType(row, code)}
-            />
-          ),
-        },
-        {
-          title: t('photoImport.columns.position'),
-          key: 'position',
-          width: 170,
-          render: (_, row) => (
-            <Flex vertical gap={2}>
-              <PositionSourceTag
-                source={row.positionSource}
-                confidence={row.confidence}
-                trackMatchSeconds={row.trackMatchSecondsFromFix}
-              />
-              {row.altitudeMeters !== null && (
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                  {t('photoImport.altitude', { value: Math.round(row.altitudeMeters) })}
-                </Typography.Text>
-              )}
-              {row.directionDegrees !== null && (
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                  {t(row.directionIsMagnetic ? 'photoImport.bearingMagnetic' : 'photoImport.bearing', {
-                    value: Math.round(row.directionDegrees),
-                  })}
-                </Typography.Text>
-              )}
-            </Flex>
-          ),
-        },
-        {
-          title: t('photoImport.columns.nearby'),
-          key: 'nearby',
-          width: 240,
-          render: (_, row) => {
-            if (row.nearby.length === 0) {
-              return <Typography.Text type="secondary">{t('photoImport.nothingNearby')}</Typography.Text>;
-            }
-            const decision = decisionOf(row);
-            const attached = decision?.action === 'attach' ? decision.attachToFeatureId : undefined;
-            return (
-              <Space orientation="vertical" size={2} style={{ width: '100%' }}>
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                  {t('photoImport.nearbyCount', { count: row.nearby.length })}
-                </Typography.Text>
-                <Select
-                  size="small"
-                  allowClear
-                  style={{ width: '100%' }}
-                  value={attached ?? undefined}
-                  placeholder={t('photoImport.createNew')}
-                  onChange={(featureId: string | undefined) =>
-                    onDecision(
-                      row.key,
-                      featureId
-                        ? { ...decision, action: 'attach', attachToFeatureId: featureId }
-                        : { ...decision, action: 'create', attachToFeatureId: null },
-                    )
-                  }
-                  options={row.nearby.map((hit) => ({
-                    value: hit.featureId,
-                    label: t('photoImport.nearbyOption', {
-                      name: hit.caveName ?? hit.name ?? t('photoImport.unnamed'),
-                      distance: Math.round(hit.distanceMeters),
-                    }),
-                  }))}
+    <>
+      {/* The same three as every other import review, over every place the server says may be
+          created — the whole import, not only this page. */}
+      <div style={{ marginBottom: 8 }}>
+        <RowPickButtons
+          disabled={selectableKeys.length === 0}
+          onAll={() => onSelectedChange(new Set(selectableKeys))}
+          onNone={() => onSelectedChange(new Set())}
+          onInvert={() => onSelectedChange(invertedChoice(selected, selectableKeys))}
+          status={t('vectorImport.selectedCount', { count: selected.size, total: selectableKeys.length })}
+        />
+      </div>
+      <Table<PhotoCandidate>
+        rowKey="key"
+        size="small"
+        dataSource={items}
+        data-testid="photo-candidate-table"
+        onRow={(row) => ({ onMouseEnter: () => onFocus(row.key), onMouseLeave: () => onFocus(null) })}
+        rowSelection={{
+          selectedRowKeys: [...selected],
+          // A place nothing has put anywhere cannot be created, so it cannot be ticked. The
+          // server answers which rows those are, because a decision made on page one has to
+          // count for a row on page three.
+          getCheckboxProps: (row) => ({ disabled: !selectableKeys.includes(row.key) }),
+          onChange: (keys) => onSelectedChange(new Set(keys.map(String))),
+        }}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          showSizeChanger: true,
+          onChange: onPageChange,
+        }}
+        columns={[
+          {
+            title: t('photoImport.columns.pictures'),
+            key: 'pictures',
+            width: 190,
+            render: (_, row) => (
+              <Flex gap={4} wrap>
+                <Image.PreviewGroup>
+                  {row.members.slice(0, 4).map((member) => (
+                    <Image
+                      key={member.fileId}
+                      src={member.thumbnailUrl ?? undefined}
+                      alt={member.originalName}
+                      width={40}
+                      height={40}
+                      style={{ objectFit: 'cover', borderRadius: 4 }}
+                    />
+                  ))}
+                </Image.PreviewGroup>
+                {row.members.length > 4 && (
+                  <Typography.Text type="secondary">+{row.members.length - 4}</Typography.Text>
+                )}
+              </Flex>
+            ),
+          },
+          {
+            title: t('photoImport.columns.name'),
+            key: 'name',
+            render: (_, row) => (
+              <Flex vertical gap={2}>
+                <NameCell
+                  stored={decisionOf(row)?.name}
+                  proposed={row.proposedName}
+                  placeholder={row.proposedName ?? t('photoImport.unnamed')}
+                  onCommit={(name) => onDecision(row.key, { ...decisionOf(row), name })}
                 />
-              </Space>
-            );
+                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                  {row.members[0]?.originalName}
+                  {row.members.length > 1 && ` +${row.members.length - 1}`}
+                </Typography.Text>
+              </Flex>
+            ),
           },
-        },
-        {
-          title: t('photoImport.columns.decision'),
-          key: 'decision',
-          width: 110,
-          render: (_, row) => {
-            const action = decisionOf(row)?.action ?? 'create';
-            return (
-              <Tooltip title={t(`photoImport.actions.${action}Hint`)}>
-                <Tag color={action === 'skip' ? 'default' : action === 'attach' ? 'blue' : 'green'}>
-                  {t(`photoImport.actions.${action}`)}
-                </Tag>
-              </Tooltip>
-            );
+          {
+            title: t('photoImport.columns.becomes'),
+            key: 'kind',
+            width: 150,
+            render: (_, row) => (
+              <Select<ImportTargetKind>
+                size="small"
+                style={{ width: '100%' }}
+                value={effectiveKind(row)}
+                onChange={(kind) => onDecision(row.key, { ...decisionOf(row), kind })}
+                options={(['cave', 'caveEntrance', 'surfaceFeature'] as const).map((kind) => ({
+                  value: kind,
+                  label: t(`vectorImport.kinds.${kind}`),
+                }))}
+              />
+            ),
           },
-        },
-      ]}
-    />
+          {
+            title: t('photoImport.columns.type'),
+            key: 'type',
+            width: 150,
+            render: (_, row) => (
+              <Select
+                size="small"
+                allowClear
+                style={{ width: '100%' }}
+                value={typeValue(row)}
+                status={selected.has(row.key) && needsType(row) ? 'warning' : undefined}
+                placeholder={t('photoImport.typePlaceholder')}
+                options={typeOptions(effectiveKind(row))}
+                onChange={(code: string | undefined) => setType(row, code)}
+              />
+            ),
+          },
+          {
+            title: t('photoImport.columns.position'),
+            key: 'position',
+            width: 170,
+            render: (_, row) => (
+              <Flex vertical gap={2}>
+                <PositionSourceTag
+                  source={row.positionSource}
+                  confidence={row.confidence}
+                  trackMatchSeconds={row.trackMatchSecondsFromFix}
+                />
+                {row.altitudeMeters !== null && (
+                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                    {t('photoImport.altitude', { value: Math.round(row.altitudeMeters) })}
+                  </Typography.Text>
+                )}
+                {row.directionDegrees !== null && (
+                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                    {t(row.directionIsMagnetic ? 'photoImport.bearingMagnetic' : 'photoImport.bearing', {
+                      value: Math.round(row.directionDegrees),
+                    })}
+                  </Typography.Text>
+                )}
+              </Flex>
+            ),
+          },
+          {
+            title: t('photoImport.columns.nearby'),
+            key: 'nearby',
+            width: 240,
+            render: (_, row) => {
+              if (row.nearby.length === 0) {
+                return <Typography.Text type="secondary">{t('photoImport.nothingNearby')}</Typography.Text>;
+              }
+              const decision = decisionOf(row);
+              const attached = decision?.action === 'attach' ? decision.attachToFeatureId : undefined;
+              return (
+                <Space orientation="vertical" size={2} style={{ width: '100%' }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                    {t('photoImport.nearbyCount', { count: row.nearby.length })}
+                  </Typography.Text>
+                  <Select
+                    size="small"
+                    allowClear
+                    style={{ width: '100%' }}
+                    value={attached ?? undefined}
+                    placeholder={t('photoImport.createNew')}
+                    onChange={(featureId: string | undefined) =>
+                      onDecision(
+                        row.key,
+                        featureId
+                          ? { ...decision, action: 'attach', attachToFeatureId: featureId }
+                          : { ...decision, action: 'create', attachToFeatureId: null },
+                      )
+                    }
+                    options={row.nearby.map((hit) => ({
+                      value: hit.featureId,
+                      label: t('photoImport.nearbyOption', {
+                        name: hit.caveName ?? hit.name ?? t('photoImport.unnamed'),
+                        distance: Math.round(hit.distanceMeters),
+                      }),
+                    }))}
+                  />
+                </Space>
+              );
+            },
+          },
+          {
+            title: t('photoImport.columns.decision'),
+            key: 'decision',
+            width: 110,
+            render: (_, row) => {
+              // An unticked place is left out of the confirmation whatever is decided for it.
+              const action = selected.has(row.key) ? (decisionOf(row)?.action ?? 'create') : 'skip';
+              if (action === 'create' && needsType(row)) {
+                return (
+                  <Tooltip title={t('photoImport.actions.needsTypeHint')}>
+                    <Tag color="warning">{t('photoImport.actions.needsType')}</Tag>
+                  </Tooltip>
+                );
+              }
+              return (
+                <Tooltip title={t(`photoImport.actions.${action}Hint`)}>
+                  <Tag color={action === 'skip' ? 'default' : action === 'attach' ? 'blue' : 'green'}>
+                    {t(`photoImport.actions.${action}`)}
+                  </Tag>
+                </Tooltip>
+              );
+            },
+          },
+        ]}
+      />
+    </>
   );
 }

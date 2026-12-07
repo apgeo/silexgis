@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { Card, Table, Tag, Tooltip, Typography } from 'antd';
+import { Card, Table, Tag, Tooltip } from 'antd';
 import type { TablePaginationConfig } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import {
 } from '../../api/hooks.ts';
 import { RowLink } from '../../components/RowOpeners.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import FoldedHint from '../../components/FoldedHint.tsx';
 
 /** A cave page shows a page of recordings at a time. */
 const PAGE_SIZE = 10;
@@ -51,7 +52,7 @@ export default function CaveRecordingsSection({ caveId }: { caveId: string }) {
       style={{ marginTop: 16 }}
       data-testid="cave-recordings"
     >
-      <Typography.Paragraph type="secondary">{t('recordings.intro')}</Typography.Paragraph>
+      <FoldedHint data-testid="cave-recordings-intro">{t('recordings.intro')}</FoldedHint>
       <Table<TripRecordingListItem>
         scroll={{ x: 'max-content' }}
         rowKey="id"

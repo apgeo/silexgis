@@ -86,9 +86,29 @@ describe('what travels with the account, on the accessibility page', () => {
   it('switches the overview map', () => {
     show();
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Overview map on the map' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Small overview map in the corner of the map' }));
 
     expect(useUiPrefsStore.getState().overviewMap).toBe(true);
     useUiPrefsStore.getState().setOverviewMap(false);
+  });
+});
+
+describe('the accessibility page after language moved to the account', () => {
+  // Language is not appearance: it lives in "Language and region" under Account.
+  it('no longer offers the language', () => {
+    show();
+    expect(screen.queryByRole('combobox', { name: 'Language' })).toBeNull();
+  });
+
+  // Each switch's description used to be laid out by hand beside some switches and missing from
+  // others; one row component now says what every switch does, and ties it to the switch.
+  it('describes every switch, and ties the description to it', () => {
+    show();
+    for (const name of ['Reduce motion', 'Higher contrast', 'Small overview map in the corner of the map', 'Hide the on-map controls']) {
+      const control = screen.getByRole('switch', { name });
+      const describedBy = control.getAttribute('aria-describedby');
+      expect(describedBy, name).toBeTruthy();
+      expect(document.getElementById(describedBy!)?.textContent, name).toBeTruthy();
+    }
   });
 });

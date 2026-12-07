@@ -39,7 +39,6 @@ import {
   IdcardOutlined,
   ImportOutlined,
   LineChartOutlined,
-  MailOutlined,
   MobileOutlined,
   MonitorOutlined,
   PictureOutlined,
@@ -48,8 +47,10 @@ import {
   ReadOutlined,
   SafetyCertificateOutlined,
   ScheduleOutlined,
+  SettingOutlined,
   ShareAltOutlined,
   SolutionOutlined,
+  SyncOutlined,
   TagsOutlined,
   TeamOutlined,
   TableOutlined,
@@ -167,7 +168,7 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
         }]
       : []),
     ...(gates.can('settings')
-      ? [{ key: 'admin/messaging', icon: <MailOutlined />, label: t('nav.messaging') }]
+      ? [{ key: 'admin/messaging', icon: <SettingOutlined />, label: t('nav.messaging') }]
       : []),
     // The machines that render flybys for this server. Admitting one is configuring the
     // installation, so it goes with the settings.
@@ -186,6 +187,11 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
     // what the reader may see, so the server answers it to full administrators only.
     ...(gates.isFullAdmin
       ? [{ key: 'admin/storage', icon: <HddOutlined />, label: t('nav.storage') }]
+      : []),
+    // The sweeps an operator runs after an upgrade. Seeing them and how their last runs went is
+    // reading jobs; starting one is a right of its own, which the page asks for.
+    ...(gates.can('jobs')
+      ? [{ key: 'admin/maintenance', icon: <SyncOutlined />, label: t('nav.maintenance') }]
       : []),
     // The elevation surface is one installation-wide asset, not content anybody
     // owns, so the right to see the builds is held over the domain and read is

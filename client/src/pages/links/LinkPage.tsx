@@ -358,7 +358,7 @@ export default function LinkPage() {
   return (
     <div>
       <Flex justify="space-between" align="flex-start" gap={8} wrap>
-        <Typography.Title level={3} style={{ marginTop: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
           {relationPhrase(link.relationType, 'forward', t)}
         </Typography.Title>
         <Flex gap={8} wrap>

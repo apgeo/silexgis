@@ -69,6 +69,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('CandidateMap', () => {
+  it('says beside the map what its colours and the ring mean', () => {
+    const { getByTestId } = render(<CandidateMap candidates={page} selected={new Set()} />);
+    const legend = getByTestId('import-candidate-legend');
+    for (const words of ['Cave', 'Cave entrance', 'Surface feature', 'No rule claimed it', 'Ticked for import']) {
+      expect(legend.textContent).toContain(words);
+    }
+  });
+
   it('keeps one map and the reader’s view while the table re-renders it', () => {
     const { rerender } = render(<CandidateMap candidates={page} selected={new Set()} />);
     expect(built).toHaveLength(1);

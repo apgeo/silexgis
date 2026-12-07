@@ -215,8 +215,9 @@ public static class GeofileEndpoints
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search}%";
-            query = query.Where(g => EF.Functions.ILike(EF.Functions.Unaccent(g.Name), EF.Functions.Unaccent(pattern)));
+            var pattern = LikePatterns.Containing(search);
+            query = query.Where(g =>
+                EF.Functions.ILike(EF.Functions.Unaccent(g.Name), EF.Functions.Unaccent(pattern), LikePatterns.Escape));
         }
 
         // The map offers every file it can draw as a layer. Filtering here, before the count and the

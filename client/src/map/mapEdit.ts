@@ -73,6 +73,8 @@ export class MapEditController {
   private readonly source: VectorSource;
 
   private interactions: (Draw | Modify | Translate | Snap)[] = [];
+  /** Removes the Escape listener a placing tool adds while it is armed. */
+  private detachPlacingKeys: (() => void) | undefined;
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
   private state: EditState = {
@@ -602,6 +604,16 @@ export class MapEditController {
     });
     this.map.addInteraction(draw);
     this.interactions.push(draw);
+    this.map.getTargetElement?.()?.classList.add('map-placing');
+    // Escape puts the tool down, so an armed tool never lies in wait for a click made later for
+    // some other reason.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        this.setMode('none');
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    this.detachPlacingKeys = () => document.removeEventListener('keydown', onKey);
   }
 
   private detachInteractions(): void {
@@ -609,6 +621,13 @@ export class MapEditController {
       this.map.removeInteraction(interaction);
     }
     this.interactions = [];
+    this.detachPlacingKeys?.();
+    this.detachPlacingKeys = undefined;
+    // The placing cursor is a class on the map's element rather than an inline cursor: the hover
+    // handler rewrites the inline cursor on every pointer move, and the class (with its stylesheet
+    // rule) outranks it for as long as the tool is armed. Optional calls: some callers hand the
+    // controller a map that was never mounted.
+    this.map.getTargetElement?.()?.classList.remove('map-placing');
   }
 
   private pushCommand(command: Command): void {

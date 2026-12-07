@@ -225,6 +225,84 @@ public class AccessEvaluatorTests
         Decide(Context(), foreign).Allowed.ShouldBeFalse();
     }
 
+    /// <summary>
+    /// A row marked "caving group" that names no group is an unfinished record: the cascade does
+    /// not pass through it, so neither it nor what sits inside it is read through a public area
+    /// above. Its owner still reads it, and a row below with a visibility of its own still
+    /// admits by that.
+    /// </summary>
+    [Fact]
+    public void The_cascade_stops_at_a_caving_group_row_that_names_no_group()
+    {
+        var publicArea = new VisibilityFact(Visibility.Public, null);
+        var unnamed = new VisibilityFact(Visibility.CavingGroup, null);
+
+        // The positive case beside it: a private row under the same public area is read.
+        Decide(Context(), Row(visibility: Visibility.Private, ancestors: [publicArea])).Allowed.ShouldBeTrue();
+
+        Decide(Context(), Row(visibility: Visibility.CavingGroup, ancestors: [publicArea])).Allowed.ShouldBeFalse();
+        Decide(Context(), Row(visibility: Visibility.Private, ancestors: [unnamed, publicArea])).Allowed.ShouldBeFalse();
+        Decide(Context(), Row(visibility: Visibility.Public, ancestors: [unnamed, publicArea])).Allowed.ShouldBeTrue();
+        Decide(Context(), Row(owner: CallerId, visibility: Visibility.CavingGroup, ancestors: [publicArea])).Allowed.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// An unnamed caving-group row stops only the ancestors it lies inside. An entrance of a
+    /// public cave that sits in an unnamed area is still read through its cave, and a private
+    /// cave filed both in a public area and in an unnamed one beside it is still read through
+    /// the public area — neither path passes through the unnamed row. The same unnamed area
+    /// inside the public area does stop that area's admission.
+    /// </summary>
+    [Fact]
+    public void An_unnamed_caving_group_row_stops_only_the_ancestors_it_lies_inside()
+    {
+        var publicAreaId = Guid.CreateVersion7();
+        var unnamedId = Guid.CreateVersion7();
+        var caveId = Guid.CreateVersion7();
+        var entranceId = Guid.CreateVersion7();
+
+        // A public cave inside an unnamed area; its private entrance reads through the cave.
+        var unnamedRoot = new VisibilityFact(Visibility.CavingGroup, null, unnamedId, [unnamedId]);
+        var publicCave = new VisibilityFact(Visibility.Public, null, caveId, [caveId, unnamedId]);
+        var entrance = new AccessTargetFacts
+        {
+            ObjectId = entranceId,
+            OwnerUserId = OtherId,
+            AncestorIds = [entranceId, caveId, unnamedId],
+            FeatureKind = FeatureKind.CaveEntrance,
+            VisibilityChain =
+            [
+                new VisibilityFact(Visibility.Private, null, entranceId, [entranceId, caveId, unnamedId]),
+                publicCave,
+                unnamedRoot,
+            ],
+        };
+        Decide(Context(), entrance).Allowed.ShouldBeTrue();
+
+        // A private cave under a public area and, beside it, an unnamed area: read through the
+        // public area, which the unnamed one is not inside.
+        var publicArea = new VisibilityFact(Visibility.Public, null, publicAreaId, [publicAreaId]);
+        AccessTargetFacts Cave(VisibilityFact unnamedParent) => new()
+        {
+            ObjectId = caveId,
+            OwnerUserId = OtherId,
+            AncestorIds = [caveId, publicAreaId, unnamedId],
+            FeatureKind = FeatureKind.Cave,
+            VisibilityChain =
+            [
+                new VisibilityFact(Visibility.Private, null, caveId, [caveId, publicAreaId, unnamedId]),
+                publicArea,
+                unnamedParent,
+            ],
+        };
+        Decide(Context(), Cave(unnamedRoot)).Allowed.ShouldBeTrue();
+
+        // The unnamed area inside the public area: the public area admits nothing below it.
+        var unnamedInsidePublic = new VisibilityFact(
+            Visibility.CavingGroup, null, unnamedId, [unnamedId, publicAreaId]);
+        Decide(Context(), Cave(unnamedInsidePublic)).Allowed.ShouldBeFalse();
+    }
+
     [Fact]
     public void Default_is_deny()
     {

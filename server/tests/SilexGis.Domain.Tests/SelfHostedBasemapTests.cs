@@ -58,9 +58,13 @@ public class SelfHostedBasemapTests
         var at = new DateTimeOffset(2026, 10, 24, 14, 24, 44, TimeSpan.FromHours(3));
         var name = SelfHostedBasemap.FileName("20261024", at);
 
-        name.ShouldBe("basemap-20261024-20261024112444.pmtiles");
-        SelfHostedBasemap.SourceId(name).ShouldBe("basemap-20261024-20261024112444");
+        name.ShouldBe("basemap-20261024-20261024112444000.pmtiles");
+        SelfHostedBasemap.SourceId(name).ShouldBe("basemap-20261024-20261024112444000");
         SelfHostedBasemap.ParseFileName(name).ShouldBe(("20261024", at.ToUniversalTime()));
+
+        // A name cut to the second, as earlier versions wrote them, still reads as an extract.
+        SelfHostedBasemap.ParseFileName("basemap-20261024-20261024112444.pmtiles")
+            .ShouldBe(("20261024", at.ToUniversalTime()));
         SelfHostedBasemap.ParseFileName("basemap-20261024-20261024112444.pmtiles.partial").ShouldBeNull();
         SelfHostedBasemap.ParseFileName("romania.pmtiles").ShouldBeNull();
 
@@ -72,6 +76,28 @@ public class SelfHostedBasemapTests
                 "notes.txt",
             ]).ShouldBe("basemap-20261023-20261024120000.pmtiles");
         SelfHostedBasemap.Current([]).ShouldBeNull();
+    }
+
+    /// <summary>
+    /// A small extract can be cut and put in place, and the next one started, inside one second.
+    /// Two extracts of one build cut in the same second are still two names, and the later is served.
+    /// </summary>
+    [Fact]
+    public void Two_extracts_of_one_build_cut_in_the_same_second_keep_two_names()
+    {
+        var first = new DateTimeOffset(2026, 10, 24, 11, 24, 44, 120, TimeSpan.Zero);
+        var second = first.AddMilliseconds(640);
+
+        var firstName = SelfHostedBasemap.FileName("20261024", first);
+        var secondName = SelfHostedBasemap.FileName("20261024", second);
+
+        secondName.ShouldNotBe(firstName);
+        SelfHostedBasemap.ParseFileName(firstName).ShouldBe(("20261024", first));
+        SelfHostedBasemap.ParseFileName(secondName).ShouldBe(("20261024", second));
+        SelfHostedBasemap.Current([secondName, firstName]).ShouldBe(secondName);
+
+        // An earlier version's name, cut to the second, sorts before one cut later in that second.
+        SelfHostedBasemap.Current([secondName, "basemap-20261024-20261024112444.pmtiles"]).ShouldBe(secondName);
     }
 
     [Fact]

@@ -51,6 +51,8 @@ import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import type { PanelScope } from '../../stores/panelPrefs.ts';
 import { parsePropertiesSchema } from '../typedProperties/propertiesSchema.ts';
 import { typedFieldLabel, typedValueText } from '../geology/lithology.ts';
+import { formatFigure } from '../../i18n/numberFormat.ts';
+import { CoordinateStack, CoordinateText } from '../coordinates/CoordinateText.tsx';
 
 /**
  * The panel beside the map: what is selected, in the sections this person arranged.
@@ -314,7 +316,7 @@ function CaveCard({
   const { t, i18n } = useTranslation();
   // Lengths and depths in the page's language, as the map's scale beside them is written: a Romanian
   // page that groups thousands with a dot cannot also use the dot as the decimal point.
-  const measure = (value: number) => value.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
+  const measure = (value: number) => formatFigure(value, i18n.language, 2);
   const formatPosition = useCoordinateFormatter();
   const navigate = useNavigate();
   const { data: cave, isPending, isError, error, refetch } = useCave(selection.caveId);
@@ -378,12 +380,20 @@ function CaveCard({
         <Descriptions.Item label={t('caves.entrances')}>{cave.entranceCount}</Descriptions.Item>
         {entrance && (
           <Descriptions.Item label={t('entrances.coordinates')}>
-            {formatPosition(
-              entrance.geom.coordinates[0],
-              entrance.geom.coordinates[1],
-              entrance.approximateLocation ? 'approximate' : undefined,
-            )}
-            <OtherFormats lon={entrance.geom.coordinates[0]} lat={entrance.geom.coordinates[1]} approximate={entrance.approximateLocation} />
+            <CoordinateStack>
+              <CoordinateText>
+                {formatPosition(
+                  entrance.geom.coordinates[0],
+                  entrance.geom.coordinates[1],
+                  entrance.approximateLocation ? 'approximate' : undefined,
+                )}
+              </CoordinateText>
+              <OtherFormats
+                lon={entrance.geom.coordinates[0]}
+                lat={entrance.geom.coordinates[1]}
+                approximate={entrance.approximateLocation}
+              />
+            </CoordinateStack>
           </Descriptions.Item>
         )}
         <Descriptions.Item label={t('caves.visibility')}>
@@ -415,9 +425,18 @@ function CaveCard({
 
   return (
     <div style={{ padding: 12 }}>
-      <Typography.Title level={5} style={{ marginTop: 0 }}>
+      <Typography.Title level={5} style={{ marginTop: 0, marginBottom: entrance ? 0 : undefined }}>
         {cave.name}
       </Typography.Title>
+      {/* Picking an entrance selects its cave, which is what members look for; this line keeps the
+          entrance it was reached through in view, so the panel does not read as if the marker
+          pressed had been the cave's own. It waits for the entrance to be read: a read still running
+          or one that failed is not an entrance without a name, so neither shows as "Unnamed". */}
+      {entrance && (
+        <Typography.Paragraph type="secondary" data-testid="selection-via-entrance">
+          {t('map.viaEntrance', { name: entrance.name ?? t('features.unnamed') })}
+        </Typography.Paragraph>
+      )}
       <PanelSectionsMenu scope={scope} />
       {/* An entrance is a feature in its own right, so the sections hang off the thing that was
           actually clicked: a link recorded from an entrance names that entrance, not the cave it

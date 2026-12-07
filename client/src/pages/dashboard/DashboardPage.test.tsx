@@ -84,6 +84,7 @@ vi.mock('../../api/hooks.ts', () => ({
   // whole, not the per-domain split.
   useCan: () => canCreate(),
   useCreateDoor: () => tripDoor(),
+  useMe: () => ({ data: { id: 'u1' } }),
   // Imported by the feature-navigation helper the activity feed uses; only entrance or
   // centerline rows would actually call it.
   fetchFeature: vi.fn(),
@@ -288,5 +289,30 @@ describe('DashboardPage', () => {
     expect(screen.queryByText(i18n.t('workAreas.none'))).not.toBeInTheDocument();
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
     expect(sideRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls the card "Saved views" and marks a view somebody else shared', async () => {
+    viewsQuery.mockImplementation(() => ({
+      data: [
+        ...views,
+        { ...views[0], id: 'v2', name: 'Club survey area', isHome: false, ownerUserId: 'u2', visibility: 'all' },
+      ],
+    }));
+    renderPage();
+    const card = screen.getByText('Saved views').closest('.ant-card') as HTMLElement;
+    expect(screen.queryByText('My saved views')).toBeNull();
+    const own = within(card).getByTestId('dashboard-view-v1');
+    const shared = within(card).getByTestId('dashboard-view-v2');
+    expect(within(own).queryByText('Shared with you')).toBeNull();
+    expect(within(shared).getByText('Shared with you')).toBeInTheDocument();
+    fireEvent.click(within(shared).getByRole('button', { name: /Club survey area/ }));
+    expect(screen.getByTestId('location').textContent).toBe('/map?view=v2');
+    await i18n.changeLanguage('ro');
+    try {
+      expect(screen.getByText(i18n.t('dashboard.savedViews'))).toBeInTheDocument();
+      expect(within(shared).getByText(i18n.t('dashboard.sharedView'))).toBeInTheDocument();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });

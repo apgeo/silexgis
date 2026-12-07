@@ -38,8 +38,11 @@ export type TrackedCaverPosition =
    * marker still stands at `station`, and a surface that can draws a line on to the far one. No
    * fold in this module sets it and no published shape carries it — it is added afterwards, for
    * signed-in readers only, by the module that owns everything a stretch does.
+   *
+   * `depthM` is the depth the same report gave, where it gave one: a list row leads with it,
+   * because a bare survey code tells a reader nothing about how far in somebody is.
    */
-  | { kind: 'station'; station: string; toStation?: string }
+  | { kind: 'station'; station: string; toStation?: string; depthM?: number }
   /** A depth below the entrance, which no station names — so it is said, not drawn. */
   | { kind: 'depth'; depthM: number }
   /** A position exists and this reader may not be told it. `certain` is the stronger claim. */

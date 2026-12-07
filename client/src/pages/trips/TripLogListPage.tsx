@@ -42,6 +42,7 @@ import {
   clearedTripListFilter,
   isTripListNarrowed,
   readTripListFilter,
+  tripListFoldedCount,
   tripFacetQuery,
   tripGroupingQuery,
   tripListQuery,
@@ -49,6 +50,8 @@ import {
   writeTripListFilter,
   type TripListFilter,
 } from './tripListFilter.ts';
+import PhoneFilterFold from '../../components/filters/PhoneFilterFold.tsx';
+import PhoneMoreMenu from '../../components/PhoneMoreMenu.tsx';
 
 /** The order the server puts the listing in when nothing is asked for. */
 const DefaultSort = '-date';
@@ -196,16 +199,50 @@ export default function TripLogListPage() {
       ? t('trips.emptyFiltered')
       : t('trips.empty');
 
+  // A column every row on the page leaves empty is width taken from the ones that say something.
+  // While nothing has been read yet, every column is drawn, so the header does not jump twice.
+  const rows = data?.items ?? [];
+  const anyReadiness = rows.length === 0 || rows.some((trip) => !!trip.checklistReadiness);
+  const anyLocation = rows.length === 0 || rows.some((trip) => !!trip.locationText?.trim());
+
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" gap={8} wrap style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('trips.title')}
         </Typography.Title>
         <Flex gap={8} wrap align="center">
           {/* Offered to everybody, and not gated on anything: the list it opens is worked out
               from whoever is reading it, so it is never a door onto somebody else's trips —
               an account on none of them is shown that, which is a useful answer. */}
+          <PhoneMoreMenu
+            data-testid="trip-list-more"
+            items={[
+              { key: 'mine', label: t('trips.mine.link'), onClick: () => navigate('/trip-logs/mine') },
+              ...(canRestore
+                ? [{
+                    key: 'deleted',
+                    icon: <DeleteOutlined />,
+                    label: t('trips.deleted.link'),
+                    onClick: () => navigate('/trip-logs/deleted'),
+                  }]
+                : []),
+              {
+                key: 'map',
+                icon: <EnvironmentOutlined />,
+                label: t('trips.filters.showOnMap'),
+                onClick: () => navigate({ pathname: '/map', search: tripMapSearch(filter) }),
+              },
+              {
+                key: 'insights',
+                icon: <BarChartOutlined />,
+                label: t('tripStats.open'),
+                onClick: () =>
+                  navigate({ pathname: '/trip-logs/stats', search: writeTripListFilter(filter).toString() }),
+              },
+              { key: 'export', icon: <DownloadOutlined />, label: t('common.export'), onClick: onExport },
+            ]}
+          >
           <Button onClick={() => navigate('/trip-logs/mine')}>{t('trips.mine.link')}</Button>
           {/* Where a deleted trip is put back from, offered to whoever could have deleted one.
               The page itself is answered row by row from what its reader may restore, so this
@@ -242,6 +279,7 @@ export default function TripLogListPage() {
           <Button icon={<DownloadOutlined />} data-testid="trip-list-export" onClick={onExport}>
             {t('common.export')}
           </Button>
+          </PhoneMoreMenu>
           {/* What a purpose asks a report to record, what a roster row may say somebody did, and
               the layout a write-up circulates in — reached from the list they govern, not only
               from the configuration group in the rail. */}
@@ -296,13 +334,15 @@ export default function TripLogListPage() {
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
         />
-        <TripFacetPanel
-          filter={filter}
-          facets={facets}
-          tripTypes={tripTypes}
-          onChange={(change) => apply(change)}
-          onReset={reset}
-        />
+        <PhoneFilterFold count={tripListFoldedCount(filter)} data-testid="trip-list-filters">
+          <TripFacetPanel
+            filter={filter}
+            facets={facets}
+            tripTypes={tripTypes}
+            onChange={(change) => apply(change)}
+            onReset={reset}
+          />
+        </PhoneFilterFold>
       </Flex>
       {/* Permanently above the table, narrowed or not, so what a filter did is never something the
           reader has to work out. Both halves are about this account — how many trips the filter
@@ -393,13 +433,17 @@ export default function TripLogListPage() {
               return label ? <Tag>{label}</Tag> : null;
             },
           },
-          {
-            title: t('trips.checklist'),
-            key: 'readiness',
-            width: 140,
-            render: (_, trip) => <TripReadinessTag readiness={trip.checklistReadiness} />,
-          },
-          { title: t('trips.location'), dataIndex: 'locationText', width: 200 },
+          ...(anyReadiness
+            ? [
+                {
+                  title: t('trips.checklist'),
+                  key: 'readiness',
+                  width: 140,
+                  render: (_: unknown, trip: TripLogInfo) => <TripReadinessTag readiness={trip.checklistReadiness} />,
+                },
+              ]
+            : []),
+          ...(anyLocation ? [{ title: t('trips.location'), dataIndex: 'locationText', width: 200 }] : []),
           {
             title: t('trips.participants'),
             key: 'participants',
@@ -408,9 +452,10 @@ export default function TripLogListPage() {
             render: (_, trip) => countPeople(trip.participants),
           },
           {
+            // No fixed width: the longest value ("Authenticated users") was cut off at one, and
+            // the table already scrolls sideways when its columns need more than the page has.
             title: t('features.visibility'),
             dataIndex: 'visibility',
-            width: 130,
             render: (value: string) => <Tag>{t(`caves.visibilityValues.${value}`)}</Tag>,
           },
         ]}

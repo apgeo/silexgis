@@ -364,6 +364,12 @@ describe('the page of everything published', () => {
   it('prints the address the server counted the request under, and what it means when it is a proxy', () => {
     const told = show();
 
+    // A public address is the answer when the set-up is right: the check is there, folded shut.
+    const check = screen.getByTestId('published-trips-proxy-check');
+    expect(check).toHaveTextContent(i18n.t('publishedTrips.proxyCheck.title'));
+    expect(screen.queryByTestId('published-trips-seen-from')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('publishedTrips.proxyCheck.title')) }));
+
     expect(screen.getByTestId('published-trips-seen-from-address')).toHaveTextContent(
       /^203\.0\.113\.7$/,
     );
@@ -372,6 +378,15 @@ describe('the page of everything published', () => {
     expect(line).toHaveTextContent(/number of proxies is too low/);
     expect(line).toHaveTextContent(/SILEXGIS__Proxy__Hops/);
     told.unmount();
+
+    // Something to look at — the server could not tell, or the address is a private network's,
+    // which is what a proxy or a container gateway looks like — opens the check by itself.
+    for (const seenFrom of ['172.18.0.1', '10.0.0.5', '192.168.1.20', '127.0.0.1', 'fd00::1']) {
+      list = settled(answer([link({})], { seenFrom }));
+      const opened = show();
+      expect(screen.getByTestId('published-trips-seen-from-address')).toHaveTextContent(seenFrom);
+      opened.unmount();
+    }
 
     list = settled(answer([link({})], { seenFrom: null }));
     show();

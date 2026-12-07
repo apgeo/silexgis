@@ -189,6 +189,44 @@ public sealed class ProfileVisibilityTests : IAsyncLifetime, IDisposable, IClass
             .Select(i => i.GetProperty("id").GetGuid()).ShouldNotContain(subjectId);
     }
 
+    /// <summary>
+    /// The picker, the directory and the administrators' account list read what is typed
+    /// literally: a "%" is a percent sign the name must hold, not a wildcard that finds every
+    /// name around it.
+    /// </summary>
+    [Fact]
+    public async Task A_percent_sign_in_a_people_search_matches_only_a_name_that_has_one()
+    {
+        var withSign = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"vis-pct-{suffix}@t.local");
+        var without = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"vis-pcx-{suffix}@t.local");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Users.Where(u => u.Id == withSign)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.DisplayName, $"Pct 50% {suffix}"));
+            await db.Users.Where(u => u.Id == without)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.DisplayName, $"Pct 500 {suffix}"));
+        }
+
+        var typed = Uri.EscapeDataString($"50% {suffix}");
+
+        (await SearchAsync(outsider, $"50% {suffix}")).Select(u => u.GetProperty("id").GetGuid())
+            .ShouldBe([withSign]);
+
+        foreach (var (client, route) in new[]
+        {
+            (outsider, $"/api/v1/members?search={typed}&page=1&pageSize=100"),
+            (admin, $"/api/v1/users/?q={typed}&page=1&pageSize=100"),
+        })
+        {
+            var response = await client.GetAsync(route);
+            var payload = await response.Content.ReadAsStringAsync();
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, payload);
+            JsonDocument.Parse(payload).RootElement.GetProperty("items").EnumerateArray()
+                .Select(i => i.GetProperty("id").GetGuid()).ShouldBe([withSign], route);
+        }
+    }
+
     [Fact]
     public async Task The_picker_cannot_be_used_as_an_address_oracle()
     {

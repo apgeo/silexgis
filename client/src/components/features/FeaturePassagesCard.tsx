@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { hasAccessAction, useCapabilities, useFeaturePassages, type FeaturePassage } from '../../api/hooks.ts';
+import { formatFigure } from '../../i18n/numberFormat.ts';
 
 interface FeaturePassagesCardProps {
   featureId: string;
@@ -36,7 +37,7 @@ const DEFAULT_REACH_M = 50;
  * </p>
  */
 export default function FeaturePassagesCard({ featureId, geometryType, kind }: FeaturePassagesCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [reach, setReach] = useState<number>(DEFAULT_REACH_M);
   const { data: capabilities } = useCapabilities();
   // The answer reads the elevation model, which needs the right to read terrain. Without it the
@@ -53,7 +54,7 @@ export default function FeaturePassagesCard({ featureId, geometryType, kind }: F
   const metres = (value: number | null | undefined) =>
     value === null || value === undefined
       ? dash
-      : t('featurePassages.unitMetres', { value: (Math.round(value * 10) / 10).toFixed(1) });
+      : t('featurePassages.unitMetres', { value: formatFigure(value, i18n.language, 1, 1) });
 
   return (
     <Card title={t('featurePassages.title')} style={{ marginBottom: 16 }} data-testid="feature-passages">

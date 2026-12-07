@@ -112,6 +112,24 @@ it('saves only conditions of its own: a saved filter in force has nothing new to
   expect(screen.getByTestId('map-filter-save')).toBeDisabled();
 });
 
+it('calls itself a filter on the button and the drawer alike', () => {
+  open(null);
+  expect(screen.getByTestId('map-filter-edit').textContent).toBe('Filter…');
+  expect(screen.getByText('Map filter')).toBeTruthy();
+});
+
+it('says why Save is off when there is nothing of its own to save', async () => {
+  open(null);
+  fireEvent.mouseEnter(screen.getByTestId('map-filter-save').parentElement!);
+  expect(await screen.findByText('Apply some conditions first: there is nothing here yet to save.')).toBeTruthy();
+});
+
+it('says why Save is off while the map follows a saved filter', async () => {
+  open({ kind: 'saved', savedFilterId });
+  fireEvent.mouseEnter(screen.getByTestId('map-filter-save').parentElement!);
+  expect(await screen.findByText('The map already follows a saved filter; change a condition to save a new one.')).toBeTruthy();
+});
+
 it('hands the editor the map view as an outline and the selected feature, and nothing else', () => {
   selection = { kind: 'feature', featureId: 'f-7' };
   open(null);

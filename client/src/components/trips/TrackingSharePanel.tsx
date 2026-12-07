@@ -29,6 +29,7 @@ import {
 } from '../../pages/public/publicTripEmbed.ts';
 import { trackingProblemMessage } from './trackingProblems.ts';
 import { FONT_SIZE } from '../../theme.ts';
+import FoldedHint from '../FoldedHint.tsx';
 
 interface Props {
   tripLogId: string;
@@ -289,26 +290,61 @@ export default function TrackingSharePanel({
       style={{ marginBottom: 16 }}
       data-testid="trip-tracking-publish"
       extra={
-        <Button
-          type="primary"
-          size={controlSize}
-          icon={<GlobalOutlined />}
-          loading={mint.isPending}
-          onClick={() => void onMint()}
-          data-testid="trip-tracking-publish-mint"
+        // Asked once, before the address exists: it is the one action on the trip page that puts
+        // the party's names and last places in front of people with no account, and the
+        // members-only Publish above it already asks. The question says to whom, what and until
+        // when. The exact last day is the server's to fix when the link is made (it depends on an
+        // installation setting this page is never sent), so the question points at where that day
+        // will be shown rather than guessing it.
+        <Popconfirm
+          title={t('trips.tracking.publish.mintQuestionTitle')}
+          description={
+            <div data-testid="trip-tracking-publish-mint-question">
+              <Typography.Paragraph style={{ marginBottom: 4 }}>
+                {t('trips.tracking.publish.mintQuestionAudience')}
+              </Typography.Paragraph>
+              <Typography.Paragraph style={{ marginBottom: 4 }}>
+                {namesShown
+                  ? t('trips.tracking.publish.mintQuestionShowsNames')
+                  : t('trips.tracking.publish.mintQuestionShowsPlaces')}
+              </Typography.Paragraph>
+              <Typography.Paragraph style={{ marginBottom: 0 }}>
+                {t('trips.tracking.publish.mintQuestionUntil')}
+              </Typography.Paragraph>
+            </div>
+          }
+          onConfirm={() => void onMint()}
+          okText={t('trips.tracking.publish.mintQuestionOk')}
+          cancelText={t('common.cancel')}
+          styles={{ root: { maxWidth: 'min(420px, 92vw)' } }}
+          cancelButtonProps={confirmSizes.cancelButtonProps}
+          okButtonProps={
+            {
+              size: controlSize,
+              'data-testid': 'trip-tracking-publish-mint-confirm',
+            } as Record<string, string>
+          }
         >
-          {t('trips.tracking.publish.mint')}
-        </Button>
+          <Button
+            type="primary"
+            size={controlSize}
+            icon={<GlobalOutlined />}
+            loading={mint.isPending}
+            data-testid="trip-tracking-publish-mint"
+          >
+            {t('trips.tracking.publish.mint')}
+          </Button>
+        </Popconfirm>
       }
     >
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        {t('trips.tracking.publish.explain')}
-      </Typography.Paragraph>
+      <FoldedHint data-testid="trip-tracking-publish-explain">{t('trips.tracking.publish.explain')}</FoldedHint>
 
       {/* That a link ends by itself, said before anybody presses the button rather than discovered
           when a page stops answering. It is also the answer to the objection this panel used to
           invite — "what happens to the block I pasted into our website last spring" — and the
-          honest answer is that it stops, which is the point. */}
+          honest answer is that it stops, which is the point. Never folded like the explanation
+          above: its second half says the address goes on showing the party among the cave's past
+          trips until the link is taken back, which somebody has to read before pressing the button. */}
       <Typography.Paragraph type="secondary" data-testid="trip-tracking-publish-ends">
         {t('trips.tracking.publish.ends')}
       </Typography.Paragraph>

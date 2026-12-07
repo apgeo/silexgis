@@ -58,7 +58,7 @@ async function uploadFixture(page: Page, path: string, fileName: string): Promis
   await row.getByRole('button', { name: 'Open the document' }).click();
 
   await page.waitForURL(/\/documents\/[0-9a-f-]{36}/);
-  await expect(page.getByRole('heading', { level: 3, name: fileName })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: fileName })).toBeVisible({
     timeout: 15_000,
   });
   return page.url().split('/documents/')[1].split('?')[0];
@@ -141,7 +141,7 @@ test('an upload becomes a readable document, and its text is read and discussed'
   // a full sign-in round trip — the session is held in memory — so the page is waited for
   // before the remark on it.
   await page.reload();
-  await expect(page.getByRole('heading', { level: 3, name: 'e2e-report.pdf' })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: 'e2e-report.pdf' })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByText(remark)).toBeVisible({ timeout: 30_000 });
@@ -229,7 +229,7 @@ test('a content search finds the document by a word inside it and opens it there
     .poll(() => new URL(page.url()).search, { timeout: 30_000 })
     .toBe('?page=2');
   expect(new URL(page.url()).pathname).toMatch(/^\/documents\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole('heading', { level: 3, name: 'e2e-report.pdf' })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: 'e2e-report.pdf' })).toBeVisible({
     timeout: 30_000,
   });
   await expect(page.locator('.ant-card', { hasText: 'The document' }).getByText('Page 2 of 2'))
@@ -348,10 +348,11 @@ test('filing a document in a nested cabinet picks it by its whole path, and says
 
   // Filing happens on the document, through its properties.
   await page.goto(`/documents/${documentId}`);
-  await expect(page.getByRole('heading', { level: 3, name: 'e2e-report.pdf' })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: 'e2e-report.pdf' })).toBeVisible({
     timeout: 60_000,
   });
-  await page.getByRole('button', { name: 'Document properties' }).first().click();
+  // Written out as "Properties" on a wide screen; the icon alone, named "Document properties", on a phone.
+  await page.getByRole('button', { name: /^(Document properties|Properties)$/ }).first().click();
   // The filing control is the select under the "Filed in" label in the properties popover;
   // named that way rather than by its placeholder, which is only there while the document is
   // filed nowhere.
@@ -375,7 +376,7 @@ test('filing a document in a nested cabinet picks it by its whole path, and says
 
   // The document now names where it is filed…
   await page.reload();
-  await expect(page.getByRole('heading', { level: 3, name: 'e2e-report.pdf' })).toBeVisible({
+  await expect(page.getByRole('heading', { level: 1, name: 'e2e-report.pdf' })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByText(nestedName, { exact: true })).toBeVisible({ timeout: 30_000 });

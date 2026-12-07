@@ -546,6 +546,7 @@ export default function SpeleolocImportPage() {
               isTaken={takenHere}
               canTake={canTake}
               selectablePointIds={serverSelectable}
+              takenPointIds={takenIds}
               onBulkDecision={setBulkDecision}
               nameOf={(caverId) =>
                 (roster.data ?? []).find((caver) => caver.id === caverId)?.name

@@ -291,3 +291,20 @@ internal static class CaveMapping
             ? GeoJsonPoint.From(exact ? point : LocationProtection.Snap(point, gridMeters))
             : null;
 }
+
+/// <summary>
+/// How the caves a list request narrows to are distributed, counted over the whole narrowed set.
+/// <see cref="Measured"/> is how many of the <see cref="Total"/> carry a surveyed length, which is
+/// what the length intervals add up to.
+/// </summary>
+public sealed record CaveListDistributionDto(
+    int Total,
+    int Measured,
+    IReadOnlyList<CaveLengthIntervalDto> Lengths,
+    IReadOnlyList<CaveTypeCountDto> ByType);
+
+/// <summary>One surveyed-length interval, lower bound included and upper bound not, in metres.</summary>
+public sealed record CaveLengthIntervalDto(double LowerBound, double UpperBound, int Count);
+
+/// <summary>How many of the narrowed caves are of one cave type.</summary>
+public sealed record CaveTypeCountDto(long CaveTypeId, int Count);

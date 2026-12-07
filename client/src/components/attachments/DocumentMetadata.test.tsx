@@ -106,6 +106,22 @@ const sentences = [
 ];
 
 describe('DocumentMetadata', () => {
+  it('writes its name on the button when asked to, and keeps the bare icon otherwise', () => {
+    const { unmount } = render(
+      <MemoryRouter><App>
+        <DocumentMetadata documentId="doc-1" labelled />
+      </App></MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Properties' })).toHaveTextContent('Properties');
+    unmount();
+    render(
+      <MemoryRouter><App>
+        <DocumentMetadata documentId="doc-1" />
+      </App></MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Document properties' })).not.toHaveTextContent('Properties');
+  });
+
   it('builds the form from the kind schema and keeps values the schema does not describe', async () => {
     render(
       <MemoryRouter><App>

@@ -5,6 +5,7 @@ vi.mock('../auth/auth.tsx', () => ({ userManager: { getUser: () => Promise.resol
 const { default: i18n } = await import('../i18n');
 const {
   DownloadError,
+  fileNameFromDisposition,
   downloadFile,
   downloadFileForm,
   downloadFilePostWithHeaders,
@@ -44,6 +45,31 @@ describe('saveBlob', () => {
     expect(revoked).not.toHaveBeenCalled();
     vi.advanceTimersByTime(60_000);
     expect(revoked).toHaveBeenCalledWith('blob:movie');
+  });
+});
+
+describe('fileNameFromDisposition', () => {
+  /**
+   * The server sends a name twice when it holds letters outside plain ASCII: a plain one in which
+   * each such letter is replaced, and an encoded one carrying it as written. The saved file takes
+   * the one as written.
+   */
+  it('reads the encoded name first, so a Romanian title keeps its letters', () => {
+    expect(
+      fileNameFromDisposition(
+        "attachment; filename=\"Raportul turei - Pe_tera Mare - 2026-07-04 - 1a2b3c4d.docx\"; " +
+          "filename*=UTF-8''Raportul%20turei%20-%20Pe%C8%99tera%20Mare%20-%202026-07-04%20-%201a2b3c4d.docx",
+      ),
+    ).toBe('Raportul turei - Peștera Mare - 2026-07-04 - 1a2b3c4d.docx');
+  });
+
+  it('reads a plain name, quoted or not, and gives null for none', () => {
+    expect(fileNameFromDisposition('attachment; filename="Trip report - Cave - 2026-07-04 - 1a2b3c4d.docx"')).toBe(
+      'Trip report - Cave - 2026-07-04 - 1a2b3c4d.docx',
+    );
+    expect(fileNameFromDisposition('attachment; filename=coordinates.csv')).toBe('coordinates.csv');
+    expect(fileNameFromDisposition('attachment')).toBeNull();
+    expect(fileNameFromDisposition(null)).toBeNull();
   });
 });
 

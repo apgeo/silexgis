@@ -109,10 +109,10 @@ public static class ProcessingJobKinds
     public const string SurveyReadingBackfill = "survey-reading-backfill";
 
     /// <summary>
-    /// Queue another reading of every Survex survey whose stored legs carry no survey date, so
-    /// that a survey read before the dates were kept gains the day each leg was surveyed. Started
-    /// by an operator; it only queues, and each reading is a <see cref="SurveyGraph"/> job of its
-    /// own.
+    /// Queue another reading of every line-plot survey an older version of the reader read (its
+    /// recorded reader version is below the present one), so that a survey read before the dates
+    /// were kept gains the day each leg was surveyed. Started by an operator; it only queues, and
+    /// each reading is a <see cref="SurveyGraph"/> job of its own.
     /// </summary>
     public const string SurveyLegDatesBackfill = "survey-leg-dates-backfill";
 
@@ -383,5 +383,16 @@ public static class ProcessingJobKinds
         DocumentConversion, DocumentConversionBackfill, AccessHistoryPrune, FeatureIntegrityVerify,
         UploadSessionSweep, DocumentPurge, TripPurge, TerrainUploadSweep, SurveyUploadSweep,
         StorageCheck, StorageReport,
+    ];
+
+    /// <summary>
+    /// The maintenance sweeps an operator starts by hand after an upgrade, in the order the
+    /// maintenance page lists them. Each takes no input of its own: the work it does is a property
+    /// of the installation's own rows.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OperatorSweeps =
+    [
+        TextExtractionBackfill, DocumentConversionBackfill, PhotoGeoBackfill, SurveyReadingBackfill,
+        SurveyLegDatesBackfill,
     ];
 }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { Alert, Card, Flex, Form, Input, Spin, Typography } from 'antd';
+import { Alert, Flex, Form, Input, Spin, Typography } from 'antd';
 import Button from '../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { authTransportProblem, fetchOrNull } from '../auth/authTransportProblem.ts';
 import { useAuthConfig } from '../auth/useAuthConfig.ts';
+import AuthCardFrame from './AuthCardFrame.tsx';
 
 interface RegisterFormValues {
   email: string;
@@ -157,16 +158,14 @@ export default function RegisterPage() {
   }
 
   return (
-    <Flex component="main" align="center" justify="center" style={{ minHeight: '100%' }}>
-      <Card style={{ width: 400, maxWidth: '100%' }}>
-        <Typography.Title level={3} style={{ textAlign: 'center' }}>
+    <AuthCardFrame>
+        <Typography.Title level={1} className="page-title-3" style={{ textAlign: 'center' }}>
           {t('auth.registerTitle')}
         </Typography.Title>
         {body}
         <Flex justify="center" style={{ marginTop: 12 }}>
           <Link to="/login">{t('auth.backToSignIn')}</Link>
         </Flex>
-      </Card>
-    </Flex>
+    </AuthCardFrame>
   );
 }

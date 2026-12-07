@@ -383,9 +383,13 @@ function Item({ context, path }: { context: EditorContext; path: NodePath }) {
   if (inner.node === 'condition') {
     return (
       <Flex vertical gap={4} data-testid={`filter-editor-row-${key}`}>
-        <Flex gap={8} wrap align="center">
-          {notBox}
-          <ConditionFields context={context} path={innerPath} rowKey={key} negation={{ negated, at: path }} />
+        {/* The fields wrap among themselves; the delete stays at the end of the row's first line,
+            where it plainly belongs to this condition, rather than wrapping onto a line of its own. */}
+        <Flex gap={8} align="start">
+          <Flex gap={8} wrap align="center" style={{ flex: 1, minWidth: 0 }}>
+            {notBox}
+            <ConditionFields context={context} path={innerPath} rowKey={key} negation={{ negated, at: path }} />
+          </Flex>
           {remove}
         </Flex>
         {context.problems.has(pathKey(innerPath)) && (

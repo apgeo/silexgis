@@ -18,7 +18,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useTripLogs: (params: TripLogListParams) => listSpy(params),
   useTripLogFacets: (params: unknown) => facetSpy(params),
   useTripLogGrouping: (params: unknown, enabled: boolean) => groupSpy(params, enabled),
-  useTripTypes: () => ({ data: [{ id: 3, code: 'survey', name: 'Survey' }] }),
+  useTripTypes: () => ({ data: [{ id: 3, code: 'survey', name: 'Survey / mapping' }] }),
   useCan: (domain: string, action: string) => canSpy(domain, action),
   useCreateDoor: () => doorSpy(),
 }));
@@ -35,6 +35,9 @@ vi.mock('../../api/download.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/download.ts')>()),
   downloadFile: (url: string) => downloadSpy(url),
 }));
+
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
 
 const { default: TripLogListPage } = await import('./TripLogListPage.tsx');
 
@@ -121,9 +124,77 @@ beforeEach(() => {
     isError: false,
   });
   facetSpy.mockReturnValue({ data: facets() });
+  phone.on = false;
+});
+
+describe('the trip listing on a phone', () => {
+  it('keeps the search in sight and folds the other filters behind one button that counts them', () => {
+    phone.on = true;
+    show('/trip-logs?types=3&states=done');
+
+    expect(screen.getByRole('searchbox', { name: 'Search by title…' })).toBeInTheDocument();
+    expect(screen.queryByTestId('trip-facets')).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Filters (2)' });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('trip-facets')).toBeInTheDocument();
+  });
+
+  it('puts the less-used page buttons behind More, and keeps the new-trip button in sight', async () => {
+    phone.on = true;
+    canSpy.mockReturnValue(true);
+    doorSpy.mockReturnValue({ canCreate: true, unbound: false, cavingGroups: [] });
+    show();
+
+    expect(screen.queryByTestId('trip-list-export')).toBeNull();
+    expect(screen.queryByTestId('trip-list-show-on-map')).toBeNull();
+    expect(screen.getByRole('button', { name: 'New trip log' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByText('Export'));
+    expect(downloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves every filter and button in place on a wide screen', () => {
+    show();
+    expect(screen.getByTestId('trip-facets')).toBeInTheDocument();
+    expect(screen.getByTestId('trip-list-export')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+  });
 });
 
 describe('the trip listing', () => {
+  it('leaves out the checklist and place columns when no trip on the page has either', () => {
+    show();
+    expect(screen.queryByRole('columnheader', { name: 'Checklist' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Location' })).toBeNull();
+    expect(screen.getByRole('columnheader', { name: 'Visibility' })).toBeTruthy();
+  });
+
+  it('draws the checklist and place columns as soon as one trip on the page has a value', () => {
+    listSpy.mockReturnValue({
+      data: {
+        items: [trip(), trip({ id: 'b', locationText: 'Padis', checklistReadiness: { ticked: 1, total: 3 } } as never)],
+        page: 1,
+        pageSize: 20,
+        totalItems: 2,
+      },
+      isFetching: false,
+      isError: false,
+    });
+    show();
+    expect(screen.getByRole('columnheader', { name: 'Checklist' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Location' })).toBeTruthy();
+  });
+
+  it('lets the visibility column take the width its words need, rather than cutting them off', () => {
+    show();
+    const header = screen.getByRole('columnheader', { name: 'Visibility' });
+    const table = header.closest('table')!;
+    const cols = Array.from(table.querySelectorAll('colgroup col'));
+    const index = Array.from(header.parentElement!.children).indexOf(header);
+    expect(cols[index]?.getAttribute('style') ?? '').not.toMatch(/width/);
+  });
+
   it('takes its whole filter from the address, so a narrowed listing is a link', () => {
     show('/trip-logs?q=coiba&types=3&states=done&hadIncident=true&participantIds=p1,p2&sort=title');
 

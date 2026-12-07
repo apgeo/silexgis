@@ -11,7 +11,7 @@ import Point from 'ol/geom/Point';
 import { Translate } from 'ol/interaction';
 import { TranslateEvent } from 'ol/interaction/Translate';
 import { fromLonLat } from 'ol/proj';
-import '../../i18n';
+import i18n from '../../i18n';
 import { createFeature, fetchFeature, fetchFeatureVersion, updateFeature } from '../../api/hooks.ts';
 import { ApiError } from '../../api/client.ts';
 import { getSurfaceFeatureSource, SAVE_REFUSED } from '../../map/featureLayer.ts';
@@ -91,13 +91,13 @@ function fakeController(over: Partial<EditState> = {}): MapEditController {
 
 let controller: MapEditController;
 
-function renderToolbar(over: Partial<EditState> = {}, mayModify = true, rightsPending = false) {
+function renderToolbar(over: Partial<EditState> = {}, mayModify = true, rightsPending = false, compact = false) {
   const map = new OlMap({ view: new View({ center: [0, 0], zoom: 2 }) });
   controller = fakeController(over);
   return render(
     <MapContext.Provider value={map}>
       <App>
-        <EditToolbar controller={controller} mayModify={mayModify} rightsPending={rightsPending} />
+        <EditToolbar controller={controller} mayModify={mayModify} rightsPending={rightsPending} compact={compact} />
       </App>
     </MapContext.Provider>,
   );
@@ -124,23 +124,53 @@ describe('EditToolbar', () => {
     expect(screen.getByRole('button', { name: /Save/ })).toBeInTheDocument();
   });
 
-  it('splits into a scrolling tool strip and a save cluster on mobile', () => {
+  it('takes the scrolling strip in a narrow desktop pane too, rather than wrapping to rows over the map', () => {
+    renderToolbar({}, true, false, true);
+
+    expect(screen.getByTestId('edit-tool-strip')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-save-cluster')).toBeInTheDocument();
+  });
+
+  it('offers only Edit on a phone until editing starts, so the bar does not cover the map for reading', () => {
     mobile = true;
     renderToolbar();
 
-    const strip = screen.getByTestId('edit-tool-strip');
-    const saveCluster = screen.getByTestId('edit-save-cluster');
+    expect(screen.queryByTestId('edit-tool-strip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('edit-save-cluster')).not.toBeInTheDocument();
+    expect(screen.getByTestId('edit-start')).toHaveTextContent('Edit');
+  });
 
-    // Every tool stays reachable — they live in the strip, which scrolls sideways.
+  it('on a phone, keeps Save and Discard in sight once editing starts and the tools behind Tools', () => {
+    mobile = true;
+    renderToolbar();
+    fireEvent.click(screen.getByTestId('edit-start'));
+
+    const saveCluster = screen.getByTestId('edit-save-cluster');
+    expect(within(saveCluster).getByRole('button', { name: /Save/ })).toBeInTheDocument();
+    expect(within(saveCluster).getByRole('button', { name: 'Discard edits' })).toBeInTheDocument();
+    expect(screen.queryByTestId('edit-tool-strip')).not.toBeInTheDocument();
+
+    const tools = screen.getByTestId('edit-tools');
+    expect(tools).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(tools);
+    const strip = screen.getByTestId('edit-tool-strip');
+    // Every tool is behind the one button, and the save cluster stays outside the strip.
     expect(within(strip).getByTestId('feature-palette-trigger')).toBeInTheDocument();
     expect(within(strip).getByTestId('tool-add-cave')).toBeInTheDocument();
     expect(within(strip).getByTestId('tool-add-entrance')).toBeInTheDocument();
+    expect(strip).not.toContainElement(within(saveCluster).getByRole('button', { name: /Save/ }));
 
-    // ...but the save cluster is pinned outside the scroller. This is the point of the
-    // split: unsaved edits must never be what scrolled out of sight.
-    const save = within(saveCluster).getByRole('button', { name: /Save/ });
-    expect(strip).not.toContainElement(save);
-    expect(within(saveCluster).getAllByRole('button')).toHaveLength(2); // save + discard
+    // Done puts the bar away again while nothing is waiting to be saved.
+    fireEvent.click(screen.getByTestId('edit-done'));
+    expect(screen.getByTestId('edit-start')).toBeInTheDocument();
+  });
+
+  it('on a phone, shows the bar by itself while edits wait to be saved, and holds Done until they are', () => {
+    mobile = true;
+    renderToolbar({ dirty: 2 });
+
+    expect(screen.getByTestId('edit-save-cluster')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-done')).toBeDisabled();
   });
 
   it('keeps the dirty count on the pinned save button', () => {
@@ -150,6 +180,30 @@ describe('EditToolbar', () => {
     const saveCluster = screen.getByTestId('edit-save-cluster');
     expect(within(saveCluster).getByText('3')).toBeInTheDocument();
     expect(within(saveCluster).getByRole('button', { name: /Save/ })).toBeEnabled();
+  });
+});
+
+describe('EditToolbar while a placing tool is armed', () => {
+  // The cave and entrance tools wait for one click on the map. Their only sign used to be a
+  // pressed button in a crowded strip, so somebody who armed one and looked away clicked the map
+  // later and got a create dialog they did not expect.
+  it('says on the map what the next click will do, and offers a way out', () => {
+    renderToolbar({ mode: 'add-cave' });
+    const bar = screen.getByTestId('map-placing-bar');
+    expect(bar).toHaveTextContent(i18n.t('mapEdit.placingCave'));
+    expect(bar).toHaveTextContent(i18n.t('mapEdit.placingEscape'));
+    fireEvent.click(within(bar).getByRole('button', { name: i18n.t('common.cancel') }));
+    expect(controller.setMode).toHaveBeenCalledWith('none');
+  });
+
+  it('names the entrance tool for what it places', () => {
+    renderToolbar({ mode: 'add-entrance' });
+    expect(screen.getByTestId('map-placing-bar')).toHaveTextContent(i18n.t('mapEdit.placingEntrance'));
+  });
+
+  it('shows no such bar while nothing is armed', () => {
+    renderToolbar({ mode: 'none' });
+    expect(screen.queryByTestId('map-placing-bar')).not.toBeInTheDocument();
   });
 });
 

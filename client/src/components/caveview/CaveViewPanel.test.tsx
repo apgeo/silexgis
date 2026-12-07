@@ -375,11 +375,11 @@ describe('CaveViewPanel', () => {
 
   it('builds the viewer with the labels’ own plate unless a caller asks for the dark one', async () => {
     // Every screen that draws a party draws it through this panel and names no plate, so what a
-    // viewer is built with by default is what members and visitors see. Exactly these three
+    // viewer is built with by default is what members and visitors see. Exactly these four
     // options, and no theme: an option added to the default shows here.
     const { unmount } = render(<CaveViewPanel fileUrl="http://files.local/survey" fileName="demo.lox" />);
     await waitFor(() => expect(lastViewerConfig).toBeDefined());
-    expect(Object.keys(lastViewerConfig!).sort()).toEqual(['crsLookup', 'home', 'language']);
+    expect(Object.keys(lastViewerConfig!).sort()).toEqual(['crsLookup', 'home', 'hudScale', 'language']);
     unmount();
 
     // Named outright, the viewer's own plate is the same construction.
@@ -388,7 +388,7 @@ describe('CaveViewPanel', () => {
       <CaveViewPanel fileUrl="http://files.local/survey" fileName="demo.lox" markerLabels="derived" />,
     );
     await waitFor(() => expect(lastViewerConfig).toBeDefined());
-    expect(Object.keys(lastViewerConfig!).sort()).toEqual(['crsLookup', 'home', 'language']);
+    expect(Object.keys(lastViewerConfig!).sort()).toEqual(['crsLookup', 'home', 'hudScale', 'language']);
     derived.unmount();
 
     // Asked for, the dark plate is the one a movie of a trip is drawn with.
@@ -398,7 +398,7 @@ describe('CaveViewPanel', () => {
     expect(lastViewerConfig!.theme).toEqual({
       liveMarkers: { labelBackground: '#141414', labelText: '#ffffff', labelBackgroundOpacity: 0.8 },
     });
-    expect(Object.keys(lastViewerConfig!).sort()).toEqual(['crsLookup', 'home', 'language', 'theme']);
+    expect(Object.keys(lastViewerConfig!).sort()).toEqual(['crsLookup', 'home', 'hudScale', 'language', 'theme']);
   });
 
   it('builds the viewer in the language the interface is in, and builds no other when that changes', async () => {

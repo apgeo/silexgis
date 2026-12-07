@@ -89,7 +89,7 @@ public static class StorageReportEndpoints
         admin.MapGet("/report", LatestAsync)
             .WithSummary("The latest storage report: totals by kind, cave and account, the largest files, growth, and what could be deleted.")
             .WithDescription(
-                "Written once a day by a scheduled job; 404 storage.report_missing before the first. "
+                "Written once a day by a scheduled job; an empty 204 before the first has been written. "
                 + "Full administrators only: the report names caves, files and their owners across the whole "
                 + "installation, unfiltered, so a grant over the settings domain alone is not enough. Usable by "
                 + "an operator's monitoring, signed in as a full administrator, as it is.");
@@ -106,7 +106,7 @@ public static class StorageReportEndpoints
         return api;
     }
 
-    private static async Task<Results<Ok<StorageReportDto>, UnauthorizedHttpResult, ProblemHttpResult>> LatestAsync(
+    private static async Task<Results<Ok<StorageReportDto>, NoContent, UnauthorizedHttpResult, ProblemHttpResult>> LatestAsync(
         StorageReportService reports,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
@@ -123,7 +123,9 @@ public static class StorageReportEndpoints
         }
 
         var report = await reports.LatestAsync(ct);
-        return report is null ? ApiProblems.NotFound("storage.report_missing") : TypedResults.Ok(ToDto(report));
+        // No report yet is an installation that has not had its first daily run, not a missing
+        // resource: an empty answer lets the page say so without the browser recording a failure.
+        return report is null ? TypedResults.NoContent() : TypedResults.Ok(ToDto(report));
     }
 
     private static async Task<Results<Ok<StorageReportDto>, UnauthorizedHttpResult, ProblemHttpResult>> MeasureAsync(

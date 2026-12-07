@@ -207,7 +207,7 @@ export default function EventDetailPage() {
       />
       <Flex justify="space-between" align="start" wrap gap={12} style={{ marginBottom: 16 }}>
         <div>
-          <Typography.Title level={3} style={{ margin: 0 }} data-testid="event-title">
+          <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }} data-testid="event-title">
             {event.title}
           </Typography.Title>
           <Flex gap={8} style={{ marginTop: 8 }}>

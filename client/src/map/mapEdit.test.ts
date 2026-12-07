@@ -648,3 +648,48 @@ describe('the interactions the controller puts on the map', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 });
+
+describe('MapEditController while a placing tool is armed', () => {
+  function mapWithTarget(): { map: Map; target: HTMLDivElement } {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const map = realMap();
+    map.setTarget(target);
+    return { map, target };
+  }
+
+  it('marks the map for a placing cursor while armed, and unmarks it when disarmed', () => {
+    const { map, target } = mapWithTarget();
+    const controller = new MapEditController(map);
+    controller.setMode('add-entrance');
+    expect(target.classList.contains('map-placing')).toBe(true);
+    controller.setMode('modify');
+    expect(target.classList.contains('map-placing')).toBe(false);
+    controller.setMode('add-cave');
+    controller.dispose();
+    expect(target.classList.contains('map-placing')).toBe(false);
+    map.setTarget(undefined);
+    target.remove();
+  });
+
+  it('disarms on Escape, and Escape does nothing once nothing is armed', () => {
+    const { map, target } = mapWithTarget();
+    const controller = new MapEditController(map);
+    let state: EditState | undefined;
+    controller.subscribe((s) => {
+      state = s;
+    });
+    controller.setMode('add-cave');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(state?.mode).toBe('none');
+    expect(target.classList.contains('map-placing')).toBe(false);
+
+    // A Escape later, with another tool armed, belongs to that tool, not to this one.
+    controller.setMode('modify');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(state?.mode).toBe('modify');
+    controller.dispose();
+    map.setTarget(undefined);
+    target.remove();
+  });
+});

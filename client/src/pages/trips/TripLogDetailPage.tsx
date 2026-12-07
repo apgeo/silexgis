@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   CameraOutlined,
   DeleteOutlined,
@@ -12,18 +12,17 @@ import {
   Alert,
   App,
   Card,
+  Collapse,
   Descriptions,
   Flex,
-  Popconfirm,
   Spin,
   Tabs,
   Tag,
   Typography,
-  Upload,
 } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/client.ts';
 import {
   parseAccessActions,
@@ -54,6 +53,7 @@ import TripCover from '../../components/trips/TripCover.tsx';
 import TripGallerySection from '../../components/trips/TripGallerySection.tsx';
 import TripStateTag from '../../components/trips/TripStateTag.tsx';
 import PageHeader from '../../components/PageHeader.tsx';
+import PageMoreMenu, { type PageMoreAction } from '../../components/PageMoreMenu.tsx';
 import { participantRoleLabel } from '../../components/trips/participantRoles.ts';
 import { formatTripDates, formatUndergroundTime, isMultiDay } from '../../components/trips/tripDates.ts';
 import { formatDays } from '../../components/trips/tripRestoreWindow.ts';
@@ -99,7 +99,9 @@ function PersonTag({
       ? `${person.entryTime?.slice(0, 5) ?? '—'} – ${person.exitTime?.slice(0, 5) ?? '—'}`
       : null;
   return (
-    <Tag>
+    // Wraps its own words: a name, a role, two times and a note do not always fit across a
+    // narrow card, and a one-line tag ran past its edge.
+    <Tag className="tag-wraps">
       {person.name}
       {named && ` · ${participantRoleLabel(role, t)}`}
       {times && ` · ${times}`}
@@ -143,14 +145,18 @@ const TAB_KEYS = [
 type TabKey = (typeof TAB_KEYS)[number];
 const DEFAULT_TAB: TabKey = 'report';
 
+/** The stages of a trip that has not happened yet. */
+const PLAN_STATES: ReadonlySet<string> = new Set(['proposed', 'planned', 'confirmed', 'delayed']);
+
 const isTabKey = (value: string | null): value is TabKey =>
   value !== null && (TAB_KEYS as readonly string[]).includes(value);
 
 export default function TripLogDetailPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { id } = useParams<{ id: string }>();
+  const trackPicker = useRef<HTMLInputElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: trip, isPending, isError, error, refetch } = useTripLog(id);
   const { data: cavingGroups } = useCavingGroups();
@@ -249,6 +255,72 @@ export default function TripLogDetailPage() {
             period: formatDays(tripConfig.deletedRetentionDays, i18n.resolvedLanguage),
           });
 
+  const moreActions: PageMoreAction[] = [
+    // The write-up as a document rather than a form, for anybody who may read the trip:
+    // circulating one is not an act of editing it.
+    {
+      key: 'report',
+      icon: <FileTextOutlined />,
+      label: t('trips.report.open'),
+      to: `/trip-logs/${trip.id}/report`,
+      testId: 'trip-open-report',
+    },
+    // Who may read this trip, narrowed person by person. Its own right rather than a consequence
+    // of being able to edit the write-up: handing somebody the text and handing them the reader
+    // list are two different decisions. A trip contains nothing, so the dialog offers reach over
+    // this trip alone.
+    ...(canManagePermissions
+      ? [
+          {
+            key: 'permissions',
+            icon: <LockOutlined />,
+            label: t('permissions.button'),
+            onClick: () => setPermissionsOpen(true),
+            testId: 'trip-permissions',
+          },
+        ]
+      : []),
+    ...(canEdit
+      ? [
+          {
+            key: 'importTrack',
+            icon: <UploadOutlined />,
+            label: t('trips.track.import'),
+            disabled: importTrack.isPending,
+            onClick: () => trackPicker.current?.click(),
+            testId: 'trip-import-track',
+          },
+        ]
+      : []),
+  ];
+
+  // Not offered while the answer about restoring is still on its way: a confirmation opened before
+  // it would say less than the installation does. Once the asking is over the delete is offered
+  // whatever came of it — with the sentence, or without one where the installation could not be
+  // asked.
+  const removeAction: PageMoreAction | undefined = canDelete
+    ? {
+        key: 'delete',
+        icon: <DeleteOutlined />,
+        label: t('features.delete'),
+        disabled: retentionOutstanding,
+        testId: 'trip-delete',
+        onClick: () =>
+          modal.confirm({
+            title: t('trips.deleteConfirm'),
+            content: restoreHint,
+            okText: t('features.delete'),
+            okButtonProps: { danger: true },
+            onOk: () => onDelete(),
+          }),
+      }
+    : undefined;
+
+  // A trip still being planned has no report yet: its first tab is the plan — where the party
+  // meets, when it goes in and is expected back, who organises it — and the report's sections wait
+  // folded underneath until there is something to write in them.
+  const isPlan = PLAN_STATES.has(trip.state);
+
   return (
     <div style={{ padding: 24, maxWidth: 900 }}>
       {/* The badge sits with the title rather than down among the details: whether this has
@@ -261,47 +333,8 @@ export default function TripLogDetailPage() {
         style={{ marginBottom: 12 }}
         actions={
           <>
-            {/* The write-up as a document rather than a form, for anybody who may read the trip:
-                circulating one is not an act of editing it. */}
-            <Link to={`/trip-logs/${trip.id}/report`}>
-              <Button icon={<FileTextOutlined />} data-testid="trip-open-report">
-                {t('trips.report.open')}
-              </Button>
-            </Link>
-            {/* Who may read this trip, narrowed person by person. Its own right rather than a
-                consequence of being able to edit the write-up: handing somebody the text and
-                handing them the reader list are two different decisions. A trip contains nothing,
-                so the dialog offers reach over this trip alone. */}
-            {canManagePermissions && (
-              <Button
-                icon={<LockOutlined />}
-                onClick={() => setPermissionsOpen(true)}
-                data-testid="trip-permissions"
-              >
-                {t('permissions.button')}
-              </Button>
-            )}
-            {/* A day's recording becomes the sketch here rather than as a registry feature somebody
-                then redraws onto the trip. The picker hands the file over and uploads nothing
-                itself; the route is a trip write, so the act is offered where editing is. */}
-            {canEdit && (
-              <Upload
-                accept=".gpx"
-                showUploadList={false}
-                beforeUpload={(file) => {
-                  void importTrackFrom(file);
-                  return false;
-                }}
-              >
-                <Button
-                  icon={<UploadOutlined />}
-                  loading={importTrack.isPending}
-                  data-testid="trip-import-track"
-                >
-                  {t('trips.track.import')}
-                </Button>
-              </Upload>
-            )}
+            {/* The stage as one control, with announcing beside it as a button of its own, then
+                Edit: the actions an author reaches for. Everything else is under More. */}
             {(canEdit || canDelete) && (
               <>
                 <TripStateControl
@@ -315,34 +348,30 @@ export default function TripLogDetailPage() {
                     {t('trips.edit')}
                   </Button>
                 )}
-                {canDelete && (
-                  // Not offered while the answer about restoring is still on its way. A confirmation
-                  // opened before it would gain its second sentence a moment later, and gaining it
-                  // widens the box and carries its buttons sideways — measured, 271 pixels — so a
-                  // press already aimed at OK lands on nothing and the trip is still there. Once the
-                  // asking is over the delete is offered whatever came of it: with the sentence, or
-                  // without one where the installation could not be asked.
-                  <Popconfirm
-                    title={t('trips.deleteConfirm')}
-                    description={restoreHint}
-                    disabled={retentionOutstanding}
-                    onConfirm={() => void onDelete()}
-                  >
-                    <Button
-                      danger
-                      icon={<DeleteOutlined />}
-                      disabled={retentionOutstanding}
-                      data-testid="trip-delete"
-                    >
-                      {t('features.delete')}
-                    </Button>
-                  </Popconfirm>
-                )}
               </>
             )}
+            <PageMoreMenu testId="trip-more" actions={moreActions} remove={removeAction} />
           </>
         }
       />
+      {/* A day's recording becomes the sketch here rather than as a registry feature somebody
+          then redraws onto the trip. The picker hands the file over and uploads nothing itself;
+          it is opened from More, and drawn only for somebody who may write the trip. */}
+      {canEdit && (
+        <input
+          ref={trackPicker}
+          type="file"
+          accept=".gpx"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) {
+              void importTrackFrom(file);
+            }
+          }}
+        />
+      )}
 
       {/* The trip on screen is the last one read; a later read did not land. Said, with a way to
           ask again, rather than left to look current. */}
@@ -522,9 +551,41 @@ export default function TripLogDetailPage() {
         items={[
           {
             key: 'report',
-            label: t('trips.tabReport'),
+            label: isPlan ? t('trips.tabPlan') : t('trips.tabReport'),
             children: (
               <>
+                {isPlan && (
+                  <Card size="small" title={t('trips.tabPlan')} style={{ marginBottom: 16 }} data-testid="trip-plan">
+                    {trip.entryTime || trip.expectedReturnAt || trip.proposers.length > 0 ? (
+                      <Descriptions column={1} size="small">
+                        {trip.entryTime && (
+                          <Descriptions.Item label={t('trips.planGoingIn')}>
+                            {trip.entryTime.slice(0, 5)}
+                          </Descriptions.Item>
+                        )}
+                        {trip.expectedReturnAt && (
+                          <Descriptions.Item label={t('trips.planExpectedBack')}>
+                            {new Date(trip.expectedReturnAt).toLocaleString(i18n.resolvedLanguage, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })}
+                          </Descriptions.Item>
+                        )}
+                        {trip.proposers.length > 0 && (
+                          <Descriptions.Item label={t('trips.proposers')}>
+                            <Flex gap={4} wrap>
+                              {trip.proposers.map((p) => (
+                                <PersonTag key={`${p.caverId}-${p.roleId}`} person={p} roles={participantRoles} />
+                              ))}
+                            </Flex>
+                          </Descriptions.Item>
+                        )}
+                      </Descriptions>
+                    ) : (
+                      <Typography.Text type="secondary">{t('trips.planNothingYet')}</Typography.Text>
+                    )}
+                  </Card>
+                )}
                 {trip.meetingGeom && (
                   <Card
                     size="small"
@@ -570,7 +631,19 @@ export default function TripLogDetailPage() {
                 {/* What the trip found, what it took to get in, and what went wrong — each
                     measured against a schema the trip's purpose carries, so what a club asks a
                     report to record is a club's decision. */}
-                <TripSections trip={trip} canEdit={canEdit} />
+                {isPlan ? (
+                  <Collapse
+                    items={[
+                      {
+                        key: 'report',
+                        label: t('trips.planReportLater'),
+                        children: <TripSections trip={trip} canEdit={canEdit} />,
+                      },
+                    ]}
+                  />
+                ) : (
+                  <TripSections trip={trip} canEdit={canEdit} />
+                )}
               </>
             ),
           },

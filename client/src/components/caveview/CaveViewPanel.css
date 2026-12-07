@@ -422,6 +422,10 @@
 @media (max-width: 767px) {
   .caveview-panel-label-scale {
     top: 110px;
+    /* On the left: down the right edge at this height the viewer draws its colour key, and the
+       control stood over the key's top figure. The left edge below the toolbar holds nothing. */
+    right: auto;
+    left: 8px;
   }
 }
 
@@ -435,4 +439,23 @@
     min-width: 40px;
     min-height: 40px;
   }
+}
+
+/* ---- The second viewer ----
+
+   Its own strip of controls lies along the top right of the model, where the embedded viewer's
+   name-size control sits, and its compass at the top left, at a height that follows the strip's.
+   Beside the second viewer that control goes to the bottom left, which the viewer leaves empty at
+   every width: its scale bar is in the middle of that edge and its axes at the right. */
+.second-viewer-panel .caveview-panel-label-scale {
+  top: auto;
+  right: auto;
+  bottom: 8px;
+  left: 8px;
+}
+
+/* While it covers the screen, the element holding the second viewer is what the reader sees: the
+   page's background, not the browser's black, around and under the model. */
+.second-viewer-panel:fullscreen {
+  background: var(--ant-color-bg-container, #fff);
 }

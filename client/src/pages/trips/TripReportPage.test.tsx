@@ -228,7 +228,7 @@ describe('TripReportPage', () => {
   it('reads as the write-up of one trip: what it was for, who was there, and what it did', () => {
     const { container } = show(trip());
 
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Digging weekend');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Digging weekend');
     expect(container.textContent).toContain('Clubul Speo');
     expect(container.textContent).toContain('Padiș');
     // The cave the trip names, by name — resolved from the list the trip's own read handed over.

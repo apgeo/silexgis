@@ -77,7 +77,7 @@ export default function DeletedTripsPage() {
   return (
     <div style={{ padding: 24 }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 8 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('trips.deleted.title')}
         </Typography.Title>
         <Link to="/trip-logs">

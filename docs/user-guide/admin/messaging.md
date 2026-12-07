@@ -1,4 +1,4 @@
-# Messaging and delivery
+# Installation settings and message delivery
 
 🇬🇧 **English** · 🇷🇴 [Română](../ro/admin/messaging.md)
 
@@ -7,7 +7,7 @@
 
 ---
 
-**Administration → Messaging** configures where email and text messages go, what signing in
+**Administration → Installation settings** configures where email and text messages go, what signing in
 requires, and a handful of other installation-wide answers. **Administration → Message
 delivery** shows whether any of it is actually working.
 

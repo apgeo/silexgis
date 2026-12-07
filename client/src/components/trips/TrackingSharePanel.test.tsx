@@ -33,6 +33,12 @@ vi.mock('../../hooks/useCoarsePointer.ts', () => ({
 
 const { default: TrackingSharePanel } = await import('./TrackingSharePanel.tsx');
 
+/** Presses "make the link" and answers the question it asks before anything is made. */
+async function mintThroughConfirmation() {
+  fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+  fireEvent.click(await screen.findByTestId('trip-tracking-publish-mint-confirm'));
+}
+
 function view(canEdit = true, publishesRealNames = true, published = true) {
   return render(
     <App>
@@ -77,13 +83,47 @@ describe('publishing a tracked trip', () => {
     view();
     const card = screen.getByTestId('trip-tracking-publish');
     expect(card).not.toHaveTextContent(/Publish this trip/);
-    expect(card).toHaveTextContent(/anyone with the link/i);
+    expect(card).toHaveTextContent(/Public follow link/);
+    expect(card).toHaveTextContent(/anyone with the address/i);
     expect(card).toHaveTextContent(/no account/i);
+  });
+
+  /**
+   * One press used to put a page on the internet with the party's names and last places on it,
+   * while the members-only Publish at the top of the same page asks first. The one that reaches
+   * people with no account asks too, and says to whom, what and until when before anything exists.
+   */
+  it('asks once before making the link, saying who can open it, what it shows and until when', async () => {
+    view();
+
+    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    const question = await screen.findByTestId('trip-tracking-publish-mint-question');
+    expect(mint).not.toHaveBeenCalled();
+    expect(question).toHaveTextContent(/Anyone with the address/);
+    expect(question).toHaveTextContent(/without an account/);
+    expect(question).toHaveTextContent(/real names/);
+    expect(question).toHaveTextContent(/last reported/);
+    expect(question).toHaveTextContent(/until the watch is closed/);
+    expect(question).toHaveTextContent(/unless somebody has been given a name of their own/);
+
+    fireEvent.click(await screen.findByTestId('trip-tracking-publish-mint-confirm'));
+    await waitFor(() => expect(mint).toHaveBeenCalledTimes(1));
+  });
+
+  it('says in the question that names are not shown where the installation hides them', async () => {
+    view(true, false);
+
+    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    const question = await screen.findByTestId('trip-tracking-publish-mint-question');
+    expect(question).toHaveTextContent(/Caver 1/);
+    expect(question).not.toHaveTextContent(/real names/);
+    // A participant given a public name for this trip is shown under it whatever the setting.
+    expect(question).toHaveTextContent(/unless somebody has been given a name of their own/);
   });
 
   it('gives the end of a minted link as a day and a time of day, without seconds', async () => {
     view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
     const expires = await screen.findByTestId('trip-tracking-publish-minted-expires');
     // The mint answered 10:00:00Z; the sentence names the minute, never a ":00" of seconds.
     expect(expires.textContent).toMatch(/\d{1,2}:\d{2}(?!:\d)/);
@@ -135,6 +175,11 @@ describe('publishing a tracked trip', () => {
       /unless past trips are switched off for this installation, the same address goes on opening this trip among its cave’s past trips — the party with it — until the link is taken back/,
     );
     expect(ends).not.toHaveTextContent(/stops working|for ever/);
+    // Never folded behind "More": the general explanation above it may be, but this is the
+    // sentence about what readers without an account go on seeing, beside the button that
+    // publishes. A folded paragraph would show only its first clause.
+    expect(ends.querySelector('[data-folded]')).toBeNull();
+    expect(within(ends).queryByRole('button')).toBeNull();
   });
 
   /**
@@ -161,7 +206,7 @@ describe('publishing a tracked trip', () => {
   it('says when the minted address stops working, beside the address', async () => {
     view();
 
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
 
     await waitFor(() =>
       expect(screen.getByTestId('trip-tracking-publish-minted-expires')).toHaveTextContent(
@@ -289,7 +334,7 @@ describe('publishing a tracked trip', () => {
     expect(screen.getByTestId('trip-tracking-publish-names')).toHaveTextContent(
       /publishes real names/,
     );
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
 
     await waitFor(() =>
       expect(screen.getByTestId('trip-tracking-publish-minted-names')).toHaveTextContent(
@@ -305,7 +350,7 @@ describe('publishing a tracked trip', () => {
       /Names are not published here/,
     );
     expect(screen.getByTestId('trip-tracking-publish-names')).toHaveTextContent(/Caver 1/);
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
 
     await waitFor(() =>
       expect(screen.getByTestId('trip-tracking-publish-minted-names')).toHaveTextContent(
@@ -318,7 +363,7 @@ describe('publishing a tracked trip', () => {
     // Forced rather than chosen: the token exists in exactly one response and is stored only as a
     // hash, so there is no later moment at which either could be produced.
     view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
 
     await waitFor(() => expect(screen.getByTestId('trip-tracking-publish-minted')).toBeVisible());
     expect(screen.getByText(/only time it is shown/)).toBeInTheDocument();
@@ -333,7 +378,7 @@ describe('publishing a tracked trip', () => {
 
   it('names a language in the address and the block only when one is picked, and mints nothing for it', async () => {
     view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
     await waitFor(() => expect(screen.getByTestId('trip-tracking-publish-minted')).toBeVisible());
 
     const link = () => (screen.getByTestId('trip-tracking-publish-link') as HTMLInputElement).value;
@@ -358,9 +403,9 @@ describe('publishing a tracked trip', () => {
     expect(mint).toHaveBeenCalledTimes(1);
   });
 
-  it('captions the frame with the trip, since it will sit on somebody else’s page', () => {
+  it('captions the frame with the trip, since it will sit on somebody else’s page', async () => {
     view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
 
     return waitFor(() => {
       const embed = screen.getByTestId('trip-tracking-publish-snippet') as HTMLTextAreaElement;
@@ -420,7 +465,7 @@ describe('publishing a tracked trip', () => {
       error: null,
     };
     view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
     await waitFor(() => expect(screen.getByTestId('trip-tracking-publish-link')).toBeVisible());
 
     fireEvent.click(screen.getByTestId(`trip-tracking-publish-revoke-${SHARE}`));
@@ -461,7 +506,7 @@ describe('publishing a tracked trip', () => {
       error: null,
     };
     view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
     await waitFor(() => expect(screen.getByTestId('trip-tracking-publish-link')).toBeVisible());
 
     fireEvent.click(screen.getByTestId(`trip-tracking-publish-revoke-${OLD}`));
@@ -537,7 +582,7 @@ describe('publishing a tracked trip', () => {
     mint.mockRejectedValue(new ApiError(409, 'tracking.publication_refused_protected'));
     view();
 
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
 
     expect(await screen.findByText(/protected coordinates/)).toBeInTheDocument();
     expect(screen.queryByTestId('trip-tracking-publish-minted')).toBeNull();
@@ -652,7 +697,7 @@ describe('publishing a tracked trip', () => {
    */
   it('warns beside a fresh address when the server says a protected cave stands in the survey’s area', async () => {
     const plain = view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
     await waitFor(() => expect(screen.getByTestId('trip-tracking-publish-link')).toBeVisible());
     expect(screen.queryByTestId('trip-tracking-publish-bounds-warning')).toBeNull();
     plain.unmount();
@@ -665,7 +710,7 @@ describe('publishing a tracked trip', () => {
       protectedCaveWithinSurveyBounds: true,
     });
     view();
-    fireEvent.click(screen.getByTestId('trip-tracking-publish-mint'));
+    await mintThroughConfirmation();
 
     const warning = await screen.findByTestId('trip-tracking-publish-bounds-warning');
     expect(warning).toHaveTextContent(/check by position only/);

@@ -150,6 +150,10 @@ public static partial class FlybyBlenderBundle
                         photos: (plan.Annotations ?? []).Count(a => a.Kind == PlanAnnotationKind.Photo),
                         reveal: byDate
                             ? new FlybyBundleNotesReveal(ByDate: true, dates.LegsWithoutDate, dates.CavesOnTheSurveyDate, dates.CavesWithoutDate, revealed)
+                            {
+                                Months = scene.Reveal!.Counter == FlybyBundleRevealCounter.Month,
+                                PerDate = scene.Reveal!.Pacing == FlybyBundleRevealPacing.PerDate,
+                            }
                             : revealed ? new FlybyBundleNotesReveal(ByDate: false) : null,
                         lampReaches: (plan.Changes ?? []).Any(change =>
                             change is { Energy: not null, Target.Id: { } lit }
@@ -257,17 +261,25 @@ public static partial class FlybyBlenderBundle
         var by = scene.Reveal?.By ?? FlybyBundleRevealBy.Distance;
         var revealed = scene.Caves.Select(cave => scene.Reveal is null ? null : FlybyBundleRevealValues.Of(cave, by)).ToList();
         (double Min, double Max)? clock = null;
+
+        // Where every survey date is to take as long as every other: the dates of all the caves
+        // revealed, as decimal years — one list for all of them, because they run on one clock.
+        IReadOnlyList<double>? perDate = null;
         if (by == FlybyBundleRevealBy.Date && revealed.OfType<FlybyBundleRevealValues>().ToList() is { Count: > 0 } dated)
         {
             clock = (dated.Min(values => values.Min), dated.Max(values => values.Max));
             revealed = [.. revealed.Select(values => values?.From(clock.Value.Min))];
+            if (scene.Reveal!.Pacing == FlybyBundleRevealPacing.PerDate)
+            {
+                perDate = [.. revealed.OfType<FlybyBundleRevealValues>().SelectMany(values => values.Numbers).Distinct().Order()];
+            }
         }
 
         void Changing(string id, FlybyBundleLayerChanges layer, IReadOnlyList<FlybyBundleTintKey>? tint, FlybyBundleRevealValues? reveal)
         {
             var (threshold, front) = reveal is null
                 ? (null, null)
-                : Revealing(PlanTarget(id), clock ?? (reveal.Min, reveal.Max), revealFrom, revealTo, fps);
+                : Revealing(PlanTarget(id), clock ?? (reveal.Min, reveal.Max), perDate, revealFrom, revealTo, fps);
             var change = new PlanChange
             {
                 Target = new PlanChangeTarget { Id = id },
@@ -498,13 +510,22 @@ public static partial class FlybyBlenderBundle
         // plan as it stands, so the north arrow turns by the plan's own poses.
         var texts = Texts(scene, plan);
 
-        // By date, the year the reveal has got to, counted on the screen from the threshold of a
+        // By date, the year the reveal has got to — or the year and the month —, counted on the
+        // screen from the threshold of a
         // model that keys it: every revealed model is keyed on the one clock, so any of them says it.
         if (clock is { } years && timed.FirstOrDefault(change => change.Reveal is not null)?.Target is { } counted)
         {
             texts = (texts ?? new PlanScreenTexts()) with
             {
-                Items = [.. texts?.Items ?? [], RevealPlanner.Counter(counted, years.Min, years.Max)],
+                Items =
+                [
+                    .. texts?.Items ?? [],
+                    RevealPlanner.Counter(
+                        counted,
+                        years.Min,
+                        years.Max,
+                        unit: scene.Reveal!.Counter == FlybyBundleRevealCounter.Month ? PlanCounterUnit.Month : PlanCounterUnit.Number),
+                ],
             };
         }
 

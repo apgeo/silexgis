@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { EditOutlined, MinusCircleOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
+import { EditOutlined, LinkOutlined, MinusCircleOutlined, StarFilled, StarOutlined } from '@ant-design/icons';
 import { Alert, App, Breadcrumb, Flex, Spin, Tooltip, Typography, theme } from 'antd';
 import Button from '../../components/Button.tsx';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
@@ -194,9 +194,16 @@ export default function AlbumDetailPage() {
 
       <Flex justify="space-between" align="flex-start" style={{ marginBottom: 16 }}>
         <div>
-          <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 4 }}>
+          <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0, marginBottom: 4 }}>
             {album.title}
           </Typography.Title>
+          {/* The same words the album's card uses: a link that opens the album to anybody is the
+              one fact about it a member should not have to go back to the list to find. */}
+          {album.hasActiveShare && (
+            <Typography.Text type="success" data-testid="album-shared-by-link">
+              <LinkOutlined /> {t('gallery.sharedByLink')}
+            </Typography.Text>
+          )}
           {album.description && (
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
               {album.description}

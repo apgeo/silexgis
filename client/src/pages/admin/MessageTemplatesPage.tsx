@@ -45,7 +45,7 @@ export default function MessageTemplatesPage() {
 
   return (
     <Flex vertical gap={16} style={{ padding: 16 }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
+      <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
         <FileTextOutlined /> {t('admin.templates.title')}
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>

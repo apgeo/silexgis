@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { Flex, InputNumber, Select, Space, Tooltip } from 'antd';
+import { Flex, InputNumber, Select, Space, Tooltip, Typography } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { anchorScopes, isOnGlobe } from '../../filters/spatial.ts';
@@ -49,6 +49,7 @@ export default function SortControl({ world, sorts, value, onChange }: SortContr
 
   return (
     <Flex gap={8} wrap align="center" data-testid="filter-sort">
+      <Typography.Text>{t('filters.editor.sort')}</Typography.Text>
       <Select
         aria-label={t('filters.editor.sort')}
         data-testid="filter-sort-key"

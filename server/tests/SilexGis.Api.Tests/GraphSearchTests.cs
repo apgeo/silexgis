@@ -126,6 +126,26 @@ public sealed class GraphSearchTests : IAsyncLifetime, IDisposable, IClassFixtur
         (await SearchAsync(kit.Owner, $"q={tagName}&types=tag")).Count.ShouldBe(1);
     }
 
+    /// <summary>
+    /// The typed text is read literally: a "%" is a percent sign the tag's name must hold, not a
+    /// wildcard that offers every tag around it.
+    /// </summary>
+    [Fact]
+    public async Task A_percent_sign_in_the_search_offers_only_a_tag_that_has_one()
+    {
+        var token = Token();
+        var feature = await kit.FeatureAsync($"Graf procent {token}");
+        foreach (var tagName in new[] { $"{token}50% off", $"{token}500 off" })
+        {
+            var tagged = await kit.Owner.PostAsJsonAsync(
+                "/api/v1/taggings", new { tagName, entityType = "feature", entityId = feature });
+            tagged.IsSuccessStatusCode.ShouldBeTrue(await tagged.Content.ReadAsStringAsync());
+        }
+
+        var hits = await SearchAsync(kit.Viewer, $"q={Uri.EscapeDataString($"{token}50%")}&types=tag");
+        hits.Select(h => h.GetProperty("title").GetString()).ShouldBe([$"{token}50% off"]);
+    }
+
     [Fact]
     public async Task Kinds_and_limit_narrow_the_hits_and_every_hit_opens_as_a_seed()
     {

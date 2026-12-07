@@ -3,8 +3,8 @@
 Source: https://github.com/apgeo/CaveView.js — this project's fork of
 https://github.com/aardgoose/CaveView.js (MIT license, see `LICENSE` in this directory).
 
-Vendored build: distribution version **2.9.0-slx.24**, built from the fork's `silexgis`
-branch at commit `ba31839e` — the upstream **2.9.0 release tag** plus the fork's changes
+Vendored build: distribution version **2.9.0-slx.26**, built from the fork's `silexgis`
+branch at commit `7b2c1fb2` — the upstream **2.9.0 release tag** plus the fork's changes
 (each also kept on its own dev-based `feature/*` branch so upstream can take them): the
 dispose-handler typo fix, the `crsLookup` configuration option the app uses to resolve
 coordinate systems locally instead of via epsg.io, a navigation and hover API
@@ -348,6 +348,22 @@ the viewer so every host has it. Nothing here calls it yet, so nothing this appl
 - **`matchStationSplay( ref, { length, compass, clino } )`** — the splay of a station that best matches
   one measured from it, and whether it is within 25°.
 
+**What slx.25 and slx.26 change over slx.24** — things a reader sees, all of them in the viewer's own
+drawing, so this application's code is unchanged by them.
+
+- **The toolbar's controls are titled from the catalogue**, and titled again when a catalogue arrives
+  after the toolbar was drawn, so a Romanian reader no longer hovers English tooltips over the viewer's
+  own buttons.
+- **A refused fullscreen covers the window** whatever holds the viewer's container. Where a browser
+  refuses the fullscreen request (an embedded page, some phones), the viewer is laid over the whole
+  window by its class, above the host's own sizing; the stacking order is a custom property a host
+  can change.
+- **The Romanian catalogue's height-shading corrections are now the fork's own**, so they are no
+  longer a local edit that the next vendoring could lose.
+- **The dials' read-outs and the inclination key stay inside the view** at any `hudScale`. Before,
+  "-90°", "000°" and the last character of the key's labels were drawn past the right edge of a
+  narrow viewer, which is how a phone shows it.
+
 `CV2.STATION_MARK` says a build has all of it. The fork's test went from 101 assertions to 110. Only the
 bundle differs from slx.23's; the four workers, the stylesheet, the logo and the catalogue are
 byte-identical. One older check of the test, a host taking fullscreen after the viewer was refused it,
@@ -394,9 +410,11 @@ turns that into a load failure until a full reload — then delete it in the rel
 after. (Earlier `2.9.0-slx.*` directories were removed rather than kept: none reached a release, so no
 browser can be holding it.) Do not edit the vendored files in place.
 
-`v2.9.0-slx.23/` is kept beside the current one under that rule: both running installations, the
-club's expedition instance and the demonstration server, load it, so it is the one a browser there
-can still be holding when they are next updated. `v2.9.0-slx.18/` went with slx.24: it was kept
+`v2.9.0-slx.23/` is kept beside the current one under that rule: the club's expedition instance
+loads it, so it is the one a browser there can still be holding when that instance is next updated.
+`v2.9.0-slx.24/` went with slx.26 without being kept although the demonstration server loads it: only
+two directories are kept, and a tab left open on the showcase across its next update costs one
+reload. `v2.9.0-slx.18/` went with slx.24: it was kept
 while the expedition instance loaded it, and that instance has loaded slx.23 since its update of
 2026-11-23. `v2.9.0-slx.21/` went with slx.23 on the same reasoning
 that took slx.19 with slx.21: only two directories are kept, slx.18 is the one an installation with
@@ -415,12 +433,12 @@ any further change to the fork — a fix found while vendoring included — is a
 version and a new directory. slx.12 was rebuilt in its own directory once, from `563b763b` to
 `5f14d910`, before it reached a release; that was the last time.
 
-**This build was verified to reproduce.** `v2.9.0-slx.24/js/CaveView2.min.js` (SHA-256
-`5640a15a4cd15eb10df8f88cfbe1031f4f1f9e1520083619673254f61b203793`) is byte-identical to a
-fresh `npm ci && npm run build` of commit `ba31839e` in a clean clone of the fork, made
+**This build was verified to reproduce.** `v2.9.0-slx.26/js/CaveView2.min.js` (SHA-256
+`196aefd636e755985b49b079dccda791e38a208bbdf9a3578eb9024cb9291b9a`) is byte-identical to a
+fresh `npm ci && npm run build` of commit `7b2c1fb2` in a clean clone of the fork, made
 separately from the build it was copied from — as is every other file vendored here: the four
 workers, the stylesheet and the logo, and the catalogue, which is the fork's tracked file
-(slx.23's bundle, `74be814f…`, reproduced the same way from `d5a593a2`, slx.21's bundle, `8759117a…`, reproduced the same way from `fe653e15`, slx.19's, `64f683e2…`, reproduced the same way from `9baecd09`, slx.18's, `ca377414…`, reproduced the same way from `6b3ef586`, slx.16's, `c38f5f51…`,
+(slx.24's bundle, `5640a15a…`, reproduced the same way from `ba31839e`, slx.23's bundle, `74be814f…`, reproduced the same way from `d5a593a2`, slx.21's bundle, `8759117a…`, reproduced the same way from `fe653e15`, slx.19's, `64f683e2…`, reproduced the same way from `9baecd09`, slx.18's, `ca377414…`, reproduced the same way from `6b3ef586`, slx.16's, `c38f5f51…`,
 from `02abcae5`, slx.15's, `0baf1d80…`, reproduced the same way from `5647a5fd`, slx.14's, `7b6b4024…`,
 from `4ff3ecbd`, slx.13's, `31a2d6cd…`, from `f4c94bb2`, and slx.12's, `b12cb7da…`, from
 `5f14d910`). (An earlier build, from `ed0322e5`, was checked the same way against the bundle

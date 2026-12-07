@@ -53,6 +53,10 @@ vi.mock('../../api/hooks.ts', async () => {
     useFeatureTypes: () => ({ data: [] }),
     useCreateCave: () => ({ mutateAsync: createCave, isPending: false }),
     useUpdateCave: () => ({ mutateAsync: updateCave, isPending: false }),
+    // The caving-group picker the access section shows once "Caving group" is chosen.
+    useCavingGroups: () => ({ data: [{ id: 'group-1', name: 'Speo Club', slug: 'speo-club' }], isLoading: false }),
+    useCreateCavingGroup: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useCan: () => false,
   };
 });
 
@@ -337,6 +341,24 @@ describe('CaveFormPage left with typed work', () => {
     expect(screen.queryAllByTestId('discard-confirm')).toHaveLength(0);
   });
 
+  it('opens the saved cave at its top, not where the form was scrolled to', async () => {
+    // The application scrolls one element, the main content area, and it outlives the move from
+    // the form to the cave: left alone, the cave opens as far down as the form was read.
+    const main = document.createElement('div');
+    main.id = 'main-content';
+    document.body.appendChild(main);
+    try {
+      const view = render(fromSheet(), { container: main });
+      await waitFor(() => expect(nameInput(view.container)).toHaveValue('Peștera de Test'));
+      main.scrollTop = 900;
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByTestId('cave-sheet')).toBeInTheDocument();
+      expect(main.scrollTop).toBe(0);
+    } finally {
+      main.remove();
+    }
+  });
+
   it('has the browser ask before a reload or a closed tab only while something is typed', async () => {
     const unloadAsks = () => {
       const event = new Event('beforeunload', { cancelable: true });
@@ -381,5 +403,55 @@ describe('a refused save on the long cave form', () => {
     await vi.waitFor(() => expect(identification).toHaveAttribute('aria-expanded', 'true'));
     await vi.waitFor(() => expect(document.activeElement).toBe(nameInput(container)));
     expect(updateCave).not.toHaveBeenCalled();
+  });
+});
+
+describe('a cave marked for a caving group', () => {
+  async function accessSection() {
+    const view = render(page());
+    await waitFor(() => expect(nameInput(view.container)).toHaveValue('Peștera de Test'));
+    if (!screen.queryByTestId('cave-form-caving-group')) {
+      fireEvent.click(screen.getByText('Access'));
+    }
+    await screen.findByTestId('cave-form-caving-group');
+    return view;
+  }
+
+  it('warns that only its editors can see it while no group is named, and saves it as it is', async () => {
+    caveOnScreen = aCave({ visibility: 'cavingGroup', cavingGroupId: null });
+    await accessSection();
+    expect(screen.getByTestId('cave-form-unnamed-group-warning')).toHaveTextContent(/No caving group is named/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCave).toHaveBeenCalledTimes(1));
+    const { body } = updateCave.mock.calls[0][0] as { body: CaveWrite };
+    expect(body).toMatchObject({ visibility: 'cavingGroup', cavingGroupId: null });
+  });
+
+  it('sends no group once the editor clears the picker, rather than keeping the stored one', async () => {
+    caveOnScreen = aCave({ visibility: 'cavingGroup', cavingGroupId: 'group-1' });
+    const view = await accessSection();
+    const picker = screen.getByTestId('cave-form-caving-group');
+    const clear = picker.querySelector('.ant-select-clear') ?? view.container.querySelector('.ant-select-clear');
+    expect(clear).not.toBeNull();
+    fireEvent.mouseDown(clear!);
+    fireEvent.click(clear!);
+    await screen.findByTestId('cave-form-unnamed-group-warning');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCave).toHaveBeenCalledTimes(1));
+    const { body } = updateCave.mock.calls[0][0] as { body: CaveWrite };
+    expect(body).toMatchObject({ visibility: 'cavingGroup', cavingGroupId: null });
+  });
+
+  it('says nothing once the cave names its group, and sends that group', async () => {
+    caveOnScreen = aCave({ visibility: 'cavingGroup', cavingGroupId: 'group-1' });
+    await accessSection();
+    expect(screen.queryByTestId('cave-form-unnamed-group-warning')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCave).toHaveBeenCalledTimes(1));
+    const { body } = updateCave.mock.calls[0][0] as { body: CaveWrite };
+    expect(body).toMatchObject({ visibility: 'cavingGroup', cavingGroupId: 'group-1' });
   });
 });

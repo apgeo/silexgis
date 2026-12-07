@@ -6,6 +6,7 @@
 export * from './hooks/types.ts';
 export * from './hooks/queryKeys.ts';
 export * from './hooks/me.ts';
+export * from './hooks/about.ts';
 export * from './hooks/notifications.ts';
 export * from './hooks/access.ts';
 export * from './hooks/admin.ts';

@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   /** The album's pictures; emptied by the test about an empty album. */
   photoIds: ['p1'] as string[],
   writes: true,
+  /** Whether the album has a working share link, as its read says. */
+  shared: false,
   refetchAlbum: vi.fn(),
   refetchPhotos: vi.fn(),
 }));
@@ -51,7 +53,7 @@ vi.mock('../../api/hooks.ts', async (importActual) => {
       state.albumError
         ? { data: undefined, isPending: false, isError: true, error: state.albumError, refetch: state.refetchAlbum }
         : {
-            data: { id: 'album-1', title: 'Sample album', description: null, coverDocumentId: null },
+            data: { id: 'album-1', title: 'Sample album', description: null, coverDocumentId: null, hasActiveShare: state.shared },
             isPending: false,
             isError: false,
             refetch: state.refetchAlbum,
@@ -97,6 +99,7 @@ beforeEach(() => {
   state.photosFailed = false;
   state.photoIds = ['p1'];
   state.writes = true;
+  state.shared = false;
   state.refetchAlbum.mockReset();
   state.refetchPhotos.mockReset();
   unhandled.mockReset();
@@ -120,6 +123,17 @@ function draw() {
 }
 
 describe('AlbumDetailPage', () => {
+  it('says on the album itself that it is shared by link, and only when it is', () => {
+    state.shared = true;
+    draw();
+    expect(screen.getByTestId('album-shared-by-link')).toHaveTextContent(en.gallery.sharedByLink);
+
+    cleanup();
+    state.shared = false;
+    draw();
+    expect(screen.queryByTestId('album-shared-by-link')).toBeNull();
+  });
+
   it('offers a way to add pictures from an empty album, to somebody who may add them', () => {
     state.photoIds = [];
     draw();

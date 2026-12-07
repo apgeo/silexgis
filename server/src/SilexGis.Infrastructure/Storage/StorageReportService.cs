@@ -533,22 +533,19 @@ public sealed class StorageReportService(
         long freed = 0;
         foreach (var session in expired)
         {
-            var claimed = await db.UploadSessions.Where(s => s.Id == session.Id && s.ExpiresAt <= now).ExecuteDeleteAsync(ct);
-            if (claimed == 0)
+            var outcome = await ExpiredUploadSessions.CollectAsync(
+                db, fileStore, thumbnails, logger, session.Id, session.StoragePath, now, ct);
+            if (outcome == ExpiredSessionOutcome.NotClaimed)
             {
                 continue;
             }
 
             items++;
-            freed += session.ReceivedBytes;
-            try
+
+            // Bytes a stored file still uses were not given back, so they are not counted as freed.
+            if (outcome == ExpiredSessionOutcome.Deleted)
             {
-                await fileStore.DeleteAsync(session.StoragePath, ct);
-                thumbnails.Purge(session.Id);
-            }
-            catch (IOException e)
-            {
-                logger.LogWarning(e, "Could not delete the partial content of upload session {SessionId}", session.Id);
+                freed += session.ReceivedBytes;
             }
         }
 

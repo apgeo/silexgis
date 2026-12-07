@@ -15,6 +15,7 @@ import {
   type RenderNode,
   type RenderNodeIssued,
 } from '../../api/hooks/flybyRenders.ts';
+import HiddenPageTitle from '../../components/a11y/HiddenPageTitle.tsx';
 
 const NAME_MAX_LENGTH = 100;
 
@@ -136,6 +137,9 @@ export default function RenderNodesPage() {
 
   return (
     <Flex vertical gap={16}>
+      {/* The card carries the page's name visibly; the page's first-level heading says it once more
+          for a screen reader rather than restyling the card. */}
+      <HiddenPageTitle>{t('renderNodes.title')}</HiddenPageTitle>
       <Card size="small" title={t('renderNodes.title')}>
         <Flex vertical gap={12}>
           <Typography.Paragraph type="secondary" style={{ margin: 0 }}>

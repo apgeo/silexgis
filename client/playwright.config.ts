@@ -86,6 +86,9 @@ const PHONE_ONLY_SPECS = [
   // Deciding an upload from a phone: the reviewer's queue and batch page are laid out for a
   // finger at a phone's width, and must not grow wider than the screen.
   /(^|\/)review-uploader-mobile\.spec\.ts$/,
+  // The switch between the two survey viewers and the second viewer's strip of controls at a
+  // phone's width: the strip folds and grows its buttons under a finger, which only a phone shows.
+  /(^|\/)survey-viewer-switch-mobile\.spec\.ts$/,
 ];
 
 export default defineConfig({

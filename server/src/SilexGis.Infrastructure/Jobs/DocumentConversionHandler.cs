@@ -39,6 +39,24 @@ public sealed class DocumentConversionHandler(
 {
     public string Kind => ProcessingJobKinds.DocumentConversion;
 
+    /// <summary>
+    /// A conversion given up by the queue stops reading "pending". It is closed as deferred, not
+    /// failed: nothing says the file is at fault (the process died under it, which is a fact
+    /// about the attempts), and deferred is the state a hand-started sweep picks up again.
+    /// A file whose conversion already settled is left as it is.
+    /// </summary>
+    public async Task AbandonedAsync(ProcessingJob job, CancellationToken ct)
+    {
+        if (AbandonedJob.PayloadOf<DocumentConversionPayload>(job) is not { } payload)
+        {
+            return;
+        }
+
+        await db.StoredFiles
+            .Where(f => f.Id == payload.FileId && f.Conversion == ConversionState.Pending)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.Conversion, ConversionState.Deferred), ct);
+    }
+
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
     {
         var payload = JsonSerializer.Deserialize<DocumentConversionPayload>(job.Payload, JsonSerializerOptions.Web)

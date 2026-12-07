@@ -23,8 +23,9 @@ public sealed class SpeologieOptions
 
     /// <summary>
     /// The personal API key, obtained from the catalogue's own profile page. Empty means the
-    /// integration is off. Never committed — this is supplied through the environment or through
-    /// the administrator settings screen, both of which keep it out of the repository.
+    /// integration is off. Set on the server only (the environment, or the server's own settings
+    /// file), never committed and never stored in the database: the application has no screen for
+    /// it, so it is one less secret an administrator account or a database backup can expose.
     /// </summary>
     public string ApiKey { get; set; } = string.Empty;
 

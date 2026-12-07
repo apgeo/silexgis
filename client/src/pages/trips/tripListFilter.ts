@@ -98,6 +98,24 @@ export const clearedTripListFilter = (current: TripListFilter): TripListFilter =
 });
 
 /** Whether anything at all is narrowing the listing, which is what makes a reset offerable. */
+/**
+ * How many narrowings are on besides the search box — the number a phone shows on the button its
+ * other filters fold behind. A date range counts once, however many of its ends are set.
+ */
+export function tripListFoldedCount(filter: TripListFilter): number {
+  return [
+    filter.from !== undefined || filter.to !== undefined,
+    filter.types.length > 0,
+    filter.states.length > 0,
+    filter.visibilities.length > 0,
+    filter.hadIncident !== undefined,
+    filter.participantIds.length > 0,
+    filter.areaIds.length > 0,
+    filter.caveId !== undefined,
+    filter.expeditionId !== undefined,
+  ].filter(Boolean).length;
+}
+
 export function isTripListNarrowed(filter: TripListFilter): boolean {
   return (
     filter.search.trim() !== '' ||

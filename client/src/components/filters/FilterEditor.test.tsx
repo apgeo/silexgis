@@ -117,6 +117,17 @@ const REGISTRY: FilterNode = {
 };
 
 describe('the condition editor', () => {
+  it('keeps a condition\'s delete on the condition\'s own row, however wide its fields wrap', () => {
+    show(REGISTRY);
+
+    const remove = screen.getByTestId('filter-editor-remove-0');
+    const row = remove.parentElement!;
+    // The fields wrap among themselves; the delete is beside them, on a row that never wraps it
+    // under them onto a line of its own.
+    expect(row).not.toHaveClass('ant-flex-wrap-wrap');
+    expect(within(row).getByTestId('filter-editor-not-0')).toBeInTheDocument();
+  });
+
   it('gives back the document it was opened on when nothing is changed', () => {
     const onApply = show(REGISTRY);
 
@@ -491,6 +502,14 @@ describe('nearest first', () => {
     render(<FilterEditor world="feature" document={doc(null)} onApply={onApply} sortable />);
     return onApply;
   }
+
+  it('says what the order control is, in words beside it', () => {
+    sorts = ['updated', 'title'];
+    showSortable();
+    const sort = screen.getByTestId('filter-sort');
+    expect(within(sort).getByText('Sort by')).toBeVisible();
+    expect(within(sort).getByRole('combobox', { name: 'Sort by' })).toBeInTheDocument();
+  });
 
   it('is not offered where the page orders results its own way', () => {
     sorts = ['updated', 'proximity'];

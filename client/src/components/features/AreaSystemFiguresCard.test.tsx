@@ -59,7 +59,7 @@ describe('AreaSystemFiguresCard', () => {
     renderCard();
 
     expect(await screen.findByText(/closed to you adds nothing here/i)).toBeTruthy();
-    expect(screen.getByText('1300.0 m')).toBeTruthy();
+    expect(screen.getByText('1,300.0 m')).toBeTruthy();
     expect(screen.getByText('600.0 m')).toBeTruthy();
     // The spread between entrances and the potential depth both come to 500 m here.
     expect(screen.getAllByText('500.0 m')).toHaveLength(2);

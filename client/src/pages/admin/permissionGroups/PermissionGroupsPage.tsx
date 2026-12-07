@@ -4,6 +4,7 @@ import { DeleteOutlined, LockOutlined, PlusOutlined, SafetyCertificateOutlined }
 import { App, Alert, Flex, Form, Input, Modal, Popconfirm, Spin, Table, Tag, Typography } from 'antd';
 import Button from '../../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
+import { builtInName, permissionGroupDescription } from '../../../i18n/builtInNames.ts';
 import { useSearchParams } from 'react-router';
 import {
   hasAccessAction,
@@ -93,7 +94,7 @@ export default function PermissionGroupsPage() {
   return (
     <div style={{ padding: 24, maxWidth: 1100 }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           <SafetyCertificateOutlined /> {t('permissionGroups.title')}
         </Typography.Title>
         {canCreate && (
@@ -141,9 +142,12 @@ export default function PermissionGroupsPage() {
           {
             title: t('permissionGroups.name'),
             dataIndex: 'name',
+            // A built-in group reads in the reader's language until an administrator renames it.
             render: (name: string, group) => (
               <Flex gap={8} align="center">
-                <Typography.Link onClick={() => setEditingId(group.id)}>{name}</Typography.Link>
+                <Typography.Link onClick={() => setEditingId(group.id)}>
+                  {builtInName('permissionGroups', { code: group.slug, name }, t)}
+                </Typography.Link>
                 {group.isProtected && (
                   <Tag icon={<LockOutlined />}>{t('permissionGroups.protected')}</Tag>
                 )}
@@ -151,7 +155,15 @@ export default function PermissionGroupsPage() {
               </Flex>
             ),
           },
-          { title: t('permissionGroups.description'), dataIndex: 'description', ellipsis: true },
+          {
+            title: t('permissionGroups.description'),
+            dataIndex: 'description',
+            ellipsis: true,
+            // What an administrator wrote, or — for a built-in group nobody has described — one line
+            // on what it is for.
+            render: (description: string | null, group) =>
+              description || permissionGroupDescription(group.slug, t),
+          },
           {
             title: t('permissionGroups.membersColumn'),
             dataIndex: 'memberCount',

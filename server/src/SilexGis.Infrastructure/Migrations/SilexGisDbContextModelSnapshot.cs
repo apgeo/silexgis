@@ -3356,6 +3356,10 @@ namespace SilexGis.Infrastructure.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex(new[] { "Geom" }, "ix_features_geom_entrances"), "gist");
 
+                    b.HasIndex(new[] { "Id" }, "ix_features_unnamed_caving_group")
+                        .HasDatabaseName("ix_features_unnamed_caving_group")
+                        .HasFilter("visibility = 1 AND caving_group_id IS NULL");
+
                     b.HasIndex(new[] { "UpdatedAt", "Id" }, "ix_features_updated_at_id")
                         .HasDatabaseName("ix_features_updated_at_id")
                         .HasFilter("deleted_at IS NULL");
@@ -6933,6 +6937,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("processing_error");
+
+                    b.Property<int?>("ReaderVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("reader_version");
 
                     b.Property<string>("RootSurveyName")
                         .HasMaxLength(400)

@@ -2,6 +2,7 @@
 import { App } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 
@@ -19,6 +20,9 @@ vi.mock('../../api/client.ts', async () => {
   return { ...actual, api: { GET: (...args: unknown[]) => get(...args) } };
 });
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => phone.on }));
+
 const { default: AuditPage } = await import('./AuditPage.tsx');
 
 const entries = {
@@ -34,6 +38,7 @@ const entries = {
       entityType: 'InventedThing',
       entityId: 'thing-1',
       changes: null,
+      recordName: null,
     },
   ],
 };
@@ -48,20 +53,38 @@ const refused = (status: number, code: string) => ({
 function show() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <App>
-        <AuditPage />
-      </App>
+      <MemoryRouter>
+        <App>
+          <AuditPage />
+        </App>
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
   get.mockReset();
+  phone.on = false;
 });
 
 afterEach(cleanup);
 
 describe('the audit page', () => {
+  it('draws each entry as a card of its own on a phone, every value named, and a table on a wide screen', async () => {
+    get.mockResolvedValue(answered(entries));
+    phone.on = true;
+    show();
+
+    const user = await screen.findByText('ana.invented');
+    expect(user.closest('.table-stacked-on-phone')).not.toBeNull();
+    expect(user.closest('td')).toHaveAttribute('data-label', 'User');
+    cleanup();
+
+    phone.on = false;
+    show();
+    expect((await screen.findByText('ana.invented')).closest('.table-stacked-on-phone')).toBeNull();
+  });
+
   it('names the kind of record in words, and an automatic change as the system\'s', async () => {
     get.mockResolvedValue(
       answered({
@@ -73,6 +96,25 @@ describe('the audit page', () => {
 
     expect(await screen.findByText('Entrance')).toBeInTheDocument();
     expect(screen.getByText('System')).toBeInTheDocument();
+  });
+
+  it('names a record the reader may read, as a link to its page, and shows none for one withheld', async () => {
+    get.mockResolvedValue(
+      answered({
+        ...entries,
+        totalItems: 2,
+        items: [
+          { ...entries.items[0], id: 'e1', entityType: 'TripLog', entityId: 'trip-1', recordName: 'Invented trip' },
+          { ...entries.items[0], id: 'e2', entityType: 'TripLog', entityId: 'trip-2', recordName: null },
+        ],
+      }),
+    );
+    show();
+
+    const link = await screen.findByRole('link', { name: 'Invented trip' });
+    expect(link).toHaveAttribute('href', '/trip-logs/trip-1');
+    expect(screen.getByText('trip-2')).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
   it('lists who changed what', async () => {

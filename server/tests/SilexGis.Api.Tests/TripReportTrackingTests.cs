@@ -955,8 +955,7 @@ public sealed class TripReportTrackingTests : IAsyncLifetime, IDisposable, IClas
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         response.Content.Headers.ContentType!.MediaType.ShouldBe("application/pdf");
         var name = response.Content.Headers.ContentDisposition!.FileName.ShouldNotBeNull().Trim('"');
-        name.ShouldStartWith("trip-report-");
-        name.ShouldEndWith(".pdf");
+        name.ShouldMatch(@"^(Trip report|Raport de tură) - .+ - \d{4}-\d{2}-\d{2} - [0-9a-f]{8}\.pdf$");
         Encoding.ASCII.GetString(await response.Content.ReadAsByteArrayAsync(), 0, 4).ShouldBe("%PDF");
     }
 

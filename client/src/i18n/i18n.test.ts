@@ -2,6 +2,7 @@
 import i18next from 'i18next';
 import i18n from './index.ts';
 import { CHOICE_KEY } from './languageStorage.ts';
+import { BUILT_IN_NAMES } from './builtInNames.ts';
 import { describe, expect, it } from 'vitest';
 import type {
   AccessDomainName,
@@ -66,6 +67,7 @@ import { SEEDED_PARTICIPANT_ROLE_CODES } from '../components/trips/participantRo
 import { TRACKING_CSV_PROBLEMS } from '../components/trips/trackingCsvProblems.ts';
 import { TRACKING_PROBLEM_MESSAGE_KEYS } from '../components/trips/trackingProblems.ts';
 import { PUBLISHED_LINK_STATUSES } from '../pages/admin/publishedLinkStatuses.ts';
+import { MAINTENANCE_SWEEP_TEXT_KEYS } from '../pages/admin/maintenanceSweeps.ts';
 import { SEEDED_TRIP_TYPE_CODES } from '../components/trips/tripTypes.ts';
 import {
   HILLSHADE_LIGHTINGS,
@@ -909,6 +911,23 @@ describe('i18n locales', () => {
     expect(Object.keys(roSources).sort()).toEqual(sources.sort());
   });
 
+  /**
+   * A sweep's title and explanation are looked up through a key built from its kind, which the scan
+   * over literal keys cannot see; a sweep left unworded would show its lookup key on the one page
+   * an operator reads to decide whether to run it.
+   */
+  it('every maintenance sweep and job state is named and explained in both locales, and none is left over', () => {
+    const keys = Object.values(MAINTENANCE_SWEEP_TEXT_KEYS);
+    for (const locale of [en, ro]) {
+      const sweeps: Record<string, { title?: string; body?: string }> = locale.maintenance.sweeps;
+      expect(keys.filter((key) => !sweeps[key]?.title || !sweeps[key]?.body)).toEqual([]);
+      expect(Object.keys(sweeps).sort()).toEqual([...keys].sort());
+    }
+    const statuses: components['schemas']['ProcessingJobStatus'][] = ['queued', 'running', 'succeeded', 'failed'];
+    expect(Object.keys(en.maintenance.statuses).sort()).toEqual([...statuses].sort());
+    expect(Object.keys(ro.maintenance.statuses).sort()).toEqual([...statuses].sort());
+  });
+
   it('every delivery state and retry outcome is named in both locales', () => {
     const statuses = Object.keys(deliveryStatuses);
     const enStatuses: Record<string, string> = en.notificationHealth.statuses;
@@ -1020,6 +1039,20 @@ describe('i18n locales', () => {
     const expected = [...SEEDED_TRIP_TYPE_CODES].sort();
     for (const locale of [en, ro]) {
       expect(Object.keys(locale.trips.typeValues).sort()).toEqual(expected);
+    }
+  });
+
+  // The entries an installation is created with are translated by their fixed code: a code with
+  // no wording would show a raw key, and wording for a code nothing ships is an offer nobody takes.
+  it('every built-in list entry has wording in both locales, and no wording outlives its code', () => {
+    for (const locale of [en, ro]) {
+      for (const [list, entries] of Object.entries(BUILT_IN_NAMES)) {
+        const wording = (locale.builtIn as Record<string, Record<string, string>>)[list];
+        expect(Object.keys(wording).sort(), list).toEqual(Object.keys(entries).sort());
+      }
+      expect(Object.keys(locale.builtIn.permissionGroupDescriptions).sort()).toEqual(
+        Object.keys(BUILT_IN_NAMES.permissionGroups).sort(),
+      );
     }
   });
 

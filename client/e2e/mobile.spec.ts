@@ -18,6 +18,9 @@ const CLUSTERED_ZOOM = 7;
 
 /** Arms drawing for a feature type through the palette, the way a thumb reaches it. */
 async function armType(page: Page, typeName: string) {
+  // On a phone the editing bar waits behind Edit, and its tools behind Tools.
+  await page.getByTestId('edit-start').click();
+  await page.getByTestId('edit-tools').click();
   await page.locator('.map-edit-overlay').getByTestId('feature-palette-trigger').click();
   await page.getByRole('button', { name: typeName }).click();
 }
@@ -85,8 +88,10 @@ test('docks become drawers, and the details drawer opens when something is picke
     await expect(page.getByText(/entrances in this area/)).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 
-  // ...and it is a real drawer over the map, not the desktop pane.
-  await expect(page.locator('.ant-drawer-right')).toBeVisible();
+  // ...and it is a sheet over the lower half of the map, not the desktop pane, and with no mask:
+  // the map above it is still there to tap.
+  await expect(page.locator('.ant-drawer-bottom')).toBeVisible();
+  await expect(page.locator('.map-details-sheet .ant-drawer-mask')).toHaveCount(0);
   await expect(page.locator('.map-workspace-panel')).toHaveCount(0);
 
   // The cluster's members are reachable and select their entrance from in there. Named exactly
@@ -122,7 +127,12 @@ test('desktop-only chrome steps aside and the save cluster outlives the tool str
   await page.locator('.ol-zoom-in').click({ trial: true });
   await page.locator('.ol-zoom-out').click({ trial: true });
 
-  // The edit bar splits in two: a strip that scrolls, and a save cluster that does not.
+  // The edit bar waits behind Edit, so a map opened to read is not covered by it; editing pins
+  // Save and Discard in sight and keeps the tools behind Tools.
+  await expect(page.getByTestId('edit-tool-strip')).toHaveCount(0);
+  await page.getByTestId('edit-start').click();
+  await page.getByTestId('edit-tools').click();
+  // Opened, the tools are a strip that scrolls, and the save cluster does not.
   const strip = page.getByTestId('edit-tool-strip');
   const saveCluster = page.getByTestId('edit-save-cluster');
   await expect(strip).toBeVisible();
@@ -277,7 +287,10 @@ test('a measurement is finished from the same sketch bar', async ({ page }) => {
   await login(page);
 
   // Measuring is a different interaction owned by a different component, but a finger
-  // cannot end it either — so the one Finish button has to reach it too.
+  // cannot end it either — so the one Finish button has to reach it too. The measuring tools
+  // are in the editing bar's strip, behind Edit and Tools on a phone.
+  await page.getByTestId('edit-start').click();
+  await page.getByTestId('edit-tools').click();
   const strip = page.getByTestId('edit-tool-strip');
   await strip.getByRole('button', { name: 'Measure distance' }).click();
   const sketchBar = page.getByTestId('map-sketch-bar');

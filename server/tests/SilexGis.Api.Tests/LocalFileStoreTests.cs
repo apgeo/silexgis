@@ -82,6 +82,26 @@ public sealed class LocalFileStoreTests : IDisposable
         again.Length.ShouldBe(0);
     }
 
+    /// <summary>
+    /// The store promises one answer for content that is not there, and its callers catch only
+    /// that one: a whole folder gone — swept, or never made — is missing content too, not a
+    /// different failure that reaches the request as a server error.
+    /// </summary>
+    [Fact]
+    public async Task Content_in_a_folder_that_is_not_there_reads_as_missing_like_a_missing_file()
+    {
+        await Should.ThrowAsync<FileNotFoundException>(() => store.OpenReadAsync("2031/01/nowhere/a.bin"));
+
+        await using (var writer = await store.OpenExclusiveAsync("2026/11/present.bin"))
+        {
+            (await writer.WriteAtAsync(0, new MemoryStream([1, 2, 3]), 3)).ShouldBeTrue();
+        }
+
+        await Should.ThrowAsync<FileNotFoundException>(() => store.OpenReadAsync("2026/11/absent.bin"));
+        await using var present = await store.OpenReadAsync("2026/11/present.bin");
+        present.Length.ShouldBe(3);
+    }
+
     [Fact]
     public void A_storage_path_may_not_leave_the_root()
     {

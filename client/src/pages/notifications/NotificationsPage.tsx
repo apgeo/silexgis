@@ -107,7 +107,7 @@ export default function NotificationsPage() {
   return (
     <div style={{ padding: 24, overflow: 'auto', height: '100%' }}>
       <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
-        <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0, marginBottom: 0 }}>
           {t('notifications.title')}
         </Typography.Title>
         <Button

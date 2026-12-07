@@ -187,7 +187,7 @@ export default function SharedViewPage() {
   return (
     <Flex vertical style={{ height: '100vh' }}>
       <Flex align="center" style={{ padding: '8px 16px', borderBottom: `1px solid ${colors.colorBorderSecondary}` }}>
-        <Typography.Title level={5} style={{ margin: 0, flex: 1 }}>
+        <Typography.Title level={1} className="page-title-5" style={{ margin: 0, flex: 1 }}>
           {name ?? <Spin size="small" />}
         </Typography.Title>
         <Typography.Text type="secondary">{t('app.name')}</Typography.Text>

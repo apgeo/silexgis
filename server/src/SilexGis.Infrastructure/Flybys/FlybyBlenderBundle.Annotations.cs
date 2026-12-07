@@ -391,12 +391,18 @@ public static partial class FlybyBlenderBundle
     /// </summary>
     /// <param name="range">The lowest and the highest number the threshold runs over: the cave's
     /// own, or, by date, those of every cave of the scene.</param>
+    /// <param name="perDate">By date with every survey date taking as long: the dates of every cave
+    /// of the scene, as decimal years, the same for each cave; null to run the years evenly. The
+    /// library runs them evenly anyway where there are fewer than two, or no more than a frame.</param>
     private static (IReadOnlyList<PlanNumberKey>? Threshold, PlanRevealFront? Front) Revealing(
-        PlanChangeTarget target, (double Min, double Max) range, double fromSeconds, double toSeconds, int fps)
+        PlanChangeTarget target, (double Min, double Max) range, IReadOnlyList<double>? perDate, double fromSeconds, double toSeconds, int fps)
     {
         var library = new RevealSpec();
-        var change = RevealPlanner.Change(
-            target, range.Min, range.Max, fromSeconds, toSeconds, library.Edge, glow: true, library.GlowColor, fps);
+        var change = perDate is { Count: > 0 }
+            ? RevealPlanner.ChangePerValue(
+                target, perDate, fromSeconds, toSeconds, library.Edge, glow: true, library.GlowColor, fps)
+            : RevealPlanner.Change(
+                target, range.Min, range.Max, fromSeconds, toSeconds, library.Edge, glow: true, library.GlowColor, fps);
         return (change.Reveal, change.RevealFront);
     }
 

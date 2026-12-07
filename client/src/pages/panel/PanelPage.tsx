@@ -14,9 +14,10 @@ import {
   type CaveListItem,
   type CaveListParams,
 } from '../../api/hooks.ts';
-import CaveViewPanel from '../../components/caveview/CaveViewPanel.tsx';
+import SurveyViewer from '../../components/caveview/SurveyViewer.tsx';
+import SurveyViewerSwitch from '../../components/caveview/SurveyViewerSwitch.tsx';
 import { useCompareOffer } from '../../caveview/useCompareOffer.ts';
-import { viewerFileName } from '../../caveview/viewerFileName.ts';
+import { useSurveyViewerChoice } from '../../caveview/useSurveyViewerChoice.ts';
 import SelectionPanel from '../../components/map/SelectionPanel.tsx';
 import { RowButton } from '../../components/RowOpeners.tsx';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
@@ -26,6 +27,7 @@ import AnnotatedTextPanel from '../../textlink/AnnotatedTextPanel.tsx';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { publish, subscribe } from '../../workspace/workspaceBus.ts';
 import { useTableMapLink } from '../../workspace/tableMapLink.ts';
+import HiddenPageTitle from '../../components/a11y/HiddenPageTitle.tsx';
 
 /**
  * A single panel rendered chrome-less for pop-out windows (multi-monitor work).
@@ -89,6 +91,7 @@ function TextPopout() {
 
   return (
     <div style={{ height: '100vh' }}>
+      <HiddenPageTitle>{t('panel.sections.text')}</HiddenPageTitle>
       <AnnotatedTextPanel documentId={documentId} mayPopOut={false} />
     </div>
   );
@@ -118,7 +121,7 @@ function SelectionPopout() {
 
   return (
     <Flex vertical style={{ height: '100vh' }}>
-      <Typography.Title level={5} style={{ margin: 0, padding: '8px 12px' }}>
+      <Typography.Title level={1} className="page-title-5" style={{ margin: 0, padding: '8px 12px' }}>
         {t('panel.selectionTitle')}
       </Typography.Title>
       <div style={{ flex: 1, minHeight: 0 }}>
@@ -143,7 +146,7 @@ function Scene3dScenePanel() {
   const { t } = useTranslation();
   return (
     <Flex vertical style={{ height: '100vh' }}>
-      <Typography.Title level={5} style={{ margin: 0, padding: '8px 12px' }}>
+      <Typography.Title level={1} className="page-title-5" style={{ margin: 0, padding: '8px 12px' }}>
         {t('panel.scene3dTitle')}
       </Typography.Title>
       <div style={{ flex: 1, minHeight: 0 }}>
@@ -203,6 +206,9 @@ function Viewer3dPanel() {
   // The same cave's other line plots. A comparison begun in this window stays in this window: it
   // is a way of looking at what is here, and the window it was opened from is looking at its own.
   const compare = useCompareOffer(model);
+  // Which viewer draws the model in this window; each model it shows starts from the reader's
+  // remembered choice.
+  const viewerChoice = useSurveyViewerChoice('popOutWindow', model?.id ?? null);
 
   // Clicking an entrance label in the 3D scene pans the main window's map there.
   // Survey labels and DB entrance names only sometimes agree, so fall back to the
@@ -229,14 +235,18 @@ function Viewer3dPanel() {
 
   return (
     <Flex vertical style={{ height: '100vh', padding: 12 }} gap={8}>
-      <Typography.Title level={5} style={{ margin: 0 }}>
-        {cave ? `${t('panel.viewer3dTitle')} — ${cave.name}` : t('panel.viewer3dTitle')}
-      </Typography.Title>
+      <Flex justify="space-between" align="center" gap={8} wrap>
+        <Typography.Title level={1} className="page-title-5" style={{ margin: 0 }}>
+          {cave ? `${t('panel.viewer3dTitle')} — ${cave.name}` : t('panel.viewer3dTitle')}
+        </Typography.Title>
+        {model && <SurveyViewerSwitch choice={viewerChoice} />}
+      </Flex>
       {model ? (
         <div style={{ flex: 1, minHeight: 0 }}>
-          <CaveViewPanel
-            fileUrl={model.modelUrl}
-            fileName={viewerFileName(model)}
+          <SurveyViewer
+            choice={viewerChoice}
+            place="popOutWindow"
+            model={model}
             height="100%"
             onEntrancePick={onEntrancePick}
             // Named so this window can answer a link that points at a station of *this* model,
@@ -303,7 +313,7 @@ function RegistryPanel() {
   return (
     <div style={{ padding: 16, height: '100vh', overflow: 'auto' }}>
       <Flex gap={8} align="center" style={{ marginBottom: 12 }}>
-        <Typography.Title level={5} style={{ margin: 0, flex: 1 }}>
+        <Typography.Title level={1} className="page-title-5" style={{ margin: 0, flex: 1 }}>
           {t('panel.registryTitle')}
         </Typography.Title>
         <Input.Search

@@ -63,6 +63,13 @@ export default function MapFilterEditor({ filter, onChange }: Props) {
   const onMark = filter !== null && tagOfMapFilter(filter) === null;
   // A view, a drawn outline or a typed point is the question of the moment, not something to store.
   const savable = filter?.kind === 'document' && !holdsPosition(filter.document);
+  // Why Save is off, said on it, so a greyed button is not left for the reader to puzzle out.
+  const saveOffReason =
+    filter?.kind === 'document'
+      ? t('filters.editor.spatial.notSaved')
+      : filter?.kind === 'saved'
+        ? t('mapFilter.saveFollowsSaved')
+        : t('mapFilter.saveNothingYet');
   const selection = useWorkspaceStore((s) => s.selection);
   const selectedFeatureId = selection?.kind === 'feature' ? selection.featureId : null;
   // While an outline is being drawn the editor steps aside (kept mounted, so the row that asked
@@ -153,7 +160,7 @@ export default function MapFilterEditor({ filter, onChange }: Props) {
                 }
               }}
             />
-            <Tooltip title={filter?.kind === 'document' && !savable ? t('filters.editor.spatial.notSaved') : undefined}>
+            <Tooltip title={savable ? undefined : saveOffReason}>
               <span>
                 <Button
                   icon={<SaveOutlined />}

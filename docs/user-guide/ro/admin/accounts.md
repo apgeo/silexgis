@@ -207,5 +207,5 @@ poate, refuzul o spune în cuvinte.
 Înrudite: [Permisiunile explicate](permissions.md) ·
 [Persoane, speologi și cluburi](../features/people-and-clubs.md) ·
 [Contul și setările](../features/account-and-settings.md) ·
-[Mesagerie și trimitere](messaging.md) ·
+[Setările instalației și trimiterea mesajelor](messaging.md) ·
 [← Administrare](README.md)

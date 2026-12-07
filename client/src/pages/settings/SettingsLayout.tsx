@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import { SETTINGS_SECTIONS, sectionFromPath, type SettingsSection } from './sections.ts';
+import './SettingsLayout.css';
 
 const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   profile: <UserOutlined />,
@@ -57,9 +58,17 @@ export default function SettingsLayout() {
     label: t(`settings.nav.${key}`),
   }));
 
+  // Drawn here, once, rather than by each section: the sections used to open each in their own
+  // way — a heading with an icon, a hint line, a card title — and read as different products.
+  const sectionHeading = (
+    <Typography.Title level={2} className="page-title-4" style={{ marginTop: 0 }} data-testid="settings-section-heading">
+      {t(`settings.nav.${section}`)}
+    </Typography.Title>
+  );
+
   return (
     <div style={{ padding: 24 }}>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      <Typography.Title level={1} className="page-title-3" style={{ marginTop: 0 }}>
         {t('settings.title')}
       </Typography.Title>
 
@@ -74,6 +83,7 @@ export default function SettingsLayout() {
             style={{ width: '100%' }}
             aria-label={t('settings.title')}
           />
+          {sectionHeading}
           <Outlet />
         </Flex>
       ) : (
@@ -83,11 +93,13 @@ export default function SettingsLayout() {
             selectedKeys={[section]}
             onClick={({ key }) => navigate(`/settings/${key}`)}
             items={items}
+            className="settings-nav"
             // No rail border: this menu is inline content, not a sider.
             style={{ width: 220, borderInlineEnd: 0, position: 'sticky', top: 24, alignSelf: 'flex-start' }}
           />
           {/* minWidth 0 lets a wide child scroll inside itself instead of widening the page. */}
           <div style={{ flex: 1, maxWidth: 760, minWidth: 0 }}>
+            {sectionHeading}
             <Outlet />
           </div>
         </Flex>

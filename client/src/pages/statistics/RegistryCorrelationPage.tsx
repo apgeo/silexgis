@@ -147,7 +147,7 @@ export default function RegistryCorrelationPage() {
   return (
     <div style={{ padding: 24 }} data-testid="registry-correlation">
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 16 }}>
-        <Typography.Title level={3} style={{ margin: 0 }}>
+        <Typography.Title level={1} className="page-title-3" style={{ margin: 0 }}>
           {t('registryStats.correlationTitle')}
         </Typography.Title>
         {/* Never offered for something the screen is not showing: the file is the same answer. */}

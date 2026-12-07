@@ -62,10 +62,20 @@ public sealed record ExpeditionSurfaceLogTripDto
     /// <summary>
     /// The hour the party said it would be out by, as the trip itself tells every reader of it.
     /// A time and nothing more: this answer does not say whether it has passed, and nothing is
-    /// sent, raised or stood down because of it — that is the callout's business, and the
-    /// callout is deliberately not on this answer.
+    /// sent, raised or stood down because of it — that is the callout's business.
     /// </summary>
     public DateTimeOffset? ExpectedReturnAt { get; init; }
+
+    /// <summary>
+    /// Whether the trip has a callout and how it stands, exactly as the trip's own page tells
+    /// every reader of the trip. Carried so a coordinator can see from the camp which parties
+    /// have somebody arranged to raise the alarm and which have nobody. The log only repeats it:
+    /// it compares nothing with the clock and raises nothing itself.
+    /// </summary>
+    public required TripCalloutState CalloutState { get; init; }
+
+    /// <summary>The time the callout raises the alarm at, when one was arranged.</summary>
+    public DateTimeOffset? CalloutAlarmAt { get; init; }
 
     /// <summary>How many of the party the last word puts inside the cave.</summary>
     public required int Underground { get; init; }

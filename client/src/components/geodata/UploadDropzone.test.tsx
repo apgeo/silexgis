@@ -34,7 +34,7 @@ describe('UploadDropzone', () => {
   it('follows a file from the first byte to the server taking it', async () => {
     const { calls, upload } = controlledUpload();
     const { container } = render(
-      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(n) => `${n} queued`} />,
+      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(c) => `${c.name} queued`} />,
     );
     drop(container, file('sheet.pdf', 2048));
     const row = await screen.findByTestId('upload-item');
@@ -52,10 +52,28 @@ describe('UploadDropzone', () => {
     expect(row.textContent).toContain('sheet queued');
   });
 
+  it('lets the line of a taken file follow what became of it after the drop', async () => {
+    const { calls, upload } = controlledUpload();
+    const { container, rerender } = render(
+      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(c) => `${c.name} queued`} />,
+    );
+    drop(container, file('sheet.pdf', 10));
+    await screen.findByTestId('upload-item');
+    await act(async () => calls[0]!.resolve({ name: 'sheet' }));
+    expect(screen.getByTestId('upload-item').textContent).toContain('sheet queued');
+
+    // The page learns later, from its list, that the background import finished.
+    rerender(
+      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(c) => `${c.name} imported`} />,
+    );
+    expect(screen.getByTestId('upload-item').textContent).toContain('sheet imported');
+    expect(screen.getByTestId('upload-item').textContent).not.toContain('queued');
+  });
+
   it('keeps the reason a file was refused on screen until it is dismissed', async () => {
     const { calls, upload } = controlledUpload();
     const { container } = render(
-      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(n) => n} />,
+      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(c) => c.name} />,
     );
     drop(container, file('notes.doc', 10));
     await screen.findByTestId('upload-item');
@@ -72,7 +90,7 @@ describe('UploadDropzone', () => {
   it('shows each of several dropped files on its own row, and clears the finished ones together', async () => {
     const { calls, upload } = controlledUpload();
     const { container } = render(
-      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(n) => n} />,
+      <UploadDropzone accept=".pdf" prompt="Drop" hint="Hint" upload={upload} doneText={(c) => c.name} />,
     );
     drop(container, file('a.pdf', 10), file('b.pdf', 10), file('c.pdf', 10));
     await screen.findAllByTestId('upload-item');
