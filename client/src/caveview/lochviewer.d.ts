@@ -95,6 +95,7 @@ export interface ViewOptions {
     legs: boolean;
     splays: boolean;
     surfaceLegs: boolean;
+    /** The station squares. They only draw: a station is clicked, and reported, with them off too. */
     stations: boolean;
     stationLabels: boolean;
     entrances: boolean;
@@ -409,7 +410,8 @@ export interface ControllerEvents {
     error: ErrorInfo;
     /**
      * A station was clicked or tapped; never on a press alone, never at the end of a drag. For a file
-     * whose `stationRefs` is true, only one of `getStations()`.
+     * whose `stationRefs` is true, only one of `getStations()`. Whether the station squares are shown
+     * (`stations`) does not matter.
      */
     station: StationPick;
     /**

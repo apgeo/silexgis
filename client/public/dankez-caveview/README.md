@@ -9,16 +9,18 @@ pane beside the map, the pop-out 3D window and the page of an upload's results â
 page as a library (`src/caveview/loadDankezCaveView.ts`, `src/caveview/secondViewerHost.ts`,
 `src/components/caveview/SecondViewerPanel.tsx`). CaveView.js stays the default.
 
-## The library: `lib/v2.5.15-slx.6/`
+## The library: `lib/v2.5.15-slx.7/`
 
-Release `v2.5.15-slx.6` of this project's fork, https://github.com/apgeo/CaveView.js: tag
-`v2.5.15-slx.6`, branch `modernized/component` at commit `d6df9d15`. The viewer reports itself as
-`2.5.15+d6df9d15`. 27 files, 4,301,682 bytes; the JavaScript is about 2.5 MB (0.8 MB compressed) and
-the wall texture alone 1.2 MB. Since this release the viewer speaks Romanian, and for `.lox` and `.3d`
-files it lists exactly the stations CaveView.js lists for the same file.
+Release `v2.5.15-slx.7` of this project's fork, https://github.com/apgeo/CaveView.js: tag
+`v2.5.15-slx.7`, branch `modernized/component` at commit `692ca849`. The viewer reports itself as
+`2.5.15+692ca849`. 27 files, 4,301,885 bytes; the JavaScript is about 2.5 MB (0.8 MB compressed) and
+the wall texture alone 1.2 MB. Since `v2.5.15-slx.6` the viewer speaks Romanian, and for `.lox` and
+`.3d` files it lists exactly the stations CaveView.js lists for the same file; since this release a
+click on one of those stations reports it whether or not the station squares are shown, as CaveView.js
+picks stations with its stations layer off.
 
 **Vendored unchanged.** The folder is the release's `lib/` byte for byte, and
-`lib/v2.5.15-slx.6.SHA256SUMS` is the release's own checksum list for it. The client's unit
+`lib/v2.5.15-slx.7.SHA256SUMS` is the release's own checksum list for it. The client's unit
 tests check every file against that list and that the folder holds nothing else, so an edited or
 added file fails them. `src/caveview/lochviewer.d.ts` is the folder's `lochviewer.d.ts` with a
 header in front; the same tests check it is otherwise identical.
@@ -51,7 +53,7 @@ an exact allow-list.
 another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
-git clone --branch v2.5.15-slx.6 https://github.com/apgeo/CaveView.js
+git clone --branch v2.5.15-slx.7 https://github.com/apgeo/CaveView.js
 cd CaveView.js
 npm ci --ignore-scripts
 npm run build:library      # into dist-library/; ends by running npm run check:library
