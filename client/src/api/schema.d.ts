@@ -19545,6 +19545,8 @@ export interface components {
             maxLengthM?: number;
             /** Format: double */
             multiEntrancePercent?: number;
+            /** Format: double */
+            withSurveyPercent?: number;
         };
         TestDataColumnCoverageDto: {
             column: string;
@@ -19575,12 +19577,28 @@ export interface components {
             runs: components["schemas"]["TestDataRunDto"][];
             tables: components["schemas"]["TestDataTableDto"][];
         };
+        TestDataPeopleProfile: {
+            /** Format: int32 */
+            clubs?: number;
+            /** Format: int32 */
+            organisations?: number;
+            /** Format: int32 */
+            cavers?: number;
+            /** Format: int32 */
+            accounts?: number;
+            /** Format: double */
+            foreignGuestPercent?: number;
+            /** Format: double */
+            twoClubsPercent?: number;
+        };
         TestDataProfile: {
             /** Format: int64 */
             seed?: number;
             locale?: string;
             regions?: null | string[];
             caves?: components["schemas"]["TestDataCaveProfile"];
+            people?: components["schemas"]["TestDataPeopleProfile"];
+            timeline?: components["schemas"]["TestDataTimelineProfile"];
             access?: components["schemas"]["TestDataAccessProfile"];
             marking?: components["schemas"]["TestDataMarkingProfile"];
         };
@@ -19631,6 +19649,7 @@ export interface components {
             profile: null | components["schemas"]["TestDataProfile"];
             profileName: null | string;
             confirmAlongsideExistingData: boolean;
+            accountPassword?: null | string;
         };
         TestDataTableCoverageDto: {
             table: string;
@@ -19646,6 +19665,14 @@ export interface components {
         };
         /** @enum {unknown} */
         TestDataTableRole: "generated" | "derived" | "planned" | "exempt";
+        TestDataTimelineProfile: {
+            /** Format: int32 */
+            tripsFromYear?: number;
+            /** Format: int32 */
+            trips?: number;
+            /** Format: int32 */
+            expeditionYears?: number;
+        };
         TestDataVisibilityPercent: {
             /** Format: double */
             public?: number;

@@ -21,7 +21,8 @@ public sealed record TestDataColumnCoverage(string Column, long NonNull);
 public static class TestDataCoverageSql
 {
     /// <summary>A table the report measures: which listed rows it covers, and through which column.</summary>
-    public sealed record Scope(string Table, string RegistryTable, string KeyColumn);
+    /// <param name="KeyType">The SQL type of the registry table's key, which the registry stores as text: <c>uuid</c> or <c>bigint</c>.</param>
+    public sealed record Scope(string Table, string RegistryTable, string KeyColumn, string KeyType = "uuid");
 
     /// <summary>
     /// The tables measured, each tied to the registry table its rows hang from. Grows with the
@@ -35,6 +36,103 @@ public static class TestDataCoverageSql
         new("feature_hierarchy_edges", "features", "child_id"),
         new("feature_ancestors", "features", "feature_id"),
         new("taggings", "features", "feature_id"),
+        new("users", "users", "id"),
+        new("user_roles", "users", "user_id"),
+        new("user_addresses", "user_addresses", "id"),
+        new("user_notification_preferences", "user_notification_preferences", "id", "bigint"),
+        new("calendar_feed_tokens", "calendar_feed_tokens", "id"),
+        new("api_access_keys", "api_access_keys", "id"),
+        new("cavers", "cavers", "id"),
+        new("caving_groups", "caving_groups", "id"),
+        new("caving_group_memberships", "caving_group_memberships", "id", "bigint"),
+        new("permission_groups", "permission_groups", "id"),
+        new("permission_group_members", "permission_group_members", "id", "bigint"),
+        new("access_entries", "access_entries", "id", "bigint"),
+        new("feature_links", "feature_links", "id", "bigint"),
+        new("feature_external_ids", "feature_external_ids", "id"),
+        new("feature_shares", "feature_shares", "id"),
+        new("cave_qr_publications", "cave_qr_publications", "id"),
+        new("link_kinds", "link_kinds", "id", "bigint"),
+        new("cave_types", "cave_types", "id", "bigint"),
+        new("entrance_types", "entrance_types", "id", "bigint"),
+        new("rock_types", "rock_types", "id", "bigint"),
+        new("feature_types", "feature_types", "id", "bigint"),
+        new("cave_surveys", "cave_surveys", "id"),
+        new("survey_models", "survey_models", "id"),
+        new("survey_sources", "survey_sources", "id"),
+        new("cave_depth_places", "cave_depth_places", "id"),
+        new("cave_level_bands", "cave_level_bands", "id"),
+        new("documents", "documents", "id"),
+        new("document_versions", "document_versions", "id"),
+        new("files", "files", "id"),
+        new("trip_logs", "trip_logs", "id"),
+        new("trip_log_participants", "trip_logs", "trip_log_id"),
+        new("trip_invitations", "trip_logs", "trip_log_id"),
+        new("trip_teams", "trip_logs", "trip_log_id"),
+        new("trip_checklist_ticks", "trip_logs", "trip_log_id"),
+        new("trip_party_numbers", "trip_logs", "trip_log_id"),
+        new("res_links", "res_links", "id"),
+        new("res_link_members", "res_links", "res_link_id"),
+        new("expeditions", "expeditions", "id"),
+        new("expedition_trips", "expeditions", "expedition_id"),
+        new("expedition_roster", "expeditions", "expedition_id"),
+        new("events", "events", "id"),
+        new("checklists", "checklists", "id"),
+        new("checklist_items", "checklists", "checklist_id"),
+        new("trip_types", "trip_types", "id", "bigint"),
+        new("trip_type_schemas", "trip_types", "trip_type_id", "bigint"),
+        new("trip_participant_roles", "trip_participant_roles", "id", "bigint"),
+        new("expedition_roster_roles", "expedition_roster_roles", "id", "bigint"),
+        new("trip_tracking", "trip_logs", "trip_log_id"),
+        new("trip_tracking_participants", "trip_logs", "trip_log_id"),
+        new("trip_tracking_shares", "trip_logs", "trip_log_id"),
+        new("trip_position_events", "trip_logs", "trip_log_id"),
+        new("res_link_relation_types", "res_link_relation_types", "id", "bigint"),
+        new("map_views", "map_views", "id"),
+        new("saved_filters", "saved_filters", "id"),
+        new("report_templates", "report_templates", "id"),
+        new("cave_potential_models", "cave_potential_models", "id"),
+        new("caving_group_announcements", "caving_group_announcements", "id"),
+        new("document_comments", "documents", "document_id"),
+        new("photo_details", "documents", "document_id"),
+        new("attachments", "files", "file_id"),
+        new("cabinets", "cabinets", "id"),
+        new("cabinet_documents", "cabinets", "cabinet_id"),
+        new("albums", "albums", "id"),
+        new("album_items", "albums", "album_id"),
+        new("album_shares", "albums", "album_id"),
+        new("feature_sets", "feature_sets", "id"),
+        new("feature_set_members", "feature_sets", "feature_set_id"),
+        new("document_types", "document_types", "id", "bigint"),
+        new("document_type_schemas", "document_types", "document_type_id", "bigint"),
+        new("upload_batches", "upload_batches", "id"),
+        new("upload_batch_items", "upload_batches", "upload_batch_id"),
+        new("geofiles", "geofiles", "id"),
+        new("geofile_import_sessions", "geofile_import_sessions", "id"),
+        new("georeferenced_maps", "georeferenced_maps", "id"),
+        new("raster_maps", "raster_maps", "id"),
+        new("photo_import_sessions", "photo_import_sessions", "id"),
+        new("trip_import_sessions", "trip_import_sessions", "id"),
+        new("speleoloc_import_sessions", "speleoloc_import_sessions", "id"),
+        new("map_layers", "map_layers", "id", "bigint"),
+        new("import_batches", "import_batches", "id"),
+        new("import_batch_items", "import_batches", "import_batch_id"),
+        new("survey_uploads", "survey_uploads", "id"),
+        new("survey_upload_files", "survey_uploads", "survey_upload_id"),
+        new("survey_upload_public_links", "survey_upload_public_links", "id"),
+        new("user_survey_upload_preferences", "user_survey_upload_preferences", "user_id"),
+        new("sync_sets", "sync_sets", "id"),
+        new("sync_set_members", "sync_sets", "sync_set_id"),
+        new("trip_recordings", "trip_recordings", "id"),
+        new("trip_recording_points", "trip_recordings", "recording_id"),
+        new("device_persons", "device_persons", "device_user_id"),
+        new("processing_profiles", "processing_profiles", "id"),
+        new("user_scan_profile_choices", "users", "user_id"),
+        new("term_rule_sets", "term_rule_sets", "id"),
+        new("terrain_builds", "terrain_builds", "id"),
+        new("terrain_build_sources", "terrain_builds", "terrain_build_id"),
+        new("terrain_derivative_layers", "terrain_derivative_layers", "id"),
+        new("account_data_exports", "account_data_exports", "id"),
     ];
 
     public static async Task<IReadOnlyList<TestDataTableCoverage>> MeasureAsync(
@@ -70,7 +168,8 @@ public static class TestDataCoverageSql
             // The registry's text id is cast, never the table's uuid key: a cast key cannot use the
             // key's index, and every scope would read its whole table to count one run's rows.
             .Append(" WHERE ").Append(Quote(scope.KeyColumn)).Append(" IN (")
-            .Append("SELECT row_id::uuid FROM test_data_rows WHERE run_id = @run AND table_name = @registry)");
+            .Append("SELECT row_id::").Append(scope.KeyType is "bigint" ? "bigint" : "uuid")
+            .Append(" FROM test_data_rows WHERE run_id = @run AND table_name = @registry)");
 
         await using var command = await CommandAsync(db, ct);
         command.CommandText = select.ToString();

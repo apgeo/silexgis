@@ -5,7 +5,9 @@ namespace SilexGis.Domain.TestData;
 public sealed record TestDataWorldPlan(
     TestDataProfile Profile,
     IReadOnlyList<PlannedRegion> Regions,
-    IReadOnlyList<PlannedCave> Caves);
+    IReadOnlyList<PlannedCave> Caves,
+    TestDataPeoplePlan People,
+    TestDataActivityPlan Activity);
 
 public sealed record PlannedRegion(
     TestDataRegion Region,
@@ -43,6 +45,9 @@ public sealed record PlannedCave
     public required string RockTypeCode { get; init; }
 
     public required Visibility Visibility { get; init; }
+
+    /// <summary>For a club-only cave, the club (by its index in the plan) it is bound to; null when the run makes no club.</summary>
+    public int? ClubIndex { get; init; }
 
     public required bool LocationProtected { get; init; }
 
@@ -107,4 +112,10 @@ public sealed record PlannedCave
     public string? DiscoveryDate { get; init; }
 
     public string? Discoverer { get; init; }
+
+    /// <summary>The cave's survey, grown from its main entrance; its measures are the cave's.</summary>
+    public CaveNetwork? Network { get; init; }
+
+    /// <summary>Whether the survey is written as a survey model of the cave, or only lends the cave its measures.</summary>
+    public bool WithSurvey { get; init; }
 }

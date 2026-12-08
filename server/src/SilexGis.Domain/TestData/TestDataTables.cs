@@ -34,7 +34,7 @@ public static class TestDataParts
     public static IReadOnlyList<string> All { get; } = [Geography, People, Underground, Activity, Documents, Geodata, Accounts];
 
     /// <summary>The parts built so far; a table planned for one of them must be generated.</summary>
-    public static IReadOnlySet<string> Built { get; } = new HashSet<string>(StringComparer.Ordinal) { Geography };
+    public static IReadOnlySet<string> Built { get; } = new HashSet<string>(StringComparer.Ordinal) { Geography, People, Underground, Activity, Documents, Geodata, Accounts };
 }
 
 /// <summary>
@@ -74,7 +74,9 @@ public static class TestDataTables
         ["permission_groups"] = P(TestDataParts.People), ["permission_group_members"] = P(TestDataParts.People), ["access_entries"] = P(TestDataParts.People),
         ["api_access_keys"] = P(TestDataParts.People), ["calendar_feed_tokens"] = P(TestDataParts.People), ["user_notification_preferences"] = P(TestDataParts.People),
         ["feature_links"] = P(TestDataParts.People), ["feature_external_ids"] = P(TestDataParts.People), ["feature_shares"] = P(TestDataParts.People),
-        ["cave_qr_publications"] = P(TestDataParts.People), ["hierarchies"] = P(TestDataParts.People), ["hierarchy_memberships"] = P(TestDataParts.People),
+        ["cave_qr_publications"] = P(TestDataParts.People),
+        ["hierarchies"] = X("parallel hierarchies are in the schema only: nothing in the application writes or reads them, so a generated row would show nothing"),
+        ["hierarchy_memberships"] = X("parallel hierarchies are in the schema only: nothing in the application writes or reads them"),
         ["link_kinds"] = P(TestDataParts.People, "extra kinds beside the shipped ones"),
         ["cave_types"] = P(TestDataParts.People, "extra types beside the shipped ones"),
         ["entrance_types"] = P(TestDataParts.People, "extra types beside the shipped ones"),
@@ -82,7 +84,7 @@ public static class TestDataTables
         ["feature_types"] = P(TestDataParts.People, "a custom type with its own properties schema"),
 
         // Underground.
-        ["centerlines"] = P(TestDataParts.Underground), ["survey_models"] = P(TestDataParts.Underground), ["survey_sources"] = P(TestDataParts.Underground), ["cave_surveys"] = P(TestDataParts.Underground),
+        ["centerlines"] = D("the survey reading job, from each generated survey model"), ["survey_models"] = P(TestDataParts.Underground), ["survey_sources"] = P(TestDataParts.Underground), ["cave_surveys"] = P(TestDataParts.Underground),
         ["cave_depth_places"] = P(TestDataParts.Underground), ["cave_level_bands"] = P(TestDataParts.Underground),
         ["survey_stations"] = D("the survey-graph job"), ["survey_shots"] = D("the survey-graph job"),
         ["survey_lrud"] = D("the survey-graph job"), ["survey_topology"] = D("the survey-graph job"),
@@ -96,7 +98,7 @@ public static class TestDataTables
         ["res_links"] = P(TestDataParts.Activity), ["res_link_members"] = P(TestDataParts.Activity), ["res_link_relation_types"] = P(TestDataParts.Activity, "custom relation types"),
         ["trip_types"] = P(TestDataParts.Activity, "a custom type with section schemas"), ["trip_type_schemas"] = P(TestDataParts.Activity),
         ["trip_participant_roles"] = P(TestDataParts.Activity, "extra roles"), ["expedition_roster_roles"] = P(TestDataParts.Activity, "extra roles"),
-        ["message_templates"] = P(TestDataParts.Activity, "a club's own wording of a message"),
+        ["message_templates"] = X("the installation's own wording of a message: generating data must not change what real people are sent"),
         ["caving_group_announcements"] = P(TestDataParts.Activity),
         ["trip_party_numbers"] = D("the trip write path"), ["trip_attentions"] = D("trip conversion"),
         ["notifications"] = D("the notification queue, from generated activity"),
@@ -147,6 +149,18 @@ public static class TestDataTables
         ["OpenIddictAuthorizations"] = X("made at sign-in"),
         ["OpenIddictScopes"] = X("shipped"),
         ["OpenIddictTokens"] = X("made at sign-in"),
+    };
+
+    /// <summary>
+    /// Tables a run writes only where the installation has what they need, with what that is. An
+    /// installation without it is a supported one, so a run there leaves them empty and says so in
+    /// its notes rather than writing rows that stand for work nothing will ever do.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> NeedService { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["terrain_builds"] = "a terrain tile-maker, and no terrain built yet",
+        ["terrain_build_sources"] = "a terrain tile-maker, and no terrain built yet",
+        ["terrain_derivative_layers"] = "a finished terrain build",
     };
 
     /// <summary>The tables the generator writes now: generated ones, and planned ones whose part is built.</summary>

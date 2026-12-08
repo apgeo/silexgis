@@ -29,7 +29,7 @@ internal sealed class VectorHeldImportHandler(
     TermRuleSetStore ruleSets) : HeldFileImportHandler(db, protection)
 {
     /// <summary>The section a held vector file's lines are filed under.</summary>
-    public const string Section = "vectorFile";
+    public const string Section = VectorHeldCandidates.Section;
 
     /// <summary>The file a held confirmation was made against is no longer here, or no longer readable.</summary>
     public const string FileGoneCode = "import.file_gone";
@@ -94,20 +94,4 @@ internal sealed class VectorHeldImportHandler(
             .ExecuteDeleteAsync(ct);
         return null;
     }
-
-    /// <summary>The candidates a held vector confirmation waits with: every selected row not set aside.</summary>
-    public static IReadOnlyList<HeldCandidate> CandidatesOf(
-        IReadOnlyList<long> selection,
-        IReadOnlyDictionary<long, ImportDecision> decisions,
-        IReadOnlyDictionary<long, string?> names,
-        bool locationProtected) =>
-        [.. selection.Distinct()
-            .Select(id => (Id: id, Decision: decisions.GetValueOrDefault(id) ?? new ImportDecision()))
-            .Where(c => c.Decision.Action != ImportDecisionAction.Skip)
-            .Select(c => new HeldCandidate(
-                ImportCommitService.KeyOf(c.Id),
-                c.Decision.Name ?? names.GetValueOrDefault(c.Id),
-                c.Decision,
-                c.Decision.AttachToFeatureId is { } target ? [target] : [],
-                locationProtected))];
 }

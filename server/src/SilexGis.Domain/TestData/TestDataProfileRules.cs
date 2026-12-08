@@ -7,6 +7,16 @@ public static class TestDataProfileRules
     /// <summary>A profile asking for more caves than this is refused whatever the deployment allows.</summary>
     public const int AbsoluteMaxCaves = 50_000;
 
+    public const int MaxClubs = 500;
+
+    public const int MaxOrganisations = 50;
+
+    public const int MaxCavers = 100_000;
+
+    public const int MaxAccounts = 10_000;
+
+    public const int MaxTrips = 200_000;
+
     /// <summary>The problems with <paramref name="profile"/>, each as a short sentence; empty when it can run.</summary>
     public static IReadOnlyList<string> Problems(TestDataProfile profile, int maxCaves)
     {
@@ -56,6 +66,70 @@ public static class TestDataProfileRules
         }
 
         Percent(problems, "caves.multiEntrancePercent", caves.MultiEntrancePercent);
+        Percent(problems, "caves.withSurveyPercent", caves.WithSurveyPercent);
+
+        var people = profile.People;
+        if (people.Clubs is < 0 or > MaxClubs || people.Organisations is < 0 or > MaxOrganisations)
+        {
+            problems.Add($"people.clubs must be between 0 and {MaxClubs}, and people.organisations between 0 and {MaxOrganisations}.");
+        }
+
+        if (people.Cavers is < 0 or > MaxCavers)
+        {
+            problems.Add($"people.cavers must be between 0 and {MaxCavers}.");
+        }
+
+        if (people.Accounts < 0 || people.Accounts > people.Cavers || people.Accounts > MaxAccounts)
+        {
+            problems.Add($"people.accounts must be between 0 and the number of cavers (at most {MaxAccounts}): every account is a caver on the roster.");
+        }
+
+        Percent(problems, "people.foreignGuestPercent", people.ForeignGuestPercent);
+        Percent(problems, "people.twoClubsPercent", people.TwoClubsPercent);
+
+        var timeline = profile.Timeline;
+        if (timeline.Trips is < 0 or > MaxTrips)
+        {
+            problems.Add($"timeline.trips must be between 0 and {MaxTrips}.");
+        }
+
+        if (timeline.TripsFromYear < 1950 || timeline.TripsFromYear > TestDataPlanner.LastDay.Year)
+        {
+            problems.Add($"timeline.tripsFromYear must be between 1950 and {TestDataPlanner.LastDay.Year}.");
+        }
+
+        if (timeline.ExpeditionYears is < 0 or > 60)
+        {
+            problems.Add("timeline.expeditionYears must be between 0 and 60.");
+        }
+
+        var documents = profile.Documents;
+        if (documents.PhotosPerCaveMax is < 0 or > 50 || documents.DocumentsPerCaveMax is < 0 or > 20)
+        {
+            problems.Add("documents.photosPerCaveMax must be between 0 and 50, and documents.documentsPerCaveMax between 0 and 20.");
+        }
+
+        if (documents.PhotoWidth is < 200 or > 6000)
+        {
+            problems.Add("documents.photoWidth must be between 200 and 6000 pixels.");
+        }
+
+        Percent(problems, "documents.tripReportPercent", documents.TripReportPercent);
+
+        var geodata = profile.Geodata;
+        foreach (var (name, value, max) in new[]
+                 {
+                     ("geofiles", geodata.Geofiles, 500), ("georeferencedMaps", geodata.GeoreferencedMaps, 100),
+                     ("cavePlans", geodata.CavePlans, 2000), ("stagedImports", geodata.StagedImports, 20),
+                     ("surveyUploads", geodata.SurveyUploads, 200), ("pointClouds", geodata.PointClouds, 20),
+                     ("recordings", geodata.Recordings, 2000), ("syncSets", geodata.SyncSets, 50),
+                 })
+        {
+            if (value < 0 || value > max)
+            {
+                problems.Add($"geodata.{name} must be between 0 and {max}.");
+            }
+        }
 
         var access = profile.Access;
         var v = access.VisibilityPercent;

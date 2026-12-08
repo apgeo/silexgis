@@ -332,6 +332,8 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     // interface would be ceremony rather than a seam.
     builder.Services.AddScoped<SilexGis.Api.Features.TripTracking.TripPublicationAnnouncer>();
     builder.Services.AddScoped<SilexGis.Api.Features.SurveyUploads.SurveyUploadPublicLinkService>();
+    builder.Services.AddScoped<SilexGis.Infrastructure.Surveys.ISurveyUploadLinkIssuer>(
+        sp => sp.GetRequiredService<SilexGis.Api.Features.SurveyUploads.SurveyUploadPublicLinkService>());
     // A trip's tracking journal for whatever is printed about the trip outside the tracking
     // screen. An interface because the asker is another feature area, which may not reach into
     // this one: it asks, and tracking answers with its own reads, so one rule decides what of a
@@ -943,7 +945,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     }
 
     // `dotnet run -- generate-test-data [--profile small|default|large|<file.json>] [--seed <n>]
-    // [--alongside-existing-data]`: runs the administrators' test-data generator in this process
+    // [--locale ro|en] [--alongside-existing-data]`: runs the administrators' test-data generator in this process
     // for the bootstrap admin and exits; `remove-test-data <run id>` removes what a run wrote.
     if (args.Contains("generate-test-data") || args.Contains("remove-test-data"))
     {

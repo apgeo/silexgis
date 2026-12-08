@@ -65,10 +65,15 @@ public sealed record TestDataTableCoverageDto(string Table, long Rows, IReadOnly
 /// Generate even though the database holds caves, trips or documents no run created. Without it
 /// such a request is refused with testdata.existing_data_confirm_required and the counts.
 /// </param>
+/// <param name="AccountPassword">
+/// The password every generated account shares, checked by the installation's password rules and
+/// kept only as a hash. Without it the generated accounts exist but cannot be signed in to.
+/// </param>
 public sealed record TestDataStartRequest(
     TestDataProfile? Profile,
     string? ProfileName,
-    bool ConfirmAlongsideExistingData);
+    bool ConfirmAlongsideExistingData,
+    string? AccountPassword = null);
 
 public sealed class TestDataStartRequestValidator : AbstractValidator<TestDataStartRequest>
 {
@@ -77,6 +82,7 @@ public sealed class TestDataStartRequestValidator : AbstractValidator<TestDataSt
         RuleFor(x => x.ProfileName)
             .Must(name => name is null || TestDataProfiles.All.ContainsKey(name))
             .WithMessage($"profileName must be one of: {string.Join(", ", TestDataProfiles.All.Keys)}.");
+        RuleFor(x => x.AccountPassword).MaximumLength(200);
     }
 }
 
@@ -152,6 +158,7 @@ public static class TestDataEndpoints
         IAccessContextAccessor accessAccessor,
         TestDataAvailability availability,
         TestDataService service,
+        TestDataAccountPassword passwords,
         CancellationToken ct)
     {
         var (ctx, refusal) = await GateAsync(accessAccessor, availability, ct);
@@ -173,7 +180,21 @@ public static class TestDataEndpoints
                 "testdata.profile_invalid", string.Join(" ", problems), "problems", problems);
         }
 
-        var result = await service.StartAsync(profile, ctx.UserId, request.ConfirmAlongsideExistingData, queueJob: true, ct);
+        string? passwordHash = null;
+        if (!string.IsNullOrEmpty(request.AccountPassword))
+        {
+            var password = await passwords.HashAsync(request.AccountPassword);
+            if (password.Problems.Count > 0)
+            {
+                return ApiProblems.BadRequest(
+                    "testdata.password_invalid", string.Join(" ", password.Problems), "problems", password.Problems);
+            }
+
+            passwordHash = password.Hash;
+        }
+
+        var result = await service.StartAsync(
+            profile, ctx.UserId, request.ConfirmAlongsideExistingData, queueJob: true, ct, passwordHash);
         return result.Outcome switch
         {
             TestDataStartOutcome.RunInProgress => ApiProblems.Conflict(

@@ -173,10 +173,14 @@ public static class TestDataRegions
     ];
 
     /// <summary>Whether a language pack's regions and names are available.</summary>
-    public static bool HasPack(string locale) => locale == TestDataLocales.Romanian;
+    public static bool HasPack(string locale) => TestDataLanguagePacks.All.Any(p => p.Locale == locale);
 
+    /// <summary>A pack's own regions, used when a profile names none.</summary>
     public static IReadOnlyList<TestDataRegion> ForLocale(string locale) =>
-        locale == TestDataLocales.Romanian ? Romanian : [];
+        TestDataLanguagePacks.All.FirstOrDefault(p => p.Locale == locale)?.Regions ?? [];
 
-    public static TestDataRegion? Find(string code) => Romanian.FirstOrDefault(r => r.Code == code);
+    /// <summary>Every pack's regions, in pack order: a profile may place any language in any region.</summary>
+    public static IReadOnlyList<TestDataRegion> All => [.. TestDataLanguagePacks.All.SelectMany(p => p.Regions)];
+
+    public static TestDataRegion? Find(string code) => All.FirstOrDefault(r => r.Code == code);
 }

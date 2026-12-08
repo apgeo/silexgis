@@ -75,6 +75,95 @@ const COUNT_KEYS: Record<string, string> = {
   entrances: 'testData.counts.entrances',
   protectedCaves: 'testData.counts.protectedCaves',
   tags: 'testData.counts.tags',
+  users: 'testData.counts.users',
+  cavers: 'testData.counts.cavers',
+  cavingGroups: 'testData.counts.cavingGroups',
+  cavingGroupMemberships: 'testData.counts.cavingGroupMemberships',
+  permissionGroups: 'testData.counts.permissionGroups',
+  permissionGroupMembers: 'testData.counts.permissionGroupMembers',
+  accessEntries: 'testData.counts.accessEntries',
+  userAddresses: 'testData.counts.userAddresses',
+  userNotificationPreferences: 'testData.counts.userNotificationPreferences',
+  calendarFeedTokens: 'testData.counts.calendarFeedTokens',
+  apiAccessKeys: 'testData.counts.apiAccessKeys',
+  featureLinks: 'testData.counts.featureLinks',
+  featureExternalIds: 'testData.counts.featureExternalIds',
+  featureShares: 'testData.counts.featureShares',
+  caveQrPublications: 'testData.counts.caveQrPublications',
+  linkKinds: 'testData.counts.linkKinds',
+  caveTypes: 'testData.counts.caveTypes',
+  entranceTypes: 'testData.counts.entranceTypes',
+  rockTypes: 'testData.counts.rockTypes',
+  featureTypes: 'testData.counts.featureTypes',
+  springs: 'testData.counts.springs',
+  caveSurveys: 'testData.counts.caveSurveys',
+  surveyModels: 'testData.counts.surveyModels',
+  surveySources: 'testData.counts.surveySources',
+  caveDepthPlaces: 'testData.counts.caveDepthPlaces',
+  caveLevelBands: 'testData.counts.caveLevelBands',
+  documents: 'testData.counts.documents',
+  documentVersions: 'testData.counts.documentVersions',
+  files: 'testData.counts.files',
+  tripLogs: 'testData.counts.tripLogs',
+  resLinks: 'testData.counts.resLinks',
+  expeditions: 'testData.counts.expeditions',
+  events: 'testData.counts.events',
+  checklists: 'testData.counts.checklists',
+  tripTypes: 'testData.counts.tripTypes',
+  tripParticipantRoles: 'testData.counts.tripParticipantRoles',
+  expeditionRosterRoles: 'testData.counts.expeditionRosterRoles',
+  resLinkRelationTypes: 'testData.counts.resLinkRelationTypes',
+  mapViews: 'testData.counts.mapViews',
+  savedFilters: 'testData.counts.savedFilters',
+  reportTemplates: 'testData.counts.reportTemplates',
+  cavePotentialModels: 'testData.counts.cavePotentialModels',
+  cavingGroupAnnouncements: 'testData.counts.cavingGroupAnnouncements',
+  albums: 'testData.counts.albums',
+  featureSets: 'testData.counts.featureSets',
+  cabinets: 'testData.counts.cabinets',
+  documentTypes: 'testData.counts.documentTypes',
+  uploadBatches: 'testData.counts.uploadBatches',
+  backdated: 'testData.counts.backdated',
+  geofiles: 'testData.counts.geofiles',
+  georeferencedMaps: 'testData.counts.georeferencedMaps',
+  rasterMaps: 'testData.counts.rasterMaps',
+  importBatches: 'testData.counts.importBatches',
+  geofileImportSessions: 'testData.counts.geofileImportSessions',
+  photoImportSessions: 'testData.counts.photoImportSessions',
+  tripImportSessions: 'testData.counts.tripImportSessions',
+  speleolocImportSessions: 'testData.counts.speleolocImportSessions',
+  mapLayers: 'testData.counts.mapLayers',
+  surveyUploads: 'testData.counts.surveyUploads',
+  surveyUploadPublicLinks: 'testData.counts.surveyUploadPublicLinks',
+  userSurveyUploadPreferences: 'testData.counts.userSurveyUploadPreferences',
+  syncSets: 'testData.counts.syncSets',
+  tripRecordings: 'testData.counts.tripRecordings',
+  devicePersons: 'testData.counts.devicePersons',
+  processingProfiles: 'testData.counts.processingProfiles',
+  termRuleSets: 'testData.counts.termRuleSets',
+  terrainBuilds: 'testData.counts.terrainBuilds',
+  terrainDerivativeLayers: 'testData.counts.terrainDerivativeLayers',
+  accountDataExports: 'testData.counts.accountDataExports',
+};
+
+/** What a running run is doing now, by the phase code the server writes; a phase this client has no wording for is shown by its code. */
+const PHASE_KEYS: Record<string, string> = {
+  plan: 'testData.phases.plan',
+  vocabulary: 'testData.phases.vocabulary',
+  accounts: 'testData.phases.accounts',
+  clubs: 'testData.phases.clubs',
+  cavers: 'testData.phases.cavers',
+  regions: 'testData.phases.regions',
+  caves: 'testData.phases.caves',
+  underground: 'testData.phases.underground',
+  grants: 'testData.phases.grants',
+  expeditions: 'testData.phases.expeditions',
+  trips: 'testData.phases.trips',
+  events: 'testData.phases.events',
+  links: 'testData.phases.links',
+  documents: 'testData.phases.documents',
+  geodata: 'testData.phases.geodata',
+  backdate: 'testData.phases.backdate',
 };
 
 /** The parts of the generator a planned table waits for; a part this client has no wording for is shown by its code. */
@@ -116,6 +205,7 @@ export default function TestDataPage() {
   const [profileName, setProfileName] = useState<ProfileName>('small');
   const [profileText, setProfileText] = useState('');
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [accountPassword, setAccountPassword] = useState('');
 
   const profiles = overview.data?.profiles;
   useEffect(() => {
@@ -154,7 +244,7 @@ export default function TestDataPage() {
       return;
     }
     try {
-      await start.mutateAsync({ profile: parsed, confirmAlongsideExistingData });
+      await start.mutateAsync({ profile: parsed, confirmAlongsideExistingData, accountPassword: accountPassword || null });
       message.success(t('testData.started'));
     } catch (error) {
       if (error instanceof ApiError && error.code === 'testdata.existing_data_confirm_required') {
@@ -178,6 +268,10 @@ export default function TestDataPage() {
       }
       if (error instanceof ApiError && error.code === 'testdata.profile_invalid') {
         message.error(t('testData.profileInvalid', { problems: error.detail ?? '' }));
+        return;
+      }
+      if (error instanceof ApiError && error.code === 'testdata.password_invalid') {
+        message.error(t('testData.passwordInvalid', { problems: error.detail ?? '' }));
         return;
       }
       message.error(t('testData.startFailed'));
@@ -293,6 +387,17 @@ export default function TestDataPage() {
                 data-testid="test-data-profile"
               />
             </Form.Item>
+            <Form.Item label={t('testData.language')}>
+              <Select<string>
+                aria-label={t('testData.language')}
+                value={parsed?.locale ?? 'ro'}
+                disabled={!parsed}
+                onChange={(value) => patch((p) => ({ ...p, locale: value }))}
+                options={LANGUAGES.map((code) => ({ value: code, label: t(LANGUAGE_KEYS[code]) }))}
+                style={{ minWidth: 140 }}
+                data-testid="test-data-language"
+              />
+            </Form.Item>
             <Form.Item label={t('testData.caveCount')}>
               <InputNumber
                 aria-label={t('testData.caveCount')}
@@ -313,7 +418,37 @@ export default function TestDataPage() {
                 data-testid="test-data-seed"
               />
             </Form.Item>
+            <Form.Item label={t('testData.caverCount')}>
+              <InputNumber
+                aria-label={t('testData.caverCount')}
+                min={0}
+                value={parsed?.people?.cavers}
+                disabled={!parsed}
+                onChange={(value) => value !== null && patch((p) => ({ ...p, people: { ...p.people, cavers: value } }))}
+                data-testid="test-data-cavers"
+              />
+            </Form.Item>
+            <Form.Item label={t('testData.accountCount')}>
+              <InputNumber
+                aria-label={t('testData.accountCount')}
+                min={0}
+                max={parsed?.people?.cavers}
+                value={parsed?.people?.accounts}
+                disabled={!parsed}
+                onChange={(value) => value !== null && patch((p) => ({ ...p, people: { ...p.people, accounts: value } }))}
+                data-testid="test-data-accounts"
+              />
+            </Form.Item>
           </Space>
+          <Form.Item label={t('testData.accountPassword')} extra={t('testData.accountPasswordHelp')} style={{ maxWidth: 520 }}>
+            <Input.Password
+              aria-label={t('testData.accountPassword')}
+              value={accountPassword}
+              onChange={(event) => setAccountPassword(event.target.value)}
+              autoComplete="new-password"
+              data-testid="test-data-password"
+            />
+          </Form.Item>
           <Form.Item
             label={t('testData.json')}
             extra={t('testData.jsonHelp')}
@@ -373,12 +508,19 @@ export default function TestDataPage() {
                 title: t('testData.progress'),
                 render: (_, row) =>
                   row.progressTotal > 0 ? (
-                    <Progress
-                      size="small"
-                      style={{ minWidth: 140 }}
-                      percent={Math.round((100 * row.progressDone) / row.progressTotal)}
-                      status={row.status === 'failed' ? 'exception' : row.status === 'running' ? 'active' : undefined}
-                    />
+                    <Flex vertical gap={0}>
+                      <Progress
+                        size="small"
+                        style={{ minWidth: 140 }}
+                        percent={Math.round((100 * row.progressDone) / row.progressTotal)}
+                        status={row.status === 'failed' ? 'exception' : row.status === 'running' ? 'active' : undefined}
+                      />
+                      {row.phase && (
+                        <Typography.Text type="secondary" data-testid="test-data-phase">
+                          {PHASE_KEYS[row.phase] ? t(PHASE_KEYS[row.phase]) : row.phase}
+                        </Typography.Text>
+                      )}
+                    </Flex>
                   ) : null,
               },
               {
@@ -454,13 +596,31 @@ export default function TestDataPage() {
   );
 }
 
+/** The language packs a run can write in. */
+const LANGUAGES = ['ro', 'en'] as const;
+
+const LANGUAGE_KEYS: Record<(typeof LANGUAGES)[number], string> = {
+  ro: 'testData.languages.ro',
+  en: 'testData.languages.en',
+};
+
 /** The keys of the notes the server writes as codes (`code` or `code:count`). */
 const NOTE_KEYS: Record<string, string> = {
   keptInUse: 'testData.noteCodes.keptInUse',
   keptBeneath: 'testData.noteCodes.keptBeneath',
   inventedElevations: 'testData.noteCodes.inventedElevations',
+  terrainElevations: 'testData.noteCodes.terrainElevations',
   clubOnlyAsSignedIn: 'testData.noteCodes.clubOnlyAsSignedIn',
   codesTaken: 'testData.noteCodes.codesTaken',
+  emailsTaken: 'testData.noteCodes.emailsTaken',
+  accountsSharePassword: 'testData.noteCodes.accountsSharePassword',
+  accountsWithoutPassword: 'testData.noteCodes.accountsWithoutPassword',
+  peopleKeptInUse: 'testData.noteCodes.peopleKeptInUse',
+  noPublicationsBesideData: 'testData.noteCodes.noPublicationsBesideData',
+  restrictedCavesUnfiled: 'testData.noteCodes.restrictedCavesUnfiled',
+  noTerrainBuild: 'testData.noteCodes.noTerrainBuild',
+  noTerrainDerivatives: 'testData.noteCodes.noTerrainDerivatives',
+  terrainKept: 'testData.noteCodes.terrainKept',
 };
 
 /** A run's note in the reader's language; one this page does not know is shown as stored. */

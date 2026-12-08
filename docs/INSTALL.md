@@ -152,8 +152,13 @@ what it is: a second party that exists so location protection can be watched wor
 
 A full administrator can fill an installation with invented, realistic test data from
 **Administration → Test data**: caves with every register field, their entrances and the karst
-areas around them, placed in real Romanian karst massifs with real village, valley and river names
-around them — the caves themselves are invented. A run is repeatable (the same profile and seed give
+areas around them, placed in real karst massifs with real village, valley and river names around
+them — the caves themselves are invented. A run writes in Romanian (the default, in Romanian massifs)
+or in English (British-style names and texts, in the Yorkshire Dales, Mendip, South Wales and other
+British karst); the profile's `locale` chooses, and its `regions` can put either language in any
+massif. Where the installation has a terrain build over a massif, the generated entrances stand on
+its real ground and every passage stays under it; elsewhere, and on an installation without terrain,
+the ground is an invented surface and the run's notes say so. A run is repeatable (the same profile and seed give
 the same data), listed row by row, and removable from the same page; removal never touches data the
 run did not create, and keeps a generated area that somebody has since put a cave of their own in.
 
@@ -166,12 +171,77 @@ The same is available from the command line, for the bootstrap administrator:
 ```bash
 docker compose exec api dotnet SilexGis.Api.dll generate-test-data --profile small
 docker compose exec api dotnet SilexGis.Api.dll generate-test-data --profile default --seed 7 --alongside-existing-data
+docker compose exec api dotnet SilexGis.Api.dll generate-test-data --profile small --locale en
 docker compose exec api dotnet SilexGis.Api.dll remove-test-data <run id>
 ```
 
 `--profile` takes `small` (25 caves), `default` (500) or `large` (5,000), or the path of a profile
 file (JSON, as shown on the page). The generator is on by default; `SILEXGIS__TestData__Allowed=false`
 removes it from a deployment altogether.
+
+A run also invents people: caving clubs based in real towns (with invented names), the cavers on
+their rosters and accounts for some of them — one of every kind, from full administrator to an
+account in no group at all, a shut one and one with a second sign-in step — and a few access rules
+that let some accounts see protected caves exactly. Every generated e-mail address is under the
+reserved `.invalid` domain and every telephone number in a range kept for fiction, and the accounts'
+e-mail and text messages are switched off, so nothing the installation sends can reach a real person.
+To sign in as generated accounts, give the run a password: on the page, or from the command line with
+`--account-password-file <file>` (the file holds the password alone). It is kept only as a hash and
+forgotten when the run is removed. Removal keeps a generated account that somebody has since used —
+signed in to and created something with, say — together with its roster entry and clubs.
+
+Every generated cave is also given a survey, grown from its main entrance in the shape its kind
+suggests (level tubes, a descending canyon, a series of pitches, chambers, a maze, a mine) and kept
+under the ground; its length, depth, extension, area and volume in the register are that survey's
+own. Most caves' surveys are written as survey models — a Survex `.3d` file, or a Therion `.lox`
+for every fourth — with the Survex source beside them, and are read by the background worker
+exactly as an uploaded survey is, into stations, passages, walls and a centreline; the deepest
+point and the largest chamber become depth places. For the default profile (325 surveys) the
+reading takes a minute or two after the run. Removal takes the surveys, what the reading made of
+them and their stored files back with the caves.
+
+And it invents what those people did: trips over the years since 1995 (4,000 in the default
+profile), weekends and summers more than weekdays and winters, written by the same trip writer a
+person's trip goes through, with rosters, links to the caves visited, invitations and teams on the
+planned ones; the trips that drew each survey, on the survey's own days and with its lengths; summer
+camps with their rosters and trips; each club's weekly meetings, trainings and gear checks; a few
+survey trips watched from the surface; the links, map views and filters people keep. Nothing of it
+is announced — no message goes to anybody because a generated trip or camp was written.
+
+Last, it adds documents and media, each stored through the same intake an upload goes through:
+photographs of entrances, passages and the ground above — drawn shapes, never a real picture —
+carrying the camera record a phone writes, so the outside ones are placed and dated by it; notes,
+articles and permits as Word, PDF and text files, with comments; trip reports on some trips (a
+foreign guest's in English); a sound recording in some of the largest caves; a cabinet for each
+club with its equipment inventory as a spreadsheet; an album for each photographed camp; and an
+upload batch. The survey notes carry a document type of the run's own, with a metadata form. The
+text is extracted in the background afterwards. Removal deletes these documents and their stored
+files with the rest. The amounts are set under `documents` in the profile (`photosPerCaveMax`,
+`documentsPerCaveMax`, `tripReportPercent`, `photoWidth`).
+
+Then the geodata and what the clubs' devices leave behind, again through the routes' own paths:
+map files from GPS units in every format the import reads (GPX, KML, KMZ, GeoJSON, CSV with
+degrees-minutes-seconds, WKT), each queued for reading, and one or two of them read and left waiting
+for a reviewer, as an account whose uploads are reviewed would leave them; invented geological maps of
+the massifs as GeoTIFFs, a cave's map sheet and an old scanned sheet waiting to be placed; plans of the
+surveyed caves, kept on the cave as a phone keeps them; a club's trip spreadsheet, a prospecting day's
+photographs and a phone's archive opened for import and not finished; surveys uploaded from TopoDroid
+with their Therion source and point clouds scanned in the larger caves, each queued for processing and
+given its public link; trips recorded on a phone, the phones' people and the sets of caves the clubs keep
+on their phones; a processing profile and a rule set people made for themselves; and an account's copy
+of its own data. The surveys are compiled only where Therion is installed and the clouds processed only
+where the scans worker is; elsewhere their uploads report that they cannot be, as any upload would. A
+terrain build over the first massif is asked for only where the installation can make terrain and has
+none yet, and terrain layers only over a finished build — the run says so in its notes when it did
+neither. The amounts are set under `geodata` in the profile.
+
+Finally, unless `realism.backdateTimestamps` is turned off, every row's "entered" and "changed" times
+and its history are moved to the story's dates — a trip report a few days after its trip, a camp planned
+two months before it — and, unless `realism.edgeCases` is, a few rows are the awkward ones real registers
+hold: a very long cave name, a description of thirty thousand characters, emoji in a trip's title, a
+caver's name with an apostrophe and a hyphen, a cave with nothing optional filled in. The default profile
+takes about twelve and a half minutes in all — about two thousand files — and removal one to two minutes, depending on how much of the queued work has run by then. The large profile takes nearly two hours — about nineteen
+thousand files, 250 MB stored — and removal about five minutes.
 
 ## Running a test installation (public demo logins)
 

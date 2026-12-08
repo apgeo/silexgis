@@ -178,9 +178,9 @@ public class TestDataPlannerTests
         problems.ShouldContain(p => p.Contains("add up to 100", StringComparison.Ordinal));
         problems.ShouldContain(p => p.StartsWith("marking.tag", StringComparison.Ordinal));
 
-        // The English pack is a language the generator knows but cannot write yet.
-        TestDataProfileRules.Problems(Small with { Locale = "en" }, 20_000)
-            .ShouldContain(p => p.Contains("not available yet", StringComparison.Ordinal));
+        // Both language packs can be written, and either can be placed in the other's regions.
+        TestDataProfileRules.Problems(Small with { Locale = "en" }, 20_000).ShouldBeEmpty();
+        TestDataProfileRules.Problems(Small with { Locale = "en", Regions = ["bucegi", "mendip"] }, 20_000).ShouldBeEmpty();
     }
 
     [Fact]

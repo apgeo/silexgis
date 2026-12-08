@@ -15,12 +15,22 @@ public sealed class JsonSchemaPropertiesValidator : ITypedPropertiesValidator
 {
     private static readonly EvaluationOptions Options = new() { OutputFormat = OutputFormat.List };
 
+    /// <summary>
+    /// Build options with a registry of this call's own. Built with the library's defaults, every
+    /// schema registers itself, under an address made up for it, in one registry the whole process
+    /// shares: a plain dictionary, so two requests validating at the same moment can corrupt it — and
+    /// once corrupted every later validation in the process throws, until it restarts — and one that
+    /// grows with every schema ever read. A stored schema refers to nothing outside itself, so a
+    /// registry of its own loses nothing.
+    /// </summary>
+    private static BuildOptions Isolated() => new() { SchemaRegistry = new SchemaRegistry() };
+
     public IReadOnlyList<string> Validate(string schemaJson, string propertiesJson)
     {
         JsonSchema schema;
         try
         {
-            schema = JsonSchema.FromText(schemaJson);
+            schema = JsonSchema.FromText(schemaJson, Isolated());
         }
         // The library refuses a keyword whose value it cannot build with an exception of its own,
         // not with a JSON or argument error, so it is named here too: missing it turned a stored or
@@ -62,7 +72,7 @@ public sealed class JsonSchemaPropertiesValidator : ITypedPropertiesValidator
         JsonSchema schema;
         try
         {
-            schema = JsonSchema.FromText(schemaJson);
+            schema = JsonSchema.FromText(schemaJson, Isolated());
         }
         catch (Exception e) when (e is JsonException or ArgumentException or JsonSchemaException)
         {

@@ -64,20 +64,27 @@ public static class DemoPdf
     private const int MarginLeft = 56;
     private const int MarginTop = 72;
 
-    public static byte[] Build()
+    public static byte[] Build() => Build(Pages);
+
+    /// <summary>
+    /// A text PDF of the given pages, one line per string, in Helvetica. The text is written as
+    /// ASCII, so letters outside it are the caller's to fold to plain ones first.
+    /// </summary>
+    public static byte[] Build(IReadOnlyList<IReadOnlyList<string>> pages)
     {
-        var contents = Pages.Select(ContentStream).ToArray();
+        ArgumentNullException.ThrowIfNull(pages);
+        var contents = pages.Select(ContentStream).ToArray();
         var objects = new List<string>
         {
             "<< /Type /Catalog /Pages 2 0 R >>",
-            $"<< /Type /Pages /Kids [{string.Join(' ', Pages.Select((_, i) => $"{3 + i * 2} 0 R"))}] /Count {Pages.Count} >>",
+            $"<< /Type /Pages /Kids [{string.Join(' ', pages.Select((_, i) => $"{3 + i * 2} 0 R"))}] /Count {pages.Count} >>",
         };
 
-        for (var i = 0; i < Pages.Count; i += 1)
+        for (var i = 0; i < pages.Count; i += 1)
         {
             objects.Add(
                 $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth} {PageHeight}] "
-                + $"/Resources << /Font << /F1 {3 + Pages.Count * 2} 0 R >> >> /Contents {4 + i * 2} 0 R >>");
+                + $"/Resources << /Font << /F1 {3 + pages.Count * 2} 0 R >> >> /Contents {4 + i * 2} 0 R >>");
             objects.Add($"<< /Length {Encoding.ASCII.GetByteCount(contents[i])} >>\nstream\n{contents[i]}\nendstream");
         }
 

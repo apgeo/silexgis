@@ -58,8 +58,31 @@ public static class TestDataCommand
             return 2;
         }
 
+        // Read from a file rather than taken on the command line, where every process listing shows it.
+        string? passwordHash = null;
+        if (Value(args, "--account-password-file") is { } passwordFile)
+        {
+            if (!File.Exists(passwordFile))
+            {
+                logger.LogError("--account-password-file names no file");
+                return 2;
+            }
+
+            var password = File.ReadAllText(passwordFile).TrimEnd('\r', '\n');
+            var hashed = string.IsNullOrEmpty(password)
+                ? new TestDataPasswordResult(null, ["the password file is empty"])
+                : await provider.GetRequiredService<TestDataAccountPassword>().HashAsync(password);
+            if (hashed.Problems.Count > 0)
+            {
+                logger.LogError("The accounts' password is refused: {Problems}", string.Join(" ", hashed.Problems));
+                return 2;
+            }
+
+            passwordHash = hashed.Hash;
+        }
+
         var result = await service.StartAsync(
-            profile, adminId, args.Contains("--alongside-existing-data"), queueJob: false, CancellationToken.None);
+            profile, adminId, args.Contains("--alongside-existing-data"), queueJob: false, CancellationToken.None, passwordHash);
         switch (result.Outcome)
         {
             case TestDataStartOutcome.RunInProgress:
@@ -74,7 +97,16 @@ public static class TestDataCommand
         }
 
         var run = result.Run!;
-        await provider.GetRequiredService<TestDataRunner>().RunAsync(run.Id, CancellationToken.None);
+        try
+        {
+            await provider.GetRequiredService<TestDataRunner>().RunAsync(run.Id, CancellationToken.None);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The runner has closed the run as failed and logged why; the operator is told by the
+            // exit code below rather than by a crash of the whole command.
+            logger.LogError("Test-data run {RunId} failed: {Message}", run.Id, e.GetBaseException().Message);
+        }
         var db = provider.GetRequiredService<SilexGisDbContext>();
         var finished = await db.TestDataRuns.AsNoTracking().FirstAsync(r => r.Id == run.Id);
         logger.LogInformation("Test-data run {RunId}: {Status}, {Counts}", run.Id, finished.Status, finished.Counts);
@@ -138,6 +170,17 @@ public static class TestDataCommand
             }
 
             profile = profile with { Seed = parsed };
+        }
+
+        if (Value(args, "--locale") is { } locale)
+        {
+            if (!TestDataLocales.All.Contains(locale))
+            {
+                logger.LogError("--locale must be {Locales}", string.Join(", ", TestDataLocales.All));
+                return null;
+            }
+
+            profile = profile with { Locale = locale };
         }
 
         return profile;
