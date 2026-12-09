@@ -16,6 +16,7 @@ import {
   type SurveyFocusOutcome,
   type SurveyModelFacts,
   type SurveyStation,
+  type SurveyViewerControls,
   type SurveyViewerEvents,
   type SurveyViewerFeature,
   type SurveyViewerHost,
@@ -70,6 +71,9 @@ const FEATURE_NEEDS: Partial<
   // The strip's own control, the whole interface to show in the window, and the view and the
   // options to read where the reader is and set them again there.
   fullView: { capabilities: ['fullInterface', 'chrome.full', 'camera', 'options'] },
+  // The whole interface in the place itself: the library switches its level on the viewer as it
+  // stands, so nothing is handed over and only the level is needed.
+  wholeInterface: { capabilities: ['chrome.full'] },
 };
 
 /** What a build of the library can do, from what it reports when it is ready. */
@@ -418,9 +422,12 @@ export function createSecondViewerHost(
     },
     camera: (): SurveyCameraPose | null => (has('camera') ? attempt(() => controller.getCamera(), null) : null),
     setCamera: (pose) => (has('camera') ? attempt(() => controller.setCamera(pose), false) : false),
-    setToolbarShown: (shown) => {
-      if (built.has('toolbar')) {
-        attempt(() => controller.setChrome(shown ? 'compact' : 'none'), undefined);
+    setControls: (controls: SurveyViewerControls) => {
+      const level = { none: 'none', toolbar: 'compact', whole: 'full' } as const;
+      const needs = { none: null, toolbar: 'toolbar', whole: 'wholeInterface' } as const;
+      const needed = needs[controls];
+      if (needed === null || built.has(needed)) {
+        attempt(() => controller.setChrome(level[controls]), undefined);
       }
     },
     setLabelScale: (scale) => {

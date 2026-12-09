@@ -459,3 +459,36 @@
 .second-viewer-panel:fullscreen {
   background: var(--ant-color-bg-container, #fff);
 }
+
+/* The corner of the second viewer's model holding the page's own controls: the size of names and
+   the switch to the viewer's whole interface. Bottom left, which the viewer leaves empty both with
+   its strip and with its whole interface — its compass is top left, its axes and scale bottom
+   right and centre, its panels top and right. */
+.second-viewer-corner {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 9;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.second-viewer-corner .caveview-panel-label-scale {
+  position: static;
+}
+
+.second-viewer-whole-switch {
+  opacity: 0.75;
+}
+
+.second-viewer-whole-switch:hover,
+.second-viewer-whole-switch:focus-visible {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .second-viewer-whole-switch {
+    min-height: 40px;
+  }
+}

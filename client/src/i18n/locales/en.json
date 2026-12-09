@@ -4524,6 +4524,12 @@
         "open": "Open the full viewer in a window",
         "blocked": "The browser did not open the window. Allow pop-up windows for this site and try again."
       },
+      "wholeInterface": {
+        "show": "Show the viewer's full interface here, with its panels and toolbars",
+        "hide": "Back to the slim view",
+        "showShort": "Full interface",
+        "hideShort": "Slim view"
+      },
       "window": {
         "title": "{{name}} — 3D viewer",
         "loading": "Loading the survey…",

@@ -57,6 +57,9 @@ export const SURVEY_VIEWERS: readonly SurveyViewerId[] = ['caveview', 'lochviewe
  * - `capture` — frames are rendered for a movie.
  * - `fullView` — the viewer's whole interface, with its own panels and toolbars, can be opened in a
  *   window of its own and continue there from where the reader is (see {@link SurveyViewerResume}).
+ * - `wholeInterface` — the same whole interface shown in the place itself, over the same model, in
+ *   place of the 3D view alone or its strip, and taken away again; what the reader set and where
+ *   they were looking stay as they were (see {@link SurveyViewerControls}).
  */
 export const SURVEY_VIEWER_FEATURES = [
   'view',
@@ -80,9 +83,16 @@ export const SURVEY_VIEWER_FEATURES = [
   'trails',
   'capture',
   'fullView',
+  'wholeInterface',
 ] as const;
 
 export type SurveyViewerFeature = (typeof SURVEY_VIEWER_FEATURES)[number];
+
+/**
+ * What a viewer shows over its model: nothing (the 3D view alone), its small strip (`toolbar`), or
+ * its whole interface with its panels and toolbars (`whole`, with the `wholeInterface` feature).
+ */
+export type SurveyViewerControls = 'none' | 'toolbar' | 'whole';
 
 /**
  * What the embedded viewer can do. Stated rather than asked: its build is vendored with this
@@ -369,7 +379,11 @@ export interface SurveyViewerHost {
   resumeState(): SurveyViewerResume | null;
   /** Sets the view at once; a part left out stays. False where `camera()` would answer null. */
   setCamera(pose: Partial<SurveyCameraPose>): boolean;
-  setToolbarShown(shown: boolean): void;
+  /**
+   * What is shown over the model, switched on the viewer as it stands: the model, the view and the
+   * reader's settings stay. A level the viewer lacks the feature for is not asked of it.
+   */
+  setControls(controls: SurveyViewerControls): void;
   setLabelScale(scale: number): void;
   setLanguage(language: string): void;
   setTheme(theme: 'light' | 'dark'): void;

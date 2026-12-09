@@ -128,6 +128,7 @@ describe('secondViewerFeatures', () => {
         'toolbar',
         'view',
         'fullView',
+        'wholeInterface',
       ].sort(),
     );
   });
@@ -422,7 +423,7 @@ describe('createSecondViewerHost', () => {
 
   it('passes on the strip, the size of names, the language the viewer has and the look', async () => {
     const { host, calls } = await hostWithModel();
-    host.setToolbarShown(false);
+    host.setControls('none');
     host.setLabelScale(0.8);
     host.setLanguage('ro');
     host.setLanguage('hu');
@@ -435,6 +436,31 @@ describe('createSecondViewerHost', () => {
     expect(calls.setLanguage.mock.calls).toEqual([['ro'], ['en'], ['de']]);
     expect(calls.setTheme).toHaveBeenCalledWith('dark');
     expect(calls.resize).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches what is over the model between nothing, the strip and the whole interface on the viewer as it stands', async () => {
+    const { host, calls } = await hostWithModel();
+    host.setControls('whole');
+    host.setControls('toolbar');
+    host.setControls('none');
+    expect(calls.setChrome.mock.calls).toEqual([['full'], ['compact'], ['none']]);
+    // Nothing is opened again: the model on screen is the one the reader was looking at.
+    expect(host.model()).not.toBeNull();
+  });
+
+  it('asks no level of a build that does not report it', async () => {
+    const fake = fakeController();
+    const bare = {
+      ...READY,
+      capabilities: READY.capabilities.filter((name) => name !== 'chrome.full' && name !== 'chrome.compact'),
+    } as ReadyInfo;
+    const host = createSecondViewerHost(fake.controller, bare, AGREED);
+    expect(host.features().has('wholeInterface')).toBe(false);
+    host.setControls('whole');
+    host.setControls('toolbar');
+    expect(fake.calls.setChrome).not.toHaveBeenCalled();
+    host.setControls('none');
+    expect(fake.calls.setChrome).toHaveBeenCalledWith('none');
   });
 
   it('asks the page for the whole screen only when the reader pressed the viewer\'s control', async () => {

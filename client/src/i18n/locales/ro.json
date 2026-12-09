@@ -4524,6 +4524,12 @@
         "open": "Deschide vizualizatorul complet într-o fereastră",
         "blocked": "Browserul nu a deschis fereastra. Permite ferestrele pop-up pentru acest site și încearcă din nou."
       },
+      "wholeInterface": {
+        "show": "Arată aici interfața completă a vizualizatorului, cu panourile și barele de unelte",
+        "hide": "Înapoi la vederea simplă",
+        "showShort": "Interfață completă",
+        "hideShort": "Vedere simplă"
+      },
       "window": {
         "title": "{{name}} — vizualizator 3D",
         "loading": "Se încarcă topografia…",

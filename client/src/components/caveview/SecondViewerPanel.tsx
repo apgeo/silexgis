@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Alert, App, Spin, Typography } from 'antd';
+import { Alert, App, Spin, Tooltip, Typography } from 'antd';
+import { AppstoreOutlined, ShrinkOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.tsx';
 import type { ViewerModel } from '../../api/hooks.ts';
@@ -17,7 +17,7 @@ import {
 } from '../../caveview/secondViewerHost.ts';
 import { openFullSurveyViewer, type FullSurveyViewerSource } from '../../caveview/fullSurveyViewer.ts';
 import { downloadSurveyFile } from '../../caveview/surveyFileDownload.ts';
-import type { SurveyViewerFeature, SurveyViewerHost } from '../../caveview/surveyViewerHost.ts';
+import type { SurveyViewerControls, SurveyViewerFeature, SurveyViewerHost } from '../../caveview/surveyViewerHost.ts';
 import { lostToTheFile, surveyViewerOffer, type SurveyViewerPlace } from '../../caveview/surveyViewerPlaces.ts';
 import { viewerFileName } from '../../caveview/viewerFileName.ts';
 import { caveViewerFailure, caveViewerFailureMessage, type CaveViewerFailure } from '../../caveview/viewerLifecycle.ts';
@@ -37,7 +37,12 @@ export interface FullViewOffer {
   open(): boolean;
 }
 
-/** Where a place offers the viewer's whole interface in a window of its own. */
+/**
+ * Where a place offers the viewer's whole interface: in a window of its own, and in the place itself
+ * by a switch in the corner of the model that shows its panels and toolbars over the same model and
+ * takes them away again. Both are the same choice of who may see the whole interface, so both go
+ * where this is given.
+ */
 export interface FullViewPlace {
   /** What the window shows, by the id other addresses of the survey already carry. */
   source: FullSurveyViewerSource;
@@ -146,6 +151,10 @@ export default function SecondViewerPanel({
   const [missingPart, setMissingPart] = useState(false);
   /** The element holding the viewer while it covers the screen, else null. */
   const [covering, setCovering] = useState<HTMLElement | null>(null);
+  /** Whether the reader switched the viewer here to its whole interface. Every viewer starts without. */
+  const [whole, setWhole] = useState(false);
+  /** What the viewer on screen was last asked to show over its model, so it is asked again only for a change. */
+  const controlsRef = useRef<SurveyViewerControls>('none');
 
   const fileName = viewerFileName(model);
   // Keyed on the file, not on its address: whatever lists the survey signs the address again every
@@ -189,6 +198,8 @@ export default function SecondViewerPanel({
     setStatus({ kind: 'loading' });
     setStation(null);
     setMissingPart(false);
+    // A new viewer is mounted with the place's own controls; the whole interface is asked for again.
+    setWhole(false);
     // A claim about the file taken off the screen; the one arriving answers for itself.
     told.onStationsLoaded?.([]);
     told.onLostChange?.(NOTHING_LOST);
@@ -218,6 +229,7 @@ export default function SecondViewerPanel({
       const setup = setupRef.current;
       // The strip carries the control for the whole interface where the place offers it at all.
       const fullViewOnStrip = setup.toolbar && told.fullView !== undefined;
+      controlsRef.current = setup.toolbar ? 'toolbar' : 'none';
       try {
         controller = library.mount(
           element,
@@ -345,6 +357,20 @@ export default function SecondViewerPanel({
     hostRef.current?.setLabelScale(modelLabelScale(storedLabelScale));
   }, [storedLabelScale, loaded]);
 
+  // The whole interface in place of the place's own controls, and back: switched on the viewer as it
+  // stands, so the model, the view and what the reader set there stay.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (host === null || !loaded) {
+      return;
+    }
+    const wanted: SurveyViewerControls = whole ? 'whole' : toolbar ? 'toolbar' : 'none';
+    if (controlsRef.current !== wanted) {
+      controlsRef.current = wanted;
+      host.setControls(wanted);
+    }
+  }, [whole, toolbar, loaded]);
+
   // The viewer watches its element itself; told at once as well, so a page that lays itself out
   // again does not show one frame drawn at the old size.
   useEffect(() => {
@@ -418,6 +444,8 @@ export default function SecondViewerPanel({
   }, [focusRequest, features]);
 
   const labelControl = toolbar && features?.has('labelScale') === true;
+  const wholeSwitch = fullView !== undefined && features?.has('wholeInterface') === true;
+  const wholeLabel = whole ? t('caveview.viewer.wholeInterface.hide') : t('caveview.viewer.wholeInterface.show');
   const fillsPlace = typeof height === 'string' && height.endsWith('%');
 
   return (
@@ -448,12 +476,30 @@ export default function SecondViewerPanel({
           data-testid="second-viewer-error"
         />
       )}
-      {/* Beside the viewer's own strip, which is where the names it sizes are turned on; its menu
-          opens inside the element covering the screen while it does, where nothing outside is drawn. */}
-      {labelControl &&
-        (covering !== null
-          ? createPortal(<CaveViewLabelScale popupContainer={covering} />, covering)
-          : <CaveViewLabelScale />)}
+      {/* In the corner of the model the viewer leaves empty with its strip and with its whole
+          interface alike. The size of names sits beside the viewer's own strip, which is where the
+          names it sizes are turned on; its menu opens inside the element covering the screen while
+          it does, where nothing outside is drawn. */}
+      {(labelControl || wholeSwitch) && (
+        <div className="second-viewer-corner" data-testid="second-viewer-corner">
+          {wholeSwitch && (
+            <Tooltip title={wholeLabel} getPopupContainer={covering !== null ? () => covering : undefined}>
+              <Button
+                className="second-viewer-whole-switch"
+                size="small"
+                icon={whole ? <ShrinkOutlined /> : <AppstoreOutlined />}
+                aria-label={wholeLabel}
+                aria-pressed={whole}
+                data-testid="second-viewer-whole-interface"
+                onClick={() => setWhole((shown) => !shown)}
+              >
+                {whole ? t('caveview.viewer.wholeInterface.hideShort') : t('caveview.viewer.wholeInterface.showShort')}
+              </Button>
+            </Tooltip>
+          )}
+          {labelControl && <CaveViewLabelScale popupContainer={covering ?? undefined} />}
+        </div>
+      )}
       {missingPart && (
         <Alert
           className="caveview-panel-notice"
