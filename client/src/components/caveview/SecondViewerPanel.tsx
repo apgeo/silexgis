@@ -483,7 +483,7 @@ export default function SecondViewerPanel({
       {(labelControl || wholeSwitch) && (
         <div className="second-viewer-corner" data-testid="second-viewer-corner">
           {wholeSwitch && (
-            <Tooltip title={wholeLabel} getPopupContainer={covering !== null ? () => covering : undefined}>
+            <Tooltip title={wholeLabel} placement="topLeft" getPopupContainer={covering !== null ? () => covering : undefined}>
               <Button
                 className="second-viewer-whole-switch"
                 size="small"
