@@ -231,6 +231,8 @@ test('an upload\'s results offer the full viewer to a signed-in reader and never
     await expect(viewer.getByTestId('second-viewer-library').locator('.lv-strip')).toBeVisible({ timeout: 30_000 });
     await expect(stripControl(viewer)).toHaveCount(0);
     await expect(viewer.getByTestId('survey-viewer-full-view')).toHaveCount(0);
+    // Nor the switch to the whole interface in the place itself.
+    await expect(viewer.getByTestId('second-viewer-whole-interface')).toHaveCount(0);
   } finally {
     await visitor.close();
   }
