@@ -118,6 +118,9 @@
     <!-- Transitive only, the same way: the mail library asks for 10.0.0, which carries published
          advisories, and nothing else in the graph lifts it. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- Transitive only, the same way: the token library asks for 10.0.2, which carries a
+         published advisory, and nothing else in the graph lifts it. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 
   <PropertyGroup>
