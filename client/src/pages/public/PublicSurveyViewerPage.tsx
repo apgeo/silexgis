@@ -141,6 +141,7 @@ export default function PublicSurveyViewerPage() {
   return (
     <SurveyResultViewer
       publicPage
+      publicToken={token}
       title={view.title}
       caveName={view.caveName}
       version={view.version}

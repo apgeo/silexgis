@@ -44,6 +44,15 @@ describe('fullSurveyViewerPath', () => {
     expect(fullSurveyViewerPath({ kind: 'model', id: 'a/b c' })).toBe('/survey-viewer/model/a%2Fb%20c');
     expect(fullSurveyViewerPath({ kind: 'upload', id: 'u-1' })).toBe('/survey-viewer/upload/u-1');
   });
+
+  it('opens a public link\'s window as a page of that link, and keeps its token out of the window\'s name', () => {
+    expect(fullSurveyViewerPath({ kind: 'publicUpload', id: 't/k' })).toBe('/p/survey/t%2Fk/full');
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    expect(openFullSurveyViewer({ kind: 'publicUpload', id: 'secret-token' }, null)).toBe(false);
+    const [address, name] = open.mock.calls[0]!;
+    expect(address).toBe('/p/survey/secret-token/full');
+    expect(name).toBe('silexgis-survey-viewer-public');
+  });
 });
 
 describe('openFullSurveyViewer', () => {

@@ -53,13 +53,12 @@ export interface SurveyResultViewerProps {
   geo: SurveyGeoState;
   /** Above the title: a breadcrumb or a way back. */
   navigation?: ReactNode;
-  /**
-   * Whether this is the page a public link opens, read without an account: the viewer's card for a
-   * clicked station, which carries the file's coordinates, is not shown on it.
-   */
+  /** Whether this is the page a public link opens, read without an account. */
   publicPage: boolean;
   /** The upload, for a signed-in reader: the second viewer's whole interface opens in a window on it. */
   uploadId?: string;
+  /** The public link's token, on its page: the window opens on the link. */
+  publicToken?: string;
 }
 
 /**
@@ -88,6 +87,7 @@ export default function SurveyResultViewer({
   navigation,
   publicPage,
   uploadId,
+  publicToken,
 }: SurveyResultViewerProps) {
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
@@ -139,6 +139,7 @@ export default function SurveyResultViewer({
               height="min(70vh, 640px)"
               publicPage={publicPage}
               uploadId={publicPage ? undefined : uploadId}
+              publicToken={publicPage ? publicToken : undefined}
             />
           ) : (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('surveyViewer.model.none')} data-testid="survey-viewer-no-model" />

@@ -250,7 +250,7 @@ test('a flip gives the drawing context back every time, and leaving the page giv
   console.log(`[dankez-caveview-library] contexts: ${counts.join('; ')}; created over the run: ${created}`);
 });
 
-test('the public link\'s page shows the model in the second viewer without a station\'s card, which carries its coordinates', async ({
+test('the public link\'s page shows the model in the second viewer with a station\'s card, as a signed-in page does', async ({
   browser,
   page,
 }) => {
@@ -276,9 +276,10 @@ test('the public link\'s page shows the model in the second viewer without a sta
     await expect(strip(anonymous)).toBeVisible({ timeout: 30_000 });
     await strip(anonymous).locator('.lv-strip-button').first().click();
 
-    // Pressed all over the drawing: never a card.
-    await pressUntil(anonymous, surface(anonymous), async () => false, 25);
-    await expect(surface(anonymous).locator('.station-detail-card')).toHaveCount(0);
+    // A press on a station opens its card, with the file's own coordinates, as on a signed-in page.
+    const card = surface(anonymous).locator('.station-detail-card');
+    expect(await pressUntil(anonymous, surface(anonymous), async () => card.isVisible(), 60), 'no press found a station').toBe(true);
+    await expect(card).toBeVisible();
     await test.info().attach('public upload page, LochViewer', { body: await viewer.screenshot(), contentType: 'image/png' });
   } finally {
     await visitor.close();

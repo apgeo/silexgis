@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { ApiError } from '../../api/client.ts';
 import {
+  isUnknownPublicLink,
   surveyModelReadableByViewer,
   useCave,
+  usePublicSurveyUpload,
   useSurveyModel,
   useSurveyUpload,
   viewerModelOf,
@@ -85,6 +87,44 @@ function UploadWindow({ id, resume }: WindowProps) {
     return <WindowFrame name={null} notice={<ReadNotice error={error} onRetry={() => void refetch()} />} />;
   }
   const name = `${upload.cave.name} — ${upload.survey.title}`;
+  if (model === null) {
+    return <WindowFrame name={name} notice={<Alert type="info" showIcon title={t('caveview.viewer.window.noModel')} />} />;
+  }
+  return <WindowFrame name={name} model={model} resume={resume} />;
+}
+
+/**
+ * The same window for a reader of an upload's public link (`/p/survey/:token/full`), opened from the
+ * link's page. It is read by the link's token through the link's own answer, so a link that is wrong,
+ * withdrawn or no longer allowed answers here as on the link's other pages; no account is asked for.
+ */
+export function PublicFullSurveyViewerPage() {
+  const { token } = useParams<{ token: string }>();
+  const [resume] = useState(() => resumeFromOpener());
+  const { data: view, isPending, error, refetch } = usePublicSurveyUpload(token);
+  const model = useFirstAddress(view ? viewerModelOf(view.artefacts) : null);
+  const { t } = useTranslation();
+  if (isPending && !error) {
+    return <WindowFrame name={null} />;
+  }
+  if (error || !view) {
+    const gone = isUnknownPublicLink(error) || (error instanceof ApiError && (error.status === 403 || error.status === 401));
+    return (
+      <WindowFrame
+        name={null}
+        notice={
+          <Alert
+            type={gone ? 'warning' : 'error'}
+            showIcon
+            data-testid="survey-viewer-window-unavailable"
+            title={gone ? t('caveview.viewer.window.unavailable') : t('caveview.viewer.window.loadFailed')}
+            action={gone ? undefined : <Button onClick={() => void refetch()}>{t('common.retry')}</Button>}
+          />
+        }
+      />
+    );
+  }
+  const name = `${view.caveName} — ${view.title}`;
   if (model === null) {
     return <WindowFrame name={name} notice={<Alert type="info" showIcon title={t('caveview.viewer.window.noModel')} />} />;
   }

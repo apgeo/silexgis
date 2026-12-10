@@ -9,16 +9,18 @@ import SurveyViewerSwitch from './SurveyViewerSwitch.tsx';
  * A survey's model as a block of a page that only shows it — the page of an upload's results —
  * with the switch between the two viewers above it.
  *
- * The page is read signed in and by a public link alike. Read without an account, the second
- * viewer shows no card for a clicked station: the card carries the file's own coordinates, which a
- * page for visitors leaves out; the station's name is said under the model instead. Nor does it
- * offer the viewer's whole interface in a window: that window is a signed-in page.
+ * The page is read signed in and by a public link alike, and offers the same on both: the second
+ * viewer's card for a clicked station, with the file's own coordinates, and its whole interface in
+ * place or in a window. A public link hands out the upload's files already, so its page shows what
+ * the file holds as a signed-in page does; the window it opens is a page of the link, read by its
+ * token.
  */
 export default function SurveyModelBlock({
   model,
   height,
   publicPage,
   uploadId,
+  publicToken,
 }: {
   model: ViewerModel;
   height: string;
@@ -26,6 +28,8 @@ export default function SurveyModelBlock({
   publicPage: boolean;
   /** The upload whose model this is, where the reader is signed in: the window opens on it. */
   uploadId?: string;
+  /** The public link's token, on its page: the window opens on the link. */
+  publicToken?: string;
 }) {
   const choice = useSurveyViewerChoice('uploadResult');
   return (
@@ -37,10 +41,17 @@ export default function SurveyModelBlock({
         model={model}
         height={height}
         toolbar
-        stationCard={!publicPage}
+        stationCard
         reportStation
-        fullView={!publicPage && uploadId !== undefined ? { source: { kind: 'upload', id: uploadId } } : undefined}
+        fullView={fullViewSource(publicPage, uploadId, publicToken)}
       />
     </Flex>
   );
+}
+
+function fullViewSource(publicPage: boolean, uploadId: string | undefined, publicToken: string | undefined) {
+  if (publicPage) {
+    return publicToken !== undefined ? { source: { kind: 'publicUpload' as const, id: publicToken } } : undefined;
+  }
+  return uploadId !== undefined ? { source: { kind: 'upload' as const, id: uploadId } } : undefined;
 }

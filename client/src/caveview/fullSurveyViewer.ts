@@ -21,9 +21,12 @@ import type { SurveyCameraPose, SurveyViewerResume } from './surveyViewerHost.ts
  * window and this origin, reaches exactly the page it is for, once.
  */
 
-/** What the window shows: a survey model, or the model an upload's run produced. */
+/**
+ * What the window shows: a survey model, the model an upload's run produced, or that model read
+ * through the upload's public link, for a reader without an account (`id` is then the link's token).
+ */
 export interface FullSurveyViewerSource {
-  kind: 'model' | 'upload';
+  kind: 'model' | 'upload' | 'publicUpload';
   id: string;
 }
 
@@ -39,7 +42,20 @@ const WINDOW_WAITS_MS = 5_000;
 
 /** The window's address. */
 export function fullSurveyViewerPath(source: FullSurveyViewerSource): string {
+  // A public link's window is a page of that link, opened by the same token and answered by the
+  // same rules as the link's other pages; the signed-in window's route asks for an account.
+  if (source.kind === 'publicUpload') {
+    return `/p/survey/${encodeURIComponent(source.id)}/full`;
+  }
   return `/survey-viewer/${source.kind}/${encodeURIComponent(source.id)}`;
+}
+
+/**
+ * The window's name, which brings the same window back when the same survey is asked for again. A
+ * public link's token is left out: a window's name can outlive the page it was given for.
+ */
+function windowName(source: FullSurveyViewerSource): string {
+  return source.kind === 'publicUpload' ? 'silexgis-survey-viewer-public' : `silexgis-survey-viewer-${source.kind}-${source.id}`;
 }
 
 /** The hand-over still waiting for each window, by its name: a window opened again is handed only the latest. */
@@ -54,7 +70,7 @@ const waiting = new Map<string, () => void>();
  * windows. False when the browser opened none (a blocker).
  */
 export function openFullSurveyViewer(source: FullSurveyViewerSource, resume: SurveyViewerResume | null): boolean {
-  const name = `silexgis-survey-viewer-${source.kind}-${source.id}`;
+  const name = windowName(source);
   waiting.get(name)?.();
   const opened = window.open(fullSurveyViewerPath(source), name, 'popup,width=1280,height=860');
   if (opened === null) {

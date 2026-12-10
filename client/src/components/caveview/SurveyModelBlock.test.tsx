@@ -34,13 +34,22 @@ describe('SurveyModelBlock', () => {
     expect(handed.props?.stationCard).toBe(true);
   });
 
-  it('offers it on no public link\'s page', () => {
+  it('offers the same on a public link\'s page, the window opening on the link and never on the upload', () => {
+    render(
+      <App>
+        <SurveyModelBlock model={MODEL} height="400px" publicPage uploadId="u-1" publicToken="tok-1" />
+      </App>,
+    );
+    expect(handed.props?.fullView).toEqual({ source: { kind: 'publicUpload', id: 'tok-1' } });
+    expect(handed.props?.stationCard).toBe(true);
+  });
+
+  it('offers no window on a public page that names no link', () => {
     render(
       <App>
         <SurveyModelBlock model={MODEL} height="400px" publicPage uploadId="u-1" />
       </App>,
     );
     expect(handed.props?.fullView).toBeUndefined();
-    expect(handed.props?.stationCard).toBe(false);
   });
 });

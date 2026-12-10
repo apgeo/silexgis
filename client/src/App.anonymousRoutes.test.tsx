@@ -29,6 +29,8 @@ const ANONYMOUS = [
   '/q/:code',
   '/p/survey/:token',
   '/p/survey/:token/view',
+  // The same link's model in the second viewer's whole interface, in a window of its own.
+  '/p/survey/:token/full',
 ].sort();
 
 function isGuard(route: RouteObject): boolean {

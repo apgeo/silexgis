@@ -113,6 +113,9 @@ const PublicTripPage = lazyRetrying(() => import('./pages/public/PublicTripPage.
 const PublicTripEmbedPage = lazyRetrying(() => import('./pages/public/PublicTripEmbedPage.tsx'));
 const PanelPage = lazyRetrying(() => import('./pages/panel/PanelPage.tsx'));
 const FullSurveyViewerPage = lazyRetrying(() => import('./pages/surveyViewer/FullSurveyViewerPage.tsx'));
+const PublicFullSurveyViewerPage = lazyRetrying(() =>
+  import('./pages/surveyViewer/FullSurveyViewerPage.tsx').then((module) => ({ default: module.PublicFullSurveyViewerPage })),
+);
 const SettingsLayout = lazyRetrying(() => import('./pages/settings/SettingsLayout.tsx'));
 const ProfileSettingsPage = lazyRetrying(() => import('./pages/settings/ProfileSettingsPage.tsx'));
 const AccountSettingsPage = lazyRetrying(() => import('./pages/settings/AccountSettingsPage.tsx'));
@@ -201,6 +204,9 @@ export const routes: RouteObject[] = guarded([
   // Decided by the same answers as the page above; it carries no map, as that page carries no
   // position of the cave's own.
   { path: '/p/survey/:token/view', element: <StandaloneMain><Loadable><PublicSurveyViewerPage /></Loadable></StandaloneMain> },
+  // The second viewer's whole interface in a window of its own, opened from the page above: the
+  // same link, read by the same token and the same answers, with no chrome around the viewer.
+  { path: '/p/survey/:token/full', element: <Loadable><PublicFullSurveyViewerPage /></Loadable> },
   {
     element: <RequireAuth />,
     children: [

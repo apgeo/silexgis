@@ -24,7 +24,6 @@ import {
   stationsOf,
   switchTo,
   UPLOAD_MODEL_ARTEFACT,
-  withUploadModel,
 } from './surveyViewerFlow.ts';
 import { pane } from './workspaceFlow.ts';
 
@@ -36,8 +35,9 @@ import { pane } from './workspaceFlow.ts';
  * What only a browser can show: that the strip's control, or the place's own button, opens a real
  * window inside the press; that the window draws the full interface and continues at the same view
  * with the same station marked, handed over without the address; that a reloaded window opens at
- * the model's own view; that nothing offers the window under CaveView or on a public link's page;
- * and that the window's address refuses a visitor who is not signed in. The model is upstream
+ * the model's own view; that nothing offers the window under CaveView; that a public link's page
+ * offers it too, as a page of that link a visitor without an account opens; and that the signed-in
+ * window's address refuses a visitor who is not signed in. The model is upstream
  * CaveView's demonstration survey.
  */
 
@@ -206,7 +206,21 @@ async function withUploadModelEverywhere(context: BrowserContext, upload: Seeded
   );
 }
 
-test('an upload\'s results offer the full viewer to a signed-in reader and never on the public link\'s page', async ({
+/** The public link's answer carries the demonstration model, for every page of the visitor's context. */
+async function withPublicUploadModelEverywhere(context: BrowserContext, token: string) {
+  const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'P8_Master.3d');
+  await context.route(`**/api/v1/public/survey-uploads/${token}`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.artefacts = [...body.artefacts, UPLOAD_MODEL_ARTEFACT];
+    await route.fulfill({ response, json: body });
+  });
+  await context.route(`**${new URL(UPLOAD_MODEL_ARTEFACT.contentUrl, 'http://localhost').pathname}*`, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/octet-stream', body: fs.readFileSync(fixture) }),
+  );
+}
+
+test('an upload\'s results offer the full viewer to a signed-in reader, and on the public link\'s page as a page of the link', async ({
   browser,
   page,
   context,
@@ -218,21 +232,26 @@ test('an upload\'s results offer the full viewer to a signed-in reader and never
   const linkPath = new URL(upload.publicLinkUrl!, 'http://localhost').pathname;
   const token = linkPath.split('/').pop()!;
 
-  // ---- The public link's page: the strip, and no control for a window ----
+  // ---- The public link's page: the strip carries the window, which is a page of the link ----
   const visitor = await ownContext(browser);
   try {
+    await withPublicUploadModelEverywhere(visitor, token);
     const anonymous = await visitor.newPage();
-    await withUploadModel(anonymous, upload, token);
     await anonymous.goto(`${linkPath}/view`);
     const viewer = anonymous.getByTestId('survey-viewer');
     await caveViewShown(viewer);
     await switchTo(viewer, 'LochViewer');
     await secondViewerShown(anonymous, viewer);
     await expect(viewer.getByTestId('second-viewer-library').locator('.lv-strip')).toBeVisible({ timeout: 30_000 });
-    await expect(stripControl(viewer)).toHaveCount(0);
-    await expect(viewer.getByTestId('survey-viewer-full-view')).toHaveCount(0);
-    // Nor the switch to the whole interface in the place itself.
-    await expect(viewer.getByTestId('second-viewer-whole-interface')).toHaveCount(0);
+    // The switch to the whole interface in the place itself is there too.
+    await expect(viewer.getByTestId('second-viewer-whole-interface')).toBeVisible();
+    await expect(stripControl(viewer)).toBeVisible({ timeout: 30_000 });
+    const [full] = await Promise.all([visitor.waitForEvent('page'), stripControl(viewer).click()]);
+    await fullWindowShown(full, 'true');
+    addressNamesOnly(full, `${linkPath}/full`);
+    await expect(full).toHaveTitle(new RegExp(`${upload.caveName} — `));
+    // Never the signed-in window, and never the sign-in page.
+    expect(new URL(full.url()).pathname).not.toMatch(/^\/(survey-viewer|login)/);
   } finally {
     await visitor.close();
   }
