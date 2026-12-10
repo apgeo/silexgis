@@ -161,7 +161,9 @@ public sealed class TestDataGeneratorTests : IAsyncLifetime, IDisposable, IClass
             var features = await db.Features.Where(f => listed.Contains(f.Id)).ToListAsync();
             features.Count.ShouldBe(listed.Count);
             features.Count(f => f.Kind == FeatureKind.Cave).ShouldBe(12);
-            var tagged = await db.Taggings.Where(t => t.FeatureId != null && listed.Contains(t.FeatureId.Value)).CountAsync();
+            // The marking tag, that is: the run's busy tag sits on some of the caves as well.
+            var marking = await db.Tags.Where(t => t.Slug == Tag.Slugify("testgenerated")).Select(t => t.Id).SingleAsync();
+            var tagged = await db.Taggings.Where(t => t.TagId == marking && t.FeatureId != null && listed.Contains(t.FeatureId.Value)).CountAsync();
             tagged.ShouldBe(listed.Count);
 
             // The shares asked for: something private, something protected, and the protection reaching the entrances.
@@ -659,6 +661,7 @@ public sealed class TestDataGeneratorTests : IAsyncLifetime, IDisposable, IClass
         return await db.Caves
             .Where(c => listed.Contains(c.Id.ToString()))
             .OrderBy(c => c.IdentificationCode)
+            .ThenBy(c => c.Feature.Name)
             .Select(c => c.IdentificationCode + " " + c.Feature.Name)
             .ToListAsync();
     }
