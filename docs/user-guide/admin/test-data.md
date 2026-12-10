@@ -44,6 +44,19 @@ every text and every label. English runs use British karst (the Yorkshire Dales,
 Wales and others) unless the profile names other regions; any language can be placed in any
 region. The few deliberately awkward rows (very long names, every diacritic) stay Romanian in both.
 
+**Busy spots.** On top of the ordinary spread, a run overloads a few things on purpose, so the long
+lists, the paging and the relations graph have something to cope with:
+
+- one **caver** on far more trips than anybody else (400 in the default profile) — a club member
+  with an account, so you can sign in as them;
+- one **tag**, *to revisit* (*de revăzut* in a Romanian run), on caves, trips and documents (100);
+- one **cave** — the one most trips went to — linked to trips, documents, cavers and nearby caves
+  (150), more than a single link can hold;
+- a web of ordinary relations between every kind of thing the run made (1,200).
+
+The numbers are the `hotspots` section of the profile (`busyCaverTrips`, `busyTagItems`,
+`busyCaveLinks`, `resourceLinks`); 0 leaves one out, and the Small and Large profiles scale them.
+
 ## Starting a run
 
 1. Choose a profile — **Small** (25 caves, a minute or two), **Default** (500 caves) or **Large**

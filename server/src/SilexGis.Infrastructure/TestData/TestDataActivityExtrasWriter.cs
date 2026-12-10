@@ -16,7 +16,7 @@ namespace SilexGis.Infrastructure.TestData;
 /// <summary>
 /// The rest of what the run's people did and kept: a few survey trips watched from the surface
 /// with the word that came out of the cave, the links people drew between caves, trips, cavers and
-/// survey files (a busy cave among them, and a relation type of the run's own), the map views and
+/// survey files (with a relation type of the run's own), the map views and
 /// filters accounts saved, a report template for the run's trip type, the clubs' announcements and
 /// a cave-potential model. Nothing here sends anything.
 /// </summary>
@@ -109,7 +109,8 @@ public static class TestDataActivityExtrasWriter
     /// <summary>
     /// Links people drew: survey trips to the caves they surveyed, pairs of caves explored
     /// together under the run's own relation type, cavers to the caves they know, a cave's survey
-    /// file to the cave — and one busy cave linked many times, for the screens that have to cope.
+    /// file to the cave. The busy cave and the run's other relations come later, from
+    /// <see cref="TestDataHotspotsWriter"/>, once the documents they also link exist.
     /// </summary>
     public static async Task WriteLinksAsync(SilexGisDbContext db, TestDataSession session, CancellationToken ct)
     {
@@ -159,15 +160,6 @@ public static class TestDataActivityExtrasWriter
             Link(relations["related-to"], false,
                 [Entity(AttachedEntityType.Caver, session.Cavers[caver.Index]), .. known.Select(c => Feature(session.Caves[c.Index]))],
                 null);
-        }
-
-        // The busy cave: linked from many trips at once, so lists and the graph meet a long list.
-        var busy = session.Plan.Activity.Trips.Where(t => session.Trips.ContainsKey(t.Index)).Take(Math.Min(99, session.Plan.Activity.Trips.Count)).ToList();
-        if (busy.Count > 0 && caves.Count > 0)
-        {
-            Link(relations["documents"], true,
-                [Feature(session.Caves[caves[0].Index], main: true), .. busy.Select(t => Entity(AttachedEntityType.TripLog, session.Trips[t.Index]))],
-                session.Phrases.TripsInCaveNote);
         }
 
         await session.SaveAndRegisterAsync(db, ct);

@@ -165,6 +165,15 @@ public sealed record TestDataPhrases
 
     public required string TripsInCaveNote { get; init; }
 
+    /// <summary>The busy tag: one a club would put on a long list of things, caves, trips and documents alike.</summary>
+    public required string BusyTagName { get; init; }
+
+    public required string CaveDocumentsNote { get; init; }
+
+    public required string CaversOfCaveNote { get; init; }
+
+    public required string CavesNearNote { get; init; }
+
     /// <summary>{0}: massif.</summary>
     public required string SavedViewName { get; init; }
 

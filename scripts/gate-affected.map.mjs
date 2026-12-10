@@ -505,7 +505,7 @@ export const groups = {
   // guards that hold it to the schema and to the job and option registries it joins.
   testData: [
     'TestDataGeneratorTests', 'OptionsDocumentationTests', 'JobFailureRecordingTests', 'EnumBindingTests',
-    'TestDataPeopleTests', 'TestDataUndergroundTests', 'TestDataActivityTests', 'TestDataDocumentsTests', 'TestDataGeodataTests', 'TestDataLanguageAndTerrainTests',
+    'TestDataPeopleTests', 'TestDataUndergroundTests', 'TestDataActivityTests', 'TestDataDocumentsTests', 'TestDataGeodataTests', 'TestDataLanguageAndTerrainTests', 'TestDataHotspotsTests',
   ],
   // Processing profiles: the named parameter sets a scan step runs with, who sees and changes
   // them, and the parameter schema they are checked against.

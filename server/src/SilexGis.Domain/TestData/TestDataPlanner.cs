@@ -44,13 +44,15 @@ public static class TestDataPlanner
         }
 
         var activity = TestDataActivityPlanner.Plan(profile, regions, caves, people);
+        IReadOnlyList<PlannedCave> finalCaves = caves;
         if (profile.Realism.EdgeCases)
         {
-            var (edgeCaves, edgePeople, edgeActivity) = TestDataEdgeCases.Apply(caves, people, activity, marking, pack);
-            return new TestDataWorldPlan(profile, plannedRegions, edgeCaves, edgePeople, edgeActivity);
+            (finalCaves, people, activity) = TestDataEdgeCases.Apply(caves, people, activity, marking, pack);
         }
 
-        return new TestDataWorldPlan(profile, plannedRegions, caves, people, activity);
+        // Last, so that nothing after it takes a trip away from the busy caver.
+        activity = TestDataHotspots.WithBusyCaver(profile, people, activity);
+        return new TestDataWorldPlan(profile, plannedRegions, finalCaves, people, activity);
     }
 
     /// <summary>The regions a profile places things in, in a fixed order.</summary>

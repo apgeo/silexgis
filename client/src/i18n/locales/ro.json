@@ -10624,7 +10624,9 @@
       "terrainBuilds": "construcții de teren",
       "terrainDerivativeLayers": "straturi de teren",
       "accountDataExports": "exporturi de date ale contului",
-      "backdated": "rânduri datate în trecut"
+      "backdated": "rânduri datate în trecut",
+      "busyTagItems": "obiecte cu eticheta aglomerată",
+      "busyCaveLinks": "legături către peștera aglomerată"
     },
     "phases": {
       "plan": "planificare",

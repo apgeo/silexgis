@@ -90,7 +90,7 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
             }
 
             var plans = plan.Caves.Where(c => c.Network is not null).OrderByDescending(c => c.SurveyedLength ?? 0).Take(profile.Geodata.CavePlans).ToList();
-            var total = 19 + plans.Count + plan.Activity.Trips.Count + plan.Caves.Count + holders.Count + plan.People.Cavers.Count + plan.Regions.Count + plan.Caves.Count
+            var total = 20 + plans.Count + plan.Activity.Trips.Count + plan.Caves.Count + holders.Count + plan.People.Cavers.Count + plan.Regions.Count + plan.Caves.Count
                 + plan.Caves.Count(c => c.WithSurvey);
             var done = 0;
             await ProgressAsync(session, Phases.Plan, done, total, ct);
@@ -217,6 +217,10 @@ public sealed class TestDataRunner(IServiceScopeFactory scopes, TimeProvider clo
             await InScopeAsync(session, (services, db) => TestDataDocumentsWriter.WriteUploadBatchAsync(
                 db, services.GetRequiredService<Documents.UploadBatchService>(), session, ct), ct);
             await ProgressAsync(session, Phases.Documents, ++done, total, ct);
+
+            // The busy spots and the run's other relations, once the documents they also reach exist.
+            await InScopeAsync(session, (_, db) => TestDataHotspotsWriter.WriteAsync(db, session, ct), ct);
+            await ProgressAsync(session, Phases.Links, ++done, total, ct);
 
             // Geodata and the devices' traces: the phones' people first, whose archive an import holds.
             await InScopeAsync(session, async (_, db) =>

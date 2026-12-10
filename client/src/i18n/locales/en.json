@@ -10624,7 +10624,9 @@
       "terrainBuilds": "terrain builds",
       "terrainDerivativeLayers": "terrain layers",
       "accountDataExports": "account data exports",
-      "backdated": "rows dated in the past"
+      "backdated": "rows dated in the past",
+      "busyTagItems": "things under the busy tag",
+      "busyCaveLinks": "links to the busy cave"
     },
     "phases": {
       "plan": "planning",

@@ -17,6 +17,11 @@ public static class TestDataProfileRules
 
     public const int MaxTrips = 200_000;
 
+    /// <summary>The most one busy spot may be loaded with: far past anything a page lists at once, short of a run that never ends.</summary>
+    public const int MaxHotspot = 5_000;
+
+    public const int MaxResourceLinks = 200_000;
+
     /// <summary>The problems with <paramref name="profile"/>, each as a short sentence; empty when it can run.</summary>
     public static IReadOnlyList<string> Problems(TestDataProfile profile, int maxCaves)
     {
@@ -150,6 +155,19 @@ public static class TestDataProfileRules
         Percent(problems, "access.locationProtectedCavesPercent", access.LocationProtectedCavesPercent);
         Percent(problems, "access.exactLocationGrantAccountsPercent", access.ExactLocationGrantAccountsPercent);
         Percent(problems, "access.denyOrObjectGrantPercent", access.DenyOrObjectGrantPercent);
+
+        var hotspots = profile.Hotspots;
+        foreach (var (name, value, max) in new[]
+                 {
+                     ("busyCaverTrips", hotspots.BusyCaverTrips, MaxHotspot), ("busyTagItems", hotspots.BusyTagItems, MaxHotspot),
+                     ("busyCaveLinks", hotspots.BusyCaveLinks, MaxHotspot), ("resourceLinks", hotspots.ResourceLinks, MaxResourceLinks),
+                 })
+        {
+            if (value < 0 || value > max)
+            {
+                problems.Add($"hotspots.{name} must be between 0 and {max}.");
+            }
+        }
 
         var tag = profile.Marking.Tag;
         if (string.IsNullOrWhiteSpace(tag) || tag.Length > 64 || Entities.Tag.Slugify(tag).Length == 0)

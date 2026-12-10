@@ -45,6 +45,20 @@ cluburilor, fiecare text și fiecare etichetă. Rulările în engleză folosesc 
 orice limbă poate fi așezată în orice regiune. Puținele rânduri făcute anume incomode (nume foarte
 lungi, toate diacriticele) rămân în română în ambele limbi.
 
+**Locuri aglomerate.** Peste răspândirea obișnuită, o rulare încarcă anume câteva lucruri, ca listele
+lungi, paginarea și graful de relații să aibă cu ce se confrunta:
+
+- un **speolog** pe mult mai multe ture decât oricine altcineva (400 în profilul implicit) — membru
+  al unui club, cu cont, ca să te poți autentifica drept el;
+- o **etichetă**, *de revăzut* (*to revisit* într-o rulare în engleză), pe peșteri, ture și
+  documente (100);
+- o **peșteră** — cea la care au mers cele mai multe ture — legată de ture, documente, speologi și
+  peșteri din apropiere (150), mai mult decât poate cuprinde o singură legătură;
+- o rețea de relații obișnuite între toate felurile de lucruri făcute de rulare (1.200).
+
+Numerele sunt secțiunea `hotspots` a profilului (`busyCaverTrips`, `busyTagItems`, `busyCaveLinks`,
+`resourceLinks`); 0 lasă unul deoparte, iar profilurile Mic și Mare le scalează.
+
 ## Pornirea unei rulări
 
 1. Alege un profil — **Mic** (25 de peșteri, un minut sau două), **Implicit** (500) sau **Mare**

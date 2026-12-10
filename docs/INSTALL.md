@@ -235,6 +235,14 @@ terrain build over the first massif is asked for only where the installation can
 none yet, and terrain layers only over a finished build — the run says so in its notes when it did
 neither. The amounts are set under `geodata` in the profile.
 
+Then a few deliberately overloaded spots, set under `hotspots` in the profile, so that long lists,
+paging and the relations graph meet more than the ordinary spread gives them: one caver, a club member
+with an account, put on `busyCaverTrips` trips (400 by default; the busiest caver of the spread has about
+260); one tag on `busyTagItems` caves, trips and documents (100); the cave most trips went to, linked to
+`busyCaveLinks` trips, documents, cavers and nearby caves (150), across several links because one link
+holds at most a hundred ends; and `resourceLinks` ordinary relations between every kind of thing the run
+made (1,200). Zero leaves one out.
+
 Finally, unless `realism.backdateTimestamps` is turned off, every row's "entered" and "changed" times
 and its history are moved to the story's dates — a trip report a few days after its trip, a camp planned
 two months before it — and, unless `realism.edgeCases` is, a few rows are the awkward ones real registers

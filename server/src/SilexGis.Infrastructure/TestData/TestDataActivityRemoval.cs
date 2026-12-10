@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.TestData;
@@ -25,6 +26,19 @@ public static class TestDataActivityRemoval
         }
 
         var trips = Guids(listed["trip_logs"]);
+
+        // Tags on trips and documents name them by kind and id, with no key a delete would follow.
+        var documents = Guids(listed["documents"]);
+        foreach (var chunk in trips.Chunk(500))
+        {
+            await db.Taggings.Where(t => t.EntityType == AttachedEntityType.TripLog && t.EntityId != null && chunk.Contains(t.EntityId.Value)).ExecuteDeleteAsync(ct);
+        }
+
+        foreach (var chunk in documents.Chunk(500))
+        {
+            await db.Taggings.Where(t => t.EntityType == AttachedEntityType.Document && t.EntityId != null && chunk.Contains(t.EntityId.Value)).ExecuteDeleteAsync(ct);
+        }
+
         foreach (var chunk in trips.Chunk(500))
         {
             db.TripLogs.RemoveRange(await db.TripLogs.IgnoreQueryFilters().Where(t => chunk.Contains(t.Id)).ToListAsync(ct));

@@ -36,6 +36,8 @@ public sealed record TestDataProfile
 
     public TestDataRealismProfile Realism { get; init; } = new();
 
+    public TestDataHotspotsProfile Hotspots { get; init; } = new();
+
     /// <summary>How profiles are read and written everywhere: web casing, enums by name, no indentation.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -214,6 +216,38 @@ public sealed record TestDataRealismProfile
     /// nothing optional filled in.
     /// </summary>
     public bool EdgeCases { get; init; } = true;
+}
+
+/// <summary>
+/// A few deliberately overloaded spots laid over the realistic spread, which on its own never makes
+/// one: a caver on far more trips than anybody goes on, a tag on a long list of things, a cave
+/// linked from more places than one page can show, and enough relations overall that the
+/// relations graph meets a dense web of every kind of relation. They are what lists that collapse into "and N more",
+/// paging, and the graph's time budget are tried against. Zero leaves one out; each is capped by
+/// what the run has to offer (a caver cannot go on more trips than there are).
+/// </summary>
+public sealed record TestDataHotspotsProfile
+{
+    /// <summary>
+    /// The trips one caver is on, the busy caver. Well above what the spread gives anybody: in the
+    /// default profile the most travelled caver already has some 260 trips, because a massif with
+    /// few clubs near it draws its trips from a small pool of people.
+    /// </summary>
+    public int BusyCaverTrips { get; init; } = 400;
+
+    /// <summary>The caves, trips and documents one tag is put on, the busy tag.</summary>
+    public int BusyTagItems { get; init; } = 100;
+
+    /// <summary>The trips, documents, cavers and other caves one cave is linked to, the busy cave.</summary>
+    public int BusyCaveLinks { get; init; } = 150;
+
+    /// <summary>
+    /// Relations added between the run's things of every kind, beside the ones its other parts
+    /// make for a reason of their own (each trip's link to the caves it visited, a survey file's
+    /// link to its cave): the general web of "related to", "documents", "contains" that people
+    /// draw by hand.
+    /// </summary>
+    public int ResourceLinks { get; init; } = 1200;
 }
 
 public sealed record TestDataMarkingProfile

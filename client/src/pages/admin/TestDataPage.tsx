@@ -144,6 +144,8 @@ const COUNT_KEYS: Record<string, string> = {
   terrainBuilds: 'testData.counts.terrainBuilds',
   terrainDerivativeLayers: 'testData.counts.terrainDerivativeLayers',
   accountDataExports: 'testData.counts.accountDataExports',
+  busyTagItems: 'testData.counts.busyTagItems',
+  busyCaveLinks: 'testData.counts.busyCaveLinks',
 };
 
 /** What a running run is doing now, by the phase code the server writes; a phase this client has no wording for is shown by its code. */

@@ -11,6 +11,9 @@ public sealed record TestDataActivityPlan(
     IReadOnlyList<PlannedEventSeries> Events)
 {
     public static TestDataActivityPlan Empty { get; } = new([], [], []);
+
+    /// <summary>The caver put on many more trips than anybody else, by roster place; null when the run has none.</summary>
+    public int? BusyCaverIndex { get; init; }
 }
 
 /// <summary>Somebody on a trip, by their place on the roster, and as what (a shipped role code; null for a plain participant).</summary>
