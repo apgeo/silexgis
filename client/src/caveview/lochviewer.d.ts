@@ -73,6 +73,15 @@ export interface MountOptions {
      */
     fullInterface?: 'host' | 'off';
     /**
+     * Controls of the full interface a host leaves out, because its page cannot serve them (a phone's
+     * web view that hands a download or a file chooser to no one, say). Each group left out or true
+     * is offered; false takes its controls out of the toolbar, the side panel and their menus. A key
+     * that is no group, or a value that is not true or false, fails `mount` with `invalid_argument`.
+     * Read at every chrome level and acted on in 'full' only, so it holds after `setChrome('full')`.
+     * A build that takes it lists the capability `fullControls`.
+     */
+    fullControls?: FullControls;
+    /**
      * Whether a click on a station also shows the viewer's own small station card. Default true for
      * 'full' and 'compact', false for 'none'.
      */
@@ -94,7 +103,15 @@ export type Theme = 'dark' | 'light' | {
      */
     colors?: Partial<Record<'background' | 'legs' | 'splays' | 'stations' | 'stationLabels' | 'scraps' | 'box', string>>;
 };
-export type CompactControl = 'stations' | 'stationLabels' | 'splays' | 'walls' | 'scraps' | 'entrances' | 'viewPlan' | 'viewNorth' | 'viewEast' | 'viewSouth' | 'viewWest' | 'projection' | 'shading' | 'fullscreen' | 'fullInterface';
+export interface FullControls {
+    /** Everything that saves a file through a download: the PNG screenshot, the WebM recording, a saved plan map. */
+    export?: boolean;
+    /** Adding an image or a terrain file to the surface, and every other file chooser of the full interface but the model's own (`fileControls`). */
+    surfaceImage?: boolean;
+    /** The interface language buttons of the toolbar and of the side panel; the host's `language` and `setLanguage` still apply. */
+    languages?: boolean;
+}
+export type CompactControl = 'stations' | 'stationLabels' | 'splays' | 'walls' | 'scraps' | 'entrances' | 'viewPlan' | 'viewNorth' | 'viewEast' | 'viewSouth' | 'viewWest' | 'projection' | 'shading' | 'fullscreen' | 'fullInterface' | 'about';
 /** Level views are named by the way the camera faces: 'north' looks north. */
 export type ViewName = 'plan' | 'north' | 'east' | 'south' | 'west' | 'below' | 'iso';
 export type Shading = 'height' | 'single' | 'survey' | 'length' | 'inclination' | 'depth';
@@ -521,6 +538,8 @@ export interface ReadyInfo {
     viewer: 'dankez-caveview';
     /** For a log line, never for a decision. */
     version: string;
+    /** Which release of the fork this build is, and what it is based on: for a host's own "about" text. */
+    build: BuildInfo;
     /** The groups of calls and events that work in this build. */
     capabilities: readonly string[];
     /**
@@ -535,6 +554,37 @@ export interface ReadyInfo {
     languages: readonly string[];
     shadings: readonly Shading[];
     options: readonly (keyof ViewOptions)[];
+}
+/**
+ * Where a build comes from, as the viewer's "About" panel shows it. Addresses are written without
+ * their scheme (`github.com/owner/name`); none of them is ever requested.
+ */
+export interface BuildInfo {
+    /** The fork's release this build belongs to, as `v2.5.15-slx.10`. */
+    release: string;
+    /** The package's version, which is the upstream release the fork is based on. */
+    version: string;
+    /** The fork's commit the build was made from, short; null where the build did not come from a git checkout. */
+    commit: string | null;
+    /** The day that commit was made, YYYY-MM-DD: when the fork was last updated. Null with no commit. */
+    commitDate: string | null;
+    /** Where the fork is kept, and the branch its releases come from. */
+    repository: string;
+    branch: string;
+    /** The upstream release the fork is based on: its commit and the day it was made. */
+    upstream: {
+        name: string;
+        repository: string;
+        branch: string;
+        version: string;
+        commit: string;
+        date: string;
+    };
+    /** The project the upstream application itself grew out of. */
+    origin: {
+        name: string;
+        repository: string;
+    };
 }
 export interface LoadedInfo {
     openId: number;

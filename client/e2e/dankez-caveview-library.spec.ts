@@ -157,6 +157,17 @@ test('the second viewer is the library in the page: it draws the survey, its str
       await opened.close();
       continue;
     }
+    if (/about this viewer/i.test(label)) {
+      // What the viewer is: its name and release, and the build's details on a press.
+      await control.click();
+      const about = surface(page).locator('.lv-strip-about');
+      await expect(about).toContainText(/LochViewer \d+\.\d+\.\d+ · release slx\.\d+/);
+      await about.getByRole('button', { name: 'Version details' }).click();
+      await expect(about).toContainText('github.com/dankez/CaveView.js');
+      await page.keyboard.press('Escape');
+      await expect(about).toHaveCount(0);
+      continue;
+    }
     await control.click();
     // A control that opens a menu is answered by choosing its first entry, which closes it.
     const menu = surface(page).locator('.lv-strip-menu [role="menuitem"], .lv-strip-menu button').first();

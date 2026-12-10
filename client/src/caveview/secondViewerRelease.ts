@@ -14,11 +14,11 @@
  * The library's file, under the release-named folder of `public/` it is vendored in. A new
  * release goes into a folder of its own and changes this with the facts below.
  */
-export const DANKEZ_CAVEVIEW_LIBRARY = '/dankez-caveview/lib/v2.5.15-slx.8/lochviewer.js';
+export const DANKEZ_CAVEVIEW_LIBRARY = '/dankez-caveview/lib/v2.5.15-slx.11/lochviewer.js';
 
 /**
  * What the library release this application is written against reports when it is ready
- * (v2.5.15-slx.8), written down so a place can decide whether to offer the second viewer without
+ * (v2.5.15-slx.11), written down so a place can decide whether to offer the second viewer without
  * first fetching two megabytes of it to ask.
  *
  * <b>A prediction, kept honest twice.</b> A mounted viewer's features are always worked out from
@@ -52,6 +52,8 @@ export const SECOND_VIEWER_DECLARED: { capabilities: readonly string[]; options:
     'legPick',
     'entrancePick',
     'fullInterface',
+    'fullControls',
+    'build',
   ],
   options: [
     'legs',
