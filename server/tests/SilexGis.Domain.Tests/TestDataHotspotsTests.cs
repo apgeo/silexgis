@@ -91,12 +91,17 @@ public class TestDataHotspotsTests
     }
 
     [Fact]
-    public void The_busy_cave_is_the_one_most_trips_went_to()
+    public void The_busy_cave_is_the_open_cave_most_trips_went_to()
     {
+        static bool Open(PlannedCave c) => c.Visibility == Visibility.Public && !c.LocationProtected;
         var visits = Default.Activity.Trips.Where(t => !t.Deleted).SelectMany(t => t.CaveIndices).GroupBy(i => i).ToDictionary(g => g.Key, g => g.Count());
         var busy = TestDataHotspots.BusyCave(Default, _ => true).ShouldNotBeNull();
 
-        visits[busy].ShouldBe(visits.Values.Max());
+        Open(Default.Caves[busy]).ShouldBeTrue("every account should meet the busy cave");
+        visits[busy].ShouldBe(Default.Caves.Where(Open).Max(c => visits.GetValueOrDefault(c.Index)));
+        var closed = Default.Caves.Where(c => !Open(c)).Select(c => c.Index).ToHashSet();
+        closed.ShouldNotBeEmpty();
+        TestDataHotspots.BusyCave(Default, closed.Contains).ShouldNotBeNull().ShouldBeOneOf([.. closed], "with no open cave, a closed one still carries the load");
         TestDataHotspots.BusyCave(Default, i => i != busy).ShouldNotBe(busy);
         TestDataHotspots.BusyCave(Default, _ => false).ShouldBeNull();
     }

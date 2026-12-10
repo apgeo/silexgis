@@ -45,7 +45,8 @@ public static class TestDataHotspots
     /// <summary>
     /// The cave to load with links: of the caves <paramref name="written"/> admits, the one the
     /// most trips went to, as a cave that is busy in the register is busy in life too; the first
-    /// such cave on a tie, and null when no cave qualifies.
+    /// such cave on a tie, and null when no cave qualifies. A public cave whose place is not
+    /// protected goes first, so every account meets the busy case, not only the administrator.
     /// </summary>
     public static int? BusyCave(TestDataWorldPlan plan, Func<int, bool> written)
     {
@@ -54,7 +55,8 @@ public static class TestDataHotspots
         var visits = plan.Activity.Trips.Where(t => !t.Deleted).SelectMany(t => t.CaveIndices).GroupBy(i => i).ToDictionary(g => g.Key, g => g.Count());
         return plan.Caves
             .Where(c => written(c.Index))
-            .OrderByDescending(c => visits.GetValueOrDefault(c.Index))
+            .OrderByDescending(c => c.Visibility == Visibility.Public && !c.LocationProtected)
+            .ThenByDescending(c => visits.GetValueOrDefault(c.Index))
             .ThenBy(c => c.Index)
             .Select(c => (int?)c.Index)
             .FirstOrDefault();

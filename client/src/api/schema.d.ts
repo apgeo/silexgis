@@ -19553,6 +19553,16 @@ export interface components {
             /** Format: int64 */
             nonNull: number;
         };
+        TestDataDocumentsProfile: {
+            /** Format: int32 */
+            photosPerCaveMax?: number;
+            /** Format: int32 */
+            documentsPerCaveMax?: number;
+            /** Format: double */
+            tripReportPercent?: number;
+            /** Format: int32 */
+            photoWidth?: number;
+        };
         TestDataExistingDataDto: {
             /** Format: int32 */
             caves: number;
@@ -19560,6 +19570,35 @@ export interface components {
             trips: number;
             /** Format: int32 */
             documents: number;
+        };
+        TestDataGeodataProfile: {
+            /** Format: int32 */
+            geofiles?: number;
+            /** Format: int32 */
+            georeferencedMaps?: number;
+            /** Format: int32 */
+            cavePlans?: number;
+            /** Format: int32 */
+            stagedImports?: number;
+            /** Format: int32 */
+            surveyUploads?: number;
+            /** Format: int32 */
+            pointClouds?: number;
+            /** Format: int32 */
+            recordings?: number;
+            /** Format: int32 */
+            syncSets?: number;
+            terrainBuild?: boolean;
+        };
+        TestDataHotspotsProfile: {
+            /** Format: int32 */
+            busyCaverTrips?: number;
+            /** Format: int32 */
+            busyTagItems?: number;
+            /** Format: int32 */
+            busyCaveLinks?: number;
+            /** Format: int32 */
+            resourceLinks?: number;
         };
         TestDataMarkingProfile: {
             tag?: string;
@@ -19599,8 +19638,16 @@ export interface components {
             caves?: components["schemas"]["TestDataCaveProfile"];
             people?: components["schemas"]["TestDataPeopleProfile"];
             timeline?: components["schemas"]["TestDataTimelineProfile"];
+            documents?: components["schemas"]["TestDataDocumentsProfile"];
+            geodata?: components["schemas"]["TestDataGeodataProfile"];
             access?: components["schemas"]["TestDataAccessProfile"];
             marking?: components["schemas"]["TestDataMarkingProfile"];
+            realism?: components["schemas"]["TestDataRealismProfile"];
+            hotspots?: components["schemas"]["TestDataHotspotsProfile"];
+        };
+        TestDataRealismProfile: {
+            backdateTimestamps?: boolean;
+            edgeCases?: boolean;
         };
         TestDataRemoveRequest: {
             confirm: boolean;
