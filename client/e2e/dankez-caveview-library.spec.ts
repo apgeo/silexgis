@@ -5,6 +5,13 @@ import { login } from './helpers.ts';
 import { seedUpload } from './surveyUploads.ts';
 import { caveViewShown, pressUntil, secondViewerShown, switchTo, withUploadModel } from './surveyViewerFlow.ts';
 import { countGraphicsContexts, graphics } from './workspaceFlow.ts';
+import { recordLochViewers } from './lochviewerControllers.ts';
+
+/** The few calls of the viewer's controller a spec makes from inside the page. */
+type LochViewerStub = {
+  getStations(): readonly { ref: string }[];
+  focusStation(ref: string, options: { mark: boolean; closeUp: boolean; animate: boolean }): Promise<unknown>;
+};
 
 /**
  * The second viewer as a library mounted in the page of an upload's results, chosen with the switch
@@ -273,6 +280,7 @@ test('the public link\'s page shows the model in the second viewer with a statio
   const token = linkPath.split('/').pop()!;
 
   const visitor = await ownContext(browser);
+  await recordLochViewers(visitor);
   try {
     const anonymous = await visitor.newPage();
     await withUploadModel(anonymous, upload, token);
@@ -283,14 +291,39 @@ test('the public link\'s page shows the model in the second viewer with a statio
     await switchTo(viewer, 'LochViewer');
     await secondViewerShown(anonymous, viewer);
     await expect(viewer.getByText(/trial|de probă/i)).toHaveCount(0);
-    // The strip is there and one of its controls answers.
+    // The strip is there and one of its controls answers: the stations' switch, pressed twice so
+    // that the stations are drawn again for the press below.
     await expect(strip(anonymous)).toBeVisible({ timeout: 30_000 });
-    await strip(anonymous).locator('.lv-strip-button').first().click();
+    const stations = strip(anonymous).locator('.lv-strip-button').first();
+    const before = await stations.getAttribute('aria-pressed');
+    await stations.click();
+    await expect(stations).not.toHaveAttribute('aria-pressed', before ?? '');
+    await stations.click();
+    await expect(stations).toHaveAttribute('aria-pressed', before ?? '');
 
     // A press on a station opens its card, with the file's own coordinates, as on a signed-in page.
+    // The station is brought to the middle of the drawing through the viewer's own controller and
+    // pressed there: this page's backdrop is a gradient, which a search for drawn pixels takes for
+    // the drawing.
+    const ref = await anonymous.evaluate(async () => {
+      const viewer = (window as unknown as { __lochviewers?: LochViewerStub[] }).__lochviewers?.at(-1);
+      const stations = viewer?.getStations() ?? [];
+      const middle = stations[Math.floor(stations.length / 2)];
+      if (!viewer || !middle) return null;
+      await viewer.focusStation(middle.ref, { mark: false, closeUp: true, animate: false });
+      return middle.ref;
+    });
+    expect(ref, 'the viewer named a station to bring forward').not.toBeNull();
     const card = surface(anonymous).locator('.station-detail-card');
-    expect(await pressUntil(anonymous, surface(anonymous), async () => card.isVisible(), 60), 'no press found a station').toBe(true);
-    await expect(card).toBeVisible();
+    const canvas = surface(anonymous).locator('canvas').first();
+    await canvas.scrollIntoViewIfNeeded();
+    // A press as a reader's: the drawing lies under the viewer's own overlay canvas.
+    await expect(async () => {
+      const box = (await canvas.boundingBox())!;
+      await anonymous.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(card).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(card).toContainText(ref!.split('.').at(-1)!);
     await test.info().attach('public upload page, LochViewer', { body: await viewer.screenshot(), contentType: 'image/png' });
   } finally {
     await visitor.close();
