@@ -578,6 +578,9 @@ public static class AppSettingSections
     /// <summary>The markers entrances are drawn with.</summary>
     public const string MapSymbols = "mapSymbols";
 
+    /// <summary>What the activity log keeps, and for how long.</summary>
+    public const string ActivityLog = "activityLog";
+
     public static IReadOnlyList<string> All { get; } =
-        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols];
+        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog];
 }

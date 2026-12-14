@@ -13,6 +13,8 @@ using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Sms;
 using SilexGis.Infrastructure.TestData;
+using SilexGis.Infrastructure.Activity;
+using SilexGis.Domain.Activity;
 
 namespace SilexGis.Api.Features.Admin;
 
@@ -76,6 +78,10 @@ public static class AdminSettingsEndpoints
             .WithSummary(
                 "Switches the test-data generator on or off for full administrators. "
                 + "Works only where the deployment allows the generator at all (TestData:Allowed).");
+        admin.MapPut("/activity-log", SaveActivityLogAsync)
+            .WithValidation<ActivityLogSettingsDto>()
+            .WithSummary("Set what the activity log keeps and for how long. Every switch is sent; a profile is "
+                + "a way of setting them, and the answer says which profile they equal.");
         admin.MapPut("/map-symbols", SaveMapSymbolsAsync)
             .WithValidation<MapSymbolSettingsDto>()
             .WithSummary(
@@ -810,6 +816,82 @@ public static class AdminSettingsEndpoints
             http, transaction, settings, AppSettingSections.MapSymbols, emailDelivery, smsDelivery, testData.Value, ct));
     }
 
+    private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveActivityLogAsync(
+        ActivityLogSettingsDto request,
+        HttpContext http,
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IAppSettingsService settings,
+        ActivitySwitches switches,
+        IEmailDelivery emailDelivery,
+        ISmsDelivery smsDelivery,
+        IOptions<TestDataOptions> testData,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!AccessEvaluator.Decide(ctx, AccessDomain.Settings, AccessAction.Write, null).Allowed)
+        {
+            return ApiProblems.Forbidden("access.forbidden");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await HoldSectionAsync(http, db, settings, AppSettingSections.ActivityLog, testData.Value, ct) is { } stale)
+        {
+            return stale;
+        }
+
+        var stored = ActivityLogStored(request);
+        await settings.SaveAsync(AppSettingSections.ActivityLog, stored, ct);
+        var answer = await AnswerSavedAsync(
+            http, transaction, settings, AppSettingSections.ActivityLog, emailDelivery, smsDelivery, testData.Value, ct);
+        // This node takes the new switches at once; another node within its next refresh.
+        switches.Apply(stored);
+        return TypedResults.Ok(answer);
+    }
+
+    /// <summary>
+    /// The section as stored: every switch given explicitly, and the profile they equal, so the
+    /// stored row reads the same whatever profile the deployment's configuration names.
+    /// </summary>
+    private static ActivityLogSettings ActivityLogStored(ActivityLogSettingsDto r)
+    {
+        var switches = new ActivitySwitchSet
+        {
+            SignIns = r.SignIns, ChangingActions = r.ChangingActions, Exports = r.Exports,
+            RefusedAttempts = r.RefusedAttempts, BackgroundJobs = r.BackgroundJobs, BrowserErrors = r.BrowserErrors,
+            PagesOpened = r.PagesOpened, SensitiveReads = r.SensitiveReads, AnonymousVisits = r.AnonymousVisits,
+            SearchWords = r.SearchWords, NetworkAddress = r.NetworkAddress, BrowserDetails = r.BrowserDetails,
+            AppVersion = r.AppVersion,
+        };
+        return new ActivityLogSettings
+        {
+            Profile = switches.Profile(),
+            SignIns = r.SignIns, ChangingActions = r.ChangingActions, Exports = r.Exports,
+            RefusedAttempts = r.RefusedAttempts, BackgroundJobs = r.BackgroundJobs, BrowserErrors = r.BrowserErrors,
+            PagesOpened = r.PagesOpened, SensitiveReads = r.SensitiveReads, AnonymousVisits = r.AnonymousVisits,
+            SearchWords = r.SearchWords, NetworkAddress = r.NetworkAddress, BrowserDetails = r.BrowserDetails,
+            AppVersion = r.AppVersion, SendToCollector = r.SendToCollector,
+            KeepSignInsDays = r.KeepSignInsDays, KeepActionsDays = r.KeepActionsDays, KeepExportsDays = r.KeepExportsDays,
+            KeepJobsDays = r.KeepJobsDays, KeepErrorsDays = r.KeepErrorsDays, KeepPagesDays = r.KeepPagesDays,
+            KeepVisitsDays = r.KeepVisitsDays,
+        };
+    }
+
+    private static ActivityLogSettingsDto ActivityLogShown(ActivityLogSettings settings)
+    {
+        var s = settings.Resolved();
+        return new ActivityLogSettingsDto(
+            s.Profile(), s.SignIns, s.ChangingActions, s.Exports, s.RefusedAttempts, s.BackgroundJobs, s.BrowserErrors,
+            s.PagesOpened, s.SensitiveReads, s.AnonymousVisits, s.SearchWords, s.NetworkAddress, s.BrowserDetails,
+            s.AppVersion, s.SendToCollector, s.KeepSignInsDays, s.KeepActionsDays, s.KeepExportsDays, s.KeepJobsDays,
+            s.KeepErrorsDays, s.KeepPagesDays, s.KeepVisitsDays);
+    }
+
     /// <summary>
     /// Opens a section's save, inside the caller's transaction: serialises the saves of that
     /// section until the commit, and refuses the save when it names a version of the section other
@@ -891,6 +973,7 @@ public static class AdminSettingsEndpoints
                 new SurveyUploadSettingsDto((await settings.GetSurveyUploadsAsync(ct)).FirstModelOfCreatedCave),
             AppSettingSections.TestData => new TestDataSettingsDto((await settings.GetTestDataAsync(ct)).Enabled, testData.Allowed),
             AppSettingSections.MapSymbols => MapSymbolsShown(await settings.GetMapSymbolsAsync(ct)),
+            AppSettingSections.ActivityLog => ActivityLogShown(await settings.GetActivityLogAsync(ct)),
             _ => throw new ArgumentOutOfRangeException(nameof(section), section, "Not a section of the settings page."),
         };
 
@@ -919,6 +1002,7 @@ public static class AdminSettingsEndpoints
         var surveyUploads = await Read<SurveyUploadSettingsDto>(AppSettingSections.SurveyUploads);
         var generator = await Read<TestDataSettingsDto>(AppSettingSections.TestData);
         var symbols = await Read<MapSymbolSettingsDto>(AppSettingSections.MapSymbols);
+        var activityLog = await Read<ActivityLogSettingsDto>(AppSettingSections.ActivityLog);
 
         return new AdminSettingsDto(
             mail.Shown,
@@ -934,6 +1018,7 @@ public static class AdminSettingsEndpoints
             surveyUploads.Shown,
             generator.Shown,
             symbols.Shown,
+            activityLog.Shown,
             await emailDelivery.IsConfiguredAsync(ct),
             await smsDelivery.IsConfiguredAsync(ct),
             notices ?? [],
@@ -950,7 +1035,8 @@ public static class AdminSettingsEndpoints
                 sync.Version,
                 surveyUploads.Version,
                 generator.Version,
-                symbols.Version));
+                symbols.Version,
+                activityLog.Version));
     }
 
     private static MailSettingsDto MailShown(MailSettings mail) =>

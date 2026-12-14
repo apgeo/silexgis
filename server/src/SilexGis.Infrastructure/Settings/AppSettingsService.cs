@@ -5,6 +5,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using SilexGis.Domain;
+using SilexGis.Domain.Activity;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
@@ -80,6 +81,11 @@ public sealed class AppSettingsService(
     // the two share no member name, so neither reads the other's key.
     public ValueTask<TestDataSettings> GetTestDataAsync(CancellationToken ct = default) =>
         GetAsync<TestDataSettings>(AppSettingSections.TestData, "TestData", ct);
+
+    // The same configuration section as the deployment's queue and writer limits
+    // (ActivityLogOptions); the two share no member name, so neither reads the other's keys.
+    public ValueTask<ActivityLogSettings> GetActivityLogAsync(CancellationToken ct = default) =>
+        GetAsync<ActivityLogSettings>(AppSettingSections.ActivityLog, "ActivityLog", ct);
 
     public async ValueTask<MapSymbolSettings> GetMapSymbolsAsync(CancellationToken ct = default) =>
         (await GetAsync<MapSymbolSettings>(AppSettingSections.MapSymbols, "MapSymbols", ct)).Sanitised();

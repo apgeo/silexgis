@@ -3,6 +3,7 @@ using FluentValidation;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Map;
 using SilexGis.Domain.Settings;
+using SilexGis.Domain.Activity;
 
 namespace SilexGis.Api.Features.Admin;
 
@@ -112,6 +113,7 @@ public sealed record AdminSettingsDto(
     SurveyUploadSettingsDto SurveyUploads,
     TestDataSettingsDto TestData,
     MapSymbolSettingsDto MapSymbols,
+    ActivityLogSettingsDto ActivityLog,
     bool MailConfigured,
     bool SmsConfigured,
     IReadOnlyList<string> Notices,
@@ -137,7 +139,8 @@ public sealed record AdminSettingsVersionsDto(
     string Sync,
     string SurveyUploads,
     string TestData,
-    string MapSymbols);
+    string MapSymbols,
+    string ActivityLog);
 
 /// <summary>
 /// What the installation has decided about surveys sent from a field device: whether a cave an
@@ -163,6 +166,51 @@ public sealed record TestDataSettingsWriteRequest(bool Enabled);
 /// file from the bundled set (<c>osm_cave.svg</c>) or a drawn shape with an optional colour
 /// (<c>shape:cave</c>, <c>shape:triangle:d46b08</c>).
 /// </summary>
+/// <summary>
+/// What the activity log keeps and for how long. Every switch is answered and saved explicitly;
+/// <see cref="Profile"/> on an answer says which profile the switches equal, or <c>custom</c>, and
+/// is ignored on a save — a profile is a way of setting the switches, not a value of its own.
+/// </summary>
+public sealed record ActivityLogSettingsDto(
+    ActivityLogProfile Profile,
+    bool SignIns,
+    bool ChangingActions,
+    bool Exports,
+    bool RefusedAttempts,
+    bool BackgroundJobs,
+    bool BrowserErrors,
+    bool PagesOpened,
+    bool SensitiveReads,
+    bool AnonymousVisits,
+    bool SearchWords,
+    bool NetworkAddress,
+    bool BrowserDetails,
+    bool AppVersion,
+    bool SendToCollector,
+    int KeepSignInsDays,
+    int KeepActionsDays,
+    int KeepExportsDays,
+    int KeepJobsDays,
+    int KeepErrorsDays,
+    int KeepPagesDays,
+    int KeepVisitsDays);
+
+public sealed class ActivityLogSettingsDtoValidator : AbstractValidator<ActivityLogSettingsDto>
+{
+    public ActivityLogSettingsDtoValidator()
+    {
+        RuleFor(x => x.Profile).IsInEnum();
+        foreach (var days in new System.Linq.Expressions.Expression<Func<ActivityLogSettingsDto, int>>[]
+        {
+            x => x.KeepSignInsDays, x => x.KeepActionsDays, x => x.KeepExportsDays, x => x.KeepJobsDays,
+            x => x.KeepErrorsDays, x => x.KeepPagesDays, x => x.KeepVisitsDays,
+        })
+        {
+            RuleFor(days).InclusiveBetween(ActivitySwitchSet.MinKeepDays, ActivitySwitchSet.MaxKeepDays);
+        }
+    }
+}
+
 public sealed record MapSymbolSettingsDto(string EntranceSymbol, string ApproximateEntranceSymbol);
 
 public sealed class MapSymbolSettingsDtoValidator : AbstractValidator<MapSymbolSettingsDto>

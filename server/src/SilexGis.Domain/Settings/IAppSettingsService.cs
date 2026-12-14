@@ -47,6 +47,8 @@ public interface IAppSettingsService
     /// <summary>The entrance markers, every malformed reference already replaced by its default.</summary>
     ValueTask<MapSymbolSettings> GetMapSymbolsAsync(CancellationToken ct = default);
 
+    ValueTask<SilexGis.Domain.Activity.ActivityLogSettings> GetActivityLogAsync(CancellationToken ct = default);
+
     /// <summary>
     /// Drops the cached copy of a section, so that the next read in this process comes from the
     /// database. A save made inside a transaction calls it again once the transaction has

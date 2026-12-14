@@ -3142,6 +3142,28 @@ the reasoning beside each one.
 | `SILEXGIS__TestData__MaxCaves` | `20000` | the most caves one run may ask for on this deployment (never more than 50,000) |
 | `SILEXGIS__MapSymbols__EntranceSymbol` | `shape:cave` | the marker cave entrances are drawn with on the map, in the 3D view and on shared map links: a symbol file shipped in `client/public/feature_symbols` (`osm_cave.svg`, `qgis_poi_cave.svg`, …) or a drawn shape — `shape:` followed by `circle`, `dot`, `ring`, `square`, `triangle`, `diamond`, `star`, `cross` or `cave`, optionally with a colour as six lower-case hex digits (`shape:triangle:146262`). **A default only:** the administrator settings page (tab *Map symbols*) chooses it from the whole library with a preview while the application runs, and a saved value wins over this one. A value that is not a well-formed symbol is ignored in favour of the default |
 | `SILEXGIS__MapSymbols__ApproximateEntranceSymbol` | `shape:cave:d46b08` | the marker of a protected entrance shown only approximately (snapped to the protection grid for a reader without exact view). Same values and the same rules as the line above; choose something a reader can tell from it — a drawn shape is also given a dashed outline here |
+| `SILEXGIS__ActivityLog__Profile` | `Basic` | which set of switches the activity log starts from: `Off`, `Basic` (sign-ins, changes, exports, refused attempts, app names), `Standard` (adds background jobs, browser errors, pages opened, sensitive reads, network addresses), `Full` (adds anonymous visits, search words, browser and device details) or `Custom` (each switch below, nothing else). **A default only:** a value saved by an administrator wins |
+| `SILEXGIS__ActivityLog__SignIns` | *(the profile's)* | record sign-ins, sign-outs, failed attempts and lockouts |
+| `SILEXGIS__ActivityLog__ChangingActions` | *(the profile's)* | record one row per call that changes something, which opens into the change history |
+| `SILEXGIS__ActivityLog__Exports` | *(the profile's)* | record exports and downloads |
+| `SILEXGIS__ActivityLog__RefusedAttempts` | *(the profile's)* | record calls refused for lack of permission or for asking too often |
+| `SILEXGIS__ActivityLog__BackgroundJobs` | *(the profile's)* | record background jobs: who queued them, what, how long, done or failed |
+| `SILEXGIS__ActivityLog__BrowserErrors` | *(the profile's)* | record errors in signed-in browsers |
+| `SILEXGIS__ActivityLog__PagesOpened` | *(the profile's)* | record the pages signed-in accounts open |
+| `SILEXGIS__ActivityLog__SensitiveReads` | *(the profile's)* | record reads on a named list: an exact position of a protected cave, the audit page, who-read-this lists |
+| `SILEXGIS__ActivityLog__AnonymousVisits` | *(the profile's)* | record public and shared pages opened by visitors, by the link's short handle and never its token |
+| `SILEXGIS__ActivityLog__SearchWords` | *(the profile's)* | keep the words typed into searches and filters |
+| `SILEXGIS__ActivityLog__NetworkAddress` | *(the profile's)* | keep the network address a request came from (the change history keeps its own, whatever this says) |
+| `SILEXGIS__ActivityLog__BrowserDetails` | *(the profile's)* | keep the browser, its version, the operating system and the kind of device |
+| `SILEXGIS__ActivityLog__AppVersion` | *(the profile's)* | keep the name and version of a phone app that sends them |
+| `SILEXGIS__ActivityLog__SendToCollector` | `false` | also hand each row to the telemetry collector (`SILEXGIS__Telemetry__…`); never part of a profile, since the rows name people |
+| `SILEXGIS__ActivityLog__KeepSignInsDays` | `365` | days sign-in rows are kept (1–3650) |
+| `SILEXGIS__ActivityLog__KeepActionsDays` | `365` | days rows of changes and refused attempts are kept (1–3650) |
+| `SILEXGIS__ActivityLog__KeepExportsDays` | `365` | days export and sensitive-read rows are kept (1–3650) |
+| `SILEXGIS__ActivityLog__KeepJobsDays` | `365` | days background-job rows are kept (1–3650) |
+| `SILEXGIS__ActivityLog__KeepErrorsDays` | `365` | days browser-error rows are kept (1–3650) |
+| `SILEXGIS__ActivityLog__KeepPagesDays` | `365` | days page and search rows are kept (1–3650) |
+| `SILEXGIS__ActivityLog__KeepVisitsDays` | `365` | days anonymous-visit rows are kept (1–3650) |
 | `SILEXGIS__TestLogins__Enabled` | `false` | seeds three demo accounts (full administrator, editor, viewer) and prints their credentials on the sign-in page for anyone who reaches it. For throwaway test installations only — see "Running a test installation" above |
 | `SILEXGIS__TestLogins__Password` | `test-login-pass-1` | the one password all three demo accounts share. A change is applied to existing accounts at the next start, so the page never advertises a credential that does not work |
 | `SILEXGIS__TestLogins__AllowOnRealData` | `false` | with the test logins switched on, the installation refuses to start when its database holds an account other than the bootstrap administrator and the built-in development accounts, or a cave, trip or document owned by such an account — so an environment file copied from a test host cannot publish an administrator password on a real one. `true` says that is known and wanted |

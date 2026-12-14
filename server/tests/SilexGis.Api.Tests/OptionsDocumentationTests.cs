@@ -97,6 +97,7 @@ public class OptionsDocumentationTests
         ("SurveyUploads", typeof(SurveyUploadSettings)),
         ("TestData", typeof(TestDataSettings)),
         ("MapSymbols", typeof(MapSymbolSettings)),
+        ("ActivityLog", typeof(SilexGis.Domain.Activity.ActivityLogSettings)),
     ];
 
     public static TheoryData<string> Documents() => new()

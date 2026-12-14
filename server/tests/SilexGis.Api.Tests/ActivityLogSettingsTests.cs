@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Settings;
+using SilexGis.Infrastructure.Activity;
+using SilexGis.Infrastructure.Persistence;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// What the activity log keeps is the deployment's default until an administrator saves it; the
+/// answer says which profile the switches equal; the node holding the request takes the new
+/// switches at once; and the save is in the change history like any other settings save.
+/// </summary>
+public sealed class ActivityLogSettingsTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
+{
+    private const string Route = "/api/v1/admin/settings/activity-log";
+
+    private readonly SilexGisApiFactory factory;
+    private readonly SilexGisApiFactory configured;
+    private HttpClient admin = null!;
+    private HttpClient viewer = null!;
+    private Guid adminId;
+
+    public ActivityLogSettingsTests(PostgresFixture postgres)
+    {
+        factory = new SilexGisApiFactory(postgres.ConnectionString);
+        configured = new SilexGisApiFactory(postgres.ConnectionString, new Dictionary<string, string?>
+        {
+            ["ActivityLog:Profile"] = "Full",
+            ["ActivityLog:SearchWords"] = "false",
+        });
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        adminId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, $"actlog-adm-{suffix}@t.local");
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"actlog-view-{suffix}@t.local");
+        admin = await AuthHelper.BearerClientAsync(factory, $"actlog-adm-{suffix}@t.local");
+        viewer = await AuthHelper.BearerClientAsync(factory, $"actlog-view-{suffix}@t.local");
+    }
+
+    [Fact]
+    public void The_deployments_configuration_is_where_the_switches_start()
+    {
+        var s = configured.Services.GetRequiredService<ActivitySwitches>().Current;
+        s.AnonymousVisits.ShouldBeTrue();
+        s.SearchWords.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_save_is_answered_with_its_profile_taken_at_once_and_recorded()
+    {
+        try
+        {
+            using var saved = await admin.PutAsJsonAsync(Route, Body(full: true));
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+            var answer = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activityLog");
+            answer.GetProperty("profile").GetString().ShouldBe("full");
+            answer.GetProperty("keepPagesDays").GetInt32().ShouldBe(90);
+
+            factory.Services.GetRequiredService<ActivitySwitches>().Current.AnonymousVisits.ShouldBeTrue();
+
+            var read = (await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/settings")).GetProperty("activityLog");
+            read.GetProperty("profile").GetString().ShouldBe("full");
+
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.AuditEntries.AsNoTracking()
+                .Where(a => a.EntityType == AuditEntityTypes.AppSetting && a.EntityId == AppSettingSections.ActivityLog)
+                .OrderByDescending(a => a.Id).FirstAsync()).UserId.ShouldBe(adminId);
+        }
+        finally
+        {
+            (await admin.PutAsJsonAsync(Route, Body(full: false))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task Only_who_may_change_settings_may_change_these()
+    {
+        (await viewer.PutAsJsonAsync(Route, Body(full: true))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await factory.CreateClient().PutAsJsonAsync(Route, Body(full: true))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var refused = await admin.PutAsJsonAsync(Route, Body(full: true) with { KeepVisitsDays = 0 });
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        factory.Dispose();
+        configured.Dispose();
+    }
+
+    private sealed record Switches(
+        string Profile, bool SignIns, bool ChangingActions, bool Exports, bool RefusedAttempts, bool BackgroundJobs,
+        bool BrowserErrors, bool PagesOpened, bool SensitiveReads, bool AnonymousVisits, bool SearchWords,
+        bool NetworkAddress, bool BrowserDetails, bool AppVersion, bool SendToCollector, int KeepSignInsDays,
+        int KeepActionsDays, int KeepExportsDays, int KeepJobsDays, int KeepErrorsDays, int KeepPagesDays,
+        int KeepVisitsDays);
+
+    // Full when asked, otherwise the Basic set a new installation has.
+    private static Switches Body(bool full) => new(
+        full ? "full" : "basic", true, true, true, true, full, full, full, full, full, full, full, full, true, false,
+        365, 365, 365, 365, 365, full ? 90 : 365, 365);
+}
