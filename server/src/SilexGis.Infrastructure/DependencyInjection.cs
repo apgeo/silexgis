@@ -340,7 +340,6 @@ public static class DependencyInjection
         // to exactly the backoff ladder's value. It cannot move a claim — whether a row is due is
         // decided by the database's own now(), not by this.
         services.TryAddSingleton(TimeProvider.System);
-        services.AddSingleton<SilexGis.Infrastructure.Activity.ActivitySwitches>();
 
         // The ways a notification can leave the system. One registration per transport, and the
         // router asks all of them — so a second channel is this list growing by a line, not a
@@ -613,6 +612,12 @@ public static class DependencyInjection
             configuration.GetSection(AccessHistoryOptions.SectionName));
         services.AddScoped<FileAccessRecorder>();
         services.AddHostedService<AccessHistoryScheduler>();
+
+        // The activity log: switches read on every request, a queue a request hands its act to, and
+        // the one writer per node that empties it.
+        services.AddSingleton<SilexGis.Infrastructure.Activity.ActivitySwitches>();
+        services.AddSingleton<SilexGis.Infrastructure.Activity.ActivityQueue>();
+        services.AddHostedService<SilexGis.Infrastructure.Activity.ActivityWriter>();
 
         services.Configure<TripCalloutOptions>(
             configuration.GetSection(TripCalloutOptions.SectionName));

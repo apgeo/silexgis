@@ -49,8 +49,15 @@ public sealed class ActivityLogSettingsTests : IAsyncLifetime, IDisposable, ICla
     }
 
     [Fact]
-    public void The_deployments_configuration_is_where_the_switches_start()
+    public async Task The_deployments_configuration_is_where_the_switches_start()
     {
+        // Only until somebody saves: a saved row wins, and the other tests of the class save one.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().AppSettings
+                .Where(a => a.Key == AppSettingSections.ActivityLog).ExecuteDeleteAsync();
+        }
+
         var s = configured.Services.GetRequiredService<ActivitySwitches>().Current;
         s.AnonymousVisits.ShouldBeTrue();
         s.SearchWords.ShouldBeFalse();

@@ -369,6 +369,10 @@ public sealed class SilexGisApiFactory : WebApplicationFactory<Program>
         // trip in that class's database — so the run-up window is closed too. A class exercising
         // the reminder opens it deliberately.
         builder.UseSetting("TripCallout:ReminderLead", "00:00:00");
+        // The activity log keeps nothing unless a class asks for it. Its rows would not disturb
+        // another class, which owns its own database, but every act a test made would be one more
+        // write for the suite to wait on; the classes that test the log switch it on.
+        builder.UseSetting("ActivityLog:Profile", "Off");
         // The file store and the key ring default to a path under the test binaries, which every
         // host in the process would otherwise share. Keyed by database name they are per test
         // class — the same place for every factory a class builds, and nowhere another class
