@@ -1,0 +1,62 @@
+# Telemetry overlay: a dashboard that receives the API's traces, metrics and logs over OpenTelemetry.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.otel.yml up -d
+#   → http://127.0.0.1:18888  (the sign-in link, with its token, is in
+#     `docker compose -f docker-compose.yml -f docker-compose.otel.yml logs otel-dashboard`)
+#
+# Requires in .env:
+#   SILEXGIS_OTEL_API_KEY=…            # shared by the API and the dashboard; letters and digits,
+#                                      # e.g. the output of `openssl rand -hex 24`
+#   SILEXGIS_OTEL_DASHBOARD_PORT=18888 # optional
+#
+# The dashboard is the standalone Aspire dashboard: one container, everything held in memory.
+# It is for looking at what the application is doing now — a slow request, a failing call to a
+# photo library, the database's share of a page load. Nothing is kept across a restart, and logs
+# and traces are capped below, so it cannot grow without bound.
+# For history, point SILEXGIS__Telemetry__OtlpEndpoint at a collector that stores (Grafana's
+# otel-lgtm image, SigNoz, Jaeger, an OpenTelemetry Collector) instead of using this file; the
+# application side is the same.
+#
+# The API sends to it over the stack's internal network; only the dashboard's own page is
+# published, and on loopback only. What it shows is the installation's traffic — routes, record
+# identifiers, timings, log lines — with share and follow links' tokens replaced by a short
+# handle, so treat its address like the database's.
+#
+# Stop it again with:
+#   docker compose -f docker-compose.yml -f docker-compose.otel.yml stop otel-dashboard
+# and start the API without this file to stop sending.
+name: silexgis
+
+services:
+  otel-dashboard:
+    # Bounded, because the default json-file driver never rotates: a container left running for
+    # a year would otherwise fill the disk with its own output.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    image: mcr.microsoft.com/aspire/dashboard:17.0.1
+    environment:
+      # Anything on the stack's network could otherwise write into it — the photo libraries and
+      # workers share that network. The key has no default: a shipped one would be no key.
+      DASHBOARD__OTLP__AUTHMODE: ApiKey
+      DASHBOARD__OTLP__PRIMARYAPIKEY: ${SILEXGIS_OTEL_API_KEY:?set SILEXGIS_OTEL_API_KEY in .env}
+      # Its memory is what it holds. The dashboard's own defaults are a hundred thousand of each;
+      # ten thousand is hours of a club installation's traffic, at a tenth of the memory.
+      DASHBOARD__TELEMETRYLIMITS__MAXLOGCOUNT: "10000"
+      DASHBOARD__TELEMETRYLIMITS__MAXTRACECOUNT: "10000"
+    ports:
+      # Loopback only: the page shows the installation's traffic. Reach it over an SSH tunnel
+      # from elsewhere. Its sign-in asks for the token printed in its log at start, which stays
+      # valid until the container restarts.
+      - "127.0.0.1:${SILEXGIS_OTEL_DASHBOARD_PORT:-18888}:18888"
+    restart: unless-stopped
+
+  api:
+    environment:
+      # gRPC, the dashboard's own port inside the network; nothing about it is published.
+      SILEXGIS__Telemetry__OtlpEndpoint: http://otel-dashboard:18889
+      SILEXGIS__Telemetry__OtlpProtocol: Grpc
+      SILEXGIS__Telemetry__OtlpHeaders: x-otlp-api-key=${SILEXGIS_OTEL_API_KEY:?set SILEXGIS_OTEL_API_KEY in .env}

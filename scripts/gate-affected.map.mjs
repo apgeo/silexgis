@@ -33,7 +33,7 @@ export const groups = {
     'SurveyModelTrackedTripReplayTests', 'TrackingCsvImportTests',
     'TrackingCsvImportReplacementTests',
     'TrustedProxyTests', 'TripTrackingOptionsTests',
-    'CredentialUrlScrubberTests', 'PublishedLinksAdminTests', 'PublishedLinkWithdrawalTests',
+    'CredentialUrlScrubberTests', 'TelemetryTests', 'PublishedLinksAdminTests', 'PublishedLinkWithdrawalTests',
     'PublishedSurveyBoundsTests', 'PublicTripDiagnosticsTests',
     'PublicTripCachingTests', 'PublicTripValidatorTests', 'PublicTripPlannedReturnTests',
     'PublicTripDepthPlacesTests', 'PublicTripMomentPicturesTests',
@@ -384,7 +384,7 @@ export const groups = {
     'MapBackgroundDocumentChoiceTests',
   ],
   settings: ['AccountSettingsTests', 'OptionsDocumentationTests', 'TerrainOptionsTests', 'UiDefaultsTests',
-    'DatabaseJitSwitchTests'],
+    'DatabaseJitSwitchTests', 'TelemetryTests'],
   messaging: [
     'AdminMessagingTests', 'CavingGroupAnnouncementPaidCapTests', 'NotificationDeliveryTests',
     'SmsNotificationChannelTests',

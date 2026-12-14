@@ -420,7 +420,8 @@ request line and in the `Referer` header:
 
 - **the one path segment after** `/shared/trips/`, `/api/v1/public/trips/`,
   `/api/v1/shared/features/`, `/api/v1/shared/views/`, `/api/v1/public/albums/`, `/p/survey/`,
-  `/api/v1/public/survey-uploads/`, and the visitor's own addresses of the three shares,
+  `/api/v1/public/survey-uploads/`, `/api/v1/survey-uploads/by-public-link/`, and the visitor's
+  own addresses of the three shares,
   `/shared/view/`, `/shared/features/` and `/shared/albums/` — up to the next
   `/`, `?` or `#` and no further, so that a trailing slash and a sub-path such as
   `…/<token>/cover` are covered too; keeping what follows is what leaves the line useful.
@@ -439,7 +440,7 @@ log {
     format filter {
         wrap console
         fields {
-            request>uri regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
+            request>uri regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads|api/v1/survey-uploads/by-public-link)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
             request>headers>Referer regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
         }
     }
@@ -2095,6 +2096,61 @@ separate rule and is unchanged: nothing, except published trips for the sites na
 `SILEXGIS_FRAME_ANCESTORS`. If you put your own proxy in front, let these headers through; a hand-
 installed nginx takes them from `deploy/nginx/silexgis.conf`.
 
+## Telemetry (optional)
+
+The application can send its **traces, metrics and logs** to an [OpenTelemetry](https://opentelemetry.io/)
+collector. It is off until you name one; an installation that does not pays nothing for it.
+
+What is sent:
+
+- **Traces** — one span for every request the application serves (the `/health` probes and everything
+  they do left out), one for every HTTP call it makes (photo libraries, Grottocenter, workers — named
+  by the service's address only, scheme, host and port, never the path), and one for every database
+  command, carrying the statement's text and never its parameter values. A slow page shows which of
+  those its time went to. A database command that fails carries the database's error message, which
+  can quote a value it refused — as the console log does.
+- **Metrics** — request rates and durations by route, rate-limiter refusals, database connections and
+  command durations, outgoing HTTP calls, the runtime's memory and thread pool, and the application's
+  own counters (for instance why a published trip's page was refused).
+- **Logs** — the events the console gets, each linked to the trace it was written in, except the
+  one-line summary of each request (method, path, status, time), which stays on the console; the
+  request's span carries the same facts.
+
+What is kept out: a share or follow link's token is replaced by the same short handle the request log
+shows (`[token:Ab12Cd34]`), in every attribute of every span and in the address properties of log
+events; query strings are sent with their values replaced by `Redacted`. What remains is still the shape of the installation's traffic — which
+routes, which record identifiers, when and how often — so **send it to a collector you run**, on the
+same machine or network, rather than to a hosted service, unless you have decided that is acceptable.
+
+**The quick way: the dashboard overlay.** `deploy/docker-compose.otel.yml` adds a small dashboard
+(the standalone Aspire dashboard) and points the API at it. Put a key in `.env` and start both:
+
+```bash
+echo "SILEXGIS_OTEL_API_KEY=$(openssl rand -hex 24)" >> .env
+docker compose -f docker-compose.yml -f docker-compose.otel.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.otel.yml logs otel-dashboard | grep login
+```
+
+Open the sign-in address the last command prints on the server itself, or through an SSH tunnel
+(`ssh -L 18888:127.0.0.1:18888 server`): the dashboard is published on loopback only. The token in
+that address stays valid until the dashboard restarts and is readable by anyone who can read the
+container's log. The dashboard keeps everything in memory — nothing survives a restart, and logs and
+traces are each capped at the newest ten thousand (set in the overlay) — so it is for looking at what
+is happening now. Leave the file out of the command again to stop sending.
+
+**When nothing arrives.** Export failures are not logged by the application: a wrong address, the
+wrong `OtlpProtocol` for the port, or a key the collector refuses all look like an empty dashboard.
+Check the three settings against the collector's own log, and remember that gRPC is conventionally port 4317 and HTTP 4318 (18889 and 18890 on the dashboard).
+
+**A collector of your own.** For history and alerting, run whatever stores OTLP (an OpenTelemetry
+Collector, Grafana's `otel-lgtm`, SigNoz, Jaeger, OpenObserve) and set
+`SILEXGIS__Telemetry__OtlpEndpoint`, with `SILEXGIS__Telemetry__OtlpProtocol` and, if it wants a key,
+`SILEXGIS__Telemetry__OtlpHeaders` — see the [configuration reference](#configuration-reference).
+Nothing else changes on the application side.
+
+Not covered yet: the survey compiler, terrain, Whitebox and point-cloud workers send nothing of their
+own, and a job's trace ends where the application hands it to a worker.
+
 ## Browsing the database
 
 The database container publishes no port — it is reachable only from inside the stack's Docker
@@ -3131,6 +3187,11 @@ the reasoning beside each one.
 | `SILEXGIS__Jobs__SweepSeconds` | `60` | how often each worker looks for jobs whose claim has run out, besides once at start. Zero or less means at start only |
 | `SILEXGIS__Announcements__PaidChannelsEnabled` | `false` | whether an announcement to a caving group may go out by a channel that charges for every message. Off, so an installation opts into spending money rather than inheriting it — and while it is off such a channel is not merely hidden: no member can choose it, no preference for it resolves to anything, and no outbound copy on it is created. Also editable in **Admin → Installation settings → Notifications**; what is saved there replaces this value. The charging channel is the **text message**, so switching this on can put real messages on a real bill: it additionally needs the `SILEXGIS__Sms__*` settings (or **Admin → Installation settings → SMS**) pointing at a working gateway, and only an announcement to a caving group may use it. A member is texted only if they have confirmed a telephone number on their own security page |
 | `SILEXGIS__Announcements__DailyPaidMessageCap` | `100` | how much this installation will send in a day on a charging channel before it refuses, counted in the **segments** a gateway bills for rather than in messages — one Romanian diacritic makes a message cost two of them, so this buys a Romanian installation about half as many messages as an English one. Counted over what is already committed today, including copies still waiting to go out, because money committed is money spent. An announcement that has been accepted and not yet handed out is charged what its wording was weighed at when it was accepted — the club's own name in it, in whichever language costs most — so a long club name is projected as the expensive thing it is; anything else queued without being weighed is charged a floor of two segments apiece until it is sent. Values of zero or less are ignored in favour of the default — the switch above is how an installation sends none. Also editable in **Admin → Installation settings → Notifications** |
+| `SILEXGIS__Telemetry__OtlpEndpoint` | *(empty)* | the OpenTelemetry collector the application sends traces, metrics and logs to — `http://collector:4317` for gRPC, the base address `http://collector:4318` for HTTP (the per-signal paths are added). Empty turns telemetry off; an address that is not `http://` or `https://` stops the start. See [Telemetry](#telemetry-optional) |
+| `SILEXGIS__Telemetry__OtlpProtocol` | `Grpc` | `Grpc` or `HttpProtobuf`, whichever the collector speaks |
+| `SILEXGIS__Telemetry__OtlpHeaders` | *(empty)* | headers sent with every export, as `name=value` pairs separated by commas — for a collector that wants a key, e.g. `x-otlp-api-key=…`. Anything that is not such a list stops the start (the message does not repeat it) |
+| `SILEXGIS__Telemetry__ServiceName` | `silexgis-api` | the `service.name` every signal carries; give two installations that send to one collector each their own |
+| `SILEXGIS__Telemetry__ExportLogs` | `true` | `false` keeps log events on the console only, for a collector that already reads the container's output; traces and metrics are sent either way |
 | `SILEXGIS__About__InstanceName` | `SilexGIS` | name used in the messages this installation sends and in the header of photo pages seen without an account |
 | `SILEXGIS__About__SourceUrl` | `https://github.com/apgeo/silexgis` | where the source code of what this installation runs can be had; the **About** page links to it. An installation running a modified copy must point this at its own source — that is what section 13 of the licence asks of whoever offers a modified version over a network |
 | `SILEXGIS__Interface__PanelDefaults` | `{}` | the arrangement of panels a person starts from until they choose their own, as the browser client's own preferences document (JSON). A default, never a policy: it fills in what somebody has not chosen and never overrides what they have. `{}` means the built-in arrangement; the document's keys belong to the client and change with it, so copy one the client wrote rather than composing it by hand. What is saved through the application replaces this |

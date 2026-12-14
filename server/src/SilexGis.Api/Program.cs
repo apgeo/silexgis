@@ -119,9 +119,15 @@ try
     // a nondeterministic test failure with nothing to connect it to logging. The cost is that the
     // seeder warnings and the fatal below keep writing through the bootstrap console sink, so those
     // specific lines do not honour Serilog:MinimumLevel or any non-console sink configured later.
+    // Read once, here, because the log pipeline below and the tracing and metrics further down
+    // both depend on it. Null — nothing registered, nothing exported — unless a collector is named.
+    var telemetry = Telemetry.Read(builder.Configuration);
+    builder.Services.AddSilexGisTelemetry(telemetry);
+
     builder.Host.UseSerilog((context, services, configuration) => configuration
         .ReadFrom.Configuration(context.Configuration)
         .ReadFrom.Services(services)
+        .WriteToTelemetry(telemetry)
         // Some of this application's addresses are the whole of a caller's claim — a follow link
         // for a published trip, a share token, a signed delivery URL — so an unscrubbed request
         // log is a list of live credentials. Applied as an enricher rather than by wording the

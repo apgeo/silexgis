@@ -161,6 +161,7 @@ const credentialPrefixes = [
   ['/shared/albums/', "an album share as the visitor's own address"],
   ['/p/survey/', "the page behind a survey upload's public link, which is the whole of the holder's claim"],
   ['/api/v1/public/survey-uploads/', 'the envelope that page reads'],
+  ['/api/v1/survey-uploads/by-public-link/', 'the same link asked about by a signed-in reader'],
 ];
 
 // ---- what the log must say ----------------------------------------------------------------

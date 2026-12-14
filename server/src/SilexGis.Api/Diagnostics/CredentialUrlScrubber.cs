@@ -73,6 +73,9 @@ public static class CredentialUrlScrubber
         // as a Referer) and as the anonymous envelope the page reads while a run is unfinished.
         "/p/survey/",
         "/api/v1/public/survey-uploads/",
+        // The same link opened by a signed-in reader, which the page asks the application about to
+        // offer the upload's own page instead: the token is still the link's whole claim.
+        "/api/v1/survey-uploads/by-public-link/",
         // The envelope that page reads, and the one the framed viewer reads.
         "/api/v1/public/trips/",
         "/api/v1/shared/features/",
