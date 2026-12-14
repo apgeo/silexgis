@@ -63,7 +63,12 @@ function composesItself(handler: HistoryRestore): handler is ClientHistoryRestor
  */
 export type HistoryRestoreProp = HistoryRestore | HistoryRestore[];
 
-const ACTION_COLOR: Record<string, string> = { created: 'green', updated: 'blue', deleted: 'red' };
+const ACTION_COLOR: Record<string, string> = {
+  created: 'green',
+  updated: 'blue',
+  deleted: 'red',
+  children_removed: 'volcano',
+};
 
 export default function HistoryPanel({
   entityType,

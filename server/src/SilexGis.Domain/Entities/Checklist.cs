@@ -67,7 +67,7 @@ public class Checklist : IProtectedEntity, ITimestamped, IAuditable
 /// read and ticked by people.
 /// </para>
 /// </summary>
-public class ChecklistItem
+public class ChecklistItem : IAuditable, IAuditChild
 {
     /// <summary>Stable for the life of the row: a confirmation names it, and rewording the
     /// line it labels must not move which confirmation belongs to what.</summary>
@@ -79,4 +79,11 @@ public class ChecklistItem
 
     /// <summary>Where the line sits in the list its author wrote.</summary>
     public int SortOrder { get; set; }
+
+    public string AuditId => Id.ToString();
+
+    // A line is reworded, added or dropped as an edit of its list, so it is read on the list's trail.
+    public string RootEntityType => nameof(Checklist);
+
+    public string RootEntityId => ChecklistId.ToString();
 }

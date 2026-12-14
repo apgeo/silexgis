@@ -520,18 +520,21 @@ public sealed class CaverRosterTests : IAsyncLifetime, IDisposable, IClassFixtur
         var onlyAskedId = await CreateCaverAsync($"Only Asked {suffix}");
 
         Guid wentId;
+        long answerId;
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             wentId = await db.Cavers.Where(c => c.FullName == $"Went {suffix}").Select(c => c.Id).SingleAsync();
-            db.TripInvitations.Add(new TripInvitation
+            var answer = new TripInvitation
             {
                 TripLogId = tripId,
                 CaverId = onlyAskedId,
                 Response = TripInvitationResponse.No,
                 RespondedAt = DateTimeOffset.UtcNow,
-            });
+            };
+            db.TripInvitations.Add(answer);
             await db.SaveChangesAsync();
+            answerId = answer.Id;
         }
 
         var refused = await admin.DeleteAsync($"/api/v1/cavers/{wentId}");
@@ -544,6 +547,11 @@ public sealed class CaverRosterTests : IAsyncLifetime, IDisposable, IClassFixtur
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             (await db.TripInvitations.CountAsync(x => x.CaverId == onlyAskedId)).ShouldBe(0);
+
+            // The answer went with the person, and the trip's history says so.
+            (await db.AuditEntries.CountAsync(a => a.EntityType == nameof(TripInvitation)
+                && a.EntityId == answerId.ToString()
+                && a.Action == AuditActions.Deleted)).ShouldBe(1);
         }
     }
 

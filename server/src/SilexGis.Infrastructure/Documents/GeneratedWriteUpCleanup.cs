@@ -127,9 +127,11 @@ public static class GeneratedWriteUpCleanup
             }
 
             // A tag on the file carries no foreign key and would be left pointing at nothing.
-            await db.Taggings
+            var tags = await db.Taggings
                 .Where(t => t.EntityType == AttachedEntityType.StoredFile && t.EntityId == fileId)
                 .ExecuteDeleteAsync(ct);
+            BulkWriteHistory.ChildrenRemoved(
+                db, nameof(StoredFile), fileId.ToString(), new Dictionary<string, int> { [nameof(Tagging)] = tags });
             removed.AddRange(await documents.DeleteDocumentOfFileAsync(fileId, ct));
         }
 

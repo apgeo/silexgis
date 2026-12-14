@@ -254,10 +254,22 @@ public static class TripChecklistEndpoints
         }
 
         // Taking back what was never confirmed is not an error: the caller asked for a state and
-        // the state is what they asked for.
-        await db.TripChecklistTicks
-            .Where(x => x.TripLogId == tripLogId && x.ItemId == itemId)
-            .ExecuteDeleteAsync(ct);
+        // the state is what they asked for. Loaded and removed rather than deleted in one
+        // statement, so the save records whose confirmation was taken back.
+        var tick = await db.TripChecklistTicks
+            .FirstOrDefaultAsync(x => x.TripLogId == tripLogId && x.ItemId == itemId, ct);
+        if (tick is not null)
+        {
+            db.TripChecklistTicks.Remove(tick);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Taken back by somebody else between the read and the save: the state asked for.
+            }
+        }
 
         return TypedResults.NoContent();
     }

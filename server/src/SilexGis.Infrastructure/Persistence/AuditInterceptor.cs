@@ -144,6 +144,10 @@ public sealed class AuditInterceptor(ICurrentUser currentUser, IRequestOrigin or
             var row = added.Entity;
             row.Ip ??= address;
 
+            // A row a writer added by hand without naming who acted is the request's caller's, as
+            // the rows written here are; outside a request the context's acting user fills it below.
+            row.UserId ??= currentUser.UserId;
+
             // A writer that already named the action (or the user) keeps its answer; the context
             // fills in what it left empty.
             if (change is not null)

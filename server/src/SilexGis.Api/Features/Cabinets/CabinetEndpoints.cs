@@ -365,9 +365,11 @@ public static class CabinetEndpoints
         }
 
         // Resource-link members naming the shelf have no FK; they go with it.
-        await db.ResLinkMembers
+        var removedMemberships = await db.ResLinkMembers
             .Where(m => m.EntityType == AttachedEntityType.Cabinet && m.EntityId == cabinet.Id)
             .ExecuteDeleteAsync(ct);
+        BulkWriteHistory.ChildrenRemoved(
+            db, nameof(Cabinet), cabinet.Id.ToString(), new Dictionary<string, int> { [nameof(ResLinkMember)] = removedMemberships });
         db.Cabinets.Remove(cabinet);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();

@@ -288,9 +288,11 @@ public static class MapViewEndpoints
         }
 
         // Resource-link members naming the view have no FK; they go with it.
-        await db.ResLinkMembers
+        var removedMemberships = await db.ResLinkMembers
             .Where(m => m.EntityType == AttachedEntityType.MapView && m.EntityId == view.Id)
             .ExecuteDeleteAsync(ct);
+        BulkWriteHistory.ChildrenRemoved(
+            db, nameof(MapView), view.Id.ToString(), new Dictionary<string, int> { [nameof(ResLinkMember)] = removedMemberships });
         db.MapViews.Remove(view);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
@@ -472,9 +474,18 @@ public static class MapViewEndpoints
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await MapViewSql.TakeHomeLockAsync(db, view.OwnerUserId, ct);
-        await db.MapViews
+        var demoted = await db.MapViews
             .Where(x => x.OwnerUserId == view.OwnerUserId && x.IsHome && x.Id != view.Id)
+            .Select(x => x.Id)
+            .ToListAsync(ct);
+        await db.MapViews
+            .Where(x => demoted.Contains(x.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsHome, false), ct);
+        BulkWriteHistory.Updated(
+            db,
+            nameof(MapView),
+            demoted.Select(id => id.ToString()),
+            new Dictionary<string, (object?, object?)> { [nameof(MapView.IsHome)] = (true, false) });
         if (db.Entry(view).State != EntityState.Added)
         {
             // The value loaded before the lock may be stale: a save that ran first can have

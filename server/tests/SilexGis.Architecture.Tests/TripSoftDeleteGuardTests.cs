@@ -186,7 +186,7 @@ public class TripSoftDeleteGuardTests
             ["server/src/SilexGis.Api/Features/Import/ImportBatchEndpoints.cs"] =
                 (1, "an import's own page says which of its trips are deleted and can be put back"),
             ["server/src/SilexGis.Api/Features/Cavers/CaverEndpoints.cs"] =
-                (12, "a person is held in place by the rows of a deleted trip, and a merge has to move them "
+                (13, "a person is held in place by the rows of a deleted trip, and a merge has to move them "
                     + "— the roster, the answers, the reports, the captions and the party numbers. Refusing "
                     + "a delete reads the roster and the reports per trip, as the foreign keys see them, so "
                     + "that it is true of a deleted trip too; what it then names is read back through the "
@@ -197,7 +197,8 @@ public class TripSoftDeleteGuardTests
                     + "by the foreign key, and put back after a merge it has to be about the survivor. One more "
                     + "read finds the acts of reporting the survivor already holds a report of, removed ones "
                     + "included, so that a moved report gives up its act's key only where keeping it would "
-                    + "break the table's rule"),
+                    + "break the table's rule. Deleting the person loads their invitation answers, a deleted "
+                    + "trip's among them, so that their cascade is recorded"),
             ["server/src/SilexGis.Api/Features/Taxonomies/TripParticipantRoleEndpoints.cs"] =
                 (1, "a role held on a deleted trip's roster is still in use"),
             ["server/src/SilexGis.Api/Features/Permissions/AccessEntryMapping.cs"] =

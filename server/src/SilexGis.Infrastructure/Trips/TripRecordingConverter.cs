@@ -212,6 +212,12 @@ public sealed class TripRecordingConverter(
             return Result(recording.Id, TripRecordingConversionOutcome.AlreadyConverted);
         }
 
+        BulkWriteHistory.Updated(
+            db,
+            nameof(TripRecording),
+            [recording.Id.ToString()],
+            new Dictionary<string, (object?, object?)> { [nameof(TripRecording.ConvertedTripLogId)] = (null, trip.Id) });
+
         if (model is not null)
         {
             // Closed, against the model the positions are placed on, exactly as the archive import

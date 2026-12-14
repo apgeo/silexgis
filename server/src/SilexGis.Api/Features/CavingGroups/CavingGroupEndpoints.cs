@@ -324,9 +324,11 @@ public static class CavingGroupEndpoints
         // path into that protected permission group.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Resource-link members naming the group have no FK; they go with it.
-        await db.ResLinkMembers
+        var removedMemberships = await db.ResLinkMembers
             .Where(m => m.EntityType == AttachedEntityType.CavingGroup && m.EntityId == id)
             .ExecuteDeleteAsync(ct);
+        BulkWriteHistory.ChildrenRemoved(
+            db, nameof(CavingGroup), id.ToString(), new Dictionary<string, int> { [nameof(ResLinkMember)] = removedMemberships });
         db.CavingGroups.Remove(cavingGroup);
         await db.SaveChangesAsync(ct);
         if (!await fullAdminGuard.AnyLiveFullAdminAsync(ct))

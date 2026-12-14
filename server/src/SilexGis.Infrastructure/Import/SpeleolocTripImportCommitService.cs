@@ -699,6 +699,23 @@ public sealed class SpeleolocTripImportCommitService(
             : await db.TripRecordings
                 .Where(r => r.Id == recording.Id && r.ConvertedTripLogId == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.ConvertedTripLogId, trip.Id), ct);
+        if (claimed > 0)
+        {
+            // Saved with the photographs below.
+            BulkWriteHistory.Updated(
+                db, nameof(TripRecording), [recording.Id.ToString()],
+                held.Deleted
+                    ? new Dictionary<string, (object?, object?)>
+                    {
+                        [nameof(TripRecording.ConvertedTripLogId)] = (null, trip.Id),
+                        [nameof(TripRecording.DeletedAt)] = ("set", null),
+                    }
+                    : new Dictionary<string, (object?, object?)>
+                    {
+                        [nameof(TripRecording.ConvertedTripLogId)] = (null, trip.Id),
+                    });
+        }
+
         if (claimed == 0)
         {
             throw AlreadyConverted(await db.TripRecordings.IgnoreQueryFilters()

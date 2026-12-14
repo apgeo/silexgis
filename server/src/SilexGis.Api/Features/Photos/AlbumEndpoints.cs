@@ -625,9 +625,14 @@ public static class AlbumEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        await db.AlbumShares
-            .Where(s => s.AlbumId == id && s.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
+        var live = db.AlbumShares.Where(s => s.AlbumId == id && s.RevokedAt == null);
+        var revoked = await live.Select(s => s.Id.ToString()).ToListAsync(ct);
+        await live.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
+        BulkWriteHistory.Updated(
+            db, nameof(AlbumShare), revoked,
+            new Dictionary<string, (object?, object?)> { [nameof(AlbumShare.RevokedAt)] = (null, now) },
+            nameof(Album), id.ToString());
+        await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
 

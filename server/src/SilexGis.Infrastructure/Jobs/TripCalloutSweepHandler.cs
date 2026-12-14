@@ -267,7 +267,23 @@ public sealed class TripCalloutSweepHandler(
             .Where(t => t.Id == tripId && t.CalloutState == TripCalloutState.Armed)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(t => t.CalloutState, TripCalloutState.Overdue), ct);
-        return moved == 1;
+        if (moved != 1)
+        {
+            return false;
+        }
+
+        // The alarm going off is the most consequential thing that ever happens to a trip's
+        // record unattended, and the statement above passes the history by.
+        BulkWriteHistory.Updated(
+            db,
+            nameof(TripLog),
+            [tripId.ToString()],
+            new Dictionary<string, (object?, object?)>
+            {
+                [nameof(TripLog.CalloutState)] = (TripCalloutState.Armed, TripCalloutState.Overdue),
+            });
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     /// <summary>

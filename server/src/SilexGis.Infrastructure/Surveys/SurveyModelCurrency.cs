@@ -71,11 +71,15 @@ public static class SurveyModelCurrency
     public static async Task MakeCurrentAsync(SilexGisDbContext db, SurveyModel model, CancellationToken ct)
     {
         var formats = SurveyModelKinds.FormatsOf(SurveyModelKinds.Of(model.Format));
-        await db.SurveyModels
+        var demoted = await db.SurveyModels
             .Where(m => m.CaveFeatureId == model.CaveFeatureId
                 && m.IsCurrent
                 && m.Id != model.Id
                 && formats.Contains(m.Format))
+            .Select(m => m.Id)
+            .ToListAsync(ct);
+        await db.SurveyModels
+            .Where(m => demoted.Contains(m.Id))
             // The demoted row is stamped too: its revision is what tells a phone holding it that it
             // is no longer the cave's current model, and a bulk statement passes the stamping by.
             .ExecuteUpdateAsync(s => s
@@ -84,12 +88,23 @@ public static class SurveyModelCurrency
 
         // Rows the context already tracks are not touched by a bulk statement, and a stale tracked
         // flag would be written back over the demotion at the next save.
+        var trackedIds = new HashSet<Guid>();
         foreach (var tracked in db.SurveyModels.Local.Where(m =>
             m.CaveFeatureId == model.CaveFeatureId && m.Id != model.Id && m.IsCurrent
             && formats.Contains(m.Format)))
         {
             tracked.IsCurrent = false;
+            trackedIds.Add(tracked.Id);
         }
+
+        // A tracked row's flag change is recorded by the save like any edit; the rest only here.
+        BulkWriteHistory.Updated(
+            db,
+            nameof(SurveyModel),
+            demoted.Where(id => !trackedIds.Contains(id)).Select(id => id.ToString()),
+            new Dictionary<string, (object?, object?)> { [nameof(SurveyModel.IsCurrent)] = (true, false) },
+            nameof(Feature),
+            model.CaveFeatureId.ToString());
 
         model.IsCurrent = true;
     }
@@ -150,5 +165,15 @@ public static class SurveyModelCurrency
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.IsCurrent, true)
                 .SetProperty(m => m.UpdatedAt, DateTimeOffset.UtcNow), ct);
+        // The removal it follows is saved already, so nothing else is pending: saving here writes
+        // only the promotion's history row.
+        BulkWriteHistory.Updated(
+            db,
+            nameof(SurveyModel),
+            [successor.ToString()],
+            new Dictionary<string, (object?, object?)> { [nameof(SurveyModel.IsCurrent)] = (false, true) },
+            nameof(Feature),
+            caveFeatureId.ToString());
+        await db.SaveChangesAsync(ct);
     }
 }

@@ -262,7 +262,7 @@ public sealed class TripLogWriteService(
         // that gathered this trip has one fewer member, which is what deleting the trip means.
         // Read past the filter: the membership of a deleted trip is hidden like the trip, and a
         // delete that could not see the row would leave it to the foreign key alone.
-        await db.ExpeditionTrips.IgnoreQueryFilters()
+        var campPlaces = await db.ExpeditionTrips.IgnoreQueryFilters()
             .Where(m => m.TripLogId == trip.Id)
             .ExecuteDeleteAsync(ct);
 
@@ -270,19 +270,28 @@ public sealed class TripLogWriteService(
         // ones a camp's sharing wrote onto it alike — goes in the same save as the trip row, taken
         // and audited by the persistence rule that does so for every row removed for good.
 
-        await db.Attachments
+        var attachments = await db.Attachments
             .Where(a => a.EntityType == AttachedEntityType.TripLog && a.EntityId == trip.Id)
             .ExecuteDeleteAsync(ct);
-        await db.Taggings
+        var taggings = await db.Taggings
             .Where(x => x.EntityType == AttachedEntityType.TripLog && x.EntityId == trip.Id)
             .ExecuteDeleteAsync(ct);
 
         // A phone's recording the trip was made from stays — other phones carry it — and is left
         // with no report, so it can be made into one again. Read past the filter so a removed
         // recording does not keep naming a trip that is gone.
-        await db.TripRecordings.IgnoreQueryFilters()
+        var released = await db.TripRecordings.IgnoreQueryFilters()
             .Where(r => r.ConvertedTripLogId == trip.Id)
+            .Select(r => r.Id)
+            .ToListAsync(ct);
+        await db.TripRecordings.IgnoreQueryFilters()
+            .Where(r => released.Contains(r.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.ConvertedTripLogId, (Guid?)null), ct);
+        BulkWriteHistory.Updated(
+            db,
+            nameof(TripRecording),
+            released.Select(id => id.ToString()),
+            new Dictionary<string, (object?, object?)> { [nameof(TripRecording.ConvertedTripLogId)] = (trip.Id, null) });
 
         // Asked now that the trip's own attachment rows are gone, so that an attachment still
         // pointing at a write-up is somebody else's, and keeps it.
@@ -302,8 +311,19 @@ public sealed class TripLogWriteService(
             .Where(TripLinkFate.EndsWithout(db, gone))
             .Select(l => l.Id)
             .ToListAsync(ct);
-        await db.ResLinkMembers.Where(gone).ExecuteDeleteAsync(ct);
-        await db.ResLinks.Where(l => endingLinkIds.Contains(l.Id)).ExecuteDeleteAsync(ct);
+        var memberships = await db.ResLinkMembers.Where(gone).ExecuteDeleteAsync(ct);
+        var links = await db.ResLinks.Where(l => endingLinkIds.Contains(l.Id)).ExecuteDeleteAsync(ct);
+
+        // Removed by statements the change tracker never sees, so counted on the trip's own trail,
+        // in the save that removes the trip.
+        BulkWriteHistory.ChildrenRemoved(db, nameof(TripLog), trip.Id.ToString(), new Dictionary<string, int>
+        {
+            [nameof(ExpeditionTrip)] = campPlaces,
+            [nameof(Attachment)] = attachments,
+            [nameof(Tagging)] = taggings,
+            [nameof(ResLinkMember)] = memberships,
+            [nameof(ResLink)] = links,
+        });
         db.TripLogs.Remove(trip);
         return removedFiles;
     }

@@ -101,11 +101,11 @@ public sealed class DocumentPurgeHandler(
             // the document row, which is what those cascades are for.
             // A place pinned on a map of this picture means nothing without it, removed pins
             // included: the whole link goes, and its members with it by cascade.
-            await PlacePointQueries.PlacePoints(db, db.ResLinks)
+            var pins = await PlacePointQueries.PlacePoints(db, db.ResLinks)
                 .Where(l => db.ResLinkMembers.Any(m => m.ResLinkId == l.Id
                     && m.EntityType == AttachedEntityType.Document && m.EntityId == documentId))
                 .ExecuteDeleteAsync(ct);
-            await db.ResLinkMembers
+            var memberships = await db.ResLinkMembers
                 .Where(m => m.EntityType == AttachedEntityType.Document && m.EntityId == documentId)
                 .ExecuteDeleteAsync(ct);
 
@@ -114,6 +114,34 @@ public sealed class DocumentPurgeHandler(
             // cascade — so the rule that takes them is asked here and saved first, which puts
             // each one in the audit trail.
             await AccessAnchorCleanup.RemoveRowsNamingAsync(db, typeof(Document), [documentId], ct);
+
+            // The document leaves the history as it leaves the database: by a statement the change
+            // tracker never sees, so its removal and what went with it are recorded here. Its title
+            // is the one thing a reader of the history can still recognise it by.
+            var title = await db.Documents.IgnoreQueryFilters().Where(d => d.Id == documentId)
+                .Select(d => d.Title).FirstOrDefaultAsync(ct);
+
+            // Somebody else's words are what the history exists to keep: the remarks are removed
+            // one by one through the save, each with its text, rather than by the cascade.
+            var comments = await db.DocumentComments.IgnoreQueryFilters()
+                .Where(c => c.DocumentId == documentId)
+                .ToListAsync(ct);
+            db.DocumentComments.RemoveRange(comments);
+            BulkWriteHistory.ChildrenRemoved(db, nameof(Document), documentId.ToString(), new Dictionary<string, int>
+            {
+                ["PlacePoint"] = pins,
+                [nameof(ResLinkMember)] = memberships,
+            });
+            db.AuditEntries.Add(new AuditEntry
+            {
+                Action = AuditActions.Deleted,
+                EntityType = nameof(Document),
+                EntityId = documentId.ToString(),
+                Changes = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, object?>>
+                {
+                    [nameof(Document.Title)] = new() { ["old"] = title, ["new"] = null },
+                }),
+            });
             await db.SaveChangesAsync(ct);
 
             // An album's cover pointing at this picture is set null by its own foreign key; the

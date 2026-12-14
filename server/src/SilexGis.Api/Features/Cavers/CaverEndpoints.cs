@@ -394,9 +394,16 @@ public static class CaverEndpoints
         // Deleting the person cascades their memberships, which can sever an account's
         // only path into Full Administrators; checked inside the transaction opened above.
         // Resource-link members naming the person have no FK; they go with the entry.
-        await db.ResLinkMembers
+        var removedMemberships = await db.ResLinkMembers
             .Where(m => m.EntityType == AttachedEntityType.Caver && m.EntityId == id)
             .ExecuteDeleteAsync(ct);
+        BulkWriteHistory.ChildrenRemoved(
+            db, nameof(Caver), id.ToString(), new Dictionary<string, int> { [nameof(ResLinkMember)] = removedMemberships });
+
+        // The person's group memberships and invitation answers go by cascade. Loaded — a deleted
+        // trip's answers too — so the cascade is the change tracker's and each one is recorded.
+        await db.CavingGroupMemberships.IgnoreQueryFilters().Where(m => m.CaverId == id).LoadAsync(ct);
+        await db.TripInvitations.IgnoreQueryFilters().Where(i => i.CaverId == id).LoadAsync(ct);
         db.Cavers.Remove(caver);
         await db.SaveChangesAsync(ct);
         if (!await fullAdminGuard.AnyLiveFullAdminAsync(ct))

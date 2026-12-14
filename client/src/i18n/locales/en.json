@@ -3484,7 +3484,24 @@
       "upload_review_marked": "Upload review changed",
       "external_account_linked": "External sign-in took over the account",
       "exported": "Exported",
-      "storage_reclaimed": "Storage reclaimed"
+      "storage_reclaimed": "Storage reclaimed",
+      "children_removed": "Removed with it",
+      "account_created": "Account created",
+      "account_registered": "Account registered",
+      "account_invited": "Invitation sent again",
+      "account_locked": "Account locked",
+      "account_unlocked": "Account unlocked",
+      "account_deleted": "Account deleted",
+      "username_changed": "Sign-in name changed",
+      "password_changed": "Password changed",
+      "password_reset": "Password reset",
+      "invitation_accepted": "Invitation accepted",
+      "email_changed": "E-mail address changed",
+      "phone_changed": "Phone number changed",
+      "two_factor_changed": "Two-step sign-in changed",
+      "recovery_codes_regenerated": "Recovery codes replaced",
+      "external_login_linked": "Outside sign-in linked",
+      "external_login_unlinked": "Outside sign-in unlinked"
     },
     "entityTypePlaceholder": "Filter by entity type (e.g. Cave)…",
     "system": "System"
@@ -3533,7 +3550,8 @@
     "action": {
       "created": "Created",
       "updated": "Updated",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "children_removed": "Removed with it"
     },
     "entity": {
       "Cave": "Cave",

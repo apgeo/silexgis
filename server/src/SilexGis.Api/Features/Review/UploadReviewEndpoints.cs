@@ -266,8 +266,16 @@ public static class UploadReviewEndpoints
         // The note on a whole batch is the batch's own, for the uploader to read beside it.
         if (request.Note is not null)
         {
+            var before = await db.ImportBatches.Where(b => b.Id == id).Select(b => b.ReviewNote).FirstOrDefaultAsync(ct);
             await db.ImportBatches.Where(b => b.Id == id)
                 .ExecuteUpdateAsync(set => set.SetProperty(b => b.ReviewNote, request.Note), ct);
+            if (before != request.Note)
+            {
+                BulkWriteHistory.Updated(
+                    db, nameof(ImportBatch), [id.ToString()],
+                    new Dictionary<string, (object?, object?)> { [nameof(ImportBatch.ReviewNote)] = (before, request.Note) });
+                await db.SaveChangesAsync(ct);
+            }
         }
 
         return TypedResults.Ok(await ResultAsync(db, handlers, batch.Source, outcome.Decided!, ctx, ct));

@@ -1017,9 +1017,23 @@ public sealed class FeatureWriteService(
         // wrote the second flag while the first was still set and hit the index. Since
         // ids are time-ordered, that was exactly "go back to the earlier survey".
         // Clearing on its own statement means the flag is always free before it is taken.
-        await db.Centerlines
+        var demoted = await db.Centerlines
             .Where(c => c.CaveFeatureId == caveFeatureId && c.IsDefault && c.Id != exceptId)
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+        if (demoted.Count == 0)
+        {
+            return;
+        }
+
+        await db.Centerlines
+            .Where(c => demoted.Contains(c.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.IsDefault, false), ct);
+        BulkWriteHistory.Updated(
+            db,
+            FeatureAudit.TypeName(FeatureKind.Centerline),
+            demoted.Select(id => id.ToString()),
+            new Dictionary<string, (object?, object?)> { [nameof(Centerline.IsDefault)] = (true, false) });
     }
 
     // A new entrance/centerline defaults its owner and caving-group binding from the

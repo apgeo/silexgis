@@ -35,7 +35,7 @@ public enum ProcessingProfileScope : short
 /// a copy of their own.
 /// </para>
 /// </remarks>
-public class ProcessingProfile : ITimestamped
+public class ProcessingProfile : ITimestamped, IAuditable
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
@@ -69,6 +69,8 @@ public class ProcessingProfile : ITimestamped
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public string AuditId => Id.ToString();
 }
 
 /// <summary>The words a profile's origin is written in.</summary>

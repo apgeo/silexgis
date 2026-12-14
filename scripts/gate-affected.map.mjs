@@ -372,6 +372,8 @@ export const groups = {
     'AccessHistoryTests', 'HistoryTests', 'AuditClientAddressTests', 'ChangeAttributionTests',
     // Large shapes kept beside an edit, and put back from it.
     'HistoryRestoreTests',
+    // Acts recorded by hand: on accounts, on settings, and beside writes that bypass the save.
+    'AccountHistoryTests', 'SettingsHistoryTests', 'BulkWriteHistoryTests',
   ],
   admin: [
     'AdminMessagingTests', 'AdminTestSendRateLimitTests', 'DemoSeedIdempotencyTests',

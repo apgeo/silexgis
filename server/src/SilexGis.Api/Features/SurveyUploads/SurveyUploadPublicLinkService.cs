@@ -305,16 +305,50 @@ public sealed class SurveyUploadPublicLinkService(
             ProtectedAcknowledgedAt = acknowledgement?.At,
         };
         db.SurveyUploadPublicLinks.Add(link);
+        History(link.Id, AuditActions.Created, uploadId, new()
+        {
+            [nameof(SurveyUploadPublicLink.Audience)] = Pair(null, link.Audience),
+            [nameof(SurveyUploadPublicLink.CreatedBy)] = Pair(null, createdBy),
+            [nameof(SurveyUploadPublicLink.ProtectedAcknowledgedBy)] = Pair(null, acknowledgement?.By),
+        });
         return (token, link);
     }
 
-    private Task<int> RevokeLiveAsync(Guid uploadId, CancellationToken ct)
+    private async Task<int> RevokeLiveAsync(Guid uploadId, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        return db.SurveyUploadPublicLinks
-            .Where(l => l.SurveyUploadId == uploadId && l.RevokedAt == null)
+        var live = db.SurveyUploadPublicLinks.Where(l => l.SurveyUploadId == uploadId && l.RevokedAt == null);
+        var ids = await live.Select(l => l.Id).ToListAsync(ct);
+        var revoked = await live
             .ExecuteUpdateAsync(s => s.SetProperty(l => l.RevokedAt, now).SetProperty(l => l.UpdatedAt, now), ct);
+        foreach (var id in ids)
+        {
+            History(id, AuditActions.Updated, uploadId, new()
+            {
+                [nameof(SurveyUploadPublicLink.RevokedAt)] = Pair(null, now),
+            });
+        }
+
+        return revoked;
     }
+
+    // The link is recorded by hand rather than as an audited row: its stored token is encrypted,
+    // not hashed, and a copy in the history would be a working address that no revocation reaches.
+    // Staged here and saved with the write that made the change.
+    private void History(
+        Guid linkId, string action, Guid uploadId, Dictionary<string, Dictionary<string, object?>> changes) =>
+        db.AuditEntries.Add(new AuditEntry
+        {
+            Action = action,
+            EntityType = nameof(SurveyUploadPublicLink),
+            EntityId = linkId.ToString(),
+            RootEntityType = nameof(SurveyUpload),
+            RootEntityId = uploadId.ToString(),
+            Changes = System.Text.Json.JsonSerializer.Serialize(changes),
+        });
+
+    private static Dictionary<string, object?> Pair(object? old, object? @new) =>
+        new() { ["old"] = old, ["new"] = @new is Enum e ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(e.ToString()) : @new };
 
     /// <summary>
     /// The token, decrypted, or null when the keys it was encrypted with are gone — the link still

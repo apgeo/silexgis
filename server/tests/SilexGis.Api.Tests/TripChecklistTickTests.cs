@@ -442,6 +442,28 @@ public sealed class TripChecklistTickTests : IAsyncLifetime, IDisposable, IClass
         (await ListedTripsAsync(owner))[tripId].ShouldBe((0, 3));
     }
 
+    /// <summary>
+    /// Confirming and taking back are both on the trip's trail, with who did each.
+    /// </summary>
+    [Fact]
+    public async Task Confirming_and_taking_back_are_on_the_trips_history()
+    {
+        var tripId = await PlanTripAsync(owner, $"History trip {suffix}");
+        (await owner.PutAsync(Line(tripId, itemIds[1]), null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await owner.DeleteAsync(Line(tripId, itemIds[1]))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        // Taking back what is no longer confirmed changes nothing and records nothing.
+        (await owner.DeleteAsync(Line(tripId, itemIds[1]))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var rows = await db.AuditEntries.AsNoTracking()
+            .Where(a => a.EntityType == nameof(TripChecklistTick) && a.RootEntityId == tripId.ToString())
+            .OrderBy(a => a.Id)
+            .ToListAsync();
+        rows.Select(r => r.Action).ShouldBe([AuditActions.Created, AuditActions.Deleted]);
+        rows.ShouldAllBe(r => r.UserId == ownerId && r.EntityId == itemIds[1].ToString());
+    }
+
     private string Line(Guid tripId, Guid itemId) =>
         $"/api/v1/trip-logs/{tripId}/checklist/items/{itemId}";
 

@@ -68,7 +68,7 @@ public class Hierarchy : ITimestamped, IAuditable
 /// free of provider types; each hierarchy is a strict tree (one row per feature per
 /// hierarchy).
 /// </summary>
-public class HierarchyMembership : ITimestamped
+public class HierarchyMembership : ITimestamped, IAuditable, IAuditChild
 {
     public long Id { get; set; }
 
@@ -81,4 +81,11 @@ public class HierarchyMembership : ITimestamped
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public string AuditId => Id.ToString();
+
+    // A placement is an edit of the hierarchy it is in, and is read on that hierarchy's trail.
+    public string RootEntityType => nameof(Hierarchy);
+
+    public string RootEntityId => HierarchyId.ToString();
 }

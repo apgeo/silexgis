@@ -88,7 +88,7 @@ public class DocumentType : TaxonomyBase
 /// the stamp would be unreadable, and tightening a schema would retroactively invalidate
 /// every document already written under the looser one.
 /// </summary>
-public class DocumentTypeSchema
+public class DocumentTypeSchema : IAuditable, IAuditChild
 {
     public long Id { get; set; }
 
@@ -106,6 +106,14 @@ public class DocumentTypeSchema
     /// written once and never changes, so it has no "last updated" to maintain.
     /// </summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    // Named by its type and version rather than by its own key, which the database gives it only
+    // as the row is written: a published version is told apart by its number.
+    public string AuditId => $"{DocumentTypeId}:v{Version}";
+
+    public string RootEntityType => nameof(DocumentType);
+
+    public string RootEntityId => DocumentTypeId.ToString();
 }
 
 /// <summary>
@@ -247,7 +255,7 @@ public class TripType : TaxonomyBase
 /// stamp would be unreadable, and tightening a schema would retroactively invalidate every
 /// report already written under the looser one.
 /// </summary>
-public class TripTypeSchema
+public class TripTypeSchema : IAuditable, IAuditChild
 {
     public long Id { get; set; }
 
@@ -268,6 +276,14 @@ public class TripTypeSchema
     /// written once and never changes, so it has no "last updated" to maintain.
     /// </summary>
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    // Named by its type and version rather than by its own key, which the database gives it only
+    // as the row is written: a published version is told apart by its number.
+    public string AuditId => $"{TripTypeId}:v{Version}";
+
+    public string RootEntityType => nameof(TripType);
+
+    public string RootEntityId => TripTypeId.ToString();
 }
 
 /// <summary>

@@ -663,6 +663,8 @@ public sealed class DocumentWriteService(
         await db.DocumentVersions
             .Where(v => v.Id == toVersionId)
             .ExecuteUpdateAsync(u => u.SetProperty(v => v.IsCurrent, true), ct);
+        StageCurrentFlag(from.DocumentId, fromVersionId, false);
+        StageCurrentFlag(from.DocumentId, toVersionId, true);
 
         var fromFileIds = await db.StoredFiles.AsNoTracking()
             .Where(f => f.DocumentVersionId == fromVersionId)
@@ -676,6 +678,30 @@ public sealed class DocumentWriteService(
         db.Entry(document).Property(d => d.UpdatedAt).IsModified = true;
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// Loads what is pinned to one of these files — a remark's anchor, a link member's pin — so
+    /// that the database's set-null on the file's removal is done by the change tracker instead,
+    /// and each pin that is cleared is in the history.
+    /// </summary>
+    private async Task TrackPinsOnAsync(IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
+    {
+        await db.DocumentComments.Where(c => c.AnchorFileId != null && fileIds.Contains(c.AnchorFileId.Value)).LoadAsync(ct);
+        await db.ResLinkMembers.Where(m => m.AnchorFileId != null && fileIds.Contains(m.AnchorFileId.Value)).LoadAsync(ct);
+    }
+
+    /// <summary>
+    /// The history row for a revision's current flag moved by a statement of its own, which the
+    /// change tracker never sees. Staged; the caller's save writes it.
+    /// </summary>
+    private void StageCurrentFlag(Guid documentId, Guid versionId, bool isCurrent) =>
+        BulkWriteHistory.Updated(
+            db,
+            nameof(DocumentVersion),
+            [versionId.ToString()],
+            new Dictionary<string, (object?, object?)> { [nameof(DocumentVersion.IsCurrent)] = (!isCurrent, isCurrent) },
+            nameof(Document),
+            documentId.ToString());
 
     /// <summary>
     /// Moves everything that pointed at one revision's files onto one file of another revision.
@@ -777,6 +803,8 @@ public sealed class DocumentWriteService(
             throw new DocumentWriteException(NotHeadCode, NotHeadMessage);
         }
 
+        StageCurrentFlag(superseded.DocumentId, superseded.Id, false);
+
         // Read after the demotion, never before. The next version number and the set of rows
         // to repoint must describe the document as it stands now that this call owns the
         // current flag; numbers derived from an older snapshot can skip a revision, and a
@@ -862,6 +890,7 @@ public sealed class DocumentWriteService(
 
         // Removed through the change tracker rather than left to the cascade: a deleted file
         // is a forensic event the timeline keeps, and a database cascade writes no audit row.
+        await TrackPinsOnAsync(fileIds, ct);
         db.StoredFiles.RemoveRange(files);
         db.DocumentVersions.Remove(version);
         await db.SaveChangesAsync(ct);
@@ -917,6 +946,11 @@ public sealed class DocumentWriteService(
             .Where(m => m.EntityType == AttachedEntityType.Document && m.EntityId == documentId)
             .ToListAsync(ct);
         db.ResLinkMembers.RemoveRange(linkMembers);
+
+        // The remarks on the document go with it by cascade; loaded, so the cascade is the change
+        // tracker's and each remark leaves its row on the document's trail.
+        await db.DocumentComments.Where(c => c.DocumentId == documentId).LoadAsync(ct);
+        await TrackPinsOnAsync(files.Select(f => f.Id).ToList(), ct);
 
         db.StoredFiles.RemoveRange(files);
         db.DocumentVersions.RemoveRange(versions);

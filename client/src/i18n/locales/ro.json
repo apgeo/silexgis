@@ -3484,7 +3484,24 @@
       "upload_review_marked": "Verificarea încărcărilor schimbată",
       "external_account_linked": "Autentificarea externă a preluat contul",
       "exported": "Exportat",
-      "storage_reclaimed": "Spațiu de stocare eliberat"
+      "storage_reclaimed": "Spațiu de stocare eliberat",
+      "children_removed": "Eliminate odată cu el",
+      "account_created": "Cont creat",
+      "account_registered": "Cont înregistrat",
+      "account_invited": "Invitație retrimisă",
+      "account_locked": "Cont blocat",
+      "account_unlocked": "Cont deblocat",
+      "account_deleted": "Cont șters",
+      "username_changed": "Nume de autentificare schimbat",
+      "password_changed": "Parolă schimbată",
+      "password_reset": "Parolă resetată",
+      "invitation_accepted": "Invitație acceptată",
+      "email_changed": "Adresă de e-mail schimbată",
+      "phone_changed": "Număr de telefon schimbat",
+      "two_factor_changed": "Autentificare în doi pași schimbată",
+      "recovery_codes_regenerated": "Coduri de recuperare înlocuite",
+      "external_login_linked": "Autentificare externă legată",
+      "external_login_unlinked": "Autentificare externă dezlegată"
     },
     "entityTypePlaceholder": "Filtrează după tipul entității (ex. Cave)…",
     "system": "Sistem"
@@ -3533,7 +3550,8 @@
     "action": {
       "created": "Creat",
       "updated": "Modificat",
-      "deleted": "Șters"
+      "deleted": "Șters",
+      "children_removed": "Eliminate odată cu el"
     },
     "entity": {
       "Cave": "Peșteră",

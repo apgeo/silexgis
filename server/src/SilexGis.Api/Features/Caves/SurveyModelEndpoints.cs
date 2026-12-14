@@ -1304,9 +1304,11 @@ public static class SurveyModelEndpoints
         // The stored file is immutable and may be referenced elsewhere; only the model
         // row goes — plus the resource-link members that named it, which have no FK to
         // clean themselves up by.
-        await db.ResLinkMembers
+        var removedMemberships = await db.ResLinkMembers
             .Where(m => m.EntityType == AttachedEntityType.SurveyModel && m.EntityId == model.Id)
             .ExecuteDeleteAsync(ct);
+        BulkWriteHistory.ChildrenRemoved(
+            db, nameof(SurveyModel), model.Id.ToString(), new Dictionary<string, int> { [nameof(ResLinkMember)] = removedMemberships });
         // The mark moves on to the newest model of the kind that is left, so the cave stays
         // represented by something named rather than by a fallback rule. Promotion is a separate
         // statement after the removal is saved, for the per-statement index check, and the two

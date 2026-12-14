@@ -444,15 +444,26 @@ public sealed class ImportCommitService(
         // read it as not yet undone, and without this both would run — recording every removal
         // twice and answering both as done. The second waits on the lock, then finds the batch
         // undone and is refused.
+        var revertedAt = DateTimeOffset.UtcNow;
         var claimed = await db.ImportBatches
             .Where(b => b.Id == batch.Id && b.RevertedAt == null)
             .ExecuteUpdateAsync(s => s
-                .SetProperty(b => b.RevertedAt, DateTimeOffset.UtcNow)
+                .SetProperty(b => b.RevertedAt, revertedAt)
                 .SetProperty(b => b.RevertedByUserId, userId), ct);
         if (claimed == 0)
         {
             throw new ImportCommitException(AlreadyRevertedCode, "This import has already been undone.");
         }
+
+        BulkWriteHistory.Updated(
+            db,
+            nameof(ImportBatch),
+            [batch.Id.ToString()],
+            new Dictionary<string, (object?, object?)>
+            {
+                [nameof(ImportBatch.RevertedAt)] = (null, revertedAt),
+                [nameof(ImportBatch.RevertedByUserId)] = (null, userId),
+            });
 
         // Positions first, and they are removed rather than stamped: a report of something that
         // never happened is taken off the log, which is what the tracking surface itself does with
@@ -509,9 +520,18 @@ public sealed class ImportCommitService(
         if (recordingLines.Count > 0 && batch.TripLogId is { } reportId)
         {
             var recordingIds = recordingLines.Select(i => i.TripRecordingId!.Value).ToList();
-            await db.TripRecordings.IgnoreQueryFilters()
+            var released = await db.TripRecordings.IgnoreQueryFilters()
                 .Where(r => recordingIds.Contains(r.Id) && r.ConvertedTripLogId == reportId)
+                .Select(r => r.Id)
+                .ToListAsync(ct);
+            await db.TripRecordings.IgnoreQueryFilters()
+                .Where(r => released.Contains(r.Id))
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.ConvertedTripLogId, (Guid?)null), ct);
+            BulkWriteHistory.Updated(
+                db,
+                nameof(TripRecording),
+                released.Select(id => id.ToString()),
+                new Dictionary<string, (object?, object?)> { [nameof(TripRecording.ConvertedTripLogId)] = (reportId, null) });
 
             var broughtIn = recordingLines
                 .Where(i => i.Action == ImportDecisionAction.Create || ImportedRecordingWasRevived(i.SourceProperties))

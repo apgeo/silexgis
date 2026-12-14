@@ -33,7 +33,7 @@ namespace SilexGis.Domain.Entities;
 /// and it is never consulted when deciding who may read the trip.
 /// </para>
 /// </remarks>
-public class TripChecklistTick
+public class TripChecklistTick : IAuditable, IAuditChild
 {
     public Guid TripLogId { get; set; }
 
@@ -57,4 +57,11 @@ public class TripChecklistTick
 
     /// <summary>When it was confirmed, in UTC, which is the only clock this application stores.</summary>
     public DateTimeOffset TickedAt { get; set; }
+
+    // The row's key is the trip and the line together; on the trip's trail, the line names it.
+    public string AuditId => ItemId.ToString();
+
+    public string RootEntityType => nameof(TripLog);
+
+    public string RootEntityId => TripLogId.ToString();
 }

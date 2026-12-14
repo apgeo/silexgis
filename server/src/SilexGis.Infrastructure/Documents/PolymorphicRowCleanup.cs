@@ -53,6 +53,31 @@ public static class PolymorphicRowCleanup
             return;
         }
 
+        // Counted per record before they go, and recorded on each record's own trail: the
+        // statements below are not seen by the change tracker. Staged, so the caller's save of the
+        // records' own removal writes them.
+        var attachmentCounts = await db.Attachments
+            .Where(a => a.EntityType == entityType && a.EntityId != null && entityIds.Contains(a.EntityId.Value))
+            .GroupBy(a => a.EntityId!.Value).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var taggingCounts = await db.Taggings
+            .Where(t => t.EntityType == entityType && t.EntityId != null && entityIds.Contains(t.EntityId.Value))
+            .GroupBy(t => t.EntityId!.Value).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var membershipCounts = await db.ResLinkMembers
+            .Where(m => m.EntityType == entityType && m.EntityId != null && entityIds.Contains(m.EntityId.Value))
+            .GroupBy(m => m.EntityId!.Value).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        foreach (var id in entityIds)
+        {
+            BulkWriteHistory.ChildrenRemoved(db, entityType.ToString(), id.ToString(), new Dictionary<string, int>
+            {
+                [nameof(Attachment)] = attachmentCounts.GetValueOrDefault(id),
+                [nameof(Tagging)] = taggingCounts.GetValueOrDefault(id),
+                [nameof(ResLinkMember)] = membershipCounts.GetValueOrDefault(id),
+            });
+        }
+
         await db.Attachments
             .Where(a => a.EntityType == entityType && a.EntityId != null && entityIds.Contains(a.EntityId.Value))
             .ExecuteDeleteAsync(ct);
@@ -82,9 +107,12 @@ public static class PolymorphicRowCleanup
         await db.ResLinkMembers
             .Where(m => m.EntityType == entityType && m.EntityId != null && entityIds.Contains(m.EntityId.Value))
             .ExecuteDeleteAsync(ct);
-        await db.ResLinks
+        var endingLinkIds = await db.ResLinks
             .Where(l => headlessIds.Contains(l.Id)
                 || (linkIds.Contains(l.Id) && db.ResLinkMembers.Count(m => m.ResLinkId == l.Id) < 2))
-            .ExecuteDeleteAsync(ct);
+            .Select(l => l.Id)
+            .ToListAsync(ct);
+        await db.ResLinks.Where(l => endingLinkIds.Contains(l.Id)).ExecuteDeleteAsync(ct);
+        BulkWriteHistory.Deleted(db, nameof(ResLink), endingLinkIds.Select(id => id.ToString()));
     }
 }

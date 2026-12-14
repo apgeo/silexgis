@@ -263,13 +263,22 @@ public static class TermRuleEndpoints
         // clearing before setting is what stops a promotion failing on it.
         if (request.IsDefault)
         {
-            await db.TermRuleSets
+            var demoted = await db.TermRuleSets
                 .Where(s => s.Id != set.Id
                     && s.IsDefault
                     && s.Scope == request.Scope
                     && s.CavingGroupId == request.CavingGroupId
                     && (request.Scope != TermRuleScope.User || s.OwnerUserId == set.OwnerUserId))
+                .Select(s => s.Id)
+                .ToListAsync(ct);
+            await db.TermRuleSets
+                .Where(s => demoted.Contains(s.Id))
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.IsDefault, false), ct);
+            BulkWriteHistory.Updated(
+                db,
+                nameof(TermRuleSet),
+                demoted.Select(id => id.ToString()),
+                new Dictionary<string, (object?, object?)> { [nameof(TermRuleSet.IsDefault)] = (true, false) });
         }
 
         set.Scope = request.Scope;
