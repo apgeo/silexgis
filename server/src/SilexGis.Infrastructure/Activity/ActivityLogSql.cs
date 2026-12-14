@@ -252,6 +252,69 @@ internal static class ActivityLogSql
         await command.ExecuteNonQueryAsync(ct);
     }
 
+    /// <summary>
+    /// Deletes up to <paramref name="limit"/> acts of the given kinds older than the cut-off; the
+    /// caller repeats until none is left, so no one statement holds the table for long.
+    /// </summary>
+    public static async Task<int> DeleteActsAsync(
+        SilexGisDbContext db, short[] kinds, DateTimeOffset cutoff, int limit, CancellationToken ct)
+    {
+        await using var command = await CommandAsync(db, ct);
+        command.CommandText = """
+            DELETE FROM activity_events
+            WHERE id IN (
+                SELECT id FROM activity_events
+                WHERE kind = ANY(@kinds) AND at < @cutoff
+                LIMIT @limit)
+            """;
+        command.Parameters.Add(Array("kinds", NpgsqlDbType.Smallint, kinds));
+        command.Parameters.Add(Value("cutoff", NpgsqlDbType.TimestampTz, cutoff));
+        command.Parameters.Add(Value("limit", NpgsqlDbType.Integer, limit));
+        return await command.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Deletes what no act names any more: sittings closed before <paramref name="closedBefore"/>
+    /// with no act left, then contexts no sitting names, then errors no act names.
+    /// </summary>
+    public static async Task<(int Sessions, int Contexts, int Errors)> DeleteOrphansAsync(
+        SilexGisDbContext db, DateTimeOffset closedBefore, CancellationToken ct)
+    {
+        await using var command = await CommandAsync(db, ct);
+        command.CommandText = """
+            DELETE FROM activity_sessions s
+            WHERE s.last_at < @closed_before
+              AND NOT EXISTS (SELECT 1 FROM activity_events e WHERE e.session_id = s.id)
+            """;
+        command.Parameters.Add(Value("closed_before", NpgsqlDbType.TimestampTz, closedBefore));
+        var sessions = await command.ExecuteNonQueryAsync(ct);
+
+        command.Parameters.Clear();
+        command.CommandText = """
+            DELETE FROM activity_contexts c
+            WHERE NOT EXISTS (SELECT 1 FROM activity_sessions s WHERE s.context_id = c.id)
+            """;
+        var contexts = await command.ExecuteNonQueryAsync(ct);
+
+        command.CommandText = """
+            DELETE FROM activity_errors r
+            WHERE NOT EXISTS (SELECT 1 FROM activity_events e WHERE e.error_id = r.id)
+            """;
+        var errors = await command.ExecuteNonQueryAsync(ct);
+        return (sessions, contexts, errors);
+    }
+
+    private static async Task<NpgsqlCommand> CommandAsync(SilexGisDbContext db, CancellationToken ct)
+    {
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            await connection.OpenAsync(ct);
+        }
+
+        return connection.CreateCommand();
+    }
+
     private static NpgsqlParameter Array<T>(string name, NpgsqlDbType type, T[] values) =>
         new(name, NpgsqlDbType.Array | type) { Value = values };
 

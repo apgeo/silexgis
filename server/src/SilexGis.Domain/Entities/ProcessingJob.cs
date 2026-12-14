@@ -146,6 +146,12 @@ public static class ProcessingJobKinds
     public const string AccessHistoryPrune = "access-history-prune";
 
     /// <summary>
+    /// Delete activity-log rows past the time each kind is kept, then the sittings, contexts and
+    /// errors nothing names any more. Scheduled.
+    /// </summary>
+    public const string ActivityLogPrune = "activity-log-prune";
+
+    /// <summary>
     /// Turn an office-suite document into a portable one, stored beside the upload, so a
     /// picture of each of its pages can be drawn. Only ever queued where the optional
     /// conversion service is deployed.
@@ -382,7 +388,7 @@ public static class ProcessingJobKinds
         PhotoGeoBackfill, SurveyReadingBackfill, SurveyLegDatesBackfill, TextExtraction, TextExtractionBackfill,
         DocumentConversion, DocumentConversionBackfill, AccessHistoryPrune, FeatureIntegrityVerify,
         UploadSessionSweep, DocumentPurge, TripPurge, TerrainUploadSweep, SurveyUploadSweep,
-        StorageCheck, StorageReport,
+        StorageCheck, StorageReport, ActivityLogPrune,
     ];
 
     /// <summary>

@@ -247,6 +247,7 @@ public static class DependencyInjection
         services.AddScoped<Documents.ServerDirectorySource>();
 
         services.AddScoped<Domain.Access.IAccessService, Permissions.AccessService>();
+        services.AddScoped<Activity.ProtectedExactReads>();
         services.AddScoped<Permissions.FeatureProtection>();
         services.AddScoped<Permissions.AssociationDisclosure>();
         services.AddScoped<Permissions.PhotoPositionDisclosure>();
@@ -448,6 +449,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, TextExtractionHandler>();
         services.AddScoped<IProcessingJobHandler, TextExtractionBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, AccessHistoryPruneHandler>();
+        services.AddScoped<IProcessingJobHandler, Activity.ActivityLogPruneHandler>();
         services.AddScoped<IProcessingJobHandler, DocumentConversionHandler>();
         services.AddScoped<IProcessingJobHandler, DocumentConversionBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, ArchiveExpansionHandler>();
@@ -618,6 +620,7 @@ public static class DependencyInjection
         services.AddSingleton<SilexGis.Infrastructure.Activity.ActivitySwitches>();
         services.AddSingleton<SilexGis.Infrastructure.Activity.ActivityQueue>();
         services.AddHostedService<SilexGis.Infrastructure.Activity.ActivityWriter>();
+        services.AddHostedService<SilexGis.Infrastructure.Activity.ActivityLogPruneScheduler>();
 
         services.Configure<TripCalloutOptions>(
             configuration.GetSection(TripCalloutOptions.SectionName));

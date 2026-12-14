@@ -156,6 +156,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             // Record nothing on a subject: a re-run starts over, and what an attempt wrote is
             // either all saved or none of it.
             ProcessingJobKinds.AccessHistoryPrune,
+            ProcessingJobKinds.ActivityLogPrune,
             ProcessingJobKinds.CavingGroupAnnouncement,
             ProcessingJobKinds.DocumentPurge,
             ProcessingJobKinds.ImportCommit,
