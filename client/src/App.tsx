@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Suspense, type ReactNode } from 'react';
+import { Suspense, useEffect, type ReactNode } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from 'react-router-dom';
 import { AuthProvider } from './auth/auth.tsx';
 import RequireAuth from './auth/RequireAuth.tsx';
@@ -9,6 +9,7 @@ import StandaloneMain from './components/a11y/StandaloneMain.tsx';
 import RouteErrorPage from './components/RouteErrorPage.tsx';
 import RouteLoading from './components/RouteLoading.tsx';
 import { lazyRetrying } from './codeLoading.ts';
+import { reportPageOpened } from './diagnostics/activity.ts';
 import CallbackPage from './pages/CallbackPage.tsx';
 import LandingRoute from './pages/LandingRoute.tsx';
 import ConfirmEmailPage from './pages/ConfirmEmailPage.tsx';
@@ -72,6 +73,7 @@ const ExpeditionListPage = lazyRetrying(() => import('./pages/expeditions/Expedi
 const ExpeditionDetailPage = lazyRetrying(() => import('./pages/expeditions/ExpeditionDetailPage.tsx'));
 const ExpeditionReportPage = lazyRetrying(() => import('./pages/expeditions/ExpeditionReportPage.tsx'));
 const AuditPage = lazyRetrying(() => import('./pages/admin/AuditPage.tsx'));
+const ActivityLogPage = lazyRetrying(() => import('./pages/admin/ActivityLogPage.tsx'));
 const MessagingSettingsPage = lazyRetrying(() => import('./pages/admin/MessagingSettingsPage.tsx'));
 const MessageTemplatesPage = lazyRetrying(() => import('./pages/admin/MessageTemplatesPage.tsx'));
 const NotificationHealthPage = lazyRetrying(() => import('./pages/admin/NotificationHealthPage.tsx'));
@@ -275,6 +277,7 @@ export const routes: RouteObject[] = guarded([
           { path: '/review', element: <Loadable><ReviewQueuePage /></Loadable> },
           { path: '/review/batches/:id', element: <Loadable><ReviewBatchPage /></Loadable> },
           { path: '/admin/audit', element: <Loadable><AuditPage /></Loadable> },
+          { path: '/admin/activity', element: <Loadable><ActivityLogPage /></Loadable> },
           { path: '/admin/messaging', element: <Loadable><MessagingSettingsPage /></Loadable> },
           { path: '/admin/notification-health', element: <Loadable><NotificationHealthPage /></Loadable> },
           { path: '/admin/storage', element: <Loadable><StoragePage /></Loadable> },
@@ -341,6 +344,12 @@ export const routes: RouteObject[] = guarded([
 const router = createBrowserRouter(routes);
 
 export default function App() {
+  // Each page opened is offered to the activity log, which decides whether it is sent at all.
+  useEffect(() => {
+    void reportPageOpened(router.state.location.pathname);
+    return router.subscribe((state) => void reportPageOpened(state.location.pathname));
+  }, []);
+
   return (
     <AuthProvider>
       <RouterProvider router={router} />

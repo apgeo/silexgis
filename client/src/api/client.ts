@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import createClient from 'openapi-fetch';
+import { tabId } from '../diagnostics/activity.ts';
 import type { paths } from './schema';
 import { userManager } from '../auth/auth.tsx';
 import { renewSignIn } from '../auth/renewSignIn.ts';
@@ -306,6 +307,20 @@ export const sendsTheReadingLanguage = {
 };
 
 api.use(sendsTheReadingLanguage);
+
+// Which of the person's tabs a request came from, so the activity log can tell two tabs of one
+// sitting apart. A small number kept for the tab's life, never anything about the person.
+export const namesTheTab = {
+  onRequest({ request }: { request: Request }) {
+    const tab = tabId();
+    if (tab) {
+      request.headers.set('X-SilexGis-Tab', tab);
+    }
+    return request;
+  },
+};
+
+api.use(namesTheTab);
 
 // Optimistic-concurrency threading: remember the version each answer carries and replay it as
 // If-Match on the matching PUT/DELETE, so protected edits are checked against the version the

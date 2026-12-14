@@ -7,6 +7,7 @@ import {
   CloudUploadOutlined,
   EnvironmentOutlined,
   ExperimentOutlined,
+  FieldTimeOutlined,
   FileImageOutlined,
   GlobalOutlined,
   ImportOutlined,
@@ -29,6 +30,7 @@ import WorkspaceDefaultForm from './WorkspaceDefaultForm.tsx';
 import SurveyUploadsSettingsForm from './SurveyUploadsSettingsForm.tsx';
 import TestDataSettingsForm from './TestDataSettingsForm.tsx';
 import MapSymbolsSettingsForm from './MapSymbolsSettingsForm.tsx';
+import ActivityLogSettingsForm from './ActivityLogSettingsForm.tsx';
 import SelfHostedBasemapPanel from './SelfHostedBasemapPanel.tsx';
 import SyncSettingsForm from './SyncSettingsForm.tsx';
 import { useTranslation } from 'react-i18next';
@@ -194,6 +196,15 @@ export default function MessagingSettingsPage() {
                 </span>
               ),
               children: <MapSymbolsSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+            },
+            {
+              key: 'activity-log',
+              label: (
+                <span>
+                  <FieldTimeOutlined /> {t('activityLog.settings.tab')}
+                </span>
+              ),
+              children: <ActivityLogSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
             },
             {
               key: 'test-data',

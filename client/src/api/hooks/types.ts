@@ -165,6 +165,11 @@ export interface CaveListParams {
   savedFilterId?: string;
 }
 export type AuditEntry = components['schemas']['AuditEntryDto'];
+export type ActivityEvent = components['schemas']['ActivityEventDto'];
+export type ActivityGroup = components['schemas']['ActivityGroupDto'];
+export type ActivityKind = components['schemas']['ActivityKind'];
+export type ActivityLogSettings = components['schemas']['ActivityLogSettingsDto'];
+export type ActivityLogProfile = components['schemas']['ActivityLogProfile'];
 
 /**
  * What a page of a library is asked for. No rectangle, by construction — and no words either:

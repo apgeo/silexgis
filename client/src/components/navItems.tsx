@@ -188,6 +188,11 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
     ...(gates.isFullAdmin
       ? [{ key: 'admin/storage', icon: <HddOutlined />, label: t('nav.storage') }]
       : []),
+    // Who did what, across the whole installation and without regard to what the reader may see:
+    // full administrators only, as the server answers it.
+    ...(gates.isFullAdmin
+      ? [{ key: 'admin/activity', icon: <FieldTimeOutlined />, label: t('nav.activityLog') }]
+      : []),
     // The sweeps an operator runs after an upgrade. Seeing them and how their last runs went is
     // reading jobs; starting one is a right of its own, which the page asks for.
     ...(gates.can('jobs')
