@@ -92,6 +92,34 @@ public sealed class ActivityLogSettingsTests : IAsyncLifetime, IDisposable, ICla
     }
 
     [Fact]
+    public async Task A_named_profile_is_its_switches_and_a_custom_one_is_taken_switch_by_switch()
+    {
+        try
+        {
+            var everythingOff = Body(full: false) with
+            {
+                Profile = "standard", SignIns = false, ChangingActions = false, Exports = false, RefusedAttempts = false,
+                AppVersion = false,
+            };
+            using var standard = await admin.PutAsJsonAsync(Route, everythingOff);
+            var shown = (await standard.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activityLog");
+            shown.GetProperty("profile").GetString().ShouldBe("standard");
+            shown.GetProperty("pagesOpened").GetBoolean().ShouldBeTrue();
+            shown.GetProperty("signIns").GetBoolean().ShouldBeTrue();
+
+            using var custom = await admin.PutAsJsonAsync(Route, everythingOff with { Profile = "custom", PagesOpened = true });
+            shown = (await custom.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("activityLog");
+            shown.GetProperty("profile").GetString().ShouldBe("custom");
+            shown.GetProperty("signIns").GetBoolean().ShouldBeFalse();
+            shown.GetProperty("pagesOpened").GetBoolean().ShouldBeTrue();
+        }
+        finally
+        {
+            (await admin.PutAsJsonAsync(Route, Body(full: false))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
     public async Task Only_who_may_change_settings_may_change_these()
     {
         (await viewer.PutAsJsonAsync(Route, Body(full: true))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);

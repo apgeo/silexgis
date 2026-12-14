@@ -860,6 +860,22 @@ public static class AdminSettingsEndpoints
     /// </summary>
     private static ActivityLogSettings ActivityLogStored(ActivityLogSettingsDto r)
     {
+        // A named profile is its switches: the ones sent beside it are what the page happened to
+        // show, and only a custom choice is taken switch by switch.
+        if (r.Profile is not ActivityLogProfile.Custom)
+        {
+            var preset = ActivitySwitchSet.Of(r.Profile);
+            r = r with
+            {
+                SignIns = preset.SignIns, ChangingActions = preset.ChangingActions, Exports = preset.Exports,
+                RefusedAttempts = preset.RefusedAttempts, BackgroundJobs = preset.BackgroundJobs,
+                BrowserErrors = preset.BrowserErrors, PagesOpened = preset.PagesOpened,
+                SensitiveReads = preset.SensitiveReads, AnonymousVisits = preset.AnonymousVisits,
+                SearchWords = preset.SearchWords, NetworkAddress = preset.NetworkAddress,
+                BrowserDetails = preset.BrowserDetails, AppVersion = preset.AppVersion,
+            };
+        }
+
         var switches = new ActivitySwitchSet
         {
             SignIns = r.SignIns, ChangingActions = r.ChangingActions, Exports = r.Exports,
