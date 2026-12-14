@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using SilexGis.Api.Common;
 using SilexGis.Domain.Auth;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
@@ -24,6 +26,7 @@ internal static class TwoFactorSwitch
     public static async Task SyncMasterSwitchAsync(
         SilexGisUser user, UserManager<SilexGisUser> userManager, SilexGisDbContext db, CancellationToken ct)
     {
+        StageHistory(user, db);
         var any = TwoFactorPolicy.AnyEnabled(user.ToTwoFactorState());
         if (user.TwoFactorEnabled != any)
         {
@@ -45,6 +48,44 @@ internal static class TwoFactorSwitch
     }
 
     /// <summary>
+    /// Records which second-factor switches this save moves, read off the account row's tracked
+    /// values, so every way of switching one passes through the history as it passes through here.
+    /// Left out when the save already names a larger act on the account — an administrator's
+    /// reset, or a provider taking an unproven account over — which says the same and more.
+    /// </summary>
+    public static void StageHistory(SilexGisUser user, SilexGisDbContext db)
+    {
+        var entry = db.Entry(user);
+        if (entry.State != EntityState.Modified
+            || AccountHistory.Staged(
+                db, user.Id, AuditActions.TwoFactorReset, AuditActions.ExternalAccountLinked, AuditActions.TwoFactorChanged))
+        {
+            return;
+        }
+
+        var moved = new List<(string Name, object? Old, object? New)>();
+        foreach (var name in (string[])[
+            nameof(SilexGisUser.TwoFactorAuthenticatorEnabled),
+            nameof(SilexGisUser.TwoFactorEmailEnabled),
+            nameof(SilexGisUser.TwoFactorSmsEnabled),
+            nameof(SilexGisUser.PreferredTwoFactorMethod)])
+        {
+            var property = entry.Property(name);
+            if (property.IsModified && !Equals(property.OriginalValue, property.CurrentValue))
+            {
+                moved.Add((name, Plain(property.OriginalValue), Plain(property.CurrentValue)));
+            }
+        }
+
+        if (moved.Count > 0)
+        {
+            AccountHistory.Stage(db, user.Id, user.Id, AuditActions.TwoFactorChanged, [.. moved]);
+        }
+
+        static object? Plain(object? value) => value is Enum e ? e.ToString() : value;
+    }
+
+    /// <summary>
     /// Switches every method off and removes what each one held: the authenticator's shared key is
     /// replaced, so an app that still shows codes produces ones nothing accepts, and the recovery
     /// codes are gone, so a written-down set cannot be redeemed later. Setting it up again starts
@@ -57,6 +98,10 @@ internal static class TwoFactorSwitch
         user.TwoFactorEmailEnabled = false;
         user.TwoFactorSmsEnabled = false;
         user.PreferredTwoFactorMethod = null;
+
+        // Staged before the user manager's own saves below, which would otherwise make the switches'
+        // old values the new ones by the time the sync reads them.
+        StageHistory(user, db);
 
         // Replacing the set with zero new codes is how Identity's public surface empties it; the
         // store keeps the codes under a name of its own that nothing outside it should spell out.

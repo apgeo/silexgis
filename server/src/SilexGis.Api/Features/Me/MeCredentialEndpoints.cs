@@ -97,6 +97,8 @@ public static class MeCredentialEndpoints
         }
 
         var browser = await BrowserSignIn.ReadAsync(http);
+        AccountHistory.Stage(
+            db, user.Id, user.Id, AuditActions.UsernameChanged, (nameof(SilexGisUser.UserName), user.UserName, username));
         var result = await userManager.SetUserNameAsync(user, username);
         if (!result.Succeeded)
         {
@@ -146,6 +148,7 @@ public static class MeCredentialEndpoints
             db, user.Id, NotificationCategory.SecurityAlerts,
             MessageTemplateCatalog.NotifySecurityPasswordChanged,
             new Dictionary<string, string>());
+        AccountHistory.Stage(db, user.Id, user.Id, AuditActions.PasswordChanged);
 
         var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
 
@@ -168,6 +171,7 @@ public static class MeCredentialEndpoints
                 db, user.Id, NotificationCategory.SecurityAlerts,
                 MessageTemplateCatalog.NotifySecurityPasswordChanged,
                 new Dictionary<string, string>());
+            AccountHistory.Stage(db, user.Id, user.Id, AuditActions.PasswordChanged);
             result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         }
 

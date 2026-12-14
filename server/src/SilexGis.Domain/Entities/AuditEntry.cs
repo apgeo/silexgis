@@ -111,6 +111,56 @@ public static class AuditActions
     /// kinds, and the question later is "who decided to give that room back, and how much was it".
     /// </summary>
     public const string StorageReclaimed = "storage_reclaimed";
+
+    // Acts on an account. Account rows are not recorded field by field (they hold password hashes,
+    // security stamps and recovery codes), so what happened to one is recorded as a named act,
+    // with the non-secret values it moved where there are any.
+
+    /// <summary>An administrator created an account (and sent its invitation).</summary>
+    public const string AccountCreated = "account_created";
+
+    /// <summary>Somebody registered an account for themselves.</summary>
+    public const string AccountRegistered = "account_registered";
+
+    /// <summary>An administrator sent an account that was never entered a new invitation.</summary>
+    public const string AccountInvited = "account_invited";
+
+    /// <summary>An administrator locked an account, or unlocked it.</summary>
+    public const string AccountLocked = "account_locked";
+
+    public const string AccountUnlocked = "account_unlocked";
+
+    /// <summary>An administrator deleted an account.</summary>
+    public const string AccountDeleted = "account_deleted";
+
+    /// <summary>The holder changed their sign-in name.</summary>
+    public const string UsernameChanged = "username_changed";
+
+    /// <summary>The holder changed their password, knowing the old one.</summary>
+    public const string PasswordChanged = "password_changed";
+
+    /// <summary>A password was set through an emailed reset link.</summary>
+    public const string PasswordReset = "password_reset";
+
+    /// <summary>An invited person chose their first password through the invitation link.</summary>
+    public const string InvitationAccepted = "invitation_accepted";
+
+    /// <summary>The holder confirmed a new address.</summary>
+    public const string EmailChanged = "email_changed";
+
+    /// <summary>The holder confirmed a new phone number, or removed theirs.</summary>
+    public const string PhoneChanged = "phone_changed";
+
+    /// <summary>The holder switched a second factor on or off, or changed which one is asked first.</summary>
+    public const string TwoFactorChanged = "two_factor_changed";
+
+    /// <summary>The holder replaced their recovery codes.</summary>
+    public const string RecoveryCodesRegenerated = "recovery_codes_regenerated";
+
+    /// <summary>A sign-in through an external provider was added to an account, or removed from it.</summary>
+    public const string ExternalLoginLinked = "external_login_linked";
+
+    public const string ExternalLoginUnlinked = "external_login_unlinked";
 }
 
 /// <summary>

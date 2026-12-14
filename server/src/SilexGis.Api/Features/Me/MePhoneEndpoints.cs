@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SilexGis.Api.Auth;
 using SilexGis.Api.Common;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Auth;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Settings;
@@ -223,6 +224,8 @@ public static class MePhoneEndpoints
 
         await CodeAttempts.SucceededAsync(userManager, user);
 
+        AccountHistory.Stage(
+            db, user.Id, user.Id, AuditActions.PhoneChanged, (nameof(SilexGisUser.PhoneNumber), user.PhoneNumber, pending));
         user.PhoneNumber = pending;
         user.PhoneNumberConfirmed = true;
         user.PendingPhoneNumber = null;
@@ -259,6 +262,12 @@ public static class MePhoneEndpoints
         if (user is null)
         {
             return TypedResults.Unauthorized();
+        }
+
+        if (user.PhoneNumber is not null)
+        {
+            AccountHistory.Stage(
+                db, user.Id, user.Id, AuditActions.PhoneChanged, (nameof(SilexGisUser.PhoneNumber), user.PhoneNumber, null));
         }
 
         user.PhoneNumber = null;

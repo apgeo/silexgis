@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using SilexGis.Api.Auth;
 using SilexGis.Api.Common;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain;
 using SilexGis.Domain.Auth;
 using SilexGis.Domain.Messaging;
@@ -368,6 +369,7 @@ public static class MfaEndpoints
         }
 
         user.PreferredTwoFactorMethod = request.Method;
+        TwoFactorSwitch.StageHistory(user, db);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(await StatusForAsync(user, userManager, settings, emailDelivery, smsDelivery, ct));
     }
@@ -389,7 +391,7 @@ public static class MfaEndpoints
     }
 
     private static async Task<Results<Ok<MfaRecoveryCodesDto>, UnauthorizedHttpResult, ProblemHttpResult>> RegenerateRecoveryCodesAsync(
-        ClaimsPrincipal principal, UserManager<SilexGisUser> userManager)
+        ClaimsPrincipal principal, UserManager<SilexGisUser> userManager, SilexGisDbContext db)
     {
         var user = await userManager.GetUserAsync(principal);
         if (user is null)
@@ -402,6 +404,7 @@ public static class MfaEndpoints
             return ApiProblems.BadRequest("auth.mfa_not_enabled", "Two-factor authentication is not enabled.");
         }
 
+        AccountHistory.Stage(db, user.Id, user.Id, AuditActions.RecoveryCodesRegenerated);
         var codes = await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
         return TypedResults.Ok(new MfaRecoveryCodesDto([.. codes!]));
     }

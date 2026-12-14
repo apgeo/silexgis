@@ -316,6 +316,7 @@ public static class UserAdminEndpoints
         await PermissionGroupSeeder.EnsureMembershipsAsync(
             db, user.Id, options.Value.DefaultPermissionGroupSlugs, ct);
         CaverDirectory.CreateForNewAccount(db, user.Id, user.DisplayName, user.UserName, user.Email);
+        AccountHistory.Stage(db, ctx.UserId, user.Id, AuditActions.AccountCreated, ("Email", null, user.Email));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -370,6 +371,8 @@ public static class UserAdminEndpoints
                 "This account can already be signed in to; its owner resets their own password.");
         }
 
+        AccountHistory.Stage(db, ctx.UserId, user.Id, AuditActions.AccountInvited);
+        await db.SaveChangesAsync(ct);
         return TypedResults.Ok(await InviteAsync(user, db, userManager, dispatcher, configuration, ct));
     }
 
@@ -531,6 +534,13 @@ public static class UserAdminEndpoints
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        var wasLocked = user.LockoutEnd > DateTimeOffset.UtcNow;
+        if (wasLocked != request.Locked)
+        {
+            AccountHistory.Stage(
+                db, ctx.UserId, user.Id, request.Locked ? AuditActions.AccountLocked : AuditActions.AccountUnlocked);
+        }
 
         user.LockoutEnabled = true;
         user.LockoutEnd = request.Locked ? DateTimeOffset.UtcNow.AddYears(100) : null;
@@ -724,6 +734,11 @@ public static class UserAdminEndpoints
         }
 
         db.Users.Remove(user);
+        // The address and the name only: a deleted account's row is gone, and "who was that" is the
+        // one question the history can still answer about it.
+        AccountHistory.Stage(
+            db, ctx.UserId, user.Id, AuditActions.AccountDeleted,
+            ("Email", user.Email, null), (nameof(SilexGisUser.DisplayName), user.DisplayName, null));
         try
         {
             await db.SaveChangesAsync(ct);

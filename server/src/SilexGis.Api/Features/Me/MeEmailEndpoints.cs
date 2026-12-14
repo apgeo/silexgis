@@ -4,6 +4,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using SilexGis.Api.Common;
+using SilexGis.Domain.Entities;
 using SilexGis.Api.Auth;
 using SilexGis.Domain.Messaging;
 using SilexGis.Infrastructure.Identity;
@@ -197,6 +198,11 @@ public static class MeEmailEndpoints
 
         user.PendingEmail = null;
         user.PendingEmailRequestedAt = null;
+        if (pending is not null)
+        {
+            AccountHistory.Stage(db, user.Id, user.Id, AuditActions.EmailChanged, ("Email", previousEmail, pending));
+        }
+
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 

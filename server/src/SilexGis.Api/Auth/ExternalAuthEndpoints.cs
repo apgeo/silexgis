@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
+using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Identity;
+using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Auth;
 
@@ -186,6 +188,10 @@ public static class ExternalAuthEndpoints
             return Results.Redirect(Append(returnUrl, "linkError", "auth.external_link_denied"));
         }
 
+        // The request's own context, the one the user store saves through, so the link's save
+        // carries the row.
+        var db = http.RequestServices.GetRequiredService<SilexGisDbContext>();
+        AccountHistory.Stage(db, user.Id, user.Id, AuditActions.ExternalLoginLinked, ("Provider", null, config.Name));
         var result = await userManager.AddLoginAsync(
             user, new UserLoginInfo(info.LoginProvider, info.ProviderKey, config.DisplayName));
         return result.Succeeded
@@ -210,7 +216,7 @@ public static class ExternalAuthEndpoints
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> UnlinkAsync(
-        string provider, ClaimsPrincipal principal, UserManager<SilexGisUser> userManager)
+        string provider, ClaimsPrincipal principal, UserManager<SilexGisUser> userManager, SilexGisDbContext db)
     {
         var user = await userManager.GetUserAsync(principal);
         if (user is null)
@@ -232,6 +238,7 @@ public static class ExternalAuthEndpoints
                 "auth.external_last_login", "Set a password before removing your only sign-in method.");
         }
 
+        AccountHistory.Stage(db, user.Id, user.Id, AuditActions.ExternalLoginUnlinked, ("Provider", target.LoginProvider, null));
         var result = await userManager.RemoveLoginAsync(user, target.LoginProvider, target.ProviderKey);
         return result.Succeeded
             ? TypedResults.NoContent()

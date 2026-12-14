@@ -190,6 +190,7 @@ public static class AuthEndpoints
             db, user.Id, options.Value.DefaultPermissionGroupSlugs, ct);
 
         CaverDirectory.CreateForNewAccount(db, user.Id, user.DisplayName, user.UserName, user.Email);
+        AccountHistory.Stage(db, user.Id, user.Id, AuditActions.AccountRegistered, ("Email", null, user.Email));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -318,6 +319,9 @@ public static class AuthEndpoints
                 MessageTemplateCatalog.NotifySecurityPasswordChanged,
                 new Dictionary<string, string>());
         }
+
+        AccountHistory.Stage(
+            db, user.Id, user.Id, takingUpInvitation ? AuditActions.InvitationAccepted : AuditActions.PasswordReset);
 
         // The link reached this address and came back, which is the same proof a confirmation link
         // gives. Without it an invited member who has just chosen a password is refused at the first
