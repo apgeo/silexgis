@@ -17,7 +17,8 @@ namespace SilexGis.Infrastructure.Permissions;
 /// and applies the veto in memory. Its SQL twin is <see cref="AccessSql.ExactViewFragment"/>;
 /// parity is pinned by tests — change them together or not at all.
 /// </summary>
-public sealed class FeatureProtection(SilexGisDbContext db, IAccessService access)
+public sealed class FeatureProtection(
+    SilexGisDbContext db, IAccessService access, Activity.ProtectedExactReads? reads = null)
 {
     /// <summary>
     /// Of the given candidate features, the ids whose exact location the caller may see.
@@ -77,6 +78,8 @@ public sealed class FeatureProtection(SilexGisDbContext db, IAccessService acces
             }
         }
 
+        // Every protected row that made it is a protected place this request may be shown exactly.
+        reads?.Saw(rows.Count(r => r.IsProtectedEffective && result.Contains(r.Id)));
         return result;
     }
 

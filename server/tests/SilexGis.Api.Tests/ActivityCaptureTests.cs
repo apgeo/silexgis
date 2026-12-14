@@ -157,6 +157,46 @@ public sealed class ActivityCaptureTests : IAsyncLifetime, IDisposable, IClassFi
         (await CountAsync(off, trace)).ShouldBe(0);
     }
 
+    [Fact]
+    public async Task A_read_given_a_protected_place_exactly_is_kept_and_one_of_an_open_cave_is_not()
+    {
+        using var admin = await AuthHelper.BearerClientAsync(full, adminEmail);
+        var guarded = await CreateCaveAsync(admin, locationProtected: true);
+        var open = await CreateCaveAsync(admin, locationProtected: false);
+
+        var guardedRead = NewTrace();
+        (await admin.SendAsync(Traced(HttpMethod.Get, $"/api/v1/caves/{guarded}", guardedRead))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var openRead = NewTrace();
+        (await admin.SendAsync(Traced(HttpMethod.Get, $"/api/v1/caves/{open}", openRead))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var act = await OneActAsync(full, guardedRead);
+        act.Event.Kind.ShouldBe(ActivityKind.SensitiveRead);
+        act.Event.TargetId.ShouldBe(guarded);
+        (await CountAsync(full, openRead)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_visitor_opening_a_page_again_soon_is_one_visit()
+    {
+        var visitor = Guid.NewGuid().ToString("N");
+        using var anonymous = full.CreateClient();
+        for (var i = 0; i < 3; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/config");
+            request.Headers.Add("X-SilexGis-Visitor", visitor);
+            (await anonymous.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        await full.Services.GetRequiredService<ActivityQueue>().FlushAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        await using var scope = full.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var session = await db.ActivitySessions.AsNoTracking().SingleAsync(s => s.VisitorKey == visitor);
+        session.UserId.ShouldBeNull();
+        var kinds = await db.ActivityEvents.AsNoTracking().Where(e => e.SessionId == session.Id).Select(e => e.Kind).ToListAsync();
+        kinds.ShouldBe([ActivityKind.Visit]);
+    }
+
     [Theory]
     [InlineData(500, ActivityKind.Failed)]
     [InlineData(401, null)]
@@ -180,6 +220,28 @@ public sealed class ActivityCaptureTests : IAsyncLifetime, IDisposable, IClassFi
         full.Dispose();
         basic.Dispose();
         off.Dispose();
+    }
+
+    private async Task<Guid> CreateCaveAsync(HttpClient client, bool locationProtected)
+    {
+        long caveTypeId;
+        await using (var scope = full.Services.CreateAsyncScope())
+        {
+            caveTypeId = await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().CaveTypes
+                .Where(t => t.Code == "cave").Select(t => t.Id).SingleAsync();
+        }
+
+        using var response = await client.PostAsJsonAsync("/api/v1/caves", new
+        {
+            name = $"Capture cave {Guid.NewGuid():N}",
+            caveTypeId,
+            visibility = "authenticated",
+            locationProtected,
+            explorationStatus = "unknown",
+            isShowCave = false,
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
     private static string NewTrace() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));

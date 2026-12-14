@@ -17,11 +17,47 @@ using ActivityKind = SilexGis.Domain.Activity.ActivityKind;
 
 namespace SilexGis.Api.ActivityLog;
 
-/// <summary>Keys of <see cref="HttpContext.Items"/> the activity log reads.</summary>
+/// <summary>Keys of <see cref="HttpContext.Items"/> the activity log reads, and the marks a handler leaves there.</summary>
 public static class ActivityItems
 {
     /// <summary>The stable code of the problem the request was answered with.</summary>
     public const string ProblemCode = "SilexGis.Activity.ProblemCode";
+
+    private const string Kind = "SilexGis.Activity.Kind";
+    private const string Account = "SilexGis.Activity.Account";
+    private const string SignInSession = "SilexGis.Activity.SignInSession";
+    private const string ClientId = "SilexGis.Activity.ClientId";
+    private const string Operation = "SilexGis.Activity.Operation";
+
+    /// <summary>
+    /// Says what a request was when its route and its answer cannot: a sign-in is a token
+    /// exchange that worked, a failed one is a redirect. The account and the sign-in are given
+    /// where the request's own principal does not hold them yet, or no longer does.
+    /// </summary>
+    public static void Mark(
+        HttpContext context, ActivityKind kind, Guid? account = null, string? signInSession = null,
+        string? problemCode = null, string? clientId = null, string? operation = null)
+    {
+        context.Items[Kind] = kind;
+        if (account is not null) context.Items[Account] = account;
+        if (Guid.TryParse(signInSession, out var session)) context.Items[SignInSession] = session;
+        if (problemCode is not null) context.Items[ProblemCode] = problemCode;
+        if (clientId is not null) context.Items[ClientId] = clientId;
+        if (operation is not null) context.Items[Operation] = operation;
+    }
+
+    /// <summary>Names the account a request acted for before it is signed in, without marking what it was.</summary>
+    public static void ForAccount(HttpContext context, Guid account) => context.Items[Account] = account;
+
+    internal static ActivityKind? KindOf(HttpContext context) => context.Items[Kind] as ActivityKind?;
+
+    internal static Guid? AccountOf(HttpContext context) => context.Items[Account] as Guid?;
+
+    internal static Guid? SignInSessionOf(HttpContext context) => context.Items[SignInSession] as Guid?;
+
+    internal static string? ClientIdOf(HttpContext context) => context.Items[ClientId] as string;
+
+    internal static string? OperationOf(HttpContext context) => context.Items[Operation] as string;
 }
 
 /// <summary>
@@ -48,7 +84,13 @@ public sealed partial class ActivityCaptureMiddleware(
     /// <summary>The header the browser names its tab in, so two tabs of one sitting can be told apart.</summary>
     public const string TabHeader = "X-SilexGis-Tab";
 
+    // A visit is kept once per visitor and link within this long; a calendar asks for its feed
+    // every hour or so, and one row a day says all there is to say about that.
+    private static readonly TimeSpan VisitWindow = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan FeedWindow = TimeSpan.FromDays(1);
+
     private readonly ConcurrentDictionary<Endpoint, RouteFacts?> routes = new();
+    private readonly ConcurrentDictionary<(ActivityWho Who, string Operation, Guid? Id, string? Key), DateTimeOffset> visits = new();
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -80,25 +122,42 @@ public sealed partial class ActivityCaptureMiddleware(
 
     private void Capture(HttpContext context, ActivitySwitchSet set, DateTimeOffset at, TimeSpan elapsed)
     {
-        if (context.GetEndpoint() is not { } endpoint
-            || routes.GetOrAdd(endpoint, RouteFacts.Of) is not { } route)
-        {
-            return;
-        }
+        var marked = ActivityItems.KindOf(context);
+        var route = context.GetEndpoint() is { } endpoint ? routes.GetOrAdd(endpoint, RouteFacts.Of) : null;
+
+        // A request outside the API is kept only when something marked it: the sign-out the token
+        // server answers on its own, without a route of the application's.
+        if (route is null && marked is null) return;
 
         var method = context.Request.Method;
-        var operation = route.OperationFor(method);
+        var operation = ActivityItems.OperationOf(context) ?? route?.OperationFor(method) ?? context.Request.Path.Value ?? "/";
         var status = context.Response.StatusCode;
-        if (Decide(ActivityRoutes.ClassOf(operation, method), status, set) is not { } kind)
+        var (targetId, targetKey) = route?.TargetOf(context, status) ?? (null, null);
+
+        // A read of one record that was given a protected place exactly. Lists and map tiles name
+        // no record in their address and are left out: panning a map is not reading a cave.
+        var routeClass = ActivityRoutes.ClassOf(operation, method);
+        if (routeClass == ActivityRouteClass.Read && targetId is not null
+            && context.RequestServices.GetService<ProtectedExactReads>() is { Count: > 0 })
+        {
+            routeClass = ActivityRouteClass.Sensitive;
+        }
+
+        if (Decide(routeClass, status, set, marked) is not { } kind)
         {
             return;
         }
 
-        var (targetId, targetKey) = route.TargetOf(context, status);
-        queue.Enqueue(new ActivityRecord(at, Who(context), Where(context, set), kind, operation)
+        var who = Who(context);
+        if (kind == ActivityKind.Visit && SeenLately(who, operation, targetId, targetKey, at))
+        {
+            return;
+        }
+
+        queue.Enqueue(new ActivityRecord(at, who, Where(context, set), kind, operation)
         {
             Tab = short.TryParse(context.Request.Headers[TabHeader], out var tab) ? tab : null,
-            TargetType = route.TargetType,
+            TargetType = route?.TargetType,
             TargetId = targetId,
             TargetKey = targetKey,
             Status = (short)status,
@@ -119,9 +178,17 @@ public sealed partial class ActivityCaptureMiddleware(
         : (endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []).Select(route.OperationFor);
 
     /// <summary>Whether an act is kept, and as what, from its route's class, its answer and the switches.</summary>
-    public static ActivityKind? Decide(ActivityRouteClass routeClass, int status, ActivitySwitchSet set)
+    public static ActivityKind? Decide(
+        ActivityRouteClass routeClass, int status, ActivitySwitchSet set, ActivityKind? marked = null)
     {
+        // A handler's mark is its word for what the request was; the switches still decide.
+        if (marked is { } kind) return Allowed(kind, set) ? kind : null;
+
         if (routeClass is ActivityRouteClass.Noise or ActivityRouteClass.SignIn) return null;
+        if (routeClass is ActivityRouteClass.SignInAttempt && status is >= 400 and < 500)
+        {
+            return set.SignIns ? ActivityKind.SignInFailed : null;
+        }
 
         // A failure of the installation is kept whatever the route: it is rare, and it is exactly
         // what the reference on an error page is for.
@@ -142,12 +209,49 @@ public sealed partial class ActivityCaptureMiddleware(
                 status < 400 ? ActivityKind.Action : ActivityKind.Failed,
             ActivityRouteClass.Export when set.Exports && status < 400 => ActivityKind.Export,
             ActivityRouteClass.Sensitive when set.SensitiveReads && status < 400 => ActivityKind.SensitiveRead,
+            ActivityRouteClass.Visit when set.AnonymousVisits && status < 400 => ActivityKind.Visit,
             _ => null,
         };
     }
 
+    private static bool Allowed(ActivityKind kind, ActivitySwitchSet set) => kind switch
+    {
+        ActivityKind.SignedIn or ActivityKind.SignInFailed or ActivityKind.SignedOut => set.SignIns,
+        ActivityKind.Action => set.ChangingActions,
+        ActivityKind.Export => set.Exports,
+        ActivityKind.Refused => set.RefusedAttempts,
+        ActivityKind.SensitiveRead => set.SensitiveReads,
+        ActivityKind.Visit => set.AnonymousVisits,
+        ActivityKind.Search => set.SearchWords,
+        _ => set.Any,
+    };
+
+    private bool SeenLately(ActivityWho who, string operation, Guid? id, string? key, DateTimeOffset at)
+    {
+        var window = operation == "calendarFeedGet" ? FeedWindow : VisitWindow;
+        var seen = (who, operation, id, key);
+        if (visits.TryGetValue(seen, out var last) && at - last < window) return true;
+        visits[seen] = at;
+
+        // Kept small: what is older than the longest window can no longer hold a visit back.
+        if (visits.Count > 20_000)
+        {
+            foreach (var old in visits.Where(v => at - v.Value > FeedWindow).Select(v => v.Key).ToList())
+            {
+                visits.TryRemove(old, out _);
+            }
+        }
+
+        return false;
+    }
+
     private ActivityWho Who(HttpContext context)
     {
+        if (ActivityItems.AccountOf(context) is { } account)
+        {
+            return new ActivityWho(UserId: account, SignInSession: ActivityItems.SignInSessionOf(context));
+        }
+
         var user = context.User;
         if (user.Identity?.IsAuthenticated != true)
         {
@@ -167,7 +271,7 @@ public sealed partial class ActivityCaptureMiddleware(
         if (ip is { IsIPv4MappedToIPv6: true }) ip = ip.MapToIPv4();
         var agent = set.BrowserDetails ? UserAgentReader.Read(request.Headers.UserAgent) : null;
         return new ActivityWhere(
-            ClientOf(context.User),
+            ClientOf(context.User, ActivityItems.ClientIdOf(context)),
             ip,
             agent?.Browser,
             agent?.BrowserVersion,
@@ -177,10 +281,10 @@ public sealed partial class ActivityCaptureMiddleware(
             set.BrowserDetails ? FirstLanguage(request.Headers.AcceptLanguage.ToString()) : null);
     }
 
-    private static ActivityClient ClientOf(ClaimsPrincipal user)
+    private static ActivityClient ClientOf(ClaimsPrincipal user, string? marked)
     {
         if (user.HasClaim(c => c.Type == AccessKeySchemes.KeyIdClaim)) return ActivityClient.AccessKey;
-        var client = user.FindFirstValue(Claims.ClientId) ?? user.FindFirstValue(Claims.Private.Presenter);
+        var client = marked ?? user.FindFirstValue(Claims.ClientId) ?? user.FindFirstValue(Claims.Private.Presenter);
         return client switch
         {
             null or IdentitySeeder.SpaClientId => ActivityClient.Web,

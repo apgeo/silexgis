@@ -51,6 +51,7 @@ public static class AuthEndpoints
 
     private static async Task<IResult> LoginAsync(
         LoginRequest request,
+        HttpContext context,
         SignInManager<SilexGisUser> signInManager,
         UserManager<SilexGisUser> userManager,
         IAppSettingsService settings,
@@ -64,6 +65,10 @@ public static class AuthEndpoints
             SpendAPasswordCheck(userManager, request.Password);
             return AuthProblem(StatusCodes.Status401Unauthorized, "auth.invalid_credentials", "Invalid email or password.");
         }
+
+        // A failure from here on is a failed sign-in to this account, and the log says whose. An
+        // address with no account behind it is never kept: it may be a mistyped stranger's.
+        SilexGis.Api.ActivityLog.ActivityItems.ForAccount(context, user.Id);
 
         if (!await userManager.HasPasswordAsync(user))
         {

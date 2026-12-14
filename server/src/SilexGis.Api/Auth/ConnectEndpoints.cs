@@ -121,6 +121,15 @@ public static class ConnectEndpoints
             return Forbidden(Errors.InvalidGrant, "The account's email address is not confirmed.");
         }
 
+        // A code exchanged for tokens is the moment a sign-in is complete — every earlier step can
+        // still stop short of it. A refresh is the same sign-in going on, and is not an act.
+        if (request.IsAuthorizationCodeGrantType())
+        {
+            SilexGis.Api.ActivityLog.ActivityItems.Mark(
+                context, SilexGis.Domain.Activity.ActivityKind.SignedIn, user.Id,
+                result.Principal!.GetAuthorizationId(), clientId: request.ClientId);
+        }
+
         // Re-issue with fresh claims so role/profile changes propagate on refresh.
         var principal = await AuthPrincipal.CreateAsync(userManager, user, result.Principal!.GetScopes());
         return Results.SignIn(principal, properties: null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

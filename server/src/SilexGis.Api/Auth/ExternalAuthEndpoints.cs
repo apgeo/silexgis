@@ -114,13 +114,13 @@ public static class ExternalAuthEndpoints
         var config = Find(options.Value, provider);
         if (config is null)
         {
-            return Results.Redirect("/login?error=auth.external_provider_unknown");
+            return Failed(http, "auth.external_provider_unknown");
         }
 
         var info = await signInManager.GetExternalLoginInfoAsync();
         if (info is null)
         {
-            return Results.Redirect("/login?error=auth.external_failed");
+            return Failed(http, "auth.external_failed");
         }
 
         var items = info.AuthenticationProperties?.Items ?? new Dictionary<string, string?>();
@@ -138,6 +138,8 @@ public static class ExternalAuthEndpoints
         var federation = await externalAuth.FederateAsync(info.LoginProvider, info.ProviderKey, info.Principal, config);
         if (federation.User is null)
         {
+            SilexGis.Api.ActivityLog.ActivityItems.Mark(
+                http, SilexGis.Domain.Activity.ActivityKind.SignInFailed, problemCode: federation.ErrorCode);
             return Results.Redirect($"/login?error={federation.ErrorCode}");
         }
 
@@ -160,9 +162,18 @@ public static class ExternalAuthEndpoints
             return Results.Redirect(Append("/login?mfa=required", "returnUrl", returnUrl));
         }
 
-        return Results.Redirect(signIn.IsLockedOut
-            ? "/login?error=auth.locked_out"
-            : "/login?error=auth.external_not_allowed");
+        var refusal = signIn.IsLockedOut ? "auth.locked_out" : "auth.external_not_allowed";
+        SilexGis.Api.ActivityLog.ActivityItems.Mark(
+            http, SilexGis.Domain.Activity.ActivityKind.SignInFailed, federation.User.Id, problemCode: refusal);
+        return Results.Redirect($"/login?error={refusal}");
+    }
+
+    // A sign-in through a provider that ends on the sign-in page with an error is a failed one;
+    // the redirect alone does not say so.
+    private static IResult Failed(HttpContext http, string code)
+    {
+        SilexGis.Api.ActivityLog.ActivityItems.Mark(http, SilexGis.Domain.Activity.ActivityKind.SignInFailed, problemCode: code);
+        return Results.Redirect($"/login?error={code}");
     }
 
     private static async Task<IResult> LinkAsync(

@@ -26,6 +26,15 @@ public enum ActivityRouteClass
 
     /// <summary>Signing in and out, which the sign-in code records itself, with what it knows.</summary>
     SignIn,
+
+    /// <summary>A step of a sign-in whose refusal is a failed sign-in.</summary>
+    SignInAttempt,
+
+    /// <summary>
+    /// The opening of a page anyone with its link may see, signed in or not: a published trip, a
+    /// shared view, an album. Kept once per visitor and link in a while, however often it reloads.
+    /// </summary>
+    Visit,
 }
 
 /// <summary>
@@ -106,15 +115,36 @@ public static class ActivityRoutes
         ["processingProfileTransferExport"] = ActivityRouteClass.Export,
         ["flybyBlenderBundleDownload"] = ActivityRouteClass.Export,
 
+        // Pages opened through a link, and the sign-in page itself.
+        ["featureShareShared"] = ActivityRouteClass.Visit,
+        ["mapViewShared"] = ActivityRouteClass.Visit,
+        ["tripTrackingPublicationFollow"] = ActivityRouteClass.Visit,
+        ["publicSurveyUpload"] = ActivityRouteClass.Visit,
+        ["publicPhotoGallery"] = ActivityRouteClass.Visit,
+        ["publicPhotoSharedAlbum"] = ActivityRouteClass.Visit,
+        ["publicQrResolve"] = ActivityRouteClass.Visit,
+        ["externalAuthConfig"] = ActivityRouteClass.Visit,
+        ["calendarFeedGet"] = ActivityRouteClass.Visit,
+        // What such a page reads after it opens belongs to the visit already kept.
+        ["sharedViewMapEntrances"] = ActivityRouteClass.Noise,
+        ["sharedViewMapFeatures"] = ActivityRouteClass.Noise,
+        ["tripPastTrackList"] = ActivityRouteClass.Noise,
+        ["tripPastTrackTrack"] = ActivityRouteClass.Noise,
+        ["tripLiveSiblingList"] = ActivityRouteClass.Noise,
+        ["publicSurveyUploadFigures"] = ActivityRouteClass.Noise,
+        // A visitor taking a survey's results away.
+        ["publicSurveyUploadLog"] = ActivityRouteClass.Export,
+        ["publicSurveyUploadGeodata"] = ActivityRouteClass.Export,
+
         // Reads of who did and read what.
         ["auditList"] = ActivityRouteClass.Sensitive,
         ["accessHistoryForDocument"] = ActivityRouteClass.Sensitive,
 
         // Recorded by the sign-in code itself, which knows what the address alone does not.
-        ["authLogin"] = ActivityRouteClass.SignIn,
+        ["authLogin"] = ActivityRouteClass.SignInAttempt,
         ["authLogout"] = ActivityRouteClass.SignIn,
         ["twoFactorChallengeSend"] = ActivityRouteClass.SignIn,
-        ["twoFactorChallengeVerify"] = ActivityRouteClass.SignIn,
+        ["twoFactorChallengeVerify"] = ActivityRouteClass.SignInAttempt,
         ["connectExchange"] = ActivityRouteClass.SignIn,
         ["connectAuthorizeGet"] = ActivityRouteClass.SignIn,
         ["connectAuthorizePost"] = ActivityRouteClass.SignIn,

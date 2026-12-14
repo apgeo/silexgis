@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
+using Microsoft.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 
@@ -48,6 +49,16 @@ internal sealed class SignInRevocation(
             || principal.GetAuthorizationId() is not { Length: > 0 } authorizationId)
         {
             return;
+        }
+
+        // The sign-out the token server answers itself, outside every route of the application, so
+        // the log is told here: whose it was, which sign-in, and under what name to keep it.
+        if (context.Transaction.GetHttpRequest()?.HttpContext is { } http)
+        {
+            SilexGis.Api.ActivityLog.ActivityItems.Mark(
+                http, SilexGis.Domain.Activity.ActivityKind.SignedOut,
+                Guid.TryParse(principal.GetClaim(OpenIddictConstants.Claims.Subject), out var account) ? account : null,
+                authorizationId, clientId: principal.GetPresenters().FirstOrDefault(), operation: "connectRevoke");
         }
 
         var ct = context.CancellationToken;
