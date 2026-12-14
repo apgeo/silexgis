@@ -72,18 +72,10 @@ public static class ActivityItems
 /// </remarks>
 public sealed partial class ActivityCaptureMiddleware(
     RequestDelegate next,
-    ActivitySwitches switches,
-    ActivityQueue queue,
-    ActivityVisitors visitors,
+    ActivityRecorder recorder,
     TimeProvider time,
     ILogger<ActivityCaptureMiddleware> logger)
 {
-    /// <summary>The header a client names its own version in.</summary>
-    public const string ClientVersionHeader = "X-SilexGis-Client-Version";
-
-    /// <summary>The header the browser names its tab in, so two tabs of one sitting can be told apart.</summary>
-    public const string TabHeader = "X-SilexGis-Tab";
-
     // A visit is kept once per visitor and link within this long; a calendar asks for its feed
     // every hour or so, and one row a day says all there is to say about that.
     private static readonly TimeSpan VisitWindow = TimeSpan.FromMinutes(30);
@@ -94,7 +86,7 @@ public sealed partial class ActivityCaptureMiddleware(
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var set = switches.Current;
+        var set = recorder.Switches;
         if (!set.Any)
         {
             await next(context);
@@ -148,22 +140,22 @@ public sealed partial class ActivityCaptureMiddleware(
             return;
         }
 
-        var who = Who(context);
+        var who = recorder.Who(context);
         if (kind == ActivityKind.Visit && SeenLately(who, operation, targetId, targetKey, at))
         {
             return;
         }
 
-        queue.Enqueue(new ActivityRecord(at, who, Where(context, set), kind, operation)
+        recorder.Record(new ActivityRecord(at, who, ActivityRecorder.Where(context, set), kind, operation)
         {
-            Tab = short.TryParse(context.Request.Headers[TabHeader], out var tab) ? tab : null,
+            Tab = ActivityRecorder.TabOf(context),
             TargetType = route?.TargetType,
             TargetId = targetId,
             TargetKey = targetKey,
             Status = (short)status,
             ProblemCode = context.Items[ActivityItems.ProblemCode] as string,
             DurationMs = (int)Math.Min(elapsed.TotalMilliseconds, int.MaxValue),
-            TraceId = TraceIdOf(context),
+            TraceId = ActivityRecorder.TraceIdOf(context),
             ChangeSetId = context.RequestServices.GetService<IChangeContext>()?.WrittenChangeSetId,
         });
     }
@@ -243,69 +235,6 @@ public sealed partial class ActivityCaptureMiddleware(
         }
 
         return false;
-    }
-
-    private ActivityWho Who(HttpContext context)
-    {
-        if (ActivityItems.AccountOf(context) is { } account)
-        {
-            return new ActivityWho(UserId: account, SignInSession: ActivityItems.SignInSessionOf(context));
-        }
-
-        var user = context.User;
-        if (user.Identity?.IsAuthenticated != true)
-        {
-            return new ActivityWho(VisitorKey: visitors.KeyFor(context));
-        }
-
-        return new ActivityWho(
-            UserId: GuidOf(user.FindFirstValue(Claims.Subject) ?? user.FindFirstValue(ClaimTypes.NameIdentifier)),
-            SignInSession: GuidOf(user.GetAuthorizationId()),
-            AccessKeyId: GuidOf(user.FindFirstValue(AccessKeySchemes.KeyIdClaim)));
-    }
-
-    private static ActivityWhere Where(HttpContext context, ActivitySwitchSet set)
-    {
-        var request = context.Request;
-        var ip = set.NetworkAddress ? context.Connection.RemoteIpAddress : null;
-        if (ip is { IsIPv4MappedToIPv6: true }) ip = ip.MapToIPv4();
-        var agent = set.BrowserDetails ? UserAgentReader.Read(request.Headers.UserAgent) : null;
-        return new ActivityWhere(
-            ClientOf(context.User, ActivityItems.ClientIdOf(context)),
-            ip,
-            agent?.Browser,
-            agent?.BrowserVersion,
-            agent?.Os,
-            agent?.DeviceClass,
-            set.AppVersion ? NullIfEmpty(request.Headers[ClientVersionHeader].ToString()) : null,
-            set.BrowserDetails ? FirstLanguage(request.Headers.AcceptLanguage.ToString()) : null);
-    }
-
-    private static ActivityClient ClientOf(ClaimsPrincipal user, string? marked)
-    {
-        if (user.HasClaim(c => c.Type == AccessKeySchemes.KeyIdClaim)) return ActivityClient.AccessKey;
-        var client = marked ?? user.FindFirstValue(Claims.ClientId) ?? user.FindFirstValue(Claims.Private.Presenter);
-        return client switch
-        {
-            null or IdentitySeeder.SpaClientId => ActivityClient.Web,
-            IdentitySeeder.SpeleoLocClientId => ActivityClient.SpeleoLoc,
-            _ => ActivityClient.Other,
-        };
-    }
-
-    private static Guid? TraceIdOf(HttpContext context) =>
-        context.Features.Get<IHttpActivityFeature>()?.Activity is { } activity
-        && activity.TraceId != default
-        && Guid.TryParseExact(activity.TraceId.ToHexString(), "N", out var id) ? id : null;
-
-    private static Guid? GuidOf(string? text) => Guid.TryParse(text, out var id) ? id : null;
-
-    private static string? NullIfEmpty(string text) => text.Length == 0 ? null : text;
-
-    private static string? FirstLanguage(string header)
-    {
-        var first = header.Split(',', 2)[0].Split(';', 2)[0].Trim();
-        return first.Length == 0 ? null : first;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Activity log: an act could not be read from its request")]

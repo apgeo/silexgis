@@ -47,6 +47,13 @@ public sealed record ActivityWhere(
     }
 }
 
+/// <summary>
+/// A browser error as the log keeps it: stored once per fingerprint, each sighting an act that
+/// points at it. Everything here is already cleared of credentials by whoever made it.
+/// </summary>
+public sealed record ActivityErrorFacts(
+    string Fingerprint, short Kind, string? Name, string? Message, string? Frame, string? Stack);
+
 /// <summary>One act, as a request or a job hands it to the log. Written later, in a batch.</summary>
 public sealed record ActivityRecord(
     DateTimeOffset At, ActivityWho Who, ActivityWhere Where, ActivityKind Kind, string Operation)
@@ -70,6 +77,9 @@ public sealed record ActivityRecord(
     public Guid? ChangeSetId { get; init; }
 
     public int? ErrorId { get; init; }
+
+    /// <summary>The error this act is a sighting of, stored by the writer with the act.</summary>
+    public ActivityErrorFacts? Error { get; init; }
 
     /// <summary>A JSON object, already serialised, or null. Never a free text field.</summary>
     public string? Data { get; init; }

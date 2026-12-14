@@ -117,13 +117,18 @@ public static class ClientErrorEndpoints
 
     private static Results<NoContent, UnauthorizedHttpResult> ReportAsync(
         ClientErrorBatch batch,
+        HttpContext http,
         ICurrentUser currentUser,
+        SilexGis.Api.ActivityLog.ActivityRecorder recorder,
+        TimeProvider time,
         ILogger<ClientErrorLog> log)
     {
         if (currentUser.UserId is not { } userId)
         {
             return TypedResults.Unauthorized();
         }
+
+        KeepInActivityLog(batch, http, recorder, time);
 
         foreach (var error in batch.Errors)
         {
@@ -158,6 +163,42 @@ public static class ClientErrorEndpoints
     /// The members that make up the log line with their line breaks replaced: the caller writes
     /// them, and a line break in one would let a report forge further lines in a plain-text log.
     /// </summary>
+    // Each error a person's browser saw is an act of that person's sitting, pointing at the error
+    // stored once: so the administrator reading what somebody did sees what went wrong for them
+    // where it went wrong, and the same error across everybody is one row with a count.
+    private static void KeepInActivityLog(
+        ClientErrorBatch batch, HttpContext http, SilexGis.Api.ActivityLog.ActivityRecorder recorder, TimeProvider time)
+    {
+        var set = recorder.Switches;
+        if (!set.BrowserErrors) return;
+
+        var who = recorder.Who(http);
+        var where = SilexGis.Api.ActivityLog.ActivityRecorder.Where(http, set);
+        var tab = SilexGis.Api.ActivityLog.ActivityRecorder.TabOf(http);
+        var trace = SilexGis.Api.ActivityLog.ActivityRecorder.TraceIdOf(http);
+        var now = time.GetUtcNow();
+        foreach (var error in batch.Errors)
+        {
+            var at = DateTimeOffset.TryParse(error.At, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var seen) && seen <= now && now - seen < TimeSpan.FromDays(1)
+                ? seen : now;
+            recorder.Record(new SilexGis.Infrastructure.Activity.ActivityRecord(
+                at, who, where, SilexGis.Domain.Activity.ActivityKind.BrowserError, "clientErrorReport")
+            {
+                Tab = tab,
+                TraceId = trace,
+                Data = System.Text.Json.JsonSerializer.Serialize(new { page = PathOf(error.PageUrl) }),
+                Error = new SilexGis.Infrastructure.Activity.ActivityErrorFacts(
+                    error.Fingerprint,
+                    error.Kind == "console" ? (short)1 : (short)0,
+                    CredentialUrlScrubber.Scrub(error.Name),
+                    CredentialUrlScrubber.Scrub(error.Message),
+                    CredentialUrlScrubber.Scrub(error.Frame),
+                    CredentialUrlScrubber.Scrub(error.Stack)),
+            });
+        }
+    }
+
     private static string OneLine(string? text) =>
         text is null ? "" : text.ReplaceLineEndings(" ");
 

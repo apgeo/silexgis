@@ -216,6 +216,7 @@ try
         }
     });
     builder.Services.AddSingleton<SilexGis.Api.ActivityLog.ActivityVisitors>();
+    builder.Services.AddSingleton<SilexGis.Api.ActivityLog.ActivityRecorder>();
     builder.Services.AddOpenApi(options =>
     {
         options.AddDocumentTransformer<SilexGis.Api.Common.BearerSecurityDocumentTransformer>();
@@ -762,6 +763,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapTagEndpoints();
     api.MapAuditEndpoints();
     api.MapActivityLogEndpoints();
+    api.MapActivityPageEndpoints();
     api.MapAccessHistoryEndpoints();
     api.MapHistoryEndpoints();
     api.MapObjectAccessEndpoints();

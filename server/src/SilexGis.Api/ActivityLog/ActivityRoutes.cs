@@ -73,7 +73,9 @@ public static class ActivityRoutes
 
         // The parts of an act that is kept as a whole, and the chatter around the screen.
         ["mePreferenceMerge"] = ActivityRouteClass.Noise,
+        // Each reports acts of its own, which the handler records: the request itself is not one.
         ["clientErrorReport"] = ActivityRouteClass.Noise,
+        ["activityPageOpened"] = ActivityRouteClass.Noise,
         ["notificationInboxMarkRead"] = ActivityRouteClass.Noise,
         ["notificationInboxMarkAllRead"] = ActivityRouteClass.Noise,
         ["fileAppendChunk"] = ActivityRouteClass.Noise,

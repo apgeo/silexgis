@@ -89,7 +89,8 @@ internal static class ActivityLogSql
                 : (1, record.At);
         }
 
-        await InsertEventsAsync(connection, batch, sessionOf, cache, ct);
+        var errorOf = await CountErrorsAsync(connection, batch, ct);
+        await InsertEventsAsync(connection, batch, sessionOf, errorOf, cache, ct);
         await CountIntoSessionsAsync(connection, touched, ct);
         await transaction.CommitAsync(ct);
     }
@@ -201,9 +202,61 @@ internal static class ActivityLogSql
         return new ActivityWriteCache.OpenSession(reader.GetInt64(0), reader.GetFieldValue<DateTimeOffset>(1));
     }
 
+    /// <summary>
+    /// Stores each error the batch saw once, counting every sighting into it, and answers the
+    /// row each act points at. Not remembered between batches: the count has to move every time.
+    /// </summary>
+    private static async Task<int?[]> CountErrorsAsync(
+        NpgsqlConnection connection, IReadOnlyList<ActivityRecord> batch, CancellationToken ct)
+    {
+        var errorOf = new int?[batch.Count];
+        var seen = batch.Select((r, i) => (r, i)).Where(x => x.r.Error is not null)
+            .GroupBy(x => Cut(x.r.Error!.Fingerprint, 64)!, StringComparer.Ordinal).ToList();
+        if (seen.Count == 0) return errorOf;
+
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO activity_errors (fingerprint, kind, name, message, frame, stack, first_at, last_at, count)
+            SELECT * FROM unnest(@fingerprint, @kind, @name, @message, @frame, @stack, @first, @last, @count)
+            ON CONFLICT (fingerprint) DO UPDATE
+                SET last_at = GREATEST(activity_errors.last_at, EXCLUDED.last_at),
+                    count = activity_errors.count + EXCLUDED.count
+            RETURNING id, fingerprint
+            """, connection);
+        var first = seen.Select(g => g.First().r.Error!).ToArray();
+        command.Parameters.Add(Array("fingerprint", NpgsqlDbType.Text, seen.Select(g => g.Key).ToArray()));
+        command.Parameters.Add(Array("kind", NpgsqlDbType.Smallint, first.Select(e => e.Kind).ToArray()));
+        command.Parameters.Add(Array("name", NpgsqlDbType.Text, first.Select(e => Cut(e.Name, 200)).ToArray()));
+        command.Parameters.Add(Array("message", NpgsqlDbType.Text, first.Select(e => Cut(e.Message, 2_000)).ToArray()));
+        command.Parameters.Add(Array("frame", NpgsqlDbType.Text, first.Select(e => Cut(e.Frame, 500)).ToArray()));
+        command.Parameters.Add(Array("stack", NpgsqlDbType.Text, first.Select(e => Cut(e.Stack, 8_000)).ToArray()));
+        command.Parameters.Add(Array("first", NpgsqlDbType.TimestampTz, seen.Select(g => g.Min(x => x.r.At)).ToArray()));
+        command.Parameters.Add(Array("last", NpgsqlDbType.TimestampTz, seen.Select(g => g.Max(x => x.r.At)).ToArray()));
+        command.Parameters.Add(Array("count", NpgsqlDbType.Integer, seen.Select(g => g.Count()).ToArray()));
+
+        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+        await using (var reader = await command.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+            {
+                ids[reader.GetString(1)] = reader.GetInt32(0);
+            }
+        }
+
+        foreach (var group in seen)
+        {
+            foreach (var (_, i) in group)
+            {
+                errorOf[i] = ids[group.Key];
+            }
+        }
+
+        return errorOf;
+    }
+
     private static async Task InsertEventsAsync(
-        NpgsqlConnection connection, IReadOnlyList<ActivityRecord> batch, long[] sessionOf, ActivityWriteCache cache,
-        CancellationToken ct)
+        NpgsqlConnection connection, IReadOnlyList<ActivityRecord> batch, long[] sessionOf, int?[] errorOf,
+        ActivityWriteCache cache, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand(
             """
@@ -231,7 +284,7 @@ internal static class ActivityLogSql
         command.Parameters.Add(Array("duration", NpgsqlDbType.Integer, batch.Select(r => r.DurationMs).ToArray()));
         command.Parameters.Add(Array("trace", NpgsqlDbType.Uuid, batch.Select(r => r.TraceId).ToArray()));
         command.Parameters.Add(Array("change_set", NpgsqlDbType.Uuid, batch.Select(r => r.ChangeSetId).ToArray()));
-        command.Parameters.Add(Array("error", NpgsqlDbType.Integer, batch.Select(r => r.ErrorId).ToArray()));
+        command.Parameters.Add(Array("error", NpgsqlDbType.Integer, batch.Select((r, i) => errorOf[i] ?? r.ErrorId).ToArray()));
         command.Parameters.Add(Array("data", NpgsqlDbType.Text, batch.Select(r => r.Data).ToArray()));
         await command.ExecuteNonQueryAsync(ct);
     }
