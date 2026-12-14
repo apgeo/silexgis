@@ -207,7 +207,14 @@ try
         {
             context.ProblemDetails.Extensions["code"] = code;
         }
+
+        // The activity log keeps the code an answer carried, whichever writer wrote it.
+        if (context.ProblemDetails.Extensions.TryGetValue("code", out var written) && written is string stable)
+        {
+            context.HttpContext.Items[SilexGis.Api.ActivityLog.ActivityItems.ProblemCode] = stable;
+        }
     });
+    builder.Services.AddSingleton<SilexGis.Api.ActivityLog.ActivityVisitors>();
     builder.Services.AddOpenApi(options =>
     {
         options.AddDocumentTransformer<SilexGis.Api.Common.BearerSecurityDocumentTransformer>();
@@ -568,6 +575,9 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     // Outside the exception handler and the status pages so that the problem documents they write
     // are compressed like any other JSON answer.
     app.UseResponseCompression();
+    // The activity log reads each request when it is over, so it sits outside the exception
+    // handler: the answer it keeps is the one the caller got, a failure's 500 included.
+    app.UseMiddleware<SilexGis.Api.ActivityLog.ActivityCaptureMiddleware>();
     app.UseExceptionHandler();
     app.UseStatusCodePages();
     // The completion line names the address the request was made to, and on this application some

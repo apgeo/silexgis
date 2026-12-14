@@ -19,6 +19,8 @@ public sealed class ChangeContext(ChangeSource initialSource) : IChangeContext
 
     public Guid? ActingUserId { get; private set; }
 
+    public Guid? WrittenChangeSetId { get; private set; }
+
     public void Begin(ChangeSource source, Guid? importBatchId = null)
     {
         ChangeSetId = Guid.CreateVersion7();
@@ -27,4 +29,8 @@ public sealed class ChangeContext(ChangeSource initialSource) : IChangeContext
     }
 
     public void ActFor(Guid? userId) => ActingUserId = userId;
+
+    // The first one wins: a request that began a second change set part-way still answers for the
+    // act it was asked for, and the history view finds the rest through the first.
+    public void Wrote(Guid changeSetId) => WrittenChangeSetId ??= changeSetId;
 }

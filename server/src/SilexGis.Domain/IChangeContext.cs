@@ -37,6 +37,16 @@ public interface IChangeContext
     Guid? ActingUserId { get; }
 
     /// <summary>
+    /// The change set the unit of work actually wrote history under, or null while it has written
+    /// none. What the activity log joins an act to its changes by: an act that changed nothing has
+    /// no change set to point at.
+    /// </summary>
+    Guid? WrittenChangeSetId { get; }
+
+    /// <summary>Notes that history rows were saved under <paramref name="changeSetId"/>.</summary>
+    void Wrote(Guid changeSetId);
+
+    /// <summary>
     /// Starts a new logical action: a fresh change set, from <paramref name="source"/>, belonging
     /// to <paramref name="importBatchId"/> when given. The acting user is kept: a job that confirms
     /// an import is still done for the account that asked for it.

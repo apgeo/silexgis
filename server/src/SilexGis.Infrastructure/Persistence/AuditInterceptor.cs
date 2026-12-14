@@ -156,6 +156,10 @@ public sealed class AuditInterceptor(ICurrentUser currentUser, IRequestOrigin or
                 row.Source ??= change.Source;
                 row.ImportBatchId ??= change.ImportBatchId;
                 row.UserId ??= change.ActingUserId;
+                if (row.ChangeSetId is { } written)
+                {
+                    change.Wrote(written);
+                }
             }
         }
     }
