@@ -376,7 +376,7 @@ export const groups = {
     'AccountHistoryTests', 'SettingsHistoryTests', 'BulkWriteHistoryTests',
     // What the activity log stands on: the request's trace id and the sign-in a token names.
     'ActivityCaptureTests', 'ActivityClassificationTests', 'ActivityGroundTests', 'ActivityLogSettingsTests',
-    'ActivityPruneTests', 'ActivitySignInTests', 'ActivityWriterTests',
+    'ActivityLogViewerTests', 'ActivityPruneTests', 'ActivitySignInTests', 'ActivityWriterTests',
   ],
   admin: [
     'AdminMessagingTests', 'AdminTestSendRateLimitTests', 'DemoSeedIdempotencyTests',
@@ -774,10 +774,10 @@ export const crossCutting = {
   permissionClasses: [
     'AccessApiTests', 'AccessHistoryTests', 'AccessKeyTests', 'AccessModelTests',
     'AclAndCavingGroupTests', 'ActivityCaptureTests', 'ActivityLogSettingsTests',
-    'AdminMessagingTests', 'AdminSettingsVersionTests', 'AlbumAndPublicGalleryTests',
-    'AnnotatedTextApiTests', 'AreaTerrainStatisticsTests', 'AuthFlowTests',
-    'BasemapDownloadTests', 'BulkImportTests', 'CabinetApiTests', 'CaveDomainTests',
-    'CaveExternalIdTests', 'CaveOverburdenTests', 'CavePotentialModelTests',
+    'ActivityLogViewerTests', 'AdminMessagingTests', 'AdminSettingsVersionTests',
+    'AlbumAndPublicGalleryTests', 'AnnotatedTextApiTests', 'AreaTerrainStatisticsTests',
+    'AuthFlowTests', 'BasemapDownloadTests', 'BulkImportTests', 'CabinetApiTests',
+    'CaveDomainTests', 'CaveExternalIdTests', 'CaveOverburdenTests', 'CavePotentialModelTests',
     'CavePotentialResultTests', 'CaveQrPublicationTests', 'CaverRosterTests',
     'CavingGroupAnnouncementTests', 'CavingGroupMembershipTests', 'CenterlineTests',
     'ChecklistAuthoringTests', 'DocumentAccessApiTests', 'DocumentCommentApiTests',

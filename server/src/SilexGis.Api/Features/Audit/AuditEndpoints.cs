@@ -40,7 +40,7 @@ public static class AuditEndpoints
             .WithTags("Audit")
             .WithSummary(
                 "Audit trail, filterable by entity (\"Feature\" selects every feature kind) and "
-                + "by the entity a row belongs to; requires Read on the Audit domain.");
+                + "by the entity a row belongs to, or by the change set one act wrote; requires Read on the Audit domain.");
         return api;
     }
 
@@ -53,6 +53,7 @@ public static class AuditEndpoints
         string? rootEntityType,
         string? rootEntityId,
         string? action,
+        Guid? changeSetId,
         int? page,
         int? pageSize,
         CancellationToken ct)
@@ -104,6 +105,12 @@ public static class AuditEndpoints
         if (!string.IsNullOrWhiteSpace(action))
         {
             query = query.Where(x => x.Action == action);
+        }
+
+        // Every row one act wrote: how the activity log's entry for an act shows what it changed.
+        if (changeSetId is { } changeSet)
+        {
+            query = query.Where(x => x.ChangeSetId == changeSet);
         }
 
         var (p, size) = Paging.Normalize(page, pageSize);

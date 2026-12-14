@@ -1460,7 +1460,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Audit trail, filterable by entity ("Feature" selects every feature kind) and by the entity a row belongs to; requires Read on the Audit domain. */
+        /** Audit trail, filterable by entity ("Feature" selects every feature kind) and by the entity a row belongs to, or by the change set one act wrote; requires Read on the Audit domain. */
         get: operations["auditList"];
         put?: never;
         post?: never;
@@ -8115,6 +8115,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The activity log, newest first unless asked otherwise; administrators only. */
+        get: operations["activityLogList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/activity/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The activity log counted by one property, under the same filters as the list; administrators only. */
+        get: operations["activityLogSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access-history/me": {
         parameters: {
             query?: never;
@@ -10124,6 +10158,62 @@ export interface components {
         AccessSubjectKind: "user" | "cavingGroup";
         /** @enum {unknown} */
         AccountExportStatus: "queued" | "running" | "ready" | "failed";
+        /** @enum {unknown} */
+        ActivityClient: "web" | "speleoLoc" | "topoDroid" | "accessKey" | "server" | "other";
+        ActivityContextDto: {
+            client: components["schemas"]["ActivityClient"];
+            ip: null | string;
+            browser: null | string;
+            browserVersion: null | string;
+            os: null | string;
+            deviceClass: null | components["schemas"]["ActivityDeviceClass"];
+            clientVersion: null | string;
+            language: null | string;
+        };
+        /** @enum {unknown} */
+        ActivityDeviceClass: "desktop" | "phone" | "tablet" | "other";
+        ActivityEventDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            kind: components["schemas"]["ActivityKind"];
+            operation: string;
+            targetType: null | string;
+            /** Format: uuid */
+            targetId: null | string;
+            targetKey: null | string;
+            /** Format: int32 */
+            status: null | number;
+            problemCode: null | string;
+            /** Format: int32 */
+            durationMs: null | number;
+            traceId: null | string;
+            /** Format: uuid */
+            changeSetId: null | string;
+            /** Format: int64 */
+            sessionId: number;
+            /** Format: int16 */
+            tab: null | number;
+            /** Format: uuid */
+            userId: null | string;
+            userName: null | string;
+            visitorKey: null | string;
+            /** Format: uuid */
+            signInSession: null | string;
+            context: components["schemas"]["ActivityContextDto"];
+            data: null | components["schemas"]["JsonElement"];
+        };
+        ActivityGroupDto: {
+            key: null | string;
+            label: null | string;
+            /** Format: int32 */
+            count: number;
+            /** Format: date-time */
+            lastAt: string;
+        };
+        /** @enum {unknown} */
+        ActivityKind: "action" | "signedIn" | "signInFailed" | "signedOut" | "export" | "refused" | "failed" | "job" | "browserError" | "pageOpened" | "sensitiveRead" | "visit" | "search";
         /** @enum {unknown} */
         ActivityLogProfile: "off" | "basic" | "standard" | "full" | "custom";
         ActivityLogSettingsDto: {
@@ -14997,6 +15087,15 @@ export interface components {
         };
         /** @enum {unknown} */
         PageDivision: "whole" | "page" | "sheet" | "slide";
+        PagedResultOfActivityEventDto: {
+            items: components["schemas"]["ActivityEventDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+        };
         PagedResultOfAdminUserDto: {
             items: components["schemas"]["AdminUserDto"][];
             /** Format: int32 */
@@ -24752,6 +24851,7 @@ export interface operations {
                 rootEntityType?: string;
                 rootEntityId?: string;
                 action?: string;
+                changeSetId?: string;
                 page?: number;
                 pageSize?: number;
             };
@@ -43081,6 +43181,96 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    activityLogList: {
+        parameters: {
+            query?: {
+                From?: string;
+                To?: string;
+                User?: string;
+                Visitors?: boolean;
+                Kind?: string;
+                Operation?: string;
+                Target?: string;
+                TargetId?: string;
+                Outcome?: string;
+                Reference?: string;
+                Session?: number;
+                Client?: string;
+                ChangeSet?: string;
+                sort?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResultOfActivityEventDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    activityLogSummary: {
+        parameters: {
+            query?: {
+                From?: string;
+                To?: string;
+                User?: string;
+                Visitors?: boolean;
+                Kind?: string;
+                Operation?: string;
+                Target?: string;
+                TargetId?: string;
+                Outcome?: string;
+                Reference?: string;
+                Session?: number;
+                Client?: string;
+                ChangeSet?: string;
+                by?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityGroupDto"][];
+                };
             };
             /** @description Unauthorized */
             401: {
