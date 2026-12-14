@@ -18,9 +18,15 @@ namespace SilexGis.Domain.Entities;
 /// itself and is settled by the in-code catalogue, so storing a copy of it here could only ever
 /// disagree with the contract — and nothing read it.
 /// </para>
+/// <para>
+/// In the change history under its key and language rather than its number: the number is the
+/// store's, and a rewrite removed and written again is the same message.
+/// </para>
 /// </remarks>
-public class MessageTemplate : ITimestamped
+public class MessageTemplate : ITimestamped, IAuditable
 {
+    public string AuditId => $"{Key}:{Locale}";
+
     public long Id { get; set; }
 
     /// <summary>A key from <see cref="MessageTemplateCatalog"/>. Unique together with the locale.</summary>

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
@@ -32,6 +33,7 @@ public sealed class AppSettingsService(
     SilexGisDbContext db,
     IConfiguration configuration,
     IMemoryCache cache,
+    ICurrentUser currentUser,
     ILogger<AppSettingsService> logger) : IAppSettingsService
 {
     /// <summary>Bounds how long a second node keeps serving settings an administrator has changed.</summary>
@@ -113,6 +115,7 @@ public sealed class AppSettingsService(
     {
         var json = JsonSerializer.Serialize(value, SerializerOptions);
         var row = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == section, ct);
+        var before = row?.Value;
         if (row is null)
         {
             db.AppSettings.Add(new AppSetting { Key = section, Value = json });
@@ -120,6 +123,21 @@ public sealed class AppSettingsService(
         else
         {
             row.Value = json;
+        }
+
+        // Written in the same save as the section, so a change the history does not name cannot
+        // happen. The row itself is not audited: it is one document replaced whole, credentials
+        // included, and the history wants the members that differ, without the credentials.
+        if (AppSettingChanges.Diff(section, before, json) is { } changes)
+        {
+            db.AuditEntries.Add(new AuditEntry
+            {
+                UserId = currentUser.UserId,
+                Action = before is null ? AuditActions.Created : AuditActions.Updated,
+                EntityType = AuditEntityTypes.AppSetting,
+                EntityId = section,
+                Changes = JsonSerializer.Serialize(changes),
+            });
         }
 
         await db.SaveChangesAsync(ct);

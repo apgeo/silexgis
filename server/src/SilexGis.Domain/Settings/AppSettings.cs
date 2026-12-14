@@ -524,6 +524,18 @@ public sealed record MapSymbolSettings
 
 public static class AppSettingSections
 {
+    /// <summary>
+    /// The members of a section, by their stored (camelCase) name, whose value is a credential. The
+    /// change history records that such a member changed and whether it is now set, never the value:
+    /// the history is read by people who were never meant to hold the installation's mail password.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> SecretMembers =
+        new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
+        {
+            [Mail] = new HashSet<string>(StringComparer.Ordinal) { "password" },
+            [Sms] = new HashSet<string>(StringComparer.Ordinal) { "authHeader", "headers" },
+        };
+
     public const string Mail = "mail";
 
     public const string Sms = "sms";

@@ -112,3 +112,13 @@ public static class AuditActions
     /// </summary>
     public const string StorageReclaimed = "storage_reclaimed";
 }
+
+/// <summary>
+/// Entity-type names of history rows that are written by hand rather than read off a mapped type's
+/// CLR name — a record whose stored shape is not what the history should show.
+/// </summary>
+public static class AuditEntityTypes
+{
+    /// <summary>One section of the installation's settings; the row's id is the section's name.</summary>
+    public const string AppSetting = "AppSetting";
+}
