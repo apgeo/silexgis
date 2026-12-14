@@ -33,6 +33,11 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<AuditGeometryValue> AuditGeometryValues => Set<AuditGeometryValue>();
 
     public DbSet<FileAccessEvent> FileAccessEvents => Set<FileAccessEvent>();
+    public DbSet<ActivityOperation> ActivityOperations => Set<ActivityOperation>();
+    public DbSet<ActivityContext> ActivityContexts => Set<ActivityContext>();
+    public DbSet<ActivitySession> ActivitySessions => Set<ActivitySession>();
+    public DbSet<ActivityEvent> ActivityEvents => Set<ActivityEvent>();
+    public DbSet<ActivityError> ActivityErrors => Set<ActivityError>();
 
     public DbSet<Feature> Features => Set<Feature>();
 

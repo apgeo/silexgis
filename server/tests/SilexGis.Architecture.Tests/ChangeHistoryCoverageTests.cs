@@ -26,6 +26,11 @@ public class ChangeHistoryCoverageTests
     /// <summary>The mapped types deliberately kept out of the change history, and why.</summary>
     private static readonly IReadOnlyDictionary<string, string> OutOfHistory = new Dictionary<string, string>
     {
+        ["ActivityContext"] = "is itself a log, of what people did",
+        ["ActivityError"] = "is itself a log, of what people did",
+        ["ActivityEvent"] = "is itself a log, of what people did",
+        ["ActivityOperation"] = "is itself a log, of what people did",
+        ["ActivitySession"] = "is itself a log, of what people did",
         ["AccountDataExport"] = Machinery + ": the queue of an account's export of its own data",
         ["AppSetting"] = "recorded by the settings service itself, member by member, with a credential only as set or cleared",
         ["AuditEntry"] = "the change history itself",

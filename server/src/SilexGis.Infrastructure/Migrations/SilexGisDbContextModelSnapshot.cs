@@ -21,7 +21,7 @@ namespace SilexGis.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
@@ -580,6 +580,311 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDatabaseName("ix_account_data_exports_user_id_created_at");
 
                     b.ToTable("account_data_exports", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.ActivityContext", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Browser")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("browser");
+
+                    b.Property<string>("BrowserVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("browser_version");
+
+                    b.Property<short>("Client")
+                        .HasColumnType("smallint")
+                        .HasColumnName("client");
+
+                    b.Property<string>("ClientVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("client_version");
+
+                    b.Property<short?>("DeviceClass")
+                        .HasColumnType("smallint")
+                        .HasColumnName("device_class");
+
+                    b.Property<byte[]>("Hash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("hash");
+
+                    b.Property<IPAddress>("Ip")
+                        .HasColumnType("inet")
+                        .HasColumnName("ip");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("language");
+
+                    b.Property<string>("Os")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("os");
+
+                    b.HasKey("Id")
+                        .HasName("pk_activity_contexts");
+
+                    b.HasIndex("Hash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_activity_contexts_hash");
+
+                    b.ToTable("activity_contexts", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.ActivityError", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<DateTimeOffset>("FirstAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_at");
+
+                    b.Property<string>("Frame")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("frame");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("LastAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_at");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Stack")
+                        .HasColumnType("text")
+                        .HasColumnName("stack");
+
+                    b.HasKey("Id")
+                        .HasName("pk_activity_errors");
+
+                    b.HasIndex("Fingerprint")
+                        .IsUnique()
+                        .HasDatabaseName("ux_activity_errors_fingerprint");
+
+                    b.ToTable("activity_errors", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.ActivityEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid?>("ChangeSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("change_set_id");
+
+                    b.Property<string>("Data")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("data");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<int?>("ErrorId")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_id");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<short>("OperationId")
+                        .HasColumnType("smallint")
+                        .HasColumnName("operation_id");
+
+                    b.Property<string>("ProblemCode")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("problem_code");
+
+                    b.Property<long>("SessionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("session_id");
+
+                    b.Property<short?>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<short?>("Tab")
+                        .HasColumnType("smallint")
+                        .HasColumnName("tab");
+
+                    b.Property<Guid?>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("target_key");
+
+                    b.Property<string>("TargetType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_type");
+
+                    b.Property<Guid?>("TraceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_activity_events");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_activity_events_at");
+
+                    b.HasIndex("ChangeSetId")
+                        .HasDatabaseName("ix_activity_events_change_set")
+                        .HasFilter("change_set_id IS NOT NULL");
+
+                    b.HasIndex("TraceId")
+                        .HasDatabaseName("ix_activity_events_trace")
+                        .HasFilter("trace_id IS NOT NULL");
+
+                    b.HasIndex("SessionId", "At")
+                        .HasDatabaseName("ix_activity_events_session_at");
+
+                    b.HasIndex("TargetType", "TargetId", "At")
+                        .HasDatabaseName("ix_activity_events_target")
+                        .HasFilter("target_id IS NOT NULL");
+
+                    b.ToTable("activity_events", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.ActivityOperation", b =>
+                {
+                    b.Property<short>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<short>("Id"));
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_activity_operations");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_activity_operations_name");
+
+                    b.ToTable("activity_operations", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.ActivitySession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("AccessKeyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("access_key_id");
+
+                    b.Property<int>("ContextId")
+                        .HasColumnType("integer")
+                        .HasColumnName("context_id");
+
+                    b.Property<int>("EventCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("event_count");
+
+                    b.Property<DateTimeOffset>("LastAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_at");
+
+                    b.Property<Guid?>("SignInSession")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sign_in_session");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("VisitorKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("visitor_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_activity_sessions");
+
+                    b.HasIndex("LastAt")
+                        .HasDatabaseName("ix_activity_sessions_last_at");
+
+                    b.HasIndex("SignInSession", "LastAt")
+                        .HasDatabaseName("ix_activity_sessions_sign_in")
+                        .HasFilter("sign_in_session IS NOT NULL");
+
+                    b.HasIndex("UserId", "StartedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_activity_sessions_user_started");
+
+                    b.HasIndex("VisitorKey", "LastAt")
+                        .HasDatabaseName("ix_activity_sessions_visitor")
+                        .HasFilter("visitor_key IS NOT NULL");
+
+                    b.ToTable("activity_sessions", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.Album", b =>
