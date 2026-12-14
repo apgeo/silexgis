@@ -374,6 +374,8 @@ export const groups = {
     'HistoryRestoreTests',
     // Acts recorded by hand: on accounts, on settings, and beside writes that bypass the save.
     'AccountHistoryTests', 'SettingsHistoryTests', 'BulkWriteHistoryTests',
+    // What the activity log stands on: the request's trace id and the sign-in a token names.
+    'ActivityGroundTests',
   ],
   admin: [
     'AdminMessagingTests', 'AdminTestSendRateLimitTests', 'DemoSeedIdempotencyTests',

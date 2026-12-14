@@ -92,7 +92,9 @@ Log.Logger = new LoggerConfiguration()
     // log is written through it — so an enricher added only to the configured logger never sees
     // the one event that carries a live credential by design.
     .Enrich.With(new CredentialScrubbingEnricher())
-    .WriteTo.Console()
+    // The trace id ends each line, as in the configured logger's template: it is the reference an
+    // error answer carries, so a line in the console can be found from what a person reports.
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj} {TraceId}{NewLine}{Exception}")
     .CreateBootstrapLogger();
 
 try
