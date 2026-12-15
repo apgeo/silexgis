@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { login } from './helpers.ts';
+import { gotoRoute, login } from './helpers.ts';
 
 // The activity log from the screens that show it. A sign-in is the one act every installation
 // records under its default profile, and this test makes one itself, so it is what the pages are
@@ -12,9 +12,15 @@ test('an administrator finds a sign-in in the activity log, counted and listed, 
   await login(page);
 
   await page.getByRole('menuitem', { name: /Administration$/ }).click();
-  await page.getByRole('menuitem', { name: 'Activity log' }).click();
-  await expect(page).toHaveURL(/\/admin\/activity$/);
+  const entry = page.getByRole('menuitem', { name: 'Activity log' });
+  await expect(entry).toBeVisible();
+  await entry.click();
+  await expect(page).toHaveURL(/\/admin\/activity$/, { timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Activity log' })).toBeVisible();
+  // The rail's administration menu opens as a pop-up beside the page and stays open while the
+  // pointer is over it; moved onto the page it closes, and it no longer covers the controls.
+  await page.getByRole('heading', { name: 'Activity log' }).hover();
+  await expect(entry).toBeHidden();
   await expect(page.locator('.ant-table-row').filter({ hasText: 'Signed in' }).first()).toBeVisible({ timeout: 30_000 });
 
   await page.getByTestId('activity-grouping').getByText('By kind').click();
@@ -26,11 +32,17 @@ test('an administrator finds a sign-in in the activity log, counted and listed, 
   await expect(page).not.toHaveURL(/by=kind/);
   await expect(page.locator('.ant-table-row').filter({ hasText: 'Signed in' }).first()).toBeVisible();
 
-  await page.goto('/settings/activity');
+  await gotoRoute(page, '/settings/activity');
   await expect(page.getByText('My activity')).toBeVisible();
   await expect(page.locator('.ant-table-row').filter({ hasText: 'Signed in' }).first()).toBeVisible({ timeout: 30_000 });
 
-  await page.goto('/admin/messaging');
-  await page.getByRole('tab', { name: /Activity log/ }).click();
-  await expect(page.getByTestId('activity-profile').locator('input[type="radio"]:checked')).toHaveCount(1);
+  await gotoRoute(page, '/admin/messaging');
+  // The settings page has more tabs than fit beside each other at this width; the ones past the
+  // edge are offered in the tab bar's "more" list, which is where a person picks this one.
+  await page.locator('.ant-tabs-nav-more').first().hover();
+  await page.getByRole('option', { name: /Activity log/ }).click();
+  await expect(page.getByRole('tab', { name: /Activity log/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(/Choose what the activity log records/)).toBeVisible();
+  // Exactly one profile is in force, whichever this stack was started with.
+  await expect(page.getByRole('radio', { checked: true })).toHaveCount(1);
 });

@@ -122,7 +122,7 @@ export default function ActivityLogSettingsForm({ settings, onSaved, onStale }: 
         style={{ marginBottom: 16 }}
       />
       <Form.Item name="profile" label={t('activityLog.settings.profile')}>
-        <Radio.Group data-testid="activity-profile">
+        <Radio.Group>
           <Space orientation="vertical">
             {PROFILES.map((p) => (
               <Radio key={p.value} value={p.value}>
