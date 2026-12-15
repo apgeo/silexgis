@@ -189,8 +189,8 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
       ? [{ key: 'admin/storage', icon: <HddOutlined />, label: t('nav.storage') }]
       : []),
     // Who did what, across the whole installation and without regard to what the reader may see:
-    // full administrators only, as the server answers it.
-    ...(gates.isFullAdmin
+    // the audit right, as for the change history, as the server answers it.
+    ...(gates.can('audit')
       ? [{ key: 'admin/activity', icon: <FieldTimeOutlined />, label: t('nav.activityLog') }]
       : []),
     // The sweeps an operator runs after an upgrade. Seeing them and how their last runs went is

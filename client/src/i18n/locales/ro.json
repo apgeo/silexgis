@@ -5250,7 +5250,8 @@
       "access-keys": "Chei de acces",
       "survey-uploads": "Încărcări de topografii",
       "scan-profiles": "Scanări · Profiluri de procesare",
-      "advanced": "Avansat"
+      "advanced": "Avansat",
+      "activity": "Activitate"
     },
     "visibility": {
       "label": "Cine poate vedea",
@@ -11978,7 +11979,7 @@
     },
     "settings": {
       "tab": "Jurnal de activitate",
-      "intro": "Alege ce înregistrează jurnalul de activitate despre ce fac oamenii aici și cât timp este păstrat. Doar administratorii deplini îl pot citi.",
+      "intro": "Alege ce înregistrează jurnalul de activitate despre ce fac oamenii aici și cât timp este păstrat. Activitatea altora o pot citi doar conturile cu dreptul de audit; fiecare își poate citi propria activitate în Setări.",
       "openLog": "Deschide jurnalul de activitate",
       "profile": "Ce se înregistrează",
       "profiles": {
@@ -12033,6 +12034,11 @@
       "keepVisitsDays": "Vizite (zile)"
     },
     "ms": "{{value}} ms",
-    "outcome": "Rezultat"
+    "outcome": "Rezultat",
+    "mine": {
+      "title": "Activitatea mea",
+      "intro": "Ce reține jurnalul de activitate despre felul în care folosești această instalare: autentificări, modificări, exporturi și altele, în măsura în care setările lui le înregistrează. Nimeni în afară de tine și de administratorii instalării nu îl poate citi.",
+      "empty": "Nimic înregistrat."
+    }
   }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
@@ -70,9 +71,10 @@ public enum ActivityOutcome
 }
 
 /// <summary>
-/// The activity log for administrators: acts listed with every filter the log can answer, and the
-/// same acts counted by person, kind, operation, day, record type or client. Nothing here is
-/// filtered by visibility — the page is the administrator's view of the whole installation.
+/// The activity log: acts listed with every filter the log can answer, and the same acts counted by
+/// person, kind, operation, day, record type or client, for holders of the audit right. Nothing here
+/// is filtered by visibility — it is the administrator's view of the whole installation. Every
+/// account may also list its own acts, and nobody else's.
 /// </summary>
 public static class ActivityLogEndpoints
 {
@@ -82,11 +84,25 @@ public static class ActivityLogEndpoints
     {
         var group = api.MapGroup("/admin/activity").WithTags("Admin");
         group.MapGet("", ListAsync)
-            .WithSummary("The activity log, newest first unless asked otherwise; administrators only.");
+            .WithValidation<ActivityFilter>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("The activity log, newest first unless asked otherwise; for holders of the audit right.");
         group.MapGet("/summary", SummaryAsync)
-            .WithSummary("The activity log counted by one property, under the same filters as the list; administrators only.");
+            .WithValidation<ActivityFilter>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("The activity log counted by one property, under the same filters as the list; for holders of the audit right.");
+        api.MapGet("/me/activity", MineAsync)
+            .WithTags("Me")
+            .WithSummary("The caller's own acts in the activity log, newest first.");
         return api;
     }
+
+    /// <summary>
+    /// Other people's acts are read under the audit right, the same right that opens the change
+    /// history: both span every record whatever the reader may otherwise see.
+    /// </summary>
+    private static bool MayReadEveryone(AccessContext ctx) =>
+        AccessEvaluator.Decide(ctx, AccessDomain.Audit, AccessAction.Read, null).Allowed;
 
     /// <summary>The filters the list and the summary share.</summary>
     public sealed record ActivityFilter(
@@ -117,7 +133,7 @@ public static class ActivityLogEndpoints
         var user = await userAccessor.GetAsync(ct);
         var ctx = await accessAccessor.GetAsync(ct);
         if (user is null || ctx is null) return TypedResults.Unauthorized();
-        if (!ctx.IsFullAdmin) return ApiProblems.Forbidden("access.forbidden");
+        if (!MayReadEveryone(ctx)) return ApiProblems.Forbidden("access.forbidden");
         if (Filtered(db, filter) is not { } query) return ApiProblems.BadRequest("activity.filter_invalid");
 
         query = sort switch
@@ -133,29 +149,7 @@ public static class ActivityLogEndpoints
         var labels = await ProfileDirectory.ResolveLabelsAsync(
             db, user, rows.Where(r => r.Session.UserId is not null).Select(r => r.Session.UserId!.Value), ct);
 
-        var items = rows.Select(r => new ActivityEventDto(
-            r.Event.Id,
-            r.Event.At,
-            r.Event.Kind,
-            r.Operation,
-            r.Event.TargetType,
-            r.Event.TargetId,
-            r.Event.TargetKey,
-            r.Event.Status,
-            r.Event.ProblemCode,
-            r.Event.DurationMs,
-            r.Event.TraceId?.ToString("N"),
-            r.Event.ChangeSetId,
-            r.Event.SessionId,
-            r.Event.Tab,
-            r.Session.UserId,
-            r.Session.UserId is { } id ? labels.GetValueOrDefault(id) : null,
-            r.Session.VisitorKey,
-            r.Session.SignInSession,
-            new ActivityContextDto(
-                r.Context.Client, r.Context.Ip?.ToString(), r.Context.Browser, r.Context.BrowserVersion, r.Context.Os,
-                r.Context.DeviceClass, r.Context.ClientVersion, r.Context.Language),
-            r.Event.Data is null ? null : JsonSerializer.Deserialize<JsonElement>(r.Event.Data))).ToList();
+        var items = rows.Select(r => ToDto(r, r.Session.UserId is { } id ? labels.GetValueOrDefault(id) : null)).ToList();
         return TypedResults.Ok(new PagedResult<ActivityEventDto>(items, p, size, total));
     }
 
@@ -170,7 +164,7 @@ public static class ActivityLogEndpoints
         var user = await userAccessor.GetAsync(ct);
         var ctx = await accessAccessor.GetAsync(ct);
         if (user is null || ctx is null) return TypedResults.Unauthorized();
-        if (!ctx.IsFullAdmin) return ApiProblems.Forbidden("access.forbidden");
+        if (!MayReadEveryone(ctx)) return ApiProblems.Forbidden("access.forbidden");
         if (!RouteEnums.TryParse<ActivityGrouping>(by, out var grouping))
         {
             return ApiProblems.InvalidEnum("by", RouteEnums.WireNames<ActivityGrouping>());
@@ -225,6 +219,56 @@ public static class ActivityLogEndpoints
 
         return TypedResults.Ok(groups);
     }
+
+    private static async Task<Results<Ok<PagedResult<ActivityEventDto>>, UnauthorizedHttpResult, ProblemHttpResult>> MineAsync(
+        SilexGisDbContext db,
+        IUserContextAccessor userAccessor,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        string? kind,
+        int? page,
+        int? pageSize,
+        CancellationToken ct)
+    {
+        var user = await userAccessor.GetAsync(ct);
+        if (user is null) return TypedResults.Unauthorized();
+
+        // The same filters as the administrators' list, with the account fixed to the caller's own.
+        var filter = new ActivityFilter(from, to, user.UserId, null, kind, null, null, null, null, null, null, null, null);
+        if (Filtered(db, filter) is not { } query) return ApiProblems.BadRequest("activity.filter_invalid");
+
+        var (p, size) = Paging.Normalize(page, pageSize);
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderByDescending(r => r.Event.At).ThenByDescending(r => r.Event.Id)
+            .Skip(Paging.Offset(p, size)).Take(size).ToListAsync(ct);
+        // The caller's own name is not looked up: the page already knows whose list it shows.
+        var items = rows.Select(r => ToDto(r, null)).ToList();
+        return TypedResults.Ok(new PagedResult<ActivityEventDto>(items, p, size, total));
+    }
+
+    private static ActivityEventDto ToDto(Row r, string? userName) => new(
+        r.Event.Id,
+        r.Event.At,
+        r.Event.Kind,
+        r.Operation,
+        r.Event.TargetType,
+        r.Event.TargetId,
+        r.Event.TargetKey,
+        r.Event.Status,
+        r.Event.ProblemCode,
+        r.Event.DurationMs,
+        r.Event.TraceId?.ToString("N"),
+        r.Event.ChangeSetId,
+        r.Event.SessionId,
+        r.Event.Tab,
+        r.Session.UserId,
+        userName,
+        r.Session.VisitorKey,
+        r.Session.SignInSession,
+        new ActivityContextDto(
+            r.Context.Client, r.Context.Ip?.ToString(), r.Context.Browser, r.Context.BrowserVersion, r.Context.Os,
+            r.Context.DeviceClass, r.Context.ClientVersion, r.Context.Language),
+        r.Event.Data is null ? null : JsonSerializer.Deserialize<JsonElement>(r.Event.Data));
 
     private sealed class Row
     {
@@ -313,5 +357,25 @@ public static class ActivityLogEndpoints
         }
 
         return query;
+    }
+}
+
+/// <summary>
+/// Bounds on the activity filters' words: each is matched against the whole log, so a bound keeps
+/// one query string from being the most expensive thing the page is asked. What the words mean is
+/// read by the list itself, which refuses a kind, client or reference it cannot read.
+/// </summary>
+public sealed class ActivityFilterValidator : AbstractValidator<ActivityLogEndpoints.ActivityFilter>
+{
+    public ActivityFilterValidator()
+    {
+        RuleFor(f => f.Kind).MaximumLength(400);
+        RuleFor(f => f.Operation).MaximumLength(100);
+        RuleFor(f => f.Target).MaximumLength(100);
+        RuleFor(f => f.Outcome).MaximumLength(20);
+        RuleFor(f => f.Reference).MaximumLength(40);
+        RuleFor(f => f.Client).MaximumLength(20);
+        RuleFor(f => f.Session).GreaterThan(0).When(f => f.Session is not null);
+        RuleFor(f => f.To).GreaterThan(f => f.From!.Value).When(f => f.From is not null && f.To is not null);
     }
 }

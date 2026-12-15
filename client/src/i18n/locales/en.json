@@ -5250,7 +5250,8 @@
       "access-keys": "Access keys",
       "survey-uploads": "Survey uploads",
       "scan-profiles": "Scans · Processing profiles",
-      "advanced": "Advanced"
+      "advanced": "Advanced",
+      "activity": "Activity"
     },
     "visibility": {
       "label": "Who can see this",
@@ -11978,7 +11979,7 @@
     },
     "settings": {
       "tab": "Activity log",
-      "intro": "Choose what the activity log records about what people do here, and how long it is kept. Only full administrators can read it.",
+      "intro": "Choose what the activity log records about what people do here, and how long it is kept. Only accounts with the audit right can read other people's activity; everyone can read their own under Settings.",
       "openLog": "Open the activity log",
       "profile": "What is recorded",
       "profiles": {
@@ -12033,6 +12034,11 @@
       "keepVisitsDays": "Visits (days)"
     },
     "ms": "{{value}} ms",
-    "outcome": "Outcome"
+    "outcome": "Outcome",
+    "mine": {
+      "title": "My activity",
+      "intro": "What the activity log holds about your own use of this installation: sign-ins, changes, exports and the rest, as far as its settings record them. Nobody but you and the installation's administrators can read it.",
+      "empty": "Nothing recorded."
+    }
   }
 }

@@ -3,6 +3,7 @@ import {
   BellOutlined,
   EnvironmentOutlined,
   EyeOutlined,
+  FieldTimeOutlined,
   FilterOutlined,
   CloudUploadOutlined,
   ControlOutlined,
@@ -35,6 +36,7 @@ const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   'access-keys': <KeyOutlined />,
   'survey-uploads': <CloudUploadOutlined />,
   'scan-profiles': <ControlOutlined />,
+  activity: <FieldTimeOutlined />,
   advanced: <SlidersOutlined />,
 };
 

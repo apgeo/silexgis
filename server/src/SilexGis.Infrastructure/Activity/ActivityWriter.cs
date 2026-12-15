@@ -37,6 +37,16 @@ internal sealed partial class ActivityWriter(
     private readonly ActivityWriteCache cache = new();
     private DateTimeOffset forgotAt;
 
+    /// <summary>
+    /// Reads the saved switches once before the host serves anything, so the first requests are
+    /// judged by them and no request shares its moment with the read.
+    /// </summary>
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await RefreshOnceAsync(cancellationToken);
+        await base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         forgotAt = time.GetUtcNow();
@@ -147,28 +157,32 @@ internal sealed partial class ActivityWriter(
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                var settings = scope.ServiceProvider.GetRequiredService<IAppSettingsService>();
-                switches.Apply(await settings.GetActivityLogAsync(stop));
-            }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception e)
-            {
-                // The configured switches stay as they are; the next pass tries again.
-                LogRefreshFailed(logger, e);
-            }
-
-            try
-            {
                 await Task.Delay(RefreshEvery, time, stop);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
+
+            await RefreshOnceAsync(stop);
+        }
+    }
+
+    private async Task RefreshOnceAsync(CancellationToken stop)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var settings = scope.ServiceProvider.GetRequiredService<IAppSettingsService>();
+            switches.Apply(await settings.GetActivityLogAsync(stop));
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            // The configured switches stay as they are; the next pass tries again.
+            LogRefreshFailed(logger, e);
         }
     }
 

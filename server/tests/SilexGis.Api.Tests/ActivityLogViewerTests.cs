@@ -100,6 +100,30 @@ public sealed class ActivityLogViewerTests : IAsyncLifetime, IDisposable, IClass
         (await admin.GetAsync($"{Route}?reference=zz")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task Every_account_reads_its_own_acts_and_nobody_elses()
+    {
+        using (var created = await admin.PostAsJsonAsync("/api/v1/cavers", new { fullName = $"Own {Guid.NewGuid():N}" }))
+        {
+            created.StatusCode.ShouldBe(HttpStatusCode.Created);
+        }
+
+        // The editor's own act: a refusal, which the Full profile keeps.
+        (await editor.GetAsync(Route)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await FlushAsync();
+
+        var own = await editor.GetFromJsonAsync<JsonElement>("/api/v1/me/activity");
+        var items = own.GetProperty("items").EnumerateArray().ToList();
+        items.ShouldContain(i => i.GetProperty("kind").GetString() == "refused" && i.GetProperty("operation").GetString() == "activityLogList");
+        items.ShouldAllBe(i => i.GetProperty("userId").GetGuid() != adminId);
+        items.ShouldNotContain(i => i.GetProperty("operation").GetString() == "caverCreate");
+
+        var refusedOnly = await editor.GetFromJsonAsync<JsonElement>("/api/v1/me/activity?kind=refused");
+        refusedOnly.GetProperty("items").EnumerateArray().ShouldAllBe(i => i.GetProperty("kind").GetString() == "refused");
+        (await editor.GetAsync("/api/v1/me/activity?kind=nonsense")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await factory.CreateClient().GetAsync("/api/v1/me/activity")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
     public ValueTask DisposeAsync()
     {
         Dispose();

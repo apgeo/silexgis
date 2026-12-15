@@ -90,6 +90,7 @@ describe('SettingsLayout', () => {
       'Access keys',
       'Survey uploads',
       'Scans · Processing profiles',
+      'Activity',
       'Advanced',
     ]);
 

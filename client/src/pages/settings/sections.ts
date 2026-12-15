@@ -17,6 +17,7 @@ export const SETTINGS_SECTIONS = [
   'access-keys',
   'survey-uploads',
   'scan-profiles',
+  'activity',
   'advanced',
 ] as const;
 

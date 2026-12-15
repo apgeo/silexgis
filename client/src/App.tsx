@@ -136,6 +136,7 @@ const PublicSurveyViewerPage = lazyRetrying(() => import('./pages/public/PublicS
 const AccessKeysSettingsPage = lazyRetrying(() => import('./pages/settings/AccessKeysSettingsPage.tsx'));
 const SurveyUploadSettingsPage = lazyRetrying(() => import('./pages/settings/SurveyUploadSettingsPage.tsx'));
 const ScanProfileSettingsPage = lazyRetrying(() => import('./pages/settings/ScanProfileSettingsPage.tsx'));
+const ActivitySettingsPage = lazyRetrying(() => import('./pages/settings/ActivitySettingsPage.tsx'));
 const AdvancedSettingsPage = lazyRetrying(() => import('./pages/settings/AdvancedSettingsPage.tsx'));
 
 function Loadable({ children }: { children: ReactNode }) {
@@ -328,6 +329,7 @@ export const routes: RouteObject[] = guarded([
               { path: 'access-keys', element: <Loadable><AccessKeysSettingsPage /></Loadable> },
               { path: 'survey-uploads', element: <Loadable><SurveyUploadSettingsPage /></Loadable> },
               { path: 'scan-profiles', element: <Loadable><ScanProfileSettingsPage /></Loadable> },
+              { path: 'activity', element: <Loadable><ActivitySettingsPage /></Loadable> },
               { path: 'advanced', element: <Loadable><AdvancedSettingsPage /></Loadable> },
             ],
           },
