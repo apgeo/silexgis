@@ -553,6 +553,18 @@
       "permsAdministrator": "Control deplin asupra instalației: vede și editează totul, inclusiv localizarea exactă a peșterilor protejate, conturile de utilizator, grupurile de permisiuni și setările.",
       "permsEditor": "Creează și editează conținut — peșteri, fenomene de suprafață, jurnale de tură, documente, vederi salvate — dar nu poate administra utilizatori sau permisiuni, iar localizarea exactă a peșterilor protejate rămâne ascunsă.",
       "permsViewer": "Nivelul de bază al unui cont autentificat: răsfoiește ce este partajat cu toate conturile și își păstrează propriile vederi salvate și liste de verificare, fără a edita conținut comun și fără a vedea localizări protejate."
+    },
+    "activityNotice": {
+      "text": "Această instalare ține o evidență a ce se face aici — autentificări, modificări și exporturi, precum și {{kept}}; înregistrările se păstrează cel mult {{days}} zile. Administratorii ei o pot citi; pe a ta o poți citi în Setări.",
+      "kept": {
+        "pagesOpened": "paginile pe care le deschizi",
+        "browserErrors": "erorile întâlnite de browserul tău",
+        "sensitiveReads": "momentele în care ți se arată exact un loc protejat",
+        "anonymousVisits": "vizitele paginilor publice",
+        "searchWords": "cuvintele pe care le cauți",
+        "networkAddress": "adresa de rețea de la care te conectezi",
+        "browserDetails": "browserul, sistemul și dispozitivul tău"
+      }
     }
   },
   "common": {

@@ -19,6 +19,14 @@ export interface AuthConfig {
   externalOnly: boolean;
   providers: ExternalProvider[];
   testLogins?: TestLogin[] | null;
+  /** Said before sign-in when the activity log keeps more about people than its Basic profile. */
+  activityNotice?: ActivityNotice | null;
+}
+
+/** What the activity log keeps beyond its Basic profile, by switch name, and the longest it keeps anything. */
+export interface ActivityNotice {
+  kept: string[];
+  keepDays: number;
 }
 
 export interface AuthConfigRead {

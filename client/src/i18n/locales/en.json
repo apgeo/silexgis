@@ -553,6 +553,18 @@
       "permsAdministrator": "Full control of the installation: sees and edits everything, including exact locations of protected caves, user accounts, permission groups and settings.",
       "permsEditor": "Creates and edits content — caves, surface features, trip logs, documents, saved views — but cannot manage users or permissions, and exact locations of protected caves stay hidden.",
       "permsViewer": "The signed-in baseline: browses what is shared with all accounts and keeps saved views and checklists of its own, without editing shared content or seeing protected locations."
+    },
+    "activityNotice": {
+      "text": "This installation keeps a record of what is done here — sign-ins, changes and exports, and also {{kept}} — for up to {{days}} days. Its administrators can read it; you can read your own under Settings.",
+      "kept": {
+        "pagesOpened": "the pages you open",
+        "browserErrors": "errors your browser meets",
+        "sensitiveReads": "when you are shown a protected place exactly",
+        "anonymousVisits": "visits to public pages",
+        "searchWords": "the words you search for",
+        "networkAddress": "the network address you connect from",
+        "browserDetails": "your browser, system and device"
+      }
     }
   },
   "common": {

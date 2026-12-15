@@ -92,6 +92,28 @@ public sealed class ActivityLogSettingsTests : IAsyncLifetime, IDisposable, ICla
     }
 
     [Fact]
+    public async Task The_sign_in_page_is_told_what_is_kept_beyond_basic_and_for_how_long()
+    {
+        var anonymous = factory.CreateClient();
+        try
+        {
+            (await admin.PutAsJsonAsync(Route, Body(full: false))).StatusCode.ShouldBe(HttpStatusCode.OK);
+            var basic = await anonymous.GetFromJsonAsync<JsonElement>("/api/v1/auth/config");
+            basic.TryGetProperty("activityNotice", out var none).ShouldBeTrue();
+            none.ValueKind.ShouldBe(JsonValueKind.Null);
+
+            (await admin.PutAsJsonAsync(Route, Body(full: true))).StatusCode.ShouldBe(HttpStatusCode.OK);
+            var notice = (await anonymous.GetFromJsonAsync<JsonElement>("/api/v1/auth/config")).GetProperty("activityNotice");
+            notice.GetProperty("kept").EnumerateArray().Select(k => k.GetString()).ShouldContain("networkAddress");
+            notice.GetProperty("keepDays").GetInt32().ShouldBeGreaterThanOrEqualTo(90);
+        }
+        finally
+        {
+            (await admin.PutAsJsonAsync(Route, Body(full: false))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
     public async Task A_named_profile_is_its_switches_and_a_custom_one_is_taken_switch_by_switch()
     {
         try

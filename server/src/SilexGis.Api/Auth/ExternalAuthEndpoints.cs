@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Activity;
 using SilexGis.Infrastructure.Identity;
 using SilexGis.Infrastructure.Persistence;
 
@@ -38,7 +39,8 @@ public static class ExternalAuthEndpoints
         return api;
     }
 
-    private static Ok<AuthConfigDto> Config(IOptions<AuthOptions> options, IOptions<TestLoginOptions> testLogins)
+    private static Ok<AuthConfigDto> Config(
+        IOptions<AuthOptions> options, IOptions<TestLoginOptions> testLogins, ActivitySwitches activity)
     {
         var value = options.Value;
         var providers = value.ExternalProviders
@@ -60,7 +62,12 @@ public static class ExternalAuthEndpoints
                 .Select(a => new TestLoginInfo(a.Email, testLogins.Value.Password, a.Kind))
                 .ToArray()
             : null;
-        return TypedResults.Ok(new AuthConfigDto(value.OpenRegistration, externalOnly, providers, demo));
+        // People are told before they sign in when the installation keeps more about them than the
+        // Basic profile does — what, and for how long.
+        var switches = activity.Current;
+        var kept = switches.KeptBeyondBasic();
+        var notice = kept.Count > 0 ? new ActivityNoticeDto(kept, switches.LongestKeptDays()) : null;
+        return TypedResults.Ok(new AuthConfigDto(value.OpenRegistration, externalOnly, providers, demo, notice));
     }
 
     private static async Task<IResult> StartAsync(
@@ -291,7 +298,14 @@ public sealed record AuthConfigDto(
     bool OpenRegistration,
     bool ExternalOnly,
     IReadOnlyList<ExternalProviderInfo> Providers,
-    IReadOnlyList<TestLoginInfo>? TestLogins = null);
+    IReadOnlyList<TestLoginInfo>? TestLogins = null,
+    ActivityNoticeDto? ActivityNotice = null);
+
+/// <summary>
+/// What the activity log keeps about people beyond its Basic profile (switch names), and the longest
+/// it keeps anything about a person: said on the sign-in page. Absent when nothing beyond Basic is kept.
+/// </summary>
+public sealed record ActivityNoticeDto(IReadOnlyList<string> Kept, int KeepDays);
 
 public sealed record ExternalProviderInfo(string Name, string DisplayName);
 

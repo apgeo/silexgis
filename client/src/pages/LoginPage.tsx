@@ -8,6 +8,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 import { authTransportProblem, fetchOrNull } from '../auth/authTransportProblem.ts';
 import { useAuthConfig } from '../auth/useAuthConfig.ts';
+import ActivityNoticeLine from './ActivityNoticeLine.tsx';
 import AuthCardFrame from './AuthCardFrame.tsx';
 
 type TwoFactorMethod = 'authenticator' | 'email' | 'sms';
@@ -594,6 +595,7 @@ export default function LoginPage() {
             </Flex>
           </>
         )}
+        {config?.activityNotice && <ActivityNoticeLine notice={config.activityNotice} />}
     </AuthCardFrame>
   );
 }

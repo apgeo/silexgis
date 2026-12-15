@@ -10281,6 +10281,11 @@ export interface components {
             /** Format: int32 */
             keepVisitsDays: number;
         };
+        ActivityNoticeDto: {
+            kept: string[];
+            /** Format: int32 */
+            keepDays: number;
+        };
         /** @enum {unknown} */
         ActivityState: "draft" | "proposed" | "planned" | "confirmed" | "done" | "published" | "cancelled" | "delayed";
         AdminSettingsDto: {
@@ -10696,6 +10701,7 @@ export interface components {
             externalOnly: boolean;
             providers: components["schemas"]["ExternalProviderInfo"][];
             testLogins?: null | components["schemas"]["TestLoginInfo"][];
+            activityNotice?: null | components["schemas"]["ActivityNoticeDto"];
         };
         AvatarPresetRequest: {
             preset: string;
@@ -43348,6 +43354,15 @@ export interface operations {
                     "application/json": components["schemas"]["PagedResultOfActivityEventDto"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -43390,6 +43405,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityGroupDto"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */

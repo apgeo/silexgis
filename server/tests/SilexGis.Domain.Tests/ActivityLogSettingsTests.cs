@@ -64,4 +64,15 @@ public sealed class ActivityLogSettingsTests
     {
         new ActivityLogSettings { Profile = ActivityLogProfile.Custom }.Resolved().Any.ShouldBeFalse();
     }
+
+    [Fact]
+    public void Only_switches_beyond_basic_that_concern_people_call_for_a_notice()
+    {
+        ActivitySwitchSet.Off.KeptBeyondBasic().ShouldBeEmpty();
+        ActivitySwitchSet.Basic.KeptBeyondBasic().ShouldBeEmpty();
+        (ActivitySwitchSet.Basic with { BackgroundJobs = true }).KeptBeyondBasic().ShouldBeEmpty();
+        ActivitySwitchSet.Standard.KeptBeyondBasic().ShouldBe(["pagesOpened", "browserErrors", "sensitiveReads", "networkAddress"]);
+        ActivitySwitchSet.Full.KeptBeyondBasic().Count.ShouldBe(7);
+        (ActivitySwitchSet.Full with { KeepPagesDays = 30, KeepVisitsDays = 900 }).LongestKeptDays().ShouldBe(900);
+    }
 }

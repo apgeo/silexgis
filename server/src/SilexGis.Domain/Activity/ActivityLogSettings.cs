@@ -137,6 +137,28 @@ public sealed record ActivitySwitchSet
         SignIns || ChangingActions || Exports || RefusedAttempts || BackgroundJobs || BrowserErrors || PagesOpened
         || SensitiveReads || AnonymousVisits || SearchWords;
 
+    /// <summary>
+    /// What is kept about people beyond the Basic profile, by switch name: what the sign-in page has
+    /// to tell people before they sign in. Empty when the switches go no further than Basic. Background
+    /// jobs are not about a person and are left out; the application version is part of Basic.
+    /// </summary>
+    public IReadOnlyList<string> KeptBeyondBasic()
+    {
+        var kept = new List<string>();
+        if (PagesOpened) kept.Add("pagesOpened");
+        if (BrowserErrors) kept.Add("browserErrors");
+        if (SensitiveReads) kept.Add("sensitiveReads");
+        if (AnonymousVisits) kept.Add("anonymousVisits");
+        if (SearchWords) kept.Add("searchWords");
+        if (NetworkAddress) kept.Add("networkAddress");
+        if (BrowserDetails) kept.Add("browserDetails");
+        return kept;
+    }
+
+    /// <summary>The longest any record about a person is kept, in days.</summary>
+    public int LongestKeptDays() =>
+        new[] { KeepSignInsDays, KeepActionsDays, KeepExportsDays, KeepErrorsDays, KeepPagesDays, KeepVisitsDays }.Max();
+
     public static readonly ActivitySwitchSet Off = new();
 
     public static readonly ActivitySwitchSet Basic = new()
