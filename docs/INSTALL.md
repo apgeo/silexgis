@@ -3164,6 +3164,7 @@ the reasoning beside each one.
 | `SILEXGIS__ActivityLog__KeepErrorsDays` | `365` | days browser-error rows are kept (1–3650) |
 | `SILEXGIS__ActivityLog__KeepPagesDays` | `365` | days page and search rows are kept (1–3650) |
 | `SILEXGIS__ActivityLog__KeepVisitsDays` | `365` | days anonymous-visit rows are kept (1–3650) |
+| `SILEXGIS__ActivityLog__RefreshSeconds` | `30` | how often each node rereads the switches an administrator saved, so a change made on one node reaches the others; the node it was saved on follows it at once. `0` reads them only at start-up, which is enough for an installation of one node |
 | `SILEXGIS__TestLogins__Enabled` | `false` | seeds three demo accounts (full administrator, editor, viewer) and prints their credentials on the sign-in page for anyone who reaches it. For throwaway test installations only — see "Running a test installation" above |
 | `SILEXGIS__TestLogins__Password` | `test-login-pass-1` | the one password all three demo accounts share. A change is applied to existing accounts at the next start, so the page never advertises a credential that does not work |
 | `SILEXGIS__TestLogins__AllowOnRealData` | `false` | with the test logins switched on, the installation refuses to start when its database holds an account other than the bootstrap administrator and the built-in development accounts, or a cave, trip or document owned by such an account — so an environment file copied from a test host cannot publish an administrator password on a real one. `true` says that is known and wanted |

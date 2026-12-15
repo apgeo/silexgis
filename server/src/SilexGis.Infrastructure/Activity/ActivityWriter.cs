@@ -2,6 +2,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
 
@@ -9,8 +10,8 @@ namespace SilexGis.Infrastructure.Activity;
 
 /// <summary>
 /// Writes the activity log from its queue, a batch at a time, off every request's path; and every
-/// half minute takes up the switches an administrator saved, so every node follows a change made
-/// on any one of them.
+/// half minute (by default) takes up the switches an administrator saved, so every node follows a
+/// change made on any one of them.
 /// </summary>
 /// <remarks>
 /// A batch is whatever has gathered while the previous one was being written, up to a limit: one
@@ -23,10 +24,10 @@ internal sealed partial class ActivityWriter(
     ActivitySwitches switches,
     IServiceScopeFactory scopes,
     TimeProvider time,
+    IOptions<ActivityLogOptions> options,
     ILogger<ActivityWriter> logger) : BackgroundService
 {
     private const int BatchSize = 500;
-    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DrainOnStop = TimeSpan.FromSeconds(5);
 
     // Ids are remembered for a day at most: pruning takes away contexts no sitting names any more,
@@ -153,11 +154,13 @@ internal sealed partial class ActivityWriter(
 
     private async Task RefreshLoopAsync(CancellationToken stop)
     {
+        if (options.Value.RefreshSeconds <= 0) return;
+        var every = TimeSpan.FromSeconds(options.Value.RefreshSeconds);
         while (!stop.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(RefreshEvery, time, stop);
+                await Task.Delay(every, time, stop);
             }
             catch (OperationCanceledException)
             {

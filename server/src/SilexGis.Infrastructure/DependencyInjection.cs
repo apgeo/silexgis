@@ -617,6 +617,8 @@ public static class DependencyInjection
 
         // The activity log: switches read on every request, a queue a request hands its act to, and
         // the one writer per node that empties it.
+        services.Configure<SilexGis.Infrastructure.Activity.ActivityLogOptions>(
+            configuration.GetSection(SilexGis.Infrastructure.Activity.ActivityLogOptions.SectionName));
         services.AddSingleton<SilexGis.Infrastructure.Activity.ActivitySwitches>();
         services.AddSingleton<SilexGis.Infrastructure.Activity.ActivityQueue>();
         services.AddHostedService<SilexGis.Infrastructure.Activity.ActivityWriter>();

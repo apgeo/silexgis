@@ -23,6 +23,7 @@ public sealed class ActivityLogSettingsTests : IAsyncLifetime, IDisposable, ICla
 {
     private const string Route = "/api/v1/admin/settings/activity-log";
 
+    private readonly string connectionString;
     private readonly SilexGisApiFactory factory;
     private readonly SilexGisApiFactory configured;
     private HttpClient admin = null!;
@@ -31,7 +32,8 @@ public sealed class ActivityLogSettingsTests : IAsyncLifetime, IDisposable, ICla
 
     public ActivityLogSettingsTests(PostgresFixture postgres)
     {
-        factory = new SilexGisApiFactory(postgres.ConnectionString);
+        connectionString = postgres.ConnectionString;
+        factory = new SilexGisApiFactory(connectionString);
         configured = new SilexGisApiFactory(postgres.ConnectionString, new Dictionary<string, string?>
         {
             ["ActivityLog:Profile"] = "Full",
@@ -134,6 +136,45 @@ public sealed class ActivityLogSettingsTests : IAsyncLifetime, IDisposable, ICla
             shown.GetProperty("profile").GetString().ShouldBe("custom");
             shown.GetProperty("signIns").GetBoolean().ShouldBeFalse();
             shown.GetProperty("pagesOpened").GetBoolean().ShouldBeTrue();
+        }
+        finally
+        {
+            (await admin.PutAsJsonAsync(Route, Body(full: false))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task Another_node_takes_up_a_save_at_its_next_reread_and_one_told_not_to_reread_keeps_its_own()
+    {
+        try
+        {
+            (await admin.PutAsJsonAsync(Route, Body(full: false))).StatusCode.ShouldBe(HttpStatusCode.OK);
+            using var rereading = new SilexGisApiFactory(connectionString, new Dictionary<string, string?>
+            {
+                ["ActivityLog:RefreshSeconds"] = "1",
+            });
+            using var once = new SilexGisApiFactory(connectionString, new Dictionary<string, string?>
+            {
+                ["ActivityLog:RefreshSeconds"] = "0",
+            });
+            var rereadingSwitches = rereading.Services.GetRequiredService<ActivitySwitches>();
+            var onceSwitches = once.Services.GetRequiredService<ActivitySwitches>();
+            rereadingSwitches.Current.AnonymousVisits.ShouldBeFalse();
+            onceSwitches.Current.AnonymousVisits.ShouldBeFalse();
+
+            // Saved through a third node, so neither of the two was told by its own request.
+            (await admin.PutAsJsonAsync(Route, Body(full: true))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!rereadingSwitches.Current.AnonymousVisits && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+
+            rereadingSwitches.Current.AnonymousVisits.ShouldBeTrue();
+            // The rereading node has been through at least one interval by now, and this one never
+            // looked again: it is what an installation of one node configured this way does.
+            onceSwitches.Current.AnonymousVisits.ShouldBeFalse();
         }
         finally
         {

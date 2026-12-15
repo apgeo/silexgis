@@ -373,6 +373,11 @@ public sealed class SilexGisApiFactory : WebApplicationFactory<Program>
         // another class, which owns its own database, but every act a test made would be one more
         // write for the suite to wait on; the classes that test the log switch it on.
         builder.UseSetting("ActivityLog:Profile", "Off");
+        // Nor does it read the saved switches again after start-up. Each test host is one node,
+        // which follows a change saved through it at once; a read every half minute would only
+        // land, now and then, inside a request a test is counting the database commands of. A
+        // class testing the reread passes its own interval, which is applied after this.
+        builder.UseSetting("ActivityLog:RefreshSeconds", "0");
         // The file store and the key ring default to a path under the test binaries, which every
         // host in the process would otherwise share. Keyed by database name they are per test
         // class — the same place for every factory a class builds, and nowhere another class
