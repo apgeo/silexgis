@@ -9,10 +9,11 @@ pane beside the map, the pop-out 3D window and the page of an upload's results �
 page as a library (`src/caveview/loadDankezCaveView.ts`, `src/caveview/secondViewerHost.ts`,
 `src/components/caveview/SecondViewerPanel.tsx`). CaveView.js stays the default.
 
-## The library: `lib/v2.5.15-slx.11/`
+## The library: `lib/v2.5.19-slx.12/`
 
-Release `v2.5.15-slx.11` of this project's fork, https://github.com/apgeo/CaveView.js: tag
-`v2.5.15-slx.11` at commit `3c5ea236`. The viewer reports itself as `2.5.15+3c5ea236`. 27 files, 4,316,411 bytes; the
+Release `v2.5.19-slx.12` of this project's fork, https://github.com/apgeo/CaveView.js: tag
+`v2.5.19-slx.12` at commit `c713d26f`, based on upstream LochViewer 2.5.19. The viewer reports itself as
+`2.5.19+c713d26f`. 30 files, 4,338,555 bytes; the
 JavaScript is about 2.5 MB (0.8 MB compressed) and the wall texture alone 1.2 MB. Since `v2.5.15-slx.6`
 the viewer speaks Romanian, and for `.lox` and `.3d` files it lists exactly the stations CaveView.js
 lists for the same file; since `v2.5.15-slx.7` a click on one of those stations reports it whether or
@@ -22,12 +23,15 @@ the whole interface there), and a hosted viewer keeps the reader's view when it 
 projection is switched. Since `v2.5.15-slx.9` a host can leave out groups of the full interface's controls
 (this application leaves them all in). Since `v2.5.15-slx.10` the viewer says which build it is — an
 "About this viewer" control on its strip and in its full interface, and `build` in what it reports when
-it is ready — and its full interface offers the same six colourings of the survey legs as its strip. In
-this release the About control gives way on a strip too narrow even for both menus, as on a phone, so
-the layers menu stays in reach.
+it is ready — and its full interface offers the same six colourings of the survey legs as its strip. Since
+`v2.5.15-slx.11` the About control gives way on a strip too narrow even for both menus, as on a phone, so
+the layers menu stays in reach. This release moves the fork onto upstream 2.5.19: its help guide can be
+used from the keyboard (drawn over the viewer, inside it, and closed with Escape), its compass is a
+button, and its contour altitude labels are redrawn; upstream's new surface export is the standalone
+application's and is not in this folder.
 
 **Vendored unchanged.** The folder is the release's `lib/` byte for byte, and
-`lib/v2.5.15-slx.11.SHA256SUMS` is the release's own checksum list for it. The client's unit
+`lib/v2.5.19-slx.12.SHA256SUMS` is the release's own checksum list for it. The client's unit
 tests check every file against that list and that the folder holds nothing else, so an edited or
 added file fails them. `src/caveview/lochviewer.d.ts` is the folder's `lochviewer.d.ts` with a
 header in front; the same tests check it is otherwise identical.
@@ -50,7 +54,7 @@ mounted in, and fetches its own parts, workers, fonts and texture from beside `l
   let browsers keep these files, whose release is in their path, for good;
 - a page that sets a Content-Security-Policy beyond `frame-ancestors` (this application does not)
   needs `script-src 'self'`, `worker-src 'self'`, `font-src 'self'`, `img-src 'self' blob: data:`,
-  `connect-src 'self' blob:` and `style-src 'self'` — no `'unsafe-inline'` since this release.
+  `connect-src 'self' blob:` and `style-src 'self'` — no `'unsafe-inline'`.
 
 A hosted library never sends a request off this application's origin: its build has no map, terrain,
 proxy, Google or font-service code at all, and the fork's folder check refuses any address outside
@@ -60,9 +64,9 @@ an exact allow-list.
 another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
-git clone --branch v2.5.15-slx.11 https://github.com/apgeo/CaveView.js
+git clone --branch v2.5.19-slx.12 https://github.com/apgeo/CaveView.js
 cd CaveView.js
-git checkout 3c5ea236
+git checkout c713d26f
 npm ci --ignore-scripts
 npm run build:library      # into dist-library/; ends by running npm run check:library
 ```
