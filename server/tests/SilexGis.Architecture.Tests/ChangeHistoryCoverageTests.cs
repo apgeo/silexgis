@@ -61,6 +61,10 @@ public class ChangeHistoryCoverageTests
         ["OpenIddictEntityFrameworkCoreScope"] = Machinery + ": a sign-in scope",
         ["OpenIddictEntityFrameworkCoreToken"] = Secret,
         ["PhotoImportSession"] = "an import in progress; what it commits is recorded",
+        ["PipelineProject"] = "a linked repository holds a stored access token, which a diff must not copy; "
+            + "the survey versions it builds are in the history",
+        ["PipelineRun"] = Machinery + ": a build of a linked repository; the survey version it becomes is in the history",
+        ["PipelineStepRun"] = Machinery + ": a step of a build of a linked repository",
         ["ProcessingJob"] = Machinery + ": the job queue",
         ["ScanArtifact"] = Derived + ": what processing a scan produced",
         ["ScanProfileChoice"] = "a person's own preference: the profile offered to them next time",

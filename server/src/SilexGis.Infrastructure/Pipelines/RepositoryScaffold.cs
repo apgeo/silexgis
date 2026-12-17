@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
+using System.Text;
+using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Surveys;
+using SilexGis.Infrastructure.Surveys;
+using Therion.Workspace.Import;
+
+namespace SilexGis.Infrastructure.Pipelines;
+
+/// <summary>
+/// Turns an unpacked repository into a project the survey compiler can build with the outputs a
+/// build takes, around the repository's own Therion configuration.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Two files are written. Beside the repository's configuration, a copy of it with its own
+/// <c>export</c> commands turned into comments (see <see cref="TherionConfigText"/>); it sits in the
+/// same directory so the sources it names are found where the repository's own build finds them,
+/// Therion resolving a source from the directory of the file that names it. At the repository's
+/// root, a configuration of the build's own that inputs that copy and then gives the build's
+/// exports, with a layout of its own for the drawings; the compiler is handed this one, because a
+/// compile is started at the root of what it is given.
+/// </para>
+/// <para>
+/// The exports and the paths they write are planned by the same library an upload's are, so
+/// what the store stage expects is what the configuration asks for. The configuration the build
+/// gives is the library's, with its one <c>source</c> line replaced by the <c>input</c> of the copy.
+/// </para>
+/// <para>
+/// A configuration that gives a <c>system</c> command is refused, as is any file it inputs that
+/// gives one. Files the repository's configuration inputs keep their own exports: they are read
+/// as written, and a build whose inputs export to a folder that does not exist fails as the
+/// repository's own build would.
+/// </para>
+/// </remarks>
+public static class RepositoryScaffold
+{
+    /// <summary>The build's own configuration, at the repository's root.</summary>
+    public const string ConfigFileName = "silexgis-build.thconfig";
+
+    /// <summary>The copy of the repository's configuration, beside it.</summary>
+    public const string CopyFileName = "silexgis-source.thconfig";
+
+    /// <summary>The folder the build's outputs are written to.</summary>
+    public const string OutputDirectory = "silexgis-out";
+
+    private const string ProjectName = "silexgis";
+
+    private const int MaxInputDepth = 8;
+
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+
+    /// <summary>
+    /// Writes the build's configuration into <paramref name="projectDirectory"/>, which holds the
+    /// unpacked repository. Throws <see cref="SurveyPipelineException"/> when the repository
+    /// cannot be built as it stands.
+    /// </summary>
+    public static SurveyScaffold Write(string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale)
+    {
+        var root = Path.GetFullPath(projectDirectory);
+        if (File.Exists(Path.Combine(root, PipelineDefinition.FileName)))
+        {
+            throw new SurveyPipelineException(
+                SurveyPipelineFailures.PipelineFileUnsupported,
+                $"The repository holds {PipelineDefinition.FileName}, which this server does not read yet. Remove it, or build without it, to use the default settings.");
+        }
+
+        var relative = PipelineDefinition.RelativePath(thconfig)
+            ?? throw new SurveyPipelineException(SurveyPipelineFailures.SourceInvalid, "The Therion configuration is not a path inside the repository.");
+        var configPath = Under(root, relative);
+        if (!File.Exists(configPath))
+        {
+            throw new SurveyPipelineException(
+                SurveyPipelineFailures.SourceMissing, $"The repository has no Therion configuration at '{relative}'.");
+        }
+
+        var text = File.ReadAllText(configPath);
+        RefuseCommands(root, relative, text, depth: 0, visited: new HashSet<string>(StringComparer.Ordinal) { relative });
+
+        var directory = relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : "";
+        var copyRelative = directory.Length == 0 ? CopyFileName : directory + "/" + CopyFileName;
+        File.WriteAllText(Under(root, copyRelative), TherionConfigText.WithoutExports(text), Utf8);
+
+        var exports = new List<ExportItem>();
+        var names = new List<string>();
+        foreach (var name in outputs.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (ScaffoldExportPresets.Catalogue.TryGetValue(name, out var items))
+            {
+                exports.AddRange(items);
+                names.AddRange(items.Select(_ => name));
+            }
+        }
+
+        var options = new ScaffoldOptions
+        {
+            ProjectName = ProjectName,
+            OutputDir = OutputDirectory,
+            Scale = scale,
+            Exports = exports,
+        };
+
+        var planned = TopodroidProjectScaffold.BuildThconfig(options);
+        var sourceLine = $"source {ProjectName}.th\n";
+        var at = planned.IndexOf(sourceLine, StringComparison.Ordinal);
+        if (at < 0 || planned.IndexOf(sourceLine, at + 1, StringComparison.Ordinal) >= 0)
+        {
+            throw new InvalidOperationException("The planned configuration does not name its source once.");
+        }
+
+        var config = planned.Replace(sourceLine, string.Create(CultureInfo.InvariantCulture, $"input \"{copyRelative}\"\n"), StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(root, ConfigFileName), config, Utf8);
+        Directory.CreateDirectory(Path.Combine(root, OutputDirectory));
+
+        var expected = TopodroidProjectScaffold.ExpectedOutputs(options);
+        return new SurveyScaffold(
+            ConfigFileName,
+            [.. expected.Select((e, i) => new SurveyExpectedOutput(names[i], e.RelativePath))],
+            [],
+            Georeferenced: false,
+            [ConfigFileName, copyRelative]);
+    }
+
+    /// <summary>
+    /// Refuses the configuration when it, or any file it inputs, gives a command a build does not
+    /// run. Fails closed: an input that cannot be followed inside the repository — an absolute
+    /// path, one that leaves it, one that is not there, or one past the depth Therion would reach
+    /// in a sane project — is refused too, because what it names cannot be checked.
+    /// </summary>
+    private static void RefuseCommands(string root, string relative, string text, int depth, HashSet<string> visited)
+    {
+        if (TherionConfigText.Refusals(text) is [var first, ..])
+        {
+            throw new SurveyPipelineException(
+                SurveyPipelineFailures.ConfigRefused,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{relative}, line {first.Line}: '{first.Command}' runs a program on the server, which a build does not do. Remove the line to build here."));
+        }
+
+        var directory = relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : "";
+        foreach (var input in TherionConfigText.Inputs(text))
+        {
+            // Beside the file that names it, as Therion looks first; else from the repository's root.
+            var found = new[] { Resolved(directory, input), Resolved("", input) }
+                .OfType<string>()
+                .Where(candidate => File.Exists(Under(root, candidate)))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (found.Count == 0)
+            {
+                throw new SurveyPipelineException(
+                    SurveyPipelineFailures.ConfigRefused,
+                    $"{relative}: the input '{input}' is not a file inside the repository, so a build cannot check what it holds. Name a file of the repository by a relative path.");
+            }
+
+            if (depth + 1 > MaxInputDepth)
+            {
+                throw new SurveyPipelineException(
+                    SurveyPipelineFailures.ConfigRefused,
+                    string.Create(CultureInfo.InvariantCulture, $"{relative}: inputs are nested more than {MaxInputDepth} deep, which a build does not follow."));
+            }
+
+            foreach (var path in found.Where(visited.Add))
+            {
+                RefuseCommands(root, path, File.ReadAllText(Under(root, path)), depth + 1, visited);
+            }
+        }
+    }
+
+    /// <summary>A path written in a file of <paramref name="directory"/>, resolved against it; null when it leaves the repository.</summary>
+    private static string? Resolved(string directory, string written)
+    {
+        var path = written.Replace('\\', '/');
+        if (path.StartsWith('/') || Path.IsPathRooted(path))
+        {
+            return null;
+        }
+
+        var parts = new List<string>(directory.Split('/', StringSplitOptions.RemoveEmptyEntries));
+        foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == "..")
+            {
+                if (parts.Count == 0)
+                {
+                    return null;
+                }
+
+                parts.RemoveAt(parts.Count - 1);
+            }
+            else if (part != ".")
+            {
+                parts.Add(part);
+            }
+        }
+
+        return parts.Count == 0 ? null : PipelineDefinition.RelativePath(string.Join('/', parts));
+    }
+
+    private static string Under(string root, string relative) =>
+        Path.Combine([root, .. relative.Split('/', StringSplitOptions.RemoveEmptyEntries)]);
+}

@@ -39,6 +39,7 @@ const KIND_LABEL_KEYS: Record<SurveySourceInfo['kind'], string> = {
   pointCloud: 'surveySources.kinds.pointCloud',
   lidarRawSession: 'surveySources.kinds.lidarRawSession',
   hdmSession: 'surveySources.kinds.hdmSession',
+  repositorySnapshot: 'surveySources.kinds.repositorySnapshot',
 };
 
 /**

@@ -8268,6 +8268,81 @@
       "refinedSent": "Sesiunea rafinată a fost trimisă ca următoarea versiune a scanării."
     }
   },
+  "pipelines": {
+    "title": "Depozite",
+    "experimental": "Experimental",
+    "add": "Leagă un depozit",
+    "explanation": "Un depozit git care ține proiectul Therion al acestei peșteri. Ramura lui este verificată la fiecare {{minutes}} minute; fiecare commit nou este compilat într-o versiune nouă a unei topografii a peșterii, listată cu topografiile de mai sus.",
+    "explanationUnwatched": "Un depozit git care ține proiectul Therion al acestei peșteri. Fiecare construire compilează ultimul commit al ramurii într-o versiune nouă a unei topografii a peșterii, listată cu topografiile de mai sus. Această instalare nu urmărește ramurile: o construire pornește când o cere cineva.",
+    "noCompiler": "Această instalare nu are compilator Therion, așa că o construire este arhivată, dar nu compilată.",
+    "none": "Niciun depozit nu este legat de această peșteră.",
+    "name": "Nume",
+    "repository": "Depozit",
+    "lastSeen": "Ultimul commit văzut",
+    "notWatched": "Neurmărit",
+    "unreachable": "Nu a putut fi citit",
+    "actions": "Acțiuni",
+    "buildNow": "Construiește acum",
+    "buildQueued": "Construirea a fost pusă în așteptare.",
+    "busy": "O construire a acestui depozit nu s-a terminat încă.",
+    "removeConfirm": "Dezlegi acest depozit? Topografia construită din el și toate versiunile ei rămân la peșteră.",
+    "remove": "Dezleagă",
+    "noRuns": "Nu s-a construit încă nimic.",
+    "when": "Pornită",
+    "trigger": "Pornită de",
+    "commit": "Commit",
+    "status": "Stare",
+    "steps": "Pași",
+    "details": "Detalii",
+    "openVersion": "Deschide versiunea",
+    "addTitle": "Leagă un depozit",
+    "editTitle": "Setările depozitului",
+    "repositoryUrl": "Adresa depozitului",
+    "repositoryUrlHint": "Adresa https:// de la care l-ai clona, fără nume de utilizator sau parolă în ea.",
+    "repositoryUrlHintLocal": "Adresa https:// de la care l-ai clona, fără nume de utilizator sau parolă în ea, sau o cale file:/// pe acest server.",
+    "branch": "Ramură",
+    "thconfig": "Configurația Therion",
+    "thconfigHint": "Calea ei în depozit, de exemplu thconfig sau pestera/thconfig. Exporturile ei proprii sunt lăsate deoparte; construirea face rezultatele pe care le folosesc topografiile peșterii.",
+    "scale": "Scara desenelor",
+    "scaleHint": "Gol înseamnă valoarea implicită a instalării.",
+    "username": "Nume de utilizator",
+    "token": "Token de acces",
+    "tokenHint": "Pentru un depozit privat: un token care îl poate doar citi. Este păstrat criptat și nu mai este afișat.",
+    "tokenKept": "Un token este păstrat. Scrie unul nou ca să-l înlocuiești sau lasă câmpul gol ca să-l păstrezi. Mutarea adresei pe alt server îl uită.",
+    "clearToken": "Uită tokenul păstrat",
+    "watching": "Urmărește ramura",
+    "watchingHint": "Oprit, depozitul este construit doar când o cere cineva.",
+    "triggers": {
+      "poll": "Un commit nou",
+      "manual": "Manual"
+    },
+    "statuses": {
+      "queued": "În așteptare",
+      "running": "În lucru",
+      "succeeded": "Construită",
+      "failed": "Eșuată",
+      "skipped": "Sărită"
+    },
+    "stepNames": {
+      "fetch": "Preluare",
+      "compile": "Compilare",
+      "ingest": "Stocare"
+    },
+    "errors": {
+      "git_auth": "Depozitul a refuzat numele de utilizator sau tokenul.",
+      "git_not_found": "Nu există niciun depozit la acea adresă.",
+      "git_unreachable": "Serverul depozitului nu a putut fi contactat.",
+      "branch_missing": "Depozitul nu are o astfel de ramură.",
+      "git_timeout": "Citirea depozitului a durat prea mult.",
+      "repository_too_large": "Depozitul este mai mare decât construiește acest server.",
+      "git_failed": "git nu a putut citi depozitul.",
+      "git_unavailable": "Acest server nu poate rula git.",
+      "token_unreadable": "Tokenul păstrat nu mai poate fi citit. Scrie-l din nou.",
+      "definition_invalid": "Setările de construire ale depozitului nu au putut fi citite.",
+      "private_address": "Adresa depozitului este în rețeaua acestui server, unde construirile nu ajung.",
+      "unexpected": "Ceva nu a mers pe server; jurnalul lui are restul."
+    }
+  },
   "surveySources": {
     "loadFailed": "Sursele arhivate ale acestei peșteri nu au putut fi citite acum. Asta nu spune nimic despre dacă a fost arhivată vreuna.",
     "title": "Surse topografice",
@@ -8290,7 +8365,8 @@
       "topoDroidArchive": "Export din aplicație",
       "pointCloud": "Nor de puncte",
       "lidarRawSession": "Înregistrare brută de scaner",
-      "hdmSession": "Sesiune de cartare a scanerului"
+      "hdmSession": "Sesiune de cartare a scanerului",
+      "repositorySnapshot": "Instantaneu de depozit git"
     },
     "problems": {
       "formatUnsupported": "Arhivează o sursă topografică: Therion .th, .th2 sau .thconfig, Survex .svx, un .log de compilare sau exportul .zip al unei aplicații de topografie.",

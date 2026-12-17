@@ -8268,6 +8268,81 @@
       "refinedSent": "Refined session sent as the scan’s next version."
     }
   },
+  "pipelines": {
+    "title": "Repositories",
+    "experimental": "Experimental",
+    "add": "Link a repository",
+    "explanation": "A git repository holding this cave's Therion project. Its branch is looked at every {{minutes}} minutes; each new commit is compiled into a new version of a survey of this cave, listed with the surveys above.",
+    "explanationUnwatched": "A git repository holding this cave's Therion project. Each build compiles the head of its branch into a new version of a survey of this cave, listed with the surveys above. This installation does not watch branches: builds start when somebody asks for one.",
+    "noCompiler": "This installation has no Therion compiler, so a build is archived but not compiled.",
+    "none": "No repository is linked to this cave.",
+    "name": "Name",
+    "repository": "Repository",
+    "lastSeen": "Last commit seen",
+    "notWatched": "Not watched",
+    "unreachable": "Could not be read",
+    "actions": "Actions",
+    "buildNow": "Build now",
+    "buildQueued": "The build is queued.",
+    "busy": "A build of this repository has not finished yet.",
+    "removeConfirm": "Unlink this repository? The survey it built, and every version of it, stay with the cave.",
+    "remove": "Unlink",
+    "noRuns": "Nothing has been built yet.",
+    "when": "Started",
+    "trigger": "Started by",
+    "commit": "Commit",
+    "status": "Status",
+    "steps": "Steps",
+    "details": "Details",
+    "openVersion": "Open the version",
+    "addTitle": "Link a repository",
+    "editTitle": "Repository settings",
+    "repositoryUrl": "Repository address",
+    "repositoryUrlHint": "The https:// address you would clone it from, without a user name or password in it.",
+    "repositoryUrlHintLocal": "The https:// address you would clone it from, without a user name or password in it, or a file:/// path on this server.",
+    "branch": "Branch",
+    "thconfig": "Therion configuration",
+    "thconfigHint": "Its path inside the repository, such as thconfig or cave/thconfig. Its own exports are left out; the build makes the outputs the cave's surveys use.",
+    "scale": "Drawing scale",
+    "scaleHint": "Empty uses the installation's default.",
+    "username": "User name",
+    "token": "Access token",
+    "tokenHint": "For a private repository: a token that may only read it. Kept encrypted and never shown again.",
+    "tokenKept": "A token is kept. Type a new one to replace it, or leave this empty to keep it. Moving the address to another server forgets it.",
+    "clearToken": "Forget the kept token",
+    "watching": "Watch the branch",
+    "watchingHint": "Off, the repository is built only when somebody asks.",
+    "triggers": {
+      "poll": "A new commit",
+      "manual": "By hand"
+    },
+    "statuses": {
+      "queued": "Queued",
+      "running": "Running",
+      "succeeded": "Built",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "stepNames": {
+      "fetch": "Fetch",
+      "compile": "Compile",
+      "ingest": "Store"
+    },
+    "errors": {
+      "git_auth": "The repository refused the user name or token.",
+      "git_not_found": "There is no repository at that address.",
+      "git_unreachable": "The repository's server could not be reached.",
+      "branch_missing": "The repository has no such branch.",
+      "git_timeout": "Reading the repository took too long.",
+      "repository_too_large": "The repository is larger than this server builds.",
+      "git_failed": "git could not read the repository.",
+      "git_unavailable": "This server cannot run git.",
+      "token_unreadable": "The kept token can no longer be read. Type it again.",
+      "definition_invalid": "The repository's build settings could not be read.",
+      "private_address": "The repository's address is on this server's own network, which builds do not reach.",
+      "unexpected": "Something went wrong on the server; its log has the rest."
+    }
+  },
   "surveySources": {
     "loadFailed": "This cave's survey sources could not be read just now. This says nothing about whether any have been archived.",
     "title": "Survey sources",
@@ -8290,7 +8365,8 @@
       "topoDroidArchive": "Survey app export",
       "pointCloud": "Point cloud",
       "lidarRawSession": "Raw scanner recording",
-      "hdmSession": "Scanner mapping session"
+      "hdmSession": "Scanner mapping session",
+      "repositorySnapshot": "Git repository snapshot"
     },
     "problems": {
       "formatUnsupported": "Archive a survey source: Therion .th, .th2 or .thconfig, Survex .svx, a compilation .log, or a survey app's .zip export.",

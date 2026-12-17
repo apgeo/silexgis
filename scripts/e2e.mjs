@@ -222,6 +222,12 @@ const apiEnv = forTheApi(process.env, {
   // be willing to send a browser back to. Without this every sign-in dies at the redirect.
   SILEXGIS__Auth__AdditionalRedirectUris__0: `http://localhost:${DEV_PORT}/auth/callback`,
   SILEXGIS__Scans__HandoffRoot: SCAN_HANDOFF_DIR,
+  // Building a cave's survey from a git repository is off unless switched on, and its spec links a
+  // repository the spec itself makes on this machine, which only a local address can name. No
+  // watch: a build starts when the spec asks for one, so nothing runs on a schedule of its own.
+  SILEXGIS__Pipeline__Enabled: 'true',
+  SILEXGIS__Pipeline__AllowLocalRepositories: 'true',
+  SILEXGIS__Pipeline__PollInterval: '00:00:00',
 });
 
 function run(cmd, argv, opts = {}) {

@@ -266,6 +266,19 @@ public static class ProcessingJobKinds
     public const string SurveyUploadPipeline = "survey-upload-pipeline";
 
     /// <summary>
+    /// Fetch one commit of a pipeline project's repository and hand it to a survey upload's run.
+    /// Payload: <c>{ "pipelineRunId": "…" }</c>. Queued by the branch's watch, or by somebody asking
+    /// for a build.
+    /// </summary>
+    public const string PipelineRun = "pipeline-run";
+
+    /// <summary>
+    /// Look at the heads of the watched branches of every pipeline project due a look, and queue
+    /// a run for each that moved. No payload. Queued by the pipeline scheduler.
+    /// </summary>
+    public const string PipelinePoll = "pipeline-poll";
+
+    /// <summary>
     /// The same run for an upload that is a point cloud, under a kind of its own because of where
     /// it waits: tiling a cloud is minutes to hours in the worker, and a wait that long on the
     /// general lane would stand in front of every conversion and import behind it. Payload and

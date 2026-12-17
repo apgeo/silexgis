@@ -29,8 +29,10 @@ public sealed class PointCloudPipelineHandler(
     SurveyUploadArtefactStore artefacts,
     FeatureWriteService features,
     PointCloudProcessing pointClouds,
+    IOptions<Pipelines.PipelineOptions> pipelineOptions,
+    TimeProvider clock,
     ILogger<SurveyUploadPipelineHandler> logger)
-    : SurveyUploadPipelineHandler(db, fileStore, compiler, options, compilerOptions, filesOptions, artefacts, features, pointClouds, logger)
+    : SurveyUploadPipelineHandler(db, fileStore, compiler, options, compilerOptions, filesOptions, artefacts, features, pointClouds, pipelineOptions, clock, logger)
 {
     public override string Kind => ProcessingJobKinds.PointCloudPipeline;
 }

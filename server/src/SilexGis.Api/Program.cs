@@ -66,6 +66,7 @@ using SilexGis.Api.Features.Statistics;
 using SilexGis.Api.Features.Sync;
 using SilexGis.Api.Features.Storage;
 using SilexGis.Api.Features.TestData;
+using SilexGis.Api.Features.Pipelines;
 using SilexGis.Api.Features.SurveyUploads;
 using SilexGis.Api.Features.Tags;
 using SilexGis.Api.Features.Taxonomies;
@@ -238,6 +239,7 @@ try
     builder.Services.AddDataProtection()
         .SetApplicationName("silexgis")
         .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+    builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.IPipelineTokenProtector, SilexGis.Api.Features.Pipelines.PipelineTokenProtector>();
     builder.Services.AddSingleton<IFileAccessTokenService, FileAccessTokenService>();
     builder.Services.AddSingleton<ITerrainRasterTokenService, TerrainRasterTokenService>();
     builder.Services.AddSingleton<ICavePotentialRasterTokenService, CavePotentialRasterTokenService>();
@@ -787,6 +789,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapTerrainDerivativeEndpoints();
     api.MapSyncEndpoints();
     api.MapSurveyUploadEndpoints();
+    api.MapPipelineEndpoints();
     api.MapProcessingProfileEndpoints();
     api.MapStorageEndpoints();
     api.MapStorageReportEndpoints();

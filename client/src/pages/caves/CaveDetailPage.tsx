@@ -82,6 +82,7 @@ import ReadFailedResult from '../../components/ReadFailedResult.tsx';
 import { readFailureEndsPage } from '../../components/readFailure.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import CaveSurveysSection from './CaveSurveysSection.tsx';
+import CaveRepositoriesSection from './CaveRepositoriesSection.tsx';
 import SurveyModelSection from './SurveyModelSection.tsx';
 import SurveySourceSection from './SurveySourceSection.tsx';
 import SurveyQualityPanel from './SurveyQualityPanel.tsx';
@@ -560,6 +561,10 @@ export default function CaveDetailPage() {
       {/* Which upload each piece of survey work came from, grouped by survey and version. The two
           lists below are the cave's whole set of models and sources and are left whole. */}
       {id && <CaveSurveysSection caveId={id} />}
+
+      {/* Where the cave's survey is kept in a git repository, the repository its versions are built
+          from; directly under the surveys those versions join. */}
+      {id && <CaveRepositoriesSection caveId={id} canEdit={canEdit} />}
 
       {id && <SurveyModelSection caveId={id} caveName={cave.name} canEdit={canEdit} />}
 

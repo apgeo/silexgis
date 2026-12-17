@@ -122,6 +122,8 @@ public static class DependencyInjection
             configuration.GetSection(Surveys.SurveyUploadOptions.SectionName));
         services.Configure<Surveys.SurveyCompilerOptions>(
             configuration.GetSection(Surveys.SurveyCompilerOptions.SectionName));
+        services.Configure<Pipelines.PipelineOptions>(
+            configuration.GetSection(Pipelines.PipelineOptions.SectionName));
         services.Configure<Scans.ScanOptions>(
             configuration.GetSection(Scans.ScanOptions.SectionName));
         services.Configure<Storage.StorageOptions>(
@@ -441,6 +443,9 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, SurveyReadingBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, SurveyLegDatesBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, SurveyCompilationHandler>();
+        services.AddSingleton<Pipelines.GitRemote>();
+        services.AddScoped<IProcessingJobHandler, Pipelines.PipelineRunHandler>();
+        services.AddScoped<IProcessingJobHandler, Pipelines.PipelinePollHandler>();
         services.AddScoped<IProcessingJobHandler, PhotoGeoBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, AccountDataExportHandler>();
         services.AddScoped<IProcessingJobHandler, FeatureIntegrityVerifyHandler>();
@@ -614,6 +619,7 @@ public static class DependencyInjection
             configuration.GetSection(AccessHistoryOptions.SectionName));
         services.AddScoped<FileAccessRecorder>();
         services.AddHostedService<AccessHistoryScheduler>();
+        services.AddHostedService<Pipelines.PipelineScheduler>();
 
         // The activity log: switches read on every request, a queue a request hands its act to, and
         // the one writer per node that empties it.

@@ -95,6 +95,9 @@ public sealed class ServiceSurveyCompiler : ISurveyCompiler
 
     public bool IsAvailable => true;
 
+    /// <summary>The compiler service runs in a container of its own, holding nothing of this server's.</summary>
+    public bool Confined => true;
+
     public string? Version
     {
         get

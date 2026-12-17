@@ -233,6 +233,23 @@ const retryOutcomes: Record<NotificationRetryOutcome, true> = {
  * Every source an upload batch can come from. The uploads page prints a batch's source through a
  * key built from the value, so a source added on the server would show as its own lookup key.
  */
+/**
+ * The states a repository build and each of its steps can be in, and what can start one: the
+ * cave's repository card prints each through a key built from the value.
+ */
+const pipelineStatuses: Record<components['schemas']['PipelineStatus'], true> = {
+  queued: true,
+  running: true,
+  succeeded: true,
+  failed: true,
+  skipped: true,
+};
+
+const pipelineTriggers: Record<components['schemas']['PipelineTrigger'], true> = {
+  poll: true,
+  manual: true,
+};
+
 const uploadSources: Record<components['schemas']['UploadSource'], true> = {
   interactive: true,
   archive: true,
@@ -926,6 +943,16 @@ describe('i18n locales', () => {
     const statuses: components['schemas']['ProcessingJobStatus'][] = ['queued', 'running', 'succeeded', 'failed'];
     expect(Object.keys(en.maintenance.statuses).sort()).toEqual([...statuses].sort());
     expect(Object.keys(ro.maintenance.statuses).sort()).toEqual([...statuses].sort());
+  });
+
+  it('every repository build state and trigger is named in both locales, and nothing else', () => {
+    for (const [values, enNames, roNames] of [
+      [Object.keys(pipelineStatuses), en.pipelines.statuses, ro.pipelines.statuses],
+      [Object.keys(pipelineTriggers), en.pipelines.triggers, ro.pipelines.triggers],
+    ] as const) {
+      expect(Object.keys(enNames).sort()).toEqual([...values].sort());
+      expect(Object.keys(roNames).sort()).toEqual([...values].sort());
+    }
   });
 
   it('every delivery state and retry outcome is named in both locales', () => {

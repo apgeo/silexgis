@@ -17,6 +17,9 @@ public enum SurveySourceEvidence
 
     /// <summary>A LAS file — the four bytes <c>LASF</c> open every LAS and LAZ file.</summary>
     LasFile = 2,
+
+    /// <summary>A POSIX tar archive — <c>ustar</c> at offset 257 of its first header.</summary>
+    TarArchive = 3,
 }
 
 /// <summary>
@@ -79,7 +82,14 @@ public static class SurveySourceFormats
     /// shows it, and a cloud archived without that would be a file nothing can show.
     /// </summary>
     public static bool ArchivableOnTheWeb(SurveySourceKind kind) =>
-        kind is not (SurveySourceKind.PointCloud or SurveySourceKind.LidarRawSession or SurveySourceKind.HdmSession);
+        kind is not (SurveySourceKind.PointCloud or SurveySourceKind.LidarRawSession or SurveySourceKind.HdmSession
+            or SurveySourceKind.RepositorySnapshot);
+
+    /// <summary>The media type of a repository snapshot.</summary>
+    public const string TarMediaType = "application/x-tar";
+
+    /// <summary>The name a build's repository snapshot is archived under.</summary>
+    public const string RepositorySnapshotName = "repository.tar";
 
     /// <summary>
     /// The media type every file of a raw scanner recording but its lidar chunks is recorded
@@ -95,11 +105,17 @@ public static class SurveySourceFormats
     /// version is sent as is an HDMapping session; any other upload's are claimed by extension.
     /// </summary>
     public static SurveySourceKind? ClaimedKind(string? fileName, SurveyOrigin origin) =>
-        origin == SurveyOrigin.Mandeye
-            ? Scans.MandeyeRecording.IsSessionName(fileName)
+        origin switch
+        {
+            SurveyOrigin.Mandeye => Scans.MandeyeRecording.IsSessionName(fileName)
                 ? SurveySourceKind.HdmSession
-                : Scans.MandeyeRecording.Classify(fileName) is null ? null : SurveySourceKind.LidarRawSession
-            : ClaimedKind(fileName);
+                : Scans.MandeyeRecording.Classify(fileName) is null ? null : SurveySourceKind.LidarRawSession,
+            // A repository's build archives the commit it compiled as one snapshot; its outputs
+            // are claimed by extension, like any upload's.
+            SurveyOrigin.Therion when string.Equals(fileName, RepositorySnapshotName, StringComparison.Ordinal) =>
+                SurveySourceKind.RepositorySnapshot,
+            _ => ClaimedKind(fileName),
+        };
 
     /// <summary>
     /// Whether the first bytes of a raw recording's file are what its name says: a lidar chunk
@@ -152,6 +168,7 @@ public static class SurveySourceFormats
     {
         SurveySourceKind.TopoDroidArchive or SurveySourceKind.HdmSession => SurveySourceEvidence.ZipArchive,
         SurveySourceKind.PointCloud => SurveySourceEvidence.LasFile,
+        SurveySourceKind.RepositorySnapshot => SurveySourceEvidence.TarArchive,
         _ => SurveySourceEvidence.Text,
     };
 
@@ -181,6 +198,7 @@ public static class SurveySourceFormats
             // The shared signature table does not know LAS, so the file's own magic is asked for
             // here: the reader that follows checks the rest of the header.
             SurveySourceEvidence.LasFile => signature is null && header.StartsWith("LASF"u8),
+            SurveySourceEvidence.TarArchive => header.Length >= 262 && header[257..262].SequenceEqual("ustar"u8),
             _ => signature is null && FileFormats.LooksLikeText(header),
         };
     }
@@ -204,6 +222,7 @@ public static class SurveySourceFormats
         SurveySourceKind.SurvexSource => "application/x-survex",
         SurveySourceKind.TopoDroidArchive or SurveySourceKind.HdmSession => FileFormats.ZipContainerMimeType,
         SurveySourceKind.PointCloud => PointCloudMediaType,
+        SurveySourceKind.RepositorySnapshot => TarMediaType,
         _ => FileFormats.UnknownMimeType,
     };
 
@@ -215,6 +234,7 @@ public static class SurveySourceFormats
     {
         SurveySourceEvidence.ZipArchive => "a ZIP archive",
         SurveySourceEvidence.LasFile => "a LAS or LAZ point cloud",
+        SurveySourceEvidence.TarArchive => "a tar archive",
         _ => "a text file",
     };
 

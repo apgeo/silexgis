@@ -125,6 +125,8 @@ public static class TestDataTables
         ["terrain_derivative_rasters"] = D("the terrain derivative job"), ["scan_artifacts"] = D("the point-cloud pipeline"),
         ["scan_step_defaults"] = D("the scans worker"), ["survey_compilations"] = D("the survey upload pipeline"),
         ["survey_compilation_loops"] = D("the survey upload pipeline"),
+        ["pipeline_projects"] = X("a repository link names a git server the installation would fetch from; generated data must not make it reach out"),
+        ["pipeline_runs"] = D("a build of a linked repository"), ["pipeline_step_runs"] = D("a build of a linked repository"),
         ["sync_link_removals"] = D("a trigger on removals"), ["sync_survey_model_removals"] = D("a trigger on removals"),
 
         // Accounts.

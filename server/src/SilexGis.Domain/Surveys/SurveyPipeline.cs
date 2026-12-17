@@ -39,6 +39,15 @@ public static class SurveyPipelineFailures
     /// </summary>
     public const string SourceInvalid = "survey_pipeline.source_invalid";
 
+    /// <summary>A repository's Therion configuration gives a command a build does not run (<c>system</c>).</summary>
+    public const string ConfigRefused = "survey_pipeline.config_refused";
+
+    /// <summary>
+    /// A repository carries a pipeline file, which this version does not read yet; it is refused
+    /// rather than ignored, so the build is never taken for what the file asked.
+    /// </summary>
+    public const string PipelineFileUnsupported = "survey_pipeline.pipeline_file_unsupported";
+
     /// <summary>The compiler this installation is configured with cannot be reached.</summary>
     public const string CompilerUnavailable = "survey_pipeline.compiler_unavailable";
 
@@ -237,6 +246,13 @@ public static class SurveyPipelineNotes
     public const string NoCompiler = "Archived and read. Not compiled: this server has no survey compiler.";
 
     /// <summary>
+    /// A repository build on a server whose compiler runs without a sandbox: a repository's own
+    /// configuration could then read and write the server's files, so it is archived only.
+    /// </summary>
+    public const string CompilerUnconfined =
+        "Archived. Not compiled: this server compiles without a sandbox, and a repository's own configuration is compiled only inside one.";
+
+    /// <summary>
     /// What a point-cloud run says when it stops after reading the header because this server has
     /// no worker to tile with. The same family of words as <see cref="NoCompiler"/>, because it is
     /// the same situation — the file is kept and described, and a rerun once a worker is installed
@@ -304,6 +320,12 @@ public static class SurveyPipelineNotes
             "Stored, not read into stations: the survey's coordinate system is one this server cannot convert.",
         _ => null,
     };
+
+    /// <summary>Added to the note of a repository's build whose snapshot held links, none of which was unpacked.</summary>
+    public static string LinksSkipped(int links) =>
+        string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $" The repository holds {links} link{(links == 1 ? "" : "s")}, which a build does not follow; anything only a link named was not compiled.");
 
     /// <summary>
     /// The note of a run that compiled: how many of the outputs asked for the compiler wrote, and

@@ -230,6 +230,8 @@ export const specs = {
     // Structural readings on a stereonet and the passage tested against their strikes.
     'structural-stereonet.spec.ts',
   ],
+  // Repositories linked to a cave and built into survey versions: the cave's repository tab.
+  pipelines: ['cave-repository.spec.ts'],
   // Room in storage: the administrators' report, and the scans whose uploads and runs it caps.
   storage: ['storage-admin.spec.ts', 'point-clouds.spec.ts'],
   // The test-data generator's page, driven without generating (the browser suite's database is shared).
@@ -374,6 +376,8 @@ export const clientAreas = {
   'client/src/pages/cavers/': 'cavers',
   'client/src/pages/caves/': 'caves',
   'client/src/pages/caves/CaveSurveysSection': 'surveyUploads',
+  'client/src/pages/caves/CaveRepositoriesSection': 'pipelines',
+  'client/src/api/hooks/pipelines': 'pipelines',
   'client/src/pages/caves/PointCloudUploadModal': 'surveyUploads',
   'client/src/pages/caves/RecordingFolderSection': 'surveyUploads',
   'client/src/pages/cavingGroups/': 'cavingGroups',

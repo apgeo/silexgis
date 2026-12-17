@@ -45,6 +45,13 @@ public enum SurveySourceKind : short
 
     /// <summary>An HDMapping session: what lidar odometry made of a raw recording, kept so it can be refined or exported again.</summary>
     HdmSession = 7,
+
+    /// <summary>
+    /// The files of one commit of a git repository, as a tar archive (<c>.tar</c>): what a
+    /// repository's build compiled, kept so the version can be downloaded and compiled again.
+    /// Made only by a build, never accepted from an upload.
+    /// </summary>
+    RepositorySnapshot = 8,
 }
 
 /// <summary>

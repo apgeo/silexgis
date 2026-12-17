@@ -37,6 +37,12 @@ public interface ISurveyCompiler
     /// <summary>The compiler and its version, such as <c>therion 6.3.4</c>, or null when there is none.</summary>
     string? Version { get; }
 
+    /// <summary>
+    /// Whether a compile can read and write nothing but the project it is given: a sandbox on this
+    /// machine, or a compiler of its own elsewhere. Unknown compilers are taken as not confined.
+    /// </summary>
+    bool Confined => false;
+
     Task<SurveyCompileResult> CompileAsync(
         SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct);
 }

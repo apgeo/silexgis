@@ -55,6 +55,8 @@ public sealed class LocalSurveyCompiler : ISurveyCompiler
 
     public bool IsAvailable => runner is not null;
 
+    public bool Confined => runner?.Sandboxed == true;
+
     public string? Version => IsAvailable ? version.Value : null;
 
     public async Task<SurveyCompileResult> CompileAsync(

@@ -31,8 +31,10 @@ WORKDIR /app
 # libgssapi_krb5.so.2: cannot open shared object file" — once per start, before any log line
 # the application controls. Password authentication is unaffected, but the wording reads as a
 # failed startup to anyone following the container logs, so carry the library and stay quiet.
+# git fetches the Therion repositories a cave's survey can be built from, when an installation
+# switches that on: one commit at a time over https, with no user configuration and no hooks.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+    && apt-get install -y --no-install-recommends libgssapi-krb5-2 git \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
 COPY --from=pmtiles /out/pmtiles /usr/local/bin/pmtiles

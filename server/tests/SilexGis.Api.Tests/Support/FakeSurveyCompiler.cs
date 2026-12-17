@@ -20,6 +20,9 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
     public bool IsAvailable => true;
 
+    /// <summary>Whether it says it runs sandboxed; repository builds are refused by a compiler that does not.</summary>
+    public bool Confined { get; init; } = true;
+
     public string? Version => FakeVersion;
 
     /// <summary>
