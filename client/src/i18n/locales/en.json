@@ -8132,6 +8132,8 @@
       "unexpected": "The server failed while processing this upload. The administrator can find the detail in the server log.",
       "sourceMissing": "Compiling was asked for, but no Therion source was sent.",
       "sourceInvalid": "A Therion source could not be read.",
+      "configRefused": "The repository's Therion configuration gives a command a build never runs (system), here or in a file it includes, or includes a file from outside the repository.",
+      "pipelineFileUnsupported": "The repository has a pipeline file (silexgis.pipeline.yaml), which this version does not read yet. The build was refused rather than run without it.",
       "compilerUnavailable": "The compiler could not be reached. The files are archived; run the upload again later.",
       "compileFailed": "Therion could not compile the survey. The log below says where.",
       "compileFailedNoLog": "Therion could not compile the survey.",

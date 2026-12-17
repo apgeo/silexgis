@@ -8132,6 +8132,8 @@
       "unexpected": "Serverul a eșuat la procesarea acestei încărcări. Administratorul găsește detaliile în jurnalul serverului.",
       "sourceMissing": "S-a cerut compilarea, dar nu a fost trimisă nicio sursă Therion.",
       "sourceInvalid": "O sursă Therion nu a putut fi citită.",
+      "configRefused": "Configurația Therion a depozitului dă o comandă pe care o compilare nu o rulează niciodată (system), aici sau într-un fișier inclus, ori include un fișier din afara depozitului.",
+      "pipelineFileUnsupported": "Depozitul are un fișier de pipeline (silexgis.pipeline.yaml), pe care această versiune nu îl citește încă. Compilarea a fost refuzată, nu rulată fără el.",
       "compilerUnavailable": "Compilatorul nu a putut fi contactat. Fișierele sunt arhivate; rulează încărcarea din nou mai târziu.",
       "compileFailed": "Therion nu a putut compila topografia. Jurnalul de mai jos arată unde.",
       "compileFailedNoLog": "Therion nu a putut compila topografia.",
