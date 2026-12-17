@@ -264,6 +264,39 @@ on the page works as everywhere else.
 
 ---
 
+## Building a survey from a git repository (experimental)
+
+Where the installation switches it on, a cave's page has a **Repositories** card under its
+surveys. A club that keeps a cave's Therion project in git — on its own server or a hosted one —
+links the repository there once, and every new commit on the chosen branch becomes a new version
+of a survey of the cave, exactly as if somebody had uploaded it.
+
+- **Link a repository** asks for its `https://` address (the one you would clone it from), the
+  branch, and the path of the Therion configuration inside it (`thconfig`, or `cave/thconfig`). A
+  private repository also needs a user name and an access token that may only read it. The token
+  is kept encrypted and never shown again; the form says whether one is kept, and replaces it only
+  when you type a new one. Moving the address to another server forgets the kept token.
+- **Watch the branch** on, the branch is looked at every few minutes (the card says how often),
+  and each new commit is built. Off, a build starts only when somebody presses **Build now**.
+- A build fetches one commit, archives it as the version's source (`repository.tar`), and compiles
+  it around your own configuration: your `source` lines and layouts are used as written, while
+  your own `export` lines are left out — the build makes the outputs the cave's surveys use, at
+  the drawing scale you chose. Nothing the repository holds is run, and a configuration that gives
+  Therion's `system` command is refused, naming the file and line, as is one that inputs a file
+  outside the repository. A repository is compiled only where the compiler runs in a sandbox;
+  elsewhere it is archived and says it was not compiled.
+- Open a repository's row to see its latest builds: what started each, the commit, each step
+  (fetch, compile, store) and, once it has become one, **Open the version** — the version's status
+  page, with Therion's log and the outputs.
+- A repository that holds a `silexgis.pipeline.yaml` file is refused for now: that file will let
+  a project say how it is built, and this version does not read it yet.
+
+Linking, changing, unlinking and building need the right to change the cave. Somebody who may see
+the cave's survey sees its repositories and their builds; somebody who may not sees no card.
+Unlinking a repository leaves the survey it built, and every version of it, with the cave.
+
+---
+
 ## Things that go wrong, and what they mean
 
 - **"Access keys can only be managed when you are signed in with your password"** — you opened

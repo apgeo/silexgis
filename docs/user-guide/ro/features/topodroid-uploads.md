@@ -268,6 +268,40 @@ funcționează ca peste tot în rest.
 
 ---
 
+## O topografie construită dintr-un depozit git (experimental)
+
+Unde instalarea o pornește, pagina unei peșteri are sub topografii un card **Depozite**. Un club
+care ține proiectul Therion al unei peșteri în git — pe serverul propriu sau la un serviciu
+găzduit — leagă depozitul acolo o singură dată, iar fiecare commit nou pe ramura aleasă devine o
+versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi încărcat-o.
+
+- **Leagă un depozit** cere adresa lui `https://` (cea de la care l-ai clona), ramura și calea
+  configurației Therion în depozit (`thconfig` sau `pestera/thconfig`). Un depozit privat mai cere
+  un nume de utilizator și un token de acces care îl poate doar citi. Tokenul este păstrat criptat
+  și nu mai este afișat; formularul spune dacă există unul și îl înlocuiește doar când scrii altul.
+  Mutarea adresei pe alt server uită tokenul păstrat.
+- Cu **Urmărește ramura** pornit, ramura este verificată la câteva minute (cardul spune cât de
+  des), iar fiecare commit nou este construit. Oprit, o construire pornește doar când cineva apasă
+  **Construiește acum**.
+- O construire preia un singur commit, îl arhivează ca sursă a versiunii (`repository.tar`) și îl
+  compilează în jurul configurației tale: liniile `source` și layout-urile sunt folosite așa cum
+  sunt scrise, iar liniile `export` proprii sunt lăsate deoparte — construirea face rezultatele pe
+  care le folosesc topografiile peșterii, la scara aleasă. Nimic din depozit nu este rulat, iar o
+  configurație care dă comanda `system` a Therion este refuzată, cu fișierul și linia, la fel ca
+  una care include un fișier din afara depozitului. Un depozit este compilat doar unde compilatorul
+  rulează într-un sandbox; în rest este arhivat și spune că nu a fost compilat.
+- Deschide rândul unui depozit ca să vezi ultimele construiri: ce a pornit-o, commitul, fiecare
+  pas (preluare, compilare, stocare) și, odată ce a devenit una, **Deschide versiunea** — pagina de
+  stare a versiunii, cu jurnalul Therion și rezultatele.
+- Un depozit care conține un fișier `silexgis.pipeline.yaml` este refuzat deocamdată: acel fișier
+  va permite unui proiect să spună cum se construiește, iar această versiune nu îl citește încă.
+
+Legarea, schimbarea, dezlegarea și construirea cer dreptul de a modifica peștera. Cine poate vedea
+topografia peșterii îi vede depozitele și construirile; cine nu poate nu vede niciun card.
+Dezlegarea unui depozit lasă la peșteră topografia construită și toate versiunile ei.
+
+---
+
 ## Ce poate merge prost și ce înseamnă
 
 - **„Cheile de acces se gestionează doar când ești autentificat cu parola"** — ai deschis pagina de
