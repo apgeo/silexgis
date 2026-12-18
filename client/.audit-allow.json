@@ -13,5 +13,10 @@
     "package": "vite-plugin-static-copy",
     "reason": "The plugin that pins chokidar 3; a build-time dependency only.",
     "until": "2026-12-31"
+  },
+  {
+    "package": "tar",
+    "reason": "Reached only through @mapbox/node-pre-gyp, which @terrestris/ol-util declares but never imports (its dist has no reference to it) and no install script runs; the fix is tar 8, which node-pre-gyp 2.0.x does not accept. Nothing in the served bundle or the build uses tar. Re-judge when ol-util drops the dependency or node-pre-gyp moves to tar 8.",
+    "until": "2027-01-31"
   }
 ]
