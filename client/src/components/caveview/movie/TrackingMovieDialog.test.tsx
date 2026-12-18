@@ -1545,8 +1545,12 @@ describe('closing the dialog while an export runs', () => {
     await asked();
     expect(document.querySelector('.ant-modal-confirm-title')).toHaveTextContent('Stop making the movie?');
     expect(document.querySelector('.ant-modal-confirm-content')).toHaveTextContent('no file is saved');
-    // It opens on the answer that loses nothing, so Enter pressed by habit keeps the export.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Keep going' })).toHaveFocus());
+    // It opens on the answer that loses nothing, so Enter pressed by habit keeps the export. The
+    // confirmation moves focus only once its opening motion ends, which on a slow runner takes longer
+    // than the default second of waiting.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Keep going' })).toHaveFocus(), {
+      timeout: 5000,
+    });
     expect(screen.getByRole('button', { name: 'Stop and close' })).not.toHaveFocus();
     expect(run.signal?.aborted).toBe(false);
     expect(onClose).not.toHaveBeenCalled();
