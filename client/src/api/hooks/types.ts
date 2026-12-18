@@ -168,6 +168,8 @@ export type AuditEntry = components['schemas']['AuditEntryDto'];
 export type ActivityEvent = components['schemas']['ActivityEventDto'];
 export type ActivityGroup = components['schemas']['ActivityGroupDto'];
 export type ActivityKind = components['schemas']['ActivityKind'];
+export type ActivityClient = components['schemas']['ActivityClient'];
+export type ActivityDeviceClass = components['schemas']['ActivityDeviceClass'];
 export type ActivityLogSettings = components['schemas']['ActivityLogSettingsDto'];
 export type ActivityLogProfile = components['schemas']['ActivityLogProfile'];
 

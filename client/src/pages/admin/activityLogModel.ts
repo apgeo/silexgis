@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { ActivityKind } from '../../api/hooks.ts';
-import type { components } from '../../api/schema';
+import type { ActivityClient, ActivityDeviceClass, ActivityKind } from '../../api/hooks.ts';
+import { ACTIVITY_CLIENT_KEYS, ACTIVITY_KIND_KEYS } from '../activityLabels.ts';
 
-export type ActivityClient = components['schemas']['ActivityClient'];
+export type { ActivityClient } from '../../api/hooks.ts';
+export { ACTIVITY_CLIENT_KEYS, ACTIVITY_KIND_COLORS, ACTIVITY_KIND_KEYS } from '../activityLabels.ts';
 export type ActivityOutcome = 'succeeded' | 'refused' | 'failed';
 export type ActivitySort = 'newest' | 'oldest' | 'slowest';
 export type ActivityGrouping = 'user' | 'kind' | 'operation' | 'day' | 'target' | 'client';
@@ -27,49 +28,7 @@ export interface ActivityView {
   by?: ActivityGrouping;
 }
 
-/** Every kind of act, with the label it is shown under. The order is the order of the filter. */
-export const ACTIVITY_KIND_KEYS: Record<ActivityKind, string> = {
-  action: 'activityLog.kinds.action',
-  signedIn: 'activityLog.kinds.signedIn',
-  signInFailed: 'activityLog.kinds.signInFailed',
-  signedOut: 'activityLog.kinds.signedOut',
-  export: 'activityLog.kinds.export',
-  refused: 'activityLog.kinds.refused',
-  failed: 'activityLog.kinds.failed',
-  job: 'activityLog.kinds.job',
-  browserError: 'activityLog.kinds.browserError',
-  pageOpened: 'activityLog.kinds.pageOpened',
-  sensitiveRead: 'activityLog.kinds.sensitiveRead',
-  visit: 'activityLog.kinds.visit',
-  search: 'activityLog.kinds.search',
-};
-
-export const ACTIVITY_KIND_COLORS: Record<ActivityKind, string> = {
-  action: 'blue',
-  signedIn: 'green',
-  signInFailed: 'orange',
-  signedOut: 'default',
-  export: 'purple',
-  refused: 'orange',
-  failed: 'red',
-  job: 'cyan',
-  browserError: 'red',
-  pageOpened: 'default',
-  sensitiveRead: 'gold',
-  visit: 'default',
-  search: 'geekblue',
-};
-
-export const ACTIVITY_CLIENT_KEYS: Record<ActivityClient, string> = {
-  web: 'activityLog.clients.web',
-  speleoLoc: 'activityLog.clients.speleoLoc',
-  topoDroid: 'activityLog.clients.topoDroid',
-  accessKey: 'activityLog.clients.accessKey',
-  server: 'activityLog.clients.server',
-  other: 'activityLog.clients.other',
-};
-
-export const ACTIVITY_DEVICE_KEYS: Record<components['schemas']['ActivityDeviceClass'], string> = {
+export const ACTIVITY_DEVICE_KEYS: Record<ActivityDeviceClass, string> = {
   desktop: 'activityLog.devices.desktop',
   phone: 'activityLog.devices.phone',
   tablet: 'activityLog.devices.tablet',

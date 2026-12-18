@@ -8,7 +8,7 @@ import type { ActivityEvent, ActivityKind } from '../../api/hooks.ts';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { labelledCells, STACKED_TABLE_CLASS } from '../../components/table/stackedOnPhone.ts';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
-import { ACTIVITY_CLIENT_KEYS, ACTIVITY_KIND_COLORS, ACTIVITY_KIND_KEYS } from '../admin/activityLogModel.ts';
+import { ACTIVITY_CLIENT_KEYS, ACTIVITY_KIND_COLORS, ACTIVITY_KIND_KEYS } from '../activityLabels.ts';
 
 /**
  * What the activity log holds about the person reading it: their own acts and nothing of anybody
