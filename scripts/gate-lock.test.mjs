@@ -2,8 +2,9 @@
 
 // Tests for the gate lock: taking it, queueing behind it in arrival order, taking over a holder
 // that died or that is alive and doing nothing, honouring a lock an older copy of the tool took
-// under the temporary directory, refusing an unfiltered full suite, and the `run` form releasing
-// the lock and recording a verdict whatever the command's outcome.
+// under the temporary directory, refusing an unfiltered full suite, the `run` form releasing
+// the lock and recording a verdict whatever the command's outcome, and two targeted fast runs
+// sharing the machine while gate.lock keeps naming a live run for copies that know one slot.
 //
 // Run from the repository root with `node --test "scripts/**/*.test.mjs"`. Each test points
 // SILEXGIS_GATE_LOCK_DIR at its own temporary directory, and the whole file points the legacy
@@ -35,6 +36,9 @@ import {
   holderProgress,
   processStartTime,
   takeOverStale,
+  secondSlotFile,
+  readSlot,
+  isShareable,
 } from './gate-lock.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'gate-lock.mjs');
@@ -744,5 +748,353 @@ describe('assemblies swapped under a run', () => {
     // "Which checkout did this verdict describe" could not be answered about any run of 2026-09-16
     // without reading /proc.
     assert.equal(verdict.cwd, p.root);
+  });
+});
+
+describe('two targeted fast runs share the machine', () => {
+  it('knows a shareable run from one that must run alone', () => {
+    const targeted = ['dotnet', 'test', 'tests/SilexGis.Api.Tests', '--filter', 'FullyQualifiedName~X'];
+    const sharded = ['node', 'scripts/gate-sharded.mjs', '--affected', 'master'];
+    assert.equal(isShareable({ command: targeted, testMode: 'fast' }), true);
+    assert.equal(isShareable({ command: sharded, testMode: 'fast' }), true);
+    assert.equal(isShareable({ command: targeted, testMode: 'precise' }), false, 'precise runs alone');
+    assert.equal(isShareable({ command: targeted, testMode: 'fast', full: true }), false, '--full runs alone');
+    assert.equal(isShareable({ command: targeted, testMode: 'fast', exclusive: true }), false, '--exclusive runs alone');
+    assert.equal(
+      isShareable({ command: ['node', 'scripts/gate-sharded.mjs', '--count', '8'], testMode: 'fast', full: true }),
+      false,
+      'the whole suite by the sharded door runs alone, fast or not',
+    );
+    assert.equal(isShareable({ command: ['dotnet', 'test', 'tests/SilexGis.Api.Tests'], testMode: 'fast' }), false);
+  });
+
+  /**
+   * A `run` whose command says when it has started and holds until the test lets it go, so that
+   * what holds which slot is decided by the test and never by a pause guessed long enough.
+   */
+  const io = (dir) => {
+    const at = `${dir}-io`;
+    mkdirSync(at, { recursive: true });
+    return at;
+  };
+  const startRun = (dir, name, options = []) => {
+    const started = join(io(dir), `${name}.started`);
+    const go = join(io(dir), `${name}.go`);
+    const hold = `require('fs').writeFileSync(${JSON.stringify(started)}, '');`
+      + ` const t = setInterval(() => { if (require('fs').existsSync(${JSON.stringify(go)})) clearInterval(t); }, 20);`;
+    const child = spawn(
+      process.execPath,
+      [script, 'run', '--label', name, '--result', join(io(dir), `${name}.json`), ...options, '--', process.execPath, '-e', hold],
+      {
+        // A waiter at the head samples its holders' CPU before every turn; at the real window of
+        // four seconds a turn, "several turns" would be most of a minute.
+        env: envFor(dir, { SILEXGIS_TEST_MODE: '', GATE_LOCK_POLL_MS: '100', GATE_LOCK_PROBE_MS: '100' }),
+        stdio: ['ignore', 'ignore', 'pipe'],
+      },
+    );
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr += d; });
+    const exited = new Promise((r) => child.on('exit', (code) => r(code)));
+    return {
+      name,
+      child,
+      exited,
+      stderr: () => stderr,
+      started: () => existsSync(started),
+      go: () => writeFileSync(go, ''),
+    };
+  };
+  const fast = (dir, name, extra = []) => startRun(dir, name, ['--mode', 'fast', ...extra]);
+  const slots = (dir) => [readSlot(dir, 1)?.pid ?? null, readSlot(dir, 2)?.pid ?? null];
+  const queued = (dir) => liveTickets(dir).map((t) => t.label);
+  /** Long enough for a waiter that probes and polls for 100 ms each to have tried several times. */
+  const severalTurns = () => sleep(1_500);
+  const finish = async (...runs) => {
+    for (const r of runs) r.go();
+    for (const r of runs) assert.equal(await r.exited, 0, `${r.name}: ${r.stderr()}`);
+  };
+  const stopAll = (runs) => {
+    for (const r of runs) if (r.child.exitCode === null) r.child.kill('SIGKILL');
+  };
+
+  it('two shareable runs proceed together', async () => {
+    const dir = freshDir('two-together');
+    const runs = [];
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to hold gate.lock', () => slots(dir)[0] === a.child.pid && a.started());
+      const b = fast(dir, 'B');
+      runs.push(b);
+      await until('B to hold the second slot', () => slots(dir)[1] === b.child.pid && b.started());
+      assert.ok(a.started() && b.started(), 'both commands are running at once');
+      assert.equal(readSlot(dir, 1).shareable, true, 'the holder record says it may share');
+      assert.equal(readSlot(dir, 2).shareable, true);
+      await finish(a, b);
+      assert.equal(existsSync(lockFile(dir)), false);
+      assert.equal(existsSync(secondSlotFile(dir)), false);
+      assert.equal(JSON.parse(readFileSync(join(io(dir), 'B.json'), 'utf8')).shareable, true);
+    } finally {
+      stopAll(runs);
+    }
+  });
+
+  it('a third waits until one of the two has finished', async () => {
+    const dir = freshDir('third-waits');
+    const runs = [];
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to start', () => a.started());
+      const b = fast(dir, 'B');
+      runs.push(b);
+      await until('B to start', () => b.started());
+      const c = fast(dir, 'C');
+      runs.push(c);
+      await until('C to queue', () => queued(dir).includes('C'));
+      await severalTurns();
+      assert.equal(c.started(), false, 'two runs at most');
+
+      await finish(a);
+      await until('C to start once A has finished', () => c.started());
+      assert.deepEqual(slots(dir).sort(), [b.child.pid, c.child.pid].sort());
+      await finish(b, c);
+    } finally {
+      stopAll(runs);
+    }
+  });
+
+  it('an exclusive run waits for both slots to empty', async () => {
+    const dir = freshDir('exclusive-waits-for-both');
+    const runs = [];
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to start', () => a.started());
+      const b = fast(dir, 'B');
+      runs.push(b);
+      await until('B to start', () => b.started());
+      const x = startRun(dir, 'X'); // precise: runs alone
+      runs.push(x);
+      await until('X to queue', () => queued(dir).includes('X'));
+
+      await finish(a);
+      await severalTurns();
+      assert.equal(x.started(), false, 'one slot free is not enough for a run that must be alone');
+      assert.equal(slots(dir)[0], b.child.pid, 'B now holds gate.lock');
+
+      await finish(b);
+      await until('X to start once both slots are empty', () => x.started());
+      assert.deepEqual(slots(dir), [x.child.pid, null]);
+      assert.equal(readSlot(dir, 1).shareable, false);
+      await finish(x);
+    } finally {
+      stopAll(runs);
+    }
+  });
+
+  it('an exclusive run at the head of the queue keeps a later shareable run out of the second slot', async () => {
+    const dir = freshDir('exclusive-at-head');
+    const runs = [];
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to start', () => a.started());
+      // Fast, but asked to run alone: --exclusive is the switch.
+      const x = fast(dir, 'X', ['--exclusive']);
+      runs.push(x);
+      await until('X to queue', () => queued(dir).includes('X'));
+      const s = fast(dir, 'S');
+      runs.push(s);
+      await until('S to queue behind X', () => queued(dir).includes('S'));
+      assert.deepEqual(queued(dir), ['X', 'S']);
+
+      await severalTurns();
+      assert.equal(s.started(), false, 'the second slot is free, but X was here first');
+      assert.equal(existsSync(secondSlotFile(dir)), false);
+
+      await finish(a);
+      await until('X to start', () => x.started());
+      await severalTurns();
+      assert.equal(s.started(), false, 'S may not run beside an exclusive run either');
+
+      await finish(x);
+      await until('S to start', () => s.started());
+      await finish(s);
+    } finally {
+      stopAll(runs);
+    }
+  });
+
+  it('hands gate.lock over to the second run when the first ends first', async () => {
+    const dir = freshDir('hand-over');
+    const runs = [];
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to start', () => a.started());
+      const b = fast(dir, 'B');
+      runs.push(b);
+      await until('B to hold the second slot', () => slots(dir)[1] === b.child.pid && b.started());
+
+      await finish(a);
+      assert.deepEqual(slots(dir), [b.child.pid, null], 'gate.lock now names B, and the second slot is empty');
+      assert.equal(readSlot(dir, 1).label, 'B');
+      assert.equal(b.child.exitCode, null, 'B is still running');
+
+      await finish(b);
+      assert.equal(existsSync(lockFile(dir)), false, 'released once the last run has finished');
+    } finally {
+      stopAll(runs);
+    }
+  });
+
+  it('a copy that knows only gate.lock sees it held by a live run while either slot runs', async () => {
+    // What every older copy of the tool, and anything else that reads only gate.lock, does: read
+    // the file, read the pid in it, and ask whether that process is alive. It reads as fast as it
+    // can, in a process of its own, across the moment the first run finishes.
+    const dir = freshDir('legacy-reader');
+    const runs = [];
+    const stop = join(io(dir), 'reader.stop');
+    const out = join(io(dir), 'reader.json');
+    const ready = join(io(dir), 'reader.ready');
+    const readerCode = `
+      const fs = require('fs');
+      const [file, stop, out, ready] = process.argv.slice(1);
+      let samples = 0, misses = 0;
+      fs.writeFileSync(ready, '');
+      while (!fs.existsSync(stop)) {
+        samples++;
+        let alive = false;
+        try {
+          const pid = JSON.parse(fs.readFileSync(file, 'utf8')).pid;
+          try { process.kill(pid, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; }
+        } catch {}
+        if (!alive) misses++;
+      }
+      fs.writeFileSync(out, JSON.stringify({ samples, misses }));`;
+    let reader;
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to start', () => a.started());
+      const b = fast(dir, 'B');
+      runs.push(b);
+      await until('B to start', () => b.started());
+
+      reader = spawn(process.execPath, ['-e', readerCode, lockFile(dir), stop, out, ready], { stdio: 'ignore' });
+      const readerDone = new Promise((r) => reader.on('exit', r));
+      await until('the reader to start reading', () => existsSync(ready));
+      await finish(a);
+      await sleep(500); // B runs on alone; the reader keeps reading
+      writeFileSync(stop, '');
+      await readerDone;
+
+      const seen = JSON.parse(readFileSync(out, 'utf8'));
+      assert.ok(seen.samples > 100, `the reader read gate.lock often enough to mean something (${seen.samples})`);
+      assert.equal(seen.misses, 0, `gate.lock was missing or named no live run in ${seen.misses} of ${seen.samples} reads`);
+      await finish(b);
+    } finally {
+      if (reader && reader.exitCode === null) reader.kill('SIGKILL');
+      stopAll(runs);
+    }
+  });
+
+  it('a second slot whose holder is gone is taken over', async () => {
+    const dir = freshDir('stale-second');
+    const first = await idleProcess();
+    try {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(lockFile(dir), JSON.stringify({ pid: first.pid, label: 'first', shareable: true }));
+      writeFileSync(secondSlotFile(dir), JSON.stringify({ pid: deadPid(), label: 'crashed', shareable: true }));
+      assert.equal(tryAcquire(dir, 'successor', { shareable: true }), true);
+      assert.equal(readSlot(dir, 2).label, 'successor');
+      assert.equal(readSlot(dir, 1).label, 'first', 'the first slot is left as it was');
+      assert.equal(release(dir), true);
+      assert.equal(existsSync(secondSlotFile(dir)), false);
+      assert.equal(readSlot(dir, 1).label, 'first');
+    } finally {
+      first.kill('SIGKILL');
+    }
+  });
+
+  it('a gate.lock whose holder died goes to the live second run, not to a newcomer', async () => {
+    const dir = freshDir('stale-first');
+    const second = await idleProcess();
+    try {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(lockFile(dir), JSON.stringify({ pid: deadPid(), label: 'killed', shareable: true }));
+      writeFileSync(secondSlotFile(dir), JSON.stringify({ pid: second.pid, label: 'second', shareable: true }));
+      assert.equal(tryAcquire(dir, 'newcomer'), false, 'a run is still going; an exclusive newcomer waits');
+      assert.equal(readSlot(dir, 1).label, 'second', 'gate.lock names the run that is still going');
+      assert.equal(existsSync(secondSlotFile(dir)), false);
+    } finally {
+      second.kill('SIGKILL');
+    }
+  });
+
+  it('a holder of the second slot that burns no CPU is taken over like one of the first', async () => {
+    const dir = freshDir('wedged-second');
+    const first = await idleProcess();
+    const second = await idleProcess();
+    try {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(lockFile(dir), JSON.stringify({ pid: first.pid, label: 'wedged first', shareable: true, since: 'then' }));
+      writeFileSync(secondSlotFile(dir), JSON.stringify({ pid: second.pid, label: 'wedged second', shareable: true, since: 'then' }));
+      const r = spawnSync(process.execPath, [script, 'acquire', '--label', 'late'], {
+        env: envFor(dir, { GATE_LOCK_WEDGED_MS: '2000', GATE_LOCK_PROBE_MS: '300', GATE_LOCK_POLL_MS: '100' }),
+        encoding: 'utf8',
+        timeout: 40_000,
+      });
+      if (cpuSecondsOfTree(process.pid) === null) return; // no /proc: nothing can be judged wedged
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stderr, new RegExp(`${second.pid} \\(wedged second\\).*WEDGED`), 'the second slot is judged too');
+      assert.equal(readOwner(dir).label, 'late');
+      assert.equal(existsSync(secondSlotFile(dir)), false);
+      assert.equal(second.killed, false, 'the wedged process is left alone');
+    } finally {
+      first.kill('SIGKILL');
+      second.kill('SIGKILL');
+      release(dir, { heldByPid: -1 });
+    }
+  });
+
+  it('a second run moves itself into gate.lock when the first is killed outright', async () => {
+    const dir = freshDir('first-killed');
+    const runs = [];
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to start', () => a.started());
+      const b = fast(dir, 'B');
+      runs.push(b);
+      await until('B to hold the second slot', () => slots(dir)[1] === b.child.pid && b.started());
+      a.child.kill('SIGKILL'); // no release, no hand-over: only B can put gate.lock right
+      await a.exited;
+      await until('B to name itself in gate.lock', () => slots(dir)[0] === b.child.pid && slots(dir)[1] === null);
+      await finish(b);
+      assert.equal(existsSync(lockFile(dir)), false);
+    } finally {
+      stopAll(runs);
+    }
+  });
+
+  it('status shows both slots', async () => {
+    const dir = freshDir('status-two');
+    const runs = [];
+    try {
+      const a = fast(dir, 'A');
+      runs.push(a);
+      await until('A to start', () => a.started());
+      const b = fast(dir, 'B');
+      runs.push(b);
+      await until('B to start', () => b.started());
+      const r = spawnSync(process.execPath, [script, 'status'], { env: envFor(dir), encoding: 'utf8' });
+      assert.match(r.stdout, new RegExp(`^held by pid ${a.child.pid} \\(A\\).*\\[shareable\\]`, 'm'));
+      assert.match(r.stdout, new RegExp(`^also held, in the second slot, by pid ${b.child.pid} \\(B\\)`, 'm'));
+      await finish(a, b);
+    } finally {
+      stopAll(runs);
+    }
   });
 });
