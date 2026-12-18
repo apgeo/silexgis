@@ -272,7 +272,9 @@ function teardown() {
     try { process.kill(api.pid); } catch { /* already gone */ }
   }
   rmSync(PID_FILE, { force: true });
-  spawnSync('docker', ['rm', '-f', DB_NAME], { stdio: 'ignore' });
+  // `-v` because the PostGIS image keeps its cluster in an anonymous volume, which a plain `rm`
+  // leaves behind: about 130 MB a run, and 250 GB of them had piled up before this was noticed.
+  spawnSync('docker', ['rm', '-f', '-v', DB_NAME], { stdio: 'ignore' });
 }
 
 /**
@@ -355,7 +357,7 @@ try {
     // With those two free no live run of ours is behind the container of this port, so it is debris
     // of an earlier --keep or a killed run, named after the port; it would otherwise hold the
     // database port and make the check below refuse for something the run itself left.
-    spawnSync('docker', ['rm', '-f', DB_NAME], { stdio: 'ignore' });
+    spawnSync('docker', ['rm', '-f', '-v', DB_NAME], { stdio: 'ignore' });
     const late = await portRefusal(ports, undefined, ['db']);
     if (late) refuse(late);
   }

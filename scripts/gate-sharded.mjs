@@ -365,7 +365,8 @@ export function removeContainers(runId) {
   const listed = spawnSync('docker', ['ps', '-aq', '--filter', `label=${ContainerLabel}=${runId}`], { encoding: 'utf8' });
   if (listed.error || listed.status !== 0) return 0;
   const ids = listed.stdout.split(/\s+/).filter(Boolean);
-  if (ids.length > 0) spawnSync('docker', ['rm', '-f', ...ids], { stdio: 'ignore' });
+  // `-v`: the PostGIS image's data directory is an anonymous volume, kept by a plain `rm`.
+  if (ids.length > 0) spawnSync('docker', ['rm', '-f', '-v', ...ids], { stdio: 'ignore' });
   return ids.length;
 }
 
