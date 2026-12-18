@@ -11,6 +11,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Auth;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Permissions;
+using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Scans;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Jobs;
@@ -84,6 +85,9 @@ public static partial class SurveyUploadEndpoints
     public const string FilesMissingCode = "survey_upload.files_missing";
     public const string NotCompletedCode = "survey_upload.not_completed";
     public const string RunInProgressCode = "survey_upload.run_in_progress";
+
+    /// <summary>The version is a repository's build, which is run again by building the repository, not by its version alone.</summary>
+    public const string RerunNotOfferedCode = "survey_upload.rerun_not_offered";
 
     /// <summary>The choice of how much of a point cloud to show does not satisfy the thinning step's parameters.</summary>
     public const string DisplayInvalidCode = "survey_upload.display_invalid";
@@ -419,6 +423,13 @@ public static partial class SurveyUploadEndpoints
                 return ApiProblems.Conflict(NotCompletedCode, "Only an upload whose files all arrived can be run again.");
             default:
                 break;
+        }
+
+        // A repository's build belongs to the build that made it: its compile and its import are
+        // steps of that build, and a run of the version alone would redo them apart from it.
+        if (IsRepositoryBuild(upload))
+        {
+            return ApiProblems.Conflict(RerunNotOfferedCode, "This version is a repository's build; build the repository again instead.");
         }
 
         // A point cloud's options are its recipe, which a survey's pipeline request says nothing
@@ -1008,8 +1019,13 @@ public static partial class SurveyUploadEndpoints
             upload.ExpiresAt,
             upload.StartedAt,
             upload.FinishedAt,
-            writable ? await ExternalWaitDtoAsync(db, upload, ct) : null);
+            writable ? await ExternalWaitDtoAsync(db, upload, ct) : null,
+            IsRepositoryBuild(upload) ? true : null);
     }
+
+    /// <summary>Whether the upload is a version a repository's build made, which only a build of the repository runs again.</summary>
+    private static bool IsRepositoryBuild(SurveyUpload upload) =>
+        upload.Source == SurveyOrigin.Therion && RepositoryBuildOptions.Read(upload.Options) is not null;
 
     /// <summary>
     /// The step a scan's run waits for, with each product's names and whether it has arrived; null

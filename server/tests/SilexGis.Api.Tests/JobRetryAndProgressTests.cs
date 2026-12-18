@@ -265,6 +265,10 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
         JobRetry.IsPassing(new InvalidOperationException("not a readable archive", new IOException())).ShouldBeFalse();
         JobRetry.IsPassing(new InvalidDataException()).ShouldBeFalse();
 
+        // A pipeline step's runner says so itself when what failed was its surroundings.
+        JobRetry.IsPassing(new SilexGis.Domain.Pipelines.StepTransientException("pipeline.runner_unreachable", "no answer"))
+            .ShouldBeTrue();
+
         // And never more than three attempts in all.
         JobRetry.MayRetry(2, new TimeoutException()).ShouldBeTrue();
         JobRetry.MayRetry(JobRetry.MaxAttempts, new TimeoutException()).ShouldBeFalse();

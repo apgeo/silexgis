@@ -49,4 +49,33 @@ public sealed class PipelineOptions
 
     /// <summary>The scale drawings are made at when a project names none, as 1 to this.</summary>
     public int DefaultScale { get; set; } = 500;
+
+    /// <summary>Where a step's folders are made; empty for <c>pipeline-work</c> under the file store's root.</summary>
+    public string WorkDir { get; set; } = string.Empty;
+
+    /// <summary>Where the files steps write are kept, by their hash; empty for <c>pipeline-store</c> under the file store's root.</summary>
+    public string StorePath { get; set; } = string.Empty;
+
+    /// <summary>A step is not started while the store's disk has less free space than this.</summary>
+    public long StoreMinFreeBytes { get; set; } = 2L * 1024 * 1024 * 1024;
+
+    /// <summary>The most bytes of log one step keeps; the rest is cut.</summary>
+    public long MaxStepLogBytes { get; set; } = 8L * 1024 * 1024;
+
+    /// <summary>How many ended builds each repository keeps; older ones are deleted with their steps, logs and files.</summary>
+    public int KeepRuns { get; set; } = 50;
+
+    /// <summary>How long a step asked to stop is given before the engine stops waiting for it.</summary>
+    public TimeSpan CancelGrace { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>The work folder, resolved against the file store's root when it is not set.</summary>
+    public string WorkRoot(string filesRoot) => Resolve(WorkDir, filesRoot, "pipeline-work");
+
+    /// <summary>The store's folder, resolved against the file store's root when it is not set.</summary>
+    public string StoreRoot(string filesRoot) => Resolve(StorePath, filesRoot, "pipeline-store");
+
+    private static string Resolve(string configured, string filesRoot, string defaultName) =>
+        string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(Path.GetFullPath(filesRoot, AppContext.BaseDirectory), defaultName)
+            : Path.GetFullPath(configured, AppContext.BaseDirectory);
 }

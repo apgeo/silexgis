@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json.Serialization;
 using FluentValidation;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
@@ -464,6 +465,11 @@ public sealed record SurveyUploadPublicLinkDto(
 /// back for it; null when the run is not waiting for one, and for a caller who may not write to
 /// the cave (the download and the upload back both need Write).
 /// </param>
+/// <param name="RepositoryBuild">
+/// True when the version was made by a build of a repository linked to the cave: it is run again by
+/// running the build again, from the cave's repositories, never on its own. Left out otherwise, so
+/// the answer a field device reads about its own uploads, which are never builds, is unchanged.
+/// </param>
 public sealed record SurveyUploadDto(
     Guid Id,
     SurveyUploadStatus Status,
@@ -491,7 +497,8 @@ public sealed record SurveyUploadDto(
     DateTimeOffset ExpiresAt,
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
-    SurveyUploadExternalWaitDto? External = null);
+    SurveyUploadExternalWaitDto? External = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RepositoryBuild = null);
 
 /// <summary>A scan's step done on another computer, which the run waits for.</summary>
 /// <param name="StepId">The step's registry id, such as <c>hdmapping.odometry</c>.</param>

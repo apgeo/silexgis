@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
+using Shouldly;
+using SilexGis.Domain.Pipelines;
+
+namespace SilexGis.Domain.Tests.Pipelines;
+
+/// <summary>The catalogue of step types this version knows.</summary>
+public class PipelineStepsTests
+{
+    [Fact]
+    public void Every_type_has_a_unique_name_and_a_valid_one()
+    {
+        var names = PipelineSteps.All.Select(StepTypeName.Of).ToList();
+        names.ShouldBeUnique();
+        names.ShouldBe(["git.fetch@2", "therion.compile@2", "ingest.upload@2", "git.fetch@1", "therion.compile@1", "ingest.upload@1"]);
+        names.Where(n => !StepTypeName.TryParse(n, out _, out _)).ShouldBeEmpty();
+        foreach (var type in PipelineSteps.All)
+        {
+            PipelineSteps.Find(StepTypeName.Of(type)).ShouldBeSameAs(type);
+            new PipelineStepCatalogue().Find(StepTypeName.Of(type)).ShouldBeSameAs(type);
+        }
+
+        PipelineSteps.Find("therion.compile@9").ShouldBeNull();
+    }
+
+    [Fact]
+    public void Every_parameter_schema_is_an_object_schema_that_refuses_members_it_does_not_name()
+    {
+        foreach (var type in PipelineSteps.All)
+        {
+            using var schema = JsonDocument.Parse(type.ParameterSchemaJson);
+            schema.RootElement.GetProperty("type").GetString().ShouldBe("object", type.Id);
+            schema.RootElement.GetProperty("additionalProperties").GetBoolean().ShouldBeFalse(type.Id);
+        }
+    }
+
+    [Fact]
+    public void Retired_types_are_the_first_formats_and_only_they_are_retired()
+    {
+        PipelineSteps.All.Where(t => t.Retired).Select(StepTypeName.Of)
+            .ShouldBe(["git.fetch@1", "therion.compile@1", "ingest.upload@1"]);
+        PipelineSteps.All.Where(t => !t.Retired).ShouldAllBe(t => t.Version == 2);
+    }
+
+    [Fact]
+    public void The_live_types_are_placed_sized_and_sandboxed_as_the_build_needs()
+    {
+        var compile = PipelineSteps.Find(PipelineSteps.TherionCompile)!;
+        compile.Placement.ShouldBe(StepPlacements.TherionWorker);
+        compile.Sandbox.ShouldBe(new StepSandbox("none", "read-only", "confined"));
+        compile.ReuseIncludesToolVersion.ShouldBeTrue();
+        compile.Inputs.Select(p => p.Name).ShouldBe(["source"]);
+        compile.Outputs.Select(p => (p.Name, p.Many, p.Optional)).ShouldBe([("config", false, false), ("outputs", true, false), ("log", false, true)]);
+
+        var fetch = PipelineSteps.Find(PipelineSteps.GitFetch)!;
+        (fetch.Placement, fetch.Reusable, fetch.Cancellable, fetch.Sandbox).ShouldBe((StepPlacements.Api, false, true, (StepSandbox?)null));
+
+        var ingest = PipelineSteps.Find(PipelineSteps.IngestUpload)!;
+        (ingest.Placement, ingest.Reusable, ingest.Cancellable).ShouldBe((StepPlacements.Api, true, false));
+        ingest.Inputs.Where(p => !p.Optional).Select(p => p.Name).ShouldBe(["source"]);
+    }
+
+    [Theory]
+    [InlineData("therion.compile@2", true, "therion.compile", 2)]
+    [InlineData("a.b-c@9999", true, "a.b-c", 9999)]
+    [InlineData("therion.compile@0", false, "", 0)]
+    [InlineData("therion.compile@10000", false, "", 0)]
+    [InlineData("therion@2", false, "", 0)]
+    [InlineData("Therion.compile@2", false, "", 0)]
+    [InlineData("therion.compile", false, "", 0)]
+    [InlineData(null, false, "", 0)]
+    public void A_type_name_is_split_only_when_it_is_of_the_form(string? name, bool parsed, string id, int version)
+    {
+        StepTypeName.TryParse(name, out var readId, out var readVersion).ShouldBe(parsed);
+        (readId, readVersion).ShouldBe((id, version));
+    }
+
+    [Theory]
+    [InlineData("api", null)]
+    [InlineData("worker:therion", "therion")]
+    [InlineData("worker:", null)]
+    public void A_placement_names_the_capability_it_asks_of_a_worker(string placement, string? capability) =>
+        StepPlacements.CapabilityOf(placement).ShouldBe(capability);
+}
+
+/// <summary>What a sandbox profile asks of a runner, each requirement against each capability.</summary>
+public class SandboxRequirementsTests
+{
+    private static RunnerCapabilities All(string protection = "copy") =>
+        new(true, true, NetworkIsolation: true, ResourceLimits: true, Confined: true, PerJobIsolation: true, false, protection, 0, 0, null);
+
+    [Fact]
+    public void No_profile_asks_nothing() =>
+        SandboxRequirements.Unmet(null, All() with { NetworkIsolation = false, Confined = false, InputProtection = "none" }).ShouldBeEmpty();
+
+    [Fact]
+    public void No_network_needs_network_isolation()
+    {
+        var profile = new StepSandbox("none", "read-only");
+        SandboxRequirements.Unmet(profile, All()).ShouldBeEmpty();
+        SandboxRequirements.Unmet(profile, All() with { NetworkIsolation = false }).ShouldBe(["no network"]);
+        SandboxRequirements.Unmet(new StepSandbox("egress", "read-only"), All() with { NetworkIsolation = false }).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("bind")]
+    public void Read_only_inputs_are_met_by_either_protection(string protection) =>
+        SandboxRequirements.Unmet(new StepSandbox("egress", "read-only"), All(protection)).ShouldBeEmpty();
+
+    [Fact]
+    public void Confinement_needs_confinement_and_resource_limits_and_per_job_isolation_needs_both_and_more()
+    {
+        var confined = new StepSandbox("egress", "read-only", "confined");
+        SandboxRequirements.Unmet(confined, All() with { PerJobIsolation = false }).ShouldBeEmpty();
+        SandboxRequirements.Unmet(confined, All() with { Confined = false }).ShouldBe(["confinement"]);
+        SandboxRequirements.Unmet(confined, All() with { ResourceLimits = false }).ShouldBe(["resource limits"]);
+
+        var perJob = new StepSandbox("egress", "read-only", "per-job");
+        SandboxRequirements.Unmet(perJob, All()).ShouldBeEmpty();
+        SandboxRequirements.Unmet(perJob, All() with { PerJobIsolation = false }).ShouldBe(["isolation from other jobs"]);
+        SandboxRequirements.Unmet(perJob, All() with { Confined = false, PerJobIsolation = false })
+            .ShouldBe(["confinement", "isolation from other jobs"]);
+    }
+
+    [Fact]
+    public void The_compile_steps_profile_is_met_by_a_confined_compiler_without_per_job_isolation()
+    {
+        var compile = PipelineSteps.Find(PipelineSteps.TherionCompile)!.Sandbox;
+        SandboxRequirements.Unmet(compile, All() with { PerJobIsolation = false }).ShouldBeEmpty();
+        SandboxRequirements.Unmet(compile, All() with { Confined = false, NetworkIsolation = false, ResourceLimits = false })
+            .ShouldBe(["no network", "confinement", "resource limits"]);
+    }
+}

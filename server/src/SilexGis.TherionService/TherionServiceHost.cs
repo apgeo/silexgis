@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Options;
+using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.TherionService;
@@ -16,9 +18,19 @@ public sealed class TherionServiceOptions
 
     /// <summary>
     /// How many compiles run at once (one by default); the rest wait their turn. One at a time also
-    /// means a run's files are the only survey files in the container while it compiles.
+    /// means a run's files are the only survey files in the container while it compiles, once
+    /// <see cref="EndLeftoverProcesses"/> ends whatever an earlier compile left running.
     /// </summary>
     public int MaxConcurrentCompiles { get; set; } = 1;
+
+    /// <summary>
+    /// Whether every other process this service can see is ended whenever no compile is running —
+    /// after each compile, before its directory is answered from and deleted. Only for a service
+    /// alone in a container of its own, where every other process is one a compile started; the
+    /// image sets it. Off by default, because anywhere else it would end the processes of whoever
+    /// runs the service.
+    /// </summary>
+    public bool EndLeftoverProcesses { get; set; }
 
     /// <summary>The project limit, never below 1 MB.</summary>
     public long ProjectCap => Math.Max(1024L * 1024, MaxProjectBytes);
@@ -37,9 +49,16 @@ public sealed class TherionServiceOptions
 /// ends, however it ends.
 /// </para>
 /// <para>
+/// A survey can make what Therion starts outlive the compile — a process that detaches itself and
+/// waits for the next project to arrive under the work directory. In the container the image
+/// builds, whatever is left is ended as soon as no compile is running, before the run's directory is
+/// read for the answer and deleted (<see cref="TherionServiceOptions.EndLeftoverProcesses"/>).
+/// </para>
+/// <para>
 /// The paths Therion writes into its log are the run directory's, which mean nothing to the
 /// application; they are made relative to the project before the log is sent back, so that the
-/// outputs it names read the same on both sides.
+/// outputs it names read the same on both sides. The log is written back as a new file, never
+/// through whatever the compile left at its name.
 /// </para>
 /// </remarks>
 public static class TherionServiceHost
@@ -166,11 +185,21 @@ public static class TherionServiceHost
                     $"Therion did not finish within {timeout.TotalSeconds:0} seconds and was stopped.");
             }
 
+            // Nothing the compile started may still run while its directory is read for the answer.
+            _ = compiler.Version;
+            turns.EndLeftovers();
+
             var logPath = Path.Combine(run, SandboxedTherionRunner.LogFileName);
             var answered = new List<string>();
-            if (File.Exists(logPath))
+            UntrustedFiles.DeleteTree(logPath);
+            if (result.LogText.Length > 0)
             {
-                await File.WriteAllTextAsync(logPath, RelativeToProject(result.LogText, run), ct);
+                await using (var written = new FileStream(logPath, FileMode.CreateNew, FileAccess.Write))
+                await using (var writer = new StreamWriter(written))
+                {
+                    await writer.WriteAsync(RelativeToProject(result.LogText, run).AsMemory(), ct);
+                }
+
                 answered.Add(SandboxedTherionRunner.LogFileName);
             }
 
@@ -187,17 +216,18 @@ public static class TherionServiceHost
         }
         finally
         {
-            turns.Release();
             try
             {
-                if (Directory.Exists(run))
+                _ = compiler.Version;
+                turns.EndLeftovers();
+                if (!UntrustedFiles.DeleteTree(run))
                 {
-                    Directory.Delete(run, recursive: true);
+                    logger.LogWarning("A compile run's directory could not be removed whole: {Run}", run);
                 }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            finally
             {
-                logger.LogWarning("A compile run's directory could not be removed: {Reason}", e.Message);
+                turns.Release();
             }
         }
     }
@@ -211,15 +241,137 @@ public static class TherionServiceHost
     private static IResult Refusal(int status, string code, string detail) =>
         Results.Problem(detail: detail, statusCode: status, extensions: new Dictionary<string, object?> { ["code"] = code });
 
-    /// <summary>The turns compiles take, so no more than the configured number run at once.</summary>
-    public sealed class CompileTurns(IOptions<TherionServiceOptions> options) : IDisposable
+    /// <summary>
+    /// The turns compiles take, so no more than the configured number run at once, and the ending of
+    /// what compiles left running whenever none is.
+    /// </summary>
+    public sealed class CompileTurns(IOptions<TherionServiceOptions> options, ILogger<CompileTurns> logger) : IDisposable
     {
         private readonly SemaphoreSlim turns = new(Math.Max(1, options.Value.MaxConcurrentCompiles));
+        private readonly Lock running = new();
+        private int active;
 
-        public Task WaitAsync(CancellationToken ct) => turns.WaitAsync(ct);
+        /// <summary>What ends every other process; a test gives a stand-in, the service <see cref="LeftoverProcesses.EndAll"/>.</summary>
+        public Func<int> EndAll { get; init; } = LeftoverProcesses.EndAll;
 
-        public void Release() => turns.Release();
+        /// <summary>How many compiles hold a turn.</summary>
+        public int Active
+        {
+            get
+            {
+                lock (running)
+                {
+                    return active;
+                }
+            }
+        }
+
+        public async Task WaitAsync(CancellationToken ct)
+        {
+            await turns.WaitAsync(ct);
+            lock (running)
+            {
+                active++;
+            }
+        }
+
+        /// <summary>
+        /// When the caller's is the only compile holding a turn and the installation allows it, ends
+        /// every other process this service can see; a compile that starts meanwhile waits for it.
+        /// Another compile still running keeps what is left alive until the last one ends.
+        /// </summary>
+        public void EndLeftovers()
+        {
+            if (!options.Value.EndLeftoverProcesses)
+            {
+                return;
+            }
+
+            lock (running)
+            {
+                if (active != 1)
+                {
+                    return;
+                }
+
+                var ended = EndAll();
+                if (ended > 0)
+                {
+                    logger.LogWarning("{Count} processes a compile left running were ended", ended);
+                }
+            }
+        }
+
+        public void Release()
+        {
+            lock (running)
+            {
+                active--;
+            }
+
+            turns.Release();
+        }
 
         public void Dispose() => turns.Dispose();
+    }
+}
+
+/// <summary>Ends what compiles left running in the service's container.</summary>
+public static class LeftoverProcesses
+{
+    /// <summary>
+    /// Kills every process this one can see but itself and process 1, and answers how many it
+    /// signalled. In the service's container every such process is one a compile started: the
+    /// service is the container's only program besides its init, which is process 1 when the stack
+    /// gives it one and the service itself otherwise; the container's process namespace hides
+    /// everything else, and its one account may signal only its own processes.
+    /// </summary>
+    /// <remarks>
+    /// Taken as given: no compile is running. Rounds repeat while something new appears — a
+    /// process forking as it is killed — and stop after a few, since one killed and not yet reaped
+    /// is still listed.
+    /// </remarks>
+    public static int EndAll()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return 0;
+        }
+
+        var self = Environment.ProcessId;
+        var signalled = new HashSet<int>();
+        for (var round = 0; round < 5; round++)
+        {
+            var fresh = 0;
+            foreach (var process in Process.GetProcesses())
+            {
+                using (process)
+                {
+                    if (process.Id == 1 || process.Id == self || !signalled.Add(process.Id))
+                    {
+                        continue;
+                    }
+
+                    fresh++;
+                    try
+                    {
+                        process.Kill();
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+                    {
+                        // Gone meanwhile, or not ours to signal.
+                    }
+                }
+            }
+
+            if (fresh == 0)
+            {
+                break;
+            }
+
+            Thread.Sleep(50);
+        }
+
+        return signalled.Count;
     }
 }

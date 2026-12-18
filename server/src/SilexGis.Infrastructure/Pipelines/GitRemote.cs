@@ -488,11 +488,11 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         }
     }
 
-    [GeneratedRegex("^[0-9a-f]{40}([0-9a-f]{24})?$")]
+    [GeneratedRegex("^[0-9a-f]{40}([0-9a-f]{24})?\\z")]
     private static partial Regex CommitPattern();
 
     // What git's own check accepts, narrowed: no leading dash or dot, no spaces, no control
     // characters and none of ~ ^ : ? * [ \ or @{.
-    [GeneratedRegex(@"^(?![-.])(?!.*@\{)[A-Za-z0-9._/+\-]+$")]
+    [GeneratedRegex(@"^(?![-.])(?!.*@\{)[A-Za-z0-9._/+\-]+\z")]
     private static partial Regex BranchPattern();
 }

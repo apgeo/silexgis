@@ -1,0 +1,634 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text;
+using System.Text.Json.Nodes;
+using Shouldly;
+using SilexGis.Domain.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Planning;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// A pipeline file checked and resolved: the schema with the text rule, the template, and the checks
+/// a schema cannot make, each problem with its code and where it is in the file.
+/// </summary>
+/// <remarks>Every file here is invented by the test.</remarks>
+public sealed class PipelineFileValidatorTests
+{
+    private const string Example = """
+        # yaml-language-server: $schema=https://gis.example.org/api/v1/pipelines/schema/therion-1.json
+        version: 1
+        kind: therion-project
+        targets:
+          - id: main
+            thconfig: therion/example.thconfig
+            scale: 250
+            outputs:
+              - lox
+              - id: plan
+                export: { type: map, format: pdf, projection: plan }
+
+        """;
+
+    private static PipelineFileResult Validate(string text)
+    {
+        var read = PipelineYamlReader.Read(Encoding.UTF8.GetBytes(text));
+        read.Problem.ShouldBeNull(read.Problem?.Message);
+        return PipelineFileValidator.Validate(read.Root!, read.Positions, read.PlainScalars);
+    }
+
+    private static PipelineProblem SingleProblem(string text, string code, int line, int column)
+    {
+        var result = Validate(text);
+        result.Definition.ShouldBeNull();
+        var problem = result.Problems.ShouldHaveSingleItem(string.Join("; ", result.Problems));
+        problem.Code.ShouldBe(code, problem.Message);
+        (problem.Line, problem.Column).ShouldBe((line, column), problem.Message);
+        PipelineFailureSentences.Codes.ShouldContain(code);
+        return problem;
+    }
+
+    [Fact]
+    public void The_full_example_is_valid_and_resolves_to_what_it_says()
+    {
+        var result = Validate(Example);
+
+        result.Problems.ShouldBeEmpty();
+        var definition = result.Definition.ShouldNotBeNull();
+        definition.Template.ShouldBeNull();
+        var target = definition.Targets.ShouldHaveSingleItem();
+        target.Id.ShouldBe("main");
+        target.Thconfig.ShouldBe("therion/example.thconfig");
+        target.Scale.ShouldBe(250);
+        target.Outputs.ShouldBe([new PipelineOutput("lox", "lox"), new PipelineOutput("plan", "plan-pdf")]);
+    }
+
+    [Fact]
+    public void The_shortest_example_resolves_through_the_default_template()
+    {
+        var result = Validate("version: 1\nkind: therion-project\ninputs: { thconfig: therion/example.thconfig }\n");
+
+        result.Problems.ShouldBeEmpty();
+        var definition = result.Definition.ShouldNotBeNull();
+        definition.Template.ShouldBe("silexgis/default@1");
+        definition.Targets.ShouldHaveSingleItem().ShouldBe(new PipelineTarget("main", "therion/example.thconfig", null, null));
+    }
+
+    [Fact]
+    public void A_files_inputs_fill_the_default_template_whole()
+    {
+        var definition = Validate("version: 1\nkind: therion-project\nextends: silexgis/default@1\ninputs:\n  thconfig: a/b\n  scale: 750\n  outputs: [3d, lox]\n")
+            .Definition.ShouldNotBeNull();
+
+        var target = definition.Targets.ShouldHaveSingleItem();
+        target.Scale.ShouldBe(750);
+
+        // In the catalogue's order, not the file's.
+        target.Outputs.ShouldBe([new PipelineOutput("lox", "lox"), new PipelineOutput("3d", "3d")]);
+    }
+
+    [Fact]
+    public void A_files_targets_replace_the_templates_whole()
+    {
+        var definition = Validate("version: 1\nkind: therion-project\nextends: silexgis/default@1\ninputs: { thconfig: ignored/by/targets }\ntargets:\n  - id: own\n    thconfig: own.thconfig\n")
+            .Definition.ShouldNotBeNull();
+
+        definition.Template.ShouldBe("silexgis/default@1");
+        definition.Targets.ShouldHaveSingleItem().ShouldBe(new PipelineTarget("own", "own.thconfig", null, null));
+    }
+
+    [Fact]
+    public void The_projects_stored_definition_validates_and_resolves_to_one_target_main()
+    {
+        var stored = JsonNode.Parse(PipelineDefinition.Default("x.thconfig", 500).ToJson())!.AsObject();
+
+        var result = PipelineFileValidator.Validate(stored, null, null);
+
+        result.Problems.ShouldBeEmpty();
+        result.Definition.ShouldNotBeNull().Targets.ShouldHaveSingleItem().ShouldBe(new PipelineTarget("main", "x.thconfig", 500, null));
+        PipelineFileValidator.Validate(JsonNode.Parse(PipelineDefinition.Default("x.thconfig").ToJson())!.AsObject(), null, null)
+            .Definition.ShouldNotBeNull().Targets[0].Scale.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_file_and_the_stored_settings_that_say_the_same_thing_hash_alike()
+    {
+        var stored = PipelineFileValidator.Validate(JsonNode.Parse(PipelineDefinition.Default("cave/thconfig", 500).ToJson())!.AsObject(), null, null);
+        var file = Validate("version: 1\nkind: therion-project\nextends: silexgis/default@1\ninputs:\n  scale: 500\n  thconfig: cave/thconfig\n");
+
+        file.Definition!.Hash().ShouldBe(stored.Definition!.Hash());
+    }
+
+    [Fact]
+    public void The_layout_comments_and_key_order_of_a_file_do_not_change_its_hash()
+    {
+        var other = "# invented\nkind: therion-project\nversion: 1\ntargets: [{outputs: [lox, {export: {projection: plan, type: map, format: pdf}, id: plan}], scale: 250, thconfig: therion/example.thconfig, id: main}]\n";
+
+        Validate(other).Definition!.Hash().ShouldBe(Validate(Example).Definition!.Hash());
+        Validate(Example.Replace("scale: 250", "scale: 251", StringComparison.Ordinal)).Definition!.Hash().ShouldNotBe(Validate(Example).Definition!.Hash());
+    }
+
+    [Fact]
+    public void A_backslash_path_and_its_forward_slash_form_are_one_definition()
+    {
+        Validate("version: 1\nkind: therion-project\ninputs: { thconfig: 'a\\b' }\n").Definition!.Hash()
+            .ShouldBe(Validate("version: 1\nkind: therion-project\ninputs: { thconfig: a/b }\n").Definition!.Hash());
+    }
+
+    // The text rule.
+    [Fact]
+    public void A_plain_scalar_where_text_is_wanted_is_the_text_it_was_written_as()
+    {
+        var definition = Validate("version: 1\nkind: therion-project\ntargets:\n  - id: true\n    thconfig: 2024\n    outputs:\n      - id: null\n        export: { type: model, format: loch }\n")
+            .Definition.ShouldNotBeNull();
+
+        var target = definition.Targets.ShouldHaveSingleItem();
+        target.Id.ShouldBe("true");
+        target.Thconfig.ShouldBe("2024");
+        target.Outputs.ShouldNotBeNull().ShouldHaveSingleItem().Id.ShouldBe("null");
+    }
+
+    [Theory]
+    [InlineData("1.50")]
+    [InlineData("0x1f")]
+    [InlineData("007")]
+    [InlineData("1e3")]
+    public void A_path_written_as_a_plain_number_is_the_text_as_written_and_not_the_number_it_reads_as(string written) =>
+        Validate($"version: 1\nkind: therion-project\ntargets:\n  - id: main\n    thconfig: {written}\n").Definition!.Targets[0].Thconfig.ShouldBe(written);
+
+    [Fact]
+    public void A_template_input_written_plain_is_text_where_the_template_wants_text() =>
+        Validate("version: 1\nkind: therion-project\ninputs: { thconfig: true }\n").Definition!.Targets[0].Thconfig.ShouldBe("true");
+
+    [Fact]
+    public void The_text_rule_never_goes_the_other_way_a_quoted_number_is_not_a_number() =>
+        SingleProblem(Example.Replace("scale: 250", "scale: \"500\"", StringComparison.Ordinal), PipelineFile.Schema, 7, 12)
+            .Pointer.ShouldBe("/targets/0/scale");
+
+    [Fact]
+    public void An_empty_value_where_text_is_wanted_is_empty_text_and_refused_as_too_short() =>
+        SingleProblem("version: 1\nkind: therion-project\ntargets:\n  - id: main\n    thconfig:\n", PipelineFile.Schema, 5, 14)
+            .Pointer.ShouldBe("/targets/0/thconfig");
+
+    // The schema's errors.
+    [Fact]
+    public void An_unknown_key_is_refused_at_the_key()
+    {
+        var problem = SingleProblem(Example.Replace("    scale: 250\n", "    scael: 250\n", StringComparison.Ordinal), PipelineFile.Schema, 7, 5);
+
+        problem.Pointer.ShouldBe("/targets/0/scael");
+        problem.Message.ShouldContain("'scael'");
+    }
+
+    [Theory]
+    [InlineData("we/ird: 1")]
+    [InlineData("ti~lde: 1")]
+    [InlineData("cheie_ăș: 1")]
+    [InlineData("'with space': 1")]
+    [InlineData("'%20': 1")]
+    public void An_unknown_key_of_any_spelling_is_placed_at_its_key(string line) =>
+        SingleProblem("version: 1\nkind: therion-project\ninputs: { thconfig: t }\n" + line + "\n", PipelineFile.Schema, 4, 1);
+
+    [Fact]
+    public void An_unknown_key_in_an_output_of_any_spelling_is_placed_at_its_key() =>
+        SingleProblem(Example.Replace("id: plan", "id: plan\n        a/b~c: 1", StringComparison.Ordinal), PipelineFile.Schema, 11, 9);
+
+    [Fact]
+    public void One_unknown_key_beside_two_valid_outputs_of_both_forms_is_exactly_one_problem()
+    {
+        var result = Validate(Example.Replace("version: 1\n", "version: 1\nbogus: x\n", StringComparison.Ordinal));
+
+        result.Problems.ShouldHaveSingleItem().Pointer.ShouldBe("/bogus");
+    }
+
+    [Fact]
+    public void A_missing_required_key_is_reported_at_its_parent_by_name()
+    {
+        var problem = SingleProblem("version: 1\nkind: therion-project\ntargets:\n  - id: main\n    scale: 250\n", PipelineFile.Schema, 4, 5);
+
+        problem.Pointer.ShouldBe("/targets/0");
+        problem.Message.ShouldContain("'thconfig'");
+    }
+
+    [Fact]
+    public void A_missing_version_is_a_schema_problem_at_the_root() =>
+        SingleProblem("kind: therion-project\ninputs: { thconfig: t }\n", PipelineFile.Schema, 1, 1).Message.ShouldContain("'version'");
+
+    [Fact]
+    public void An_output_of_the_wrong_type_is_reported_once_by_the_branch_its_type_matches()
+    {
+        var result = Validate(Example.Replace("      - lox\n", "      - 5\n      - not-an-export\n      - { id: x }\n", StringComparison.Ordinal));
+
+        result.Problems.Select(p => (p.Code, p.Pointer)).ShouldBe(
+        [
+            (PipelineFile.Schema, "/targets/0/outputs/0"),
+            (PipelineFile.Schema, "/targets/0/outputs/1"),
+            (PipelineFile.Schema, "/targets/0/outputs/2"),
+        ]);
+        result.Problems[2].Message.ShouldContain("'export'");
+    }
+
+    [Fact]
+    public void A_value_out_of_its_range_is_a_schema_problem_at_the_value() =>
+        SingleProblem(Example.Replace("scale: 250", "scale: 10", StringComparison.Ordinal), PipelineFile.Schema, 7, 12);
+
+    // One grammar for every name the file gives, the one a plan holds its steps' targets to.
+    [Theory]
+    [InlineData("id: 1")]
+    [InlineData("id: 2024-main")]
+    [InlineData("id: main-")]
+    [InlineData("id: a--b")]
+    [InlineData("id: Main")]
+    [InlineData("id: '-main'")]
+    public void A_target_id_outside_the_name_grammar_is_refused_at_the_id(string line) =>
+        SingleProblem(Example.Replace("id: main", line, StringComparison.Ordinal), PipelineFile.Schema, 5, 9).Pointer.ShouldBe("/targets/0/id");
+
+    [Fact]
+    public void An_output_id_outside_the_name_grammar_is_refused_at_the_id() =>
+        SingleProblem(Example.Replace("id: plan", "id: 2d-plan", StringComparison.Ordinal), PipelineFile.Schema, 10, 13).Pointer.ShouldBe("/targets/0/outputs/1/id");
+
+    public static TheoryData<string, string, int, int> IdsEndingInALineFeed() => new()
+    {
+        { "a quoted target id", Example.Replace("id: main", "id: \"main\\n\"", StringComparison.Ordinal), 5, 9 },
+        { "a block scalar target id", Example.Replace("  - id: main\n", "  - id: |\n      main\n", StringComparison.Ordinal), 5, 9 },
+        { "a 40-letter target id and a line feed", Example.Replace("id: main", $"id: \"{new string('a', 40)}\\n\"", StringComparison.Ordinal), 5, 9 },
+        { "a 40-letter output id and a line feed", Example.Replace("id: plan", $"id: \"{new string('p', 40)}\\n\"", StringComparison.Ordinal), 10, 13 },
+    };
+
+    // In .NET a pattern's '$' also matches before a final line feed: every one of these passed the
+    // schema once, and two of them overflowed a 40-character column after the plan was made.
+    [Theory]
+    [MemberData(nameof(IdsEndingInALineFeed))]
+    public void An_id_that_ends_in_a_line_feed_is_refused_at_the_id_before_anything_is_planned(string name, string text, int line, int column)
+    {
+        var result = Validate(text);
+
+        result.Definition.ShouldBeNull(name);
+        result.Problems.ShouldNotBeEmpty(name);
+        result.Problems.ShouldAllBe(p => p.Code == PipelineFile.Schema && p.Line == line && p.Column == column, name);
+    }
+
+    [Fact]
+    public void An_id_of_the_wrong_form_is_a_schema_problem_that_does_not_quote_it()
+    {
+        var problem = SingleProblem(Example.Replace("id: main", "id: Main_Secret", StringComparison.Ordinal), PipelineFile.Schema, 5, 9);
+
+        problem.Message.ShouldNotContain("Secret");
+    }
+
+    [Fact]
+    public void Problems_come_in_file_order_and_at_most_fifty()
+    {
+        var text = new StringBuilder("version: 1\nkind: therion-project\ninputs: { thconfig: t }\n");
+        for (var i = 0; i < 60; i++)
+        {
+            text.Append("unknown").Append(i).Append(": 1\n");
+        }
+
+        var problems = Validate(text.ToString()).Problems;
+        problems.Count.ShouldBe(50);
+        problems.Select(p => p.Line!.Value).ShouldBeInOrder();
+        problems[0].Line.ShouldBe(4);
+    }
+
+    // Found in another order than the file's: the schema's properties are checked before its
+    // unknown keys, so the target's scale on line 7 is found before the unknown key on line 2.
+    [Fact]
+    public void Problems_found_out_of_file_order_are_answered_in_file_order()
+    {
+        var result = Validate("version: 1\nbogus: 1\nkind: therion-project\ntargets:\n  - id: main\n    thconfig: t\n    scale: 10\n");
+
+        result.Problems.Select(p => (p.Pointer, p.Line, p.Column)).ShouldBe([("/bogus", 2, 1), ("/targets/0/scale", 7, 12)]);
+    }
+
+    // Version and kind.
+    [Theory]
+    [InlineData("version: 2\n")]
+    [InlineData("version: '1'\n")]
+    [InlineData("version: 1.5\n")]
+    [InlineData("version: [1]\n")]
+    public void Any_version_but_the_integer_one_is_unsupported_and_stops_validation(string version)
+    {
+        var problem = SingleProblem(version + "kind: x\nunknown: 1\n", PipelineFile.VersionUnsupported, 1, 10);
+
+        problem.Message.ShouldContain("1");
+    }
+
+    [Fact]
+    public void Version_one_written_as_a_float_is_version_one() =>
+        Validate("version: 1.0\nkind: therion-project\ninputs: { thconfig: t }\n").Problems.ShouldBeEmpty();
+
+    [Fact]
+    public void Another_kind_is_unsupported_and_stops_validation() =>
+        SingleProblem("version: 1\nkind: survex-project\nunknown: 1\n", PipelineFile.KindUnsupported, 2, 7);
+
+    // Keys of the design that this version does not have.
+    [Fact]
+    public void The_designs_example_is_told_which_of_its_keys_this_version_does_not_have()
+    {
+        const string design = """
+            version: 1
+            kind: therion-project
+            targets:
+              - id: main
+                thconfig: therion/example.thconfig
+                needs: []
+                outputs:
+                  - id: model
+                    export: { type: model, format: loch, encoding: utf-8 }
+                    publish: { visibility: members }
+            checks:
+              - loops
+            after-publish:
+              - notify
+            """;
+
+        var result = Validate(design);
+
+        result.Definition.ShouldBeNull();
+        result.Problems.Select(p => (p.Code, p.Line, p.Column)).ShouldBe(
+        [
+            (PipelineFile.FeatureUnsupported, 6, 5),
+            (PipelineFile.FeatureUnsupported, 9, 46),
+            (PipelineFile.FeatureUnsupported, 10, 9),
+            (PipelineFile.FeatureUnsupported, 11, 1),
+            (PipelineFile.FeatureUnsupported, 13, 1),
+        ]);
+    }
+
+    [Theory]
+    [InlineData("stages: []\n")]
+    [InlineData("steps: []\n")]
+    public void The_designs_other_top_level_keys_are_not_in_this_version(string extra) =>
+        SingleProblem(Example + extra, PipelineFile.FeatureUnsupported, 12, 1);
+
+    [Fact]
+    public void A_targets_from_thconfig_key_is_not_in_this_version() =>
+        SingleProblem(Example.Replace("    scale: 250\n", "    from-thconfig: true\n", StringComparison.Ordinal), PipelineFile.FeatureUnsupported, 7, 5);
+
+    [Fact]
+    public void A_second_target_is_not_in_this_version()
+    {
+        var problem = SingleProblem(Example + "  - id: second\n    thconfig: other.thconfig\n", PipelineFile.FeatureUnsupported, 12, 5);
+
+        problem.Pointer.ShouldBe("/targets/1");
+    }
+
+    [Fact]
+    public void A_design_key_where_the_design_does_not_put_it_is_an_ordinary_unknown_key() =>
+        SingleProblem(Example.Replace("    scale: 250\n", "    checks: []\n", StringComparison.Ordinal), PipelineFile.Schema, 7, 5);
+
+    // Templates.
+    [Fact]
+    public void An_unknown_template_is_refused_at_its_name() =>
+        SingleProblem("version: 1\nkind: therion-project\nextends: club/other@1\ninputs: { thconfig: t }\n", PipelineFile.TemplateUnknown, 3, 10);
+
+    [Fact]
+    public void A_template_reference_of_the_wrong_form_is_a_schema_problem() =>
+        SingleProblem("version: 1\nkind: therion-project\nextends: default\ninputs: { thconfig: t }\n", PipelineFile.Schema, 3, 10);
+
+    [Fact]
+    public void An_input_the_template_does_not_declare_is_refused_at_the_input()
+    {
+        var problem = SingleProblem("version: 1\nkind: therion-project\ninputs:\n  thconfig: t\n  colour: red\n", PipelineFile.TemplateInputsInvalid, 5, 3);
+
+        problem.Pointer.ShouldBe("/inputs/colour");
+    }
+
+    [Fact]
+    public void An_input_of_the_wrong_value_is_refused_at_the_input() =>
+        SingleProblem("version: 1\nkind: therion-project\ninputs:\n  thconfig: t\n  scale: 20\n", PipelineFile.TemplateInputsInvalid, 5, 10);
+
+    [Fact]
+    public void An_output_input_outside_the_catalogue_is_refused_at_the_item() =>
+        SingleProblem("version: 1\nkind: therion-project\ninputs:\n  thconfig: t\n  outputs: [lox, pdf]\n", PipelineFile.TemplateInputsInvalid, 5, 18);
+
+    [Fact]
+    public void A_missing_required_input_is_refused_at_the_inputs() =>
+        SingleProblem("version: 1\nkind: therion-project\ninputs:\n  scale: 500\n", PipelineFile.TemplateInputsInvalid, 4, 3)
+            .Message.ShouldContain("'thconfig'");
+
+    [Fact]
+    public void A_file_with_neither_targets_nor_inputs_lacks_the_templates_required_input() =>
+        SingleProblem("version: 1\nkind: therion-project\n", PipelineFile.TemplateInputsInvalid, 1, 1);
+
+    // The template's target is replaced whole by the file's, so a problem in the file's target is
+    // the file target's, never the input that filled the template's.
+    [Fact]
+    public void A_problem_in_a_files_own_target_is_placed_there_and_not_at_the_input_of_the_target_it_replaced()
+    {
+        var problem = SingleProblem(
+            "version: 1\nkind: therion-project\nextends: silexgis/default@1\ninputs:\n  thconfig: t\ntargets:\n  - id: main\n    thconfig: ../outside\n",
+            PipelineFile.PathRefused, 8, 15);
+
+        problem.Pointer.ShouldBe("/targets/0/thconfig");
+    }
+
+    [Fact]
+    public void An_output_given_twice_as_an_input_is_a_duplicate_export_at_the_second() =>
+        SingleProblem("version: 1\nkind: therion-project\ninputs:\n  thconfig: t\n  outputs: [lox, lox]\n", PipelineFile.ExportDuplicate, 5, 18)
+            .Pointer.ShouldBe("/inputs/outputs/1");
+
+    [Fact]
+    public void Inputs_with_targets_and_no_template_have_nothing_to_go_to() =>
+        SingleProblem("version: 1\nkind: therion-project\ninputs: { thconfig: t }\ntargets: [{ id: main, thconfig: t }]\n", PipelineFile.InputsWithoutTemplate, 3, 1);
+
+    // The checks a schema cannot make, positioned in the file.
+    [Fact]
+    public void A_path_that_climbs_is_refused_at_the_path() =>
+        SingleProblem(Example.Replace("therion/example.thconfig", "../outside.thconfig", StringComparison.Ordinal), PipelineFile.PathRefused, 6, 15);
+
+    [Fact]
+    public void A_path_that_climbs_given_as_an_input_is_refused_at_the_input() =>
+        SingleProblem("version: 1\nkind: therion-project\ninputs:\n  thconfig: /etc/passwd\n", PipelineFile.PathRefused, 4, 13)
+            .Pointer.ShouldBe("/inputs/thconfig");
+
+    [Fact]
+    public void An_export_outside_the_table_is_refused_at_the_export() =>
+        SingleProblem(Example.Replace("{ type: map, format: pdf, projection: plan }", "{ type: map, format: pdf }", StringComparison.Ordinal), PipelineFile.ExportUnknown, 11, 17);
+
+    [Fact]
+    public void The_same_export_twice_is_refused_at_the_second() =>
+        SingleProblem(Example.Replace("      - lox\n", "      - plan-pdf\n", StringComparison.Ordinal), PipelineFile.ExportDuplicate, 10, 9);
+
+    [Fact]
+    public void Two_outputs_with_one_id_are_refused_at_the_second() =>
+        SingleProblem(Example.Replace("id: plan", "id: lox", StringComparison.Ordinal), PipelineFile.IdDuplicate, 10, 9);
+
+    [Fact]
+    public void No_message_quotes_a_value_of_the_file()
+    {
+        const string marker = "zz-marker-zz";
+        string[] files =
+        [
+            Example.Replace("therion/example.thconfig", $"../{marker}", StringComparison.Ordinal),
+            Example.Replace("scale: 250", $"scale: {marker}", StringComparison.Ordinal),
+            Example.Replace("format: pdf", $"format: {marker}", StringComparison.Ordinal),
+            $"version: 1\nkind: therion-project\ninputs: {{ thconfig: t, outputs: [{marker}] }}\n",
+        ];
+
+        foreach (var file in files)
+        {
+            var problems = Validate(file).Problems;
+            problems.ShouldNotBeEmpty();
+            problems.ShouldAllBe(p => !p.Message.Contains(marker, StringComparison.Ordinal));
+        }
+
+        // Nor does the reader quote one, whatever construct it refuses the value in.
+        string[] refused =
+        [
+            $"a: &{marker} 1\n",
+            $"a: !{marker} 1\n",
+            $"a: *{marker}\n",
+            $"a: [{marker}\n",
+            $"a: '{marker}\n",
+            $"a: {marker}\n---\nb: 1\n",
+            $"%{marker}\n---\na: 1\n",
+            $"a: \"{marker}\u0007\"\n",
+            $"a: [{string.Join(", ", Enumerable.Repeat(marker, PipelineYamlReader.MaxItems + 1))}]\n",
+            $"{marker}\n",
+            $"- {marker}\n",
+        ];
+        foreach (var file in refused)
+        {
+            var problem = PipelineYamlReader.Read(Encoding.UTF8.GetBytes(file)).Problem.ShouldNotBeNull(file);
+            problem.Message.ShouldNotContain(marker, Case.Sensitive, file);
+        }
+    }
+
+    // The reader refuses any list longer than this before the schema sees it; these are the
+    // largest lists it lets through, in the two places a file may make long ones, every item wrong.
+    [Fact]
+    public void The_longest_lists_the_reader_lets_through_are_validated_within_the_caps()
+    {
+        var items = PipelineYamlReader.MaxItems;
+        string[] files =
+        [
+            $"version: 1\nkind: therion-project\ninputs: {{ thconfig: a, outputs: [{string.Join(", ", Enumerable.Range(0, items).Select(i => $"x{i}"))}] }}\n",
+            $"version: 1\nkind: therion-project\ntargets:\n  - id: main\n    thconfig: a\n    outputs: [{string.Join(", ", Enumerable.Range(0, items).Select(i => $"bad{i}"))}]\n",
+        ];
+
+        foreach (var file in files)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var result = Validate(file);
+            clock.Stop();
+
+            result.Definition.ShouldBeNull();
+            result.Problems.Count.ShouldBe(PipelineFile.MaxProblems);
+            clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    // Each schema is built once and evaluated by every request at once.
+    [Fact]
+    public async Task Files_validated_at_once_on_many_threads_are_answered_as_they_are_one_at_a_time()
+    {
+        string[] files =
+        [
+            Example,
+            Example.Replace("scale: 250", "scale: 10", StringComparison.Ordinal),
+            "version: 1\nkind: therion-project\ninputs: { thconfig: t, outputs: [lox, pdf] }\n",
+            "version: 1\nbogus: 1\nkind: therion-project\ntargets:\n  - id: 2024-main\n    thconfig: t\n",
+        ];
+        var alone = files.Select(f => Describe(Validate(f))).ToList();
+
+        var together = await Task.WhenAll(Enumerable.Range(0, 400).Select(i => Task.Run(() => (i % files.Length, Describe(Validate(files[i % files.Length]))))));
+
+        together.ShouldAllBe(r => r.Item2 == alone[r.Item1]);
+
+        static string Describe(PipelineFileResult result) =>
+            result.Definition?.Hash() ?? string.Join("; ", result.Problems.Select(p => $"{p.Code} {p.Line}:{p.Column} {p.Message}"));
+    }
+
+    public static TheoryData<string> SchemasTheTextRuleReads() =>
+        [PipelineSchemas.TherionProjectV1, .. PipelineTemplates.BuiltIn.Select(t => t.InputsSchemaJson)];
+
+    [Theory]
+    [MemberData(nameof(SchemasTheTextRuleReads))]
+    public void No_place_in_a_schema_the_text_rule_reads_admits_both_text_and_another_scalar_type(string schemaJson)
+    {
+        var schema = JsonNode.Parse(schemaJson)!;
+        var mixed = new List<string>();
+        var pending = new Stack<(JsonNode Node, string Path)>();
+        pending.Push((schema, ""));
+        while (pending.Count > 0)
+        {
+            var (node, path) = pending.Pop();
+            switch (node)
+            {
+                case JsonObject members:
+                    var types = new HashSet<string>();
+                    if (members["type"] is JsonValue one)
+                    {
+                        types.Add(one.GetValue<string>());
+                    }
+                    else if (members["type"] is JsonArray many)
+                    {
+                        types.UnionWith(many.Select(t => t!.GetValue<string>()));
+                    }
+
+                    if (members["enum"] is JsonArray values)
+                    {
+                        types.UnionWith(values.Select(v => TypeOf(v!)));
+                    }
+
+                    if (members["const"] is { } constant)
+                    {
+                        types.Add(TypeOf(constant));
+                    }
+
+                    if (types.Remove("integer"))
+                    {
+                        types.Add("number");
+                    }
+
+                    if (types.Contains("string") && types.Count > 1)
+                    {
+                        mixed.Add(path);
+                    }
+
+                    foreach (var (key, child) in members)
+                    {
+                        if (child is not null)
+                        {
+                            pending.Push((child, path + "/" + key));
+                        }
+                    }
+
+                    break;
+                case JsonArray items:
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        if (items[i] is { } child)
+                        {
+                            pending.Push((child, path + "/" + i));
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        mixed.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_files_one_oneOf_separates_text_from_an_object_never_from_another_scalar()
+    {
+        var schema = JsonNode.Parse(PipelineSchemas.TherionProjectV1)!;
+        var branches = schema["$defs"]!["output"]!["oneOf"]!.AsArray();
+        branches[0]!["enum"]!.AsArray().ShouldAllBe(v => v!.GetValueKind() == System.Text.Json.JsonValueKind.String);
+        branches[1]!["type"]!.GetValue<string>().ShouldBe("object");
+    }
+
+    private static string TypeOf(JsonNode value) =>
+        value.GetValueKind() switch
+        {
+            System.Text.Json.JsonValueKind.String => "string",
+            System.Text.Json.JsonValueKind.Number => "number",
+            System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => "boolean",
+            System.Text.Json.JsonValueKind.Null => "null",
+            System.Text.Json.JsonValueKind.Array => "array",
+            _ => "object",
+        };
+}

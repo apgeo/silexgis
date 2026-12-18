@@ -46,9 +46,14 @@ COPY --from=build /app/publish .
 # seeded writable.
 RUN mkdir -p /work && chown therion:therion /work
 USER therion
+# The service is this container's only program, so whenever no compile is running every other
+# process is one a compile left behind, and the service ends them all (never itself, never process
+# 1). The overlay starts it under an init, which reaps what is ended; without one the ended
+# processes stay as entries in the process table, no longer running.
 ENV ASPNETCORE_HTTP_PORTS=3100 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     SILEXGIS__SurveyCompiler__WorkDir=/work \
-    SILEXGIS__SurveyCompiler__AllowUnsandboxed=true
+    SILEXGIS__SurveyCompiler__AllowUnsandboxed=true \
+    SILEXGIS__TherionService__EndLeftoverProcesses=true
 EXPOSE 3100
 ENTRYPOINT ["dotnet", "SilexGis.TherionService.dll"]

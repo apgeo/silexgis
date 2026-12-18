@@ -1950,6 +1950,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipelines/schema/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The JSON Schema of the pipeline file a repository can describe its build with. */
+        get: operations["getPipelineSchema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -9810,7 +9827,7 @@ export interface paths {
         /** Changes a linked repository's settings; the token is replaced only when one is given. */
         put: operations["updatePipelineProject"];
         post?: never;
-        /** Unlinks a repository. The survey it built, and every version of it, stay with the cave. */
+        /** Unlinks a repository. The survey it built, and every version of it, stay with the cave. Refused while a build of it has not ended: stop the build first. */
         delete: operations["deletePipelineProject"];
         options?: never;
         head?: never;
@@ -9845,6 +9862,74 @@ export interface paths {
         get: operations["listPipelineRuns"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One build of a linked repository, with its steps and what the caller may do with it now. */
+        get: operations["getPipelineRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-runs/{runId}/steps/{stepId}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A piece of a step's log, by byte offset: whole chunks from the one holding the offset, up to about the limit. */
+        get: operations["getPipelineStepLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-runs/{runId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks a build that has not ended to stop: steps not started are cancelled at once, a running one when it can be. */
+        post: operations["cancelPipelineRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-runs/{runId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs an ended build again as a new build, from a step or from the step that failed; earlier steps' results are reused. */
+        post: operations["retryPipelineRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16111,6 +16196,16 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        /** @enum {unknown} */
+        PipelineDefinitionSource: "project" | "repository";
+        PipelineProblemDto: {
+            code: string;
+            message: string;
+            /** Format: int32 */
+            line: null | number;
+            /** Format: int32 */
+            column: null | number;
+        };
         PipelineProjectDto: {
             /** Format: uuid */
             id: string;
@@ -16166,15 +16261,27 @@ export interface components {
             /** Format: date-time */
             finishedAt: null | string;
             steps: components["schemas"]["PipelineStepDto"][];
+            definitionSource: null | components["schemas"]["PipelineDefinitionSource"];
+            template: null | string;
+            cancelRequested: boolean;
+            /** Format: uuid */
+            retryOfRunId: null | string;
+            retryFromStep: null | string;
+            problems: components["schemas"]["PipelineProblemDto"][];
+            warnings: components["schemas"]["PipelineWarningDto"][];
+            canCancel: boolean;
+            canRetry: boolean;
+            superseded: boolean;
         };
         /** @enum {unknown} */
-        PipelineStatus: "queued" | "running" | "succeeded" | "failed" | "skipped";
+        PipelineStatus: "queued" | "running" | "succeeded" | "failed" | "skipped" | "cancelled";
         PipelineStatusDto: {
             enabled: boolean;
             compilerAvailable: boolean;
             /** Format: int32 */
             pollMinutes: number;
             localRepositories: boolean;
+            fileSchema: string;
         };
         PipelineStepDto: {
             stepId: string;
@@ -16190,9 +16297,34 @@ export interface components {
             startedAt: null | string;
             /** Format: date-time */
             finishedAt: null | string;
+            placement: null | string;
+            dependsOn: string[];
+            targetId: null | string;
+            reused: boolean;
+            cancellable: boolean;
+            errorMessage: null | string;
+            /** Format: float */
+            progressFraction: null | number;
+            progressMessage: null | string;
+            /** Format: int64 */
+            logBytes: number;
+            logTruncated: boolean;
+        };
+        PipelineStepLogDto: {
+            /** Format: int64 */
+            offset: number;
+            /** Format: int64 */
+            nextOffset: number;
+            complete: boolean;
+            truncated: boolean;
+            text: string;
         };
         /** @enum {unknown} */
-        PipelineTrigger: "poll" | "manual";
+        PipelineTrigger: "poll" | "manual" | "retry";
+        PipelineWarningDto: {
+            code: string;
+            message: string;
+        };
         /** @enum {unknown} */
         PlacementSource: "embedded" | "manual";
         PlacementSystemDto: {
@@ -17108,6 +17240,9 @@ export interface components {
             relationTypeId: null | number;
             /** Format: uuid */
             mainMemberId: null | string;
+        };
+        RetryPipelineRunRequest: {
+            fromStep: null | string;
         };
         ReviewBatchDecisionRequest: {
             note?: null | string;
@@ -18444,6 +18579,7 @@ export interface components {
             /** Format: date-time */
             finishedAt: null | string;
             external?: null | components["schemas"]["SurveyUploadExternalWaitDto"];
+            repositoryBuild?: null | boolean;
         };
         SurveyUploadErrorDto: {
             code: string;
@@ -26257,6 +26393,51 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineSchema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -49322,6 +49503,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     buildPipelineProject: {
@@ -49415,6 +49605,246 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRunDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineStepLog: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                runId: string;
+                stepId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineStepLogDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    cancelPipelineRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRunDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    retryPipelineRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["RetryPipelineRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineRunDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

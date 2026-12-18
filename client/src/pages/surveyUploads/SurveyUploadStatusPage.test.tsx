@@ -246,6 +246,18 @@ describe('the upload status page', () => {
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
   });
 
+  it("sends a version a repository's build made to the cave's repositories to be run again", () => {
+    upload = made({ repositoryBuild: true });
+    show();
+    expect(screen.queryByTestId('survey-upload-rerun')).toBeNull();
+    expect(screen.getByTestId('survey-upload-rerun-repository').getAttribute('href')).toBe(`${upload.cave.url}#repositories`);
+
+    cleanup();
+    canWrite = false;
+    show();
+    expect(screen.queryByTestId('survey-upload-rerun-repository')).toBeNull();
+  });
+
   it('runs the upload again', async () => {
     show();
     fireEvent.click(screen.getByTestId('survey-upload-rerun'));

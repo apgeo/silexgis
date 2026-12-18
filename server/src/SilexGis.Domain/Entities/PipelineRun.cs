@@ -9,6 +9,9 @@ public enum PipelineTrigger : short
 
     /// <summary>Someone asked for a build.</summary>
     Manual = 1,
+
+    /// <summary>Someone asked for an ended build to be run again, from one of its steps or from where it stopped.</summary>
+    Retry = 2,
 }
 
 /// <summary>Where a run or one of its steps stands. Stored as smallint; append, never renumber.</summary>
@@ -21,6 +24,31 @@ public enum PipelineStatus : short
 
     /// <summary>Never run, because a step before it failed.</summary>
     Skipped = 4,
+
+    /// <summary>Stopped, or never started, because somebody asked for the run to stop.</summary>
+    Cancelled = 5,
+}
+
+/// <summary>How one attempt of a step ended. Stored as smallint; append, never renumber.</summary>
+public enum PipelineAttemptStatus : short
+{
+    Running = 0,
+    Succeeded = 1,
+    Failed = 2,
+    Cancelled = 3,
+
+    /// <summary>Its runner stopped reporting; closed by the next claim of the step or by the sweep.</summary>
+    Lost = 4,
+}
+
+/// <summary>Where the definition a run was planned from came from. Stored as smallint; append, never renumber.</summary>
+public enum PipelineDefinitionSource : short
+{
+    /// <summary>The project's own settings: the repository has no pipeline file.</summary>
+    Project = 0,
+
+    /// <summary>The pipeline file in the commit that was built.</summary>
+    Repository = 1,
 }
 
 /// <summary>
@@ -69,6 +97,30 @@ public class PipelineRun : ITimestamped
     /// <summary>Who asked; null for a run the watched branch started.</summary>
     public Guid? RequestedBy { get; set; }
 
+    /// <summary>The hash of the resolved definition the plan was made from; null until planned.</summary>
+    public string? DefinitionHash { get; set; }
+
+    /// <summary>Where that definition came from; null until planned.</summary>
+    public PipelineDefinitionSource? DefinitionSource { get; set; }
+
+    /// <summary>The commit's time, read from its snapshot; null until fetched, or when the snapshot does not say.</summary>
+    public DateTimeOffset? CommitTime { get; set; }
+
+    /// <summary>Why planning failed, as a JSON array of problems; null otherwise.</summary>
+    public string? Problems { get; set; }
+
+    /// <summary>The run this one runs again; null for a run that is not a retry, or once that run was deleted.</summary>
+    public Guid? RetryOfRunId { get; set; }
+
+    /// <summary>The step a retry starts again from: it and everything after it run, nothing of theirs is reused.</summary>
+    public string? RetryFromStep { get; set; }
+
+    /// <summary>When somebody asked for the run to stop; null while nobody has.</summary>
+    public DateTimeOffset? CancelRequestedAt { get; set; }
+
+    /// <summary>Who asked for it to stop.</summary>
+    public Guid? CancelRequestedBy { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }
@@ -102,11 +154,45 @@ public class PipelineStepRun : ITimestamped
     /// <summary>The ids of the steps this one waits for, as the plan names them.</summary>
     public string[] DependsOn { get; set; } = [];
 
-    /// <summary>The hash of the step's parameters. Unfilled until steps are reused across runs.</summary>
+    /// <summary>The canonical hash of the step's parameters.</summary>
     public string? ParamsHash { get; set; }
 
-    /// <summary>The worker that ran the step. Unfilled while every step runs in the application.</summary>
+    /// <summary>Where the plan says the step runs, such as <c>api</c> or <c>worker:therion</c>.</summary>
+    public string? Placement { get; set; }
+
+    /// <summary>The runner that ran it, such as <c>in-process</c> or <c>therion-service</c>.</summary>
     public string? Worker { get; set; }
+
+    /// <summary>The pipeline file's target the step belongs to; null for a step of no one target.</summary>
+    public string? TargetId { get; set; }
+
+    /// <summary>The plan's resource class for the step.</summary>
+    public string? ResourceClass { get; set; }
+
+    /// <summary>How long the plan lets the step run.</summary>
+    public int? TimeoutSeconds { get; set; }
+
+    /// <summary>Whether the step can be stopped midway without leaving a half-written record.</summary>
+    public bool Cancellable { get; set; }
+
+    /// <summary>When its job was queued; null while it waits for the steps before it.</summary>
+    public DateTimeOffset? EnqueuedAt { get; set; }
+
+    /// <summary>Its inputs as JSON, <c>{ "port": ["path:sha256", …] }</c>, written when it became runnable.</summary>
+    public string? InputHashes { get; set; }
+
+    /// <summary>What an equal earlier result is found by; null for a step that is not reused.</summary>
+    public string? ReuseKey { get; set; }
+
+    /// <summary>
+    /// Whether an earlier step's result stands in for this one, which was then not run. Kept apart
+    /// from <see cref="ReusedFromStepRunId"/>, which retention sets null when that step's run goes:
+    /// the step was reused all the same.
+    /// </summary>
+    public bool Reused { get; set; }
+
+    /// <summary>The earlier step whose result stands in for this one, which was then not run; null once its run is pruned.</summary>
+    public Guid? ReusedFromStepRunId { get; set; }
 
     /// <summary>The tool and its version, such as <c>therion 6.3.4</c>, where the step ran one.</summary>
     public string? ToolVersion { get; set; }
@@ -115,8 +201,27 @@ public class PipelineStepRun : ITimestamped
 
     public string? ErrorCode { get; set; }
 
-    /// <summary>Resource use as JSON. Unfilled until steps measure themselves.</summary>
+    /// <summary>The fixed sentence for <see cref="ErrorCode"/>; never the step's or the tool's own words.</summary>
+    public string? ErrorMessage { get; set; }
+
+    /// <summary>Resource use as JSON: the wall time and the bytes of output the engine measured.</summary>
     public string? Resources { get; set; }
+
+    /// <summary>The <c>data</c> of the step's result, as JSON.</summary>
+    public string? ResultData { get; set; }
+
+    /// <summary>How far the running step says it has got, from 0 to 1.</summary>
+    public float? ProgressFraction { get; set; }
+
+    public string? ProgressMessage { get; set; }
+
+    public DateTimeOffset? ProgressAt { get; set; }
+
+    /// <summary>How many bytes of log the step has: the offset its next line is written at.</summary>
+    public long LogBytes { get; set; }
+
+    /// <summary>The log reached its cap and the rest was dropped.</summary>
+    public bool LogTruncated { get; set; }
 
     public DateTimeOffset? StartedAt { get; set; }
 
@@ -125,4 +230,100 @@ public class PipelineStepRun : ITimestamped
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>One time a step was started. The step row carries the latest attempt's outcome; these keep them all.</summary>
+public class PipelineStepAttempt
+{
+    /// <summary>The attempt's id, which the step contract names it by.</summary>
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid PipelineStepRunId { get; set; }
+
+    /// <summary>From 1: the job's attempt count when it was claimed.</summary>
+    public int Attempt { get; set; }
+
+    public PipelineAttemptStatus Status { get; set; } = PipelineAttemptStatus.Running;
+
+    public string? Worker { get; set; }
+
+    /// <summary>The exit code as the launcher saw it; null for an attempt refused before it was dispatched.</summary>
+    public int? ExitCode { get; set; }
+
+    /// <summary>A timeout fired, as the launcher recorded it.</summary>
+    public bool TimedOut { get; set; }
+
+    public string? ErrorCode { get; set; }
+
+    /// <summary>The fixed sentence for <see cref="ErrorCode"/>.</summary>
+    public string? ErrorMessage { get; set; }
+
+    public string? Resources { get; set; }
+
+    /// <summary>The step's log length when the attempt started: where its lines begin.</summary>
+    public long LogOffset { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    public DateTimeOffset? FinishedAt { get; set; }
+}
+
+/// <summary>
+/// One chunk of a step's log. A step's log is its chunks in offset order, across attempts; they are
+/// only ever appended.
+/// </summary>
+public class PipelineStepLog
+{
+    public long Id { get; set; }
+
+    public Guid PipelineStepRunId { get; set; }
+
+    public int Attempt { get; set; }
+
+    /// <summary>0 for SilexGIS's own lines, 1 for the tool's output.</summary>
+    public short Stream { get; set; }
+
+    /// <summary>Where the chunk starts in the step's log, in bytes of UTF-8.</summary>
+    public long ByteOffset { get; set; }
+
+    /// <summary>The chunk's length in bytes of UTF-8.</summary>
+    public int Length { get; set; }
+
+    public required string Content { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// One file a step wrote on one of its output ports, as the engine stored it: the content is in the
+/// pipeline's store under <see cref="Sha256"/>, which the engine computed while copying it in.
+/// </summary>
+public class PipelineArtefact
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid PipelineRunId { get; set; }
+
+    /// <summary>The step of this run whose output it is; for a reused step, the step that stood in.</summary>
+    public Guid PipelineStepRunId { get; set; }
+
+    /// <summary>The output port it was written on.</summary>
+    public required string Port { get; set; }
+
+    public required string Kind { get; set; }
+
+    /// <summary>Its path within the step's outputs, in normal form.</summary>
+    public required string Path { get; set; }
+
+    public required string Sha256 { get; set; }
+
+    public long SizeBytes { get; set; }
+
+    /// <summary>The pipeline file's target it belongs to.</summary>
+    public string? TargetId { get; set; }
+
+    /// <summary>The pipeline file's id for the output it is.</summary>
+    public string? OutputId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }

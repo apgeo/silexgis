@@ -273,6 +273,9 @@ public static class MessageTemplateCatalog
     /// <summary>To administrators: a disk the files or the processing worker write to is running short of free space.</summary>
     public const string NotifyStorageDiskLow = "notify.storage-disk-low";
 
+    /// <summary>A build of a repository linked to a cave failed. Names the repository link and the step, never what went wrong.</summary>
+    public const string NotifyPipelineRunFailed = "notify.pipeline-run-failed";
+
     /// <summary>Languages every template ships in. A locale outside this set falls back to English.</summary>
     public static IReadOnlyList<string> Locales { get; } = ["en", "ro"];
 
@@ -1788,6 +1791,43 @@ public static class MessageTemplateCatalog
                     {items}
 
                     {siteUrl}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // Names the link and the step and nothing of what failed: a build's own words can quote the
+        // repository's files, and those are for the cave's page, where they are read under its rules.
+        new(
+            NotifyPipelineRunFailed,
+            MessageChannel.Email,
+            "A build of a repository linked to a cave failed.",
+            [AppName, DisplayName, "projectName", "caveName", "stepName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "The build of {projectName} failed",
+                    """
+                    Hello {displayName},
+
+                    The build of the repository {projectName}, linked to the cave {caveName} on
+                    {appName}, failed at the step {stepName}. The cave's page shows the build and
+                    what went wrong:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Construirea {projectName} nu a reușit",
+                    """
+                    Bună ziua {displayName},
+
+                    Construirea depozitului {projectName}, legat de peștera {caveName} pe {appName},
+                    nu a reușit la pasul {stepName}. Pagina peșterii arată construirea și ce nu a
+                    mers:
+
+                    {url}
 
                     {unsubscribeUrl}
                     """),

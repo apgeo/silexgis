@@ -6,15 +6,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
-using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Scans;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Features;
-using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Persistence;
-using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Scans;
 using SilexGis.Infrastructure.Surveys;
 using Therion.Build;
@@ -72,8 +69,6 @@ public class SurveyUploadPipelineHandler(
     SurveyUploadArtefactStore artefacts,
     FeatureWriteService features,
     PointCloudProcessing pointClouds,
-    IOptions<PipelineOptions> pipelineOptions,
-    TimeProvider clock,
     ILogger<SurveyUploadPipelineHandler> logger) : IProcessingJobHandler
 {
     /// <summary>How often a running compile's progress is written to the status row.</summary>
@@ -131,11 +126,7 @@ public class SurveyUploadPipelineHandler(
         }
 
         var upload = await db.SurveyUploads.AsNoTracking().FirstAsync(u => u.Id == payload.SurveyUploadId, ct);
-        await QueueNoticeAsync(upload, succeeded: false, ct);
-        if (upload.Source == SurveyOrigin.Therion)
-        {
-            await PipelineRunProgress.UploadEndedAsync(db, upload.Id, clock.GetUtcNow(), ct);
-        }
+        await SurveyUploadNotices.QueueAsync(db, upload, succeeded: false, ct);
     }
 
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
@@ -170,10 +161,11 @@ public class SurveyUploadPipelineHandler(
 
             if (upload.Source == SurveyOrigin.Therion)
             {
-                // A repository's build: the archive is the snapshot of one commit, compiled with
-                // the repository's own configuration.
-                await RunRepositoryAsync(upload, archiveFile, reached => stage = reached, made => runDirectory = made, ct);
-                await NotifyAsync(upload, succeeded: true);
+                // A repository's build is imported by its build's own step, never by an upload's
+                // run: a run of one queued before the builds moved there has nothing to carry on.
+                await SurveyUploadWrites.FailAsync(
+                    db, upload.Id, stage, PipelineFailureSentences.InterruptedByUpgrade,
+                    PipelineFailureSentences.For(PipelineFailureSentences.InterruptedByUpgrade), CancellationToken.None);
                 return;
             }
 
@@ -233,19 +225,19 @@ public class SurveyUploadPipelineHandler(
             stage = SurveyUploadStage.Store;
             await SurveyUploadWrites.ProgressAsync(
                 db, upload.Id, stage, SurveyPipelineProgress.Band(stage).Start, "Storing what Therion produced.", ct);
-            var stored = await artefacts.StoreAsync(upload, cave, Compiled(project, scaffold, compiled, log, logText), ct);
+            var compiledNote = await new SurveyUploadImport(artefacts).StoreAsync(
+                upload,
+                cave,
+                SurveyUploadImport.Compiled(project, scaffold.ExpectedOutputs, compiled.Produced, log, logText),
+                scaffold.ExpectedOutputs.Count,
+                scaffold.SketchesDrawn.Count > 0,
+                linksSkipped: 0,
+                ct);
 
             // The reading of the model was queued with it; the run does not wait for it, and the
             // model's own status says when it is done.
             stage = SurveyUploadStage.Read;
-            await SurveyUploadWrites.SucceedAsync(
-                db,
-                upload.Id,
-                stage,
-                SurveyPipelineNotes.Compiled(stored.OutputsStored, scaffold.ExpectedOutputs.Count, scaffold.SketchesDrawn.Count > 0)
-                    + (stored.LinePlotUnplaced ? SurveyPipelineNotes.ModelUnplaced : "")
-                    + (stored.LinePlotCrsUnknown ? SurveyPipelineNotes.ModelCrsUnknown : ""),
-                ct);
+            await SurveyUploadWrites.SucceedAsync(db, upload.Id, stage, compiledNote, ct);
             await NotifyAsync(upload, succeeded: true);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -301,56 +293,13 @@ public class SurveyUploadPipelineHandler(
         {
             // Whatever a failed stage left half-added must not ride along with the notice's save.
             db.ChangeTracker.Clear();
-            await QueueNoticeAsync(upload, succeeded, CancellationToken.None);
+            await SurveyUploadNotices.QueueAsync(db, upload, succeeded, CancellationToken.None);
             await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogWarning(e, "Could not queue the notice for survey upload {UploadId}", upload.Id);
         }
-
-        if (upload.Source == SurveyOrigin.Therion)
-        {
-            // Saved on its own: a notice that could not be queued must not leave the build it
-            // belongs to running for good, which would refuse every later build of the repository.
-            try
-            {
-                db.ChangeTracker.Clear();
-                await PipelineRunProgress.UploadEndedAsync(db, upload.Id, clock.GetUtcNow(), CancellationToken.None);
-                await db.SaveChangesAsync(CancellationToken.None);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                logger.LogError(e, "Could not record the end of the repository build of survey upload {UploadId}", upload.Id);
-            }
-        }
-    }
-
-    /// <summary>The uploader's notice, added to the context for the caller's save to write.</summary>
-    private async Task QueueNoticeAsync(SurveyUpload upload, bool succeeded, CancellationToken ct)
-    {
-        var caveName = await db.Features.AsNoTracking()
-            .Where(f => f.Id == upload.CaveFeatureId)
-            .Select(f => f.Name)
-            .FirstOrDefaultAsync(ct);
-        var title = await db.CaveSurveys.AsNoTracking()
-            .Where(s => s.Id == upload.CaveSurveyId)
-            .Select(s => s.Title)
-            .FirstOrDefaultAsync(ct) ?? upload.SurveyTitle;
-
-        NotificationQueue.Enqueue(
-            db,
-            upload.RequestedBy,
-            NotificationCategory.JobCompleted,
-            succeeded ? MessageTemplateCatalog.NotifySurveyUploadSucceeded : MessageTemplateCatalog.NotifySurveyUploadFailed,
-            new Dictionary<string, string>
-            {
-                ["surveyTitle"] = title,
-                ["caveName"] = caveName ?? string.Empty,
-                ["url"] = SurveyUploadLinks.StatusPage(upload.CaveFeatureId, upload.CaveSurveyId, upload.Id),
-            },
-            NotificationTargetKind.Feature,
-            upload.CaveFeatureId);
     }
 
     /// <summary>
@@ -397,104 +346,11 @@ public class SurveyUploadPipelineHandler(
         return SurveyUploadScaffold.Write(project, input);
     }
 
-    /// <summary>
-    /// A repository's build: the commit's snapshot unpacked, the build's configuration written
-    /// around the repository's own, compiled and stored as any upload's outputs are.
-    /// </summary>
-    private async Task RunRepositoryAsync(
-        SurveyUpload upload, ArchivedFile snapshot, Action<SurveyUploadStage> reached, Action<string> madeDirectory, CancellationToken ct)
-    {
-        var build = RepositoryBuildOptions.Read(upload.Options)
-            ?? throw new SurveyPipelineException(SurveyPipelineFailures.SourceInvalid, "The build's settings could not be read.");
-
-        await PipelineRunProgress.UploadStartedAsync(db, upload.Id, clock.GetUtcNow(), ct);
-        await db.SaveChangesAsync(ct);
-
-        var stage = SurveyUploadStage.Unpack;
-        reached(stage);
-        await SurveyUploadWrites.ProgressAsync(
-            db, upload.Id, stage, SurveyPipelineProgress.Band(stage).Start, "Unpacking the repository.", ct);
-        var runDirectory = NewRunDirectory(upload.Id);
-        madeDirectory(runDirectory);
-        var project = Path.Combine(runDirectory, "project");
-
-        RepositorySnapshotReading unpacked;
-        await using (var stream = await OpenAsync(snapshot.StoragePath, ct))
-        {
-            unpacked = await RepositorySnapshot.ExtractAsync(
-                stream, project, pipelineOptions.Value.MaxRepositoryBytes, pipelineOptions.Value.MaxRepositoryFiles, ct);
-        }
-
-        if (SurveyPipelineNotes.WithoutCompiling(build.Compile, compiler.IsAvailable) is { } note)
-        {
-            await SurveyUploadWrites.SucceedAsync(db, upload.Id, stage, note, ct);
-            return;
-        }
-
-        // A repository's configuration is the project's own, layouts and inputs included: TeX in a
-        // layout's code block reads files and an input's exports write them. Compiled only where
-        // the compiler can reach nothing but the build's own directory.
-        if (!compiler.Confined)
-        {
-            await SurveyUploadWrites.SucceedAsync(db, upload.Id, stage, SurveyPipelineNotes.CompilerUnconfined, ct);
-            return;
-        }
-
-        stage = SurveyUploadStage.Scaffold;
-        reached(stage);
-        await SurveyUploadWrites.ProgressAsync(
-            db, upload.Id, stage, SurveyPipelineProgress.Band(stage).Start, "Preparing the build.", ct);
-        var outputs = build.Outputs.Count > 0 ? build.Outputs : options.Value.DefaultOutputList();
-        var scaffold = RepositoryScaffold.Write(project, build.Thconfig, outputs, build.MapScale);
-
-        var cave = await db.Features.AsNoTracking().FirstAsync(f => f.Id == upload.CaveFeatureId, ct);
-        await artefacts.StoreInputsAsync(upload, cave, project, scaffold.ConfigFileName, null, ct);
-
-        stage = SurveyUploadStage.Compile;
-        reached(stage);
-        var (compiled, log, logText) = await CompileAsync(upload, cave, project, scaffold, ct);
-
-        stage = SurveyUploadStage.Store;
-        reached(stage);
-        await SurveyUploadWrites.ProgressAsync(
-            db, upload.Id, stage, SurveyPipelineProgress.Band(stage).Start, "Storing what Therion produced.", ct);
-        var stored = await artefacts.StoreAsync(upload, cave, Compiled(project, scaffold, compiled, log, logText), ct);
-
-        stage = SurveyUploadStage.Read;
-        reached(stage);
-        await SurveyUploadWrites.SucceedAsync(
-            db,
-            upload.Id,
-            stage,
-            SurveyPipelineNotes.Compiled(stored.OutputsStored, scaffold.ExpectedOutputs.Count, sketchesDrawn: true)
-                + (unpacked.LinksSkipped > 0 ? SurveyPipelineNotes.LinksSkipped(unpacked.LinksSkipped) : "")
-                + (stored.LinePlotUnplaced ? SurveyPipelineNotes.ModelUnplaced : "")
-                + (stored.LinePlotCrsUnknown ? SurveyPipelineNotes.ModelCrsUnknown : ""),
-            ct);
-    }
-
     /// <summary>The generated survey around the uploaded one, relative to the project; null when none was written.</summary>
     private static string? WrapperOf(SurveyScaffold scaffold) =>
         scaffold.GeneratedFiles.FirstOrDefault(f =>
             !string.Equals(f, scaffold.ConfigFileName, StringComparison.Ordinal)
             && f.EndsWith(".th", StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>What the compile left for the store stage, each output under its catalogue name.</summary>
-    private static SurveyCompiledProject Compiled(
-        string project, SurveyScaffold scaffold, OutputReconciliation compiled, TherionLogSummary? log, string logText)
-    {
-        var produced = compiled.Produced.ToHashSet(StringComparer.Ordinal);
-        var epsg = TherionCoordinateSystems.EpsgOf(log?.OutputCoordinateSystem);
-        return new SurveyCompiledProject(
-            project,
-            [.. scaffold.ExpectedOutputs.Where(e => produced.Contains(e.RelativePath)).Select(e => new SurveyProducedOutput(e.Name, e.RelativePath))],
-            [.. scaffold.ExpectedOutputs.Where(e => !produced.Contains(e.RelativePath)).Select(e => new SurveyProducedOutput(e.Name, e.RelativePath))],
-            string.IsNullOrEmpty(logText) ? null : logText,
-            epsg,
-            // A log that names an output coordinate system is a survey with a position; when no
-            // EPSG code is known for it, that is a different fact from a survey fixed nowhere.
-            CoordinateSystemUnknown: epsg is null && !string.IsNullOrWhiteSpace(log?.OutputCoordinateSystem));
-    }
 
     /// <summary>
     /// The compile stage: the project through the installation's compiler, judged by its log.

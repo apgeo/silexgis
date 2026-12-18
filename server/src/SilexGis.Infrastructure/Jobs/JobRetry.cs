@@ -67,6 +67,8 @@ public static class JobRetry
             case NpgsqlException { IsTransient: true }:
             case TimeoutException:
             case SocketException:
+            case SilexGis.Domain.Pipelines.StepTransientException:
+                // The last is a pipeline runner's own "not now": the compile service not answering.
                 return true;
             case HttpRequestException http:
                 // No answer at all, or an answer saying "not now"; a 4xx is about what was sent.

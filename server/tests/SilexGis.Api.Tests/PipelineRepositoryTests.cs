@@ -90,6 +90,50 @@ public sealed class PipelineRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Every_entry_of_a_commits_archive_carries_the_commits_committer_time()
+    {
+        // A build reads the commit's time off the snapshot's entries rather than asking git again:
+        // archiving a commit (not a tree) stamps every entry, directories included, with the
+        // committer's time — not the author's, which is set apart here to tell the two apart —
+        // and a global header names the commit.
+        var repository = TestGitRepository.Create(root);
+        System.IO.File.WriteAllText(Path.Combine(repository.Path, "thconfig"), "source cave.th\n");
+        Directory.CreateDirectory(Path.Combine(repository.Path, "data"));
+        System.IO.File.WriteAllText(Path.Combine(repository.Path, "data", "cave.th"), "survey a\nendsurvey\n");
+        repository.Git("add", "--all");
+        repository.Git("commit", "--quiet", "--date", "2001-02-03T04:05:06Z", "-m", "invented change");
+        var head = repository.Git("rev-parse", "HEAD").Trim();
+        var committed = DateTimeOffset.FromUnixTimeSeconds(long.Parse(repository.Git("log", "-1", "--format=%ct").Trim()));
+        var authored = DateTimeOffset.FromUnixTimeSeconds(long.Parse(repository.Git("log", "-1", "--format=%at").Trim()));
+        authored.ShouldNotBe(committed);
+
+        await using var tar = new MemoryStream();
+        (await Git().ArchiveAsync(new GitSource(repository.Url, "main", null, null), Path.Combine(root, "work"), tar, CancellationToken.None))
+            .ShouldBe(head);
+        tar.Position = 0;
+
+        var times = new List<DateTimeOffset>();
+        string? named = null;
+        using (var reader = new TarReader(tar))
+        {
+            while (reader.GetNextEntry() is { } entry)
+            {
+                if (entry is PaxGlobalExtendedAttributesTarEntry global)
+                {
+                    named = global.GlobalExtendedAttributes.GetValueOrDefault("comment");
+                    continue;
+                }
+
+                times.Add(entry.ModificationTime);
+            }
+        }
+
+        named.ShouldBe(head);
+        times.Count.ShouldBe(3);
+        times.ShouldAllBe(t => t == committed);
+    }
+
+    [Fact]
     public async Task A_branch_the_repository_does_not_have_and_a_repository_that_is_not_there_are_told_apart()
     {
         var repository = TestGitRepository.Create(root);
@@ -194,6 +238,11 @@ public sealed class PipelineRepositoryTests : IDisposable
         (await Should.ThrowAsync<SurveyPipelineException>(
             RepositorySnapshot.ExtractAsync(tar, Path.Combine(root, "small"), 250, 100, CancellationToken.None)))
             .Code.ShouldBe(SurveyPipelineFailures.ArchiveTooLarge);
+
+        // Each bound is checked before the entry past it is written, not after.
+        System.IO.File.Exists(Path.Combine(root, "few", "f3.th")).ShouldBeFalse();
+        System.IO.File.Exists(Path.Combine(root, "small", "f1.th")).ShouldBeTrue();
+        System.IO.File.Exists(Path.Combine(root, "small", "f2.th")).ShouldBeFalse();
     }
 
     [Fact]
@@ -216,6 +265,49 @@ public sealed class PipelineRepositoryTests : IDisposable
 
         // The original is left as it was.
         Read("survey/thconfig").ShouldStartWith("source cave.th\nexport map");
+    }
+
+    [Fact]
+    public void Without_a_scale_of_its_own_the_build_draws_at_the_scale_of_the_projects_own_layout()
+    {
+        Write("thconfig", "source cave.th\nlayout big\n  scale 1 5000\nendlayout\nexport map -o plan.pdf -layout big\n");
+        Write("cave.th", "survey a\nendsurvey\n");
+
+        RepositoryScaffold.Write(root, "thconfig", ["plan-pdf"], 500, scaleGiven: false, out var drawnAt);
+        drawnAt.ShouldBe(5000);
+        Read(RepositoryScaffold.ConfigFileName).ShouldContain("scale 1 5000");
+
+        // A scale the build gives is drawn at whatever the project's layout says.
+        RepositoryScaffold.Write(root, "thconfig", ["plan-pdf"], 250, scaleGiven: true, out drawnAt);
+        drawnAt.ShouldBe(250);
+        Read(RepositoryScaffold.ConfigFileName).ShouldContain("scale 1 250");
+        Read(RepositoryScaffold.ConfigFileName).ShouldNotContain("scale 1 5000");
+
+        // A project with no layout scale is drawn at the installation's.
+        Write("thconfig", "source cave.th\nexport map -o plan.pdf\n");
+        RepositoryScaffold.Write(root, "thconfig", ["plan-pdf"], 500, scaleGiven: false, out drawnAt);
+        drawnAt.ShouldBe(500);
+        Read(RepositoryScaffold.ConfigFileName).ShouldContain("scale 1 500");
+    }
+
+    [Fact]
+    public void A_configuration_in_latin_1_is_copied_byte_for_byte_but_for_its_exports()
+    {
+        // An invented project whose configuration is not UTF-8: a Latin-1 'é' in a comment and in a
+        // path, and Windows line endings.
+        var latin1 = System.Text.Encoding.Latin1;
+        var original = latin1.GetBytes("encoding iso8859-1\r\n# grotte invent\u00e9e\r\nsource \"cave/grotte_\u00e9.th\"\r\nexport model -o cave.lox\r\n");
+        System.IO.File.WriteAllBytes(Path.Combine(root, "thconfig"), original);
+
+        RepositoryScaffold.Write(root, "thconfig", ["lox"], 500);
+
+        var copy = System.IO.File.ReadAllBytes(Path.Combine(root, RepositoryScaffold.CopyFileName));
+        copy.ShouldBe(latin1.GetBytes("encoding iso8859-1\r\n# grotte invent\u00e9e\r\nsource \"cave/grotte_\u00e9.th\"\r\n# export model -o cave.lox\r\n"));
+
+        // Every byte outside the line turned into a comment is the original's.
+        var at = copy.AsSpan().IndexOf(latin1.GetBytes("# export model"));
+        copy[..at].ShouldBe(original[..at]);
+        copy[(at + 2)..].ShouldBe(original[at..]);
     }
 
     [Fact]
@@ -321,15 +413,71 @@ public sealed class PipelineRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void A_missing_configuration_and_a_pipeline_file_are_refused_with_codes_of_their_own()
+    public void A_missing_configuration_is_refused_and_a_pipeline_file_beside_it_is_left_to_the_planner()
     {
         Should.Throw<SurveyPipelineException>(() => RepositoryScaffold.Write(root, "thconfig", ["lox"], 500))
             .Code.ShouldBe(SurveyPipelineFailures.SourceMissing);
 
         Write("thconfig", "source cave.th\n");
         Write(PipelineDefinition.FileName, "version: 1\n");
-        Should.Throw<SurveyPipelineException>(() => RepositoryScaffold.Write(root, "thconfig", ["lox"], 500))
-            .Code.ShouldBe(SurveyPipelineFailures.PipelineFileUnsupported);
+        RepositoryScaffold.Write(root, "thconfig", ["lox"], 500).ExpectedOutputs
+            .ShouldBe(RepositoryScaffold.ExpectedOutputs(["lox"], 500));
+    }
+
+    [Fact]
+    public async Task A_snapshots_headers_give_its_counts_its_commit_time_and_its_pipeline_file()
+    {
+        var at = new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero);
+        await using var tar = await TarOfAsync(
+            (File("thconfig", "source cave.th\n"), at),
+            (File(PipelineDefinition.FileName, "version: 1\n"), at),
+            (new PaxTarEntry(TarEntryType.SymbolicLink, "outside") { LinkName = "/etc/passwd" }, at));
+        var copy = Path.Combine(root, "definition.yaml");
+
+        var facts = await RepositorySnapshot.InspectAsync(tar, PipelineDefinition.FileName, copy, 1024, CancellationToken.None);
+
+        facts.Files.ShouldBe(2);
+        facts.Links.ShouldBe(1);
+        facts.CommitTime.ShouldBe(at);
+        facts.RootFile.ShouldBe(SnapshotRootFile.Written);
+        System.IO.File.ReadAllText(copy).ShouldBe("version: 1\n");
+    }
+
+    [Fact]
+    public async Task A_pipeline_file_that_is_a_link_a_folder_or_too_large_is_told_apart_and_not_copied()
+    {
+        var at = DateTimeOffset.UnixEpoch;
+        await using var link = await TarOfAsync((new PaxTarEntry(TarEntryType.SymbolicLink, PipelineDefinition.FileName) { LinkName = "/etc/passwd" }, at));
+        await using var folder = await TarOfAsync((File(PipelineDefinition.FileName + "/inside", "x"), at));
+        await using var large = await TarOfAsync((File(PipelineDefinition.FileName, new string('x', 2048)), at));
+        await using var none = await TarOfAsync((File("thconfig", "x"), at));
+
+        foreach (var (tar, expected) in new[]
+                 {
+                     (link, SnapshotRootFile.NotRegular), (folder, SnapshotRootFile.NotRegular),
+                     (large, SnapshotRootFile.TooLarge), (none, SnapshotRootFile.Absent),
+                 })
+        {
+            var copy = Path.Combine(root, $"definition-{Guid.NewGuid():N}.yaml");
+            (await RepositorySnapshot.InspectAsync(tar, PipelineDefinition.FileName, copy, 1024, CancellationToken.None)).RootFile.ShouldBe(expected);
+            System.IO.File.Exists(copy).ShouldBeFalse();
+        }
+    }
+
+    private static async Task<MemoryStream> TarOfAsync(params (TarEntry Entry, DateTimeOffset At)[] entries)
+    {
+        var tar = new MemoryStream();
+        await using (var writer = new TarWriter(tar, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            foreach (var (entry, at) in entries)
+            {
+                entry.ModificationTime = at;
+                await writer.WriteEntryAsync(entry);
+            }
+        }
+
+        tar.Position = 0;
+        return tar;
     }
 
     private static PaxTarEntry File(string name, string text) =>

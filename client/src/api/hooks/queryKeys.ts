@@ -400,6 +400,8 @@ export const queryKeys = {
   pipelineStatus: ['pipelines', 'status'] as const,
   pipelineProjects: (caveId: string) => ['pipelines', 'cave', caveId] as const,
   pipelineRuns: (projectId: string) => ['pipelines', 'runs', projectId] as const,
+  pipelineRun: (runId: string) => ['pipelines', 'run', runId] as const,
+  pipelineStepLog: (runId: string, stepId: string) => ['pipelines', 'log', runId, stepId] as const,
   publicSurveyUpload: (token: string) => ['public-survey-uploads', token] as const,
   surveyUploadFigures: (id: string) => ['survey-uploads', 'figures', id] as const,
   surveyUploadGeodata: (id: string) => ['survey-uploads', 'geodata', id] as const,

@@ -132,6 +132,42 @@ public sealed class JobQueueLaneTests : IDisposable, IClassFixture<PostgresFixtu
     }
 
     [Fact]
+    public async Task The_pipeline_worker_takes_pipeline_steps_and_no_other_lane_takes_them()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AloneInTheQueueAsync(db);
+
+        // The step is the oldest row, so every other lane meets it first and has to pass it.
+        var step = Queued(ProcessingJobKinds.PipelineStep);
+        var ordinary = Queued(ProcessingJobKinds.TextExtraction);
+        var terrain = Queued(ProcessingJobKinds.TerrainBuild);
+        db.ProcessingJobs.Add(step);
+        await db.SaveChangesAsync();
+        db.ProcessingJobs.AddRange(ordinary, terrain);
+        await db.SaveChangesAsync();
+
+        var configured = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["GeoreferencedMaps:SheetJobsOnHeavyLane"] = "true" })
+            .Build();
+        JobLane.GeneralFor(configured).Kinds.ShouldContain(ProcessingJobKinds.PipelineStep);
+        JobLane.TerrainFor(configured).Kinds.ShouldNotContain(ProcessingJobKinds.PipelineStep);
+
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBe(ordinary.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBeNull();
+        (await JobsSql.ClaimNextAsync(db, JobLane.Terrain, Lease, CancellationToken.None)).ShouldBe(terrain.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.Terrain, Lease, CancellationToken.None)).ShouldBeNull();
+        (await JobsSql.ClaimNextAsync(db, JobLane.RenderNode, Lease, CancellationToken.None)).ShouldBeNull();
+        await db.Entry(step).ReloadAsync();
+        step.Status.ShouldBe(ProcessingJobStatus.Queued);
+
+        // The step is claimable — by the pipeline lane, which takes it and nothing else.
+        (await JobsSql.ClaimNextAsync(db, JobLane.Pipeline, Lease, CancellationToken.None)).ShouldBe(step.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.Pipeline, Lease, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Restarting_one_worker_leaves_the_other_lanes_running_job_alone()
     {
         await using var scope = factory.Services.CreateAsyncScope();

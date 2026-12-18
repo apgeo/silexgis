@@ -40,7 +40,8 @@ public sealed record SurveyCompiledProject(
     IReadOnlyList<SurveyProducedOutput> Missing,
     string? LogText,
     int? SourceEpsg,
-    bool CoordinateSystemUnknown);
+    bool CoordinateSystemUnknown,
+    string? MissingPdfCode = null);
 
 /// <summary>What the store stage came to.</summary>
 /// <param name="OutputsStored">How many of the outputs the compiler wrote are now stored.</param>
@@ -239,7 +240,12 @@ public sealed class SurveyUploadArtefactStore(
             if (SurveyUploadArtefacts.KindOf(missing.Output) is { } kind)
             {
                 var name = SurveyUploadArtefacts.FileName(surveyName, version, kind);
-                await TryAsync(missing.Output, () => RecordMissingAsync(upload.Id, name, kind.Output, ct), ct);
+                // A PDF drawing can be missing for a reason the compiler's log names, and the
+                // entry says it in place of the general "not written".
+                var code = project.MissingPdfCode is { } known && kind.Output.EndsWith("-pdf", StringComparison.OrdinalIgnoreCase)
+                    ? known
+                    : SurveyPipelineFailures.OutputMissing;
+                await TryAsync(missing.Output, () => RecordMissingAsync(upload.Id, name, kind.Output, code, ct), ct);
             }
         }
 
@@ -266,7 +272,7 @@ public sealed class SurveyUploadArtefactStore(
     /// Records that an output asked for was not written by this run. An earlier run's stored file
     /// under the same name is left as it is: what this run did not write, it does not take away.
     /// </summary>
-    private async Task RecordMissingAsync(Guid uploadId, string name, string output, CancellationToken ct)
+    private async Task RecordMissingAsync(Guid uploadId, string name, string output, string code, CancellationToken ct)
     {
         var row = await RowAsync(uploadId, name, ct);
         if (row is { Status: SurveyUploadFileStatus.Stored })
@@ -283,7 +289,7 @@ public sealed class SurveyUploadArtefactStore(
         row.Role = SurveyUploadFileRole.Output;
         row.Output = output;
         row.Status = SurveyUploadFileStatus.Refused;
-        row.RefusalCode = SurveyPipelineFailures.OutputMissing;
+        row.RefusalCode = code;
         await db.SaveChangesAsync(ct);
     }
 

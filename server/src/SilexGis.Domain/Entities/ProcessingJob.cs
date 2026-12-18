@@ -266,17 +266,24 @@ public static class ProcessingJobKinds
     public const string SurveyUploadPipeline = "survey-upload-pipeline";
 
     /// <summary>
-    /// Fetch one commit of a pipeline project's repository and hand it to a survey upload's run.
-    /// Payload: <c>{ "pipelineRunId": "…" }</c>. Queued by the branch's watch, or by somebody asking
-    /// for a build.
-    /// </summary>
-    public const string PipelineRun = "pipeline-run";
-
-    /// <summary>
     /// Look at the heads of the watched branches of every pipeline project due a look, and queue
     /// a run for each that moved. No payload. Queued by the pipeline scheduler.
     /// </summary>
     public const string PipelinePoll = "pipeline-poll";
+
+    /// <summary>
+    /// Run one step of a pipeline run: open an attempt, hand it to a runner, judge how it ended and
+    /// move the run on. Payload: <c>{ "stepRunId": "…" }</c>. Queued by the engine for each step
+    /// that may start, one job per step, so the job's attempt is the step's attempt. No requester:
+    /// a notice per step would be noise, and the run sends its own.
+    /// </summary>
+    public const string PipelineStep = "pipeline-step";
+
+    /// <summary>
+    /// Delete the ended pipeline runs beyond what each project keeps, then the stored files no run
+    /// names any more. No payload. Queued daily by the pipeline scheduler.
+    /// </summary>
+    public const string PipelineRetention = "pipeline-retention";
 
     /// <summary>
     /// The same run for an upload that is a point cloud, under a kind of its own because of where
@@ -340,6 +347,13 @@ public static class ProcessingJobKinds
     public static readonly IReadOnlyList<string> NodeLane = [BlenderRender];
 
     /// <summary>
+    /// The pipeline steps, which a worker of their own claims. A compile takes minutes; on the
+    /// general lane it would stand in front of every import behind it, and on the heavy lane it
+    /// would wait behind hour-long terrain builds.
+    /// </summary>
+    public static readonly IReadOnlyList<string> PipelineLane = [PipelineStep];
+
+    /// <summary>
     /// The kinds that run on a worker of their own rather than on the general one.
     /// </summary>
     /// <remarks>
@@ -401,7 +415,7 @@ public static class ProcessingJobKinds
         PhotoGeoBackfill, SurveyReadingBackfill, SurveyLegDatesBackfill, TextExtraction, TextExtractionBackfill,
         DocumentConversion, DocumentConversionBackfill, AccessHistoryPrune, FeatureIntegrityVerify,
         UploadSessionSweep, DocumentPurge, TripPurge, TerrainUploadSweep, SurveyUploadSweep,
-        StorageCheck, StorageReport, ActivityLogPrune,
+        StorageCheck, StorageReport, ActivityLogPrune, PipelineRetention,
     ];
 
     /// <summary>

@@ -57,8 +57,17 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
         builder.Property(x => x.PlanSchema).HasMaxLength(SchemaLength);
         builder.Property(x => x.ErrorCode).HasMaxLength(PipelineProjectConfiguration.CodeLength);
         builder.Property(x => x.ErrorMessage).HasMaxLength(MessageLength);
+        builder.Property(x => x.DefinitionHash).HasMaxLength(PipelineStepRunConfiguration.HashLength);
+        builder.Property(x => x.DefinitionSource).HasConversion<short?>();
+        builder.Property(x => x.Problems).HasColumnType("jsonb");
+        builder.Property(x => x.RetryFromStep).HasMaxLength(PipelineStepRunConfiguration.StepIdLength);
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
+
+        // A retry names the run it ran again; deleting that run by retention takes the link only.
+        builder.HasOne<PipelineRun>().WithMany().HasForeignKey(x => x.RetryOfRunId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.RetryOfRunId, "ix_pipeline_runs_retry_of_run_id")
+            .HasDatabaseName("ix_pipeline_runs_retry_of_run_id");
 
         // The upload a run became outlives the run's own record only if the run is removed; an
         // upload taken back leaves the run saying what it built, without the link.
@@ -85,6 +94,10 @@ public sealed class PipelineStepRunConfiguration : IEntityTypeConfiguration<Pipe
     public const int HashLength = 64;
     public const int WorkerLength = 200;
     public const int ToolVersionLength = 200;
+    public const int PlacementLength = 100;
+    public const int TargetLength = 40;
+    public const int ResourceClassLength = 20;
+    public const int ProgressMessageLength = 300;
 
     public void Configure(EntityTypeBuilder<PipelineStepRun> builder)
     {
@@ -99,11 +112,100 @@ public sealed class PipelineStepRunConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.ToolVersion).HasMaxLength(ToolVersionLength);
         builder.Property(x => x.ErrorCode).HasMaxLength(PipelineProjectConfiguration.CodeLength);
         builder.Property(x => x.Resources).HasColumnType("jsonb");
+        builder.Property(x => x.Placement).HasMaxLength(PlacementLength);
+        builder.Property(x => x.TargetId).HasMaxLength(TargetLength);
+        builder.Property(x => x.ResourceClass).HasMaxLength(ResourceClassLength);
+        builder.Property(x => x.Cancellable).HasDefaultValue(false);
+        builder.Property(x => x.InputHashes).HasColumnType("jsonb");
+        builder.Property(x => x.ReuseKey).HasMaxLength(HashLength);
+        builder.Property(x => x.ErrorMessage).HasMaxLength(PipelineRunConfiguration.MessageLength);
+        builder.Property(x => x.ResultData).HasColumnType("jsonb");
+        builder.Property(x => x.ProgressMessage).HasMaxLength(ProgressMessageLength);
+        builder.Property(x => x.LogBytes).HasDefaultValue(0L);
+        builder.Property(x => x.LogTruncated).HasDefaultValue(false);
+        builder.Property(x => x.Reused).HasDefaultValue(false);
 
         builder.HasOne<PipelineRun>().WithMany().HasForeignKey(x => x.PipelineRunId).OnDelete(DeleteBehavior.Cascade);
+
+        // A reused step names the step that stood in for it; that step's run going with retention
+        // leaves this one standing, with the link gone.
+        builder.HasOne<PipelineStepRun>().WithMany().HasForeignKey(x => x.ReusedFromStepRunId).OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(x => new { x.PipelineRunId, x.StepId }, "ux_pipeline_step_runs_run_step")
             .HasDatabaseName("ux_pipeline_step_runs_run_step")
             .IsUnique();
+        builder.HasIndex(x => x.ReusedFromStepRunId, "ix_pipeline_step_runs_reused_from")
+            .HasDatabaseName("ix_pipeline_step_runs_reused_from");
+
+        // Reuse looks for a succeeded step by its key; only those are worth an index entry.
+        builder.HasIndex(x => x.ReuseKey, "ix_pipeline_step_runs_reuse_key")
+            .HasDatabaseName("ix_pipeline_step_runs_reuse_key")
+            .HasFilter("status = 2 AND reuse_key IS NOT NULL");
+    }
+}
+
+public sealed class PipelineStepAttemptConfiguration : IEntityTypeConfiguration<PipelineStepAttempt>
+{
+    public void Configure(EntityTypeBuilder<PipelineStepAttempt> builder)
+    {
+        builder.ToTable("pipeline_step_attempts");
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Status).HasConversion<short>();
+        builder.Property(x => x.Worker).HasMaxLength(PipelineStepRunConfiguration.WorkerLength);
+        builder.Property(x => x.TimedOut).HasDefaultValue(false);
+        builder.Property(x => x.ErrorCode).HasMaxLength(PipelineProjectConfiguration.CodeLength);
+        builder.Property(x => x.ErrorMessage).HasMaxLength(PipelineRunConfiguration.MessageLength);
+        builder.Property(x => x.Resources).HasColumnType("jsonb");
+
+        builder.HasOne<PipelineStepRun>().WithMany().HasForeignKey(x => x.PipelineStepRunId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.PipelineStepRunId, x.Attempt }, "ux_pipeline_step_attempts_step_attempt")
+            .HasDatabaseName("ux_pipeline_step_attempts_step_attempt")
+            .IsUnique();
+    }
+}
+
+public sealed class PipelineStepLogConfiguration : IEntityTypeConfiguration<PipelineStepLog>
+{
+    public void Configure(EntityTypeBuilder<PipelineStepLog> builder)
+    {
+        builder.ToTable("pipeline_step_logs");
+        builder.Property(x => x.Id).UseIdentityByDefaultColumn();
+
+        builder.HasOne<PipelineStepRun>().WithMany().HasForeignKey(x => x.PipelineStepRunId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.PipelineStepRunId, x.ByteOffset }, "ux_pipeline_step_logs_step_offset")
+            .HasDatabaseName("ux_pipeline_step_logs_step_offset")
+            .IsUnique();
+    }
+}
+
+public sealed class PipelineArtefactConfiguration : IEntityTypeConfiguration<PipelineArtefact>
+{
+    public const int PortLength = 40;
+    public const int KindLength = 50;
+    public const int PathLength = 260;
+
+    public void Configure(EntityTypeBuilder<PipelineArtefact> builder)
+    {
+        builder.ToTable("pipeline_artefacts");
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Port).HasMaxLength(PortLength);
+        builder.Property(x => x.Kind).HasMaxLength(KindLength);
+        builder.Property(x => x.Path).HasMaxLength(PathLength);
+        builder.Property(x => x.Sha256).HasMaxLength(PipelineStepRunConfiguration.HashLength);
+        builder.Property(x => x.TargetId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
+        builder.Property(x => x.OutputId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
+
+        builder.HasOne<PipelineRun>().WithMany().HasForeignKey(x => x.PipelineRunId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<PipelineStepRun>().WithMany().HasForeignKey(x => x.PipelineStepRunId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => x.PipelineRunId, "ix_pipeline_artefacts_run")
+            .HasDatabaseName("ix_pipeline_artefacts_run");
+        builder.HasIndex(x => new { x.PipelineStepRunId, x.Port, x.Path }, "ux_pipeline_artefacts_step_port_path")
+            .HasDatabaseName("ux_pipeline_artefacts_step_port_path")
+            .IsUnique();
+        builder.HasIndex(x => x.Sha256, "ix_pipeline_artefacts_sha256")
+            .HasDatabaseName("ix_pipeline_artefacts_sha256");
     }
 }

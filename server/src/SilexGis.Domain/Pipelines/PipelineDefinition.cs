@@ -12,15 +12,14 @@ namespace SilexGis.Domain.Pipelines;
 public sealed record PipelineInputs(string Thconfig, int? Scale = null);
 
 /// <summary>
-/// A pipeline project's configuration in its internal form: what a pipeline file in a repository
-/// is parsed into, and what a project without one is given. A run is planned from this and
-/// nothing else.
+/// A pipeline project's own settings, the form they are edited and stored in: a definition that
+/// extends the default template with the inputs the project gives it. A commit without a pipeline
+/// file is built by these.
 /// </summary>
 /// <remarks>
-/// Only the built-in default template exists, and only its inputs can be chosen: build the named
-/// configuration, take the outputs an upload takes, and import them as the next version of the
-/// project's survey. The shape is the one a pipeline file is meant to have — a version, a kind, the
-/// template it extends and the inputs it gives — so that file can be read into it later.
+/// The stored shape is a valid pipeline file of the current version — a version, a kind, the
+/// template it extends and the inputs it gives — and is checked and resolved the same way a file
+/// is, so the two sources make one kind of plan.
 /// </remarks>
 public sealed record PipelineDefinition(
     int Version,
@@ -35,7 +34,7 @@ public sealed record PipelineDefinition(
     /// <summary>The one template there is.</summary>
     public const string DefaultTemplate = "silexgis/default@1";
 
-    /// <summary>The file a repository may one day carry its definition in; until then a repository holding it is refused.</summary>
+    /// <summary>The file at a repository's root that carries its definition; when a commit has it, it is built by that file and not by the project's settings.</summary>
     public const string FileName = "silexgis.pipeline.yaml";
 
     public const int MaxPathLength = 260;
@@ -108,6 +107,12 @@ public sealed record PipelineDefinition(
     /// The path as a relative one with forward slashes, or null when it is empty, rooted, climbs
     /// out with <c>..</c>, or holds a character no repository path here may hold.
     /// </summary>
+    /// <remarks>
+    /// A segment that ends in a space or a dot is refused: Windows drops those, so <c>.. </c> and
+    /// <c>...</c> climb there however they read here. So is a format character or a line or
+    /// paragraph separator: a zero-width or direction-changing character can make two different
+    /// paths print alike, and the path that is built must be the path that is read.
+    /// </remarks>
     public static string? RelativePath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Length > MaxPathLength)
@@ -116,14 +121,21 @@ public sealed record PipelineDefinition(
         }
 
         var normalised = path.Trim().Replace('\\', '/');
-        if (normalised.StartsWith('/') || normalised.Any(c => char.IsControl(c) || c is '"' or ':'))
+        if (normalised.StartsWith('/') || normalised.Any(c => char.IsControl(c) || c is '"' or ':' || Invisible(c)))
         {
             return null;
         }
 
         var parts = normalised.Split('/', StringSplitOptions.RemoveEmptyEntries).Where(p => p != ".").ToList();
-        return parts.Count == 0 || parts.Any(p => p == "..") ? null : string.Join('/', parts);
+        return parts.Count == 0 || parts.Any(p => p == ".." || p.EndsWith(' ') || p.EndsWith('.'))
+            ? null
+            : string.Join('/', parts);
     }
+
+    private static bool Invisible(char c) =>
+        char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format
+            or System.Globalization.UnicodeCategory.LineSeparator
+            or System.Globalization.UnicodeCategory.ParagraphSeparator;
 
     /// <summary>The definition's hash: SHA-256 of its JSON, lower-case hex.</summary>
     public string Hash() => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ToJson())));

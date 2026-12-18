@@ -177,6 +177,7 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'pipelines.statuses.',
   'pipelines.stepNames.',
   'pipelines.triggers.',
+  'pipelines.warnings.',
   'publicTrip.past.report',
   'publicTrip.standing.',
   'publicTrip.state.',

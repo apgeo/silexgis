@@ -127,6 +127,8 @@ public static class TestDataTables
         ["survey_compilation_loops"] = D("the survey upload pipeline"),
         ["pipeline_projects"] = X("a repository link names a git server the installation would fetch from; generated data must not make it reach out"),
         ["pipeline_runs"] = D("a build of a linked repository"), ["pipeline_step_runs"] = D("a build of a linked repository"),
+        ["pipeline_step_attempts"] = D("a build of a linked repository"), ["pipeline_step_logs"] = D("a build of a linked repository"),
+        ["pipeline_artefacts"] = D("a build of a linked repository"),
         ["sync_link_removals"] = D("a trigger on removals"), ["sync_survey_model_removals"] = D("a trigger on removals"),
 
         // Accounts.

@@ -62,6 +62,7 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.16" />
     <PackageVersion Include="Tomlyn" Version="2.10.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
   <!-- The test projects' own. -->
   <ItemGroup>

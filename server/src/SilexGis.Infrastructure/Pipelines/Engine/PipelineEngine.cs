@@ -1,0 +1,1085 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Messaging;
+using SilexGis.Domain.Pipelines;
+using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Notifications;
+using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Store;
+using SilexGis.Infrastructure.Surveys;
+
+namespace SilexGis.Infrastructure.Pipelines.Engine;
+
+/// <summary>An attempt the step job opened: what the rest of the job needs of its step and run, read under the run's lock.</summary>
+public sealed record OpenedAttempt(
+    Guid AttemptId,
+    int Attempt,
+    Guid StepRunId,
+    string StepId,
+    string StepType,
+    string Placement,
+    int TimeoutSeconds,
+    bool Cancellable,
+    Guid RunId,
+    Guid ProjectId,
+    Guid CaveFeatureId,
+    Guid? RequestedBy,
+    string Ref,
+    string? Commit,
+    DateTimeOffset? CommitTime,
+    RunPlanStep? PlanStep,
+    IReadOnlyList<StepRequestInput> Inputs);
+
+/// <summary>How an attempt is closed: the verdict and what the launcher and the step said.</summary>
+/// <param name="Verdict">The attempt's ending.</param>
+/// <param name="Observation">What the launcher saw; null for an attempt refused before dispatch.</param>
+/// <param name="Result">The step's result, when it left a valid one.</param>
+/// <param name="Stored">The outputs checked and stored, when it succeeded.</param>
+/// <param name="Worker">The runner that ran it, or would have.</param>
+/// <param name="WallSeconds">How long it ran.</param>
+public sealed record AttemptClosing(
+    StepVerdict Verdict, LaunchObservation? Observation, StepResult? Result, IReadOnlyList<StoredOutput> Stored, string? Worker, double WallSeconds)
+{
+    /// <summary>An attempt that ended failed with <paramref name="code"/> without a launch to speak of.</summary>
+    public static AttemptClosing Failed(string code, string? worker = null) =>
+        new(new StepVerdict(PipelineAttemptStatus.Failed, code, PipelineFailureSentences.For(code)), null, null, [], worker, 0);
+}
+
+/// <summary>
+/// The queue executor of run plans: moves a run on whenever one of its steps changes, opens and
+/// closes a step's attempts for the step job, stops runs, and fails the steps a lost runner left.
+/// What it decides about order and outcome it asks the Domain's walk, verdict and reuse key.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Lock order is the job row, then the run row, everywhere. A run and every one of its steps are
+/// written only after the run's row is locked (<see cref="PipelineRunsSql.LockAsync"/>) and the
+/// rows are read again under that lock; a running step is in addition written only behind its job's
+/// fence, or by the sweep that has just failed that job, or by the orphan sweep for a step whose job
+/// is gone. Nothing is ever written from a read made before the lock.
+/// </para>
+/// <para>
+/// The engine works on its scope's context, so each of the step job's transactions is a scope of
+/// its own. It is resolved in the worker's scope only to give a job up from inside the sweep's
+/// transaction.
+/// </para>
+/// </remarks>
+public sealed partial class PipelineEngine(
+    SilexGisDbContext db,
+    IStepCatalogue catalogue,
+    IRunPlanSource plans,
+    IEnumerable<IStepRunner> runners,
+    IEnumerable<IApiStep> apiSteps,
+    PipelineArtefactStore store,
+    IServiceScopeFactory scopes,
+    TimeProvider clock,
+    ILogger<PipelineEngine> logger)
+{
+    /// <summary>The id of the step every run starts with, before it has a plan.</summary>
+    public const string FetchStepId = PipelinePlanner.FetchStepId;
+
+    /// <summary>The step whose result names the survey version a build became.</summary>
+    public const string IngestStepId = PipelinePlanner.IngestStepId;
+
+    /// <summary>How long a step's job must have ended, with the step left open, before the step is failed as lost.</summary>
+    public static readonly TimeSpan OrphanAfter = TimeSpan.FromSeconds(60);
+
+    private const int MaxProblems = 50;
+
+    /// <summary>The step a build that could not be planned is said to have failed at.</summary>
+    private const string PlanningStepName = "plan";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly IReadOnlyList<IStepRunner> runnerList = [.. runners];
+
+    /// <summary>The context this engine works on.</summary>
+    public SilexGisDbContext Db => db;
+
+    /// <summary>The runner that serves <paramref name="placement"/> now; null when none does.</summary>
+    public IStepRunner? RunnerFor(string placement) => runnerList.FirstOrDefault(r => r.Serves(placement));
+
+    /// <summary>
+    /// Moves a run on: plans it once its fetch has succeeded, then walks it — skipping, cancelling,
+    /// reusing and queueing steps — until nothing changes, and ends it when the walk says so.
+    /// </summary>
+    /// <remarks>
+    /// Runs inside the caller's transaction, on the engine's context, after the caller has saved:
+    /// it reads what the steps before have stored from the database, never from what is only tracked.
+    /// It saves after every pass that wrote rows and never commits. Run twice with nothing changed
+    /// in between, the second run changes nothing.
+    /// </remarks>
+    public Task AdvanceAsync(Guid runId, CancellationToken ct) => AdvanceAsync(runId, finalAttempt: true, ct);
+
+    /// <param name="runId">The run to move on.</param>
+    /// <param name="finalAttempt">
+    /// Whether nothing will run this advance again if it throws: false only for the close of a step
+    /// whose job the queue will take again after a failure in passing. A plan that cannot be made on
+    /// the final attempt fails the run rather than the fetch that succeeded.
+    /// </param>
+    /// <param name="ct">Stops the advance.</param>
+    private async Task AdvanceAsync(Guid runId, bool finalAttempt, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("A run is moved on only inside a transaction.");
+        }
+
+        if (!await PipelineRunsSql.LockAsync(db, runId, ct))
+        {
+            return;
+        }
+
+        var run = await db.PipelineRuns.SingleAsync(r => r.Id == runId, ct);
+        if (PipelineStates.IsTerminal(run.Status))
+        {
+            return;
+        }
+
+        var steps = await db.PipelineStepRuns.Where(s => s.PipelineRunId == runId).OrderBy(s => s.Position).ToListAsync(ct);
+        RunPlan plan;
+        if (run.Plan is null)
+        {
+            var fetch = steps.SingleOrDefault(s => s.StepId == FetchStepId)
+                ?? throw new InvalidOperationException($"The run {runId} has no plan and no fetch step.");
+
+            // A cancel of a run whose fetch has not started ends the fetch at once, as it ends every
+            // queued step of a planned run: nothing is running that has to be waited for.
+            if (run.CancelRequestedAt is not null && fetch.Status == PipelineStatus.Queued)
+            {
+                MoveStep(fetch, PipelineStatus.Cancelled);
+                await db.SaveChangesAsync(ct);
+            }
+
+            switch (fetch.Status)
+            {
+                case PipelineStatus.Queued or PipelineStatus.Running:
+                    return;
+                case PipelineStatus.Failed:
+                    await EndAsync(run, PipelineStatus.Failed, steps, ct);
+                    return;
+                case PipelineStatus.Cancelled or PipelineStatus.Skipped:
+                    await EndAsync(run, PipelineStatus.Cancelled, steps, ct);
+                    return;
+            }
+
+            if (await PlanAsync(run, fetch, steps, finalAttempt, ct) is not { } planned)
+            {
+                return;
+            }
+
+            plan = planned;
+        }
+        else if (RunPlan.Parse(run.Plan) is { IsExecutable: true } stored)
+        {
+            plan = stored;
+        }
+        else
+        {
+            // A plan of the first format is history: listed, never executed. A run still active
+            // with one — or with a plan that no longer reads — would hold its project for good once
+            // nothing of it is left to end, so it is failed then.
+            if (!steps.Any(s => s.Status is PipelineStatus.Queued or PipelineStatus.Running))
+            {
+                logger.LogError("Pipeline run {RunId} is active with a plan that cannot be executed", runId);
+                await FailPlanAsync(run, PipelineFailureSentences.PlanInvalid, ct);
+            }
+
+            return;
+        }
+
+        while (true)
+        {
+            var byId = steps.ToDictionary(s => s.StepId, StringComparer.Ordinal);
+            var decision = RunWalk.Next(
+                plan,
+                byId.ToDictionary(s => s.Key, s => new StepSnapshot(s.Key, s.Value.Status, s.Value.EnqueuedAt is not null), StringComparer.Ordinal),
+                run.CancelRequestedAt is not null);
+            var changed = false;
+            foreach (var id in decision.Skip)
+            {
+                MoveStep(byId[id], PipelineStatus.Skipped);
+                changed = true;
+            }
+
+            foreach (var id in decision.Cancel)
+            {
+                MoveStep(byId[id], PipelineStatus.Cancelled);
+                changed = true;
+            }
+
+            foreach (var id in decision.Start)
+            {
+                await StartStepAsync(run, plan, byId[id], byId, ct);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                await db.SaveChangesAsync(ct);
+            }
+
+            if (decision.RunEnds is { } ends)
+            {
+                await EndAsync(run, ends, steps, ct);
+                return;
+            }
+
+            if (!changed)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Asks a run to stop, in one transaction of its own: every queued step is cancelled at once, and
+    /// the run ends at once when nothing of it is running. False when the run has ended or is gone.
+    /// </summary>
+    public async Task<bool> RequestCancelAsync(Guid runId, Guid? by, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await PipelineRunsSql.LockAsync(db, runId, ct))
+        {
+            return false;
+        }
+
+        var run = await db.PipelineRuns.SingleAsync(r => r.Id == runId, ct);
+        await db.Entry(run).ReloadAsync(ct);
+
+        // The walk below decides from step rows; any this context tracked from before the lock —
+        // a caller's own read for its access check — are read again, or the walk could cancel a
+        // step that has since started.
+        foreach (var entry in db.ChangeTracker.Entries<PipelineStepRun>().Where(e => e.Entity.PipelineRunId == runId).ToList())
+        {
+            await entry.ReloadAsync(ct);
+        }
+
+        if (PipelineStates.IsTerminal(run.Status))
+        {
+            return false;
+        }
+
+        if (run.CancelRequestedAt is null)
+        {
+            run.CancelRequestedAt = clock.GetUtcNow();
+            run.CancelRequestedBy = by;
+            await db.SaveChangesAsync(ct);
+        }
+
+        await AdvanceAsync(runId, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Opens an attempt of the step a job names, in one transaction: behind the job's fence, under the
+    /// run's lock, from rows read again under it. Null when there is nothing to run — the job is no
+    /// longer this runner's, the run or the step has moved on, or the run was asked to stop, in which
+    /// case the step is cancelled here and the run moved on.
+    /// </summary>
+    public async Task<OpenedAttempt?> OpenAsync(ProcessingJob job, Guid stepRunId, Guid runId, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await JobsSql.HoldIfStillOursAsync(db, job.Id, job.Attempts, ct))
+        {
+            await transaction.RollbackAsync(ct);
+            return null;
+        }
+
+        if (!await PipelineRunsSql.LockAsync(db, runId, ct))
+        {
+            await transaction.CommitAsync(ct);
+            return null;
+        }
+
+        // The step's row too, before its log's length is read for the attempt's offset: a late
+        // runner's append moves that length on, and must land before the read or after the commit.
+        await PipelineRunsSql.LockStepAsync(db, stepRunId, ct);
+        var run = await db.PipelineRuns.SingleAsync(r => r.Id == runId, ct);
+        var step = await db.PipelineStepRuns.SingleOrDefaultAsync(s => s.Id == stepRunId && s.PipelineRunId == runId, ct);
+        if (step is null
+            || PipelineStates.IsTerminal(run.Status)
+            || step.Status is not (PipelineStatus.Queued or PipelineStatus.Running)
+            || (step.Status == PipelineStatus.Running && step.Attempt >= job.Attempts))
+        {
+            // The last case is a repeated claim of the attempt already open: it is not opened twice.
+            await transaction.CommitAsync(ct);
+            return null;
+        }
+
+        var now = clock.GetUtcNow();
+        await CloseOpenAttemptsLostAsync(step.Id, now, ct);
+        if (run.CancelRequestedAt is not null)
+        {
+            // A claim after the run was asked to stop — a job put back or taken back while the step
+            // was running, or queued before the cancel. No runner holds the step: this claim is the
+            // proof. A step that cannot be stopped midway would otherwise run to its end.
+            MoveStep(step, PipelineStatus.Cancelled);
+            await db.SaveChangesAsync(ct);
+            await AdvanceAsync(runId, ct);
+            await transaction.CommitAsync(ct);
+            return null;
+        }
+
+        var attempt = new PipelineStepAttempt
+        {
+            PipelineStepRunId = step.Id,
+            Attempt = job.Attempts,
+            Status = PipelineAttemptStatus.Running,
+            LogOffset = step.LogBytes,
+            StartedAt = now,
+        };
+        db.PipelineStepAttempts.Add(attempt);
+        MoveStep(step, PipelineStatus.Running);
+        step.Attempt = job.Attempts;
+        step.StartedAt ??= now;
+        step.FinishedAt = null;
+        step.ExitCode = null;
+        step.ErrorCode = null;
+        step.ErrorMessage = null;
+        step.ProgressFraction = null;
+        step.ProgressMessage = null;
+        step.ProgressAt = null;
+        MoveRun(run, PipelineStatus.Running);
+        run.StartedAt ??= now;
+
+        var plan = run.Plan is null ? null : RunPlan.Parse(run.Plan);
+        var planStep = plan?.Steps.SingleOrDefault(s => s.Id == step.StepId);
+        var inputs = planStep is null ? [] : await InputsAsync(runId, planStep, ct);
+        var caveFeatureId = await db.PipelineProjects.Where(p => p.Id == run.PipelineProjectId).Select(p => p.CaveFeatureId).SingleAsync(ct);
+        var type = catalogue.Find(step.StepType);
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new OpenedAttempt(
+            attempt.Id,
+            attempt.Attempt,
+            step.Id,
+            step.StepId,
+            step.StepType,
+            step.Placement ?? type?.Placement ?? StepPlacements.Api,
+            step.TimeoutSeconds ?? (int)(type?.DefaultTimeout.TotalSeconds ?? 600),
+            step.Cancellable,
+            run.Id,
+            run.PipelineProjectId,
+            caveFeatureId,
+            run.RequestedBy,
+            run.Ref,
+            run.CommitSha,
+            run.CommitTime,
+            planStep,
+            inputs);
+    }
+
+    /// <summary>
+    /// Closes an attempt, in one transaction: behind the job's fence, under the run's lock, and only
+    /// while the step is still running on this attempt — otherwise nothing is written. Writes the
+    /// attempt's end, the step's outcome and, when it succeeded, its artefacts; flushes the log on the
+    /// same transaction; then moves the run on. False when nothing was written.
+    /// </summary>
+    public async Task<bool> CloseAsync(ProcessingJob job, OpenedAttempt opened, AttemptClosing closing, StepLogWriter? log, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await JobsSql.HoldIfStillOursAsync(db, job.Id, job.Attempts, ct))
+        {
+            await transaction.RollbackAsync(ct);
+            return false;
+        }
+
+        if (!await PipelineRunsSql.LockAsync(db, opened.RunId, ct))
+        {
+            await transaction.CommitAsync(ct);
+            return false;
+        }
+
+        var run = await db.PipelineRuns.SingleAsync(r => r.Id == opened.RunId, ct);
+        var step = await db.PipelineStepRuns.SingleOrDefaultAsync(s => s.Id == opened.StepRunId, ct);
+        if (step is null
+            || PipelineStates.IsTerminal(run.Status)
+            || step.Status != PipelineStatus.Running
+            || step.Attempt != opened.Attempt)
+        {
+            await transaction.CommitAsync(ct);
+            return false;
+        }
+
+        if (log is not null)
+        {
+            await log.FlushAsync(db, ct);
+        }
+
+        var now = clock.GetUtcNow();
+        var verdict = closing.Verdict;
+        var outputBytes = closing.Stored.Sum(o => o.SizeBytes);
+        var resources = closing.Observation is null
+            ? null
+            : JsonSerializer.Serialize(new { wallSeconds = Math.Round(closing.WallSeconds, 3), outputBytes }, Json);
+        var attempt = await db.PipelineStepAttempts.SingleAsync(a => a.Id == opened.AttemptId, ct);
+        attempt.Status = verdict.Status;
+        attempt.ExitCode = closing.Observation?.ExitCode;
+        attempt.TimedOut = closing.Observation?.TimedOut ?? false;
+        attempt.ErrorCode = verdict.ErrorCode;
+        attempt.ErrorMessage = verdict.Message;
+        attempt.Worker = closing.Worker;
+        attempt.Resources = resources;
+        attempt.FinishedAt = now;
+
+        MoveStep(step, verdict.Status switch
+        {
+            PipelineAttemptStatus.Succeeded => PipelineStatus.Succeeded,
+            PipelineAttemptStatus.Cancelled => PipelineStatus.Cancelled,
+            _ => PipelineStatus.Failed,
+        });
+        step.ExitCode = closing.Observation?.ExitCode;
+        step.ErrorCode = verdict.ErrorCode;
+        step.ErrorMessage = verdict.Message;
+        step.Worker = closing.Worker;
+        step.ToolVersion = closing.Result?.Tool?.Version;
+        step.Resources = resources;
+        step.ResultData = closing.Result?.Data is { ValueKind: JsonValueKind.Object } data ? data.GetRawText() : null;
+        step.FinishedAt = now;
+        step.ReuseKey = StoredReuseKey(step, closing.Result);
+
+        if (verdict.Status == PipelineAttemptStatus.Succeeded)
+        {
+            foreach (var output in closing.Stored)
+            {
+                db.PipelineArtefacts.Add(new PipelineArtefact
+                {
+                    PipelineRunId = run.Id,
+                    PipelineStepRunId = step.Id,
+                    Port = output.Port,
+                    Kind = output.Kind,
+                    Path = output.Path,
+                    Sha256 = output.Sha256,
+                    SizeBytes = output.SizeBytes,
+                    TargetId = step.TargetId,
+                    OutputId = output.OutputId,
+                    CreatedAt = now,
+                });
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        await AdvanceAsync(run.Id, finalAttempt: job.Attempts >= JobRetry.MaxAttempts, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Gives a step up whose job the queue gave up on its last attempt: on the sweep's context and
+    /// inside its transaction, under the run's lock. Nothing when the step or its run has ended — a
+    /// crash between the step's commit and the job's outcome leaves exactly that — or is gone.
+    /// </summary>
+    public async Task AbandonAsync(Guid stepRunId, CancellationToken ct)
+    {
+        var runId = await db.PipelineStepRuns.AsNoTracking().Where(s => s.Id == stepRunId).Select(s => (Guid?)s.PipelineRunId).SingleOrDefaultAsync(ct);
+        if (runId is null || !await PipelineRunsSql.LockAsync(db, runId.Value, ct))
+        {
+            return;
+        }
+
+        await FailLostAsync(runId.Value, stepRunId, ct);
+    }
+
+    /// <summary>
+    /// Fails the steps that a handler left open when it threw on its last attempt — a step running
+    /// or queued whose job is gone or ended a while ago — each in a transaction of its own, and moves
+    /// their runs on. Without this a run would stay active for good and hold its project to it.
+    /// </summary>
+    public async Task<int> SweepOrphansAsync(CancellationToken ct)
+    {
+        var orphans = await PipelineRunsSql.FindOrphanedStepsAsync(db, OrphanAfter, ct);
+        var failed = 0;
+        foreach (var orphan in orphans)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var engine = scope.ServiceProvider.GetRequiredService<PipelineEngine>();
+                if (await engine.FailOrphanAsync(orphan, ct))
+                {
+                    failed++;
+                }
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(e, "Pipeline step {StepRunId}, left open by its job, could not be failed", orphan.StepRunId);
+            }
+        }
+
+        if (failed > 0)
+        {
+            logger.LogWarning("Failed {Count} pipeline step(s) whose job ended while they were still open", failed);
+        }
+
+        return failed;
+    }
+
+    private async Task<bool> FailOrphanAsync(OrphanedStep orphan, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await PipelineRunsSql.LockAsync(db, orphan.RunId, ct))
+        {
+            return false;
+        }
+
+        var failed = await FailLostAsync(orphan.RunId, orphan.StepRunId, ct);
+        await transaction.CommitAsync(ct);
+        return failed;
+    }
+
+    /// <summary>Under the run's lock: a step still open is failed as lost, its open attempt closed lost, and the run moved on.</summary>
+    private async Task<bool> FailLostAsync(Guid runId, Guid stepRunId, CancellationToken ct)
+    {
+        var run = await db.PipelineRuns.SingleOrDefaultAsync(r => r.Id == runId, ct);
+        var step = await db.PipelineStepRuns.SingleOrDefaultAsync(s => s.Id == stepRunId, ct);
+        if (run is null || step is null || PipelineStates.IsTerminal(run.Status) || PipelineStates.IsTerminal(step.Status))
+        {
+            return false;
+        }
+
+        await db.Entry(run).ReloadAsync(ct);
+        await db.Entry(step).ReloadAsync(ct);
+        if (PipelineStates.IsTerminal(run.Status) || PipelineStates.IsTerminal(step.Status))
+        {
+            return false;
+        }
+
+        var now = clock.GetUtcNow();
+        await CloseOpenAttemptsLostAsync(step.Id, now, ct);
+        MoveStep(step, PipelineStatus.Failed);
+        step.ErrorCode = PipelineFailureSentences.StepLost;
+        step.ErrorMessage = PipelineFailureSentences.For(PipelineFailureSentences.StepLost);
+        step.FinishedAt = now;
+        await db.SaveChangesAsync(ct);
+        await AdvanceAsync(runId, ct);
+        return true;
+    }
+
+    private async Task CloseOpenAttemptsLostAsync(Guid stepRunId, DateTimeOffset now, CancellationToken ct)
+    {
+        var open = await db.PipelineStepAttempts
+            .Where(a => a.PipelineStepRunId == stepRunId && a.Status == PipelineAttemptStatus.Running)
+            .ToListAsync(ct);
+        foreach (var attempt in open)
+        {
+            attempt.Status = PipelineAttemptStatus.Lost;
+            attempt.ErrorCode = PipelineFailureSentences.StepLost;
+            attempt.ErrorMessage = PipelineFailureSentences.For(PipelineFailureSentences.StepLost);
+            attempt.FinishedAt = now;
+        }
+    }
+
+    /// <summary>Plans a run whose fetch has succeeded; null when it could not be planned, the run then ended failed.</summary>
+    private async Task<RunPlan?> PlanAsync(
+        PipelineRun run, PipelineStepRun fetch, List<PipelineStepRun> steps, bool finalAttempt, CancellationToken ct)
+    {
+        var asked = run.CommitSha;
+        TakeFetchResult(run, fetch);
+        var project = await db.PipelineProjects.SingleAsync(p => p.Id == run.PipelineProjectId, ct);
+
+        // A planner query that fails aborts the transaction, and so does a plan whose rows the
+        // database refuses; back at this point the run's failure can still be written on it.
+        const string BeforePlanning = "before_planning";
+        var transaction = db.Database.CurrentTransaction!;
+        await transaction.CreateSavepointAsync(BeforePlanning, ct);
+        var addedBefore = AddedEntities();
+        PlannerResult planned;
+        try
+        {
+            planned = await plans.PlanAsync(run, project, fetch, ct);
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested) && (finalAttempt || !JobRetry.IsPassing(e)))
+        {
+            // A defect, a value the planner cannot read, or a failure in passing that nothing will
+            // try again: the run fails, the good fetch stays good.
+            logger.LogError(e, "Pipeline run {RunId} could not be planned", run.Id);
+            await transaction.RollbackToSavepointAsync(BeforePlanning, ct);
+            ForgetPlanning(run, addedBefore);
+            await FailPlanAsync(run, PipelineFailureSentences.PlanInvalid, ct);
+            return null;
+        }
+
+        if (planned.Problems.Count > 0 || planned.Plan is null)
+        {
+            var first = planned.Problems.FirstOrDefault();
+            if (planned.Problems.Count > 0)
+            {
+                run.Problems = JsonSerializer.Serialize(planned.Problems.Take(MaxProblems), Json);
+            }
+
+            await FailPlanAsync(run, first?.Code ?? PipelineFailureSentences.PlanInvalid, ct);
+            return null;
+        }
+
+        var plan = planned.Plan;
+        var problems = PipelineSchemaValidation.PlanProblems(plan, catalogue);
+        var planFetch = plan.Steps.FirstOrDefault(s => s.Id == FetchStepId);
+        if (problems.Count > 0 || planFetch is null || planFetch.Type != fetch.StepType || !plan.IsExecutable)
+        {
+            logger.LogError(
+                "Pipeline run {RunId}: the planner made a plan that does not check: {Problems}",
+                run.Id, string.Join("; ", problems.Take(5)));
+            await FailPlanAsync(run, PipelineFailureSentences.PlanInvalid, ct);
+            return null;
+        }
+
+        try
+        {
+            await StorePlanAsync(run, project, plan, steps, asked, ct);
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested) && (finalAttempt || !JobRetry.IsPassing(e)))
+        {
+            // A plan the checks passed and the database refuses — a value wider than its column, a
+            // constraint the checks do not know — would otherwise roll the fetch's close back with
+            // it and leave the run running with nothing left to end it.
+            logger.LogError(e, "Pipeline run {RunId}: its plan could not be stored", run.Id);
+            await transaction.RollbackToSavepointAsync(BeforePlanning, ct);
+            ForgetPlanning(run, addedBefore);
+            await FailPlanAsync(run, PipelineFailureSentences.PlanInvalid, ct);
+            return null;
+        }
+
+        return plan;
+    }
+
+    /// <summary>Writes a checked plan on its run and adds a row for each of its steps but the fetch.</summary>
+    /// <param name="asked">The commit the run was queued for, before its fetch said what it built.</param>
+    private async Task StorePlanAsync(
+        PipelineRun run, PipelineProject project, RunPlan plan, List<PipelineStepRun> steps, string? asked, CancellationToken ct)
+    {
+        run.Plan = plan.ToJson();
+        run.PlanSchema = plan.Schema;
+        run.DefinitionHash = plan.Run.DefinitionHash;
+        run.DefinitionSource = plan.Run.DefinitionSource switch
+        {
+            "repository" => PipelineDefinitionSource.Repository,
+            "project" => PipelineDefinitionSource.Project,
+            _ => null,
+        };
+        // The project's row is written under the run's lock, so this takes the run's row and then
+        // the project's; a delete of the project or its cave takes them the other way. The two
+        // meeting in the same instant deadlock and the database aborts one; for a close that is a
+        // failure in passing, and the step's job runs again. Rare enough not to order around.
+        // A retry that built again the commit it was asked for saw nothing new of the branch; the
+        // project may have seen a later commit since, and must not be moved back to this one, or
+        // the next look would build the later one again as if it were new.
+        if (run.CommitSha is not null && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
+        {
+            project.LastSeenCommit = run.CommitSha;
+        }
+
+        var position = 1;
+        var added = new List<PipelineStepRun>();
+        foreach (var next in plan.Steps.Where(s => s.Id != FetchStepId))
+        {
+            var step = new PipelineStepRun
+            {
+                PipelineRunId = run.Id,
+                StepId = next.Id,
+                StepType = next.Type,
+                Position = position++,
+                DependsOn = [.. next.DependsOn],
+                ParamsHash = next.ParamsHash,
+                Placement = next.Placement,
+                TargetId = next.Target,
+                ResourceClass = next.Resources?.Class,
+                TimeoutSeconds = next.Resources?.TimeoutSeconds,
+                Cancellable = next.Cancellable,
+            };
+            db.PipelineStepRuns.Add(step);
+            added.Add(step);
+        }
+
+        await db.SaveChangesAsync(ct);
+        steps.AddRange(added);
+    }
+
+    /// <summary>The entities the context is about to insert.</summary>
+    private HashSet<object> AddedEntities() =>
+        db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// After a rollback to the point before planning: the context forgets what planning added and
+    /// changed, so the run's failure is saved alone. The run keeps what its fetch told it and loses
+    /// whatever of a plan was put on it.
+    /// </summary>
+    private void ForgetPlanning(PipelineRun run, HashSet<object> addedBefore)
+    {
+        foreach (var entry in db.ChangeTracker.Entries().ToList())
+        {
+            if (ReferenceEquals(entry.Entity, run))
+            {
+                foreach (var name in new[] { nameof(PipelineRun.Plan), nameof(PipelineRun.PlanSchema), nameof(PipelineRun.DefinitionHash), nameof(PipelineRun.DefinitionSource) })
+                {
+                    var property = entry.Property(name);
+                    property.CurrentValue = property.OriginalValue;
+                }
+            }
+            else if (entry.State == EntityState.Added && !addedBefore.Contains(entry.Entity))
+            {
+                entry.State = EntityState.Detached;
+            }
+            else if (entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                entry.CurrentValues.SetValues(entry.OriginalValues);
+                entry.State = EntityState.Unchanged;
+            }
+        }
+    }
+
+    private async Task FailPlanAsync(PipelineRun run, string code, CancellationToken ct)
+    {
+        MoveRun(run, PipelineStatus.Failed);
+        run.FinishedAt = clock.GetUtcNow();
+        run.ErrorCode = code;
+        run.ErrorMessage = PipelineFailureSentences.For(code);
+        await QueueFailureNoticeAsync(run, PlanningStepName, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Tells whoever asked for a build — or, for one the watch started, whoever made the project —
+    /// that it failed, once, with the step it failed at and a link to the cave. A cancelled build
+    /// tells nobody: somebody asked for it to stop. Added to the context for the caller's save, so
+    /// the notice commits with the run's end or not at all.
+    /// </summary>
+    /// <remarks>
+    /// Nobody is told when that account no longer exists. Neither the project's maker nor the
+    /// build's requester holds the account by a key, so the account can be deleted while its
+    /// projects stay; a notice addressed to it would then be refused by the notifications' key to
+    /// the accounts, and with it the save that ends the run — the run would stay open for good and
+    /// hold its repository, and the sweep that fails lost steps would meet the same refusal.
+    /// </remarks>
+    private async Task QueueFailureNoticeAsync(PipelineRun run, string stepName, CancellationToken ct)
+    {
+        var project = await db.PipelineProjects.AsNoTracking()
+            .Where(p => p.Id == run.PipelineProjectId)
+            .Select(p => new { p.Name, p.CaveFeatureId, p.CreatedBy })
+            .SingleAsync(ct);
+        var recipient = run.RequestedBy ?? project.CreatedBy;
+        if (!await db.Users.AsNoTracking().AnyAsync(u => u.Id == recipient, ct))
+        {
+            logger.LogInformation("Pipeline run {RunId} failed; the account to tell is gone, so nobody is told", run.Id);
+            return;
+        }
+
+        var caveName = await db.Features.AsNoTracking()
+            .Where(f => f.Id == project.CaveFeatureId)
+            .Select(f => f.Name)
+            .FirstOrDefaultAsync(ct);
+        NotificationQueue.Enqueue(
+            db,
+            recipient,
+            NotificationCategory.JobCompleted,
+            MessageTemplateCatalog.NotifyPipelineRunFailed,
+            new Dictionary<string, string>
+            {
+                ["projectName"] = project.Name,
+                ["caveName"] = caveName ?? string.Empty,
+                ["stepName"] = stepName,
+                ["url"] = $"/caves/{project.CaveFeatureId}",
+            },
+            NotificationTargetKind.Feature,
+            project.CaveFeatureId);
+    }
+
+    /// <summary>The commit and its time as the fetch found them: what was built, whatever was asked for.</summary>
+    private static void TakeFetchResult(PipelineRun run, PipelineStepRun fetch)
+    {
+        if (fetch.ResultData is null)
+        {
+            return;
+        }
+
+        using var data = JsonDocument.Parse(fetch.ResultData);
+        if (data.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        if (data.RootElement.TryGetProperty("commit", out var commit) && commit.ValueKind == JsonValueKind.String
+            && commit.GetString() is { } sha && CommitPattern().IsMatch(sha))
+        {
+            run.CommitSha = sha;
+        }
+
+        if (data.RootElement.TryGetProperty("commitTime", out var time) && time.ValueKind == JsonValueKind.String
+            && time.TryGetDateTimeOffset(out var at))
+        {
+            run.CommitTime = at;
+        }
+    }
+
+    /// <summary>A step every dependency of which has succeeded: reused when an equal earlier result may stand in, else queued.</summary>
+    private async Task StartStepAsync(
+        PipelineRun run, RunPlan plan, PipelineStepRun step, Dictionary<string, PipelineStepRun> byId, CancellationToken ct)
+    {
+        var planStep = plan.Steps.Single(s => s.Id == step.StepId);
+        var type = catalogue.Find(step.StepType);
+        var hashes = await InputHashesAsync(planStep, type, byId, ct);
+        step.InputHashes = JsonSerializer.Serialize(hashes, Json);
+
+        // For a type whose result depends on its tool, a tool version not known now means no key and
+        // no lookup: a key made without it would match a result of another version.
+        string? key = null;
+        if (type is { Reusable: true, Retired: false } && step.ParamsHash is not null)
+        {
+            var tool = type.ReuseIncludesToolVersion ? RunnerFor(step.Placement ?? type.Placement)?.Capabilities.ToolVersion : null;
+            if (!type.ReuseIncludesToolVersion || tool is not null)
+            {
+                key = StepReuse.Key(step.StepType, step.ParamsHash, hashes, tool);
+            }
+        }
+
+        step.ReuseKey = key;
+        var now = clock.GetUtcNow();
+        if (key is not null && RunWalk.MayReuse(plan, run.RetryFromStep, step.StepId)
+            && await FindSourceAsync(run.PipelineProjectId, key, step, type!, ct) is { } source)
+        {
+            MoveStep(step, PipelineStatus.Succeeded);
+            step.Reused = true;
+            step.ReusedFromStepRunId = source.Step.Id;
+            step.StartedAt = now;
+            step.FinishedAt = now;
+            step.ToolVersion = source.Step.ToolVersion;
+            step.ResultData = source.Step.ResultData;
+            foreach (var artefact in source.Artefacts)
+            {
+                db.PipelineArtefacts.Add(new PipelineArtefact
+                {
+                    PipelineRunId = run.Id,
+                    PipelineStepRunId = step.Id,
+                    Port = artefact.Port,
+                    Kind = artefact.Kind,
+                    Path = artefact.Path,
+                    Sha256 = artefact.Sha256,
+                    SizeBytes = artefact.SizeBytes,
+                    TargetId = artefact.TargetId,
+                    OutputId = artefact.OutputId,
+                    CreatedAt = now,
+                });
+
+                // Young again, so the collector cannot take the blob between this and the commit.
+                store.Touch(artefact.Sha256);
+            }
+
+            return;
+        }
+
+        step.EnqueuedAt = now;
+        db.ProcessingJobs.Add(StepJob(step.Id));
+    }
+
+    /// <summary>The job that runs one step.</summary>
+    public static ProcessingJob StepJob(Guid stepRunId) => new()
+    {
+        Kind = ProcessingJobKinds.PipelineStep,
+        Payload = JsonSerializer.Serialize(new PipelineStepPayload(stepRunId), Json),
+    };
+
+    private async Task<(PipelineStepRun Step, List<PipelineArtefact> Artefacts)?> FindSourceAsync(
+        Guid projectId, string key, PipelineStepRun step, IStepType type, CancellationToken ct)
+    {
+        foreach (var candidateId in await PipelineRunsSql.FindReusableAsync(db, projectId, key, ct))
+        {
+            if (candidateId == step.Id)
+            {
+                continue;
+            }
+
+            var candidate = await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.Id == candidateId, ct);
+            var artefacts = await db.PipelineArtefacts.AsNoTracking().Where(a => a.PipelineStepRunId == candidateId).ToListAsync(ct);
+            if (!artefacts.All(a => store.Exists(a.Sha256)))
+            {
+                continue;
+            }
+
+            if ((step.Placement ?? type.Placement) == StepPlacements.Api
+                && apiSteps.FirstOrDefault(s => s.Type == step.StepType) is { } apiStep)
+            {
+                using var data = JsonDocument.Parse(candidate.ResultData ?? "{}");
+                if (!await apiStep.StillHoldsAsync(data.RootElement.Clone(), ct))
+                {
+                    continue;
+                }
+            }
+
+            return (candidate, artefacts);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Each input port's files as <c>path:sha256</c>, from the saved artefact rows of the steps the
+    /// step takes from, and for a type whose key includes them the tool versions of those steps. A
+    /// required port that resolves to nothing is a defect of the advance, never a key made over
+    /// nothing.
+    /// </summary>
+    private async Task<Dictionary<string, IReadOnlyList<string>>> InputHashesAsync(
+        RunPlanStep planStep, IStepType? type, Dictionary<string, PipelineStepRun> byId, CancellationToken ct)
+    {
+        var byPort = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var input in planStep.Inputs ?? [])
+        {
+            var from = byId[input.Step].Id;
+            var entries = await db.PipelineArtefacts.AsNoTracking()
+                .Where(a => a.PipelineStepRunId == from && a.Port == input.Output)
+                .Select(a => new { a.Path, a.Sha256 })
+                .ToListAsync(ct);
+            if (entries.Count == 0)
+            {
+                continue;
+            }
+
+            if (!byPort.TryGetValue(input.Name, out var list))
+            {
+                byPort[input.Name] = list = [];
+            }
+
+            list.AddRange(entries.Select(e => StepReuse.InputEntry(e.Path, e.Sha256)));
+        }
+
+        if (type?.ReuseIncludesInputToolVersions == true)
+        {
+            byPort[StepReuse.InputToolsMember] = [.. (planStep.Inputs ?? [])
+                .Select(i => i.Step)
+                .Distinct(StringComparer.Ordinal)
+                .Select(step => StepReuse.InputToolEntry(step, byId[step].ToolVersion))];
+        }
+
+        foreach (var port in type?.Inputs.Where(p => !p.Optional) ?? [])
+        {
+            if (!byPort.ContainsKey(port.Name))
+            {
+                throw new InvalidOperationException(
+                    $"The step '{planStep.Id}' became runnable with nothing on its required input '{port.Name}'.");
+            }
+        }
+
+        return byPort.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)[.. p.Value.Order(StringComparer.Ordinal)], StringComparer.Ordinal);
+    }
+
+    /// <summary>Every input file of a step, from the artefact rows of the steps it takes from.</summary>
+    private async Task<IReadOnlyList<StepRequestInput>> InputsAsync(Guid runId, RunPlanStep planStep, CancellationToken ct)
+    {
+        if (planStep.Inputs is not { Count: > 0 } inputs)
+        {
+            return [];
+        }
+
+        var stepIds = await db.PipelineStepRuns.AsNoTracking()
+            .Where(s => s.PipelineRunId == runId)
+            .Select(s => new { s.Id, s.StepId })
+            .ToDictionaryAsync(s => s.StepId, s => s.Id, StringComparer.Ordinal, ct);
+        var found = new List<StepRequestInput>();
+        foreach (var input in inputs)
+        {
+            var from = stepIds[input.Step];
+            var rows = await db.PipelineArtefacts.AsNoTracking()
+                .Where(a => a.PipelineStepRunId == from && a.Port == input.Output)
+                .OrderBy(a => a.Path)
+                .ToListAsync(ct);
+            found.AddRange(rows.Select(a => new StepRequestInput(input.Name, a.Kind, a.Path, a.Sha256, a.SizeBytes)));
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The reuse key kept on a step that ran: for a type whose key includes its tool, computed with
+    /// the version the result reported, and none when it reported none.
+    /// </summary>
+    private string? StoredReuseKey(PipelineStepRun step, StepResult? result)
+    {
+        var type = catalogue.Find(step.StepType);
+        if (type is not { Reusable: true } || step.ParamsHash is null || step.InputHashes is null)
+        {
+            return null;
+        }
+
+        var tool = type.ReuseIncludesToolVersion ? result?.Tool?.Version : null;
+        if (type.ReuseIncludesToolVersion && tool is null)
+        {
+            return null;
+        }
+
+        var hashes = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(step.InputHashes, Json) ?? [];
+        return StepReuse.Key(
+            step.StepType,
+            step.ParamsHash,
+            hashes.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, StringComparer.Ordinal),
+            tool);
+    }
+
+    private async Task EndAsync(PipelineRun run, PipelineStatus status, List<PipelineStepRun> steps, CancellationToken ct)
+    {
+        MoveRun(run, status);
+        run.FinishedAt = clock.GetUtcNow();
+        if (status == PipelineStatus.Succeeded && run.SurveyUploadId is null
+            && steps.FirstOrDefault(s => s.StepId == IngestStepId)?.ResultData is { } data)
+        {
+            using var document = JsonDocument.Parse(data);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("surveyUploadId", out var upload)
+                && upload.ValueKind == JsonValueKind.String
+                && upload.TryGetGuid(out var uploadId))
+            {
+                run.SurveyUploadId = uploadId;
+            }
+        }
+
+        string? code = null;
+        if (status == PipelineStatus.Failed)
+        {
+            var failed = steps.Where(s => s.Status == PipelineStatus.Failed).MinBy(s => s.Position);
+            code = failed?.ErrorCode ?? PipelineFailureSentences.StepFailed;
+            run.ErrorCode = code;
+            run.ErrorMessage = PipelineFailureSentences.For(code);
+            await QueueFailureNoticeAsync(run, failed?.StepId ?? FetchStepId, ct);
+        }
+
+        // The import ends its version itself only on the ways out it catches. Cut short — by its
+        // timeout, a failure in passing on the last attempt the queue allows, or given up as lost —
+        // it leaves the version started with nothing left that will end it, and the version's own
+        // "run again" would refuse for good as already running. A run that ends without succeeding
+        // therefore ends its version too, in the same transaction, unless the version ended already.
+        if (status != PipelineStatus.Succeeded && run.SurveyUploadId is { } version)
+        {
+            var reason = code ?? PipelineFailureSentences.RunCancelled;
+            await SurveyUploadWrites.GiveUpAsync(db, version, reason, PipelineFailureSentences.For(reason), ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private void MoveStep(PipelineStepRun step, PipelineStatus to)
+    {
+        PipelineStates.EnsureStepMove(step.Status, to);
+        step.Status = to;
+        if (PipelineStates.IsTerminal(to))
+        {
+            step.FinishedAt ??= clock.GetUtcNow();
+        }
+    }
+
+    private static void MoveRun(PipelineRun run, PipelineStatus to)
+    {
+        PipelineStates.EnsureRunMove(run.Status, to);
+        run.Status = to;
+    }
+
+    [GeneratedRegex("^([0-9a-f]{40}|[0-9a-f]{64})\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CommitPattern();
+}
+
+/// <summary>The payload of a <c>pipeline-step</c> job.</summary>
+public sealed record PipelineStepPayload(Guid StepRunId);

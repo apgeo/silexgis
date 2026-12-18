@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Buffers;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using SilexGis.Domain.Json;
 
 namespace SilexGis.Domain.Scans;
 
@@ -397,31 +396,13 @@ public static class ScanRecipes
     /// <summary>
     /// The hash of a parameter object that depends on its values alone: the same values written
     /// in another key order, with other whitespace, or with a number spelt another way (<c>1</c>
-    /// and <c>1.0</c>) hash the same. SHA-256 of the canonical text, lower-case hex.
+    /// and <c>1.0</c>) hash the same. <see cref="CanonicalJson.Hash(JsonElement)"/>, under the name
+    /// the scan recipes have always used for it.
     /// </summary>
-    /// <remarks>
-    /// Canonical text is JSON with object keys sorted by ordinal comparison at every depth, no
-    /// whitespace, strings escaped by one writer, and numbers written as an integer when they are
-    /// one and as a shortest round-trip double otherwise. Arrays keep their order: a list of
-    /// values is a different request when reordered, where a set of named settings is not.
-    /// </remarks>
-    public static string ParamsHash(JsonElement parameters)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = false, SkipValidation = false }))
-        {
-            WriteCanonical(writer, parameters);
-        }
-
-        return Convert.ToHexStringLower(SHA256.HashData(buffer.WrittenSpan));
-    }
+    public static string ParamsHash(JsonElement parameters) => CanonicalJson.Hash(parameters);
 
     /// <summary>The hash of parameters given as JSON text; a convenience over <see cref="ParamsHash(JsonElement)"/>.</summary>
-    public static string ParamsHash(string parametersJson)
-    {
-        using var document = JsonDocument.Parse(parametersJson);
-        return ParamsHash(document.RootElement);
-    }
+    public static string ParamsHash(string parametersJson) => CanonicalJson.Hash(parametersJson);
 
     /// <summary>
     /// The recipe as the upload's options document: an object with the recipe under
@@ -473,67 +454,6 @@ public static class ScanRecipes
         catch (JsonException)
         {
             return null;
-        }
-    }
-
-    private static void WriteCanonical(Utf8JsonWriter writer, JsonElement element)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonical(writer, property.Value);
-                }
-
-                writer.WriteEndObject();
-                break;
-
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in element.EnumerateArray())
-                {
-                    WriteCanonical(writer, item);
-                }
-
-                writer.WriteEndArray();
-                break;
-
-            case JsonValueKind.Number:
-                if (element.TryGetInt64(out var integer))
-                {
-                    writer.WriteNumberValue(integer);
-                }
-                else
-                {
-                    // "1.0" does not parse as an integer; it is the same value as 1, and is written as 1.
-                    var value = element.GetDouble();
-                    if (double.IsInteger(value) && Math.Abs(value) < 9_007_199_254_740_992d)
-                    {
-                        writer.WriteNumberValue((long)value);
-                    }
-                    else
-                    {
-                        writer.WriteNumberValue(value);
-                    }
-                }
-
-                break;
-
-            case JsonValueKind.String:
-                writer.WriteStringValue(element.GetString());
-                break;
-
-            case JsonValueKind.True:
-            case JsonValueKind.False:
-                writer.WriteBooleanValue(element.GetBoolean());
-                break;
-
-            default:
-                writer.WriteNullValue();
-                break;
         }
     }
 }

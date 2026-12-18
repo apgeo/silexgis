@@ -243,11 +243,13 @@ const pipelineStatuses: Record<components['schemas']['PipelineStatus'], true> = 
   succeeded: true,
   failed: true,
   skipped: true,
+  cancelled: true,
 };
 
 const pipelineTriggers: Record<components['schemas']['PipelineTrigger'], true> = {
   poll: true,
   manual: true,
+  retry: true,
 };
 
 const uploadSources: Record<components['schemas']['UploadSource'], true> = {

@@ -19,11 +19,10 @@ namespace SilexGis.Api.Features.Pipelines;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A project carries no rights of its own; its cave decides, as for the cave's survey models.
-/// Seeing a project — its address, its builds and why they failed — needs what seeing the cave's
-/// survey needs, because a build's messages can quote the project and a Therion project holds fixed
-/// points. Linking, changing, removing and building need Write on the cave as well. A project the
-/// caller may not see is not found; one they may see but not change is forbidden.
+/// A project carries no rights of its own; its cave decides, through <see cref="PipelineAccess"/>.
+/// A project the caller may not see is not found; one they may see but not change is forbidden.
+/// The routes of a build — its steps, its log, stopping it and running it again — are in
+/// <see cref="PipelineRunEndpoints"/>.
 /// </para>
 /// <para>
 /// Off, every route but the status answers not-found, as if it were not there.
@@ -31,8 +30,8 @@ namespace SilexGis.Api.Features.Pipelines;
 /// </remarks>
 public static class PipelineEndpoints
 {
-    public const string NotFoundCode = "pipeline_project.not_found";
-    public const string CaveNotFoundCode = "cave.not_found";
+    public const string NotFoundCode = PipelineAccess.ProjectNotFoundCode;
+    public const string CaveNotFoundCode = PipelineAccess.CaveNotFoundCode;
     public const string BusyCode = "pipeline_project.busy";
     public const string DisabledCode = "pipeline.disabled";
     public const int MaxRuns = 50;
@@ -46,7 +45,7 @@ public static class PipelineEndpoints
 
         var caves = api.MapGroup("/caves/{caveId:guid}/pipeline-projects")
             .WithTags("Pipelines")
-            .AddEndpointFilter<EnabledFilter>();
+            .AddEndpointFilter<PipelineEnabledFilter>();
         caves.MapGet("/", ListAsync)
             .WithName("listPipelineProjects")
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -60,7 +59,7 @@ public static class PipelineEndpoints
 
         var projects = api.MapGroup("/pipeline-projects")
             .WithTags("Pipelines")
-            .AddEndpointFilter<EnabledFilter>();
+            .AddEndpointFilter<PipelineEnabledFilter>();
         projects.MapPut("/{id:guid}", UpdateAsync)
             .WithName("updatePipelineProject")
             .WithValidation<PipelineProjectRequest>()
@@ -71,7 +70,8 @@ public static class PipelineEndpoints
             .WithName("deletePipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave.");
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave. Refused while a build of it has not ended: stop the build first.");
         projects.MapPost("/{id:guid}/builds", BuildAsync)
             .WithName("buildPipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -83,6 +83,7 @@ public static class PipelineEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("The repository's builds, newest first, with their steps.");
 
+        api.MapPipelineRunEndpoints();
         return api;
     }
 
@@ -102,7 +103,8 @@ public static class PipelineEndpoints
             settings.Enabled,
             settings.Enabled && compiler.IsAvailable && compiler.Confined,
             settings.Enabled && settings.PollInterval > TimeSpan.Zero ? (int)Math.Ceiling(settings.PollInterval.TotalMinutes) : 0,
-            settings.Enabled && settings.AllowLocalRepositories));
+            settings.Enabled && settings.AllowLocalRepositories,
+            PipelineRunEndpoints.FileSchemaName));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PipelineProjectDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
@@ -119,13 +121,13 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var cave = await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, caveId, ct);
-        if (cave is null)
+        var found = await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct);
+        if (found.Problem is { } problem)
         {
-            return ApiProblems.NotFound(CaveNotFoundCode);
+            return problem;
         }
 
-        var writable = await SurveyModelAccess.WritableAsync(access, ctx, cave, ct);
+        var writable = await PipelineAccess.MayChangeAsync(access, ctx, found.Cave!, ct);
         var projects = await db.PipelineProjects.AsNoTracking()
             .Where(p => p.CaveFeatureId == caveId)
             .OrderBy(p => p.CreatedAt)
@@ -149,15 +151,10 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var cave = await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, caveId, ct);
-        if (cave is null)
+        var found = await PipelineAccess.ChangeCaveAsync(db, access, protection, ctx, caveId, ct);
+        if (found.Problem is { } problem)
         {
-            return ApiProblems.NotFound(CaveNotFoundCode);
-        }
-
-        if (!await SurveyModelAccess.WritableAsync(access, ctx, cave, ct))
-        {
-            return ApiProblems.Forbidden();
+            return problem;
         }
 
         var project = new PipelineProject
@@ -182,6 +179,7 @@ public static class PipelineEndpoints
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         IPipelineTokenProtector tokens,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -190,20 +188,25 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await WritableProjectAsync(db, access, protection, ctx, id, ct);
+        var found = await PipelineAccess.ChangeProjectAsync(db, access, protection, ctx, id, ct);
         if (found.Problem is { } problem)
         {
             return problem;
         }
 
-        var project = found.Project!;
+        var project = found.Value!;
         var branch = request.Branch.Trim();
         var url = request.RepositoryUrl.Trim();
         if (!string.Equals(project.RepositoryUrl, url, StringComparison.Ordinal) || !string.Equals(project.Branch, branch, StringComparison.Ordinal))
         {
-            // Another repository or branch is another history: its head is built at the next look.
+            // Another repository or branch is another history: its head is built at the next look,
+            // and the builds made before cannot be run again — a retry builds the stored snapshot of
+            // the commit it names, which is the old repository's. The stamp is compared with the
+            // builds' creation times, which the save stamps from the wall clock: the injected clock
+            // is the system's here, as it is wherever the two are compared.
             project.LastSeenCommit = null;
             project.PollErrorCode = null;
+            project.SourceChangedAt = clock.GetUtcNow();
         }
 
         // A token is used only for the repository it was given for. Any change of the address
@@ -239,13 +242,20 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await WritableProjectAsync(db, access, protection, ctx, id, ct);
+        var found = await PipelineAccess.ChangeProjectAsync(db, access, protection, ctx, id, ct);
         if (found.Problem is { } problem)
         {
             return problem;
         }
 
-        db.PipelineProjects.Remove(found.Project!);
+        // A build under way is stopped first: unlinking under it would leave its steps writing
+        // into rows that are gone.
+        if (await PipelineBuilds.BusyAsync(db, id, ct))
+        {
+            return ApiProblems.Conflict(BusyCode, "A build of this repository has not finished yet; stop it first.");
+        }
+
+        db.PipelineProjects.Remove(found.Value!);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
@@ -256,6 +266,7 @@ public static class PipelineEndpoints
         IAccessService access,
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -264,7 +275,7 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await WritableProjectAsync(db, access, protection, ctx, id, ct);
+        var found = await PipelineAccess.ChangeProjectAsync(db, access, protection, ctx, id, ct);
         if (found.Problem is { } problem)
         {
             return problem;
@@ -275,7 +286,7 @@ public static class PipelineEndpoints
             return ApiProblems.Conflict(BusyCode, "A build of this repository has not finished yet.");
         }
 
-        var run = PipelineBuilds.Queue(db, found.Project!, PipelineTrigger.Manual, commit: null, ctx.UserId);
+        var run = PipelineBuilds.Queue(db, found.Value!, PipelineTrigger.Manual, commit: null, ctx.UserId, clock);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -284,7 +295,7 @@ public static class PipelineEndpoints
         {
             return ApiProblems.Conflict(BusyCode, "A build of this repository has not finished yet.");
         }
-        return TypedResults.Accepted($"/api/v1/pipeline-projects/{id}/runs", ToDto(run, []));
+        return TypedResults.Accepted($"/api/v1/pipeline-runs/{run.Id}", PipelineRunMapping.Queued(db, run));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PipelineRunDto>>, UnauthorizedHttpResult, ProblemHttpResult>> RunsAsync(
@@ -302,10 +313,10 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var project = await db.PipelineProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (project is null || await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, project.CaveFeatureId, ct) is null)
+        var found = await PipelineAccess.SeeProjectAsync(db, access, protection, ctx, id, ct);
+        if (found.Problem is { } problem)
         {
-            return ApiProblems.NotFound(NotFoundCode);
+            return problem;
         }
 
         var take = Math.Clamp(limit ?? 20, 1, MaxRuns);
@@ -315,29 +326,8 @@ public static class PipelineEndpoints
             .ThenByDescending(r => r.Id)
             .Take(take)
             .ToListAsync(ct);
-        var runIds = runs.Select(r => r.Id).ToList();
-        var steps = (await db.PipelineStepRuns.AsNoTracking()
-                .Where(s => runIds.Contains(s.PipelineRunId))
-                .ToListAsync(ct))
-            .ToLookup(s => s.PipelineRunId);
-        return TypedResults.Ok<IReadOnlyList<PipelineRunDto>>([.. runs.Select(r => ToDto(r, steps[r.Id]))]);
-    }
-
-    private sealed record FoundProject(PipelineProject? Project, ProblemHttpResult? Problem);
-
-    private static async Task<FoundProject> WritableProjectAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid id, CancellationToken ct)
-    {
-        var project = await db.PipelineProjects.FirstOrDefaultAsync(p => p.Id == id, ct);
-        var cave = project is null ? null : await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, project.CaveFeatureId, ct);
-        if (project is null || cave is null)
-        {
-            return new FoundProject(null, ApiProblems.NotFound(NotFoundCode));
-        }
-
-        return await SurveyModelAccess.WritableAsync(access, ctx, cave, ct)
-            ? new FoundProject(project, null)
-            : new FoundProject(null, ApiProblems.Forbidden());
+        var may = await PipelineRunMapping.MayActAsync(db, access, ctx, found.Cave!, id, ct);
+        return TypedResults.Ok(await PipelineRunMapping.ToDtosAsync(db, runs, may, ct));
     }
 
     private static void Apply(PipelineProject project, PipelineProjectRequest request, IPipelineTokenProtector tokens)
@@ -376,31 +366,5 @@ public static class PipelineEndpoints
             p.PollErrorCode,
             writable,
             p.CreatedAt);
-    }
-
-    private static PipelineRunDto ToDto(PipelineRun r, IEnumerable<PipelineStepRun> steps) =>
-        new(
-            r.Id,
-            r.Trigger,
-            r.Ref,
-            r.CommitSha,
-            r.Status,
-            r.ErrorCode,
-            r.ErrorMessage,
-            r.SurveyUploadId,
-            r.PlanSchema,
-            r.CreatedAt,
-            r.StartedAt,
-            r.FinishedAt,
-            [.. steps.OrderBy(s => s.Position).Select(s => new PipelineStepDto(
-                s.StepId, s.StepType, s.Position, s.Status, s.Attempt, s.ToolVersion, s.ErrorCode, s.StartedAt, s.FinishedAt))]);
-
-    /// <summary>Answers not-found for every route of a switched-off feature.</summary>
-    private sealed class EnabledFilter(IOptions<PipelineOptions> options) : IEndpointFilter
-    {
-        public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
-            options.Value.Enabled
-                ? next(context)
-                : ValueTask.FromResult<object?>(ApiProblems.NotFound(DisabledCode));
     }
 }

@@ -42,12 +42,6 @@ public static class SurveyPipelineFailures
     /// <summary>A repository's Therion configuration gives a command a build does not run (<c>system</c>).</summary>
     public const string ConfigRefused = "survey_pipeline.config_refused";
 
-    /// <summary>
-    /// A repository carries a pipeline file, which this version does not read yet; it is refused
-    /// rather than ignored, so the build is never taken for what the file asked.
-    /// </summary>
-    public const string PipelineFileUnsupported = "survey_pipeline.pipeline_file_unsupported";
-
     /// <summary>The compiler this installation is configured with cannot be reached.</summary>
     public const string CompilerUnavailable = "survey_pipeline.compiler_unavailable";
 
@@ -62,6 +56,13 @@ public static class SurveyPipelineFailures
     /// run succeeds on what was produced; the run's own failure only when none of it was.
     /// </summary>
     public const string OutputMissing = "survey_pipeline.output_missing";
+
+    /// <summary>
+    /// A drawing was asked for and not written because Therion found the map too large for a PDF
+    /// page at the scale it was drawn at. On the drawing's artefact entry, in place of
+    /// <see cref="OutputMissing"/>; a larger scale given in the pipeline file draws it.
+    /// </summary>
+    public const string MapTooLarge = "survey_pipeline.map_too_large";
 
     /// <summary>Nothing the compiler produced could be stored.</summary>
     public const string StoreFailed = "survey_pipeline.store_failed";
@@ -301,6 +302,13 @@ public static class SurveyPipelineNotes
         : !compilerAvailable ? NoCompiler
         : null;
 
+    /// <summary>
+    /// The warning of a repository build whose compile wrote the survey's model and stopped with an
+    /// error before writing everything asked for.
+    /// </summary>
+    public const string OutputsMissing =
+        "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing.";
+
     /// <summary>Added to the note of a compiled run whose model could not be placed, and so was not read.</summary>
     public const string ModelUnplaced =
         " The survey is fixed to no position, so its model was stored but not read into stations.";
@@ -316,6 +324,8 @@ public static class SurveyPipelineNotes
     public static string? ForArtefact(string code) => code switch
     {
         SurveyPipelineFailures.OutputMissing => "Asked for, but Therion did not write it.",
+        SurveyPipelineFailures.MapTooLarge =>
+            "Not drawn: the map is too large for a PDF page at this scale. Give the target a larger number as its scale in the pipeline file (scale: 5000 draws at 1:5000).",
         SurveyPipelineFailures.CrsUnknown =>
             "Stored, not read into stations: the survey's coordinate system is one this server cannot convert.",
         _ => null,
@@ -349,6 +359,12 @@ public enum SurveyCompileVerdict
 
     /// <summary>The compiler said it finished, but nothing that was asked for was written.</summary>
     NothingProduced,
+
+    /// <summary>
+    /// The compiler exited with an error after writing the survey's model: what it wrote is kept,
+    /// and what it did not is missing. Only a repository build judges a compile this way.
+    /// </summary>
+    ModelProduced,
 }
 
 /// <summary>
@@ -362,4 +378,32 @@ public static class SurveyCompileOutcome
         exitCode != 0 || logSaysFailed ? SurveyCompileVerdict.CompilerFailed
         : producedCount == 0 ? SurveyCompileVerdict.NothingProduced
         : SurveyCompileVerdict.Succeeded;
+
+    /// <summary>
+    /// A repository build's compile, judged as <see cref="Judge"/> does with one difference: a
+    /// compile that failed after writing the survey's model — Therion writes the model before the
+    /// drawings, and a drawing is what fails most, on a map too large for a page or a view with
+    /// nothing in it — is <see cref="SurveyCompileVerdict.ModelProduced"/>, so the model is not
+    /// thrown away with the drawing.
+    /// </summary>
+    /// <param name="modelProduced">Whether the outputs the compiler wrote in full include a model (the <c>.lox</c> or the <c>.3d</c>).</param>
+    public static SurveyCompileVerdict JudgeBuild(int exitCode, bool logSaysFailed, int producedCount, bool modelProduced) =>
+        Judge(exitCode, logSaysFailed, producedCount) switch
+        {
+            SurveyCompileVerdict.CompilerFailed when modelProduced && producedCount > 0 => SurveyCompileVerdict.ModelProduced,
+            var verdict => verdict,
+        };
+
+    /// <summary>The outputs of the catalogue that are a survey's model rather than a drawing of it.</summary>
+    public static bool IsModel(string output) =>
+        string.Equals(output, "lox", StringComparison.OrdinalIgnoreCase) || string.Equals(output, "3d", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether Therion's log says a map was not drawn because it is too large for a PDF page at the
+    /// scale asked for ("Map is too large for PDF format", or the "maximal scale" it suggests).
+    /// </summary>
+    public static bool MapTooLarge(string? logText) =>
+        !string.IsNullOrEmpty(logText)
+        && (logText.Contains("too large for PDF", StringComparison.OrdinalIgnoreCase)
+            || logText.Contains("maximal scale", StringComparison.OrdinalIgnoreCase));
 }

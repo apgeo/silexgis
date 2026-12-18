@@ -39,6 +39,9 @@ public abstract class ProcessingJobWorkerBase(
     private readonly JobQueueOptions options =
         configuration.GetSection(JobQueueOptions.SectionName).Get<JobQueueOptions>() ?? new JobQueueOptions();
 
+    /// <summary>How this worker polls and sweeps, as configured.</summary>
+    protected JobQueueOptions QueueOptions => options;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var pollSeconds = options.PollSeconds;
@@ -71,20 +74,28 @@ public abstract class ProcessingJobWorkerBase(
         var sweepInterval = options.SweepSeconds > 0 ? TimeSpan.FromSeconds(options.SweepSeconds) : (TimeSpan?)null;
         System.Diagnostics.Stopwatch? sinceSweep = null;
 
+        // Looked at between jobs as well as between polls: a lane kept busy by a queue that never
+        // empties would otherwise sweep only once it did.
+        async Task SweepIfDueAsync()
+        {
+            if (sinceSweep is null || (sweepInterval is { } every && sinceSweep.Elapsed >= every))
+            {
+                await ReturnStaleAsync(stoppingToken);
+                sinceSweep = System.Diagnostics.Stopwatch.StartNew();
+                await AfterSweepAsync(scopeFactory, stoppingToken);
+            }
+        }
+
         using var timer = new PeriodicTimer(pollInterval);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                if (sinceSweep is null || (sweepInterval is { } every && sinceSweep.Elapsed >= every))
-                {
-                    await ReturnStaleAsync(stoppingToken);
-                    sinceSweep = System.Diagnostics.Stopwatch.StartNew();
-                }
-
                 // Drain the queue, then sleep until the next tick.
+                await SweepIfDueAsync();
                 while (await RunNextAsync(stoppingToken))
                 {
+                    await SweepIfDueAsync();
                 }
 
                 await timer.WaitForNextTickAsync(stoppingToken);
@@ -335,6 +346,12 @@ public abstract class ProcessingJobWorkerBase(
 
         await transaction.CommitAsync(ct);
     }
+
+    /// <summary>
+    /// What a lane does after each pass of its stale sweep, on the same interval. Nothing unless a
+    /// lane keeps records of its own that a lost job can leave open.
+    /// </summary>
+    protected virtual Task AfterSweepAsync(IServiceScopeFactory scopes, CancellationToken ct) => Task.CompletedTask;
 
     private async Task AbandonAsync(
         SilexGisDbContext db,

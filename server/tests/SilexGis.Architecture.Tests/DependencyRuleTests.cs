@@ -315,6 +315,73 @@ public class DependencyRuleTests
             + $"{BlenderExecutionModule}, directly or through another module of the library.");
     }
 
+    [Fact]
+    public void Only_infrastructure_references_the_yaml_package_and_never_its_object_model()
+    {
+        // A repository's pipeline file is read as a stream of parser events, and the reader
+        // refuses anchors, aliases, tags and merge keys itself. The package's representation model,
+        // serializer and deserializer resolve aliases and merge keys by design — a few lines of
+        // YAML can expand into gigabytes — so the only safe use of them is none: a type of either
+        // namespace named anywhere fails here, before any review has to notice it.
+        string[] objectModel = ["YamlDotNet.Serialization", "YamlDotNet.RepresentationModel"];
+        Assembly[] ours =
+        [
+            typeof(Visibility).Assembly,
+            typeof(InfrastructureMarker).Assembly,
+            typeof(Program).Assembly,
+            typeof(SilexGis.TherionService.TherionServiceHost).Assembly,
+            typeof(SilexGis.WhiteboxService.WhiteboxServiceHost).Assembly,
+        ];
+
+        var named = Types.InAssemblies(ours).ShouldNot().HaveDependencyOnAny(objectModel).GetResult();
+        named.IsSuccessful.ShouldBeTrue(FailureMessage(named));
+
+        // Untrusted text is parsed in infrastructure and nowhere else: no other assembly of ours
+        // references the package at all.
+        var elsewhere = ours
+            .Where(a => a != typeof(InfrastructureMarker).Assembly)
+            .Where(a => a.GetReferencedAssemblies().Any(r => r.Name == YamlPackage))
+            .Select(a => a.GetName().Name)
+            .ToArray();
+        elsewhere.ShouldBeEmpty("Assemblies other than Infrastructure reference the YAML package: " + string.Join(", ", elsewhere));
+
+        // The compiled references leave out a package nothing calls yet, so the build's dependency
+        // manifest is read as well: it lists what each project declares, used or not.
+        var declaring = ProjectsDeclaringPackage(YamlPackage);
+        declaring.ShouldContain(
+            "SilexGis.Infrastructure",
+            "The infrastructure project no longer declares the YAML package; this rule should be re-read before it is trusted.");
+        declaring.Where(p => p.StartsWith("SilexGis.", StringComparison.Ordinal) && p != "SilexGis.Infrastructure")
+            .ShouldBeEmpty("Only the infrastructure project may declare the YAML package.");
+    }
+
+    private const string YamlPackage = "YamlDotNet";
+
+    /// <summary>The projects in this test's dependency manifest that declare <paramref name="package"/> themselves.</summary>
+    private static HashSet<string> ProjectsDeclaringPackage(string package)
+    {
+        var manifest = Path.Combine(
+            AppContext.BaseDirectory,
+            typeof(DependencyRuleTests).Assembly.GetName().Name + ".deps.json");
+        File.Exists(manifest).ShouldBeTrue($"No dependency manifest at {manifest}.");
+
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifest));
+        var declaring = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var target in document.RootElement.GetProperty("targets").EnumerateObject())
+        {
+            foreach (var library in target.Value.EnumerateObject())
+            {
+                if (library.Value.TryGetProperty("dependencies", out var dependencies)
+                    && dependencies.EnumerateObject().Any(d => d.Name == package))
+                {
+                    declaring.Add(library.Name.Split('/')[0]);
+                }
+            }
+        }
+
+        return declaring;
+    }
+
     /// <summary>The survey library's model records and readers, which the application does use.</summary>
     private const string SurveyModelModule = "Therion.Cave3D";
 
@@ -666,6 +733,12 @@ public class DependencyRuleTests
         "Therion.Processing.Abstractions.CompilerOutputLine",
         "Therion.Processing.Abstractions.IExternalToolLocator",
         "Therion.Processing.Abstractions.ToolInfo",
+
+        // The record the artefact collector interface answers in, named by the collector the
+        // runner hands the compiler in place of the library's own, which walks the project and
+        // follows links into folders: the runner's answers with an empty list. A record of a
+        // path, a kind, a size and a time; it reads and starts nothing.
+        "Therion.Processing.Abstractions.OutputArtifact",
 
         // Judging a compile by its log: the record of one file the log says was written, and the
         // comparison of those with the files the configuration asked for. Text in, lists out.

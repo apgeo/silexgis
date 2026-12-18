@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SilexGis.Infrastructure.Files;
 using Therion.Build;
 
 namespace SilexGis.Infrastructure.Surveys;
@@ -17,7 +17,7 @@ public sealed class LocalSurveyCompiler : ISurveyCompiler
     public const int OutputTailLength = 4096;
 
     /// <summary>The most of a log read back; Therion's log of a large cave is a few hundred kilobytes.</summary>
-    private const int MaxLogBytes = 8 * 1024 * 1024;
+    public const int MaxLogBytes = 8 * 1024 * 1024;
 
     private readonly SandboxedTherionRunner? runner;
     private readonly Lazy<string?> version;
@@ -93,7 +93,9 @@ public sealed class LocalSurveyCompiler : ISurveyCompiler
             throw new TimeoutException($"Therion did not finish within {request.Timeout.TotalSeconds:0} seconds.");
         }
 
-        var log = run.LogPath is null ? "" : await ReadHeadAsync(run.LogPath, ct);
+        // The log is in the folder the compile could write: it is read only as an ordinary file
+        // inside the project and reached through no link, and anything else is no log at all.
+        var log = run.LogPath is null ? "" : await UntrustedFiles.ReadHeadAsync(request.ProjectDirectory, run.LogPath, MaxLogBytes, ct) ?? "";
         var written = log.Length == 0
             ? []
             : TherionLogParser.Parse(log).OutputFiles.Where(f => f.Completed).Select(f => Relative(request.ProjectDirectory, f.Path)).ToList();
@@ -118,14 +120,6 @@ public sealed class LocalSurveyCompiler : ISurveyCompiler
     {
         var full = Path.IsPathRooted(path) ? path : Path.Combine(projectDirectory, path);
         return Path.GetRelativePath(Path.GetFullPath(projectDirectory), Path.GetFullPath(full)).Replace('\\', '/');
-    }
-
-    private static async Task<string> ReadHeadAsync(string path, CancellationToken ct)
-    {
-        await using var stream = File.OpenRead(path);
-        var buffer = new byte[(int)Math.Min(stream.Length, MaxLogBytes)];
-        var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
-        return Encoding.UTF8.GetString(buffer, 0, read);
     }
 
     /// <summary>The last lines printed, up to a length, kept as they arrive from two readers at once.</summary>

@@ -135,19 +135,21 @@ public static class SurveyUploadScaffold
                 + "its title holds characters Therion does not accept there.");
         }
 
-        foreach (var directory in plan.Directories)
+        // Nothing is laid out in the compile's own scratch folder, which the sandbox makes the
+        // compiler's home: what is written there is read as Therion's settings.
+        foreach (var directory in plan.Directories.Where(d => !InScratch(d)))
         {
             Directory.CreateDirectory(Under(projectDirectory, directory));
         }
 
-        foreach (var file in plan.Files)
+        foreach (var file in plan.Files.Where(f => !InScratch(f.RelativePath)))
         {
             File.WriteAllText(Under(projectDirectory, file.RelativePath), file.Content, Utf8);
         }
 
         var texts = sketches.ToDictionary(s => s.Name, s => s.Text, StringComparer.Ordinal);
         texts[input.Survey.Name] = copy.Text;
-        foreach (var source in plan.SourceCopies)
+        foreach (var source in plan.SourceCopies.Where(s => !InScratch(s.RelativePath)))
         {
             var path = Under(projectDirectory, source.RelativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -161,6 +163,13 @@ public static class SurveyUploadScaffold
             header.HasFix || archiveFix is not null,
             plan.Files.Select(f => f.RelativePath).ToList());
     }
+
+    // Ignoring case: on a filesystem that ignores it, a folder spelled otherwise is the same folder.
+    private static bool InScratch(string relative) =>
+        string.Equals(
+            relative.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(),
+            SandboxedTherionRunner.ScratchDirectoryName,
+            StringComparison.OrdinalIgnoreCase);
 
     // The plan's paths are relative with forward slashes and checked by the library not to climb
     // out; they are joined segment by segment so the result is right on every platform.

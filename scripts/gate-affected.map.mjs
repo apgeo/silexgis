@@ -501,11 +501,15 @@ export const groups = {
     'SurveyUploadPublicLinkTests', 'AnonymousSurfaceTests',
   ],
   // Therion projects built from a linked git repository into survey versions: the routes, the
-  // git reading, the snapshot and the configuration written around the repository's own, and the
-  // upload run a build becomes.
+  // git reading, the snapshot and the configuration written around the repository's own, the
+  // build's steps on the engine, and the survey version a build becomes.
   pipelines: [
     'PipelineProjectTests', 'PipelineRepositoryTests', 'SurveyUploadPipelineTests', 'SurveySourceTests',
-    'OptionsDocumentationTests',
+    'OptionsDocumentationTests', 'QueueExecutorConformanceTests', 'PipelineEngineTests', 'PipelineEngineMigrationTests',
+    'JobQueueLaneTests', 'PipelineTherionBuildTests', 'PipelineRunTests', 'PipelineFileBuildTests',
+    'SandboxedTherionRunnerTests', 'InMemoryExecutorConformanceTests', 'PipelineArtefactStoreTests',
+    'PipelineFileValidatorTests', 'PipelineSchemasTests', 'PipelineYamlReaderTests', 'StepFoldersTests',
+    'TherionCompileStepRunnerTests',
   ],
   // Room in storage: the totals and caps, the checks that refuse an upload or a processing step
   // that does not fit, and the upload quotas those checks are measured beside.
@@ -642,6 +646,8 @@ export const areas = {
   'server/src/SilexGis.Domain/Catalogue/': 'catalogue',
   'server/src/SilexGis.Domain/Documents/': 'documents',
   'server/src/SilexGis.Domain/Pipelines/': 'pipelines',
+  // The one canonical JSON form: a build step's reuse key and a point-cloud recipe's parameter hash.
+  'server/src/SilexGis.Domain/Json/': [...groups.pipelines, ...groups.surveys],
   // The entry-count pre-check every reader of an uploaded archive runs before opening it:
   // filed-document expansion, upload sniffing, geodata imports and survey device archives.
   'server/src/SilexGis.Domain/Documents/ZipEntryCount.cs': [
@@ -679,6 +685,9 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Features/': 'geoFeatures',
   'server/src/SilexGis.Infrastructure/Features/CenterlineSql.cs': 'centerlines',
   'server/src/SilexGis.Infrastructure/Files/': 'files',
+  // Reading what an untrusted compile left without following links or blocking on a FIFO: a
+  // build's step folders and the survey compilers' logs.
+  'server/src/SilexGis.Infrastructure/Files/UntrustedFiles.cs': [...groups.pipelines, ...groups.surveys],
   'server/src/SilexGis.Infrastructure/Filters/': 'filters',
   'server/src/SilexGis.Infrastructure/Basemap/': 'basemap',
   'server/src/SilexGis.Infrastructure/Geodata/': 'geofiles',
@@ -714,6 +723,12 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Settings/': 'settings',
   'server/src/SilexGis.Infrastructure/Sms/': 'sms',
   'server/src/SilexGis.Infrastructure/Surveys/': 'surveys',
+  // A survey version made from a compiled project, and the notices of its end: shared by a device's
+  // upload and a repository build's import step.
+  'server/src/SilexGis.Infrastructure/Surveys/SurveyUploadImport.cs': [...groups.surveyUploads, ...groups.pipelines],
+  'server/src/SilexGis.Infrastructure/Surveys/SurveyUploadNotices.cs': [...groups.surveyUploads, ...groups.pipelines],
+  // The compiler in its sandbox, which a build's compile step runs as well as a device's upload.
+  'server/src/SilexGis.Infrastructure/Surveys/SandboxedTherionRunner.cs': [...groups.surveys, ...groups.pipelines],
   'server/src/SilexGis.Infrastructure/Scans/': 'surveyUploads',
   'server/src/SilexGis.Infrastructure/Storage/': 'storage',
   // The survey compiler service, which runs beside the application in a container of its own.
@@ -807,16 +822,16 @@ export const crossCutting = {
     'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
     'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
     'PhotoLibraryEndpointTests', 'PhotoLibrarySearchEndpointTests', 'PhotoLibraryTests',
-    'PipelineProjectTests', 'PlacePointProtectionTests', 'PlacePointWriteTests',
-    'PlaceStationTests', 'ProcessingProfileTests', 'ProcessingProfileTransferTests',
-    'ProcessingProfileUseTests', 'PublicTripMomentPicturesTests',
-    'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests', 'RenderNodeApiTests',
-    'ReportTemplateTests', 'ResLinkApiTests', 'RosterFullAdministratorsGuardTests',
-    'RosterTrusteeRightsBoundTests', 'SavedFilterTests', 'SpeleolocTripImportTests',
-    'SpeologieCatalogueTests', 'StagedImportTests', 'StorageReportTests',
-    'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelTests',
-    'SurveySourceTests', 'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',
-    'SurveyUploadMandeyeWorkerTests', 'SurveyUploadPipelineTests',
+    'PipelineProjectTests', 'PipelineRunTests', 'PlacePointProtectionTests',
+    'PlacePointWriteTests', 'PlaceStationTests', 'ProcessingProfileTests',
+    'ProcessingProfileTransferTests', 'ProcessingProfileUseTests',
+    'PublicTripMomentPicturesTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
+    'RenderNodeApiTests', 'ReportTemplateTests', 'ResLinkApiTests',
+    'RosterFullAdministratorsGuardTests', 'RosterTrusteeRightsBoundTests', 'SavedFilterTests',
+    'SpeleolocTripImportTests', 'SpeologieCatalogueTests', 'StagedImportTests',
+    'StorageReportTests', 'SurveyModelPlacementTests', 'SurveyModelReadingTests',
+    'SurveyModelTests', 'SurveySourceTests', 'SurveyUploadExternalStepTests',
+    'SurveyUploadMandeyeTests', 'SurveyUploadMandeyeWorkerTests', 'SurveyUploadPipelineTests',
     'SurveyUploadPointCloudTests', 'SurveyUploadPreferenceTests', 'SurveyUploadPublicLinkTests',
     'SurveyUploadRouteTests', 'SurveyUploadSurfaceTests', 'SurveyUploadViewerTests',
     'SyncDocumentStreamTests', 'SyncPeopleTests', 'SyncSetTests', 'SyncSettingsTests',
@@ -867,7 +882,8 @@ export const crossCutting = {
     'HistoryTests', 'HypsometryTests', 'KarstLinkExportTests', 'MapClusterConfigurationTests',
     'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests', 'MapPassageDepthTests',
     'MapPointPatternTests', 'MapWindowMembershipTests', 'PhotoBytesProtectionTests',
-    'PhotoImportTests', 'PhotoLibraryEndpointTests', 'PipelineProjectTests',
+    'PhotoImportTests', 'PhotoLibraryEndpointTests', 'PipelineFileBuildTests',
+    'PipelineProjectTests', 'PipelineRunTests', 'PipelineTherionBuildTests',
     'PlacePointProtectionTests', 'PlacePointWriteTests', 'PlaceStationProtectionTests',
     'PlaceStationTests', 'PolygonMorphometryTests', 'ProcessingProfileUseTests',
     'ProtectionDepthTests', 'PublicTripCachingTests', 'PublicTripDepthPlacesTests',

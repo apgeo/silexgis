@@ -5726,6 +5726,78 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("photo_import_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineArtefact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("OutputId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("output_id");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)")
+                        .HasColumnName("path");
+
+                    b.Property<Guid>("PipelineRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_run_id");
+
+                    b.Property<Guid>("PipelineStepRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_step_run_id");
+
+                    b.Property<string>("Port")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("port");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_artefacts");
+
+                    b.HasIndex(new[] { "PipelineRunId" }, "ix_pipeline_artefacts_run")
+                        .HasDatabaseName("ix_pipeline_artefacts_run");
+
+                    b.HasIndex(new[] { "Sha256" }, "ix_pipeline_artefacts_sha256")
+                        .HasDatabaseName("ix_pipeline_artefacts_sha256");
+
+                    b.HasIndex(new[] { "PipelineStepRunId", "Port", "Path" }, "ux_pipeline_artefacts_step_port_path")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_artefacts_step_port_path");
+
+                    b.ToTable("pipeline_artefacts", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProject", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5793,6 +5865,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("repository_url");
 
+                    b.Property<DateTimeOffset?>("SourceChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_changed_at");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -5824,14 +5900,35 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("CancelRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancel_requested_at");
+
+                    b.Property<Guid?>("CancelRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancel_requested_by");
+
                     b.Property<string>("CommitSha")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("commit_sha");
 
+                    b.Property<DateTimeOffset?>("CommitTime")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("commit_time");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<string>("DefinitionHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("definition_hash");
+
+                    b.Property<short?>("DefinitionSource")
+                        .HasColumnType("smallint")
+                        .HasColumnName("definition_source");
 
                     b.Property<string>("ErrorCode")
                         .HasMaxLength(100)
@@ -5860,6 +5957,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("plan_schema");
 
+                    b.Property<string>("Problems")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("problems");
+
                     b.Property<string>("Ref")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -5869,6 +5970,15 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<Guid?>("RequestedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
+
+                    b.Property<string>("RetryFromStep")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("retry_from_step");
+
+                    b.Property<Guid?>("RetryOfRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("retry_of_run_id");
 
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -5896,6 +6006,9 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex(new[] { "PipelineProjectId", "CreatedAt" }, "ix_pipeline_runs_project_created")
                         .HasDatabaseName("ix_pipeline_runs_project_created");
 
+                    b.HasIndex(new[] { "RetryOfRunId" }, "ix_pipeline_runs_retry_of_run_id")
+                        .HasDatabaseName("ix_pipeline_runs_retry_of_run_id");
+
                     b.HasIndex(new[] { "SurveyUploadId" }, "ix_pipeline_runs_survey_upload_id")
                         .HasDatabaseName("ix_pipeline_runs_survey_upload_id");
 
@@ -5905,6 +6018,123 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasFilter("status IN (0, 1)");
 
                     b.ToTable("pipeline_runs", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("error_message");
+
+                    b.Property<int?>("ExitCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("exit_code");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<long>("LogOffset")
+                        .HasColumnType("bigint")
+                        .HasColumnName("log_offset");
+
+                    b.Property<Guid>("PipelineStepRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_step_run_id");
+
+                    b.Property<string>("Resources")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("resources");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<bool>("TimedOut")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("timed_out");
+
+                    b.Property<string>("Worker")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("worker");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_step_attempts");
+
+                    b.HasIndex(new[] { "PipelineStepRunId", "Attempt" }, "ux_pipeline_step_attempts_step_attempt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_step_attempts_step_attempt");
+
+                    b.ToTable("pipeline_step_attempts", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt");
+
+                    b.Property<long>("ByteOffset")
+                        .HasColumnType("bigint")
+                        .HasColumnName("byte_offset");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Length")
+                        .HasColumnType("integer")
+                        .HasColumnName("length");
+
+                    b.Property<Guid>("PipelineStepRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_step_run_id");
+
+                    b.Property<short>("Stream")
+                        .HasColumnType("smallint")
+                        .HasColumnName("stream");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_step_logs");
+
+                    b.HasIndex(new[] { "PipelineStepRunId", "ByteOffset" }, "ux_pipeline_step_logs_step_offset")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_step_logs_step_offset");
+
+                    b.ToTable("pipeline_step_logs", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepRun", b =>
@@ -5917,6 +6147,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("attempt");
 
+                    b.Property<bool>("Cancellable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cancellable");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -5928,10 +6164,19 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnName("depends_on")
                         .HasDefaultValueSql("'{}'::text[]");
 
+                    b.Property<DateTimeOffset?>("EnqueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("enqueued_at");
+
                     b.Property<string>("ErrorCode")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("error_message");
 
                     b.Property<int?>("ExitCode")
                         .HasColumnType("integer")
@@ -5940,6 +6185,22 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
+
+                    b.Property<string>("InputHashes")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("input_hashes");
+
+                    b.Property<long>("LogBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("log_bytes");
+
+                    b.Property<bool>("LogTruncated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("log_truncated");
 
                     b.Property<string>("ParamsHash")
                         .HasMaxLength(64)
@@ -5950,13 +6211,55 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("pipeline_run_id");
 
+                    b.Property<string>("Placement")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("placement");
+
                     b.Property<int>("Position")
                         .HasColumnType("integer")
                         .HasColumnName("position");
 
+                    b.Property<DateTimeOffset?>("ProgressAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("progress_at");
+
+                    b.Property<float?>("ProgressFraction")
+                        .HasColumnType("real")
+                        .HasColumnName("progress_fraction");
+
+                    b.Property<string>("ProgressMessage")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("progress_message");
+
+                    b.Property<string>("ResourceClass")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("resource_class");
+
                     b.Property<string>("Resources")
                         .HasColumnType("jsonb")
                         .HasColumnName("resources");
+
+                    b.Property<string>("ResultData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result_data");
+
+                    b.Property<string>("ReuseKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("reuse_key");
+
+                    b.Property<bool>("Reused")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("reused");
+
+                    b.Property<Guid?>("ReusedFromStepRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reused_from_step_run_id");
 
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -5978,6 +6281,15 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("step_type");
 
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.Property<int?>("TimeoutSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("timeout_seconds");
+
                     b.Property<string>("ToolVersion")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -5994,6 +6306,13 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_pipeline_step_runs");
+
+                    b.HasIndex(new[] { "ReuseKey" }, "ix_pipeline_step_runs_reuse_key")
+                        .HasDatabaseName("ix_pipeline_step_runs_reuse_key")
+                        .HasFilter("status = 2 AND reuse_key IS NOT NULL");
+
+                    b.HasIndex(new[] { "ReusedFromStepRunId" }, "ix_pipeline_step_runs_reused_from")
+                        .HasDatabaseName("ix_pipeline_step_runs_reused_from");
 
                     b.HasIndex(new[] { "PipelineRunId", "StepId" }, "ux_pipeline_step_runs_run_step")
                         .IsUnique()
@@ -12217,6 +12536,23 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_photo_import_sessions_users_user_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineArtefact", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelineRun", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_artefacts_pipeline_runs_pipeline_run_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineStepRun", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineStepRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_artefacts_pipeline_step_runs_pipeline_step_run_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProject", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.Cave", null)
@@ -12242,11 +12578,37 @@ namespace SilexGis.Infrastructure.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_pipeline_runs_pipeline_projects_pipeline_project_id");
 
+                    b.HasOne("SilexGis.Domain.Entities.PipelineRun", null)
+                        .WithMany()
+                        .HasForeignKey("RetryOfRunId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_runs_pipeline_runs_retry_of_run_id");
+
                     b.HasOne("SilexGis.Domain.Entities.SurveyUpload", null)
                         .WithMany()
                         .HasForeignKey("SurveyUploadId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_pipeline_runs_survey_uploads_survey_upload_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepAttempt", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelineStepRun", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineStepRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_step_attempts_pipeline_step_runs_pipeline_step_run");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepLog", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelineStepRun", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineStepRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_step_logs_pipeline_step_runs_pipeline_step_run_id");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepRun", b =>
@@ -12257,6 +12619,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_pipeline_step_runs_pipeline_runs_pipeline_run_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineStepRun", null)
+                        .WithMany()
+                        .HasForeignKey("ReusedFromStepRunId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_step_runs_pipeline_step_runs_reused_from_step_run_");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ProcessingProfile", b =>

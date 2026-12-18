@@ -444,8 +444,23 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, SurveyLegDatesBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, SurveyCompilationHandler>();
         services.AddSingleton<Pipelines.GitRemote>();
-        services.AddScoped<IProcessingJobHandler, Pipelines.PipelineRunHandler>();
         services.AddScoped<IProcessingJobHandler, Pipelines.PipelinePollHandler>();
+
+        // The step engine: its catalogue of step types, the store of what steps make, the plan
+        // source, the runners and the steps that run inside the application, and the handlers of
+        // its two job kinds. A step goes to the first runner that serves its placement.
+        services.AddSingleton<SilexGis.Domain.Pipelines.IStepCatalogue, SilexGis.Domain.Pipelines.PipelineStepCatalogue>();
+        services.AddSingleton(sp => new Pipelines.Store.PipelineArtefactStore(
+            sp.GetRequiredService<IOptions<Pipelines.PipelineOptions>>().Value.StoreRoot(
+                sp.GetRequiredService<IOptions<FilesOptions>>().Value.Root)));
+        services.AddScoped<Pipelines.Engine.IRunPlanSource, Pipelines.Planning.PipelineDefinitionReader>();
+        services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.InProcessStepRunner>();
+        services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.TherionCompileStepRunner>();
+        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.GitFetchStep>();
+        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.IngestUploadStep>();
+        services.AddScoped<Pipelines.Engine.PipelineEngine>();
+        services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineStepJobHandler>();
+        services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineRetentionHandler>();
         services.AddScoped<IProcessingJobHandler, PhotoGeoBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, AccountDataExportHandler>();
         services.AddScoped<IProcessingJobHandler, FeatureIntegrityVerifyHandler>();
@@ -620,6 +635,7 @@ public static class DependencyInjection
         services.AddScoped<FileAccessRecorder>();
         services.AddHostedService<AccessHistoryScheduler>();
         services.AddHostedService<Pipelines.PipelineScheduler>();
+        services.AddHostedService<Pipelines.Engine.PipelineStepWorker>();
 
         // The activity log: switches read on every request, a queue a request hands its act to, and
         // the one writer per node that empties it.

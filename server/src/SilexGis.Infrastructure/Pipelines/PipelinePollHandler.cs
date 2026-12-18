@@ -27,6 +27,7 @@ public sealed class PipelinePollHandler(
     IPipelineTokenProtector tokens,
     IOptions<PipelineOptions> options,
     IOptions<FilesOptions> filesOptions,
+    IOptions<Surveys.SurveyCompilerOptions> compilerOptions,
     TimeProvider clock,
     ILogger<PipelinePollHandler> logger) : IProcessingJobHandler
 {
@@ -47,7 +48,13 @@ public sealed class PipelinePollHandler(
             .Select(p => p.Id)
             .ToListAsync(ct);
 
-        var work = PipelineWork.Prepare(filesOptions.Value.Root, settings.GitTimeout, clock.GetUtcNow());
+        var work = await PipelineWork.PrepareAsync(
+            db,
+            settings.WorkRoot(filesOptions.Value.Root),
+            PipelineWork.StaleAfter((int)compilerOptions.Value.Timeout.TotalSeconds),
+            clock.GetUtcNow(),
+            ct,
+            logger);
         foreach (var id in ids)
         {
             ct.ThrowIfCancellationRequested();
@@ -65,7 +72,7 @@ public sealed class PipelinePollHandler(
                 if (project.ProtectedToken is { } stored)
                 {
                     token = tokens.Unprotect(stored)
-                        ?? throw new PipelineGitException(PipelineRunHandler.TokenUnreadableCode, "The token can no longer be read.");
+                        ?? throw new PipelineGitException(Steps.GitFetchStep.TokenUnreadableCode, "The token can no longer be read.");
                 }
 
                 var head = await git.HeadAsync(new GitSource(project.RepositoryUrl, project.Branch, project.Username, token), work, ct);
@@ -73,7 +80,7 @@ public sealed class PipelinePollHandler(
                 if (!string.Equals(head, project.LastSeenCommit, StringComparison.Ordinal))
                 {
                     project.LastSeenCommit = head;
-                    PipelineBuilds.Queue(db, project, PipelineTrigger.Poll, head, requestedBy: null);
+                    PipelineBuilds.Queue(db, project, PipelineTrigger.Poll, head, requestedBy: null, clock);
                 }
             }
             catch (PipelineGitException e)
@@ -101,41 +108,71 @@ public sealed class PipelinePollHandler(
     }
 }
 
-/// <summary>Queues the look at the watched branches, once per poll interval, when builds are offered.</summary>
+/// <summary>
+/// Queues the pipeline's periodic jobs when builds are offered: the look at the watched branches,
+/// once per poll interval, and the retention of ended builds, at start and then daily.
+/// </summary>
+/// <remarks>
+/// Retention has a tick of its own: with polling off (a zero interval) builds are still made by
+/// hand, and their runs and stored files still have to be pruned.
+/// </remarks>
 public sealed class PipelineScheduler(
     IServiceScopeFactory scopeFactory,
     IOptions<PipelineOptions> options,
     ILogger<PipelineScheduler> logger) : BackgroundService
 {
+    /// <summary>How often retention is queued.</summary>
+    public static readonly TimeSpan RetentionInterval = TimeSpan.FromDays(1);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var settings = options.Value;
-        if (!settings.Enabled || settings.PollInterval <= TimeSpan.Zero)
+        if (!settings.Enabled)
         {
             return;
         }
 
-        using var timer = new PeriodicTimer(settings.PollInterval);
+        var retention = QueueEveryAsync(ProcessingJobKinds.PipelineRetention, RetentionInterval, atStart: true, stoppingToken);
+        var poll = settings.PollInterval > TimeSpan.Zero
+            ? QueueEveryAsync(ProcessingJobKinds.PipelinePoll, settings.PollInterval, atStart: false, stoppingToken)
+            : Task.CompletedTask;
+        await Task.WhenAll(retention, poll);
+    }
+
+    private async Task QueueEveryAsync(string kind, TimeSpan interval, bool atStart, CancellationToken stoppingToken)
+    {
+        if (atStart)
+        {
+            await QueueAsync(kind, stoppingToken);
+        }
+
+        using var timer = new PeriodicTimer(interval);
         while (await SafeWaitAsync(timer, stoppingToken))
         {
-            try
+            await QueueAsync(kind, stoppingToken);
+        }
+    }
+
+    /// <summary>Queues one job of <paramref name="kind"/> unless one is already waiting or running.</summary>
+    private async Task QueueAsync(string kind, CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var pending = await db.ProcessingJobs.AnyAsync(
+                j => j.Kind == kind
+                    && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running),
+                stoppingToken);
+            if (!pending)
             {
-                using var scope = scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-                var pending = await db.ProcessingJobs.AnyAsync(
-                    j => j.Kind == ProcessingJobKinds.PipelinePoll
-                        && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running),
-                    stoppingToken);
-                if (!pending)
-                {
-                    db.ProcessingJobs.Add(new ProcessingJob { Kind = ProcessingJobKinds.PipelinePoll });
-                    await db.SaveChangesAsync(stoppingToken);
-                }
+                db.ProcessingJobs.Add(new ProcessingJob { Kind = kind });
+                await db.SaveChangesAsync(stoppingToken);
             }
-            catch (Exception e) when (!stoppingToken.IsCancellationRequested)
-            {
-                logger.LogError(e, "Could not queue the pipeline poll; will retry next tick");
-            }
+        }
+        catch (Exception e) when (!stoppingToken.IsCancellationRequested)
+        {
+            logger.LogError(e, "Could not queue the pipeline's {Kind} job; will retry next tick", kind);
         }
     }
 

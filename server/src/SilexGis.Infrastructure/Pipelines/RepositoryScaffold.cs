@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Surveys;
+using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Surveys;
 using Therion.Workspace.Import;
 
@@ -56,16 +57,21 @@ public static class RepositoryScaffold
     /// unpacked repository. Throws <see cref="SurveyPipelineException"/> when the repository
     /// cannot be built as it stands.
     /// </summary>
-    public static SurveyScaffold Write(string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale)
+    public static SurveyScaffold Write(string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale) =>
+        Write(projectDirectory, thconfig, outputs, scale, scaleGiven: true, out _);
+
+    /// <summary>
+    /// Writes the build's configuration as <see cref="Write(string, string, IReadOnlyList{string}, int)"/>
+    /// does, drawing the maps at <paramref name="scale"/> when the build gives one, and otherwise at
+    /// the scale of the repository's own layout when its configuration has one — a project drawn at
+    /// 1:5000 is one too long to draw at the installation's default — else at <paramref name="scale"/>.
+    /// </summary>
+    /// <param name="scaleGiven">Whether <paramref name="scale"/> was given for this build rather than being the installation's default.</param>
+    /// <param name="drawnAt">The scale the maps are drawn at, as 1 to this.</param>
+    public static SurveyScaffold Write(
+        string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven, out int drawnAt)
     {
         var root = Path.GetFullPath(projectDirectory);
-        if (File.Exists(Path.Combine(root, PipelineDefinition.FileName)))
-        {
-            throw new SurveyPipelineException(
-                SurveyPipelineFailures.PipelineFileUnsupported,
-                $"The repository holds {PipelineDefinition.FileName}, which this server does not read yet. Remove it, or build without it, to use the default settings.");
-        }
-
         var relative = PipelineDefinition.RelativePath(thconfig)
             ?? throw new SurveyPipelineException(SurveyPipelineFailures.SourceInvalid, "The Therion configuration is not a path inside the repository.");
         var configPath = Under(root, relative);
@@ -75,32 +81,20 @@ public static class RepositoryScaffold
                 SurveyPipelineFailures.SourceMissing, $"The repository has no Therion configuration at '{relative}'.");
         }
 
-        var text = File.ReadAllText(configPath);
-        RefuseCommands(root, relative, text, depth: 0, visited: new HashSet<string>(StringComparer.Ordinal) { relative });
+        var bytes = File.ReadAllBytes(configPath);
+        RefuseCommands(root, relative, Utf8.GetString(bytes), depth: 0, visited: new HashSet<string>(StringComparer.Ordinal) { relative });
 
+        // The copy is made byte for byte: a configuration may be in any encoding Therion reads
+        // (its own `encoding` line says which), and Therion's commands are ASCII. Read as Latin-1,
+        // every byte is one character and back again, so only the lines turned into comments change.
+        var bytewise = Encoding.Latin1.GetString(bytes);
         var directory = relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : "";
         var copyRelative = directory.Length == 0 ? CopyFileName : directory + "/" + CopyFileName;
-        File.WriteAllText(Under(root, copyRelative), TherionConfigText.WithoutExports(text), Utf8);
+        ClearTheBuildsNames(root, copyRelative);
+        File.WriteAllBytes(Under(root, copyRelative), Encoding.Latin1.GetBytes(TherionConfigText.WithoutExports(bytewise)));
 
-        var exports = new List<ExportItem>();
-        var names = new List<string>();
-        foreach (var name in outputs.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (ScaffoldExportPresets.Catalogue.TryGetValue(name, out var items))
-            {
-                exports.AddRange(items);
-                names.AddRange(items.Select(_ => name));
-            }
-        }
-
-        var options = new ScaffoldOptions
-        {
-            ProjectName = ProjectName,
-            OutputDir = OutputDirectory,
-            Scale = scale,
-            Exports = exports,
-        };
-
+        drawnAt = scaleGiven ? scale : TherionConfigText.LayoutScale(bytewise) ?? scale;
+        var (options, names) = Options(outputs, drawnAt);
         var planned = TopodroidProjectScaffold.BuildThconfig(options);
         var sourceLine = $"source {ProjectName}.th\n";
         var at = planned.IndexOf(sourceLine, StringComparison.Ordinal);
@@ -120,6 +114,74 @@ public static class RepositoryScaffold
             [],
             Georeferenced: false,
             [ConfigFileName, copyRelative]);
+    }
+
+    /// <summary>
+    /// What a build asking for <paramref name="outputs"/> expects the compiler to write, each under
+    /// its catalogue name, in the order the configuration asks for them — the same list
+    /// <see cref="Write"/> answers, without writing anything.
+    /// </summary>
+    public static IReadOnlyList<SurveyExpectedOutput> ExpectedOutputs(IReadOnlyList<string> outputs, int scale)
+    {
+        var (options, names) = Options(outputs, scale);
+        return [.. TopodroidProjectScaffold.ExpectedOutputs(options).Select((e, i) => new SurveyExpectedOutput(names[i], e.RelativePath))];
+    }
+
+    private static (ScaffoldOptions Options, List<string> Names) Options(IReadOnlyList<string> outputs, int scale)
+    {
+        var exports = new List<ExportItem>();
+        var names = new List<string>();
+        foreach (var name in outputs.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (ScaffoldExportPresets.Catalogue.TryGetValue(name, out var items))
+            {
+                exports.AddRange(items);
+                names.AddRange(items.Select(_ => name));
+            }
+        }
+
+        return (new ScaffoldOptions
+        {
+            ProjectName = ProjectName,
+            OutputDir = OutputDirectory,
+            Scale = scale,
+            Exports = exports,
+        }, names);
+    }
+
+    /// <summary>
+    /// Makes room for what the build writes into the repository: the names it writes its own files
+    /// under must not be folders, the outputs folder must be a folder if it is there, and a log the
+    /// repository holds at its root is removed — the compiler writes its own there, and one left
+    /// committed would be read as this compile's, or stop a compile service's answer from being
+    /// unpacked over it.
+    /// </summary>
+    private static void ClearTheBuildsNames(string root, string copyRelative)
+    {
+        var outputs = Path.Combine(root, OutputDirectory);
+        if (UntrustedFiles.EntryExists(outputs) && (UntrustedFiles.IsLink(outputs) || !Directory.Exists(outputs)))
+        {
+            throw new SurveyPipelineException(
+                SurveyPipelineFailures.SourceInvalid,
+                $"The repository has a file named '{OutputDirectory}' at its root, where a build writes its outputs. Rename it to build here.");
+        }
+
+        foreach (var name in new[] { ConfigFileName, copyRelative, SandboxedTherionRunner.LogFileName })
+        {
+            var path = Under(root, name);
+            if (Directory.Exists(path) && !UntrustedFiles.IsLink(path))
+            {
+                throw new SurveyPipelineException(
+                    SurveyPipelineFailures.SourceInvalid,
+                    $"The repository has a folder named '{name}', where a build writes a file of its own. Rename it to build here.");
+            }
+        }
+
+        var log = Path.Combine(root, SandboxedTherionRunner.LogFileName);
+        if (UntrustedFiles.EntryExists(log))
+        {
+            File.Delete(log);
+        }
     }
 
     /// <summary>

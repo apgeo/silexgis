@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SilexGis.Infrastructure.Files;
 
 namespace SilexGis.Infrastructure.Surveys;
 
@@ -230,7 +231,7 @@ public sealed class ServiceSurveyCompiler : ISurveyCompiler
 
             var received = reading.Files.ToHashSet(StringComparer.Ordinal);
             var log = received.Contains(SandboxedTherionRunner.LogFileName)
-                ? await File.ReadAllTextAsync(Path.Combine(project, SandboxedTherionRunner.LogFileName), ct)
+                ? await UntrustedFiles.ReadHeadAsync(project, Path.Combine(project, SandboxedTherionRunner.LogFileName), LocalSurveyCompiler.MaxLogBytes, ct) ?? ""
                 : "";
 
             // Only outputs that arrived: a file by its own name, a directory output (a shapefile

@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+namespace SilexGis.Domain.Pipelines;
+
+/// <summary>
+/// The one sentence SilexGIS shows for each code a build's step or run can fail with.
+/// </summary>
+/// <remarks>
+/// A step's and a run's error message is always one of these, never the step's or the tool's own
+/// words: those can quote a repository's file names and a compiler's lines about stations, and a
+/// reader who may see the cave but not change it must not be handed them. What a step said in its
+/// own words goes to its log, which only those who may change the cave read. English; the client
+/// translates by code and shows the sentence when it has no translation.
+/// </remarks>
+public static class PipelineFailureSentences
+{
+    public const string StepFailed = "pipeline.step_failed";
+
+    public const string StepRefusedInput = "pipeline.step_refused_input";
+
+    public const string StepTimeout = "pipeline.step_timeout";
+
+    public const string StepLost = "pipeline.step_lost";
+
+    public const string ResultInvalid = "pipeline.result_invalid";
+
+    public const string ArtefactMismatch = "pipeline.artefact_mismatch";
+
+    public const string OutputRefused = "pipeline.output_refused";
+
+    public const string OutputTooLarge = "pipeline.output_too_large";
+
+    public const string InputRefused = "pipeline.input_refused";
+
+    public const string InputMissing = "pipeline.input_missing";
+
+    public const string StoreFull = "pipeline.store_full";
+
+    public const string RequirementRefused = "pipeline.requirement_refused";
+
+    public const string CapabilityMissing = "pipeline.capability_missing";
+
+    public const string StepTypeUnknown = "pipeline.step_type_unknown";
+
+    public const string PlanInvalid = "pipeline.plan_invalid";
+
+    public const string InterruptedByUpgrade = "pipeline.interrupted_by_upgrade";
+
+    public const string RunCancelled = "pipeline.run_cancelled";
+
+    public const string Unexpected = "pipeline.unexpected";
+
+    private static readonly Dictionary<string, string> Sentences = new(StringComparer.Ordinal)
+    {
+        // Reading the repository.
+        ["pipeline.git_auth"] = "The repository refused the access token, or asked for one that was not given.",
+        ["pipeline.git_not_found"] = "No repository was found at the linked address.",
+        ["pipeline.git_unreachable"] = "The repository's server could not be reached.",
+        ["pipeline.git_timeout"] = "Reading the repository took longer than this server allows.",
+        ["pipeline.git_failed"] = "The repository could not be read.",
+        ["pipeline.git_unavailable"] = "This server cannot read git repositories: git is not installed.",
+        ["pipeline.branch_missing"] = "The repository has no branch of the name the link watches.",
+        ["pipeline.repository_too_large"] = "The commit is larger, or holds more files, than this server builds.",
+        ["pipeline.private_address"] = "The repository's address leads into a private network, which this server does not reach.",
+        ["pipeline.token_unreadable"] = "The stored access token could not be read; enter it again in the link's settings.",
+        ["pipeline.unexpected"] = "The build stopped on an unexpected error; the server's log has the details.",
+
+        // Building and importing the survey.
+        ["survey_pipeline.source_missing"] = "The Therion configuration the build names is not in the commit.",
+        ["survey_pipeline.source_invalid"] = "The commit's files could not be read as a Therion project.",
+        ["survey_pipeline.config_refused"] = "The Therion configuration, or a file it inputs, asks for something a build does not allow.",
+        ["survey_pipeline.files_missing"] = "A file the Therion configuration needs is not in the commit.",
+        ["survey_pipeline.compile_failed"] = "Therion could not compile the project.",
+        ["survey_pipeline.output_missing"] = "Therion ran and wrote none of the outputs asked for.",
+        ["survey_pipeline.store_failed"] = "The build's outputs could not be stored.",
+        ["survey_pipeline.archive_invalid"] = "The commit's snapshot could not be read as an archive.",
+        ["survey_pipeline.archive_too_large"] = "The commit's snapshot is larger than this server accepts.",
+        ["survey_pipeline.compiler_unavailable"] = "The Therion compiler could not be reached.",
+        ["survey_pipeline.unexpected"] = "Importing the build stopped on an unexpected error; the server's log has the details.",
+        ["pipeline.definition_invalid"] = "The repository link's build settings could not be read; save them again.",
+
+        // The pipeline file.
+        ["pipeline.file_not_regular"] = "The pipeline file in the commit is a link or a folder, not a file.",
+        ["pipeline.file_too_large"] = "The pipeline file is larger than a pipeline file may be.",
+        ["pipeline.file_encoding"] = "The pipeline file is not UTF-8 text, or holds a character that is not accepted.",
+        ["pipeline.file_syntax"] = "The pipeline file is not valid YAML.",
+        ["pipeline.file_multiple_documents"] = "The pipeline file holds more than one YAML document.",
+        ["pipeline.file_directive"] = "The pipeline file starts with a YAML directive, which is not accepted.",
+        ["pipeline.file_not_a_mapping"] = "The pipeline file is not a mapping of keys to values.",
+        ["pipeline.file_anchor"] = "The pipeline file uses a YAML anchor, which is not accepted.",
+        ["pipeline.file_alias"] = "The pipeline file uses a YAML alias, which is not accepted.",
+        ["pipeline.file_tag"] = "The pipeline file uses a YAML tag, which is not accepted.",
+        ["pipeline.file_merge_key"] = "The pipeline file uses a YAML merge key, which is not accepted.",
+        ["pipeline.file_duplicate_key"] = "The pipeline file gives the same key twice in one mapping.",
+        ["pipeline.file_complex_key"] = "The pipeline file uses a key that is not plain text.",
+        ["pipeline.file_too_deep"] = "The pipeline file nests deeper than a pipeline file may.",
+        ["pipeline.file_scalar_too_long"] = "The pipeline file holds a value longer than a value may be.",
+        ["pipeline.file_number_range"] = "The pipeline file holds a number outside the range a pipeline file accepts.",
+        ["pipeline.file_schema"] = "The pipeline file does not match the pipeline file's format.",
+        ["pipeline.file_version_unsupported"] = "The pipeline file is of a version this server does not read.",
+        ["pipeline.file_kind_unsupported"] = "The pipeline file describes a kind of project this server does not build.",
+        ["pipeline.file_feature_unsupported"] = "The pipeline file asks for something this version of the format does not have.",
+        ["pipeline.file_path"] = "The pipeline file names a path that is absolute, leaves the repository, or holds a character that is not accepted.",
+        ["pipeline.file_id_duplicate"] = "The pipeline file gives the same id to two things.",
+        ["pipeline.file_export_unknown"] = "The pipeline file asks for an output this server does not make.",
+        ["pipeline.file_export_duplicate"] = "The pipeline file asks for the same output twice.",
+        ["pipeline.file_inputs_without_template"] = "The pipeline file gives inputs but extends no template to give them to.",
+        ["pipeline.template_unknown"] = "The pipeline file extends a template this server does not have.",
+        ["pipeline.template_inputs_invalid"] = "The pipeline file gives its template inputs the template does not accept.",
+
+        // Running a step.
+        [StepFailed] = "The step ended with an error.",
+        [StepRefusedInput] = "The step would not work on what it was given.",
+        [StepTimeout] = "The step ran out of time.",
+        [StepLost] = "The step stopped reporting, as many times as a step may, and was given up.",
+        [ResultInvalid] = "The step ended without a usable account of what it did.",
+        [ArtefactMismatch] = "An output of the step is missing, or is not what the step said it wrote.",
+        [OutputRefused] = "An output of the step is not an ordinary file inside the step's outputs, or is named wrongly.",
+        [OutputTooLarge] = "The step's outputs are larger, or more numerous, than a step may write.",
+        [InputRefused] = "The step's inputs held a link, so the step was not started.",
+        [InputMissing] = "An input of the step is no longer stored, so the step was not started.",
+        [StoreFull] = "There is too little free space on the server to start the step.",
+        [RequirementRefused] = "The step needs a sandbox this server cannot hold it to, so it was not started.",
+        [CapabilityMissing] = "Nothing on this server can run this kind of step.",
+        [StepTypeUnknown] = "The build names a kind of step this version does not have.",
+        [PlanInvalid] = "The build could not be planned because of an error in SilexGIS; the server's log has the details.",
+        [InterruptedByUpgrade] = "The build was under way when SilexGIS was updated; build again.",
+        [RunCancelled] = "The build was stopped before it finished.",
+    };
+
+    /// <summary>Every code that has a sentence of its own.</summary>
+    public static IReadOnlyCollection<string> Codes => Sentences.Keys;
+
+    /// <summary>The sentence for <paramref name="code"/>; a code with none gets the sentence of a step that failed.</summary>
+    public static string For(string? code) =>
+        code is not null && Sentences.TryGetValue(code, out var sentence) ? sentence : Sentences[StepFailed];
+}

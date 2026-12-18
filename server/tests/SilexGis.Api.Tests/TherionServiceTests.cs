@@ -2,6 +2,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Infrastructure.Surveys;
@@ -163,6 +165,65 @@ public sealed class TherionServiceTests
         service.Leftovers().ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task The_log_is_written_back_as_a_new_file_never_through_what_the_compile_left_at_its_name()
+    {
+        var outside = Path.Combine(TestScratch.Root, $"silexgis-test-therionservice-outside-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(outside, "invented file outside the run", TestContext.Current.CancellationToken);
+        try
+        {
+            var compiler = new LinkingCompiler(outside);
+            await using var service = await TherionServiceHarness.StartAsync(compiler);
+
+            using var response = await PostAsync(service, TherionServiceHarness.Tar(Project));
+
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var answer = await TherionServiceHarness.ReadTarAsync(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken));
+            answer[SandboxedTherionRunner.LogFileName].ShouldBe(LinkingCompiler.Log);
+            (await File.ReadAllTextAsync(outside, TestContext.Current.CancellationToken)).ShouldBe("invented file outside the run");
+            service.Leftovers().ShouldBeEmpty();
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
+    }
+
+    [Fact]
+    public async Task What_compiles_left_running_is_ended_only_when_no_other_compile_runs_and_only_when_allowed()
+    {
+        var ended = 0;
+        using var turns = new TherionServiceHost.CompileTurns(
+            Options.Create(new TherionServiceOptions { MaxConcurrentCompiles = 2, EndLeftoverProcesses = true }),
+            NullLogger<TherionServiceHost.CompileTurns>.Instance)
+        {
+            EndAll = () => ++ended,
+        };
+
+        await turns.WaitAsync(TestContext.Current.CancellationToken);
+        await turns.WaitAsync(TestContext.Current.CancellationToken);
+        turns.EndLeftovers();
+        ended.ShouldBe(0);
+
+        turns.Release();
+        turns.EndLeftovers();
+        ended.ShouldBe(1);
+        turns.Release();
+        turns.Active.ShouldBe(0);
+
+        var never = 0;
+        using var off = new TherionServiceHost.CompileTurns(
+            Options.Create(new TherionServiceOptions()), NullLogger<TherionServiceHost.CompileTurns>.Instance)
+        {
+            EndAll = () => ++never,
+        };
+        await off.WaitAsync(TestContext.Current.CancellationToken);
+        off.EndLeftovers();
+        off.Release();
+        never.ShouldBe(0);
+        new TherionServiceOptions().EndLeftoverProcesses.ShouldBeFalse();
+    }
+
     private static async Task<SurveyCompilerServiceStatus?> StatusAsync(TherionServiceHarness service)
     {
         using var client = service.Client();
@@ -198,5 +259,22 @@ public sealed class TherionServiceTests
         public Task<SurveyCompileResult> CompileAsync(
             SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct) =>
             throw new TimeoutException("invented");
+    }
+
+    /// <summary>A compiler whose compile leaves a link to a file outside the run where the log goes, and answers a log of its own.</summary>
+    private sealed class LinkingCompiler(string outside) : ISurveyCompiler
+    {
+        public const string Log = "therion 6.3.4 (2025-04-08)\nan invented log\n";
+
+        public bool IsAvailable => true;
+
+        public string? Version => "linking 1.0";
+
+        public Task<SurveyCompileResult> CompileAsync(
+            SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
+        {
+            File.CreateSymbolicLink(Path.Combine(request.ProjectDirectory, SandboxedTherionRunner.LogFileName), outside);
+            return Task.FromResult(new SurveyCompileResult(true, 0, Log, [], "invented tail"));
+        }
     }
 }

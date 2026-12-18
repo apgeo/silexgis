@@ -98,7 +98,10 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
   const rerun = useRerunSurveyUpload();
   const when = (value: string | null) => (value ? new Date(value).toLocaleString(i18n.language) : '—');
   const unsettled = surveyUploadUnsettled(upload.status);
-  const canRerun = canWrite && (upload.status === 'succeeded' || upload.status === 'failed');
+  const ended = upload.status === 'succeeded' || upload.status === 'failed';
+  // A version a repository's build made is run again by running the build again, on the cave's
+  // repositories: its compile and its import are steps of that build, not of the upload alone.
+  const canRerun = canWrite && ended && !upload.repositoryBuild;
   // The log is drawn in two places: in full among the results, to every reader the server lists it
   // to, and its tail in a card of its own to those who may write the cave.
   const logShown =
@@ -164,6 +167,11 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
             <Button type="primary" icon={<BarChartOutlined />}>
               {t('surveyViewer.open')}
             </Button>
+          </Link>
+        )}
+        {canWrite && ended && upload.repositoryBuild && (
+          <Link to={`${upload.cave.url}#repositories`} data-testid="survey-upload-rerun-repository">
+            <Button icon={<ReloadOutlined />}>{t('surveyUploads.page.rerunInRepositories')}</Button>
           </Link>
         )}
         {canRerun && !pointCloud && (

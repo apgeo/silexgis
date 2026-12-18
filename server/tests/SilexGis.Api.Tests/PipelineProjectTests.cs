@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shouldly;
@@ -69,6 +70,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
             ["Keys:Path"] = Path.Combine(filesRoot, "keys"),
             ["Pipeline:Enabled"] = enabled ? "true" : "false",
             ["Pipeline:AllowLocalRepositories"] = "true",
+            ["Pipeline:StoreMinFreeBytes"] = "1048576",
         },
         services =>
         {
@@ -138,8 +140,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         again.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await Code(again)).ShouldBe("pipeline_project.busy");
 
-        await RunBuildAsync(runId);
-        var uploadId = await RunUploadAsync(runId);
+        var uploadId = (await RunBuildAsync(runId)).ShouldNotBeNull();
 
         var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
         run.GetProperty("status").GetString().ShouldBe("succeeded", run.ToString());
@@ -149,7 +150,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         run.GetProperty("planSchema").GetString().ShouldBe(RunPlan.CurrentSchema);
         run.GetProperty("surveyUploadId").GetGuid().ShouldBe(uploadId);
         var steps = run.GetProperty("steps").EnumerateArray().ToList();
-        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "compile", "ingest"]);
+        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "compile.main", "ingest"]);
         steps.ShouldAllBe(s => s.GetProperty("status").GetString() == "succeeded");
         steps[1].GetProperty("toolVersion").GetString().ShouldBe(FakeSurveyCompiler.FakeVersion);
 
@@ -178,7 +179,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
             // The snapshot is the version's archive, kept as a protected source of the survey.
             var plan = RunPlan.Parse((await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == runId)).Plan!);
             plan!.Run.Commit.ShouldBe(commit);
-            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@1", "therion.compile@1", "ingest.upload@1"]);
+            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@2", "therion.compile@2", "ingest.upload@2"]);
             (await db.SurveySources.AsNoTracking().CountAsync(s => s.Kind == SurveySourceKind.RepositorySnapshot && s.CaveSurveyId == row.CaveSurveyId))
                 .ShouldBe(1);
         }
@@ -188,8 +189,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         var second = await owner.PostAsync($"/api/v1/pipeline-projects/{projectId}/builds", null);
         second.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         var secondRun = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        await RunBuildAsync(secondRun);
-        var secondUpload = await RunUploadAsync(secondRun);
+        var secondUpload = (await RunBuildAsync(secondRun)).ShouldNotBeNull();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
@@ -211,34 +211,20 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         var calls = compiler.Calls;
 
         var runId = await BuildAsync(projectId);
-        await RunBuildAsync(runId);
-        await Should.ThrowAsync<InvalidOperationException>(RunUploadAsync(runId));
+        (await RunBuildAsync(runId)).ShouldBeNull();
 
         compiler.Calls.ShouldBe(calls);
         var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
         run.GetProperty("status").GetString().ShouldBe("failed");
         run.GetProperty("errorCode").GetString().ShouldBe(SurveyPipelineFailures.ConfigRefused);
-        run.GetProperty("errorMessage").GetString()!.ShouldContain("more.thconfig, line 1");
+        run.GetProperty("errorMessage").GetString().ShouldBe(PipelineFailureSentences.For(SurveyPipelineFailures.ConfigRefused));
+
+        // Where the configuration was refused is in the step's log, which only the cave's writers read.
+        (await StepLogAsync(runId, "compile.main")).ShouldContain("more.thconfig, line 1");
         var steps = run.GetProperty("steps").EnumerateArray().ToList();
         steps[0].GetProperty("status").GetString().ShouldBe("succeeded");
         steps[1].GetProperty("status").GetString().ShouldBe("failed");
         steps[2].GetProperty("status").GetString().ShouldBe("skipped");
-    }
-
-    [Fact]
-    public async Task A_repository_with_a_pipeline_file_is_refused_until_the_server_reads_one()
-    {
-        var repository = TestGitRepository.Create(filesRoot);
-        repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey), (PipelineDefinition.FileName, "version: 1\n"));
-        var caveId = await CreateCaveAsync();
-        var projectId = (await LinkAsync(caveId, repository.Url)).GetProperty("id").GetGuid();
-
-        var runId = await BuildAsync(projectId);
-        await RunBuildAsync(runId);
-        await Should.ThrowAsync<InvalidOperationException>(RunUploadAsync(runId));
-
-        var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
-        run.GetProperty("errorCode").GetString().ShouldBe(SurveyPipelineFailures.PipelineFileUnsupported);
     }
 
     [Fact]
@@ -250,7 +236,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         var projectId = (await LinkAsync(caveId, repository.Url, branch: "no-such-branch")).GetProperty("id").GetGuid();
 
         var runId = await BuildAsync(projectId);
-        await Should.ThrowAsync<InvalidOperationException>(RunBuildAsync(runId));
+        (await RunBuildAsync(runId)).ShouldBeNull();
 
         var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
         run.GetProperty("status").GetString().ShouldBe("failed");
@@ -286,7 +272,6 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         // head with it, says so, and the next look finds nothing new.
         var firstRun = runs[0].GetProperty("id").GetGuid();
         await RunBuildAsync(firstRun);
-        await RunUploadAsync(firstRun);
         (await RunsAsync(owner, projectId)).ShouldHaveSingleItem().GetProperty("commitSha").GetString().ShouldBe(moved);
         await ForgetLastPollAsync(projectId);
         await PollAsync();
@@ -300,7 +285,6 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         latest.Count.ShouldBe(2);
         latest[0].GetProperty("commitSha").GetString().ShouldBe(later);
         await RunBuildAsync(latest[0].GetProperty("id").GetGuid());
-        await RunUploadAsync(latest[0].GetProperty("id").GetGuid());
         await ForgetLastPollAsync(projectId);
         await PollAsync();
         (await RunsAsync(owner, projectId)).Count.ShouldBe(2);
@@ -494,13 +478,12 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
 
         (await client.GetFromJsonAsync<JsonElement>("/api/v1/pipelines/status")).GetProperty("compilerAvailable").GetBoolean().ShouldBeFalse();
         var runId = await BuildAsync(projectId);
-        await RunBuildAsync(runId, host);
-        var uploadId = await RunUploadAsync(runId, host);
+        var uploadId = (await RunBuildAsync(runId, host)).ShouldNotBeNull();
 
         unconfined.Calls.ShouldBe(0);
         var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
         run.GetProperty("status").GetString().ShouldBe("succeeded");
-        run.GetProperty("steps").EnumerateArray().Select(st => st.GetProperty("status").GetString()).ShouldBe(["succeeded", "skipped", "skipped"]);
+        run.GetProperty("steps").EnumerateArray().Select(st => st.GetProperty("status").GetString()).ShouldBe(["succeeded", "succeeded"]);
         (await owner.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{uploadId}"))
             .GetProperty("message").GetString().ShouldBe(SurveyPipelineNotes.CompilerUnconfined);
     }
@@ -514,9 +497,9 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         var project = await db.PipelineProjects.SingleAsync(p => p.Id == projectId);
 
-        PipelineBuilds.Queue(db, project, PipelineTrigger.Manual, null, null);
+        PipelineBuilds.Queue(db, project, PipelineTrigger.Manual, null, null, TimeProvider.System);
         await db.SaveChangesAsync();
-        PipelineBuilds.Queue(db, project, PipelineTrigger.Poll, new string('c', 40), null);
+        PipelineBuilds.Queue(db, project, PipelineTrigger.Poll, new string('c', 40), null, TimeProvider.System);
         var refused = await Should.ThrowAsync<DbUpdateException>(db.SaveChangesAsync());
         PipelineBuilds.IsAlreadyBuilding(refused).ShouldBeTrue();
     }
@@ -536,8 +519,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
                 .ExecuteUpdateAsync(x => x.SetProperty(r => r.Status, PipelineStatus.Running).SetProperty(r => r.StartedAt, started));
         }
 
-        await RunBuildAsync(runId);
-        await RunUploadAsync(runId);
+        (await RunBuildAsync(runId)).ShouldNotBeNull();
 
         var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
         run.GetProperty("status").GetString().ShouldBe("succeeded");
@@ -583,43 +565,44 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
-    /// <summary>Runs the queued job that starts the run: the fetch, the plan and the upload it becomes.</summary>
-    private async Task RunBuildAsync(Guid runId, SilexGisApiFactory? host = null)
+    /// <summary>
+    /// Turns the pipeline lane until no step is ready — the fetch, the plan, the compile and the
+    /// import, each a job of its own — and answers the survey version the build became, if any.
+    /// </summary>
+    private async Task<Guid?> RunBuildAsync(Guid runId, SilexGisApiFactory? host = null)
     {
         host ??= factory;
-        long jobId;
-        await using (var scope = host.Services.CreateAsyncScope())
+        var lane = new QueuePipeline.LaneWorker(
+            host.Services.GetRequiredService<IServiceScopeFactory>(), host.Services.GetRequiredService<IConfiguration>());
+        for (var turn = 0; turn < 20; turn++)
         {
-            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-            var queued = await db.ProcessingJobs.AsNoTracking()
-                .Where(j => j.Kind == ProcessingJobKinds.PipelineRun && j.Status == ProcessingJobStatus.Queued)
-                .ToListAsync();
-            jobId = queued.Single(j =>
-                JsonSerializer.Deserialize<PipelineRunPayload>(j.Payload, JsonSerializerOptions.Web)!.PipelineRunId == runId).Id;
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().ProcessingJobs
+                    .Where(j => j.Kind == ProcessingJobKinds.PipelineStep && j.Status == ProcessingJobStatus.Queued && j.NotBefore != null)
+                    .ExecuteUpdateAsync(x => x.SetProperty(j => j.NotBefore, (DateTimeOffset?)null));
+            }
+
+            if (!await lane.TurnAsync(CancellationToken.None))
+            {
+                break;
+            }
         }
 
-        await QueuedJob.RunAsync(host.Services, jobId);
+        await using var read = host.Services.CreateAsyncScope();
+        return (await read.ServiceProvider.GetRequiredService<SilexGisDbContext>().PipelineRuns.AsNoTracking()
+            .SingleAsync(r => r.Id == runId)).SurveyUploadId;
     }
 
-    /// <summary>Runs the processing of the upload the run became; answers the upload.</summary>
-    private async Task<Guid> RunUploadAsync(Guid runId, SilexGisApiFactory? host = null)
+    /// <summary>The whole log of a step of a run, as text.</summary>
+    private async Task<string> StepLogAsync(Guid runId, string stepId)
     {
-        host ??= factory;
-        Guid uploadId;
-        long jobId;
-        await using (var scope = host.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-            uploadId = (await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == runId)).SurveyUploadId!.Value;
-            var queued = await db.ProcessingJobs.AsNoTracking()
-                .Where(j => j.Kind == ProcessingJobKinds.SurveyUploadPipeline && j.Status == ProcessingJobStatus.Queued)
-                .ToListAsync();
-            jobId = queued.Single(j =>
-                JsonSerializer.Deserialize<SilexGis.Infrastructure.Jobs.SurveyUploadPipelinePayload>(j.Payload, JsonSerializerOptions.Web)!.SurveyUploadId == uploadId).Id;
-        }
-
-        await QueuedJob.RunAsync(host.Services, jobId);
-        return uploadId;
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var step = await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.PipelineRunId == runId && s.StepId == stepId);
+        var chunks = await db.PipelineStepLogs.AsNoTracking()
+            .Where(l => l.PipelineStepRunId == step.Id).OrderBy(l => l.ByteOffset).Select(l => l.Content).ToListAsync();
+        return string.Concat(chunks);
     }
 
     private async Task PollAsync()

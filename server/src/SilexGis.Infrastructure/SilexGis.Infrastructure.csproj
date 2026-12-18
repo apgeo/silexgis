@@ -75,6 +75,15 @@
     <!-- Reads and writes HDMapping's parameter files (TOML 1.0) so a profile can be imported
          and exported while no processing worker is running. -->
     <PackageReference Include="Tomlyn" />
+    <!-- Reads a repository's pipeline file (YAML) for its event stream only: scanner, parser and
+         the events with their marks, anchors, tags and scalar styles. The file comes from a
+         repository nobody here controls, so the reader refuses most of YAML itself — anchors,
+         aliases, tags, merge keys, duplicate keys, directives, oversize and over-deep documents —
+         and the parts of the package that would expand any of those (its representation model,
+         serializer and deserializer) are never named; an architecture test fails the build if
+         any assembly here reaches them, or if any project but this one references the package.
+         MIT, no package dependencies of its own. -->
+    <PackageReference Include="YamlDotNet" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="Magick.NET-Q8-AnyCPU" />
     <PackageReference Include="MaxRev.Gdal.Core" />

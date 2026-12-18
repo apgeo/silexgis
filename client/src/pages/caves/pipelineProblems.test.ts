@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import i18n from '../../i18n';
+import en from '../../i18n/locales/en.json';
+import ro from '../../i18n/locales/ro.json';
+import { PIPELINE_REQUEST_ERROR_KEYS, codeTail, pipelineErrorText, pipelineWarningText, stepNameKey } from './pipelineProblems.ts';
+
+/**
+ * Every code a build, a step or a refused request about a build can carry is declared once, on the
+ * server. A code added there and not here reaches the cave page in the server's English, or as a
+ * request that failed for no stated reason.
+ */
+const server = (relative: string) => readFileSync(path.resolve(process.cwd(), '../server/src', relative), 'utf8');
+
+const lookup = (tree: unknown, key: string) =>
+  key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], tree);
+
+describe("the wording for a build's problems", () => {
+  it('has an English and a Romanian sentence for every code a build or a step can end with', () => {
+    const declared = server('SilexGis.Domain/Pipelines/PipelineFailureSentences.cs');
+    const constants = new Map(
+      [...declared.matchAll(/const string (\w+) = "([a-z_]+\.[a-z_]+)"/g)].map((match) => [match[1], match[2]]),
+    );
+    const codes = [
+      ...[...declared.matchAll(/\["((?:pipeline|survey_pipeline)\.[a-z_]+)"\]/g)].map((match) => match[1]),
+      ...[...declared.matchAll(/\[(\w+)\] = "/g)].map((match) => constants.get(match[1])!),
+    ];
+    expect(codes.length).toBeGreaterThan(50);
+    for (const code of codes) {
+      const key = `pipelines.errors.${codeTail(code)}`;
+      expect(typeof lookup(en, key), `en ${key}`).toBe('string');
+      expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
+    }
+  });
+
+  it("has an English and a Romanian sentence for every warning a build can carry, its plan's and its steps'", () => {
+    const codes = [...server('SilexGis.Domain/Pipelines/PipelinePlanner.cs').matchAll(/Warning = "(pipeline\.[a-z_]+)"/g)].map((m) => m[1]);
+    expect(codes.length).toBe(4);
+    for (const code of codes) {
+      const key = `pipelines.warnings.${codeTail(code)}`;
+      expect(typeof lookup(en, key), `en ${key}`).toBe('string');
+      expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
+    }
+  });
+
+  it('has wording for every refusal of a request about a build, in both languages', () => {
+    const declared = server('SilexGis.Api/Features/Pipelines/PipelineRunEndpoints.cs');
+    const codes = [...declared.matchAll(/"((?:pipeline_run|pipeline_step)\.[a-z_]+)"/g)].map((match) => match[1]);
+    expect(codes.length).toBe(7);
+    expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
+    for (const key of Object.values(PIPELINE_REQUEST_ERROR_KEYS)) {
+      expect(typeof lookup(en, key), `en ${key}`).toBe('string');
+      expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
+    }
+  });
+
+  // The server always sends its own English sentence beside the code; a page that showed that first
+  // would never reach the Romanian one.
+  it("says why a build failed in the reader's language by its code, and in the server's words only for a code it has no sentence for", () => {
+    const romanian = i18n.getFixedT('ro');
+    const tails = Object.keys(ro.pipelines.errors);
+    expect(tails.length).toBeGreaterThan(50);
+    for (const tail of tails) {
+      const text = pipelineErrorText(`pipeline.${tail}`, 'An English sentence from the server.', romanian);
+      expect(text, tail).toBe(romanian(`pipelines.errors.${tail}`));
+      expect(text, tail).not.toBe('An English sentence from the server.');
+    }
+    expect(pipelineErrorText('pipeline.something_new', 'An English sentence from the server.', romanian)).toBe(
+      'An English sentence from the server.',
+    );
+  });
+
+  // A problem's sentence can quote a key name from the repository's pipeline file; handed to the
+  // translator it would be read as placeholders and nested keys.
+  it("shows the server's sentence exactly as sent, placeholders and nested keys included, for a code it has no sentence for", () => {
+    const sentence = 'The key {{x}} under $t(pipelines.reused) is not one a pipeline file has.';
+    for (const language of ['en', 'ro']) {
+      const translate = i18n.getFixedT(language);
+      expect(pipelineErrorText('pipeline.file_something_new', sentence, translate)).toBe(sentence);
+      expect(pipelineWarningText('pipeline.something_new', sentence, translate)).toBe(sentence);
+    }
+    expect(pipelineErrorText('pipeline.file_something_new', null, i18n.getFixedT('en'))).toBe('pipeline.file_something_new');
+  });
+
+  it("names a step made for a target as the kind of step it is", () => {
+    expect(stepNameKey('compile.main')).toBe('compile');
+    expect(stepNameKey('fetch')).toBe('fetch');
+    expect(codeTail('survey_pipeline.compile_failed')).toBe('compile_failed');
+  });
+});
+
+/**
+ * The pipeline file's schema is published for editors, which read its patterns as ECMA-262; the
+ * server reads the same patterns with .NET's engine, where `$` also matches before a final line
+ * feed. Every pattern must mean the same in both, so none may end in `$`.
+ */
+describe("the pipeline's schemas as a browser or an editor reads them", () => {
+  const source = server('SilexGis.Domain/Pipelines/PipelineSchemas.cs');
+  const schemas = new Map(
+    [...source.matchAll(/public const string (\w+) = """([\s\S]*?)""";/g)].map((match) => [match[1], JSON.parse(match[2]) as unknown]),
+  );
+
+  const patterns = (node: unknown): string[] => {
+    if (Array.isArray(node)) return node.flatMap(patterns);
+    if (node && typeof node === 'object') {
+      return Object.entries(node).flatMap(([key, value]) => (key === 'pattern' && typeof value === 'string' ? [value] : patterns(value)));
+    }
+    return [];
+  };
+
+  it('reads every schema the server publishes', () => {
+    expect([...schemas.keys()]).toEqual(['RunPlanV2', 'StepRequestV1', 'StepResultV1', 'TherionProjectV1']);
+  });
+
+  it('ends every pattern at the true end of the text, in a form ECMA-262 compiles with and without the u flag', () => {
+    for (const [name, schema] of schemas) {
+      const found = patterns(schema);
+      expect(found.length, name).toBeGreaterThan(0);
+      for (const pattern of found) {
+        expect(pattern, `${name}: ${pattern}`).not.toContain('$');
+        expect(pattern.endsWith('(?![\\s\\S])'), `${name}: ${pattern}`).toBe(true);
+        expect(() => new RegExp(pattern, 'u'), `${name}: ${pattern}`).not.toThrow();
+        expect(() => new RegExp(pattern), `${name}: ${pattern}`).not.toThrow();
+      }
+    }
+  });
+
+  it("holds a target's and an output's id to one grammar, and refuses one that ends in a line feed", () => {
+    const file = schemas.get('TherionProjectV1') as { $defs: { id: { pattern: string } } };
+    const plan = schemas.get('RunPlanV2') as { $defs: { step: { properties: { target: { pattern: string } } } } };
+    const id = new RegExp(file.$defs.id.pattern, 'u');
+    expect(plan.$defs.step.properties.target.pattern).toBe(file.$defs.id.pattern);
+    for (const name of ['main', 'a', 'plan-2', 'survey-2024-north']) {
+      expect(id.test(name), name).toBe(true);
+    }
+    for (const name of ['main\n', 'main\r\n', '1', '2024-main', '3d', 'main-', 'a--b', 'Main', '']) {
+      expect(id.test(name), JSON.stringify(name)).toBe(false);
+    }
+  });
+});

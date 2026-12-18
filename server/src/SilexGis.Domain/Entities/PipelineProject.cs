@@ -68,6 +68,12 @@ public class PipelineProject : ITimestamped
     /// <summary>The commit the last run was started for, whatever became of it; null before the first.</summary>
     public string? LastSeenCommit { get; set; }
 
+    /// <summary>
+    /// When the repository's address or branch was last changed; null when never. A build made
+    /// before it built another repository's snapshot, or another branch's, and is not run again.
+    /// </summary>
+    public DateTimeOffset? SourceChangedAt { get; set; }
+
     /// <summary>When the branch was last looked at, for the poll's schedule.</summary>
     public DateTimeOffset? LastPolledAt { get; set; }
 

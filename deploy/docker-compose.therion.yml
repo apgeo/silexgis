@@ -1,6 +1,7 @@
 # Survey compiler overlay: compiles the Therion surveys field devices upload (TopoDroid's export to
 # SilexGIS) into a 3D model, a Survex file, plan and extended-elevation drawings and the other
-# outputs an upload asks for.
+# outputs an upload asks for, and the Therion projects of git repositories linked to caves when
+# repository builds are switched on.
 #
 # Entirely optional, and off unless you start it. Without it an upload is still archived against its
 # cave and its archive read; the run ends saying the survey was not compiled, and the files can be
@@ -32,6 +33,12 @@
 # capabilities, and limits on memory, processors and processes. It publishes no port; the
 # application is its only caller. Each compile is also bounded inside it by time, memory and file
 # size, and its directory is deleted when it ends.
+#
+# What it does not separate is one compile from another inside the container. With the default of
+# one compile at a time no other survey's files are there while a compile runs, and whatever a
+# compile left running is ended before the next one starts. Raise MaxConcurrentCompiles above 1 and
+# compiles running side by side can read each other's directories — an upload's, or a repository
+# build's — until they have all ended.
 #
 # Stop it again with:
 #   docker compose -f docker-compose.yml -f docker-compose.therion.yml stop therion
@@ -65,6 +72,10 @@ services:
       context: ../server
       dockerfile: ../deploy/therion/Dockerfile
     restart: unless-stopped
+    # An init as process 1, which reaps the processes a compile left behind once the service has
+    # ended them; the service itself would leave them in the process table, where they count
+    # against the process limit below.
+    init: true
     # No published ports on purpose — see the note above.
     networks:
       - therion

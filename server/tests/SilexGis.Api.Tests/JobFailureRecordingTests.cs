@@ -168,6 +168,9 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             ProcessingJobKinds.TerrainUploadSweep,
             ProcessingJobKinds.TripPurge,
             ProcessingJobKinds.UploadSessionSweep,
+            // A pipeline step: every write of an attempt is fenced on it, and the next attempt
+            // closes the one left open as lost and starts from clean folders.
+            ProcessingJobKinds.PipelineStep,
         ];
         retrying.ShouldBe(expected.Order(StringComparer.Ordinal).ToArray());
     }

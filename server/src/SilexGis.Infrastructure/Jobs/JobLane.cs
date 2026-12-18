@@ -24,7 +24,7 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
 {
     /// <summary>Everything except the kinds that have a worker of their own.</summary>
     public static JobLane General { get; } =
-        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.NodeLane], Excluded: true);
+        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane], Excluded: true);
 
     /// <summary>Terrain builds, and nothing else.</summary>
     public static JobLane Terrain { get; } = new(ProcessingJobKinds.TerrainLane, Excluded: false);
@@ -35,16 +35,19 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
     /// </summary>
     public static JobLane RenderNode { get; } = new(ProcessingJobKinds.NodeLane, Excluded: false);
 
+    /// <summary>Pipeline steps, and nothing else: claimed by the one pipeline step worker.</summary>
+    public static JobLane Pipeline { get; } = new(ProcessingJobKinds.PipelineLane, Excluded: false);
+
     /// <summary>
     /// The general lane as this installation configures it: map-sheet drawing moves to the heavy
     /// lane when <c>GeoreferencedMaps:SheetJobsOnHeavyLane</c> is set.
     /// </summary>
     public static JobLane GeneralFor(IConfiguration configuration) =>
-        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.NodeLane], Excluded: true);
+        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane], Excluded: true);
 
     /// <summary>
-    /// The heavy lane as this installation configures it; with <see cref="RenderNode"/>, the
-    /// complement of <see cref="GeneralFor"/>.
+    /// The heavy lane as this installation configures it; with <see cref="RenderNode"/> and
+    /// <see cref="Pipeline"/>, the complement of <see cref="GeneralFor"/>.
     /// </summary>
     public static JobLane TerrainFor(IConfiguration configuration) => new(HeavyKinds(configuration), Excluded: false);
 

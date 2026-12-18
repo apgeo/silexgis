@@ -82,9 +82,139 @@ public static class TherionConfigText
         return built.ToString();
     }
 
+    /// <summary>
+    /// The scale the configuration draws its own maps at, as 1 to this: that of the layout its own
+    /// first <c>export map</c> names, else that of its first layout giving a scale; null when no
+    /// layout gives one this reads, or the scale is outside what a build draws at.
+    /// </summary>
+    /// <remarks>
+    /// A layout's <c>scale</c> is read in the two forms projects write it: <c>scale 1 500</c>, two
+    /// numbers, and <c>scale 1 cm 5 m</c>, two lengths with their units. A layout that only copies
+    /// another's scale is not followed.
+    /// </remarks>
+    public static int? LayoutScale(string text)
+    {
+        var scales = new Dictionary<string, int>(StringComparer.Ordinal);
+        int? first = null;
+        string? layout = null;
+        foreach (var command in Commands(text))
+        {
+            if (layout is not null)
+            {
+                if (command.Word == "endlayout")
+                {
+                    layout = null;
+                }
+                else if (command.Word == "scale" && ScaleOf(command.Rest) is { } scale && !scales.ContainsKey(layout))
+                {
+                    scales[layout] = scale;
+                    first ??= scale;
+                }
+
+                continue;
+            }
+
+            if (command.Word == "layout")
+            {
+                layout = FirstArgument(command.Rest);
+            }
+        }
+
+        foreach (var command in OutsideBlocks(Commands(text)))
+        {
+            if (command.Word != ExportCommand)
+            {
+                continue;
+            }
+
+            var words = Words(command.Rest);
+            if (words.Count == 0 || !string.Equals(words[0], "map", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var at = words.FindIndex(w => string.Equals(w, "-layout", StringComparison.OrdinalIgnoreCase));
+            if (at >= 0 && at + 1 < words.Count && scales.TryGetValue(words[at + 1], out var named))
+            {
+                return named;
+            }
+
+            break;
+        }
+
+        return first;
+    }
+
+    /// <summary>The words of a command's arguments up to a comment, quotes taken off.</summary>
+    private static List<string> Words(string rest)
+    {
+        var words = new List<string>();
+        var i = 0;
+        while (i < rest.Length)
+        {
+            while (i < rest.Length && Separator(rest[i]))
+            {
+                i++;
+            }
+
+            if (i >= rest.Length || rest[i] == '#')
+            {
+                break;
+            }
+
+            var word = FirstArgument(rest[i..]);
+            words.Add(word);
+            i += rest[i] == '"' ? Math.Min(rest.Length - i, word.Length + 2) : Math.Max(1, word.Length);
+        }
+
+        return words;
+    }
+
+    /// <summary>A layout's <c>scale</c> as 1 to this, or null when it is not in a form read here or not in a build's range.</summary>
+    private static int? ScaleOf(string rest)
+    {
+        var words = Words(rest);
+        double? ratio = null;
+        if (words.Count == 2 && Number(words[0]) is { } picture && Number(words[1]) is { } real && picture > 0)
+        {
+            ratio = real / picture;
+        }
+        else if (words.Count == 4 && Number(words[0]) is { } pictureLength && Metres(words[1]) is { } pictureUnit
+            && Number(words[2]) is { } realLength && Metres(words[3]) is { } realUnit && pictureLength > 0)
+        {
+            ratio = realLength * realUnit / (pictureLength * pictureUnit);
+        }
+
+        if (ratio is not { } value || double.IsNaN(value) || double.IsInfinity(value))
+        {
+            return null;
+        }
+
+        var scale = Math.Round(value);
+        return scale is >= Surveys.SurveyUploadRunOptions.MinMapScale and <= Surveys.SurveyUploadRunOptions.MaxMapScale ? (int)scale : null;
+    }
+
+    private static double? Number(string word) =>
+        double.TryParse(word, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    private static double? Metres(string unit) => unit.ToLowerInvariant() switch
+    {
+        "m" or "meter" or "meters" or "metre" or "metres" => 1,
+        "cm" or "centimeter" or "centimeters" or "centimetre" or "centimetres" => 0.01,
+        "mm" or "millimeter" or "millimeters" or "millimetre" or "millimetres" => 0.001,
+        "in" or "inch" or "inches" => 0.0254,
+        "ft" or "feet" => 0.3048,
+        "yd" or "yard" or "yards" => 0.9144,
+        _ => null,
+    };
+
     private sealed record Command(string Word, string Rest, int FirstLine, int LastLine);
 
-    private static List<string> Split(string text) => [.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')];
+    /// <summary>
+    /// The text's lines, each keeping a carriage return it ends with: a line is read without it, as
+    /// Therion reads it, and a rewritten copy keeps the file's own line endings.
+    /// </summary>
+    private static List<string> Split(string text) => [.. text.Split('\n')];
 
     /// <summary>Therion's separators: every character up to and including a space.</summary>
     private static bool Separator(char c) => c <= ' ';

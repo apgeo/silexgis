@@ -86,7 +86,8 @@ public class PipelineDomainTests
 
         var built = TherionConfigText.WithoutExports(text);
 
-        built.ShouldBe("encoding utf-8\nsource cave.th\nlayout L\n  export is not a layout command\nendlayout\n# export model\n");
+        // The file's own line endings stay: only the exports' lines change.
+        built.ShouldBe("encoding utf-8\r\nsource cave.th\r\nlayout L\r\n  export is not a layout command\r\nendlayout\r\n# export model\r\n");
     }
 
     [Fact]
@@ -106,6 +107,21 @@ public class PipelineDomainTests
     [InlineData("c:/thconfig", null)]
     [InlineData("cave/\"thconfig", null)]
     [InlineData("", null)]
+    [InlineData("a/.. /.. /b", null)]
+    [InlineData("a/..../b", null)]
+    [InlineData("a/.../b", null)]
+    [InlineData("cave./thconfig", null)]
+    [InlineData("cave /thconfig", null)]
+    [InlineData("cave/thconfig.", null)]
+    [InlineData("a/\u200B../b", null)]
+    [InlineData("a\uFEFFb", null)]
+    [InlineData("a\u2028b", null)]
+    [InlineData("a\u2029b", null)]
+    [InlineData("a\u202Eb", null)]
+    [InlineData("cave/thconfig.thc", "cave/thconfig.thc")]
+    [InlineData(".therion/thconfig", ".therion/thconfig")]
+    [InlineData("cave dir/thconfig", "cave dir/thconfig")]
+    [InlineData("peșteră/thconfig", "peșteră/thconfig")]
     public void A_configuration_path_must_stay_inside_the_repository(string path, string? expected)
     {
         PipelineDefinition.RelativePath(path).ShouldBe(expected);
@@ -140,32 +156,133 @@ public class PipelineDomainTests
     [Fact]
     public void The_default_plan_fetches_compiles_in_a_sandbox_and_imports_in_order()
     {
-        var project = Guid.NewGuid();
-        var definition = PipelineDefinition.Default("thconfig");
-        const string commit = "0123456789abcdef0123456789abcdef01234567";
+        var input = PlannerInputFor(new CompilerState(Available: true, Confined: true, TimeoutSeconds: 600));
 
-        var plan = RunPlan.ForDefaultTemplate(project, "refs/heads/main", commit, definition, ["lox", "plan-pdf"], 500);
+        var planned = PipelinePlanner.Plan(input);
 
-        plan.Schema.ShouldBe("silexgis/run-plan@1");
-        plan.Run.ShouldBe(new RunPlanIdentity(project, "refs/heads/main", commit, definition.Hash()));
+        planned.Problems.ShouldBeEmpty();
+        var plan = planned.Plan.ShouldNotBeNull();
+        plan.Schema.ShouldBe(RunPlan.CurrentSchema);
+        plan.IsExecutable.ShouldBeTrue();
+        plan.Run.Kind.ShouldBe("therion-project");
+        plan.Run.DefinitionSource.ShouldBe("project");
+        plan.Run.DefinitionHash.ShouldBe(input.DefinitionHash);
+        plan.Warnings.ShouldBeNull();
         plan.Steps.Select(s => (s.Id, s.Type, string.Join(',', s.DependsOn), s.Placement)).ShouldBe(
         [
-            ("fetch", "git.fetch@1", "", "api"),
-            ("compile", "therion.compile@1", "fetch", "worker:therion"),
-            ("ingest", "ingest.upload@1", "compile", "api"),
+            ("fetch", "git.fetch@2", "", "api"),
+            ("compile.main", "therion.compile@2", "fetch", "worker:therion"),
+            ("ingest", "ingest.upload@2", "fetch,compile.main", "api"),
         ]);
 
         // Only the step that runs over the repository's content is sandboxed, with no network.
-        plan.Steps[1].Sandbox.ShouldBe(new StepSandbox("none", "read-only"));
+        var compile = plan.Steps[1];
+        compile.Sandbox.ShouldBe(new StepSandbox("none", "read-only", "confined"));
         plan.Steps[0].Sandbox.ShouldBeNull();
-        plan.Steps[1].Parameters.GetProperty("thconfig").GetString().ShouldBe("thconfig");
-        plan.Steps[1].Parameters.GetProperty("outputs").GetArrayLength().ShouldBe(2);
+        compile.Target.ShouldBe("main");
+        compile.Parameters.GetProperty("thconfig").GetString().ShouldBe("cave/thconfig");
+        compile.Parameters.GetProperty("scale").GetInt32().ShouldBe(500);
+        compile.Parameters.GetProperty("exports").EnumerateArray().Select(e => e.GetString()).ShouldBe(["lox", "plan-pdf"]);
+        compile.Parameters.GetProperty("outputIds").GetProperty("lox").GetString().ShouldBe("lox");
 
-        // What is stored is what is read back.
+        // The compile's time is the compiler's and the room around it.
+        compile.Resources!.TimeoutSeconds.ShouldBe(600 + (int)PipelinePlanner.CompileAllowance.TotalSeconds);
+        plan.Steps[2].Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe(
+        [
+            ("source", "fetch", "source"),
+            ("config", "compile.main", "config"),
+            ("outputs", "compile.main", "outputs"),
+            ("log", "compile.main", "log"),
+        ]);
+        plan.Steps[2].Parameters.GetProperty("mode").GetString().ShouldBe("compiled");
+
+        // Pure: the same input makes the same plan, byte for byte, and what is stored is what is read back.
+        PipelinePlanner.Plan(input).Plan!.ToJson().ShouldBe(plan.ToJson());
         var read = RunPlan.Parse(plan.ToJson()).ShouldNotBeNull();
-        read.Schema.ShouldBe(plan.Schema);
         read.Steps.Count.ShouldBe(3);
-        read.Steps[2].DependsOn.ShouldBe(["compile"]);
+        read.Steps[2].DependsOn.ShouldBe(["fetch", "compile.main"]);
+    }
+
+    [Theory]
+    [InlineData(true, "pipeline.compiler_unconfined")]
+    [InlineData(false, "pipeline.compiler_unavailable")]
+    public void Without_a_confined_compiler_the_commit_is_archived_and_not_compiled(bool available, string warning)
+    {
+        var plan = PipelinePlanner.Plan(PlannerInputFor(new CompilerState(available, Confined: false, TimeoutSeconds: 600))).Plan.ShouldNotBeNull();
+
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "ingest"]);
+        plan.Steps[1].Parameters.GetProperty("mode").GetString().ShouldBe("archive");
+        plan.Steps[1].Inputs!.Select(i => i.Name).ShouldBe(["source"]);
+        plan.Warnings.ShouldNotBeNull().Select(w => w.Code).ShouldBe([warning]);
+    }
+
+    [Fact]
+    public void A_configuration_outside_the_repository_is_a_problem_not_a_plan()
+    {
+        var input = PlannerInputFor(new CompilerState(true, true, 600));
+        var planned = PipelinePlanner.Plan(input with { Target = input.Target with { Thconfig = "../elsewhere/thconfig" } });
+
+        planned.Plan.ShouldBeNull();
+        planned.Problems.Select(p => p.Code).ShouldBe(["pipeline.definition_invalid"]);
+    }
+
+    [Fact]
+    public void A_retry_from_a_step_the_plan_no_longer_has_is_planned_with_a_warning()
+    {
+        var input = PlannerInputFor(new CompilerState(true, true, 600)) with { RetryOf = Guid.NewGuid(), RetryFrom = "compile" };
+
+        var plan = PipelinePlanner.Plan(input).Plan.ShouldNotBeNull();
+
+        plan.Warnings.ShouldNotBeNull().Select(w => w.Code).ShouldBe(["pipeline.retry_step_gone"]);
+        plan.Run.RetryFrom.ShouldBe("compile");
+    }
+
+    [Fact]
+    public void The_import_carries_the_builds_settings_so_other_output_ids_are_another_reuse_key()
+    {
+        var input = PlannerInputFor(new CompilerState(true, true, 600));
+        var plan = PipelinePlanner.Plan(input).Plan.ShouldNotBeNull();
+        var ingest = plan.Steps.Single(s => s.Id == "ingest");
+        ingest.Parameters.GetProperty("thconfig").GetString().ShouldBe("cave/thconfig");
+        ingest.Parameters.GetProperty("scale").GetInt32().ShouldBe(500);
+        ingest.Parameters.GetProperty("exports").EnumerateArray().Select(e => e.GetString()).ShouldBe(["lox", "plan-pdf"]);
+        ingest.Parameters.GetProperty("outputIds").GetProperty("plan-pdf").GetString().ShouldBe("plan-pdf");
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+
+        // The same files under other ids: the compile's outputs could be byte for byte the same,
+        // so only the import's own parameters can tell the two apart.
+        var renamed = input with { Target = input.Target with { OutputIds = new Dictionary<string, string> { ["plan-pdf"] = "plan" } } };
+        var other = PipelinePlanner.Plan(renamed).Plan.ShouldNotBeNull();
+        other.Steps.Single(s => s.Id == "ingest").ParamsHash.ShouldNotBe(ingest.ParamsHash);
+
+        var archived = PipelinePlanner.Plan(PlannerInputFor(new CompilerState(false, false, 600))).Plan.ShouldNotBeNull();
+        var archive = archived.Steps.Single(s => s.Id == "ingest").Parameters;
+        archive.GetProperty("thconfig").GetString().ShouldBe("cave/thconfig");
+        archive.GetProperty("scale").GetInt32().ShouldBe(500);
+        archive.TryGetProperty("outputIds", out _).ShouldBeFalse();
+        RunPlan.Problems(archived, PipelineSteps.Find).ShouldBeEmpty();
+    }
+
+    private static PlannerInput PlannerInputFor(CompilerState compiler)
+    {
+        var target = new PlannerTarget("main", "cave/thconfig", null, null, null);
+        return new PlannerInput(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "refs/heads/main",
+            "0123456789abcdef0123456789abcdef01234567",
+            null,
+            JsonSerializer.SerializeToElement(new Dictionary<string, string?> { ["ref"] = "refs/heads/main", ["commit"] = null }),
+            target,
+            new PipelineFileDefinition(1, "therion-project", PipelineDefinition.DefaultTemplate, [new PipelineTarget("main", "cave/thconfig", null, null)]).Hash(),
+            PipelineDefinitionSource.Project,
+            PipelineDefinition.DefaultTemplate,
+            500,
+            ["lox", "plan-pdf"],
+            [],
+            compiler,
+            null,
+            null);
     }
 
     [Fact]

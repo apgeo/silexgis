@@ -1,6 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef, useState } from 'react';
-import { App, Card, Checkbox, Flex, Form, Input, InputNumber, Modal, Popconfirm, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { useEffect, useRef, useState, type Key } from 'react';
+import {
+  App,
+  Card,
+  Checkbox,
+  Drawer,
+  Empty,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -8,18 +25,25 @@ import { ApiError } from '../../api/client.ts';
 import {
   queryKeys,
   useBuildPipelineProject,
+  useCancelPipelineRun,
   useDeletePipelineProject,
   usePipelineProjects,
+  usePipelineRun,
   usePipelineRuns,
   usePipelineStatus,
+  usePipelineStepLog,
+  useRetryPipelineRun,
   useSavePipelineProject,
   type PipelineProject,
   type PipelineProjectRequest,
   type PipelineRun,
   type PipelineRunStatus,
+  type PipelineStep,
 } from '../../api/hooks.ts';
 import Button from '../../components/Button.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { FONT_SIZE } from '../../theme.ts';
+import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepNameKey } from './pipelineProblems.ts';
 
 const STATUS_COLOURS: Record<PipelineRunStatus, string> = {
   queued: 'default',
@@ -27,7 +51,13 @@ const STATUS_COLOURS: Record<PipelineRunStatus, string> = {
   succeeded: 'success',
   failed: 'error',
   skipped: 'default',
+  cancelled: 'warning',
 };
+
+/** The name of the file in a repository's commit that describes its build. */
+const PIPELINE_FILE_NAME = 'silexgis.pipeline.yaml';
+
+const unfinished = (status: PipelineRunStatus) => status === 'queued' || status === 'running';
 
 interface ProjectForm {
   name: string;
@@ -62,6 +92,9 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
   const build = useBuildPipelineProject(caveId);
   const remove = useDeletePipelineProject(caveId);
   const [editing, setEditing] = useState<PipelineProject | 'new' | null>(null);
+  // Which repositories are open: only an open one asks for its builds, so a card with many
+  // repositories does not ask for, and poll, the builds of every one of them.
+  const [expanded, setExpanded] = useState<readonly Key[]>([]);
 
   if (!enabled || projects == null) {
     return null;
@@ -97,6 +130,7 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
         )
       }
       style={{ marginTop: 16 }}
+      id="repositories"
       data-testid="cave-repositories"
     >
       <Typography.Paragraph type="secondary" className="hint-text">
@@ -115,6 +149,8 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
         expandable={{
           columnTitle: <HiddenTitle>{t('a11y.expandColumn')}</HiddenTitle>,
           expandedRowRender: (project) => <RunList caveId={caveId} project={project} />,
+          expandedRowKeys: expanded,
+          onExpandedRowsChange: setExpanded,
         }}
         columns={[
           { title: t('pipelines.name'), dataIndex: 'name' },
@@ -126,6 +162,7 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
                 <Typography.Text type="secondary">
                   {project.branch} · {project.thconfig}
                 </Typography.Text>
+                <DefinitionNote projectId={project.id} open={expanded.includes(project.id)} />
               </Flex>
             ),
           },
@@ -140,7 +177,7 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
                 )}
                 {!project.watching && <Tag>{t('pipelines.notWatched')}</Tag>}
                 {project.pollErrorCode && (
-                  <Tooltip title={t(`pipelines.errors.${errorKey(project.pollErrorCode)}`, { defaultValue: project.pollErrorCode })}>
+                  <Tooltip title={pipelineErrorText(project.pollErrorCode, null, t)}>
                     <Tag color="warning" data-testid={`pipeline-poll-error-${project.id}`}>
                       {t('pipelines.unreachable')}
                     </Tag>
@@ -197,22 +234,49 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
   );
 }
 
-/** The part of a problem code after its area, which names its sentence: `pipeline.git_auth` → `git_auth`. */
-const errorKey = (code: string) => code.slice(code.indexOf('.') + 1);
+/**
+ * Says, under a repository, that its build is described by the pipeline file of its commit, when
+ * its latest build was planned from one: the settings of the form are then not what is built.
+ *
+ * It asks for the builds only while its repository is open, where the list of builds asks for the
+ * same answer anyway; once read, the answer stays shown after the repository is closed again.
+ */
+function DefinitionNote({ projectId, open }: { projectId: string; open: boolean }) {
+  const { t } = useTranslation();
+  const { data: runs } = usePipelineRuns(projectId, open);
+  if (!latestFromFile(runs)) {
+    return null;
+  }
+  return (
+    <Typography.Text type="secondary" data-testid={`pipeline-from-file-${projectId}`}>
+      {t('pipelines.fromRepositoryFile', { file: PIPELINE_FILE_NAME })}
+    </Typography.Text>
+  );
+}
+
+/** Whether the newest build that was planned at all was planned from the commit's pipeline file. */
+const latestFromFile = (runs: PipelineRun[] | undefined) =>
+  runs?.find((run) => run.definitionSource !== null)?.definitionSource === 'repository';
 
 /**
  * A repository's latest builds, each with its steps and, once it has become one, a link to the
- * version of the survey it made — whose page has the compiler's log and the outputs.
+ * version of the survey it made. A build opens to its steps, their logs for those who may change
+ * the cave, and what was wrong with a pipeline file, line by line. Stopping a build and running
+ * it again are offered where the server says the caller may.
  */
 function RunList({ caveId, project }: { caveId: string; project: PipelineProject }) {
   const { t, i18n } = useTranslation();
+  const { message } = App.useApp();
   const queryClient = useQueryClient();
   const { data: runs } = usePipelineRuns(project.id);
+  const cancel = useCancelPipelineRun(project.id);
+  const retry = useRetryPipelineRun(project.id);
+  const [log, setLog] = useState<{ runId: string; step: PipelineStep } | null>(null);
 
   // A build that ends has added or finished a version of the cave's survey: the surveys card
   // above, which stops asking once its own versions have ended, is told to ask again, and so is
   // the repository's own row, which learns from the first build which survey its versions join.
-  const ended = runs?.filter((run) => run.status !== 'queued' && run.status !== 'running').length ?? 0;
+  const ended = runs?.filter((run) => !unfinished(run.status)).length ?? 0;
   const seen = useRef(ended);
   useEffect(() => {
     if (ended !== seen.current) {
@@ -222,63 +286,304 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
     }
   }, [ended, caveId, queryClient]);
 
+  const stop = async (run: PipelineRun) => {
+    try {
+      await cancel.mutateAsync(run.id);
+    } catch (error) {
+      message.error(pipelineRequestErrorText(error, t));
+    }
+  };
+
+  const runAgain = async (run: PipelineRun, fromStep: string | null) => {
+    try {
+      await retry.mutateAsync({ runId: run.id, fromStep });
+      message.success(t('pipelines.buildQueued'));
+    } catch (error) {
+      message.error(pipelineRequestErrorText(error, t));
+    }
+  };
+
   return (
-    <Table<PipelineRun>
-      scroll={{ x: 'max-content' }}
-      rowKey="id"
-      size="small"
-      pagination={false}
-      loading={!runs}
-      dataSource={runs ?? []}
-      locale={{ emptyText: t('pipelines.noRuns') }}
-      data-testid={`pipeline-runs-${project.id}`}
-      columns={[
-        { title: t('pipelines.when'), render: (_, run) => new Date(run.createdAt).toLocaleString(i18n.language) },
-        { title: t('pipelines.trigger'), render: (_, run) => t(`pipelines.triggers.${run.trigger}`) },
-        {
-          title: t('pipelines.commit'),
-          render: (_, run) =>
-            run.commitSha ? <Typography.Text code>{run.commitSha.slice(0, 12)}</Typography.Text> : '—',
-        },
-        {
-          title: t('pipelines.status'),
-          render: (_, run) => (
-            <Tag color={STATUS_COLOURS[run.status]} data-testid={`pipeline-run-status-${run.id}`}>
-              {t(`pipelines.statuses.${run.status}`)}
-            </Tag>
+    <>
+      <Table<PipelineRun>
+        scroll={{ x: 'max-content' }}
+        rowKey="id"
+        size="small"
+        pagination={false}
+        loading={!runs}
+        dataSource={runs ?? []}
+        locale={{ emptyText: t('pipelines.noRuns') }}
+        data-testid={`pipeline-runs-${project.id}`}
+        expandable={{
+          columnTitle: <HiddenTitle>{t('a11y.expandColumn')}</HiddenTitle>,
+          expandedRowRender: (run) => (
+            <RunDetail
+              run={run}
+              mayReadLogs={project.writable}
+              onLog={(step) => setLog({ runId: run.id, step })}
+              onRunAgain={(fromStep) => void runAgain(run, fromStep)}
+              retrying={retry.isPending}
+            />
           ),
-        },
-        {
-          title: t('pipelines.steps'),
-          render: (_, run) => (
-            <Flex gap={4} wrap>
-              {run.steps.map((step) => (
-                <Tag key={step.stepId} color={STATUS_COLOURS[step.status]}>
-                  {t(`pipelines.stepNames.${step.stepId}`, { defaultValue: step.stepId })}
+        }}
+        columns={[
+          { title: t('pipelines.when'), render: (_, run) => new Date(run.createdAt).toLocaleString(i18n.language) },
+          { title: t('pipelines.trigger'), render: (_, run) => t(`pipelines.triggers.${run.trigger}`) },
+          {
+            title: t('pipelines.commit'),
+            render: (_, run) =>
+              run.commitSha ? <Typography.Text code>{run.commitSha.slice(0, 12)}</Typography.Text> : '—',
+          },
+          {
+            title: t('pipelines.status'),
+            render: (_, run) => (
+              <Flex gap={4} wrap>
+                <Tag color={STATUS_COLOURS[run.status]} data-testid={`pipeline-run-status-${run.id}`}>
+                  {t(`pipelines.statuses.${run.status}`)}
                 </Tag>
-              ))}
-            </Flex>
-          ),
-        },
-        {
-          title: <HiddenTitle>{t('pipelines.details')}</HiddenTitle>,
-          render: (_, run) => (
-            <Flex vertical gap={2}>
-              {run.errorCode && (
-                <Typography.Text type="danger">
-                  {run.errorMessage ?? t(`pipelines.errors.${errorKey(run.errorCode)}`, { defaultValue: run.errorCode })}
-                </Typography.Text>
-              )}
-              {run.surveyUploadId && project.caveSurveyId && (
-                <Link to={`/caves/${caveId}/surveys/${project.caveSurveyId}/uploads/${run.surveyUploadId}`}>
-                  {t('pipelines.openVersion')}
-                </Link>
-              )}
-            </Flex>
-          ),
-        },
-      ]}
-    />
+                {run.cancelRequested && unfinished(run.status) && <Tag>{t('pipelines.stopping')}</Tag>}
+              </Flex>
+            ),
+          },
+          {
+            title: t('pipelines.steps'),
+            render: (_, run) => (
+              <Flex gap={4} wrap>
+                {run.steps.map((step) => (
+                  <Tag key={step.stepId} color={STATUS_COLOURS[step.status]}>
+                    {t(`pipelines.stepNames.${stepNameKey(step.stepId)}`, { defaultValue: step.stepId })}
+                  </Tag>
+                ))}
+              </Flex>
+            ),
+          },
+          {
+            title: <HiddenTitle>{t('pipelines.details')}</HiddenTitle>,
+            render: (_, run) => (
+              <Flex vertical gap={2}>
+                {run.errorCode && (
+                  <Typography.Text type="danger">{pipelineErrorText(run.errorCode, run.errorMessage, t)}</Typography.Text>
+                )}
+                {run.warnings.map((warning) => (
+                  <Typography.Text key={warning.code} type="secondary" data-testid={`pipeline-run-warning-${run.id}`}>
+                    {pipelineWarningText(warning.code, warning.message, t)}
+                  </Typography.Text>
+                ))}
+                {run.surveyUploadId && project.caveSurveyId && (
+                  <Link to={`/caves/${caveId}/surveys/${project.caveSurveyId}/uploads/${run.surveyUploadId}`}>
+                    {t('pipelines.openVersion')}
+                  </Link>
+                )}
+              </Flex>
+            ),
+          },
+          {
+            title: <HiddenTitle>{t('pipelines.actions')}</HiddenTitle>,
+            render: (_, run) => (
+              <Flex gap={4} wrap>
+                {run.canCancel && (
+                  <Popconfirm title={t('pipelines.cancelConfirm')} onConfirm={() => stop(run)}>
+                    <Button size="small" danger loading={cancel.isPending && cancel.variables === run.id} data-testid={`pipeline-cancel-${run.id}`}>
+                      {t('pipelines.cancel')}
+                    </Button>
+                  </Popconfirm>
+                )}
+                {run.canRetry && run.status !== 'succeeded' && (
+                  <Button
+                    size="small"
+                    loading={retry.isPending && retry.variables?.runId === run.id && !retry.variables.fromStep}
+                    onClick={() => void runAgain(run, null)}
+                    data-testid={`pipeline-retry-${run.id}`}
+                  >
+                    {t('pipelines.runAgain')}
+                  </Button>
+                )}
+                {/* Where the button would be for a build that stopped short: only the latest can be run again. */}
+                {project.writable && run.superseded && (run.status === 'failed' || run.status === 'cancelled') && (
+                  <Tooltip title={t('pipelines.supersededHint')}>
+                    <Tag data-testid={`pipeline-run-superseded-${run.id}`}>{t('pipelines.superseded')}</Tag>
+                  </Tooltip>
+                )}
+              </Flex>
+            ),
+          },
+        ]}
+      />
+      {log && <StepLogDrawer runId={log.runId} step={log.step} onClose={() => setLog(null)} />}
+    </>
+  );
+}
+
+/** How long a step ran, in whole seconds; null while it has not both started and ended. */
+function durationSeconds(step: PipelineStep): number | null {
+  if (!step.startedAt || !step.finishedAt) {
+    return null;
+  }
+  return Math.max(0, Math.round((Date.parse(step.finishedAt) - Date.parse(step.startedAt)) / 1000));
+}
+
+/**
+ * One build opened: what was wrong with its pipeline file, where, and its steps — each with its
+ * status, attempts, time, stage while running, the sentence for why it failed, its log and a way
+ * to run the build again from it.
+ */
+function RunDetail({
+  run,
+  mayReadLogs,
+  onLog,
+  onRunAgain,
+  retrying,
+}: {
+  run: PipelineRun;
+  mayReadLogs: boolean;
+  onLog: (step: PipelineStep) => void;
+  onRunAgain: (fromStep: string) => void;
+  retrying: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Flex vertical gap={8} data-testid={`pipeline-run-detail-${run.id}`}>
+      {run.problems.length > 0 && (
+        <Flex vertical gap={2} data-testid={`pipeline-run-problems-${run.id}`}>
+          <Typography.Text strong>{t('pipelines.problemsTitle')}</Typography.Text>
+          {run.problems.map((problem, index) => (
+            <Typography.Text key={`${problem.code}-${index}`} type="danger">
+              {problem.line != null && (
+                <Typography.Text code>{problem.column != null ? `${problem.line}:${problem.column}` : `${problem.line}`}</Typography.Text>
+              )}{' '}
+              {pipelineErrorText(problem.code, problem.message, t)}
+            </Typography.Text>
+          ))}
+        </Flex>
+      )}
+      <Table<PipelineStep>
+        scroll={{ x: 'max-content' }}
+        rowKey="stepId"
+        size="small"
+        pagination={false}
+        dataSource={run.steps}
+        data-testid={`pipeline-steps-${run.id}`}
+        columns={[
+          {
+            title: t('pipelines.step'),
+            render: (_, step) => (
+              <Flex vertical>
+                <Typography.Text>{t(`pipelines.stepNames.${stepNameKey(step.stepId)}`, { defaultValue: step.stepId })}</Typography.Text>
+                {step.targetId && <Typography.Text type="secondary">{step.targetId}</Typography.Text>}
+              </Flex>
+            ),
+          },
+          {
+            title: t('pipelines.status'),
+            render: (_, step) => (
+              <Flex gap={4} wrap data-testid={`pipeline-step-status-${run.id}-${step.stepId}`}>
+                <Tag color={STATUS_COLOURS[step.status]}>{t(`pipelines.statuses.${step.status}`)}</Tag>
+                {step.reused && <Tag color="cyan">{t('pipelines.reused')}</Tag>}
+                {step.attempt > 1 && <Tag>{t('pipelines.attempt', { attempt: step.attempt })}</Tag>}
+              </Flex>
+            ),
+          },
+          {
+            title: t('pipelines.duration'),
+            render: (_, step) => {
+              const seconds = durationSeconds(step);
+              return seconds === null ? '—' : t('pipelines.seconds', { value: seconds });
+            },
+          },
+          {
+            title: <HiddenTitle>{t('pipelines.details')}</HiddenTitle>,
+            render: (_, step) => (
+              <Flex vertical gap={2}>
+                {step.status === 'running' && step.progressMessage && (
+                  <Typography.Text type="secondary">{step.progressMessage}</Typography.Text>
+                )}
+                {step.status === 'failed' && step.errorCode && (
+                  <Typography.Text type="danger">{pipelineErrorText(step.errorCode, step.errorMessage, t)}</Typography.Text>
+                )}
+              </Flex>
+            ),
+          },
+          {
+            title: <HiddenTitle>{t('pipelines.actions')}</HiddenTitle>,
+            render: (_, step) => (
+              <Flex gap={4} wrap>
+                {mayReadLogs && (
+                  <Button size="small" onClick={() => onLog(step)} data-testid={`pipeline-log-${run.id}-${step.stepId}`}>
+                    {t('pipelines.log')}
+                  </Button>
+                )}
+                {run.canRetry && (
+                  <Button
+                    size="small"
+                    disabled={retrying}
+                    onClick={() => onRunAgain(step.stepId)}
+                    data-testid={`pipeline-retry-from-${run.id}-${step.stepId}`}
+                  >
+                    {t('pipelines.runAgainFromHere')}
+                  </Button>
+                )}
+              </Flex>
+            ),
+          },
+        ]}
+      />
+    </Flex>
+  );
+}
+
+/**
+ * A step's log in a drawer, read piece by piece and followed at its end while the step runs. The
+ * server answers it only to those who may change the cave: it holds the tool's own output, which
+ * can name stations, fixed points and the repository's files.
+ */
+function StepLogDrawer({ runId, step, onClose }: { runId: string; step: PipelineStep; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { data: log, error } = usePipelineStepLog(runId, step.stepId, { enabled: true });
+  // The step as it stands now, followed while the build runs; the row it was opened from is only
+  // where it stood then.
+  const { data: run } = usePipelineRun(runId);
+  const now = run?.steps.find((candidate) => candidate.stepId === step.stepId) ?? step;
+  const end = useRef<HTMLDivElement>(null);
+  const length = log?.text.length ?? 0;
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: 'end' });
+  }, [length]);
+
+  const name = t(`pipelines.stepNames.${stepNameKey(step.stepId)}`, { defaultValue: step.stepId });
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      title={
+        <Flex gap={8} align="center" wrap>
+          {t('pipelines.logTitle', { step: name })}
+          <Tag color={STATUS_COLOURS[now.status]}>{t(`pipelines.statuses.${now.status}`)}</Tag>
+        </Flex>
+      }
+      size="large"
+      destroyOnHidden
+      data-testid="pipeline-log-drawer"
+    >
+      {error ? (
+        <Typography.Text type="danger">{pipelineRequestErrorText(error, t)}</Typography.Text>
+      ) : log && log.text.length === 0 && log.complete ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('pipelines.logEmpty')} />
+      ) : (
+        <pre
+          data-testid="pipeline-log-text"
+          style={{ margin: 0, fontSize: FONT_SIZE.sm, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+        >
+          {log?.text ?? ''}
+        </pre>
+      )}
+      {log?.truncated && (
+        <Typography.Text type="warning" data-testid="pipeline-log-cut">
+          {t('pipelines.logCut')}
+        </Typography.Text>
+      )}
+      {log && !log.complete && <Typography.Text type="secondary">{t('pipelines.logFollowing')}</Typography.Text>}
+      <div ref={end} />
+    </Drawer>
   );
 }
 
@@ -297,6 +602,10 @@ function ProjectModal({
   const { message } = App.useApp();
   const [form] = Form.useForm<ProjectForm>();
   const save = useSavePipelineProject(caveId);
+  // While the repository's commits carry a pipeline file, the file says what is built; the two
+  // fields it replaces stay editable, because they apply again if the file is taken away.
+  const { data: runs } = usePipelineRuns(project?.id ?? '', project !== null);
+  const unusedHint = latestFromFile(runs) ? t('pipelines.fieldUnusedWithFile', { file: PIPELINE_FILE_NAME }) : null;
 
   const submit = async () => {
     const values = await form.validateFields();
@@ -377,14 +686,14 @@ function ProjectModal({
           <Form.Item
             name="thconfig"
             label={t('pipelines.thconfig')}
-            extra={t('pipelines.thconfigHint')}
+            extra={unusedHint ?? t('pipelines.thconfigHint')}
             rules={[{ required: true, whitespace: true }]}
             style={{ flex: 2, minWidth: 220 }}
           >
             <Input />
           </Form.Item>
         </Flex>
-        <Form.Item name="scale" label={t('pipelines.scale')} extra={t('pipelines.scaleHint')}>
+        <Form.Item name="scale" label={t('pipelines.scale')} extra={unusedHint ?? t('pipelines.scaleHint')}>
           <InputNumber min={50} max={100000} prefix="1 :" style={{ width: 200 }} />
         </Form.Item>
         <Flex gap={12} wrap>
