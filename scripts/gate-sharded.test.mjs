@@ -324,7 +324,8 @@ if (process.argv[2] === 'ps') console.log('c0ffee');
     assert.ok(exists(at(root, 'docker.log')), `no container clean-up was asked for:\n${output}`);
     const calls = read(at(root, 'docker.log'), 'utf8');
     assert.match(calls, /^ps .*label=silexgis\.test-run=/m);
-    assert.match(calls, /^rm -f c0ffee$/m);
+    // With -v: a PostGIS container's anonymous data volume is otherwise left behind on every run.
+    assert.match(calls, /^rm -f -v c0ffee$/m);
   } finally {
     // Whatever the verdict, nothing the case started may outlive it.
     for (const f of (() => { try { return readdirSync(at(root, 'pids')); } catch { return []; } })()) {
