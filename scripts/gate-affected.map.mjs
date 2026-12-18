@@ -581,6 +581,7 @@ export const areas = {
   'server/src/SilexGis.Api/Features/AccessHistory/': 'history',
   'server/src/SilexGis.Api/Features/Admin/': 'admin',
   'server/src/SilexGis.Api/Features/Attachments/': 'files',
+  'server/src/SilexGis.Api/Features/ActivityLog/': 'audit',
   'server/src/SilexGis.Api/Features/Audit/': 'audit',
   'server/src/SilexGis.Api/Features/AnnotatedTexts/': 'resLinks',
   'server/src/SilexGis.Api/Features/Cabinets/': 'cabinets',
@@ -641,6 +642,7 @@ export const areas = {
   'server/src/SilexGis.Api/Features/WorkAreas/': 'workAreas',
   'server/src/SilexGis.Api/Features/Terrain/': 'terrain',
   // Domain areas
+  'server/src/SilexGis.Domain/Activity/': 'audit',
   'server/src/SilexGis.Domain/Auth/': 'users',
   'server/src/SilexGis.Domain/Calendar/': 'calendar',
   'server/src/SilexGis.Domain/Catalogue/': 'catalogue',
@@ -736,6 +738,7 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/TestData/': 'testData',
   'server/src/SilexGis.Infrastructure/Terrain/': 'terrain',
   // WhiteboxTools, and the analysis service that runs it in a container of its own.
+  'server/src/SilexGis.Infrastructure/Activity/': 'audit',
   'server/src/SilexGis.Infrastructure/Analysis/': 'analysis',
   'server/src/SilexGis.Infrastructure/Analysis/CavePotentialEvidenceBuilder.cs': 'cavePotential',
   'server/src/SilexGis.Infrastructure/Analysis/CavePotentialRasterWriter.cs': 'cavePotential',
