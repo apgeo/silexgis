@@ -206,16 +206,18 @@ public static class PipelineEndpoints
             project.PollErrorCode = null;
         }
 
-        // A token is sent only to the server it was given for. Moving the address to another
-        // server forgets it unless a new one comes with the move: otherwise anybody who may change
-        // the cave could point the address at a server of theirs and be sent somebody else's token.
-        var anotherServer = !SameServer(project.RepositoryUrl, url);
+        // A token is used only for the repository it was given for. Any change of the address
+        // forgets it unless a new one comes with the change: otherwise anybody who may change the
+        // cave could point the address at a server of theirs and be sent somebody else's token, or
+        // at another repository on the same server that the token can read and they cannot, and
+        // read it through the build's log, sources and outputs.
+        var anotherRepository = !string.Equals(project.RepositoryUrl, url, StringComparison.Ordinal);
 
         project.Name = request.Name.Trim();
         project.RepositoryUrl = url;
         project.Branch = branch;
         Apply(project, request, tokens);
-        if (anotherServer && string.IsNullOrEmpty(request.Token))
+        if (anotherRepository && string.IsNullOrEmpty(request.Token))
         {
             project.ProtectedToken = null;
         }
@@ -337,13 +339,6 @@ public static class PipelineEndpoints
             ? new FoundProject(project, null)
             : new FoundProject(null, ApiProblems.Forbidden());
     }
-
-    private static bool SameServer(string before, string after) =>
-        Uri.TryCreate(before, UriKind.Absolute, out var a)
-        && Uri.TryCreate(after, UriKind.Absolute, out var b)
-        && string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
-        && a.Port == b.Port;
 
     private static void Apply(PipelineProject project, PipelineProjectRequest request, IPipelineTokenProtector tokens)
     {

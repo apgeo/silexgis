@@ -275,7 +275,8 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   branch, and the path of the Therion configuration inside it (`thconfig`, or `cave/thconfig`). A
   private repository also needs a user name and an access token that may only read it. The token
   is kept encrypted and never shown again; the form says whether one is kept, and replaces it only
-  when you type a new one. Moving the address to another server forgets the kept token.
+  when you type a new one. Changing the address forgets the kept token unless you type a new one
+  with the change.
 - **Watch the branch** on, the branch is looked at every few minutes (the card says how often),
   and each new commit is built. Off, a build starts only when somebody presses **Build now**.
 - A build fetches one commit, archives it as the version's source (`repository.tar`), and compiles

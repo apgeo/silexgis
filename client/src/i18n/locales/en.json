@@ -8310,7 +8310,7 @@
     "username": "User name",
     "token": "Access token",
     "tokenHint": "For a private repository: a token that may only read it. Kept encrypted and never shown again.",
-    "tokenKept": "A token is kept. Type a new one to replace it, or leave this empty to keep it. Moving the address to another server forgets it.",
+    "tokenKept": "A token is kept. Type a new one to replace it, or leave this empty to keep it. Changing the address forgets it unless you type a new one.",
     "clearToken": "Forget the kept token",
     "watching": "Watch the branch",
     "watchingHint": "Off, the repository is built only when somebody asks.",

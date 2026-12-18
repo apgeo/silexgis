@@ -456,7 +456,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
     }
 
     [Fact]
-    public async Task Moving_the_address_to_another_server_forgets_the_token_unless_a_new_one_comes_with_it()
+    public async Task Moving_the_address_forgets_the_token_unless_a_new_one_comes_with_it()
     {
         var caveId = await CreateCaveAsync();
         var projectId = (await LinkAsync(caveId, "https://git.example.invalid/club/cave.git", token: "kept-invented-token")).GetProperty("id").GetGuid();
@@ -469,10 +469,16 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
             $"/api/v1/pipeline-projects/{projectId}", Request("https://git.example.invalid/club/cave.git", token: "a-new-invented-token"));
         (await withToken.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hasToken").GetBoolean().ShouldBeTrue();
 
-        // Another path on the same server keeps it.
+        // Saving the same address keeps it.
+        var unchanged = await owner.PutAsJsonAsync(
+            $"/api/v1/pipeline-projects/{projectId}", Request("https://git.example.invalid/club/cave.git"));
+        (await unchanged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hasToken").GetBoolean().ShouldBeTrue();
+
+        // Another repository on the same server forgets it: the token may read repositories there
+        // that whoever changed the address may not.
         var samePlace = await owner.PutAsJsonAsync(
-            $"/api/v1/pipeline-projects/{projectId}", Request("https://git.example.invalid/club/renamed.git"));
-        (await samePlace.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hasToken").GetBoolean().ShouldBeTrue();
+            $"/api/v1/pipeline-projects/{projectId}", Request("https://git.example.invalid/club/other-cave.git"));
+        (await samePlace.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("hasToken").GetBoolean().ShouldBeFalse();
     }
 
     [Fact]

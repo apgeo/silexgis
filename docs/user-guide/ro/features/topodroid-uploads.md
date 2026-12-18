@@ -279,7 +279,7 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   configurației Therion în depozit (`thconfig` sau `pestera/thconfig`). Un depozit privat mai cere
   un nume de utilizator și un token de acces care îl poate doar citi. Tokenul este păstrat criptat
   și nu mai este afișat; formularul spune dacă există unul și îl înlocuiește doar când scrii altul.
-  Mutarea adresei pe alt server uită tokenul păstrat.
+  Schimbarea adresei uită tokenul păstrat, dacă nu scrii unul nou odată cu ea.
 - Cu **Urmărește ramura** pornit, ramura este verificată la câteva minute (cardul spune cât de
   des), iar fiecare commit nou este construit. Oprit, o construire pornește doar când cineva apasă
   **Construiește acum**.

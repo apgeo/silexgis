@@ -8310,7 +8310,7 @@
     "username": "Nume de utilizator",
     "token": "Token de acces",
     "tokenHint": "Pentru un depozit privat: un token care îl poate doar citi. Este păstrat criptat și nu mai este afișat.",
-    "tokenKept": "Un token este păstrat. Scrie unul nou ca să-l înlocuiești sau lasă câmpul gol ca să-l păstrezi. Mutarea adresei pe alt server îl uită.",
+    "tokenKept": "Un token este păstrat. Scrie unul nou ca să-l înlocuiești sau lasă câmpul gol ca să-l păstrezi. Schimbarea adresei îl uită, dacă nu scrii unul nou.",
     "clearToken": "Uită tokenul păstrat",
     "watching": "Urmărește ramura",
     "watchingHint": "Oprit, depozitul este construit doar când o cere cineva.",
