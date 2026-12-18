@@ -484,6 +484,10 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
         run.ErrorCode.ShouldBe(PipelineFailureSentences.PlanInvalid);
         var next = await pipeline.StartAsync(OtherCommit);
         next.ShouldNotBe(runId);
+
+        // The cancelled step's job and the next run's are still queued in the class's database, where
+        // the next test's lane would take them for its own.
+        await pipeline.DrainAsync();
     }
 
     [Fact]
