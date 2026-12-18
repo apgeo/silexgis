@@ -78,7 +78,8 @@ detail those walkthroughs link into.
 | [Mobile and offline sync](mobile-sync.md) | What the server offers a phone app, and what is set up for it (the app itself is not released yet) |
 | [Reviewing uploads](upload-review.md) | The queue of uploads held for review, reading one, and accepting it whole, by line or by field |
 | [Phone recordings and trips that need a look](phone-recordings.md) | Recordings on the cave page, converting one by hand, and the notice on a flagged trip |
-| [Uploading surveys from TopoDroid](topodroid-uploads.md) | Access keys, a cave's surveys and their versions, the status page of an upload, the public result link |
+| [Uploading surveys from TopoDroid](topodroid-uploads.md) | Access keys, a cave's surveys and their versions, the status page of an upload, the public result link, building a survey from a linked git repository |
+| [The pipeline file of a linked repository](pipeline-file.md) | `silexgis.pipeline.yaml`: every key, two examples, what is refused and why |
 
 ## Keeping the record honest
 

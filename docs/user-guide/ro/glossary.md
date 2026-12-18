@@ -107,6 +107,10 @@ loc de la care se măsoară.
 hartă și apoi poate fi verificat spre înregistrări din registru.
 → [Geodate](features/geodata.md)
 
+**Fișier de pipeline** — `silexgis.pipeline.yaml` la rădăcina unui depozit legat de o peșteră: spune
+cum se construiește depozitul (configurație, scară, rezultate), în locul setărilor din cardul
+**Depozite** al peșterii. → [Fișierul de pipeline](features/pipeline-file.md)
+
 **Formă măsurată** — Cifrele calculate din conturul unui obiect de tip zonă (suprafață,
 circularitate, direcția axei lungi…). A nu se confunda cu **morfometria** unei peșteri, care
 înseamnă cifrele declarate.

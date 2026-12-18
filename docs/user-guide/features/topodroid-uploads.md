@@ -287,14 +287,24 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   outside the repository. A repository is compiled only where the compiler runs in a sandbox;
   elsewhere it is archived and says it was not compiled.
 - Open a repository's row to see its latest builds: what started each, the commit, each step
-  (fetch, compile, store) and, once it has become one, **Open the version** — the version's status
-  page, with Therion's log and the outputs.
-- A repository that holds a `silexgis.pipeline.yaml` file is refused for now: that file will let
-  a project say how it is built, and this version does not read it yet.
+  (**Fetch**, **Compile**, **Store**) with its time and attempt, and, once it has become one,
+  **Open the version** — the version's status page, with the outputs. Each step has a **Log**,
+  followed as it grows while the step runs; it says, among other things, which commit was built.
+- A build of a commit that was already built with the same settings and the same compiler
+  finishes at once: its steps show as **Reused**, and no second version is made.
+- **Stop** ends a build that is under way: steps not started yet are cancelled at once, a running
+  one when it can be. **Run again** builds an ended build again from the step that failed or was
+  stopped, and **Run again from here** from the step you choose, reusing what came before it.
+- A repository can describe its own build in a `silexgis.pipeline.yaml` file at its root: which
+  configuration, which scale, which outputs. A commit with that file is built from the file and
+  not from the card — see [The pipeline file](pipeline-file.md).
 
-Linking, changing, unlinking and building need the right to change the cave. Somebody who may see
-the cave's survey sees its repositories and their builds; somebody who may not sees no card.
-Unlinking a repository leaves the survey it built, and every version of it, with the cave.
+Linking, changing, unlinking, building, stopping, running again and reading a step's log need the
+right to change the cave. Somebody who may see the cave's survey sees its repositories and their
+builds; somebody who may not sees no card. A repository cannot be unlinked while a build of it is
+under way — stop the build first. Unlinking a repository leaves the survey it built, and every
+version of it, with the cave. A version a build made is not rerun from its own status page; run its
+build again from the repository's card.
 
 ---
 

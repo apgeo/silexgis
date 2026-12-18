@@ -91,7 +91,8 @@ linking out to the reference pages for detail.
 [Sharing, QR codes and public pages](features/sharing-and-public-pages.md) ·
 [Mobile and offline sync](features/mobile-sync.md) ·
 [Phone recordings and trips that need a look](features/phone-recordings.md) ·
-[Uploading surveys from TopoDroid](features/topodroid-uploads.md)
+[Uploading surveys from TopoDroid](features/topodroid-uploads.md) ·
+[The pipeline file of a linked repository](features/pipeline-file.md)
 
 **Keeping the record honest**
 [History and audit](features/history-and-audit.md) ·

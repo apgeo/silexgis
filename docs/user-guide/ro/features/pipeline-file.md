@@ -1,0 +1,214 @@
+# Fișierul de pipeline al unui depozit legat
+
+🇬🇧 [English](../../features/pipeline-file.md) · 🇷🇴 **Română**
+
+[← Referință](README.md) · Înrudite:
+[O topografie construită dintr-un depozit git](topodroid-uploads.md#o-topografie-construită-dintr-un-depozit-git-experimental) ·
+[Topografii, drumuiri și modele 3D](surveys-and-models.md)
+
+---
+
+Un depozit legat de o peșteră (vezi
+[O topografie construită dintr-un depozit git](topodroid-uploads.md#o-topografie-construită-dintr-un-depozit-git-experimental))
+este construit cu setările din cardul **Depozite** al peșterii: configurația Therion, scara desenelor. Un club
+care preferă să țină aceste setări lângă topografie poate pune în commit un fișier numit
+**`silexgis.pipeline.yaml`**, la rădăcina depozitului. Fișierul este opțional. Când un commit îl are,
+construirea se face după fișier, nu după card, iar cardul spune asta:
+
+> Construirea este descrisă de silexgis.pipeline.yaml din depozit.
+
+Setările proprii ale cardului sunt atunci marcate *„Nu este folosit cât timp depozitul are silexgis.pipeline.yaml;
+se aplică din nou dacă fișierul este șters.”* Fișierul câștigă în întregime: nimic din card nu se amestecă în el.
+
+Fișierul este citit chiar din commitul care se construiește, după ce a fost preluat. O greșeală în el face ca
+acea construire să eșueze, iar construirea arată ce este greșit, rând cu rând (vezi
+[Când fișierul este refuzat](#când-fișierul-este-refuzat)).
+
+---
+
+## Două exemple
+
+Cel mai scurt fișier util numește doar configurația Therion și lasă restul la valorile implicite:
+
+```yaml
+version: 1
+kind: therion-project
+inputs: { thconfig: therion/example.thconfig }
+```
+
+Un fișier care spune ce se construiește, la ce scară și ce rezultate se fac:
+
+```yaml
+# yaml-language-server: $schema=therion-1.json
+version: 1
+kind: therion-project
+targets:
+  - id: main
+    thconfig: therion/example.thconfig
+    scale: 250
+    outputs:
+      - lox
+      - id: plan
+        export: { type: map, format: pdf, projection: plan }
+```
+
+Primul rând al celui de-al doilea exemplu este un comentariu, pe care SilexGIS îl ignoră. El permite unui editor
+care înțelege schemele YAML (Visual Studio Code cu o extensie YAML, de pildă) să verifice fișierul pe măsură ce
+scrii, dacă lângă el se află o copie a descrierii fișierului, `therion-1.json`. Instalarea dă această descriere
+doar conturilor autentificate: autentificat, deschide `/api/v1/pipelines/schema/therion-1.json` la adresa
+instalării tale și salvează ce afișează lângă fișier.
+
+---
+
+## Fiecare cheie
+
+Descrierile de mai jos sunt cele pe care le dă schema fișierului (aici traduse). O cheie care nu apare aici este
+refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată ignorată pe tăcute.
+
+### La începutul fișierului
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `version` | da | `1` | Versiunea formatului acestui fișier. |
+| `kind` | da | `therion-project` | Tipul de proiect descris. Se construiesc doar proiecte Therion. |
+| `extends` | nu | `proprietar/nume@versiune`, de pildă `silexgis/default@1` | Un șablon păstrat în SilexGIS. Lipsind, fără `targets`: `silexgis/default@1`. |
+| `inputs` | nu | o listă de cel mult 32 de nume cu valori | Valorile de intrare ale șablonului. Care sunt permise spune șablonul. |
+| `targets` | nu | o listă cu exact o țintă | Ce se construiește. O singură țintă în această versiune SilexGIS. Dată aici, o înlocuiește pe a șablonului. |
+
+### O țintă
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `id` | da | un nume (vezi [Nume](#nume)) | Un nume stabil pentru țintă. |
+| `thconfig` | da | o cale, 1–260 de caractere | Fișierul de configurație Therion, relativ la rădăcina depozitului. |
+| `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: valoarea implicită a instalării. |
+| `outputs` | nu | o listă de 1 până la 32 de rezultate | Ce i se cere lui Therion să exporte. Lipsind: rezultatele implicite ale instalării. |
+
+### Un rezultat
+
+Un rezultat se scrie în unul din două feluri.
+
+**Prin numele lui scurt** — numele este și identificatorul rezultatului:
+
+| Nume scurt | Ce este |
+|---|---|
+| `lox` | Model 3D Therion (.lox) |
+| `3d` | Model 3D Survex (.3d) |
+| `plan-pdf` | Plan (PDF) |
+| `extended-pdf` | Profil dezvoltat (PDF) |
+| `plan-svg` | Plan (SVG) |
+| `extended-svg` | Profil dezvoltat (SVG) |
+| `kml` | Google Earth (KML) |
+| `dxf` | Desen CAD (DXF) |
+| `sql` | Date de topografie (SQL) |
+| `csv` | Date de topografie (CSV) |
+| `survey-list-html` | Lista topografiilor (HTML) |
+| `continuation-list-html` | Lista continuărilor (HTML) |
+| `shp` | Shapefile GIS (SHP) |
+
+**Ca export cu un identificator propriu:**
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `id` | da | un nume | Un nume stabil pentru rezultat. Dacă îl redenumești, devine un rezultat nou. |
+| `export` | da | `type`, `format` și, pentru hărți, `projection` | Ce export, dintre combinațiile de mai jos. |
+
+| `type` | `format` | `projection` | Este același export ca |
+|---|---|---|---|
+| `model` | `loch` / `survex` / `kml` / `dxf` / `esri` | — | `lox` / `3d` / `kml` / `dxf` / `shp` |
+| `map` | `pdf` | `plan` / `extended` | `plan-pdf` / `extended-pdf` |
+| `map` | `svg` | `plan` / `extended` | `plan-svg` / `extended-svg` |
+| `database` | `sql` / `csv` | — | `sql` / `csv` |
+| `survey-list` | `html` | — | `survey-list-html` |
+| `continuation-list` | `html` | — | `continuation-list-html` |
+
+Orice altă combinație — o hartă fără proiecție, un model cu proiecție, o hartă ca shapefile — este refuzată.
+Fișierul poate cere doar exporturi pe care SilexGIS le cunoaște; nu poate scrie o comandă `export` Therion
+proprie. Liniile `export` proprii ale depozitului sunt lăsate deoparte la construire, ca și fără fișier.
+
+### Șablonul `silexgis/default@1`
+
+Singurul șablon din această versiune. Construiește o configurație Therion, ca setările cardului, cu exporturile
+proprii ale SilexGIS. Primește trei valori de intrare:
+
+| Valoare de intrare | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `thconfig` | da | o cale, 1–260 de caractere | Fișierul de configurație Therion, relativ la rădăcina depozitului. |
+| `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: valoarea implicită a instalării. |
+| `outputs` | nu | o listă de 1 până la 32 de nume scurte diferite | Lipsind: rezultatele implicite ale instalării. |
+
+Ce șablon se folosește: cel numit de `extends`; fără `extends` și fără `targets`, `silexgis/default@1`; cu
+`targets` și fără `extends`, niciunul — țintele se construiesc așa cum sunt scrise, iar `inputs` sunt atunci
+refuzate, pentru că nimic nu le primește. Când se folosește un șablon și fișierul dă și `targets`, țintele
+fișierului le înlocuiesc în întregime pe ale șablonului; nimic nu se îmbină.
+
+### Nume
+
+`id`-ul unei ținte sau al unui rezultat începe cu o literă mică și conține litere mici, cifre și cratime simple,
+se termină cu o literă sau o cifră și are cel mult 40 de caractere: `main`, `plan-2` și `pestera-a` sunt nume;
+`1`, `2024-main`, `a--b`, `Main` și `main-` nu sunt. Numele scurte ale rezultatelor (inclusiv `3d`) sunt singura
+excepție, pentru că sunt propriii lor identificatori.
+
+### Textul rămâne text
+
+Acolo unde fișierul așteaptă text — o cale, un identificator — ce scrii este luat ca text, chiar dacă arată ca un
+număr sau ca da/nu: `thconfig: 2024` este calea `2024`, iar `id: true` este identificatorul `true`. Invers nu
+merge niciodată: `scale: "500"`, între ghilimele, este text și este refuzat acolo unde se așteaptă un număr.
+
+---
+
+## Când fișierul este refuzat
+
+Un fișier refuzat face ca construirea să eșueze imediat după preluare: nu se compilează nimic și nu se face nicio
+versiune. Rândul construirii din card arată **Ce este greșit în fișierul de pipeline**, fiecare problemă cu
+rândul și coloana ei, până la cincizeci. Corectează fișierul și pune un commit nou; următoarea construire (sau
+**Construiește acum**) citește commitul nou. **Rulează din nou** nu este oferit pentru o construire al cărei
+fișier a fost refuzat — ar citi același fișier.
+
+Ce este refuzat și de ce:
+
+| Cardul spune | De ce este refuzat |
+|---|---|
+| Fișierul de pipeline din commit este o legătură sau un dosar, nu un fișier. | Se citește doar un fișier obișnuit; o legătură ar putea indica oriunde. |
+| Fișierul de pipeline este mai mare decât poate fi un fișier de pipeline. | Peste 256 KB, peste 5.000 de valori sau o listă cu mai mult de 64 de elemente. Fișierul este mic prin natura lui; limitele țin citirea rapidă orice s-ar pune în commit. |
+| Fișierul de pipeline nu este text UTF-8 sau conține un caracter care nu este acceptat. | Caractere de control, separatorii invizibili de rând și de paragraf și un marcaj de ordine a octeților oriunde în afară de început. Unele programe le citesc ca sfârșit de rând, altele nu, așa că o cheie s-ar putea ascunde în ce un diff arată ca un singur rând. |
+| Fișierul de pipeline nu este YAML valid. | Rândul și coloana sunt locul unde cititorul YAML a renunțat. |
+| Fișierul de pipeline conține mai multe documente YAML. | Un fișier, o descriere. |
+| Fișierul de pipeline are o directivă YAML (un rând care începe cu %), care nu este acceptată. | Directivele schimbă felul în care se citește restul. |
+| Fișierul de pipeline nu este o listă de chei cu valori. | Un fișier gol, sau doar cu comentarii, nu spune nimic. |
+| Fișierul de pipeline folosește o ancoră YAML (&), care nu este acceptată. | Ancorele, aliasurile, etichetele și cheile de îmbinare permit unui fișier scurt să se umfle enorm sau să însemne altceva decât arată. Fișierul acesta nu are nevoie de ele. |
+| Fișierul de pipeline folosește un alias YAML (*), care nu este acceptat. | Ca mai sus. |
+| Fișierul de pipeline folosește o etichetă YAML (!), care nu este acceptată. | Ca mai sus. |
+| Fișierul de pipeline folosește cheia de îmbinare YAML (<<), care nu este acceptată. | Ca mai sus — cu sau fără ghilimele. |
+| Fișierul de pipeline dă aceeași cheie de două ori în aceeași listă de chei. | Programele nu sunt de acord care dintre cele două câștigă. |
+| Fișierul de pipeline are o cheie care nu este text simplu sau care are peste 100 de caractere. | Cheile sunt nume scurte. |
+| Fișierul de pipeline are mai multe niveluri imbricate decât sunt permise. | Peste 16 niveluri; formatul însuși are nevoie de șase. |
+| Fișierul de pipeline conține o valoare mai lungă decât este permis. | Peste 16 KB într-o valoare. |
+| Fișierul de pipeline conține un număr în afara intervalului acceptat. | Prea mare ca să fie păstrat exact, sau `.inf` / `.nan`. |
+| Fișierul de pipeline nu respectă formatul unui fișier de pipeline. | Un tip greșit, o cheie necunoscută sau lipsă, o valoare în afara intervalului, un nume care nu este un [nume](#nume). Problema spune care. |
+| Fișierul de pipeline are o versiune pe care acest server nu o citește. | Se citește doar versiunea 1. |
+| Fișierul de pipeline descrie un tip de proiect pe care acest server nu îl construiește. | Doar `therion-project`. |
+| Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu (`checks`, `stages`, `steps`, `after-publish`, `publish`, `from-thconfig`, `needs`, `encoding`) sau o a doua țintă. |
+| Fișierul de pipeline numește o cale absolută, care iese din depozit sau care conține un caracter neacceptat. | O cale trebuie să rămână în depozit. Caracterele invizibile și cele care schimbă direcția textului sunt refuzate și ele, ca două căi care arată la fel să nu fie niciodată două fișiere diferite. |
+| Fișierul de pipeline dă același identificator la două elemente. | Două ținte, sau două rezultate ale aceleiași ținte, cu același identificator. |
+| Fișierul de pipeline cere un rezultat pe care acest server nu îl produce. | O combinație `export` care nu e în tabelul de mai sus. |
+| Fișierul de pipeline cere același rezultat de două ori. | Therion ar scrie același fișier de două ori. |
+| Fișierul de pipeline dă valori de intrare, dar nu extinde niciun șablon căruia să i le dea. | `inputs` lângă `targets`, fără `extends`. |
+| Fișierul de pipeline extinde un șablon pe care acest server nu îl are. | Există doar `silexgis/default@1`. |
+| Fișierul de pipeline dă șablonului valori de intrare pe care acesta nu le acceptă. | O valoare de intrare necunoscută, lipsa lui `thconfig` sau o valoare de tip greșit. |
+
+Dacă fișierul de configurație Therion numit există în commit și dacă cere ceva ce o construire nu permite (comanda
+`system` a Therion, un fișier din afara depozitului) se află mai târziu, la compilare — exact ca fără fișier.
+
+---
+
+## Ce nu face niciodată fișierul
+
+- Nu rulează nimic: nicio comandă, niciun script, niciun hook. Doar alege dintre ce construiește SilexGIS.
+- Nu cere un `export` Therion propriu, doar exporturile de mai sus.
+- Nu se amestecă cu setările cardului: cu fișierul, configurația și scara din card nu sunt folosite.
+- Nu construiește două ținte: această versiune construiește una.
+
+---
+
+[← Referință](README.md) · [O topografie construită dintr-un depozit git](topodroid-uploads.md#o-topografie-construită-dintr-un-depozit-git-experimental)

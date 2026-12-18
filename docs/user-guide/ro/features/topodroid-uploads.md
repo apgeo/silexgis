@@ -291,14 +291,26 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   una care include un fișier din afara depozitului. Un depozit este compilat doar unde compilatorul
   rulează într-un sandbox; în rest este arhivat și spune că nu a fost compilat.
 - Deschide rândul unui depozit ca să vezi ultimele construiri: ce a pornit-o, commitul, fiecare
-  pas (preluare, compilare, stocare) și, odată ce a devenit una, **Deschide versiunea** — pagina de
-  stare a versiunii, cu jurnalul Therion și rezultatele.
-- Un depozit care conține un fișier `silexgis.pipeline.yaml` este refuzat deocamdată: acel fișier
-  va permite unui proiect să spună cum se construiește, iar această versiune nu îl citește încă.
+  pas (**Preluare**, **Compilare**, **Stocare**) cu timpul și încercarea lui și, odată ce a devenit
+  una, **Deschide versiunea** — pagina de stare a versiunii, cu rezultatele. Fiecare pas are un
+  **Jurnal**, urmărit pe măsură ce crește cât timp pasul rulează; el spune, între altele, ce commit
+  a fost construit.
+- O construire a unui commit deja construit cu aceleași setări și același compilator se termină
+  imediat: pașii ei apar ca **Refolosită** și nu se face o a doua versiune.
+- **Oprește** încheie o construire în curs: pașii care nu au pornit sunt anulați imediat, iar cel
+  care rulează, când se poate. **Rulează din nou** reia o construire încheiată de la pasul care a
+  eșuat sau a fost oprit, iar **Rulează din nou de aici** de la pasul ales de tine, refolosind ce
+  a fost înaintea lui.
+- Un depozit își poate descrie singur construirea într-un fișier `silexgis.pipeline.yaml` aflat
+  la rădăcina lui: ce configurație, ce scară, ce rezultate. Un commit care are acest fișier este
+  construit după fișier, nu după card — vezi [Fișierul de pipeline](pipeline-file.md).
 
-Legarea, schimbarea, dezlegarea și construirea cer dreptul de a modifica peștera. Cine poate vedea
-topografia peșterii îi vede depozitele și construirile; cine nu poate nu vede niciun card.
-Dezlegarea unui depozit lasă la peșteră topografia construită și toate versiunile ei.
+Legarea, schimbarea, dezlegarea, construirea, oprirea, rularea din nou și citirea jurnalului unui
+pas cer dreptul de a modifica peștera. Cine poate vedea topografia peșterii îi vede depozitele și
+construirile; cine nu poate nu vede niciun card. Un depozit nu poate fi dezlegat cât timp o
+construire a lui este în curs — oprește întâi construirea. Dezlegarea unui depozit lasă la peșteră
+topografia construită și toate versiunile ei. O versiune făcută de o construire nu se rulează din
+nou din propria pagină de stare; rulează din nou construirea ei din cardul depozitului.
 
 ---
 

@@ -177,6 +177,10 @@ administrator downloaded, served by the installation alone. → [Own basemap](ad
 **Permission group** — A named ruleset with members. Not a caving group.
 → [Permissions](admin/permissions.md)
 
+**Pipeline file** — `silexgis.pipeline.yaml` at the root of a repository linked to a cave: says how the
+repository is built (configuration, scale, outputs), in place of the settings on the cave's
+**Repositories** card. → [The pipeline file](features/pipeline-file.md)
+
 **Point cloud** — A laser scan of a cave: millions of measured points of its walls, kept among the
 cave's surveys as a **scan**. Drawn in its own metres until it is placed on the map.
 → [Point clouds](features/point-clouds.md)

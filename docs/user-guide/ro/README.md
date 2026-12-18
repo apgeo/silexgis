@@ -95,7 +95,8 @@ până la sfârșit, trimițând la paginile de referință pentru detalii.
 [Partajare, coduri QR și pagini publice](features/sharing-and-public-pages.md) ·
 [Telefon și sincronizare offline](features/mobile-sync.md) ·
 [Înregistrări de pe telefon și ture care au nevoie de o privire](features/phone-recordings.md) ·
-[Încărcarea topografiilor din TopoDroid](features/topodroid-uploads.md)
+[Încărcarea topografiilor din TopoDroid](features/topodroid-uploads.md) ·
+[Fișierul de pipeline al unui depozit legat](features/pipeline-file.md)
 
 **Păstrarea unei evidențe corecte**
 [Istoric și modificări](features/history-and-audit.md) ·
