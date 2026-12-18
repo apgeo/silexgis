@@ -247,11 +247,15 @@ export const specs = {
     // The switch between the two survey viewers at each place, and the second viewer's library.
     'survey-viewer-switch.spec.ts', 'survey-viewer-switch-mobile.spec.ts', 'survey-viewer-conformance.spec.ts',
     'dankez-caveview-library.spec.ts',
+    // The second viewer's whole interface: in place, in a window of its own, and the same view after a switch.
+    'survey-viewer-whole-interface.spec.ts', 'survey-viewer-full-window.spec.ts',
   ],
   // Surveys sent from a field device: the access-key and upload settings, the cave's list of
   // surveys, the status page of one upload and the page behind its public link.
   surveyUploads: [
     'access-keys.spec.ts', 'survey-uploads.spec.ts', 'public-survey.spec.ts', 'survey-viewer.spec.ts',
+    // What a public link's page offers of the second viewer's whole interface.
+    'survey-viewer-whole-interface.spec.ts',
     // The second viewer's library, mounted in the page of an upload's results.
     'dankez-caveview-library.spec.ts',
     // A point cloud dropped on a cave: its facts, the downsample choice, the scan card and its placement.
