@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -32,6 +33,13 @@ namespace SilexGis.Api.Tests;
 /// position the very drawing that shows it, so it counts only for a reader who may place the cave.
 /// Each route is asked about both readers — the one who may place the cave, and the one who may
 /// only read it — so a route that answered nobody could not pass for one that withholds.
+/// </para>
+/// <para>
+/// Writing through the cave is held to the same terms: a writer of the cave who may not place it
+/// does not rename, replace, re-file or delete the drawings. And a cave protected after its
+/// drawings were uploaded takes them down to their uploader, by whichever path the protection
+/// arrives — its own flag, an area above it, a move under such an area — and keeps them there
+/// when the protection is lifted.
 /// </para>
 /// <para>
 /// Every survey here is invented: the TopoDroid fixture of an invented survey, a compiler that
@@ -250,6 +258,159 @@ public sealed class SurveyUploadDocumentReachTests : IAsyncLifetime, IDisposable
         (await reader.GetAsync($"/api/v1/files/{fileId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task A_writer_of_the_cave_who_may_not_place_it_cannot_change_its_survey_drawings()
+    {
+        // Both may edit the cave; only one of them may see exactly where it is.
+        var writerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"sdr-write-{suffix}@t.local");
+        var surveyorId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"sdr-survey-{suffix}@t.local");
+        using var writer = await AuthHelper.BearerClientAsync(factory, $"sdr-write-{suffix}@t.local");
+        using var surveyor = await AuthHelper.BearerClientAsync(factory, $"sdr-survey-{suffix}@t.local");
+
+        var caveId = await CreateCaveAsync(locationProtected: true);
+        await GrantAsync(caveId,
+            new { subjectKind = "user", subjectId = writerId, effect = "allow", actions = "read, write", scopeKind = "object" },
+            new { subjectKind = "user", subjectId = surveyorId, effect = "allow", actions = "read, write, viewExactLocation", scopeKind = "object" });
+        var upload = await UploadAsync(caveId, documentsVisibility: null);
+        upload.Documents.Count.ShouldBe(3);
+        var (renamed, replaced, deleted) = (upload.Documents[0], upload.Documents[1], upload.Documents[2]);
+        var cabinetId = await CreateCabinetAsync();
+
+        // Every write is tried by both before anything is asserted, so a failure names every
+        // route that disagrees rather than the first one.
+        var leaks = new List<string>();
+        var misses = new List<string>();
+
+        // Renaming — and, in the same request, widening the audience, which is what a write
+        // through the attachment would most usefully be abused for.
+        var rename = new
+        {
+            title = $"Taken {suffix}",
+            documentTypeId = (long?)null,
+            metadata = (object?)null,
+            visibility = "authenticated",
+            cavingGroupId = (Guid?)null,
+        };
+        await ExpectWriteAsync(writer, surveyor, $"PUT /documents ({renamed.Name})",
+            c => c.PutAsJsonAsync($"/api/v1/documents/{renamed.DocumentId}", rename),
+            c => c.PutAsJsonAsync($"/api/v1/documents/{renamed.DocumentId}", rename with { title = $"Kept {suffix}", visibility = "private" }),
+            HttpStatusCode.OK, leaks, misses);
+
+        // A new version over the drawing.
+        await ExpectWriteAsync(writer, surveyor, $"POST /files/versions ({replaced.Name})",
+            c => c.PostAsync($"/api/v1/files/{replaced.FileId}/versions", VersionForm(replaced)),
+            c => c.PostAsync($"/api/v1/files/{replaced.FileId}/versions", VersionForm(replaced)),
+            HttpStatusCode.Created, leaks, misses);
+
+        // Filing it into a cabinet. Neither administers the cabinet, so the one who may place the
+        // cave passes the document's checks and is stopped at the cabinet's; the other must not
+        // get as far as the cabinet.
+        var filedBySurveyor = await surveyor.PutAsync($"/api/v1/cabinets/{cabinetId}/documents/{renamed.DocumentId}", null);
+        var surveyorCode = await CodeAsync(filedBySurveyor);
+        if (surveyorCode is "document.not_found" or "document.write_forbidden")
+        {
+            misses.Add($"PUT /cabinets/documents -> {(int)filedBySurveyor.StatusCode} {surveyorCode}");
+        }
+
+        var filedByWriter = await writer.PutAsync($"/api/v1/cabinets/{cabinetId}/documents/{renamed.DocumentId}", null);
+        if (filedByWriter.StatusCode != HttpStatusCode.NotFound || await CodeAsync(filedByWriter) != "document.not_found")
+        {
+            leaks.Add($"PUT /cabinets/documents -> {(int)filedByWriter.StatusCode} {await CodeAsync(filedByWriter)}");
+        }
+
+        // Deleting it.
+        var deletedByWriter = await writer.DeleteAsync($"/api/v1/documents/{deleted.DocumentId}");
+        if (deletedByWriter.IsSuccessStatusCode)
+        {
+            leaks.Add($"DELETE /documents -> {(int)deletedByWriter.StatusCode} ({deleted.Name})");
+        }
+
+        var deletedBySurveyor = await surveyor.DeleteAsync($"/api/v1/documents/{deleted.DocumentId}");
+        if (deletedBySurveyor.StatusCode != HttpStatusCode.NoContent)
+        {
+            misses.Add($"DELETE /documents -> {(int)deletedBySurveyor.StatusCode} ({deleted.Name})");
+        }
+
+        // The refused writer goes first, so the surveyor's attempts meet the drawings as they were;
+        // a write let through shows up here before it shows up as the surveyor's failure.
+        leaks.ShouldBeEmpty("the writer who may not place the cave was let through: " + string.Join("; ", leaks));
+        misses.ShouldBeEmpty("the writer who may place the cave was refused: " + string.Join("; ", misses));
+
+        // What the refused writer asked for left no trace: the title and audience are the
+        // surveyor's, the drawing has the one new version the surveyor uploaded.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var stored = await db.Documents.AsNoTracking().SingleAsync(d => d.Id == renamed.DocumentId);
+        stored.Title.ShouldBe($"Kept {suffix}");
+        stored.Visibility.ShouldBe(Visibility.Private);
+        (await db.DocumentVersions.AsNoTracking().CountAsync(v => v.DocumentId == replaced.DocumentId)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Protecting_a_cave_narrows_the_drawings_uploaded_while_it_was_open_and_lifting_it_widens_nothing()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        await GrantAsync(caveId);
+        var upload = await UploadAsync(caveId, documentsVisibility: "authenticated");
+        await ExpectAudienceAsync(upload, Visibility.Authenticated);
+        foreach (var drawing in upload.Documents)
+        {
+            (await reader.GetAsync($"/api/v1/documents/{drawing.DocumentId}")).StatusCode
+                .ShouldBe(HttpStatusCode.OK, $"an open cave's drawing, given to every account: {drawing.Name}");
+        }
+
+        await SetProtectedAsync(caveId, true);
+        await ExpectNarrowedAsync(upload);
+        foreach (var drawing in upload.Documents)
+        {
+            (await placer.GetAsync($"/api/v1/documents/{drawing.DocumentId}")).StatusCode.ShouldBe(HttpStatusCode.OK, drawing.Name);
+        }
+
+        await SetProtectedAsync(caveId, false);
+        await ExpectAudienceAsync(upload, Visibility.Private);
+    }
+
+    [Fact]
+    public async Task Protecting_the_area_above_a_cave_narrows_the_caves_drawings()
+    {
+        var areaId = await CreateAreaAsync(locationProtected: false);
+        var caveId = await CreateCaveAsync(locationProtected: false, parentId: areaId);
+        await GrantAsync(caveId);
+        var upload = await UploadAsync(caveId, documentsVisibility: "authenticated");
+        await ExpectAudienceAsync(upload, Visibility.Authenticated);
+
+        var area = (await owner.GetFromJsonAsync<JsonObject>($"/api/v1/features/{areaId}"))!["feature"]!;
+        var protect = await owner.PutWithIfMatchAsync($"/api/v1/features/{areaId}", new
+        {
+            name = area["name"]!.GetValue<string>(),
+            featureTypeId = await KarstAreaTypeIdAsync(),
+            geometry = area["geometry"]!.DeepClone(),
+            locationProtected = true,
+            visibility = "authenticated",
+        });
+        protect.StatusCode.ShouldBe(HttpStatusCode.OK, await protect.Content.ReadAsStringAsync());
+
+        await ExpectNarrowedAsync(upload);
+    }
+
+    [Fact]
+    public async Task Moving_a_cave_under_a_protected_area_narrows_the_caves_drawings()
+    {
+        var areaId = await CreateAreaAsync(locationProtected: true);
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        await GrantAsync(caveId);
+        var upload = await UploadAsync(caveId, documentsVisibility: "authenticated");
+        await ExpectAudienceAsync(upload, Visibility.Authenticated);
+
+        var moved = await owner.PutAsJsonAsync($"/api/v1/features/{caveId}/parents", new
+        {
+            parents = new[] { new { parentId = areaId, isPrimary = true } },
+        });
+        moved.StatusCode.ShouldBe(HttpStatusCode.OK, await moved.Content.ReadAsStringAsync());
+
+        await ExpectNarrowedAsync(upload);
+    }
+
     // ---- helpers ----
 
     private sealed record Drawing(string Name, Guid DocumentId, Guid FileId);
@@ -359,9 +520,20 @@ public sealed class SurveyUploadDocumentReachTests : IAsyncLifetime, IDisposable
         await QueuedJob.RunAsync(factory.Services, jobId);
     }
 
-    private async Task<Guid> CreateCaveAsync(bool locationProtected)
+    private async Task<Guid> CreateCaveAsync(bool locationProtected, Guid? parentId = null)
     {
-        var response = await owner.PostAsJsonAsync("/api/v1/caves", CaveBody(locationProtected));
+        var response = parentId is { } parent
+            ? await owner.PostAsJsonAsync("/api/v1/caves", new
+            {
+                name = $"Reach Cave {Guid.NewGuid():N}"[..28],
+                caveTypeId,
+                visibility = "authenticated",
+                locationProtected,
+                parentId = parent,
+                explorationStatus = "Unknown",
+                isShowCave = false,
+            })
+            : await owner.PostAsJsonAsync("/api/v1/caves", CaveBody(locationProtected));
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
@@ -392,16 +564,19 @@ public sealed class SurveyUploadDocumentReachTests : IAsyncLifetime, IDisposable
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }
 
-    /// <summary>The reader may read the cave; the placer may read it and see exactly where it is.</summary>
-    private async Task GrantAsync(Guid caveId)
+    /// <summary>
+    /// The reader may read the cave; the placer may read it and see exactly where it is. The cave's
+    /// entries are replaced as a whole, so any further ones come along in the same request.
+    /// </summary>
+    private async Task GrantAsync(Guid caveId, params object[] more)
     {
         var grant = await owner.PutAsJsonAsync($"/api/v1/objects/feature/{caveId}/access", new
         {
-            entries = new[]
+            entries = new object[]
             {
                 new { subjectKind = "user", subjectId = readerId, effect = "allow", actions = "read", scopeKind = "object" },
                 new { subjectKind = "user", subjectId = placerId, effect = "allow", actions = "read, viewExactLocation", scopeKind = "object" },
-            },
+            }.Concat(more).ToArray(),
         });
         grant.StatusCode.ShouldBe(HttpStatusCode.OK, await grant.Content.ReadAsStringAsync());
     }
@@ -499,6 +674,139 @@ public sealed class SurveyUploadDocumentReachTests : IAsyncLifetime, IDisposable
         if (read != 0)
         {
             leaks.Add($"{url} attachmentCount {read}, not 0");
+        }
+    }
+
+    /// <summary>
+    /// One write, tried first by the writer who may not place the cave and then by the one who
+    /// may: the first must be answered as if the drawing were not there, the second as asked.
+    /// </summary>
+    private static async Task ExpectWriteAsync(
+        HttpClient writer,
+        HttpClient surveyor,
+        string label,
+        Func<HttpClient, Task<HttpResponseMessage>> asWriter,
+        Func<HttpClient, Task<HttpResponseMessage>> asSurveyor,
+        HttpStatusCode expected,
+        List<string> leaks,
+        List<string> misses)
+    {
+        var written = await asWriter(writer);
+        if (written.StatusCode != HttpStatusCode.NotFound)
+        {
+            leaks.Add($"{label} -> {(int)written.StatusCode} {await written.Content.ReadAsStringAsync()}");
+        }
+
+        var surveyed = await asSurveyor(surveyor);
+        if (surveyed.StatusCode != expected)
+        {
+            misses.Add($"{label} -> {(int)surveyed.StatusCode} {await surveyed.Content.ReadAsStringAsync()}");
+        }
+    }
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonDocument.Parse(body).RootElement.TryGetProperty("code", out var code) ? code.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private MultipartFormDataContent VersionForm(Drawing drawing)
+    {
+        var content = new ByteArrayContent(Encoding.ASCII.GetBytes($"%PDF-1.4\n% a revised drawing of nothing {suffix}\n%%EOF\n"));
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        return new MultipartFormDataContent { { content, "file", drawing.Name } };
+    }
+
+    private async Task<Guid> CreateCabinetAsync()
+    {
+        var response = await owner.PostAsJsonAsync("/api/v1/cabinets", new { name = $"Shelf {suffix}", description = (string?)null, parentId = (Guid?)null });
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
+        return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+    }
+
+    private async Task<long> KarstAreaTypeIdAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.FeatureTypes.Where(t => t.Code == "karst_area").Select(t => t.Id).SingleAsync();
+    }
+
+    private async Task<Guid> CreateAreaAsync(bool locationProtected)
+    {
+        var response = await owner.PostAsJsonAsync("/api/v1/features", new
+        {
+            kind = "generic",
+            name = $"Reach Area {Guid.NewGuid():N}"[..28],
+            featureTypeId = await KarstAreaTypeIdAsync(),
+            geometry = new
+            {
+                type = "Polygon",
+                coordinates = new[]
+                {
+                    new[]
+                    {
+                        new[] { 25.40, 45.50 }, new[] { 25.55, 45.50 }, new[] { 25.55, 45.62 },
+                        new[] { 25.40, 45.62 }, new[] { 25.40, 45.50 },
+                    },
+                },
+            },
+            locationProtected,
+            visibility = "authenticated",
+        });
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
+        return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+    }
+
+    private async Task ExpectAudienceAsync(Upload upload, Visibility visibility)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        foreach (var drawing in upload.Documents)
+        {
+            (await db.Documents.AsNoTracking().Where(d => d.Id == drawing.DocumentId).Select(d => d.Visibility).SingleAsync())
+                .ShouldBe(visibility, drawing.Name);
+        }
+    }
+
+    /// <summary>
+    /// The cave's drawings were narrowed to their uploader, the change history says so, and a
+    /// reader who may not place the cave no longer reads them by name — while their uploader still does.
+    /// </summary>
+    private async Task ExpectNarrowedAsync(Upload upload)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        foreach (var drawing in upload.Documents)
+        {
+            var stored = await db.Documents.AsNoTracking().SingleAsync(d => d.Id == drawing.DocumentId);
+            stored.Visibility.ShouldBe(Visibility.Private, drawing.Name);
+            stored.CavingGroupId.ShouldBeNull(drawing.Name);
+
+            var history = await db.AuditEntries.AsNoTracking()
+                .Where(e => e.EntityType == nameof(Document) && e.EntityId == drawing.DocumentId.ToString()
+                    && e.Action == AuditActions.Updated)
+                .Select(e => e.Changes)
+                .ToListAsync();
+            history.ShouldContain(c => c != null && c.Contains("\"Visibility\""), $"the change history of {drawing.Name}");
+
+            (await reader.GetAsync($"/api/v1/documents/{drawing.DocumentId}")).StatusCode
+                .ShouldBe(HttpStatusCode.NotFound, drawing.Name);
+            (await owner.GetAsync($"/api/v1/documents/{drawing.DocumentId}")).StatusCode
+                .ShouldBe(HttpStatusCode.OK, drawing.Name);
         }
     }
 
