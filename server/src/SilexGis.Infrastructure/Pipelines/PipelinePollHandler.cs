@@ -20,6 +20,14 @@ namespace SilexGis.Infrastructure.Pipelines;
 /// the others nothing. A project with a run that has not ended is passed over until it has; the
 /// head it moved to is seen at the next look. A branch that cannot be read is recorded on the
 /// project and builds nothing.
+/// <para>
+/// A watched link builds in its owner's name, so before its repository is asked anything the
+/// owner is asked whether they could build it by hand now. While they could not, nothing is
+/// fetched — their token is not used either — no build is queued, the head seen does not move,
+/// and the link says it is paused and since when: the commit that arrived meanwhile is built at
+/// the first look after the owner may again. Why the last look failed is another column and is
+/// left as it was.
+/// </para>
 /// </remarks>
 public sealed class PipelinePollHandler(
     SilexGisDbContext db,
@@ -28,8 +36,10 @@ public sealed class PipelinePollHandler(
     IOptions<PipelineOptions> options,
     IOptions<FilesOptions> filesOptions,
     IOptions<Surveys.SurveyCompilerOptions> compilerOptions,
+    Surveys.ISurveyCompiler compiler,
     TimeProvider clock,
-    ILogger<PipelinePollHandler> logger) : IProcessingJobHandler
+    ILogger<PipelinePollHandler> logger,
+    PipelineOwnerFitness fitness) : IProcessingJobHandler
 {
     public string Kind => ProcessingJobKinds.PipelinePoll;
 
@@ -48,13 +58,18 @@ public sealed class PipelinePollHandler(
             .Select(p => p.Id)
             .ToListAsync(ct);
 
+        // The compile service's shared folder is swept only while path mode is in use: otherwise the
+        // service cannot be asked, and what is there stays until it can.
+        var shared = compiler is Surveys.ServiceSurveyCompiler { PathModeInUse: true, SharedPathRoot: { } root } ? root : null;
         var work = await PipelineWork.PrepareAsync(
             db,
             settings.WorkRoot(filesOptions.Value.Root),
             PipelineWork.StaleAfter((int)compilerOptions.Value.Timeout.TotalSeconds),
             clock.GetUtcNow(),
             ct,
-            logger);
+            logger,
+            shared,
+            shared is null ? null : compiler.ReleaseProjectPlaceAsync);
         foreach (var id in ids)
         {
             ct.ThrowIfCancellationRequested();
@@ -66,6 +81,16 @@ public sealed class PipelinePollHandler(
             }
 
             project.LastPolledAt = clock.GetUtcNow();
+            if (await fitness.CheckAsync(project, project.OwnerUserId, ct) != PipelineOwnerVerdict.Fit)
+            {
+                project.WatchPausedCode = Domain.Access.PipelineProjectRules.OwnerUnfitCode;
+                project.WatchPausedSince ??= clock.GetUtcNow();
+                await db.SaveChangesAsync(ct);
+                continue;
+            }
+
+            project.WatchPausedCode = null;
+            project.WatchPausedSince = null;
             try
             {
                 string? token = null;
@@ -153,13 +178,22 @@ public sealed class PipelineScheduler(
         }
     }
 
-    /// <summary>Queues one job of <paramref name="kind"/> unless one is already waiting or running.</summary>
+    /// <summary>
+    /// Queues one job of <paramref name="kind"/> unless one is already waiting or running. Retention is
+    /// decided under the build store's lock, which every other place that queues it takes too.
+    /// </summary>
     private async Task QueueAsync(string kind, CancellationToken stoppingToken)
     {
         try
         {
             using var scope = scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            if (kind == ProcessingJobKinds.PipelineRetention)
+            {
+                await Engine.PipelineRetentionHandler.QueueDailyAsync(db, stoppingToken);
+                return;
+            }
+
             var pending = await db.ProcessingJobs.AnyAsync(
                 j => j.Kind == kind
                     && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running),

@@ -270,11 +270,32 @@ public static class MessageTemplateCatalog
     /// <summary>To administrators: what point clouds keep passed a threshold of their own cap.</summary>
     public const string NotifyStorageScansCap = "notify.storage-scans-cap";
 
+    /// <summary>To administrators: the builds of all linked repositories passed a threshold of their space limit.</summary>
+    public const string NotifyStoragePipelineCap = "notify.storage-pipeline-cap";
+
     /// <summary>To administrators: a disk the files or the processing worker write to is running short of free space.</summary>
     public const string NotifyStorageDiskLow = "notify.storage-disk-low";
 
     /// <summary>A build of a repository linked to a cave failed. Names the repository link and the step, never what went wrong.</summary>
     public const string NotifyPipelineRunFailed = "notify.pipeline-run-failed";
+
+    /// <summary>
+    /// A repository linked to a cave was handed to the recipient, who now owns it. Says who handed
+    /// it over and what owning one means, because it takes effect without being accepted.
+    /// </summary>
+    public const string NotifyPipelineProjectHandedOver = "notify.pipeline-project-handed-over";
+
+    /// <summary>
+    /// A build of a repository linked to a cave was not started because the space builds may take is
+    /// full. To whoever asked for it and to the full administrators; names the link, never what it holds.
+    /// </summary>
+    public const string NotifyPipelineRunStoreFull = "notify.pipeline-run-store-full";
+
+    /// <summary>
+    /// One linked repository's builds reached the warning percentage of its space limit, or the limit.
+    /// To the link's owner and whoever may build it; names the link and sizes, never what it holds.
+    /// </summary>
+    public const string NotifyPipelineProjectStore = "notify.pipeline-project-store";
 
     /// <summary>Languages every template ships in. A locale outside this set falls back to English.</summary>
     public static IReadOnlyList<string> Locales { get; } = ["en", "ro"];
@@ -1478,6 +1499,46 @@ public static class MessageTemplateCatalog
             }),
 
         new(
+            NotifyStoragePipelineCap,
+            MessageChannel.Email,
+            "To administrators: the builds of all linked repositories passed the notice or warning percentage of their space limit, or reached it.",
+            [AppName, DisplayName, "used", "cap", "percent", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "{appName} repository builds use {percent}% of their space",
+                    """
+                    Hello {displayName},
+
+                    Repository builds on {appName} use {used} of {cap} ({percent}%). Older
+                    builds will be removed automatically; builds may be refused when full. The
+                    limit is set on the settings page, under Repository builds.
+
+                    The storage report shows what fills the store and what could be deleted:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Construirile din depozite {appName} ocupă {percent}% din spațiul lor",
+                    """
+                    Bună ziua {displayName},
+
+                    Construirile din depozite de pe {appName} ocupă {used} din {cap} ({percent}%).
+                    Construirile mai vechi vor fi șterse automat; când spațiul este plin, construirile
+                    pot fi refuzate. Limita se stabilește în pagina de setări, la Construiri din
+                    depozite.
+
+                    Raportul de stocare arată ce ocupă spațiul și ce s-ar putea șterge:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        new(
             NotifyStorageDiskLow,
             MessageChannel.Email,
             "To administrators: a disk the files or the processing worker write to is running short of free space.",
@@ -1796,6 +1857,97 @@ public static class MessageTemplateCatalog
                     """),
             }),
 
+        // Names the link and nothing it holds, as the failure notice does; the sentence is the same
+        // for both limits, which an administrator tells apart on the cave's page and the settings page.
+        new(
+            NotifyPipelineRunStoreFull,
+            MessageChannel.Email,
+            "A build of a repository linked to a cave was not started because the space builds may take is full.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "The build of {projectName} was not started: no space left",
+                    """
+                    Hello {displayName},
+
+                    A build of the repository {projectName}, linked to the cave {caveName} on
+                    {appName}, was not started: the repository's builds, or all repositories'
+                    builds together, have no space left. Older builds are removed to make room,
+                    but each repository's newest builds and the builds kept by hand are never
+                    removed. A build can stop being kept on the cave's page, or an administrator
+                    can raise the limit on the settings page, under Repository builds.
+
+                    The cave's page shows the build:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Construirea {projectName} nu a fost pornită: nu mai este spațiu",
+                    """
+                    Bună ziua {displayName},
+
+                    O construire a depozitului {projectName}, legat de peștera {caveName} pe
+                    {appName}, nu a fost pornită: construirile depozitului, sau ale tuturor
+                    depozitelor împreună, nu mai au spațiu. Construirile mai vechi sunt șterse
+                    pentru a face loc, dar cele mai noi construiri ale fiecărui depozit și cele
+                    păstrate anume nu sunt șterse niciodată. Păstrarea unei construiri poate fi
+                    anulată în pagina peșterii, sau un administrator poate mări limita în pagina
+                    de setări, la Construiri din depozite.
+
+                    Pagina peșterii arată construirea:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // Names the link and sizes and nothing the builds hold, as the refused-build notice does.
+        new(
+            NotifyPipelineProjectStore,
+            MessageChannel.Email,
+            "One repository linked to a cave: its builds reached the warning percentage of its space limit, or the limit itself.",
+            [AppName, DisplayName, "projectName", "caveName", "used", "cap", "percent", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "The builds of {projectName} use {percent}% of their space",
+                    """
+                    Hello {displayName},
+
+                    The builds of the repository {projectName}, linked to the cave {caveName} on
+                    {appName}, use {used} of {cap} ({percent}%). The oldest builds will be
+                    removed to make room; keep a build to protect it. When the newest and the kept
+                    builds alone fill the space, new builds are refused.
+
+                    The cave's page shows the builds:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Construirile {projectName} ocupă {percent}% din spațiul lor",
+                    """
+                    Bună ziua {displayName},
+
+                    Construirile depozitului {projectName}, legat de peștera {caveName} pe
+                    {appName}, ocupă {used} din {cap} ({percent}%). Cele mai vechi construiri vor
+                    fi șterse pentru a face loc; o construire păstrată anume este ferită de
+                    ștergere. Când cele mai noi construiri și cele păstrate umplu singure spațiul,
+                    construirile noi sunt refuzate.
+
+                    Pagina peșterii arată construirile:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
         // Names the link and the step and nothing of what failed: a build's own words can quote the
         // repository's files, and those are for the cave's page, where they are read under its rules.
         new(
@@ -1826,6 +1978,47 @@ public static class MessageTemplateCatalog
                     Construirea depozitului {projectName}, legat de peștera {caveName} pe {appName},
                     nu a reușit la pasul {stepName}. Pagina peșterii arată construirea și ce nu a
                     mers:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // Sent the moment a link changes hands: nothing waits for the new owner to accept, so the
+        // message is where they learn what they now hold and what it costs them.
+        new(
+            NotifyPipelineProjectHandedOver,
+            MessageChannel.Email,
+            "A repository linked to a cave was handed to the recipient, who now owns it.",
+            [AppName, DisplayName, ActorName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "You now own the repository {projectName}",
+                    """
+                    Hello {displayName},
+
+                    {actorName} handed you the repository {projectName}, linked to the cave
+                    {caveName} on {appName}. You now own it: builds made automatically when its
+                    branch changes are made in your name, and your account cannot be deleted while
+                    you own it. The saved access token stays in use; replace it if it was somebody's
+                    personal one. You may hand the repository on, or back, from the cave's page:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Acum ești proprietarul depozitului {projectName}",
+                    """
+                    Bună ziua {displayName},
+
+                    {actorName} ți-a predat depozitul {projectName}, legat de peștera {caveName}
+                    pe {appName}. Acum îți aparține: construirile făcute automat când i se schimbă
+                    ramura se fac în numele tău, iar contul tău nu poate fi șters cât timp îl deții.
+                    Tokenul de acces salvat rămâne în folosință; înlocuiește-l dacă era personal al
+                    cuiva. Poți preda depozitul mai departe, sau înapoi, de pe pagina peșterii:
 
                     {url}
 

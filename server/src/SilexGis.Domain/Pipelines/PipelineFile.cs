@@ -19,13 +19,22 @@ public sealed record PipelineOutput(string Id, string Export);
 /// <param name="Outputs">What Therion is asked to export; null for the installation's defaults.</param>
 public sealed record PipelineTarget(string Id, string Thconfig, int? Scale, IReadOnlyList<PipelineOutput>? Outputs)
 {
+    /// <summary>
+    /// Whether every commit is compiled and made a version, even one that changes nothing the
+    /// build reads: for a repository whose files a program outside Therion changes. Left out of the
+    /// definition's hash while false, so a definition that does not ask keeps the hash it had.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EveryCommit { get; init; }
+
     /// <summary>The target as the planner takes it.</summary>
     public PlannerTarget ToPlannerTarget() => new(
         Id,
         Thconfig,
         Scale,
         Outputs?.Select(o => o.Export).ToList(),
-        Outputs?.ToDictionary(o => o.Export, o => o.Id, StringComparer.Ordinal));
+        Outputs?.ToDictionary(o => o.Export, o => o.Id, StringComparer.Ordinal),
+        EveryCommit);
 }
 
 /// <summary>

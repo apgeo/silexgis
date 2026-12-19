@@ -7,7 +7,11 @@ namespace SilexGis.Domain.Pipelines;
 /// <param name="ExitCode">The exit code; −1 when no exit was seen (the engine stopped waiting).</param>
 /// <param name="TimedOut">A timeout fired — the runner's own, or the engine's backstop; never because of a cancel.</param>
 /// <param name="CancelRequested">The engine delivered a cancel to this attempt. Never true for a step that is not cancellable: none is delivered to it.</param>
-public sealed record LaunchObservation(int ExitCode, bool TimedOut, bool CancelRequested);
+/// <param name="Unsettled">
+/// The runner said that something the step started may still be running: the step's folder is kept
+/// as it is, and a cancelled attempt says why.
+/// </param>
+public sealed record LaunchObservation(int ExitCode, bool TimedOut, bool CancelRequested, bool Unsettled = false);
 
 /// <summary>What reading a step's result found.</summary>
 public enum ResultReading
@@ -52,7 +56,10 @@ public static class StepExitCodes
 /// How an attempt ended, decided in one place from what the launcher saw and what the step said.
 /// </summary>
 /// <param name="Status">The attempt's ending.</param>
-/// <param name="ErrorCode">Why it did not succeed; null when it did or when it was cancelled.</param>
+/// <param name="ErrorCode">
+/// Why it did not succeed; null when it did, and when it was cancelled — but for a cancelled attempt
+/// that ended unsettled, which says so.
+/// </param>
 /// <param name="Message">The fixed sentence for <paramref name="ErrorCode"/>; never the step's own words.</param>
 public sealed record StepVerdict(PipelineAttemptStatus Status, string? ErrorCode, string? Message)
 {
@@ -66,7 +73,10 @@ public sealed record StepVerdict(PipelineAttemptStatus Status, string? ErrorCode
     /// result: a step that says it succeeded while its process failed is not believed. A cancel
     /// delivered to the attempt turns any ending that is not a clean success into a cancellation,
     /// so a step that dies of being stopped is not reported as broken; one that finished its work
-    /// anyway succeeds, because its outputs are good.
+    /// anyway succeeds, because its outputs are good. A stop whose runner could not confirm that
+    /// everything the step started has ended is a cancellation that says so
+    /// (<see cref="PipelineFailureSentences.CompileUnsettled"/>): its folder is kept for the
+    /// administrator, and the build page is where whoever stopped it learns that.
     /// </remarks>
     public static StepVerdict Judge(LaunchObservation launch, ResultReading reading, StepResult? result, OutputCheck outputs)
     {
@@ -82,7 +92,7 @@ public sealed record StepVerdict(PipelineAttemptStatus Status, string? ErrorCode
 
         if (launch.CancelRequested && (launch.ExitCode != StepExitCodes.Ok || !valid))
         {
-            return Cancelled();
+            return Cancelled(launch.Unsettled);
         }
 
         if (launch.ExitCode == StepExitCodes.RefusedInput)
@@ -106,7 +116,7 @@ public sealed record StepVerdict(PipelineAttemptStatus Status, string? ErrorCode
 
         if (status == StepContract.StatusCancelled)
         {
-            return launch.CancelRequested ? Cancelled() : Failed(PipelineFailureSentences.StepFailed);
+            return launch.CancelRequested ? Cancelled(launch.Unsettled) : Failed(PipelineFailureSentences.StepFailed);
         }
 
         if (status != StepContract.StatusOk)
@@ -129,5 +139,7 @@ public sealed record StepVerdict(PipelineAttemptStatus Status, string? ErrorCode
     private static StepVerdict Failed(string code) =>
         new(PipelineAttemptStatus.Failed, code, PipelineFailureSentences.For(code));
 
-    private static StepVerdict Cancelled() => new(PipelineAttemptStatus.Cancelled, null, null);
+    private static StepVerdict Cancelled(bool unsettled) => unsettled
+        ? new(PipelineAttemptStatus.Cancelled, PipelineFailureSentences.CompileUnsettled, PipelineFailureSentences.For(PipelineFailureSentences.CompileUnsettled))
+        : new(PipelineAttemptStatus.Cancelled, null, null);
 }

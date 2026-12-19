@@ -142,6 +142,28 @@ public sealed partial class PipelineArtefactStore
 
     public bool Exists(string sha256) => File.Exists(BlobPath(sha256));
 
+    /// <summary>
+    /// Whether <paramref name="sha256"/> is a name a blob can have: 64 lower-case hexadecimal digits.
+    /// A row naming anything else names no stored file.
+    /// </summary>
+    public static bool IsBlobName(string? sha256) => sha256 is not null && BlobName().IsMatch(sha256);
+
+    /// <summary>
+    /// Whether the blob a row names is stored whole: the name is a blob's, the file is there, and it
+    /// holds as many bytes as the row says. A damaged disk can leave a file short; it is then as good
+    /// as gone.
+    /// </summary>
+    public bool Holds(string sha256, long sizeBytes)
+    {
+        if (!IsBlobName(sha256))
+        {
+            return false;
+        }
+
+        var file = new FileInfo(BlobPath(sha256));
+        return file.Exists && file.Length == sizeBytes;
+    }
+
     public Stream OpenRead(string sha256) =>
         new FileStream(BlobPath(sha256), FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true);
 
@@ -194,28 +216,62 @@ public sealed partial class PipelineArtefactStore
         }
     }
 
-    /// <summary>Sets the blob's modification time to now; nothing when it is not stored.</summary>
-    public void Touch(string sha256)
+    /// <summary>
+    /// Sets the blob's modification time to now, and says whether it was there to be touched. A blob
+    /// found missing is one the collector took: whoever was about to rely on it must look elsewhere.
+    /// </summary>
+    public bool Touch(string sha256)
     {
         var blob = BlobPath(sha256);
         lock (moves)
         {
-            SetYoung(blob);
+            return SetYoung(blob);
         }
     }
 
-    private static void SetYoung(string blob)
+    private static bool SetYoung(string blob)
     {
         try
         {
             File.SetLastWriteTimeUtc(blob, DateTime.UtcNow);
+            return true;
         }
         catch (FileNotFoundException)
         {
+            return false;
         }
         catch (DirectoryNotFoundException)
         {
+            return false;
         }
+    }
+
+    /// <summary>
+    /// What the store's blobs take on the disk and how many there are, by a walk of its folder: named
+    /// or not, so a figure for the disk rather than for the limits, which count what rows name.
+    /// </summary>
+    public (long Bytes, int Files) Measure()
+    {
+        var blobs = Path.Combine(Root, BlobFolder);
+        if (!Directory.Exists(blobs))
+        {
+            return (0, 0);
+        }
+
+        long bytes = 0;
+        var files = 0;
+        var walk = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        foreach (var file in new DirectoryInfo(blobs).EnumerateFiles("*", walk))
+        {
+            // The length is the one the walk read, so a blob collected meanwhile is still counted.
+            if (BlobName().IsMatch(file.Name))
+            {
+                bytes += file.Length;
+                files++;
+            }
+        }
+
+        return (bytes, files);
     }
 
     /// <summary>The free space on the disk the store is on.</summary>
@@ -325,7 +381,7 @@ public sealed partial class PipelineArtefactStore
     /// <exception cref="ArgumentException">The name is not 64 lower-case hex.</exception>
     public string BlobPath(string sha256)
     {
-        if (sha256 is null || !BlobName().IsMatch(sha256))
+        if (!IsBlobName(sha256))
         {
             throw new ArgumentException("A blob is named by 64 lower-case hexadecimal digits.", nameof(sha256));
         }

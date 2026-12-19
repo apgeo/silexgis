@@ -73,6 +73,12 @@ public static class AdminSettingsEndpoints
         admin.MapPut("/survey-uploads", SaveSurveyUploadsAsync)
             .WithValidation<SurveyUploadSettingsDto>()
             .WithSummary("Saves what the installation decides about surveys sent from a field device: whether a cave an upload created takes that upload's first model as its shape.");
+        admin.MapPut("/repository-builds", SaveRepositoryBuildsAsync)
+            .WithValidation<RepositoryBuildSettingsDto>()
+            .WithSummary("Saves whether every commit of a linked Therion repository is compiled and made a version, even one that changes nothing a build reads.");
+        admin.MapPut("/repository-build-limits", SaveRepositoryBuildLimitsAsync)
+            .WithValidation<RepositoryBuildLimitsDto>()
+            .WithSummary("Saves how many builds of linked Therion repositories are kept and how much space they may take, per repository and for all of them together.");
         admin.MapPut("/test-data", SaveTestDataAsync)
             .WithValidation<TestDataSettingsWriteRequest>()
             .WithSummary(
@@ -374,6 +380,88 @@ public static class AdminSettingsEndpoints
 
         return TypedResults.Ok(await AnswerSavedAsync(
             http, transaction, settings, AppSettingSections.SurveyUploads, emailDelivery, smsDelivery, testData.Value, ct));
+    }
+
+    private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveRepositoryBuildsAsync(
+        RepositoryBuildSettingsDto request,
+        HttpContext http,
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IAppSettingsService settings,
+        IEmailDelivery emailDelivery,
+        ISmsDelivery smsDelivery,
+        IOptions<TestDataOptions> testData,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!AccessEvaluator.Decide(ctx, AccessDomain.Settings, AccessAction.Write, null).Allowed)
+        {
+            return ApiProblems.Forbidden("access.forbidden");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await HoldSectionAsync(http, db, settings, AppSettingSections.RepositoryBuilds, testData.Value, ct) is { } stale)
+        {
+            return stale;
+        }
+
+        await settings.SaveAsync(
+            AppSettingSections.RepositoryBuilds,
+            new RepositoryBuildSettings { CompileEveryCommit = request.CompileEveryCommit },
+            ct);
+
+        return TypedResults.Ok(await AnswerSavedAsync(
+            http, transaction, settings, AppSettingSections.RepositoryBuilds, emailDelivery, smsDelivery, testData.Value, ct));
+    }
+
+    private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveRepositoryBuildLimitsAsync(
+        RepositoryBuildLimitsDto request,
+        HttpContext http,
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IAppSettingsService settings,
+        IEmailDelivery emailDelivery,
+        ISmsDelivery smsDelivery,
+        IOptions<TestDataOptions> testData,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!AccessEvaluator.Decide(ctx, AccessDomain.Settings, AccessAction.Write, null).Allowed)
+        {
+            return ApiProblems.Forbidden("access.forbidden");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await HoldSectionAsync(http, db, settings, AppSettingSections.RepositoryBuildLimits, testData.Value, ct) is { } stale)
+        {
+            return stale;
+        }
+
+        // Lowered limits take effect at the next build of a repository and at the daily clean-up,
+        // not here: removing builds is the clean-up's work, done under the store's own lock.
+        await settings.SaveAsync(
+            AppSettingSections.RepositoryBuildLimits,
+            new RepositoryBuildLimitSettings
+            {
+                KeepRuns = request.KeepRuns,
+                KeepNewestRuns = request.KeepNewestRuns,
+                ProjectStoreMaxBytes = request.ProjectStoreMaxBytes,
+                StoreMaxBytes = request.StoreMaxBytes,
+            },
+            ct);
+
+        return TypedResults.Ok(await AnswerSavedAsync(
+            http, transaction, settings, AppSettingSections.RepositoryBuildLimits, emailDelivery, smsDelivery, testData.Value, ct));
     }
 
     private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveProtectionAsync(
@@ -990,6 +1078,9 @@ public static class AdminSettingsEndpoints
             AppSettingSections.TestData => new TestDataSettingsDto((await settings.GetTestDataAsync(ct)).Enabled, testData.Allowed),
             AppSettingSections.MapSymbols => MapSymbolsShown(await settings.GetMapSymbolsAsync(ct)),
             AppSettingSections.ActivityLog => ActivityLogShown(await settings.GetActivityLogAsync(ct)),
+            AppSettingSections.RepositoryBuilds =>
+                new RepositoryBuildSettingsDto((await settings.GetRepositoryBuildsAsync(ct)).CompileEveryCommit),
+            AppSettingSections.RepositoryBuildLimits => RepositoryBuildLimitsShown(await settings.GetRepositoryBuildLimitsAsync(ct)),
             _ => throw new ArgumentOutOfRangeException(nameof(section), section, "Not a section of the settings page."),
         };
 
@@ -1019,6 +1110,8 @@ public static class AdminSettingsEndpoints
         var generator = await Read<TestDataSettingsDto>(AppSettingSections.TestData);
         var symbols = await Read<MapSymbolSettingsDto>(AppSettingSections.MapSymbols);
         var activityLog = await Read<ActivityLogSettingsDto>(AppSettingSections.ActivityLog);
+        var repositoryBuilds = await Read<RepositoryBuildSettingsDto>(AppSettingSections.RepositoryBuilds);
+        var repositoryBuildLimits = await Read<RepositoryBuildLimitsDto>(AppSettingSections.RepositoryBuildLimits);
 
         return new AdminSettingsDto(
             mail.Shown,
@@ -1035,6 +1128,8 @@ public static class AdminSettingsEndpoints
             generator.Shown,
             symbols.Shown,
             activityLog.Shown,
+            repositoryBuilds.Shown,
+            repositoryBuildLimits.Shown,
             await emailDelivery.IsConfiguredAsync(ct),
             await smsDelivery.IsConfiguredAsync(ct),
             notices ?? [],
@@ -1052,8 +1147,15 @@ public static class AdminSettingsEndpoints
                 surveyUploads.Version,
                 generator.Version,
                 symbols.Version,
-                activityLog.Version));
+                activityLog.Version,
+                repositoryBuilds.Version,
+                repositoryBuildLimits.Version));
     }
+
+    // The values as stored, not as held in range: the page shows what was saved or configured, and
+    // the validator refuses an out-of-range value on the way back in.
+    private static RepositoryBuildLimitsDto RepositoryBuildLimitsShown(RepositoryBuildLimitSettings limits) =>
+        new(limits.KeepRuns, limits.KeepNewestRuns, limits.ProjectStoreMaxBytes, limits.StoreMaxBytes);
 
     private static MailSettingsDto MailShown(MailSettings mail) =>
         new(

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Settings;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
@@ -17,23 +18,25 @@ namespace SilexGis.Infrastructure.Pipelines.Planning;
 
 /// <summary>
 /// The application's plan source: the definition a run is built by — the commit's pipeline file
-/// when the fetch found one, else the project's own settings, which are a definition extending the
-/// default template — checked, resolved and handed to the planner with what this installation's
-/// compiler can do.
+/// when the fetch found one, else the project's own settings, which are a document of the file's
+/// own schema — checked, resolved against the shipped templates and the one of the installation's
+/// it names, and handed to the planner with what this installation's compiler can do.
 /// </summary>
 /// <remarks>
 /// One path, two sources: the project's stored settings go through the same validation and the
-/// same template as a file. The file wins whole — when the commit has one, the project's stored
-/// path and scale are not used, and nothing of the two is merged. The file is read from the
+/// same templates as a file. The file wins whole — when the commit has one, the project's stored
+/// settings are not used, and nothing of the two is merged. The file is read from the
 /// artefact store, as the fetch stored it from the pinned commit, never from a working tree.
 /// </remarks>
 public sealed class PipelineDefinitionReader(
     SilexGisDbContext db,
     PipelineArtefactStore store,
+    PipelineTemplateStore templates,
     ISurveyCompiler compiler,
     IOptions<SurveyCompilerOptions> compilerOptions,
     IOptions<SurveyUploadOptions> uploadOptions,
     IOptions<PipelineOptions> options,
+    IAppSettingsService settings,
     ILogger<PipelineDefinitionReader> logger) : IRunPlanSource
 {
     /// <summary>The port the fetch stores a commit's pipeline file on.</summary>
@@ -73,13 +76,14 @@ public sealed class PipelineDefinitionReader(
                 return new PlannerResult(null, [problem]);
             }
 
-            checkedDefinition = PipelineFileValidator.Validate(read.Root!, read.Positions, read.PlainScalars);
+            checkedDefinition = PipelineFileValidator.Validate(
+                read.Root!, read.Positions, read.PlainScalars, await templates.CatalogueForAsync(read.Root!, ct));
         }
         else
         {
             source = PipelineDefinitionSource.Project;
             checkedDefinition = JsonNode.Parse(project.Definition) is JsonObject stored
-                ? PipelineFileValidator.Validate(stored, null, null)
+                ? PipelineFileValidator.Validate(stored, null, null, await templates.CatalogueForAsync(stored, ct))
                 : new PipelineFileResult(null, []);
 
             // The settings are edited through the project's form, not written as a file: whatever
@@ -101,6 +105,7 @@ public sealed class PipelineDefinitionReader(
         // This version builds one target; the schema and the template allow no more.
         var target = definition.Targets[0].ToPlannerTarget();
         var uploads = uploadOptions.Value;
+        var builds = await settings.GetRepositoryBuildsAsync(ct);
         return PipelinePlanner.Plan(new PlannerInput(
             run.Id,
             project.Id,
@@ -117,7 +122,8 @@ public sealed class PipelineDefinitionReader(
             uploads.AlwaysOutputList(),
             new CompilerState(compiler.IsAvailable, compiler.IsAvailable && compiler.Confined, (int)compilerOptions.Value.Timeout.TotalSeconds),
             run.RetryOfRunId,
-            run.RetryFromStep));
+            run.RetryFromStep,
+            EveryCommit: builds.CompileEveryCommit));
     }
 
     /// <summary>

@@ -42,7 +42,12 @@ public static class StepResourceClasses
 /// <param name="Kind">What it carries (<see cref="ArtefactKinds"/>); an input takes only an output of the same kind.</param>
 /// <param name="Many">The port carries any number of files, not one.</param>
 /// <param name="Optional">A step may run without it (an input), or end without writing it (an output).</param>
-public sealed record StepPort(string Name, string Kind, bool Many = false, bool Optional = false);
+/// <param name="InKey">
+/// Whether an input port's files are part of the step's reuse key. False only for a port whose
+/// files the step is handed but whose bearing on the result another input already states: the
+/// commit's snapshot for a compile keyed on the list of what the build reads.
+/// </param>
+public sealed record StepPort(string Name, string Kind, bool Many = false, bool Optional = false, bool InKey = true);
 
 /// <summary>What a step is allowed while it runs, and what its runner must be able to hold it to.</summary>
 /// <param name="Network">Whether it may reach the network: <c>none</c> or <c>egress</c>.</param>
@@ -113,6 +118,12 @@ public interface IStepType
 
     /// <summary>Named by old runs only; never planned, never dispatched.</summary>
     bool Retired => false;
+
+    /// <summary>
+    /// The output ports whose files a later run of the same key is compared on: when two runs of
+    /// equal keys made different files there, the step is not repeatable, which the run notes.
+    /// </summary>
+    IReadOnlyList<string> CanaryPorts => [];
 }
 
 /// <summary>The <c>id@version</c> name a plan and a step row give a step type.</summary>
@@ -156,6 +167,9 @@ public static class ArtefactKinds
     public const string TherionOutput = "therion.output";
 
     public const string TherionLog = "therion.log";
+
+    /// <summary>The list of every file a Therion build reads, with its hash (<c>silexgis/therion-inputs@1</c>).</summary>
+    public const string TherionInputs = "therion.inputs";
 }
 
 /// <summary>
@@ -168,11 +182,15 @@ public static class PipelineSteps
     public static IReadOnlyList<IStepType> All { get; } =
     [
         new GitFetchStepType(),
+        new TherionInputsStepType(),
         new TherionCompileStepType(),
         new IngestUploadStepType(),
-        new RetiredStepType("git.fetch", "Fetch the commit", StepPlacements.Api),
-        new RetiredStepType("therion.compile", "Compile with Therion", StepPlacements.TherionWorker),
-        new RetiredStepType("ingest.upload", "Import as a survey version", StepPlacements.Api),
+        new IngestArchiveStepType(),
+        new RetiredStepType("git.fetch", 1, "Fetch the commit", StepPlacements.Api),
+        new RetiredStepType("therion.compile", 1, "Compile with Therion", StepPlacements.TherionWorker),
+        new RetiredStepType("ingest.upload", 1, "Import as a survey version", StepPlacements.Api),
+        new RetiredStepType("therion.compile", 2, "Compile with Therion", StepPlacements.TherionWorker),
+        new RetiredStepType("ingest.upload", 2, "Import as a survey version", StepPlacements.Api),
     ];
 
     private static readonly Dictionary<string, IStepType> ByName =
@@ -183,9 +201,13 @@ public static class PipelineSteps
 
     public const string GitFetch = "git.fetch@2";
 
-    public const string TherionCompile = "therion.compile@2";
+    public const string TherionInputs = "therion.inputs@1";
 
-    public const string IngestUpload = "ingest.upload@2";
+    public const string TherionCompile = "therion.compile@3";
+
+    public const string IngestUpload = "ingest.upload@3";
+
+    public const string IngestArchive = "ingest.archive@1";
 }
 
 /// <summary>
@@ -247,18 +269,66 @@ internal sealed class GitFetchStepType : IStepType
     public StepSandbox? Sandbox => null;
 }
 
-/// <summary><c>therion.compile@2</c>: unpack the snapshot, write the build's configuration around the repository's own, compile.</summary>
+/// <summary>
+/// <c>therion.inputs@1</c>: the list of every file the build reads, found by reading what the
+/// configuration mentions, with each file's hash — what the compile's reuse key is made of.
+/// </summary>
+/// <remarks>
+/// Not reusable, so it runs on every build: a list kept from an earlier build would carry the
+/// reading rules of the version that wrote it. It runs nothing of the repository's and only reads
+/// text, so it needs no sandbox.
+/// </remarks>
+internal sealed class TherionInputsStepType : IStepType
+{
+    public string Id => "therion.inputs";
+
+    public int Version => 1;
+
+    public string DisplayName => "Find what the build reads";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } = [new("source", ArtefactKinds.GitSnapshot)];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [new("inputs", ArtefactKinds.TherionInputs)];
+
+    public string ParameterSchemaJson => StepParameterSchemas.TherionInputs;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(10);
+
+    public bool Cancellable => true;
+
+    public bool Reusable => false;
+
+    public bool ReuseIncludesToolVersion => false;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary><c>therion.compile@3</c>: unpack the snapshot, write the build's configuration around the repository's own, compile.</summary>
+/// <remarks>
+/// Its reuse key holds the list of what the build reads and not the snapshot: a commit that
+/// changes only files the build does not read compiles nothing.
+/// </remarks>
 internal sealed class TherionCompileStepType : IStepType
 {
     public string Id => "therion.compile";
 
-    public int Version => 2;
+    public int Version => 3;
 
     public string DisplayName => "Compile with Therion";
 
     public string Placement => StepPlacements.TherionWorker;
 
-    public IReadOnlyList<StepPort> Inputs { get; } = [new("source", ArtefactKinds.GitSnapshot)];
+    public IReadOnlyList<StepPort> Inputs { get; } =
+    [
+        new("source", ArtefactKinds.GitSnapshot, InKey: false),
+        new("inputs", ArtefactKinds.TherionInputs),
+    ];
+
+    public IReadOnlyList<string> CanaryPorts { get; } = ["outputs"];
 
     public IReadOnlyList<StepPort> Outputs { get; } =
     [
@@ -284,16 +354,18 @@ internal sealed class TherionCompileStepType : IStepType
     public StepSandbox? Sandbox { get; } = new(StepSandbox.NoNetwork, StepSandbox.ReadOnlyInputs, StepSandbox.Confined);
 }
 
-/// <summary><c>ingest.upload@2</c>: the build as the next version of the project's survey.</summary>
+/// <summary><c>ingest.upload@3</c>: a compiled build as the next version of the project's survey.</summary>
 /// <remarks>
 /// Not cancellable: the import writes a survey version in several saves, and stopping between them
-/// would leave a half-written one.
+/// would leave a half-written one. Its key holds what the build read and what the compile made,
+/// not the snapshot, so a commit that changes nothing the build reads imports nothing — as long as
+/// the version the earlier import made is still the survey's newest.
 /// </remarks>
 internal sealed class IngestUploadStepType : IStepType
 {
     public string Id => "ingest.upload";
 
-    public int Version => 2;
+    public int Version => 3;
 
     public string DisplayName => "Import as a survey version";
 
@@ -301,7 +373,8 @@ internal sealed class IngestUploadStepType : IStepType
 
     public IReadOnlyList<StepPort> Inputs { get; } =
     [
-        new("source", ArtefactKinds.GitSnapshot),
+        new("source", ArtefactKinds.GitSnapshot, InKey: false),
+        new("inputs", ArtefactKinds.TherionInputs),
         new("config", ArtefactKinds.TherionConfig, Optional: true),
         new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
         new("log", ArtefactKinds.TherionLog, Optional: true),
@@ -328,12 +401,50 @@ internal sealed class IngestUploadStepType : IStepType
     public StepSandbox? Sandbox => null;
 }
 
-/// <summary>A type the first plan format named. Kept so old runs can be listed with a name; never planned or run.</summary>
-internal sealed class RetiredStepType(string id, string displayName, string placement) : IStepType
+/// <summary>
+/// <c>ingest.archive@1</c>: a build this installation cannot compile, archived as the next version
+/// of the project's survey.
+/// </summary>
+/// <remarks>
+/// A type of its own because it has nothing but the snapshot to be keyed on: without a compiler
+/// there is no list of what the build reads, and the configuration may not even be there. So the
+/// snapshot is in its key, and each new commit is a new version.
+/// </remarks>
+internal sealed class IngestArchiveStepType : IStepType
+{
+    public string Id => "ingest.archive";
+
+    public int Version => 1;
+
+    public string DisplayName => "Archive as a survey version";
+
+    public string Placement => StepPlacements.Api;
+
+    public IReadOnlyList<StepPort> Inputs { get; } = [new("source", ArtefactKinds.GitSnapshot)];
+
+    public IReadOnlyList<StepPort> Outputs { get; } = [];
+
+    public string ParameterSchemaJson => StepParameterSchemas.IngestArchive;
+
+    public string ResourceClass => StepResourceClasses.Small;
+
+    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(10);
+
+    public bool Cancellable => false;
+
+    public bool Reusable => true;
+
+    public bool ReuseIncludesToolVersion => false;
+
+    public StepSandbox? Sandbox => null;
+}
+
+/// <summary>A type an earlier plan format named. Kept so old runs can be listed with a name; never planned or run.</summary>
+internal sealed class RetiredStepType(string id, int version, string displayName, string placement) : IStepType
 {
     public string Id => id;
 
-    public int Version => 1;
+    public int Version => version;
 
     public string DisplayName => displayName;
 
@@ -446,16 +557,36 @@ internal static class StepParameterSchemas
         },
     });
 
+    // Everything the reader is given that shapes the two configurations a build writes, so two
+    // builds that differ only there never share a list.
+    public static readonly string TherionInputs = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "thconfig", "scale", "scaleGiven", "exports" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["thconfig"] = ThconfigProperty,
+            ["scale"] = ScaleProperty,
+            ["scaleGiven"] = new Dictionary<string, object> { ["type"] = "boolean" },
+            ["exports"] = ExportsProperty,
+            // True: the build is keyed on the whole commit whatever the reading finds, so every
+            // commit compiles and makes a version.
+            ["everyCommit"] = new Dictionary<string, object> { ["type"] = "boolean" },
+        },
+    });
+
     public static readonly string IngestUpload = Write(new Dictionary<string, object>
     {
         ["$schema"] = Draft,
         ["type"] = "object",
         ["additionalProperties"] = false,
-        ["required"] = new[] { "into", "mode" },
+        ["required"] = new[] { "into", "mode", "thconfig", "scale", "exports", "outputIds" },
         ["properties"] = new Dictionary<string, object>
         {
             ["into"] = new Dictionary<string, object> { ["const"] = "survey-upload" },
-            ["mode"] = new Dictionary<string, object> { ["enum"] = new[] { "compiled", "archive" } },
+            ["mode"] = new Dictionary<string, object> { ["const"] = "compiled" },
             ["target"] = new Dictionary<string, object>
             {
                 ["anyOf"] = new object[] { new Dictionary<string, object> { ["type"] = "null" }, TargetIdProperty },
@@ -464,6 +595,27 @@ internal static class StepParameterSchemas
             ["scale"] = ScaleProperty,
             ["exports"] = ExportsProperty,
             ["outputIds"] = OutputIdsProperty,
+        },
+    });
+
+    // The version an archive makes records the configuration and the scale the project names,
+    // though nothing is compiled with them.
+    public static readonly string IngestArchive = Write(new Dictionary<string, object>
+    {
+        ["$schema"] = Draft,
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "into", "mode" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["into"] = new Dictionary<string, object> { ["const"] = "survey-upload" },
+            ["mode"] = new Dictionary<string, object> { ["const"] = "archive" },
+            ["target"] = new Dictionary<string, object>
+            {
+                ["anyOf"] = new object[] { new Dictionary<string, object> { ["type"] = "null" }, TargetIdProperty },
+            },
+            ["thconfig"] = ThconfigProperty,
+            ["scale"] = ScaleProperty,
         },
     });
 

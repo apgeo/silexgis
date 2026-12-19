@@ -2,10 +2,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Settings;
 using SilexGis.Domain.Storage;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Scans;
 
 namespace SilexGis.Infrastructure.Storage;
@@ -88,6 +91,22 @@ public sealed record StorageFigures(
 
     /// <summary>How full the installation is: the worst of its cap, the scans' cap and the two volumes.</summary>
     public StorageLevel Level => StorageRules.Worst(Levels.Values);
+
+    /// <summary>What the builds of all linked repositories keep, counted over the stored files their rows name; zero when not read.</summary>
+    public long PipelineStoreUsedBytes { get; init; }
+
+    /// <summary>The space all repositories' builds may take together, or null for none (or when builds are not offered).</summary>
+    public long? PipelineStoreCapBytes { get; init; }
+
+    /// <summary>
+    /// Every ceiling administrators are warned about: those of <see cref="Levels"/> and the repository
+    /// builds' own. The builds' ceiling is kept out of <see cref="Level"/>, because nothing an upload
+    /// stores counts against it, and a full build store must not read as a full installation.
+    /// </summary>
+    public IReadOnlyDictionary<StorageLimitKind, StorageLevel> AlertLevels => new Dictionary<StorageLimitKind, StorageLevel>(Levels)
+    {
+        [StorageLimitKind.PipelineStore] = StorageRules.LevelOf(PipelineStoreUsedBytes, PipelineStoreCapBytes, Thresholds),
+    };
 }
 
 /// <summary>
@@ -102,6 +121,8 @@ public sealed class StorageFiguresService(
     IOptions<FilesOptions> files,
     IOptions<ScanOptions> scans,
     IOptions<StorageOptions> storage,
+    IOptions<PipelineOptions> pipeline,
+    IAppSettingsService settings,
     ScanWorkerHandoff handoff,
     TimeProvider clock)
 {
@@ -151,6 +172,27 @@ public sealed class StorageFiguresService(
             handoff.Enabled ? WorkerFreeBytes() : null,
             Math.Max(0, storage.Value.MinFreeBytes),
             storage.Value.Thresholds);
+    }
+
+    /// <summary>
+    /// <paramref name="figures"/> with what the repository builds keep and the space they may take
+    /// together. Read apart from <see cref="ForAsync"/> because only the warnings need it, and an
+    /// upload's check, which asks for the figures on every file, does not. Nothing when builds are
+    /// not offered or have no limit.
+    /// </summary>
+    public async Task<StorageFigures> WithPipelineStoreAsync(StorageFigures figures, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(figures);
+        if (!pipeline.Value.Enabled || (await settings.GetRepositoryBuildLimitsAsync(ct)).EffectiveStoreMaxBytes is not { } cap)
+        {
+            return figures;
+        }
+
+        return figures with
+        {
+            PipelineStoreUsedBytes = await PipelineStoreSql.TotalBytesAsync(db, ct),
+            PipelineStoreCapBytes = cap,
+        };
     }
 
     /// <summary>

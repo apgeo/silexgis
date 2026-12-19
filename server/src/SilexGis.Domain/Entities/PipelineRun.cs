@@ -121,6 +121,20 @@ public class PipelineRun : ITimestamped
     /// <summary>Who asked for it to stop.</summary>
     public Guid? CancelRequestedBy { get; set; }
 
+    /// <summary>
+    /// When somebody marked the ended build to be kept; null for a build that is not kept. A kept
+    /// build is never removed by the count of builds kept, the space limits or the clean-up — only
+    /// with its repository, or once it is no longer kept. Its files still count against its
+    /// repository's space limit and the limit of all repositories together.
+    /// </summary>
+    public DateTimeOffset? KeptAt { get; set; }
+
+    /// <summary>Who marked it to be kept; null when it is not kept.</summary>
+    public Guid? KeptBy { get; set; }
+
+    /// <summary>Why it is kept, in the words of who kept it; null for none.</summary>
+    public string? KeptNote { get; set; }
+
     public DateTimeOffset? StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }
@@ -197,6 +211,12 @@ public class PipelineStepRun : ITimestamped
     /// <summary>The tool and its version, such as <c>therion 6.3.4</c>, where the step ran one.</summary>
     public string? ToolVersion { get; set; }
 
+    /// <summary>
+    /// A fingerprint of the programs the tool ran besides itself, as the result reported it; copied
+    /// with <see cref="ToolVersion"/> when the step is reused.
+    /// </summary>
+    public string? ToolEnvironment { get; set; }
+
     public int? ExitCode { get; set; }
 
     public string? ErrorCode { get; set; }
@@ -213,7 +233,11 @@ public class PipelineStepRun : ITimestamped
     /// <summary>How far the running step says it has got, from 0 to 1.</summary>
     public float? ProgressFraction { get; set; }
 
+    /// <summary>The English words for the running step's stage; <see cref="ProgressCode"/> is the stage itself.</summary>
     public string? ProgressMessage { get; set; }
+
+    /// <summary>The running step's stage, a code of the closed list of stages, which the client words in the reader's language.</summary>
+    public string? ProgressCode { get; set; }
 
     public DateTimeOffset? ProgressAt { get; set; }
 

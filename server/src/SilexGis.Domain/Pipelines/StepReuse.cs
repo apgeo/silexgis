@@ -48,8 +48,30 @@ public static class StepReuse
         return CanonicalJson.Hash(JsonSerializer.SerializeToElement(document));
     }
 
+    /// <summary>
+    /// The <c>tool</c> member of <see cref="Key"/>: the tool's version, followed by the fingerprint of
+    /// the programs it runs besides itself when it reported one — <c>therion 6.3.4 [3f2a…]</c>. Two
+    /// environments are two keys; a tool that reports none is keyed on its version alone.
+    /// </summary>
+    public static string? ToolEntry(string? version, string? environment) =>
+        version is null ? null : environment is null ? version : $"{version} [{environment}]";
+
     /// <summary>One file as a step's input contributes it to <see cref="Key"/>: <c>path:sha256</c>.</summary>
     public static string InputEntry(string path, string sha256) => $"{path}:{sha256}";
+
+    /// <summary>
+    /// Whether a succeeded step's result may stand in for a later step with its key: not when the
+    /// result says outputs are missing (<see cref="PipelinePlanner.OutputsMissingWarning"/>) for any
+    /// other cause than a map too large for its page. That one the same inputs at the same scale give
+    /// again; any other error that stopped the tool part way may not come again, and a result kept
+    /// under the key would hold the missing outputs back from every later build of the same files.
+    /// </summary>
+    /// <param name="data">The step's result data, as it reported it.</param>
+    public static bool Keeps(JsonElement? data) =>
+        data is not { ValueKind: JsonValueKind.Object } given
+        || !given.TryGetProperty("warning", out var warning) || warning.ValueKind != JsonValueKind.String
+        || warning.GetString() != PipelinePlanner.OutputsMissingWarning
+        || (given.TryGetProperty("mapTooLarge", out var tooLarge) && tooLarge.ValueKind == JsonValueKind.True);
 
     /// <summary>
     /// The member of the inputs of <see cref="Key"/> that lists, for a type whose key includes them,

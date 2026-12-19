@@ -22,7 +22,8 @@ public enum StorageLevel : short
 
 /// <summary>
 /// Which ceiling a piece of storage is measured against. The first three are configured caps
-/// counted over the file table; the last two are the free space of the volumes the bytes land on.
+/// counted over the file table; the next two are the free space of the volumes the bytes land on;
+/// the last is the repository builds' own cap, outside the file table.
 /// </summary>
 public enum StorageLimitKind : short
 {
@@ -40,6 +41,13 @@ public enum StorageLimitKind : short
 
     /// <summary>The free space of the volume the processing worker works in.</summary>
     WorkerDisk = 4,
+
+    /// <summary>
+    /// The cap on what the builds of all linked repositories keep, counted over the stored files
+    /// their rows name. Outside the file table: nothing an upload stores counts against it, and it
+    /// is only ever warned about, never asked by an upload.
+    /// </summary>
+    PipelineStore = 5,
 }
 
 /// <summary>
@@ -160,6 +168,53 @@ public static class StorageRules
         }
 
         return used * 100 >= (decimal)cap * sane.NoticePercent ? StorageLevel.Notice : StorageLevel.Normal;
+    }
+
+    /// <summary>
+    /// How many percentage points under a threshold usage must fall before a level held at or above
+    /// it falls back (<see cref="LevelHeldFrom"/>).
+    /// </summary>
+    public const int FallBackPoints = 5;
+
+    /// <summary>
+    /// How full a cap is, given the level it was last recorded at: a climb is taken at once, as
+    /// <see cref="LevelOf"/> answers it, but a level falls back only once usage is clearly under the
+    /// threshold that reached it — <see cref="FallBackPoints"/> points under it (under 95 % for full,
+    /// under the warning less five for the warning, and so on), never just under it.
+    /// </summary>
+    /// <remarks>
+    /// A store that lives at a threshold — made room for down to its limit, filled past it again by
+    /// the next thing stored — would otherwise fall and climb back across it again and again, and
+    /// every climb is a crossing somebody is told about. Held, it is told once and stays told until
+    /// it has really come down. No cap at all is never past any threshold, whatever was recorded.
+    /// </remarks>
+    public static StorageLevel LevelHeldFrom(StorageLevel last, long usedBytes, long? capBytes, StorageThresholds thresholds)
+    {
+        ArgumentNullException.ThrowIfNull(thresholds);
+        var now = LevelOf(usedBytes, capBytes, thresholds);
+        if (now >= last || capBytes is not { } cap || cap <= 0)
+        {
+            return now;
+        }
+
+        var sane = thresholds.Normalized();
+        var used = (decimal)Math.Max(0, usedBytes);
+        for (var level = last; level > now; level--)
+        {
+            var percent = level switch
+            {
+                StorageLevel.Full => 100,
+                StorageLevel.Warning => sane.WarningPercent,
+                StorageLevel.Notice => sane.NoticePercent,
+                _ => 0,
+            };
+            if (used * 100 >= (decimal)cap * (percent - FallBackPoints))
+            {
+                return level;
+            }
+        }
+
+        return now;
     }
 
     /// <summary>

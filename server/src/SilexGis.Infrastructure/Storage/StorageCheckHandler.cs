@@ -7,15 +7,21 @@ using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Store;
 
 namespace SilexGis.Infrastructure.Storage;
 
-/// <summary>Runs one storage check: measures, and tells administrators about any threshold crossed.</summary>
+/// <summary>
+/// Runs one storage check: measures, and tells administrators about any threshold of the
+/// installation's crossed; then each linked repository's builds against its own space limit, and
+/// tells that repository's people.
+/// </summary>
 /// <remarks>
 /// Not retried on a passing failure: the next scheduled pass measures afresh, and a crossing it
 /// missed is still a crossing then, because the recorded level only moves when the message is queued.
 /// </remarks>
-public sealed class StorageCheckHandler(StorageAlerts alerts, ILogger<StorageCheckHandler> logger) : IProcessingJobHandler
+public sealed class StorageCheckHandler(
+    StorageAlerts alerts, PipelineProjectStoreAlerts repositories, ILogger<StorageCheckHandler> logger) : IProcessingJobHandler
 {
     public string Kind => ProcessingJobKinds.StorageCheck;
 
@@ -27,6 +33,13 @@ public sealed class StorageCheckHandler(StorageAlerts alerts, ILogger<StorageChe
             logger.LogWarning(
                 "Storage {Limit} climbed from {From} to {To}; administrators were told",
                 crossing.Kind, crossing.From, crossing.To);
+        }
+
+        foreach (var crossing in await repositories.CheckAsync(ct))
+        {
+            logger.LogInformation(
+                "Builds of repository {ProjectId} climbed from {From} to {To} of their space limit; its people were told",
+                crossing.ProjectId, crossing.From, crossing.To);
         }
     }
 }

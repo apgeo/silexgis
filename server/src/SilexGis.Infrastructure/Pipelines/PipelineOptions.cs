@@ -62,11 +62,43 @@ public sealed class PipelineOptions
     /// <summary>The most bytes of log one step keeps; the rest is cut.</summary>
     public long MaxStepLogBytes { get; set; } = 8L * 1024 * 1024;
 
-    /// <summary>How many ended builds each repository keeps; older ones are deleted with their steps, logs and files.</summary>
-    public int KeepRuns { get; set; } = 50;
+    /// <summary>
+    /// How long a stored file no build names any more, last written or touched more than this long
+    /// ago, is kept by a clean-up queued because free space ran short. Never under ten minutes. The
+    /// daily clean-up keeps such a file for a day. How many builds are kept, and how much space they
+    /// may take, are administrators' settings (<c>RepositoryBuildLimitSettings</c>), whose starting
+    /// values are read from this same section.
+    /// </summary>
+    public TimeSpan StoreUrgentGrace { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>How long a step asked to stop is given before the engine stops waiting for it.</summary>
     public TimeSpan CancelGrace { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// How many step workers this process runs, each one step at a time. Two builds of two
+    /// repositories then run side by side; one repository still has one build at a time.
+    /// </summary>
+    public int StepWorkers { get; set; } = 2;
+
+    /// <summary>
+    /// How long a compile waits for a free compiler before the queue tries its step again. Each such
+    /// wait spends one of the step's attempts, which is why it is minutes and not hours: a step parked
+    /// for an hour three times would hold its worker for three hours and have no attempt left for a
+    /// failure that really is in passing.
+    /// </summary>
+    public TimeSpan CompileQueueWait { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>The shortest <see cref="StoreUrgentGrace"/> honoured.</summary>
+    public static readonly TimeSpan MinStoreUrgentGrace = TimeSpan.FromMinutes(10);
+
+    /// <summary><see cref="StoreUrgentGrace"/>, never under <see cref="MinStoreUrgentGrace"/>.</summary>
+    public TimeSpan EffectiveStoreUrgentGrace => StoreUrgentGrace < MinStoreUrgentGrace ? MinStoreUrgentGrace : StoreUrgentGrace;
+
+    /// <summary><see cref="StepWorkers"/>, held to one to eight.</summary>
+    public int EffectiveStepWorkers => Math.Clamp(StepWorkers, 1, 8);
+
+    /// <summary><see cref="CompileQueueWait"/>, never negative.</summary>
+    public TimeSpan EffectiveCompileQueueWait => CompileQueueWait < TimeSpan.Zero ? TimeSpan.Zero : CompileQueueWait;
 
     /// <summary>The work folder, resolved against the file store's root when it is not set.</summary>
     public string WorkRoot(string filesRoot) => Resolve(WorkDir, filesRoot, "pipeline-work");

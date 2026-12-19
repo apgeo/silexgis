@@ -112,9 +112,15 @@ public static class StorageReclaimGroups
     /// <summary>Transfers past their retention that nobody completed, and the partial bytes they hold.</summary>
     public const string ExpiredUploads = "expired-uploads";
 
+    /// <summary>
+    /// The ended builds of linked repositories beyond each repository's newest ones, and the stored
+    /// files only they name. The survey versions they made are the caves' and stay.
+    /// </summary>
+    public const string PipelineBuilds = "pipeline-builds";
+
     /// <summary>Every group, in the order a report lists them.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [SupersededScanProducts, FailedRunWork, OlderSurveyVersions, ExpiredUploads];
+        [SupersededScanProducts, FailedRunWork, OlderSurveyVersions, ExpiredUploads, PipelineBuilds];
 
     /// <summary>Whether <paramref name="group"/> names a group that may be deleted.</summary>
     public static bool IsKnown(string? group) => group is not null && All.Contains(group, StringComparer.Ordinal);

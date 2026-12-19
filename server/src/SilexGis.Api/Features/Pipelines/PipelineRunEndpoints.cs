@@ -13,6 +13,7 @@ using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Store;
 
 namespace SilexGis.Api.Features.Pipelines;
 
@@ -23,8 +24,11 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <remarks>
 /// A build is reached only through its project, and its project only through its cave
 /// (<see cref="PipelineAccess"/>): there is no list of builds across caves. Seeing a build needs
-/// what seeing its project needs; stopping it, running it again and reading a step's log need the
-/// right to change the cave, because a log holds the tool's own output.
+/// what seeing its project needs. Stopping it needs the link's right to operate it; reading a
+/// step's log, or a build's files other than its compiled outputs, needs the right to read its
+/// logs — they hold the tool's own output and the repository's files; running it again, and
+/// keeping it, need the right to build, which also needs the right to change the cave, because
+/// the build writes a survey version of it.
 /// </remarks>
 public static class PipelineRunEndpoints
 {
@@ -36,6 +40,14 @@ public static class PipelineRunEndpoints
     public const string NotRetryableCode = "pipeline_run.not_retryable";
     public const string SupersededCode = "pipeline_run.superseded";
     public const string SchemaNotFoundCode = "pipeline.schema_not_found";
+    public const string KeepLimitCode = "pipeline_run.keep_limit";
+
+    /// <summary>
+    /// The most builds of one repository that may be kept at once. A kept build is never removed and
+    /// still counts against the repository's space limit, so without a bound a repository could keep
+    /// its way to a limit it can never build under again.
+    /// </summary>
+    public const int MaxKeptRuns = 10;
 
     /// <summary>The name the pipeline file's schema is served under.</summary>
     public const string FileSchemaName = "therion-1.json";
@@ -44,10 +56,16 @@ public static class PipelineRunEndpoints
 
     private const string SchemaCacheControl = "private, max-age=3600";
 
-    private static readonly string FileSchema = PipelineSchemas.All[FileSchemaName];
+    /// <summary>What every file of a build is answered as, whatever it holds: bytes to be saved.</summary>
+    public const string ArtefactContentType = "application/octet-stream";
 
-    private static readonly EntityTagHeaderValue FileSchemaTag =
-        new($"\"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(FileSchema)))[..32]}\"");
+    private const string ArtefactCacheControl = "private, no-store";
+
+    /// <summary>Each published schema's tag, by its name: a hash of its text, so a release that changes one changes its tag.</summary>
+    private static readonly Dictionary<string, EntityTagHeaderValue> SchemaTags = PipelineSchemas.Published.ToDictionary(
+        s => s.Key,
+        s => new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(s.Value)))[..32]}\""),
+        StringComparer.Ordinal);
 
     internal static RouteGroupBuilder MapPipelineRunEndpoints(this RouteGroupBuilder api)
     {
@@ -79,6 +97,31 @@ public static class PipelineRunEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Runs an ended build again as a new build, from a step or from the step that failed; earlier steps' results are reused.");
 
+        runs.MapPut("/kept", KeepAsync)
+            .WithName("keepPipelineRun")
+            .WithValidation<KeepPipelineRunRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Keeps an ended build: it is never removed by the count of builds kept, the space limits or the clean-up, and its files still count against them. At most ten builds of a repository are kept; a build already kept has its note replaced.");
+        runs.MapDelete("/kept", UnkeepAsync)
+            .WithName("unkeepPipelineRun")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("Stops keeping a build: it is removed again like any other once it is old enough, or when the space it takes is needed.");
+
+        runs.MapGet("/artefacts", ArtefactsAsync)
+            .WithName("listPipelineArtefacts")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("The files a build's steps made, by step, port and name. A caller who may see the link but not read its logs is given the compiled outputs only.");
+        runs.MapGet("/artefacts/{artefactId:guid}", DownloadAsync)
+            .WithName("downloadPipelineArtefact")
+            .Produces(StatusCodes.Status200OK, contentType: ArtefactContentType)
+            .Produces(StatusCodes.Status206PartialContent, contentType: ArtefactContentType)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("One file of a build, always as an attachment of bytes, never to be shown in a page. Its snapshot, configuration, log and list of inputs need the right to read the link's logs.");
+
         api.MapGet("/pipelines/schema/{name}", SchemaAsync)
             .WithTags("Pipelines")
             .AddEndpointFilter<PipelineEnabledFilter>()
@@ -86,7 +129,7 @@ public static class PipelineRunEndpoints
             .Produces(StatusCodes.Status200OK, contentType: SchemaContentType)
             .Produces(StatusCodes.Status304NotModified)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("The JSON Schema of the pipeline file a repository can describe its build with.");
+            .WithSummary("A published JSON Schema: the pipeline file a repository can describe its build with (therion-1.json), or a template's document (pipeline-template-1.json).");
         return api;
     }
 
@@ -104,7 +147,7 @@ public static class PipelineRunEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.SeeRunAsync(db, access, protection, ctx, runId, ct);
+        var found = await PipelineAccess.RunAsync(db, access, protection, ctx, runId, PipelineRight.See, ct);
         if (found.Problem is { } problem)
         {
             return problem;
@@ -129,7 +172,7 @@ public static class PipelineRunEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.ChangeRunCaveAsync(db, access, protection, ctx, runId, ct);
+        var found = await PipelineAccess.RunProjectAsync(db, access, protection, ctx, runId, PipelineRight.Logs, ct);
         if (found.Problem is { } problem)
         {
             return problem;
@@ -180,7 +223,7 @@ public static class PipelineRunEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.ChangeRunAsync(db, access, protection, ctx, runId, ct);
+        var found = await PipelineAccess.RunAsync(db, access, protection, ctx, runId, PipelineRight.Operate, ct);
         if (found.Problem is { } problem)
         {
             return problem;
@@ -220,7 +263,7 @@ public static class PipelineRunEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.ChangeRunAsync(db, access, protection, ctx, runId, ct);
+        var found = await PipelineAccess.RunAsync(db, access, protection, ctx, runId, PipelineRight.Build, ct);
         if (found.Problem is { } problem)
         {
             return problem;
@@ -300,6 +343,291 @@ public static class PipelineRunEndpoints
         return TypedResults.Accepted($"/api/v1/pipeline-runs/{retry.Id}", PipelineRunMapping.Queued(db, retry));
     }
 
+    /// <summary>
+    /// Keeps an ended build, or replaces the note of one kept already. Who may build the repository
+    /// may keep its builds, which also needs the right to change the cave: a kept build stands for
+    /// the repository's survey as a new build does.
+    /// </summary>
+    /// <remarks>
+    /// Decided under the build store's lock, which every clean-up and every making of room holds while
+    /// it chooses and deletes builds: a build is either kept before a pass lists what it may drop, or
+    /// listed and dropped before it is kept and then answered as not found — never dropped after it
+    /// was answered as kept. The lock also makes the count of kept builds and the keep one step, so
+    /// two requests at once cannot keep an eleventh.
+    /// </remarks>
+    private static async Task<Results<Ok<PipelineRunDto>, UnauthorizedHttpResult, ProblemHttpResult>> KeepAsync(
+        Guid runId,
+        KeepPipelineRunRequest? request,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.RunAsync(db, access, protection, ctx, runId, PipelineRight.Build, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        // An ended build never moves again, so what is read here still holds under the lock.
+        var run = found.Value!;
+        if (!PipelineStates.IsTerminal(run.Status))
+        {
+            return ApiProblems.Conflict(NotFinishedCode, "Only a build that has ended can be kept.");
+        }
+
+        var note = string.IsNullOrWhiteSpace(request?.Note) ? null : request.Note.Trim();
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await PipelineStoreSql.LockAsync(db, ct);
+            var kept = await db.PipelineRuns.AsNoTracking()
+                .Where(r => r.PipelineProjectId == run.PipelineProjectId && r.KeptAt != null)
+                .Select(r => r.Id)
+                .ToListAsync(ct);
+            int moved;
+            if (kept.Contains(runId))
+            {
+                moved = await db.PipelineRuns.Where(r => r.Id == runId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(r => r.KeptNote, note), ct);
+            }
+            else
+            {
+                if (kept.Count >= MaxKeptRuns)
+                {
+                    return ApiProblems.Conflict(
+                        KeepLimitCode,
+                        $"{MaxKeptRuns} builds of this repository are kept already; stop keeping one first.",
+                        "limit",
+                        MaxKeptRuns);
+                }
+
+                var at = clock.GetUtcNow();
+                moved = await db.PipelineRuns.Where(r => r.Id == runId)
+                    .ExecuteUpdateAsync(
+                        u => u.SetProperty(r => r.KeptAt, at).SetProperty(r => r.KeptBy, ctx.UserId).SetProperty(r => r.KeptNote, note),
+                        ct);
+            }
+
+            if (moved == 0)
+            {
+                // Removed by a clean-up, or with its repository, after it was read above.
+                return ApiProblems.NotFound(PipelineAccess.RunNotFoundCode);
+            }
+
+            await transaction.CommitAsync(ct);
+        }
+
+        return await AnswerFreshAsync(db, access, ctx, found, ct);
+    }
+
+    /// <summary>
+    /// Stops keeping a build; a build that is not kept is answered as it is. The right that keeps one,
+    /// so whoever may keep the repository's builds may also stop keeping one somebody else kept.
+    /// </summary>
+    private static async Task<Results<Ok<PipelineRunDto>, UnauthorizedHttpResult, ProblemHttpResult>> UnkeepAsync(
+        Guid runId,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.RunAsync(db, access, protection, ctx, runId, PipelineRight.Build, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        await db.PipelineRuns.Where(r => r.Id == runId)
+            .ExecuteUpdateAsync(
+                u => u.SetProperty(r => r.KeptAt, (DateTimeOffset?)null).SetProperty(r => r.KeptBy, (Guid?)null).SetProperty(r => r.KeptNote, (string?)null),
+                ct);
+        return await AnswerFreshAsync(db, access, ctx, found, ct);
+    }
+
+    /// <summary>The build read again after a change made around the tracked row, or not found when it is gone meanwhile.</summary>
+    private static async Task<Results<Ok<PipelineRunDto>, UnauthorizedHttpResult, ProblemHttpResult>> AnswerFreshAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, Found<PipelineRun> found, CancellationToken ct)
+    {
+        var run = await db.PipelineRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == found.Value!.Id, ct);
+        return run is null
+            ? ApiProblems.NotFound(PipelineAccess.RunNotFoundCode)
+            : TypedResults.Ok(await AnswerAsync(db, access, ctx, found with { Value = run }, ct));
+    }
+
+    /// <summary>
+    /// The files of a build the caller may see, ordered by the step's place in the build, then port
+    /// and name. A caller who may not read the link's logs is given only the kinds it may download,
+    /// so the list never offers a file whose download would be refused.
+    /// </summary>
+    private static async Task<Results<Ok<List<PipelineArtefactDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ArtefactsAsync(
+        Guid runId,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        PipelineArtefactStore store,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.RunProjectAsync(db, access, protection, ctx, runId, PipelineRight.See, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        var mayReadLogs = await PipelineAccess.HoldsAsync(access, ctx, found.Value!, PipelineRight.Logs, ct);
+        var rows = await db.PipelineArtefacts.AsNoTracking()
+            .Where(a => a.PipelineRunId == runId)
+            .Join(db.PipelineStepRuns, a => a.PipelineStepRunId, s => s.Id, (a, s) => new { Artefact = a, s.StepId, s.Position })
+            .ToListAsync(ct);
+        return TypedResults.Ok(rows
+            .Where(r => mayReadLogs || PipelineArtefactAccess.ForReaders(r.Artefact.Kind))
+            .OrderBy(r => r.Position)
+            .ThenBy(r => r.Artefact.Port, StringComparer.Ordinal)
+            .ThenBy(r => r.Artefact.Path, StringComparer.Ordinal)
+            .Select(r => new PipelineArtefactDto(
+                r.Artefact.Id,
+                r.StepId,
+                r.Artefact.Port,
+                r.Artefact.Kind,
+                r.Artefact.Path,
+                FileNameOf(r.Artefact.Path),
+                r.Artefact.SizeBytes,
+                r.Artefact.Sha256,
+                r.Artefact.OutputId,
+                r.Artefact.TargetId,
+                store.Holds(r.Artefact.Sha256, r.Artefact.SizeBytes)))
+            .ToList());
+    }
+
+    /// <summary>
+    /// One file of a build, streamed from the store with ranges. Every kind is handed over as bytes
+    /// to be saved and never as something a browser shows: an SVG a compile wrote can carry script,
+    /// and shown under this site's address it would run as the site.
+    /// </summary>
+    /// <remarks>
+    /// Asked for with the caller's own bearer token like every route of the API: there is no address
+    /// that carries its own right, no public or shared link, and no access key, because what is handed
+    /// over is the cave's survey at its exact position.
+    /// </remarks>
+    private static async Task<Results<FileStreamHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> DownloadAsync(
+        Guid runId,
+        Guid artefactId,
+        HttpContext http,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        PipelineArtefactStore store,
+        ILoggerFactory loggers,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineArtefactAccess.SeeArtefactAsync(db, access, protection, ctx, runId, artefactId, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        var artefact = found.Value!;
+        if (OpenStored(store, artefact) is not { } content)
+        {
+            // A row names its file whole for as long as it lives, so only a damaged store gets here.
+            loggers.CreateLogger(typeof(PipelineRunEndpoints)).LogWarning(
+                "Pipeline artefact {ArtefactId} of build {RunId} names a stored file that is not there whole", artefact.Id, runId);
+            return ApiProblems.NotFound(PipelineArtefactAccess.ArtefactNotFoundCode);
+        }
+
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        http.Response.Headers.CacheControl = ArtefactCacheControl;
+        return TypedResults.Stream(
+            content,
+            ArtefactContentType,
+            fileDownloadName: FileNameOf(artefact.Path),
+            entityTag: new EntityTagHeaderValue($"\"{artefact.Sha256}\""),
+            enableRangeProcessing: true);
+    }
+
+    /// <summary>
+    /// The stored file a row names, opened for reading, or null when it cannot be handed over as the
+    /// row describes it: a name that is no blob's, a file that is not there, or one that holds another
+    /// number of bytes than the row says. A short file is never served: under the row's tag a client
+    /// would keep the part as the whole.
+    /// </summary>
+    private static Stream? OpenStored(PipelineArtefactStore store, PipelineArtefact artefact)
+    {
+        if (!PipelineArtefactStore.IsBlobName(artefact.Sha256))
+        {
+            return null;
+        }
+
+        Stream content;
+        try
+        {
+            content = store.OpenRead(artefact.Sha256);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+
+        if (content.Length != artefact.SizeBytes)
+        {
+            content.Dispose();
+            return null;
+        }
+
+        return content;
+    }
+
+    /// <summary>
+    /// The name a file is downloaded under: the last segment of its name among the step's outputs,
+    /// cut at either slash, with every control character, quotation mark and character that turns
+    /// the direction of text replaced by an underscore. The name is the build's own choice, read from
+    /// a repository: a line break could split a header, a backslash could be read as a folder, and a
+    /// direction mark could show <c>cave.exe</c> as something else in a browser's download list.
+    /// </summary>
+    public static string FileNameOf(string path)
+    {
+        var name = path[(Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\')) + 1)..];
+        var safe = new StringBuilder(name.Length);
+        foreach (var c in name)
+        {
+            safe.Append(char.IsControl(c) || c == '"' || TurnsDirection(c) ? '_' : c);
+        }
+
+        return string.IsNullOrWhiteSpace(safe.ToString()) ? "file" : safe.ToString();
+    }
+
+    /// <summary>The characters that mark or override the direction of text, or isolate a run of it.</summary>
+    private static bool TurnsDirection(char c) =>
+        c is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+
     private static async Task<Results<ContentHttpResult, StatusCodeHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> SchemaAsync(
         string name,
         HttpContext http,
@@ -311,27 +639,30 @@ public static class PipelineRunEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!string.Equals(name, FileSchemaName, StringComparison.Ordinal))
+        if (!PipelineSchemas.Published.TryGetValue(name, out var schema))
         {
             return ApiProblems.NotFound(SchemaNotFoundCode);
         }
 
-        http.Response.Headers.ETag = FileSchemaTag.ToString();
+        var tag = SchemaTags[name];
+        http.Response.Headers.ETag = tag.ToString();
         http.Response.Headers.CacheControl = SchemaCacheControl;
         if (http.Request.GetTypedHeaders().IfNoneMatch is { Count: > 0 } held
-            && held.Any(h => h.Equals(EntityTagHeaderValue.Any) || h.Compare(FileSchemaTag, useStrongComparison: true)))
+            && held.Any(h => h.Equals(EntityTagHeaderValue.Any) || h.Compare(tag, useStrongComparison: true)))
         {
             return TypedResults.StatusCode(StatusCodes.Status304NotModified);
         }
 
-        return TypedResults.Text(FileSchema, SchemaContentType, Encoding.UTF8);
+        return TypedResults.Text(schema, SchemaContentType, Encoding.UTF8);
     }
 
     private static async Task<PipelineRunDto> AnswerAsync(
         SilexGisDbContext db, IAccessService access, AccessContext ctx, Found<PipelineRun> found, CancellationToken ct)
     {
         var run = found.Value!;
-        var actions = await PipelineRunMapping.MayActAsync(db, access, ctx, found.Cave!, run.PipelineProjectId, ct);
+        var project = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == run.PipelineProjectId, ct);
+        var rights = await PipelineAccess.RightsAsync(access, ctx, project, found.Cave!, ct);
+        var actions = await PipelineRunMapping.MayActAsync(db, rights, run.PipelineProjectId, ct);
         return (await PipelineRunMapping.ToDtosAsync(db, [run], actions, ct))[0];
     }
 }

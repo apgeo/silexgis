@@ -13,6 +13,7 @@ namespace SilexGis.Domain.Pipelines;
 /// <param name="MaxInputBytes">The most input it takes.</param>
 /// <param name="MaxOutputBytes">The most output it hands back.</param>
 /// <param name="ToolVersion">Its tool and version, such as <c>therion 6.3.4</c>; null where there is no tool, or where it is not known now.</param>
+/// <param name="ToolEnvironment">A fingerprint of the programs its tool runs besides itself; null where it is not known.</param>
 public sealed record RunnerCapabilities(
     bool CancelStep,
     bool LiveLogs,
@@ -24,7 +25,8 @@ public sealed record RunnerCapabilities(
     string InputProtection,
     long MaxInputBytes,
     long MaxOutputBytes,
-    string? ToolVersion)
+    string? ToolVersion,
+    string? ToolEnvironment = null)
 {
     public const string CopyInputs = "copy";
 
@@ -67,16 +69,44 @@ public sealed record StepInvocation(
 /// <param name="Worker">Which runner ran it, such as <c>in-process</c> or <c>therion-service</c>.</param>
 /// <param name="ToolVersion">The tool's version as the runner knew it when the step ended.</param>
 /// <param name="WallSeconds">How long it ran.</param>
+/// <param name="Resources">
+/// What the runner measured of the step — its time, processor and memory, what ended it and what
+/// confined it — or null when it measured nothing; the engine completes it with what it knows.
+/// </param>
+/// <param name="Unsettled">
+/// Something the step started may still be running in its folder: the engine neither reads nor
+/// deletes the folder, which is left for the work directory's sweep or the administrator.
+/// </param>
 public sealed record StepLaunchOutcome(
-    int ExitCode, bool TimedOut, StepResult? Result, string Worker, string? ToolVersion, double WallSeconds);
+    int ExitCode,
+    bool TimedOut,
+    StepResult? Result,
+    string Worker,
+    string? ToolVersion,
+    double WallSeconds,
+    StepResourceSummary? Resources = null,
+    bool Unsettled = false);
 
 /// <summary>One attempt a runner has started.</summary>
-public sealed class StepExecution(Guid attemptId, Task<StepLaunchOutcome> completion)
+/// <param name="attemptId">The attempt.</param>
+/// <param name="completion">Ends when the step has ended.</param>
+/// <param name="started">
+/// Ends when the step has really begun, for a runner that may have to wait for something first — a
+/// turn at the compiler. None: the step begins when it is dispatched.
+/// </param>
+public sealed class StepExecution(Guid attemptId, Task<StepLaunchOutcome> completion, Task? started = null)
 {
     public Guid AttemptId { get; } = attemptId;
 
     /// <summary>Ends when the step has ended, however it ended.</summary>
     public Task<StepLaunchOutcome> Completion { get; } = completion;
+
+    /// <summary>
+    /// Ends when the step has really begun — after any wait for a turn — and the step's own time limit
+    /// starts to run then, not at dispatch. Never faults; already ended for a runner that starts at once.
+    /// A step that ends before it began (stopped while it waited) may leave it never ended.
+    /// </summary>
+    public Task Started { get; } = started ?? Task.CompletedTask;
 }
 
 /// <summary>Where one step runs.</summary>
@@ -88,6 +118,15 @@ public interface IStepRunner
     bool Serves(string placement);
 
     RunnerCapabilities Capabilities { get; }
+
+    /// <summary>
+    /// The longest this runner's own stop of a step can take: from the step's cancel or abort to the
+    /// end of its <see cref="StepExecution.Completion"/>, every wait of the runner's stop sequence
+    /// counted. The engine gives a step it asked to stop at least this long before it stops waiting,
+    /// and as long again for the step to end before it decides what becomes of the step's folder: one
+    /// that has not ended by then may still be working in it, and the folder is left as it is.
+    /// </summary>
+    TimeSpan StopAllowance { get; }
 
     /// <summary>
     /// Starts the step and returns when it is started; <see cref="StepExecution.Completion"/> ends

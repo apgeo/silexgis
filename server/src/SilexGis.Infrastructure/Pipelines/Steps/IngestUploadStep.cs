@@ -19,9 +19,10 @@ using Therion.Build;
 namespace SilexGis.Infrastructure.Pipelines.Steps;
 
 /// <summary>
-/// <c>ingest.upload@2</c>: a build as the next version of the project's survey — the commit's
-/// snapshot archived as the version's source, and, for a compiled build, what Therion wrote stored
-/// as the version's outputs, exactly as an upload's own run stores them.
+/// <c>ingest.upload@3</c>: a compiled build as the next version of the project's survey — the
+/// commit's snapshot archived as the version's source and what Therion wrote stored as the
+/// version's outputs, exactly as an upload's own run stores them. <c>ingest.archive@1</c>, a build
+/// this installation cannot compile, runs the same code through <see cref="IngestArchiveStep"/>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -125,11 +126,34 @@ public sealed class IngestUploadStep(
         }
     }
 
-    /// <summary>An earlier import stands in for this one only while the version it made is still there and finished.</summary>
-    public async Task<bool> StillHoldsAsync(JsonElement resultData, CancellationToken ct) =>
-        resultData.ValueKind == JsonValueKind.Object
-        && resultData.TryGetProperty("surveyUploadId", out var id) && id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var uploadId)
-        && await db.SurveyUploads.AsNoTracking().AnyAsync(u => u.Id == uploadId && u.Status == SurveyUploadStatus.Succeeded, ct);
+    /// <summary>
+    /// An earlier import stands in for this one only while the version it made is still there,
+    /// finished, and the survey's newest: no succeeded version of the same survey is later than it.
+    /// </summary>
+    /// <remarks>
+    /// An import's key does not hold the commit, so a commit that goes back to earlier content has
+    /// the key of the import that content once made. Reusing that import would end the build saying
+    /// nothing changed and leave a later version — of the content the repository no longer has, or a
+    /// device's upload — as the survey's newest. So the import runs again and makes a new version,
+    /// from the reused compile's outputs when the compile was reused.
+    /// </remarks>
+    public async Task<bool> StillHoldsAsync(JsonElement resultData, CancellationToken ct)
+    {
+        if (resultData.ValueKind != JsonValueKind.Object
+            || !resultData.TryGetProperty("surveyUploadId", out var id) || id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var uploadId))
+        {
+            return false;
+        }
+
+        var made = await db.SurveyUploads.AsNoTracking()
+            .Where(u => u.Id == uploadId && u.Status == SurveyUploadStatus.Succeeded)
+            .Select(u => new { u.CaveSurveyId, u.VersionAt })
+            .FirstOrDefaultAsync(ct);
+        return made is not null
+            && !await db.SurveyUploads.AsNoTracking().AnyAsync(
+                u => u.CaveSurveyId == made.CaveSurveyId && u.Id != uploadId && u.Status == SurveyUploadStatus.Succeeded && u.VersionAt > made.VersionAt,
+                ct);
+    }
 
     /// <summary>A build archived without compiling: the snapshot checked to unpack, the version ended with a note saying why.</summary>
     private async Task ArchiveAsync(ApiStepContext context, SurveyUpload upload, string snapshot, RunPlan? plan, CancellationToken ct)
@@ -252,7 +276,7 @@ public sealed class IngestUploadStep(
             return found;
         }
 
-        var owner = requestedBy ?? project.CreatedBy;
+        var owner = requestedBy ?? project.OwnerUserId;
         var commit = build.Commit;
         var tracked = await db.PipelineProjects.SingleAsync(p => p.Id == project.Id, ct);
         var survey = tracked.CaveSurveyId is { } surveyId
@@ -446,4 +470,18 @@ public sealed class IngestUploadStep(
             [],
             null,
             null);
+}
+
+/// <summary>
+/// <c>ingest.archive@1</c>: a build this installation cannot compile, archived as the next version
+/// of the project's survey by the import's own code. A type of its own only so that its reuse key
+/// holds the snapshot, which the compiled import's does not.
+/// </summary>
+public sealed class IngestArchiveStep(IngestUploadStep import) : IApiStep
+{
+    public string Type => PipelineSteps.IngestArchive;
+
+    public Task<StepResult> ExecuteAsync(ApiStepContext context, CancellationToken ct) => import.ExecuteAsync(context, ct);
+
+    public Task<bool> StillHoldsAsync(JsonElement resultData, CancellationToken ct) => import.StillHoldsAsync(resultData, ct);
 }

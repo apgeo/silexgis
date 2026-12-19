@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
+using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Planning;
+using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Pipelines;
@@ -19,22 +27,32 @@ namespace SilexGis.Api.Features.Pipelines;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A project carries no rights of its own; its cave decides, through <see cref="PipelineAccess"/>.
-/// A project the caller may not see is not found; one they may see but not change is forbidden.
-/// The routes of a build — its steps, its log, stopping it and running it again — are in
-/// <see cref="PipelineRunEndpoints"/>.
+/// A linked repository has rights of its own — an owner, a club, an audience and the rules written
+/// on it — asked only of somebody who places its cave exactly, through <see cref="PipelineAccess"/>.
+/// A link the caller may not see is not found; one they may see but not act on as asked is
+/// forbidden. The routes of a build — its steps, its log, stopping it and running it again — are in
+/// <see cref="PipelineRunEndpoints"/>; who owns a link, and handing links over, in
+/// <see cref="PipelineOwnerEndpoints"/>.
 /// </para>
 /// <para>
-/// Off, every route but the status answers not-found, as if it were not there.
+/// Off, every route but the status and the ownership routes answers not-found, as if it were not
+/// there.
 /// </para>
 /// </remarks>
 public static class PipelineEndpoints
 {
     public const string NotFoundCode = PipelineAccess.ProjectNotFoundCode;
     public const string CaveNotFoundCode = PipelineAccess.CaveNotFoundCode;
+    public const string CaveWriteRequiredCode = PipelineAccess.CaveWriteRequiredCode;
     public const string BusyCode = "pipeline_project.busy";
     public const string DisabledCode = "pipeline.disabled";
+    public const string AudienceManageRequiredCode = "pipeline_project.audience_manage_required";
+    public const string CavingGroupUnknownCode = "pipeline_project.caving_group_unknown";
+    public const string KeptBuildsCode = "pipeline_project.kept_builds";
     public const int MaxRuns = 50;
+
+    /// <summary>The media type a link's settings are answered in as a pipeline file.</summary>
+    public const string FileContentType = "text/yaml; charset=utf-8";
 
     public static RouteGroupBuilder MapPipelineEndpoints(this RouteGroupBuilder api)
     {
@@ -49,13 +67,18 @@ public static class PipelineEndpoints
         caves.MapGet("/", ListAsync)
             .WithName("listPipelineProjects")
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("The repositories linked to a cave.");
+            .WithSummary("The repositories linked to a cave that the caller may see.");
+        caves.MapGet("/link-options", LinkOptionsAsync)
+            .WithName("getPipelineLinkOptions")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("Whether the caller may link a repository to this cave, and the caving groups they may bind one to.");
         caves.MapPost("/", CreateAsync)
             .WithName("createPipelineProject")
             .WithValidation<PipelineProjectRequest>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("Links a repository to a cave; its branch is watched and built into a survey of the cave.");
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithSummary("Links a repository to a cave; its branch is watched and built into a survey of the cave. Needs the right to change the cave; the caller owns the link. Settings that do not validate are answered 422 pipeline.definition_invalid with their problems.");
 
         var projects = api.MapGroup("/pipeline-projects")
             .WithTags("Pipelines")
@@ -65,25 +88,34 @@ public static class PipelineEndpoints
             .WithValidation<PipelineProjectRequest>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("Changes a linked repository's settings; the token is replaced only when one is given.");
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithSummary("Changes a linked repository's settings; the token is replaced only when one is given. Changing where it is fetched from needs the right to change the cave as well; changing who it is shown to, or its caving group, needs the right to manage the link. Settings that do not validate are answered 422 pipeline.definition_invalid with their problems.");
         projects.MapDelete("/{id:guid}", DeleteAsync)
             .WithName("deletePipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave. Refused while a build of it has not ended: stop the build first.");
+            .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave; its builds go, kept ones too. Refused while a build of it has not ended: stop the build first. Refused with pipeline_project.kept_builds (409, carrying count) while builds of it are kept, unless deleteKept is true.");
         projects.MapPost("/{id:guid}/builds", BuildAsync)
             .WithName("buildPipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("Builds the head of the repository's branch now.");
+            .WithSummary("Builds the head of the repository's branch now. Needs the right to change the cave as well.");
+        projects.MapGet("/{id:guid}/definition/file", DefinitionFileAsync)
+            .WithName("getPipelineDefinitionFile")
+            .Produces<string>(StatusCodes.Status200OK, "text/yaml")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("The repository link's settings as the text of a pipeline file, to commit to the repository by hand. Comments are not kept.");
         projects.MapGet("/{id:guid}/runs", RunsAsync)
             .WithName("listPipelineRuns")
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("The repository's builds, newest first, with their steps.");
+            .WithSummary("The repository's builds, newest first, with their steps; with kept=true, only its kept builds.");
 
         api.MapPipelineRunEndpoints();
+        api.MapPipelineOwnerEndpoints();
+        api.MapPipelineTemplateEndpoints();
+        api.MapPipelineValidateEndpoints();
         return api;
     }
 
@@ -104,10 +136,54 @@ public static class PipelineEndpoints
             settings.Enabled && compiler.IsAvailable && compiler.Confined,
             settings.Enabled && settings.PollInterval > TimeSpan.Zero ? (int)Math.Ceiling(settings.PollInterval.TotalMinutes) : 0,
             settings.Enabled && settings.AllowLocalRepositories,
-            PipelineRunEndpoints.FileSchemaName));
+            PipelineRunEndpoints.FileSchemaName,
+            PipelineTemplateSchema.Name));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PipelineProjectDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
+        Guid caveId,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
+        IAppSettingsService settings,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        // The cave's floor is passed; which of its links the caller sees is the links' own rule,
+        // in its query form. The single routes ask the same rule through the evaluator.
+        var projects = await db.PipelineProjects.AsNoTracking()
+            .Where(p => p.CaveFeatureId == caveId)
+            .VisibleTo(ctx, AccessDomain.PipelineProjects)
+            .OrderBy(p => p.CreatedAt)
+            .ToListAsync(ct);
+        var user = await userAccessor.GetAsync(ct);
+        var owners = await ProfileDirectory.ResolveLabelsAsync(db, user, projects.Select(p => p.OwnerUserId), ct);
+        var states = await PipelineTemplateStore.StatesAsync(db, projects.Select(p => p.Template).OfType<string>(), ct);
+        var limits = await settings.GetRepositoryBuildLimitsAsync(ct);
+        var answer = new List<PipelineProjectDto>(projects.Count);
+        foreach (var project in projects)
+        {
+            var rights = await PipelineAccess.RightsAsync(access, ctx, project, found.Cave!, ct);
+            answer.Add(ToDto(project, found.Cave!, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)));
+        }
+
+        return TypedResults.Ok<IReadOnlyList<PipelineProjectDto>>(answer);
+    }
+
+    private static async Task<Results<Ok<PipelineLinkOptionsDto>, UnauthorizedHttpResult, ProblemHttpResult>> LinkOptionsAsync(
         Guid caveId,
         SilexGisDbContext db,
         IAccessService access,
@@ -127,12 +203,19 @@ public static class PipelineEndpoints
             return problem;
         }
 
-        var writable = await PipelineAccess.MayChangeAsync(access, ctx, found.Cave!, ct);
-        var projects = await db.PipelineProjects.AsNoTracking()
-            .Where(p => p.CaveFeatureId == caveId)
-            .OrderBy(p => p.CreatedAt)
+        // The caller's own groups they may bind a link to. Linking asks nothing of the domain but
+        // the binding — a link is a change of its cave, asked of the cave — so the groups are not
+        // filtered by a right to create, which this domain does not have.
+        var bindable = ctx.CavingGroupIds
+            .Where(id => CavingGroupBindingRules.MayBind(ctx, AccessDomain.PipelineProjects, id))
+            .ToList();
+        var groups = await db.CavingGroups.AsNoTracking()
+            .Where(g => bindable.Contains(g.Id))
+            .OrderBy(g => g.Name).ThenBy(g => g.Id)
+            .Select(g => new PipelineCavingGroupDto(g.Id, g.Name))
             .ToListAsync(ct);
-        return TypedResults.Ok<IReadOnlyList<PipelineProjectDto>>([.. projects.Select(p => ToDto(p, writable))]);
+        return TypedResults.Ok(new PipelineLinkOptionsDto(
+            await PipelineAccess.CaveWritableAsync(access, ctx, found.Cave!, ct), groups));
     }
 
     private static async Task<Results<Created<PipelineProjectDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreateAsync(
@@ -142,7 +225,10 @@ public static class PipelineEndpoints
         IAccessService access,
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
         IPipelineTokenProtector tokens,
+        PipelineTemplateStore templates,
+        IAppSettingsService settings,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -151,10 +237,37 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.ChangeCaveAsync(db, access, protection, ctx, caveId, ct);
+        var found = await PipelineAccess.LinkCaveAsync(db, access, protection, ctx, caveId, ct);
         if (found.Problem is { } problem)
         {
             return problem;
+        }
+
+        var cave = found.Cave!;
+
+        // Given nothing, a link is shown to whom its cave is shown and bound to its cave's club, so
+        // whoever works with the cave works with its repository as before. A club named by the
+        // caller is a binding they make, held to the rule every owned row's binding is held to;
+        // the cave's own club is not — the link only follows its cave there.
+        var visibility = request.Visibility ?? PipelineProjectRules.AudienceFromCave(cave.Visibility);
+        var club = request.Visibility is null && request.CavingGroupId is null ? cave.CavingGroupId : request.CavingGroupId;
+        if (club is { } named && named != cave.CavingGroupId)
+        {
+            if (!CavingGroupBindingRules.MayBind(ctx, AccessDomain.PipelineProjects, named))
+            {
+                return ApiProblems.Forbidden(CavingGroupBindingRules.ForbiddenCode);
+            }
+
+            if (!await db.CavingGroups.AnyAsync(g => g.Id == named, ct))
+            {
+                return CavingGroupUnknown();
+            }
+        }
+
+        var (settled, invalid) = await PipelineSettings.ReadAsync(request, null, templates, ct);
+        if (invalid is not null)
+        {
+            return invalid;
         }
 
         var project = new PipelineProject
@@ -164,11 +277,18 @@ public static class PipelineEndpoints
             RepositoryUrl = request.RepositoryUrl.Trim(),
             Branch = request.Branch.Trim(),
             CreatedBy = ctx.UserId,
+            OwnerUserId = ctx.UserId,
+            Visibility = visibility,
+            CavingGroupId = club,
+            Definition = settled!.Document,
+            Template = settled.Template,
         };
         Apply(project, request, tokens);
         db.PipelineProjects.Add(project);
         await db.SaveChangesAsync(ct);
-        return TypedResults.Created($"/api/v1/pipeline-projects/{project.Id}", ToDto(project, writable: true));
+        return TypedResults.Created(
+            $"/api/v1/pipeline-projects/{project.Id}",
+            await AnswerAsync(db, access, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct));
     }
 
     private static async Task<Results<Ok<PipelineProjectDto>, UnauthorizedHttpResult, ProblemHttpResult>> UpdateAsync(
@@ -178,7 +298,10 @@ public static class PipelineEndpoints
         IAccessService access,
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
         IPipelineTokenProtector tokens,
+        PipelineTemplateStore templates,
+        IAppSettingsService settings,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -188,16 +311,96 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.ChangeProjectAsync(db, access, protection, ctx, id, ct);
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Edit, ct);
         if (found.Problem is { } problem)
         {
             return problem;
         }
 
         var project = found.Value!;
+        var cave = found.Cave!;
         var branch = request.Branch.Trim();
         var url = request.RepositoryUrl.Trim();
-        if (!string.Equals(project.RepositoryUrl, url, StringComparison.Ordinal) || !string.Equals(project.Branch, branch, StringComparison.Ordinal))
+        var username = NormalisedUsername(request.Username);
+
+        // Which right a save needs is decided by what it changes. The address, the branch, the
+        // user name and the token choose which repository is trusted and built in the owner's
+        // name, so changing any of them needs Write on the cave as well as the right to edit the
+        // link: otherwise somebody who may edit the link and not the cave could point it at a
+        // repository of their own and have the watch write a survey version of the cave. A save
+        // that sends them as they are, with no token and no clearing, changes only the settings.
+        var anotherRepository = !string.Equals(project.RepositoryUrl, url, StringComparison.Ordinal);
+        var anotherBranch = !string.Equals(project.Branch, branch, StringComparison.Ordinal);
+        var sourceChanged = anotherRepository
+            || anotherBranch
+            || !string.Equals(project.Username, username, StringComparison.Ordinal)
+            || !string.IsNullOrEmpty(request.Token)
+            || request.ClearToken;
+        if (sourceChanged && !await PipelineAccess.CaveWritableAsync(access, ctx, cave, ct))
+        {
+            return ApiProblems.Forbidden(CaveWriteRequiredCode);
+        }
+
+        // The settings are the link's own business, asked of Edit alone at every level: whichever
+        // way they come, they pass the validation a repository's file passes, so no way can store
+        // what another could not.
+        var (settled, invalid) = await PipelineSettings.ReadAsync(request, project.Template, templates, ct);
+        if (invalid is not null)
+        {
+            return invalid;
+        }
+
+        // A link the migration gave to its cave's owner, because whoever linked it was gone, builds
+        // automatically again only once that owner says so: nobody else may switch watching on for
+        // them, since the builds would be made in the owner's name.
+        if (request.Watching && !project.Watching
+            && project.WatchPausedCode == PipelineProjectRules.OwnerUnconfirmedCode)
+        {
+            if (project.OwnerUserId != ctx.UserId)
+            {
+                return ApiProblems.Forbidden(PipelineProjectRules.OwnerUnconfirmedCode);
+            }
+
+            project.WatchPausedCode = null;
+            project.WatchPausedSince = null;
+        }
+
+        if (request.Visibility is { } visibility
+            && (visibility != project.Visibility || request.CavingGroupId != project.CavingGroupId))
+        {
+            // Who the link is shown to, and which club's entry covers it, decide what other people
+            // hold on it: a club's members hold Read, Write and Execute over the links bound to it.
+            // Changing either is therefore a grant, and is asked of Manage, as every other grant on
+            // the link is — not of Edit, which would let somebody given Write alone bind the link to
+            // their own club and so give themselves, and the whole club, the logs and the stop.
+            if (!await PipelineAccess.HoldsAsync(access, ctx, project, PipelineRight.Manage, ct))
+            {
+                return ApiProblems.Forbidden(AudienceManageRequiredCode);
+            }
+
+            if (request.CavingGroupId is { } club && club != project.CavingGroupId)
+            {
+                if (!CavingGroupBindingRules.MayBind(ctx, AccessDomain.PipelineProjects, club))
+                {
+                    return ApiProblems.Forbidden(CavingGroupBindingRules.ForbiddenCode);
+                }
+
+                if (!await db.CavingGroups.AnyAsync(g => g.Id == club, ct))
+                {
+                    return CavingGroupUnknown();
+                }
+            }
+
+            PipelineOwnership.RecordChange(db, ctx.UserId, project, new()
+            {
+                ["visibility"] = (project.Visibility.ToString(), visibility.ToString()),
+                ["cavingGroupId"] = (project.CavingGroupId?.ToString(), request.CavingGroupId?.ToString()),
+            });
+            project.Visibility = visibility;
+            project.CavingGroupId = request.CavingGroupId;
+        }
+
+        if (anotherRepository || anotherBranch)
         {
             // Another repository or branch is another history: its head is built at the next look,
             // and the builds made before cannot be run again — a retry builds the stored snapshot of
@@ -209,27 +412,30 @@ public static class PipelineEndpoints
             project.SourceChangedAt = clock.GetUtcNow();
         }
 
-        // A token is used only for the repository it was given for. Any change of the address
-        // forgets it unless a new one comes with the change: otherwise anybody who may change the
-        // cave could point the address at a server of theirs and be sent somebody else's token, or
-        // at another repository on the same server that the token can read and they cannot, and
-        // read it through the build's log, sources and outputs.
-        var anotherRepository = !string.Equals(project.RepositoryUrl, url, StringComparison.Ordinal);
-
         project.Name = request.Name.Trim();
         project.RepositoryUrl = url;
         project.Branch = branch;
+        project.Definition = settled!.Document;
+        project.Template = settled.Template;
         Apply(project, request, tokens);
+
+        // A token is used only for the repository it was given for. Any change of the address
+        // forgets it unless a new one comes with the change: otherwise the owner's token could be
+        // aimed at a server of somebody else's, or at another repository on the same server that
+        // the token can read and they cannot, and that repository read through the build's log,
+        // sources and outputs.
         if (anotherRepository && string.IsNullOrEmpty(request.Token))
         {
             project.ProtectedToken = null;
         }
+
         await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(ToDto(project, writable: true));
+        return TypedResults.Ok(await AnswerAsync(db, access, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(
         Guid id,
+        bool? deleteKept,
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
@@ -242,11 +448,19 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.ChangeProjectAsync(db, access, protection, ctx, id, ct);
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Unlink, ct);
         if (found.Problem is { } problem)
         {
             return problem;
         }
+
+        // The checks and the removal are one step: under the store's lock, which a build is kept
+        // under and every clean-up drops builds under, and with the repository's row locked, which
+        // a build queued for it waits for. A build kept or queued meanwhile is then either seen by
+        // the checks below or comes after the repository is gone; never deleted unasked.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await PipelineStoreSql.LockAsync(db, ct);
+        await PipelineStoreSql.LockProjectAsync(db, id, ct);
 
         // A build under way is stopped first: unlinking under it would leave its steps writing
         // into rows that are gone.
@@ -255,8 +469,31 @@ public static class PipelineEndpoints
             return ApiProblems.Conflict(BusyCode, "A build of this repository has not finished yet; stop it first.");
         }
 
+        // Kept builds go with their repository: somebody chose to keep them, so the one unlinking
+        // is asked first, told how many, and has to say so.
+        if (deleteKept != true && await db.PipelineRuns.CountAsync(r => r.PipelineProjectId == id && r.KeptAt != null, ct) is > 0 and var kept)
+        {
+            return ApiProblems.Conflict(
+                KeptBuildsCode,
+                $"{kept} kept build(s) of this repository would be deleted with it; confirm to unlink it all the same.",
+                "count",
+                kept);
+        }
+
+        // Removed through the change tracker, never by a statement of its own: the access rules
+        // that name the link, and the members of groups that name it, go with it only when the
+        // save sees the row leave. A link another request unlinked first is answered as gone.
         db.PipelineProjects.Remove(found.Value!);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ApiProblems.NotFound(PipelineAccess.ProjectNotFoundCode);
+        }
+
+        await transaction.CommitAsync(ct);
         return TypedResults.NoContent();
     }
 
@@ -275,7 +512,7 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.ChangeProjectAsync(db, access, protection, ctx, id, ct);
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Build, ct);
         if (found.Problem is { } problem)
         {
             return problem;
@@ -295,12 +532,19 @@ public static class PipelineEndpoints
         {
             return ApiProblems.Conflict(BusyCode, "A build of this repository has not finished yet.");
         }
+        catch (DbUpdateException e) when (PipelineBuilds.IsGoneMeanwhile(e))
+        {
+            // Unlinked while this build was being queued.
+            return ApiProblems.NotFound(PipelineAccess.ProjectNotFoundCode);
+        }
+
         return TypedResults.Accepted($"/api/v1/pipeline-runs/{run.Id}", PipelineRunMapping.Queued(db, run));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PipelineRunDto>>, UnauthorizedHttpResult, ProblemHttpResult>> RunsAsync(
         Guid id,
         int? limit,
+        bool? kept,
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
@@ -313,7 +557,7 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var found = await PipelineAccess.SeeProjectAsync(db, access, protection, ctx, id, ct);
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.See, ct);
         if (found.Problem is { } problem)
         {
             return problem;
@@ -321,18 +565,53 @@ public static class PipelineEndpoints
 
         var take = Math.Clamp(limit ?? 20, 1, MaxRuns);
         var runs = await db.PipelineRuns.AsNoTracking()
-            .Where(r => r.PipelineProjectId == id)
+            .Where(r => r.PipelineProjectId == id && (kept != true || r.KeptAt != null))
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
             .Take(take)
             .ToListAsync(ct);
-        var may = await PipelineRunMapping.MayActAsync(db, access, ctx, found.Cave!, id, ct);
+        var rights = await PipelineAccess.RightsAsync(access, ctx, found.Value!, found.Cave!, ct);
+        var may = await PipelineRunMapping.MayActAsync(db, rights, id, ct);
         return TypedResults.Ok(await PipelineRunMapping.ToDtosAsync(db, runs, may, ct));
     }
 
+    private static async Task<Results<ContentHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> DefinitionFileAsync(
+        Guid id,
+        HttpContext http,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.See, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        // The settings are what whoever sees the link sees in its answer already — paths and
+        // names its linker typed — written as a file. The file names the schema's public address
+        // or none, never this installation's: it is meant for a repository, often a public one.
+        var document = JsonNode.Parse(found.Value!.Definition) as JsonObject ?? [];
+        http.Response.Headers.ContentDisposition = $"attachment; filename=\"{PipelineDefinition.FileName}\"";
+        http.Response.Headers.CacheControl = "private, no-store";
+        return TypedResults.Text(PipelineFileWriter.Write(document), "text/yaml", Encoding.UTF8);
+    }
+
+    /// <summary>The user name as it is stored: trimmed, and none for an empty one.</summary>
+    private static string? NormalisedUsername(string? username) =>
+        string.IsNullOrWhiteSpace(username) ? null : username.Trim();
+
     private static void Apply(PipelineProject project, PipelineProjectRequest request, IPipelineTokenProtector tokens)
     {
-        project.Username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username.Trim();
+        project.Username = NormalisedUsername(request.Username);
         if (request.ClearToken)
         {
             project.ProtectedToken = null;
@@ -342,13 +621,38 @@ public static class PipelineEndpoints
             project.ProtectedToken = tokens.Protect(request.Token.Trim());
         }
 
-        project.Definition = PipelineDefinition.Default(PipelineDefinition.RelativePath(request.Thconfig)!, request.Scale).ToJson();
         project.Watching = request.Watching;
     }
 
-    private static PipelineProjectDto ToDto(PipelineProject p, bool writable)
+    /// <summary>One link as the caller may be told of it, with what they may do with it.</summary>
+    internal static async Task<PipelineProjectDto> AnswerAsync(
+        SilexGisDbContext db, IAccessService access, IAppSettingsService settings, AccessContext ctx, UserContext? user,
+        PipelineProject project, Feature cave, CancellationToken ct)
     {
-        var definition = PipelineDefinition.Parse(p.Definition);
+        var rights = await PipelineAccess.RightsAsync(access, ctx, project, cave, ct);
+        var owners = await ProfileDirectory.ResolveLabelsAsync(db, user, [project.OwnerUserId], ct);
+        var states = await PipelineTemplateStore.StatesAsync(db, project.Template is { } template ? [template] : [], ct);
+        var store = await StoreOfAsync(db, project, await settings.GetRepositoryBuildLimitsAsync(ct), ctx, ct);
+        return ToDto(project, cave, rights, owners, states, store);
+    }
+
+    /// <summary>What a repository's builds take, how many are kept, and its space limit, as its link shows them.</summary>
+    private static async Task<ProjectStore> StoreOfAsync(
+        SilexGisDbContext db, PipelineProject project, RepositoryBuildLimitSettings limits, AccessContext ctx, CancellationToken ct) =>
+        new(
+            await PipelineStoreSql.ProjectBytesAsync(db, project.Id, ct),
+            await db.PipelineRuns.CountAsync(r => r.PipelineProjectId == project.Id && r.KeptAt != null, ct),
+            project.StoreMaxBytes,
+            PipelineStoreCaps.ProjectCap(project.StoreMaxBytes, limits),
+            ctx.IsFullAdmin);
+
+    private readonly record struct ProjectStore(long Bytes, int KeptRuns, long? LinkMaxBytes, long? LimitBytes, bool MaySetLimit);
+
+    private static PipelineProjectDto ToDto(
+        PipelineProject p, Feature cave, PipelineProjectRights can, IReadOnlyDictionary<Guid, string> owners,
+        IReadOnlyDictionary<string, string> templateStates, ProjectStore store)
+    {
+        using var stored = JsonDocument.Parse(p.Definition);
         return new PipelineProjectDto(
             p.Id,
             p.CaveFeatureId,
@@ -358,13 +662,34 @@ public static class PipelineEndpoints
             p.Branch,
             p.Username,
             p.ProtectedToken is not null,
-            definition?.Inputs.Thconfig ?? "",
-            definition?.Inputs.Scale,
             p.Watching,
+            PipelineSettings.EveryCommit(JsonNode.Parse(p.Definition) as JsonObject),
             p.LastSeenCommit,
             p.LastPolledAt,
             p.PollErrorCode,
-            writable,
-            p.CreatedAt);
+            p.CreatedAt,
+            new PipelineOwnerDto(p.OwnerUserId, owners.GetValueOrDefault(p.OwnerUserId) ?? string.Empty),
+            p.Visibility,
+            p.CavingGroupId,
+            PipelineProjectRules.AudienceWiderThanCave(p.Visibility, p.CavingGroupId, cave.Visibility, cave.CavingGroupId),
+            p.WatchPausedCode,
+            p.WatchPausedSince,
+            new PipelineProjectRightsDto(can.Edit, can.EditSource, can.Operate, can.Build, can.Logs, can.Manage, can.HandOver, can.Unlink),
+            stored.RootElement.Clone(),
+            p.Template,
+            p.Template is { } template ? templateStates.GetValueOrDefault(template, PipelineTemplateStore.Missing) : null,
+            store.Bytes,
+            store.KeptRuns,
+            store.LinkMaxBytes,
+            store.LimitBytes,
+            store.MaySetLimit,
+            PipelineRunEndpoints.MaxKeptRuns);
     }
+
+    /// <summary>
+    /// A club named for the link that is not there. Asked only of a caller who may bind to it — a
+    /// full administrator binds to any id — so it tells nobody about a club they could not name.
+    /// </summary>
+    private static ProblemHttpResult CavingGroupUnknown() =>
+        ApiProblems.UnprocessableContent(CavingGroupUnknownCode, "There is no such caving group.");
 }

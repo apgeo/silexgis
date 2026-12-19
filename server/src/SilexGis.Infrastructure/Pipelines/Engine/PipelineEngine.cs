@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,7 @@ using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Notifications;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
@@ -33,7 +35,8 @@ public sealed record OpenedAttempt(
     string? Commit,
     DateTimeOffset? CommitTime,
     RunPlanStep? PlanStep,
-    IReadOnlyList<StepRequestInput> Inputs);
+    IReadOnlyList<StepRequestInput> Inputs,
+    DateTimeOffset RunCreatedAt);
 
 /// <summary>How an attempt is closed: the verdict and what the launcher and the step said.</summary>
 /// <param name="Verdict">The attempt's ending.</param>
@@ -42,8 +45,20 @@ public sealed record OpenedAttempt(
 /// <param name="Stored">The outputs checked and stored, when it succeeded.</param>
 /// <param name="Worker">The runner that ran it, or would have.</param>
 /// <param name="WallSeconds">How long it ran.</param>
+/// <param name="Resources">
+/// What is known of what it used: the runner's measure, else what the step wrote itself, else
+/// nothing; the close completes it with what the engine knows.
+/// </param>
+/// <param name="Unsettled">Something the step started may still run in its folder, which is therefore kept.</param>
 public sealed record AttemptClosing(
-    StepVerdict Verdict, LaunchObservation? Observation, StepResult? Result, IReadOnlyList<StoredOutput> Stored, string? Worker, double WallSeconds)
+    StepVerdict Verdict,
+    LaunchObservation? Observation,
+    StepResult? Result,
+    IReadOnlyList<StoredOutput> Stored,
+    string? Worker,
+    double WallSeconds,
+    StepResourceSummary? Resources = null,
+    bool Unsettled = false)
 {
     /// <summary>An attempt that ended failed with <paramref name="code"/> without a launch to speak of.</summary>
     public static AttemptClosing Failed(string code, string? worker = null) =>
@@ -77,6 +92,7 @@ public sealed partial class PipelineEngine(
     IEnumerable<IApiStep> apiSteps,
     PipelineArtefactStore store,
     IServiceScopeFactory scopes,
+    PipelineAudience audience,
     TimeProvider clock,
     ILogger<PipelineEngine> logger)
 {
@@ -345,6 +361,7 @@ public sealed partial class PipelineEngine(
         step.ErrorMessage = null;
         step.ProgressFraction = null;
         step.ProgressMessage = null;
+        step.ProgressCode = null;
         step.ProgressAt = null;
         MoveRun(run, PipelineStatus.Running);
         run.StartedAt ??= now;
@@ -374,7 +391,8 @@ public sealed partial class PipelineEngine(
             run.CommitSha,
             run.CommitTime,
             planStep,
-            inputs);
+            inputs,
+            run.CreatedAt);
     }
 
     /// <summary>
@@ -409,17 +427,29 @@ public sealed partial class PipelineEngine(
             return false;
         }
 
+        var verdict = closing.Verdict;
+        var reuseKey = StoredReuseKey(step, closing.Result);
+        var data = closing.Result?.Data is { ValueKind: JsonValueKind.Object } given ? JsonNode.Parse(given.GetRawText())!.AsObject() : null;
+
+        // The member is the engine's: what a step wrote there is not kept.
+        data?.Remove(PipelineRunNotes.EngineMember);
+        if (verdict.Status == PipelineAttemptStatus.Succeeded && reuseKey is not null
+            && await DeterminismAsync(run, step, reuseKey, closing.Stored, log, ct) is { } determinism)
+        {
+            data ??= [];
+            data[PipelineRunNotes.EngineMember] = new JsonObject { ["determinism"] = determinism };
+        }
+
         if (log is not null)
         {
             await log.FlushAsync(db, ct);
         }
 
         var now = clock.GetUtcNow();
-        var verdict = closing.Verdict;
         var outputBytes = closing.Stored.Sum(o => o.SizeBytes);
-        var resources = closing.Observation is null
-            ? null
-            : JsonSerializer.Serialize(new { wallSeconds = Math.Round(closing.WallSeconds, 3), outputBytes }, Json);
+        var resources = closing.Observation is { } observation
+            ? StepContract.ToJson(ResourcesAtClose(closing.Resources, observation, closing.WallSeconds, outputBytes))
+            : null;
         var attempt = await db.PipelineStepAttempts.SingleAsync(a => a.Id == opened.AttemptId, ct);
         attempt.Status = verdict.Status;
         attempt.ExitCode = closing.Observation?.ExitCode;
@@ -441,10 +471,11 @@ public sealed partial class PipelineEngine(
         step.ErrorMessage = verdict.Message;
         step.Worker = closing.Worker;
         step.ToolVersion = closing.Result?.Tool?.Version;
+        step.ToolEnvironment = closing.Result?.Tool?.Environment;
         step.Resources = resources;
-        step.ResultData = closing.Result?.Data is { ValueKind: JsonValueKind.Object } data ? data.GetRawText() : null;
+        step.ResultData = data?.ToJsonString();
         step.FinishedAt = now;
-        step.ReuseKey = StoredReuseKey(step, closing.Result);
+        step.ReuseKey = reuseKey;
 
         if (verdict.Status == PipelineAttemptStatus.Succeeded)
         {
@@ -470,6 +501,79 @@ public sealed partial class PipelineEngine(
         await AdvanceAsync(run.Id, finalAttempt: job.Attempts >= JobRetry.MaxAttempts, ct);
         await transaction.CommitAsync(ct);
         return true;
+    }
+
+    /// <summary>
+    /// For a step whose type names canary ports: the newest other succeeded step of the project with
+    /// the same key, from a run of the same commit time, compared with this one on those ports as
+    /// sets of path and hash. Null when there is none to compare with. Nothing fails on a
+    /// difference; the step's data records it and the build is noted.
+    /// </summary>
+    /// <remarks>
+    /// Equal keys mean equal inputs, so equal outputs are owed — except where a tool stamps its
+    /// outputs with a time, which is the commit's: a run of another commit time may differ honestly
+    /// and is not compared. A reused step is not compared either: its outputs are copies of a step
+    /// of another run, whose commit time may be another.
+    /// </remarks>
+    private async Task<JsonObject?> DeterminismAsync(
+        PipelineRun run, PipelineStepRun step, string key, IReadOnlyList<StoredOutput> stored, StepLogWriter? log, CancellationToken ct)
+    {
+        var type = catalogue.Find(step.StepType);
+        if (type is not { CanaryPorts.Count: > 0 } || run.CommitTime is not { } commitTime)
+        {
+            return null;
+        }
+
+        var ports = type.CanaryPorts.ToHashSet(StringComparer.Ordinal);
+        foreach (var candidateId in await PipelineRunsSql.FindReusableAsync(db, run.PipelineProjectId, key, ct))
+        {
+            if (candidateId == step.Id)
+            {
+                continue;
+            }
+
+            var sameTime = await (
+                from candidate in db.PipelineStepRuns.AsNoTracking()
+                join other in db.PipelineRuns.AsNoTracking() on candidate.PipelineRunId equals other.Id
+                where candidate.Id == candidateId && !candidate.Reused && other.CommitTime == commitTime
+                select candidate.Id).AnyAsync(ct);
+            if (!sameTime)
+            {
+                continue;
+            }
+
+            var earlier = (await db.PipelineArtefacts.AsNoTracking()
+                    .Where(a => a.PipelineStepRunId == candidateId)
+                    .Select(a => new { a.Port, a.Path, a.Sha256 })
+                    .ToListAsync(ct))
+                .Where(a => ports.Contains(a.Port))
+                .Select(a => (a.Path, a.Sha256))
+                .ToHashSet();
+            var now = stored.Where(o => ports.Contains(o.Port)).Select(o => (o.Path, o.Sha256)).ToHashSet();
+            var differing = now.Select(o => o.Path).Concat(earlier.Select(e => e.Path))
+                .Distinct(StringComparer.Ordinal)
+                .Where(path => now.Where(o => o.Path == path).Select(o => o.Sha256).Order(StringComparer.Ordinal)
+                    .SequenceEqual(earlier.Where(e => e.Path == path).Select(e => e.Sha256).Order(StringComparer.Ordinal)) is false)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (differing.Count > 0)
+            {
+                var named = string.Join(", ", differing.Take(5));
+                log?.Write(StepLogStreams.Engine, $"Compiling the same files again gave {differing.Count} different output(s), among them: {named}.\n");
+                logger.LogWarning(
+                    "Pipeline step {StepRunId} made {Count} output(s) other than the equal step {Earlier} did: {Paths}",
+                    step.Id, differing.Count, candidateId, named);
+            }
+
+            return new JsonObject
+            {
+                ["comparedWith"] = candidateId.ToString(),
+                ["compared"] = now.Select(o => o.Path).Concat(earlier.Select(e => e.Path)).Distinct(StringComparer.Ordinal).Count(),
+                ["differing"] = differing.Count,
+            };
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -535,13 +639,24 @@ public sealed partial class PipelineEngine(
         return failed;
     }
 
-    /// <summary>Under the run's lock: a step still open is failed as lost, its open attempt closed lost, and the run moved on.</summary>
+    /// <summary>
+    /// Under the run's lock: a step still open is failed as lost, its open attempt closed lost, and the
+    /// run moved on — but only when nobody is inside it. A step whose fence is held has a runner still
+    /// working on it, whatever its job says; it is left for a later sweep.
+    /// </summary>
     private async Task<bool> FailLostAsync(Guid runId, Guid stepRunId, CancellationToken ct)
     {
         var run = await db.PipelineRuns.SingleOrDefaultAsync(r => r.Id == runId, ct);
         var step = await db.PipelineStepRuns.SingleOrDefaultAsync(s => s.Id == stepRunId, ct);
         if (run is null || step is null || PipelineStates.IsTerminal(run.Status) || PipelineStates.IsTerminal(step.Status))
         {
+            return false;
+        }
+
+        // Taken in this transaction's form, so a claimant cannot open the step under the failing either.
+        if (!await StepFenceSql.TryTakeForSweepAsync(db, stepRunId, ct))
+        {
+            logger.LogDebug("Pipeline step {StepRunId} is not failed from outside: an attempt of it still holds its fence", stepRunId);
             return false;
         }
 
@@ -746,49 +861,97 @@ public sealed partial class PipelineEngine(
     }
 
     /// <summary>
-    /// Tells whoever asked for a build — or, for one the watch started, whoever made the project —
-    /// that it failed, once, with the step it failed at and a link to the cave. A cancelled build
+    /// Tells whoever asked for a build — or, for one the watch started, the link's owner, in whose
+    /// name it ran — that it failed, once, with the step it failed at and a link to the cave. A build refused for
+    /// want of space says so instead, and the full administrators are told as well. A cancelled build
     /// tells nobody: somebody asked for it to stop. Added to the context for the caller's save, so
     /// the notice commits with the run's end or not at all.
     /// </summary>
     /// <remarks>
-    /// Nobody is told when that account no longer exists. Neither the project's maker nor the
-    /// build's requester holds the account by a key, so the account can be deleted while its
-    /// projects stay; a notice addressed to it would then be refused by the notifications' key to
-    /// the accounts, and with it the save that ends the run — the run would stay open for good and
-    /// hold its repository, and the sweep that fails lost steps would meet the same refusal.
+    /// <para>
+    /// The requester is not told when their account no longer exists. A build's requester is not
+    /// held by a key — the link's owner is, and cannot be deleted while it owns the link — so a
+    /// requester's account can be deleted while their builds stay; a notice addressed to it would
+    /// then be refused by the notifications' key to the accounts, and with it the save that ends
+    /// the run — the run would stay open for good and hold its repository, and the sweep that fails
+    /// lost steps would meet the same refusal.
+    /// </para>
+    /// <para>
+    /// Nor is the account told when it may no longer see the cave's survey — read the cave and see
+    /// its exact position (<see cref="PipelineAudience"/>): the notice names the repository and says
+    /// the cave has builds. It was allowed to ask for the build, or owns the link, but the cave can
+    /// be protected or its grant withdrawn while the build runs. The notice points at the cave as a
+    /// placed cave, so the inbox asks the same again when it is opened. The full administrators told
+    /// of a refused build are told as the ones who can make room, whatever the cave's survey.
+    /// </para>
     /// </remarks>
     private async Task QueueFailureNoticeAsync(PipelineRun run, string stepName, CancellationToken ct)
     {
         var project = await db.PipelineProjects.AsNoTracking()
             .Where(p => p.Id == run.PipelineProjectId)
-            .Select(p => new { p.Name, p.CaveFeatureId, p.CreatedBy })
+            .Select(p => new { p.Name, p.CaveFeatureId, p.OwnerUserId })
             .SingleAsync(ct);
-        var recipient = run.RequestedBy ?? project.CreatedBy;
-        if (!await db.Users.AsNoTracking().AnyAsync(u => u.Id == recipient, ct))
+        var recipient = run.RequestedBy ?? project.OwnerUserId;
+        var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId, ct);
+        var recipientTold = cave is not null
+            && await db.Users.AsNoTracking().AnyAsync(u => u.Id == recipient, ct)
+            && await audience.MayBeToldAsync(recipient, cave, ct) is not null;
+        var refused = run.ErrorCode is PipelineFailureSentences.ProjectStoreFull or PipelineFailureSentences.StoreFull;
+        if (!recipientTold && !refused)
         {
-            logger.LogInformation("Pipeline run {RunId} failed; the account to tell is gone, so nobody is told", run.Id);
+            logger.LogInformation(
+                "Pipeline run {RunId} failed; the account to tell is gone or may no longer see the cave's survey, so nobody is told", run.Id);
             return;
         }
 
-        var caveName = await db.Features.AsNoTracking()
-            .Where(f => f.Id == project.CaveFeatureId)
-            .Select(f => f.Name)
-            .FirstOrDefaultAsync(ct);
-        NotificationQueue.Enqueue(
-            db,
-            recipient,
-            NotificationCategory.JobCompleted,
-            MessageTemplateCatalog.NotifyPipelineRunFailed,
-            new Dictionary<string, string>
+        var placeholders = new Dictionary<string, string>
+        {
+            ["projectName"] = project.Name,
+            ["caveName"] = cave?.Name ?? string.Empty,
+            ["url"] = $"/caves/{project.CaveFeatureId}",
+        };
+        if (!refused)
+        {
+            placeholders["stepName"] = stepName;
+            PipelineAudience.Enqueue(
+                db,
+                recipient,
+                NotificationCategory.JobCompleted,
+                MessageTemplateCatalog.NotifyPipelineRunFailed,
+                placeholders,
+                project.CaveFeatureId);
+            return;
+        }
+
+        // Refused for want of space: a limit only an administrator can raise, so the full
+        // administrators hear of it as well as whoever asked. Each is told once, and the notice
+        // points at the cave as a placed cave, so a reader who can no longer place it is not shown it.
+        var told = new HashSet<Guid>();
+        if (recipientTold)
+        {
+            told.Add(recipient);
+            PipelineAudience.Enqueue(
+                db,
+                recipient,
+                NotificationCategory.JobCompleted,
+                MessageTemplateCatalog.NotifyPipelineRunStoreFull,
+                placeholders,
+                project.CaveFeatureId);
+        }
+
+        foreach (var administrator in await FullAdministrators.LiveMemberIdsAsync(db, ct))
+        {
+            if (told.Add(administrator))
             {
-                ["projectName"] = project.Name,
-                ["caveName"] = caveName ?? string.Empty,
-                ["stepName"] = stepName,
-                ["url"] = $"/caves/{project.CaveFeatureId}",
-            },
-            NotificationTargetKind.Feature,
-            project.CaveFeatureId);
+                PipelineAudience.Enqueue(
+                    db,
+                    administrator,
+                    NotificationCategory.StorageAlert,
+                    MessageTemplateCatalog.NotifyPipelineRunStoreFull,
+                    placeholders,
+                    project.CaveFeatureId);
+            }
+        }
     }
 
     /// <summary>The commit and its time as the fetch found them: what was built, whatever was asked for.</summary>
@@ -832,7 +995,8 @@ public sealed partial class PipelineEngine(
         string? key = null;
         if (type is { Reusable: true, Retired: false } && step.ParamsHash is not null)
         {
-            var tool = type.ReuseIncludesToolVersion ? RunnerFor(step.Placement ?? type.Placement)?.Capabilities.ToolVersion : null;
+            var capabilities = type.ReuseIncludesToolVersion ? RunnerFor(step.Placement ?? type.Placement)?.Capabilities : null;
+            var tool = StepReuse.ToolEntry(capabilities?.ToolVersion, capabilities?.ToolEnvironment);
             if (!type.ReuseIncludesToolVersion || tool is not null)
             {
                 key = StepReuse.Key(step.StepType, step.ParamsHash, hashes, tool);
@@ -850,7 +1014,8 @@ public sealed partial class PipelineEngine(
             step.StartedAt = now;
             step.FinishedAt = now;
             step.ToolVersion = source.Step.ToolVersion;
-            step.ResultData = source.Step.ResultData;
+            step.ToolEnvironment = source.Step.ToolEnvironment;
+            step.ResultData = WithoutEngineData(source.Step.ResultData);
             foreach (var artefact in source.Artefacts)
             {
                 db.PipelineArtefacts.Add(new PipelineArtefact
@@ -866,9 +1031,6 @@ public sealed partial class PipelineEngine(
                     OutputId = artefact.OutputId,
                     CreatedAt = now,
                 });
-
-                // Young again, so the collector cannot take the blob between this and the commit.
-                store.Touch(artefact.Sha256);
             }
 
             return;
@@ -897,7 +1059,10 @@ public sealed partial class PipelineEngine(
 
             var candidate = await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.Id == candidateId, ct);
             var artefacts = await db.PipelineArtefacts.AsNoTracking().Where(a => a.PipelineStepRunId == candidateId).ToListAsync(ct);
-            if (!artefacts.All(a => store.Exists(a.Sha256)))
+            // Each file is made young here, so the collector cannot take it between this and the
+            // commit of the rows that will name it; a file found already gone was taken between
+            // the lookup and now, and the candidate is passed over.
+            if (!artefacts.All(a => store.Touch(a.Sha256)))
             {
                 continue;
             }
@@ -928,8 +1093,15 @@ public sealed partial class PipelineEngine(
         RunPlanStep planStep, IStepType? type, Dictionary<string, PipelineStepRun> byId, CancellationToken ct)
     {
         var byPort = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var outOfKey = (type?.Inputs ?? []).Where(p => !p.InKey).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var input in planStep.Inputs ?? [])
         {
+            // A port out of the key is handed to the step and stated by another input.
+            if (outOfKey.Contains(input.Name))
+            {
+                continue;
+            }
+
             var from = byId[input.Step].Id;
             var entries = await db.PipelineArtefacts.AsNoTracking()
                 .Where(a => a.PipelineStepRunId == from && a.Port == input.Output)
@@ -956,7 +1128,7 @@ public sealed partial class PipelineEngine(
                 .Select(step => StepReuse.InputToolEntry(step, byId[step].ToolVersion))];
         }
 
-        foreach (var port in type?.Inputs.Where(p => !p.Optional) ?? [])
+        foreach (var port in type?.Inputs.Where(p => !p.Optional && p.InKey) ?? [])
         {
             if (!byPort.ContainsKey(port.Name))
             {
@@ -996,17 +1168,42 @@ public sealed partial class PipelineEngine(
 
     /// <summary>
     /// The reuse key kept on a step that ran: for a type whose key includes its tool, computed with
-    /// the version the result reported, and none when it reported none.
+    /// the version the result reported, and none when it reported none; none either for a result
+    /// that may not stand in for a later one (<see cref="StepReuse.Keeps"/>).
     /// </summary>
+
+    /// <summary>
+    /// A step's resource summary as it is stored: what the runner or the step said, or an empty one
+    /// of the runner's, with three members always the trusted side's — the bytes stored, the exit code
+    /// the launcher saw, and the time when the summary has none. A summary of the runner's own says
+    /// what ended the step when the engine knows it: its time limit, or a stop delivered to it.
+    /// </summary>
+    internal static StepResourceSummary ResourcesAtClose(
+        StepResourceSummary? said, LaunchObservation observation, double wallSeconds, long outputBytes)
+    {
+        var summary = said ?? (StepResourceSummary.Empty(StepResourceSummary.SourceRunner) with
+        {
+            KilledBy = observation.TimedOut ? StepResourceSummary.KilledByTimeout
+                : observation.CancelRequested ? StepResourceSummary.KilledByCancel
+                : null,
+        });
+        return summary with
+        {
+            OutputBytes = outputBytes,
+            WallMs = summary.WallMs ?? (long)Math.Round(Math.Max(wallSeconds, 0) * 1000),
+            ExitCode = observation.ExitCode,
+        };
+    }
+
     private string? StoredReuseKey(PipelineStepRun step, StepResult? result)
     {
         var type = catalogue.Find(step.StepType);
-        if (type is not { Reusable: true } || step.ParamsHash is null || step.InputHashes is null)
+        if (type is not { Reusable: true } || step.ParamsHash is null || step.InputHashes is null || !StepReuse.Keeps(result?.Data))
         {
             return null;
         }
 
-        var tool = type.ReuseIncludesToolVersion ? result?.Tool?.Version : null;
+        var tool = type.ReuseIncludesToolVersion ? StepReuse.ToolEntry(result?.Tool?.Version, result?.Tool?.Environment) : null;
         if (type.ReuseIncludesToolVersion && tool is null)
         {
             return null;
@@ -1018,6 +1215,21 @@ public sealed partial class PipelineEngine(
             step.ParamsHash,
             hashes.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, StringComparer.Ordinal),
             tool);
+    }
+
+    /// <summary>
+    /// A reused step's data without what the engine found of the step it was copied from: that
+    /// comparison was of the earlier step, not of this one.
+    /// </summary>
+    private static string? WithoutEngineData(string? data)
+    {
+        if (data is null || JsonNode.Parse(data) is not JsonObject members || !members.ContainsKey(PipelineRunNotes.EngineMember))
+        {
+            return data;
+        }
+
+        members.Remove(PipelineRunNotes.EngineMember);
+        return members.ToJsonString();
     }
 
     private async Task EndAsync(PipelineRun run, PipelineStatus status, List<PipelineStepRun> steps, CancellationToken ct)

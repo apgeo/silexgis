@@ -62,8 +62,10 @@ public sealed class StepProgressWriter(IServiceScopeFactory scopes, Guid stepRun
                     await using var scope = scopes.CreateAsyncScope();
                     var fraction = now.Fraction is { } f ? Math.Clamp(f, 0, 1) : (double?)null;
                     var message = now.Message is { Length: > MaxMessageLength } text ? text[..MaxMessageLength] : now.Message;
+                    // Only a stage of the closed list is stored as one; its words stay the message.
+                    var code = now.Code is { } said && StepProgressCodes.All.Contains(said, StringComparer.Ordinal) ? said : null;
                     await PipelineRunsSql.ReportProgressAsync(
-                        scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), stepRunId, jobId, attempt, fraction, message, stopping.Token);
+                        scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), stepRunId, jobId, attempt, fraction, message, code, stopping.Token);
                     written = now;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)

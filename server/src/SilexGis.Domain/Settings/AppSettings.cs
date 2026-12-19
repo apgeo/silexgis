@@ -485,6 +485,91 @@ public sealed record SurveyUploadSettings
 }
 
 /// <summary>
+/// What an administrator decides, while the application runs, about the builds of linked Therion
+/// repositories.
+/// </summary>
+public sealed record RepositoryBuildSettings
+{
+    /// <summary>
+    /// Whether every commit of a linked repository is compiled and made a new version of its survey,
+    /// even a commit that changes nothing the build reads. Off, a commit that changes only files no
+    /// build reads — a README, a photo, a document beside the survey — reuses the version an earlier
+    /// commit made. On is for repositories whose survey a program outside Therion changes in ways the
+    /// build's reading cannot see; a link can also ask for it by itself.
+    /// </summary>
+    public bool CompileEveryCommit { get; init; }
+}
+
+/// <summary>
+/// How much the builds of linked Therion repositories may keep: how many ended builds, and how much
+/// space their stored files may take, per repository and for all of them together. An
+/// administrator changes these while the application runs; the deployment's values under
+/// <c>Pipeline</c> are the starting point for an installation that never saves them.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Space is counted over the distinct stored files the builds' rows name, not over the disk: a file
+/// two builds name counts once, and a file no build names any more stops counting at once although
+/// it stays on the disk until the collector's grace has passed.
+/// </para>
+/// <para>
+/// Its own section rather than more members on <see cref="RepositoryBuildSettings"/>, because saving
+/// a section replaces the whole stored document: a row saved before these existed would otherwise
+/// read them as the record's own defaults instead of the deployment's values.
+/// </para>
+/// </remarks>
+public sealed record RepositoryBuildLimitSettings
+{
+    /// <summary>The fewest of a repository's newest ended builds that every limit keeps.</summary>
+    public const int MinKeepNewestRuns = 1;
+
+    /// <summary>The most of a repository's newest ended builds that may be put out of every limit's reach.</summary>
+    public const int MaxKeepNewestRuns = 20;
+
+    /// <summary>The most ended builds a repository may be told to keep.</summary>
+    public const int MaxKeepRuns = 1000;
+
+    private const long GiB = 1024L * 1024 * 1024;
+
+    /// <summary>
+    /// How many ended builds each repository keeps; the daily clean-up removes older ones with their
+    /// steps, logs and stored files. Never fewer than <see cref="KeepNewestRuns"/>.
+    /// </summary>
+    public int KeepRuns { get; init; } = 50;
+
+    /// <summary>
+    /// How many of a repository's newest ended builds no limit removes, one to twenty. A repository
+    /// whose newest builds alone are over its space limit stops building and says why.
+    /// </summary>
+    public int KeepNewestRuns { get; init; } = 3;
+
+    /// <summary>
+    /// The most space one repository's builds may take, in bytes; zero or less for no limit. Checked
+    /// before a build starts: older builds are removed to make room, and a build is refused only when
+    /// that is not enough.
+    /// </summary>
+    public long ProjectStoreMaxBytes { get; init; } = 5 * GiB;
+
+    /// <summary>
+    /// The most space all repositories' builds together may take, in bytes; zero or less for no
+    /// limit. Administrators are warned as it fills, at the installation's storage thresholds.
+    /// </summary>
+    public long StoreMaxBytes { get; init; } = 20 * GiB;
+
+    /// <summary><see cref="KeepNewestRuns"/>, held to one to twenty.</summary>
+    public int EffectiveKeepNewestRuns => Math.Clamp(KeepNewestRuns, MinKeepNewestRuns, MaxKeepNewestRuns);
+
+    /// <summary><see cref="KeepRuns"/>, never fewer than the newest builds every limit keeps.</summary>
+    public int EffectiveKeepRuns => Math.Max(KeepRuns, EffectiveKeepNewestRuns);
+
+    /// <summary>The per-repository limit, or null for none.</summary>
+    public long? EffectiveProjectStoreMaxBytes => ProjectStoreMaxBytes > 0 ? ProjectStoreMaxBytes : null;
+
+    /// <summary>The limit for all repositories together, or null for none.</summary>
+    public long? EffectiveStoreMaxBytes => StoreMaxBytes > 0 ? StoreMaxBytes : null;
+}
+
+/// <summary>
 /// Whether the administrators' test-data generator is switched on. It works only where the
 /// deployment also allows it (<c>TestData:Allowed</c>); this is the administrators' half of the
 /// switch, on by default so that a deployment which allows the generator offers it at once.
@@ -575,6 +660,12 @@ public static class AppSettingSections
     /// <summary>The administrators' half of the test-data generator's switch.</summary>
     public const string TestData = "testData";
 
+    /// <summary>What the installation has decided about the builds of linked Therion repositories.</summary>
+    public const string RepositoryBuilds = "repositoryBuilds";
+
+    /// <summary>How many builds of linked Therion repositories are kept, and how much space they may take.</summary>
+    public const string RepositoryBuildLimits = "repositoryBuildLimits";
+
     /// <summary>The markers entrances are drawn with.</summary>
     public const string MapSymbols = "mapSymbols";
 
@@ -582,5 +673,5 @@ public static class AppSettingSections
     public const string ActivityLog = "activityLog";
 
     public static IReadOnlyList<string> All { get; } =
-        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog];
+        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog, RepositoryBuilds, RepositoryBuildLimits];
 }

@@ -14,7 +14,7 @@ public sealed record StorageCrossing(StorageLimitKind Kind, StorageLevel From, S
 
 /// <summary>
 /// Tells administrators when storage fills up: each installation-wide ceiling (the file store's
-/// cap, the point clouds' cap, the free space of the two disks) is measured, compared with the
+/// cap, the point clouds' cap, the free space of the two disks, the repository builds' cap) is measured, compared with the
 /// level last recorded for it, and a climb past a threshold is told once — to every administrator,
 /// through the ordinary notification channel, so their own preferences decide whether it also
 /// arrives by mail.
@@ -39,7 +39,7 @@ public sealed class StorageAlerts(SilexGisDbContext db, StorageFiguresService fi
 
     /// <summary>Measures storage now and tells administrators about every threshold crossed upwards since the last pass.</summary>
     public async Task<IReadOnlyList<StorageCrossing>> CheckAsync(CancellationToken ct = default) =>
-        await CheckAsync(await figures.ForAsync(null, ct: ct), ct);
+        await CheckAsync(await figures.WithPipelineStoreAsync(await figures.ForAsync(null, ct: ct), ct), ct);
 
     /// <summary>The same pass over figures already read.</summary>
     public async Task<IReadOnlyList<StorageCrossing>> CheckAsync(StorageFigures now, CancellationToken ct = default)
@@ -51,7 +51,7 @@ public sealed class StorageAlerts(SilexGisDbContext db, StorageFiguresService fi
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var crossings = new List<StorageCrossing>();
-        foreach (var (kind, level) in now.Levels)
+        foreach (var (kind, level) in now.AlertLevels)
         {
             var known = recorded.TryGetValue(kind, out var last);
             if (!known)
@@ -123,6 +123,8 @@ public sealed class StorageAlerts(SilexGisDbContext db, StorageFiguresService fi
                 DiskPlaceholders(figures.StoreRoot, now.StoreFreeBytes ?? 0, now.MinFreeBytes)),
             StorageLimitKind.WorkerDisk => (MessageTemplateCatalog.NotifyStorageDiskLow,
                 DiskPlaceholders(figures.WorkerRoot, now.WorkerFreeBytes ?? 0, now.MinFreeBytes)),
+            StorageLimitKind.PipelineStore => (MessageTemplateCatalog.NotifyStoragePipelineCap,
+                CapPlaceholders(now.PipelineStoreUsedBytes, now.PipelineStoreCapBytes ?? 0)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not an installation-wide ceiling."),
         };
 

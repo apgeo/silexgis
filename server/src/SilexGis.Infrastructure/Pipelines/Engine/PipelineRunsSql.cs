@@ -83,12 +83,12 @@ public static class PipelineRunsSql
     /// progress is dropped, also in the moment between the next attempt's claim and its open.
     /// </summary>
     public static async Task ReportProgressAsync(
-        SilexGisDbContext db, Guid stepRunId, long jobId, int attempt, double? fraction, string? message, CancellationToken ct)
+        SilexGisDbContext db, Guid stepRunId, long jobId, int attempt, double? fraction, string? message, string? code, CancellationToken ct)
     {
         await using var command = await CommandAsync(db, ct);
         command.CommandText = """
             UPDATE pipeline_step_runs
-            SET progress_fraction = @fraction, progress_message = @message, progress_at = now()
+            SET progress_fraction = @fraction, progress_message = @message, progress_code = @code, progress_at = now()
             WHERE id = @id AND attempt = @attempt AND status = 1
               AND EXISTS (SELECT 1 FROM processing_jobs WHERE id = @job AND status = 1 AND attempts = @attempt)
             """;
@@ -97,6 +97,7 @@ public static class PipelineRunsSql
         command.Parameters.Add(new NpgsqlParameter("attempt", attempt));
         command.Parameters.Add(new NpgsqlParameter("fraction", NpgsqlDbType.Real) { Value = fraction is { } f ? (float)f : DBNull.Value });
         command.Parameters.Add(new NpgsqlParameter("message", NpgsqlDbType.Varchar) { Value = (object?)message ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("code", NpgsqlDbType.Varchar) { Value = (object?)code ?? DBNull.Value });
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -139,21 +140,29 @@ public static class PipelineRunsSql
 
     /// <summary>
     /// Deletes each project's ended runs beyond the newest <paramref name="keep"/>, with their steps,
-    /// attempts, logs and artefact rows (by cascade); answers how many runs went. A run a newer run
-    /// retried loses only that link, and a step another run reused loses only its link.
+    /// attempts, logs and artefact rows (by cascade); answers how many runs went. A kept run is never
+    /// deleted, and counts among the newest like any other. A run a newer run retried loses only that
+    /// link, and a step another run reused loses only its link.
     /// </summary>
+    /// <remarks>
+    /// The deleted row itself is held to "ended and not kept", not only the ranking that chose it:
+    /// under read committed, a row another transaction keeps after this statement's snapshot is
+    /// checked again when its lock is taken, against the outer condition alone. So a build kept
+    /// while the statement waits for its row is spared by the statement, whatever lock its caller holds.
+    /// </remarks>
     public static async Task<int> DeleteRunsBeyondAsync(SilexGisDbContext db, int keep, CancellationToken ct)
     {
         await using var command = await CommandAsync(db, ct);
         command.CommandText = """
             DELETE FROM pipeline_runs
-            WHERE id IN (
+            WHERE status IN (2, 3, 5) AND kept_at IS NULL
+              AND id IN (
                 SELECT id FROM (
-                    SELECT id, row_number() OVER (
+                    SELECT id, kept_at, row_number() OVER (
                         PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
                     FROM pipeline_runs
                     WHERE status IN (2, 3, 5)) ranked
-                WHERE n > @keep)
+                WHERE n > @keep AND kept_at IS NULL)
             """;
         command.Parameters.Add(new NpgsqlParameter("keep", Math.Max(0, keep)));
         return await command.ExecuteNonQueryAsync(ct);

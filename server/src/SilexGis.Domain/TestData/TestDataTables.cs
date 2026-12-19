@@ -129,6 +129,7 @@ public static class TestDataTables
         ["pipeline_runs"] = D("a build of a linked repository"), ["pipeline_step_runs"] = D("a build of a linked repository"),
         ["pipeline_step_attempts"] = D("a build of a linked repository"), ["pipeline_step_logs"] = D("a build of a linked repository"),
         ["pipeline_artefacts"] = D("a build of a linked repository"),
+        ["pipeline_templates"] = X("an installation's own pipeline templates are written by its administrators and read by every account; generated ones would be offered to everybody choosing a template"),
         ["sync_link_removals"] = D("a trigger on removals"), ["sync_survey_model_removals"] = D("a trigger on removals"),
 
         // Accounts.
@@ -137,6 +138,7 @@ public static class TestDataTables
         // Never.
         ["app_settings"] = X("the installation's configuration: generating data must not change how the installation behaves"),
         ["storage_alert_states"] = X("written by the scheduled storage check whatever the data"),
+        ["pipeline_project_store_states"] = X("written by the scheduled storage check whatever the data"),
         ["storage_report_snapshots"] = X("written by the scheduled storage report whatever the data"),
         ["render_nodes"] = X("machines an administrator admits to render flybys; the installation's configuration, not data"),
         ["flyby_renders"] = X("written only when somebody asks for a flyby to be rendered on the server, and deleted after its keeping time"),

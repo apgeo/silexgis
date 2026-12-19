@@ -23,14 +23,17 @@ public sealed class PointCloudPipelineHandler(
     SilexGisDbContext db,
     IFileStore fileStore,
     ISurveyCompiler compiler,
+    CompileTurns turns,
     IOptions<SurveyUploadOptions> options,
     IOptions<SurveyCompilerOptions> compilerOptions,
+    IOptions<Pipelines.PipelineOptions> pipelineOptions,
     IOptions<FilesOptions> filesOptions,
     SurveyUploadArtefactStore artefacts,
     FeatureWriteService features,
     PointCloudProcessing pointClouds,
     ILogger<SurveyUploadPipelineHandler> logger)
-    : SurveyUploadPipelineHandler(db, fileStore, compiler, options, compilerOptions, filesOptions, artefacts, features, pointClouds, logger)
+    : SurveyUploadPipelineHandler(
+        db, fileStore, compiler, turns, options, compilerOptions, pipelineOptions, filesOptions, artefacts, features, pointClouds, logger)
 {
     public override string Kind => ProcessingJobKinds.PointCloudPipeline;
 }

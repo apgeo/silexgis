@@ -7,7 +7,12 @@ namespace SilexGis.Domain.Pipelines;
 /// <summary>What checking a definition gave: the resolved definition, or why there is none.</summary>
 /// <param name="Definition">The definition; null when there are problems.</param>
 /// <param name="Problems">What is wrong, in the order found; empty when nothing is.</param>
-public sealed record PipelineFileResult(PipelineFileDefinition? Definition, IReadOnlyList<PipelineProblem> Problems);
+/// <param name="Document">
+/// The document as it was validated, when the whole of it was: every plain scalar the schema wanted
+/// as text put back as text. Null when there are problems, and from the rules alone.
+/// </param>
+public sealed record PipelineFileResult(
+    PipelineFileDefinition? Definition, IReadOnlyList<PipelineProblem> Problems, JsonObject? Document = null);
 
 /// <summary>
 /// The checks a schema cannot make, on a definition already valid against its schema and with its
@@ -90,9 +95,25 @@ public static class PipelineFileRules
             }
 
             var outputs = Outputs(target["outputs"], id, JsonPointers.Append(at, "outputs"), problems);
+            var everyCommit = false;
+            if (target["everyCommit"] is { } everyNode)
+            {
+                if (everyNode is JsonValue value && value.TryGetValue<bool>(out var every))
+                {
+                    everyCommit = every;
+                }
+                else
+                {
+                    problems.Add(new PipelineProblem(
+                        PipelineFile.Schema,
+                        $"Whether target '{PipelineFile.Quote(id)}' compiles every commit is not true or false.",
+                        Pointer: JsonPointers.Append(at, "everyCommit")));
+                }
+            }
+
             if (thconfig is not null)
             {
-                targets.Add(new PipelineTarget(id, thconfig, scale, outputs));
+                targets.Add(new PipelineTarget(id, thconfig, scale, outputs) { EveryCommit = everyCommit });
             }
         }
 

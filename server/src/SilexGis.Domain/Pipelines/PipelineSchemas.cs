@@ -230,11 +230,90 @@ public static class PipelineSchemas
                 { "type": "null" },
                 {
                   "type": "object", "required": ["name", "version"], "additionalProperties": false,
-                  "properties": { "name": { "type": "string", "maxLength": 100 }, "version": { "type": "string", "maxLength": 100 } }
+                  "properties": {
+                    "name": { "type": "string", "maxLength": 100 },
+                    "version": { "type": "string", "maxLength": 100 },
+                    "environment": { "type": ["string", "null"], "maxLength": 100 }
+                  }
                 }
               ]
             },
             "data": { "type": ["object", "null"] }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// <c>silexgis/step-resources@1</c>: what one attempt of a step used and how it ended — the
+    /// <c>resources</c> of a step and of its attempt, and the file a step without a launcher may write.
+    /// </summary>
+    public const string StepResourcesV1 = """
+        {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "urn:silexgis:schema:step-resources:1",
+          "type": "object",
+          "required": ["schema", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "schema": { "const": "silexgis/step-resources@1" },
+            "source": { "enum": ["wait4", "runner", "step"] },
+            "wallMs": { "type": ["integer", "null"], "minimum": 0 },
+            "userMs": { "type": ["integer", "null"], "minimum": 0 },
+            "sysMs": { "type": ["integer", "null"], "minimum": 0 },
+            "maxRssKiB": { "type": ["integer", "null"], "minimum": 0 },
+            "minorFaults": { "type": ["integer", "null"], "minimum": 0 },
+            "majorFaults": { "type": ["integer", "null"], "minimum": 0 },
+            "blockInKiB": { "type": ["integer", "null"], "minimum": 0 },
+            "blockOutKiB": { "type": ["integer", "null"], "minimum": 0 },
+            "exitCode": { "type": ["integer", "null"] },
+            "signal": { "type": ["integer", "null"], "minimum": 1, "maximum": 64 },
+            "killedBy": { "enum": ["timeout", "cancelled", "cpu", "file-size", "oom", "disk", "processes", null] },
+            "limits": {
+              "type": ["object", "null"], "additionalProperties": false,
+              "properties": {
+                "addressSpaceBytes": { "type": ["integer", "null"], "minimum": 0 },
+                "cpuSeconds": { "type": ["integer", "null"], "minimum": 0 },
+                "fileSizeBytes": { "type": ["integer", "null"], "minimum": 0 },
+                "timeoutSeconds": { "type": ["integer", "null"], "minimum": 0 }
+              }
+            },
+            "confinement": {
+              "type": ["object", "null"], "required": ["mechanism"], "additionalProperties": false,
+              "properties": {
+                "mechanism": { "enum": ["landlock", "bwrap", "none"] },
+                "abi": { "type": ["integer", "null"], "minimum": 0, "maximum": 99 },
+                "scopes": { "type": "array", "maxItems": 4, "items": { "enum": ["signal", "abstract-unix-socket", "tcp"] } }
+              }
+            },
+            "outputBytes": { "type": ["integer", "null"], "minimum": 0 },
+            "leftoverProcesses": { "type": ["integer", "null"], "minimum": 0 },
+            "leftoversRemaining": { "type": ["integer", "null"], "minimum": 0 },
+            "container": {
+              "type": ["object", "null"], "additionalProperties": false,
+              "properties": { "oomKillsDelta": { "type": ["integer", "null"], "minimum": 0 } }
+            },
+            "started": { "type": ["boolean", "null"] }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// <c>silexgis/step-progress@1</c>: how far a step running out of process has got. A stage is a
+    /// code and never text: the words are the reader's language's, not the step's.
+    /// </summary>
+    public const string StepProgressV1 = """
+        {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "urn:silexgis:schema:step-progress:1",
+          "type": "object",
+          "required": ["schema", "attemptId", "at"],
+          "additionalProperties": false,
+          "properties": {
+            "schema": { "const": "silexgis/step-progress@1" },
+            "attemptId": { "type": "string", "format": "uuid" },
+            "fraction": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+            "code": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+(?![\\s\\S])", "maxLength": 60 },
+            "at": { "type": "string", "format": "date-time" }
           }
         }
         """;
@@ -290,6 +369,10 @@ public static class PipelineSchemas
                   "type": "array", "minItems": 1, "maxItems": 32,
                   "items": { "$ref": "#/$defs/output" },
                   "description": "What Therion is asked to export. Left out: the installation's default outputs."
+                },
+                "everyCommit": {
+                  "type": "boolean",
+                  "description": "Compile and make a version of every commit, even one that changes nothing this target reads. Left out: only a commit that changes what it reads, unless the installation compiles every commit."
                 }
               }
             },
@@ -324,12 +407,66 @@ public static class PipelineSchemas
         }
         """;
 
+    /// <summary>
+    /// <c>silexgis/therion-inputs@1</c>: every file a Therion build reads, with its hash. A complete
+    /// list has its files and neither a reason nor a snapshot; an incomplete one says why and has the
+    /// commit's snapshot.
+    /// </summary>
+    public const string TherionInputsV1 = """
+        {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "urn:silexgis:schema:therion-inputs:1",
+          "type": "object",
+          "required": ["schema", "reader", "thconfig", "complete", "reason", "snapshot", "buildConfigSha256", "sourceConfigSha256", "files"],
+          "additionalProperties": false,
+          "properties": {
+            "schema": { "const": "silexgis/therion-inputs@1" },
+            "reader": { "type": "integer", "minimum": 1 },
+            "thconfig": { "type": "string", "minLength": 1, "maxLength": 260 },
+            "complete": { "type": "boolean" },
+            "reason": { "enum": [null, "text-too-large", "names-not-comparable", "budget", "unreadable", "search-path", "policy"] },
+            "snapshot": { "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])" }] },
+            "buildConfigSha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])" },
+            "sourceConfigSha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])" },
+            "files": {
+              "type": "array", "maxItems": 20000,
+              "items": {
+                "type": "object", "required": ["path", "sha256", "sizeBytes"], "additionalProperties": false,
+                "properties": {
+                  "path": { "type": "string", "minLength": 1, "maxLength": 260 },
+                  "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])" },
+                  "sizeBytes": { "type": "integer", "minimum": 0 }
+                }
+              }
+            }
+          },
+          "if": { "properties": { "complete": { "const": true } } },
+          "then": { "properties": { "reason": { "type": "null" }, "snapshot": { "type": "null" } } },
+          "else": { "properties": { "reason": { "type": "string" }, "snapshot": { "type": "string" } } }
+        }
+        """;
+
     /// <summary>Every schema here, by the name it is published under.</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["run-plan-2.json"] = RunPlanV2,
         ["step-request-1.json"] = StepRequestV1,
         ["step-result-1.json"] = StepResultV1,
+        ["step-resources-1.json"] = StepResourcesV1,
+        ["step-progress-1.json"] = StepProgressV1,
         ["therion-1.json"] = TherionProjectV1,
+        ["therion-inputs-1.json"] = TherionInputsV1,
+    };
+
+    /// <summary>
+    /// The schemas published for people who write pipeline files and templates, by the name each is
+    /// served under: the server serves them to a session, the command-line checker prints them, and
+    /// their public copies are made from the checker's output. One list, so the three cannot name
+    /// different schemas.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Published { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["therion-1.json"] = TherionProjectV1,
+        [PipelineTemplateSchema.Name] = PipelineTemplateSchema.Document,
     };
 }

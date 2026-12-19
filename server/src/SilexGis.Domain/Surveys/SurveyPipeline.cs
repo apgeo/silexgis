@@ -309,6 +309,15 @@ public static class SurveyPipelineNotes
     public const string OutputsMissing =
         "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing.";
 
+    /// <summary>
+    /// The warning of a repository build whose top-level <c>therion.ini</c> had lines left out, with
+    /// how many: the repository's own Therion settings that name a program, a path or anything but
+    /// text, fonts, units and languages.
+    /// </summary>
+    public static string TherionIniLinesDropped(int count) => string.Create(
+        System.Globalization.CultureInfo.InvariantCulture,
+        $"{count} line(s) of the repository's therion.ini were left out of the build: SilexGIS keeps only its settings for text, fonts, units and languages, never one that names a program, and font files only when they are named plainly inside the repository.");
+
     /// <summary>Added to the note of a compiled run whose model could not be placed, and so was not read.</summary>
     public const string ModelUnplaced =
         " The survey is fixed to no position, so its model was stored but not read into stations.";

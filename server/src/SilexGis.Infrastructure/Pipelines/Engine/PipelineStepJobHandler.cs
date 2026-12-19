@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,14 @@ namespace SilexGis.Infrastructure.Pipelines.Engine;
 /// transaction's rows — would ride on that save.
 /// </para>
 /// <para>
+/// Every attempt holds its step's fence (<see cref="StepFenceSql"/>) from before it is opened until
+/// after it is closed. A second runner handed the same step — the job taken back from a runner
+/// thought lost that still works — waits for the fence instead of opening an attempt beside the
+/// first, and a holder whose fence is lost stops its attempt. The job's fence keeps a late runner's
+/// rows out; this one keeps two attempts of one step from working at the same time at all, which is
+/// what a step that writes on its own in this process needs.
+/// </para>
+/// <para>
 /// A failed step is a finished job: the handler returns normally. It throws only for a host that is
 /// stopping and for a failure in passing the queue will run again; the attempt left open is then
 /// closed lost by the next claim.
@@ -46,6 +55,7 @@ public sealed class PipelineStepJobHandler(
     IOptions<PipelineOptions> options,
     IOptions<FilesOptions> files,
     IOptions<SurveyCompilerOptions> compilerOptions,
+    StepFenceConnection fenceConnection,
     ILogger<PipelineStepJobHandler> logger,
     PipelineStepObserver? observer = null) : IProcessingJobHandler
 {
@@ -61,6 +71,8 @@ public sealed class PipelineStepJobHandler(
 
     public string Kind => ProcessingJobKinds.PipelineStep;
 
+    private TimeSpan Grace => observer?.TimeoutGrace ?? TimeoutGrace;
+
     public bool RetriesPassingFailures => true;
 
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
@@ -74,12 +86,13 @@ public sealed class PipelineStepJobHandler(
         // A cheap first look, unlocked: nothing is ever written from it. A job left over from a
         // state its step has left does nothing.
         Guid runId;
+        TimeSpan longestHold;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             var seen = await db.PipelineStepRuns.AsNoTracking()
                 .Where(s => s.Id == stepRunId)
-                .Select(s => new { s.PipelineRunId, s.Status })
+                .Select(s => new { s.PipelineRunId, s.Status, s.TimeoutSeconds, s.StepType })
                 .SingleOrDefaultAsync(ct);
             if (seen is null || seen.Status is not (PipelineStatus.Queued or PipelineStatus.Running))
             {
@@ -93,12 +106,23 @@ public sealed class PipelineStepJobHandler(
             }
 
             runId = seen.PipelineRunId;
+
+            // The time an honest holder of the step can take: its own limit — the step's own setting
+            // or else its type's, as the attempt would be opened with — and the engine's grace.
+            var seconds = seen.TimeoutSeconds ?? (int)(catalogue.Find(seen.StepType)?.DefaultTimeout.TotalSeconds ?? 600);
+            longestHold = LongestHold(TimeSpan.FromSeconds(seconds));
         }
 
         if (observer?.AfterRead is { } afterRead)
         {
             await afterRead(stepRunId);
         }
+
+        // Taken before the attempt is opened: a second runner must not open an attempt — and so take
+        // the step's row away from the first — while the first still works. Held until after the
+        // close, whatever happens; disposing it ends its session, which lets it go.
+        await using var fence = await HoldFenceAsync(stepRunId, longestHold, ct);
+        await SettleAfterTakeOverAsync(job, stepRunId, ct);
 
         OpenedAttempt? opened;
         await using (var scope = scopes.CreateAsyncScope())
@@ -119,12 +143,13 @@ public sealed class PipelineStepJobHandler(
         StepFolderPaths? folders = null;
         var leftOpen = true;
         var hostStopping = false;
+        var keepFolders = false;
         try
         {
             AttemptClosing closing;
             try
             {
-                closing = await RunAttemptAsync(opened, log, progress, made => folders = made, ct);
+                closing = await RunAttemptAsync(opened, log, progress, made => folders = made, () => keepFolders = true, fence.Lost, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -193,7 +218,16 @@ public sealed class PipelineStepJobHandler(
                 await KeepLogAsync(log);
             }
 
-            if (folders is not null && !hostStopping)
+            if (folders is not null && keepFolders)
+            {
+                // Something the step started may still work there: what is in it may change between
+                // a check and a delete, so it is left whole for the work directory's sweep, which
+                // removes it once it is older than any step may run, or for the administrator.
+                logger.LogWarning(
+                    "Pipeline step {StepRunId}, attempt {Attempt}: its folder {Folder} is kept, since not everything it started was confirmed ended",
+                    opened.StepRunId, opened.Attempt, folders.Root);
+            }
+            else if (folders is not null && !hostStopping)
             {
                 StepFolders.Delete(folders, logger);
             }
@@ -212,8 +246,143 @@ public sealed class PipelineStepJobHandler(
         await services.GetRequiredService<PipelineEngine>().AbandonAsync(stepRunId, ct);
     }
 
+    /// <summary>
+    /// Holds the step's fence, waiting for it while another session holds it. Gives up — as the
+    /// runner's "not now", which the queue tries again — only once the wait has lasted longer than an
+    /// honest holder can take (<see cref="LongestHold"/>). The job's lease is kept meanwhile by
+    /// the worker, as for any running handler.
+    /// </summary>
+    /// <remarks>
+    /// A refusal is waited out here rather than answered by a retry because the queue's retries span
+    /// two and a half minutes in all — shorter than many a step — and each one spends an attempt.
+    /// </remarks>
+    private async Task<StepFence> HoldFenceAsync(Guid stepRunId, TimeSpan longest, CancellationToken ct)
+    {
+        var poll = observer?.FencePoll ?? StepFenceSql.Poll;
+        var waited = Stopwatch.StartNew();
+        var said = false;
+        while (true)
+        {
+            if (await StepFenceSql.TryHoldAsync(fenceConnection, stepRunId, observer?.FenceWatch, ct) is { } fence)
+            {
+                return fence;
+            }
+
+            observer?.FenceRefused?.Invoke(stepRunId);
+            if (!said)
+            {
+                logger.LogInformation("Pipeline step {StepRunId} is held by another attempt; waiting for it to end", stepRunId);
+                said = true;
+            }
+
+            if (waited.Elapsed > longest)
+            {
+                throw new StepTransientException(
+                    PipelineFailureSentences.StepBusy,
+                    $"Pipeline step {stepRunId} was held by another attempt for longer than an honest one can take.");
+            }
+
+            await Task.Delay(poll, ct);
+        }
+    }
+
+    /// <summary>
+    /// How long an honest holder of a step with this time limit can keep its fence: the limit and the
+    /// engine's grace, which start only once the step has begun; before that, a compile's wait for a
+    /// turn at the compiler and the settle a holder that took the step over waited before opening;
+    /// after them, the grace a cancelled step is given before the engine stops waiting for it.
+    /// </summary>
+    /// <remarks>
+    /// Any step is given the compile's wait, and the longest stop any runner here can take: which
+    /// runner a step goes to is known only once its attempt is opened, and waiting too little is the
+    /// costly mistake — on the queue's last attempt the claimant gives up and the honest holder's work
+    /// is thrown away with the step.
+    /// </remarks>
+    private TimeSpan LongestHold(TimeSpan timeLimit)
+    {
+        var settings = options.Value;
+        var longestStop = runnerList.Count == 0 ? TimeSpan.Zero : runnerList.Max(r => StopAllowanceOf(r));
+        return timeLimit + Grace + settings.EffectiveCompileQueueWait + (observer?.FenceSettle ?? StepFenceSql.Settle)
+            + CancelGraceFor(settings, longestStop) + longestStop;
+    }
+
+    /// <summary>
+    /// How long a step asked to stop is given before the engine stops waiting for it: the
+    /// installation's grace, and never less than its runner's own stop takes — a runner that is still
+    /// stopping the step as it means to is not given up on halfway.
+    /// </summary>
+    private static TimeSpan CancelGraceFor(PipelineOptions settings, TimeSpan stopAllowance)
+    {
+        var grace = settings.CancelGrace < TimeSpan.Zero ? TimeSpan.Zero : settings.CancelGrace;
+        return grace > stopAllowance ? grace : stopAllowance;
+    }
+
+    private static TimeSpan StopAllowanceOf(IStepRunner runner) =>
+        runner.StopAllowance < TimeSpan.Zero ? TimeSpan.Zero : runner.StopAllowance;
+
+    /// <summary>
+    /// Whether an attempt the engine stopped waiting for ended settled, by the runner's own word:
+    /// its end is waited for up to the runner's stop allowance, and it is settled only when it ended
+    /// within it and did not say that something it started may still run. An end by an exception is
+    /// an end — nothing of an in-process call goes on after it, and a runner that stops a process
+    /// answers an unsettled stop as an outcome. Throws when the host stops meanwhile.
+    /// </summary>
+    private static async Task<bool> EndedSettledAsync(Task<StepLaunchOutcome> completion, TimeSpan allowance, CancellationToken ct)
+    {
+        try
+        {
+            await completion.WaitAsync(allowance, ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // Not ended in time, or ended by throwing: told apart below.
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return completion.IsCompleted && !(completion.IsCompletedSuccessfully && completion.Result.Unsettled);
+    }
+
+    /// <summary>
+    /// With the fence held: when the step still shows an earlier attempt that was opened and never
+    /// closed, that attempt's runner did not let go of the fence by closing it, and may still be
+    /// working — a database restart frees every fence at once. It is given the time to notice and
+    /// stop before this attempt is opened.
+    /// </summary>
+    private async Task SettleAfterTakeOverAsync(ProcessingJob job, Guid stepRunId, CancellationToken ct)
+    {
+        bool leftOpen;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            leftOpen = await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().PipelineStepAttempts.AsNoTracking()
+                .AnyAsync(a => a.PipelineStepRunId == stepRunId && a.Status == PipelineAttemptStatus.Running && a.Attempt < job.Attempts, ct);
+        }
+
+        if (leftOpen)
+        {
+            logger.LogInformation("Pipeline step {StepRunId} is taken over from an attempt left open; waiting for it to settle", stepRunId);
+            await Task.Delay(observer?.FenceSettle ?? StepFenceSql.Settle, ct);
+        }
+    }
+
+    private static StepTransientException FenceLost(OpenedAttempt opened) => new(
+        PipelineFailureSentences.StepBusy,
+        $"Pipeline step {opened.StepRunId}, attempt {opened.Attempt}, lost its fence while it ran: another attempt may be running.");
+
+    /// <summary>
+    /// The time the step's tools stamp their outputs with: the commit's, or the run's creation when
+    /// the commit's cannot be used. Both are facts of the run, never the clock's, so every attempt
+    /// of one run is given the same number.
+    /// </summary>
+    internal static long SourceDateEpochOf(OpenedAttempt opened) => CompileEpoch.For(opened.CommitTime, opened.RunCreatedAt);
+
+    /// <param name="keepFolder">
+    /// Called when the attempt's folder must be left as it is: something the step started may still
+    /// run there — the runner said so, or did not end even after it was given its own stop's time.
+    /// Called before the attempt ends, on every way out, the fence's loss included.
+    /// </param>
     private async Task<AttemptClosing> RunAttemptAsync(
-        OpenedAttempt opened, StepLogWriter log, StepProgressWriter progress, Action<StepFolderPaths> made, CancellationToken ct)
+        OpenedAttempt opened, StepLogWriter log, StepProgressWriter progress, Action<StepFolderPaths> made, Action keepFolder,
+        CancellationToken lost, CancellationToken ct)
     {
         var type = catalogue.Find(opened.StepType);
         if (type is null || type.Retired)
@@ -236,11 +405,35 @@ public sealed class PipelineStepJobHandler(
             return AttemptClosing.Failed(PipelineFailureSentences.RequirementRefused, runner.Name);
         }
 
+        // The build's space limits, asked once: before its first step, never before a later one, so
+        // a build that has compiled for ten minutes is not refused at its import. Older builds are
+        // dropped to make room; only when that is not enough is the build refused.
+        if (opened.PlanStep is null || opened.PlanStep.DependsOn.Count == 0)
+        {
+            await using var capScope = scopes.CreateAsyncScope();
+            var room = await capScope.ServiceProvider.GetRequiredService<PipelineStoreCaps>()
+                .MakeRoomAsync(capScope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), opened.ProjectId, ct);
+            if (room != StoreRoom.Enough)
+            {
+                log.Write(StepLogStreams.Engine, "The builds of this repository, or of all repositories, are at their space limit, and no older build can be removed.\n");
+                return AttemptClosing.Failed(
+                    room == StoreRoom.ProjectFull ? PipelineFailureSentences.ProjectStoreFull : PipelineFailureSentences.StoreFull, runner.Name);
+            }
+        }
+
+        // Short of free space: a clean-up that frees space sooner than the daily one is queued, and
+        // the queue tries the step again; on its last attempt it fails as the store being full.
         var settings = options.Value;
-        if (store.FreeBytes() < settings.StoreMinFreeBytes)
+        if ((observer?.FreeBytes ?? store.FreeBytes)() < settings.StoreMinFreeBytes)
         {
             log.Write(StepLogStreams.Engine, "There is too little free space beside the pipeline's store to start the step.\n");
-            return AttemptClosing.Failed(PipelineFailureSentences.StoreFull, runner.Name);
+            await using (var floorScope = scopes.CreateAsyncScope())
+            {
+                await PipelineRetentionHandler.QueueUrgentAsync(floorScope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), ct);
+            }
+
+            throw new StepTransientException(
+                PipelineFailureSentences.StoreFull, $"Pipeline step {opened.StepRunId}: too little free space beside the store to start it.");
         }
 
         var folders = StepFolders.Create(settings.WorkRoot(files.Value.Root), opened.AttemptId);
@@ -263,15 +456,28 @@ public sealed class PipelineStepJobHandler(
             opened.TimeoutSeconds,
             sandbox,
             limits,
-            opened.CommitTime?.ToUnixTimeSeconds());
+            SourceDateEpochOf(opened));
         await StepFolders.WriteRequestAsync(folders, request, ct);
 
         // Two sources of the engine's own beside the job's token, so the verdict can tell a timeout
         // from a cancel: a step that ignores a cancel ends cancelled after the grace, never timed out.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(opened.TimeoutSeconds) + TimeoutGrace);
+        // The timeout is armed only once the step has really begun: a compile that waits its turn at
+        // the compiler does not spend its own time waiting. The fence's loss stops the step as a
+        // user's stop would, and the attempt then ends as a failure in passing.
+        using var timeout = new CancellationTokenSource();
         using var cancel = new CancellationTokenSource();
-        using var stepCt = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token, cancel.Token);
-        var execution = await runner.DispatchAsync(new StepInvocation(request, folders, log, progress), stepCt.Token);
+        using var stepCt = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token, cancel.Token, lost);
+        StepExecution execution;
+        try
+        {
+            execution = await runner.DispatchAsync(new StepInvocation(request, folders, log, progress), stepCt.Token);
+        }
+        catch (OperationCanceledException) when (lost.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw FenceLost(opened);
+        }
+
+        ArmWhenStarted(execution.Started, timeout, TimeSpan.FromSeconds(opened.TimeoutSeconds) + Grace);
 
         var cancelDelivered = false;
         using var watching = new CancellationTokenSource();
@@ -303,7 +509,7 @@ public sealed class PipelineStepJobHandler(
                     logger.LogWarning(e, "Pipeline step {StepRunId}: its runner could not be asked to stop", opened.StepRunId);
                 }
 
-                await Task.Delay(settings.CancelGrace, watching.Token);
+                await Task.Delay(CancelGraceFor(settings, StopAllowanceOf(runner)), watching.Token);
                 await cancel.CancelAsync();
             }
             catch (OperationCanceledException)
@@ -318,9 +524,9 @@ public sealed class PipelineStepJobHandler(
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // The step did not end in time, or not within the grace of a cancel: the engine stops
-            // waiting and judges what it saw. An in-process call goes on in the background; its
-            // folder is deleted under it and it holds no fence, so nothing of it is written.
+            // The step did not end in time, or not within the grace of a cancel, or the fence was
+            // lost: the engine stops waiting, and judges what it saw once it knows what becomes of
+            // the folder (below).
         }
         finally
         {
@@ -328,10 +534,40 @@ public sealed class PipelineStepJobHandler(
             await watcher;
         }
 
+        // What becomes of the folder is decided from whether the runner finished, never from the
+        // engine's own impatience: a step the engine stopped waiting for — its token is cancelled by
+        // now, so its runner is stopping it — is given its runner's own stop's time to end, and its
+        // folder is deleted afterwards only if it ended and said nothing of it may still run. One
+        // that has not ended by then keeps its folder, for the work directory's sweep.
+        var saidUnsettled = outcome?.Unsettled ?? false;
+        var settled = outcome is not null
+            ? !saidUnsettled
+            : await EndedSettledAsync(execution.Completion, StopAllowanceOf(runner), ct);
+        if (outcome is null && execution.Completion.IsCompletedSuccessfully)
+        {
+            saidUnsettled = execution.Completion.Result.Unsettled;
+        }
+
+        if (!settled)
+        {
+            keepFolder();
+            log.Write(
+                StepLogStreams.Engine,
+                "Not everything this step started could be confirmed ended, so its folder is kept as it is for the administrator.\n");
+        }
+
+        if (lost.IsCancellationRequested)
+        {
+            // Whatever the step made is not taken: another attempt may have worked beside it. A host
+            // that is stopping as well leaves the attempt open, as any stop does.
+            ct.ThrowIfCancellationRequested();
+            throw FenceLost(opened);
+        }
+
         var delivered = Volatile.Read(ref cancelDelivered);
         var observation = outcome is null
-            ? new LaunchObservation(StepExitCodes.NotSeen, timeout.IsCancellationRequested, delivered)
-            : new LaunchObservation(outcome.ExitCode, outcome.TimedOut || timeout.IsCancellationRequested, delivered);
+            ? new LaunchObservation(StepExitCodes.NotSeen, timeout.IsCancellationRequested, delivered, saidUnsettled)
+            : new LaunchObservation(outcome.ExitCode, outcome.TimedOut || timeout.IsCancellationRequested, delivered, saidUnsettled);
         var (reading, result) = outcome is null
             ? (ResultReading.Missing, null)
             : await StepFolders.ReadResultAsync(folders, opened.AttemptId, outcome.Result, ct);
@@ -355,13 +591,53 @@ public sealed class PipelineStepJobHandler(
         }
 
         var verdict = StepVerdict.Judge(observation, reading, result, check);
+
+        // What the step used: the runner's measure, else what an unsettled step's folder is not read
+        // for, else the step's own file; the close adds what the engine knows to whichever it is.
+        var resources = outcome?.Resources
+            ?? (!settled ? null : StepFolders.ReadResources(folders));
+        if (outcome?.Resources is null && resources is not null)
+        {
+            logger.LogInformation("Pipeline step {StepRunId}: its figures are the ones the step wrote itself", opened.StepRunId);
+        }
+
         return new AttemptClosing(
             verdict,
             observation,
             reading == ResultReading.Valid ? result : null,
             verdict.Status == PipelineAttemptStatus.Succeeded ? stored : [],
             outcome?.Worker ?? runner.Name,
-            outcome?.WallSeconds ?? 0);
+            outcome?.WallSeconds ?? 0,
+            resources,
+            !settled);
+    }
+
+    /// <summary>Arms <paramref name="timeout"/> to fire <paramref name="after"/> from when the step has really begun.</summary>
+    private static void ArmWhenStarted(Task started, CancellationTokenSource timeout, TimeSpan after)
+    {
+        if (started.IsCompleted)
+        {
+            timeout.CancelAfter(after);
+            return;
+        }
+
+        _ = started.ContinueWith(
+            static (_, state) =>
+            {
+                var (source, delay) = ((CancellationTokenSource, TimeSpan))state!;
+                try
+                {
+                    source.CancelAfter(delay);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The attempt ended meanwhile.
+                }
+            },
+            (timeout, after),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private async Task<bool> CancelAskedAsync(Guid runId, CancellationToken ct)

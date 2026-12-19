@@ -8,10 +8,14 @@ using Microsoft.Extensions.Options;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Scans;
+using SilexGis.Domain.Settings;
 using SilexGis.Domain.Storage;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Scans;
 using SilexGis.Infrastructure.Surveys;
 
@@ -52,10 +56,16 @@ public sealed class StorageReportService(
     StoredContentRemover remover,
     IFileStore fileStore,
     ThumbnailService thumbnails,
+    PipelineArtefactStore pipelineStore,
+    IAppSettingsService settings,
+    IOptions<PipelineOptions> pipeline,
     IOptions<StorageOptions> options,
     TimeProvider clock,
     ILogger<StorageReportService> logger)
 {
+    /// <summary>The kind the build store's files are listed under among the kinds of file.</summary>
+    public const string PipelineStoreKind = "pipeline-store";
+
     /// <summary>How many caves, accounts and files the report lists.</summary>
     public const int TopCount = 50;
 
@@ -109,6 +119,16 @@ public sealed class StorageReportService(
             .OrderByDescending(r => r.Bytes)
             .Select(r => new StorageKindTotal(Spelled(r.Key.ToString()), r.Bytes, r.Files))
             .ToList();
+
+        // The build store is outside the file table, so it is measured by a walk of its folder: what
+        // it holds on the disk, named by a build or waiting for the collector. Listed beside the file
+        // store's kinds and not added to the store's total, which the installation's cap is over.
+        if (pipeline.Value.Enabled)
+        {
+            var (bytes, count) = pipelineStore.Measure();
+            byFileKind.Add(new StorageKindTotal(PipelineStoreKind, bytes, count));
+            byFileKind = [.. byFileKind.OrderByDescending(r => r.Bytes)];
+        }
 
         var scanByKind = (await db.ScanArtifacts.AsNoTracking()
                 .GroupBy(a => new { a.Kind, Original = a.StepId == ScanSteps.UploadStepId })
@@ -166,6 +186,7 @@ public sealed class StorageReportService(
             StorageReclaimGroups.SupersededScanProducts => await ReclaimSupersededScanProductsAsync(ct),
             StorageReclaimGroups.FailedRunWork => ReclaimFailedRunWork(await FailedRunWorkAsync(ct)),
             StorageReclaimGroups.OlderSurveyVersions => await ReclaimOlderSurveyVersionsAsync(ct),
+            StorageReclaimGroups.PipelineBuilds => await ReclaimPipelineBuildsAsync(ct),
             _ => await ReclaimExpiredUploadsAsync(ct),
         };
 
@@ -204,6 +225,12 @@ public sealed class StorageReportService(
             {
                 var held = await OlderSurveyVersionsAsync(ct);
                 return (held.Count, held.Sum(h => h.Bytes));
+            }
+            case StorageReclaimGroups.PipelineBuilds:
+            {
+                var keepNewest = (await settings.GetRepositoryBuildLimitsAsync(ct)).EffectiveKeepNewestRuns;
+                var droppable = await PipelineStoreSql.DroppableAsync(db, keepNewest, ct);
+                return (droppable.Runs, droppable.Bytes);
             }
             case StorageReclaimGroups.ExpiredUploads:
             {
@@ -511,6 +538,36 @@ public sealed class StorageReportService(
 
         var after = await db.StoredFiles.SumAsync(f => f.SizeBytes, ct);
         return new StorageReclaimResult(StorageReclaimGroups.OlderSurveyVersions, items, Math.Max(0, before - after));
+    }
+
+    // ---- repository builds ---------------------------------------------------------------
+
+    /// <summary>
+    /// Drops every ended build beyond each repository's newest ones — the builds no limit keeps — and
+    /// queues an urgent clean-up of the build store, which deletes the files only they named once the
+    /// short grace has passed. The bytes given back are what those builds alone named, counted under
+    /// the store's lock just before the delete; the disk follows with the clean-up.
+    /// </summary>
+    private async Task<StorageReclaimResult> ReclaimPipelineBuildsAsync(CancellationToken ct)
+    {
+        var keepNewest = (await settings.GetRepositoryBuildLimitsAsync(ct)).EffectiveKeepNewestRuns;
+        int deleted;
+        long freed;
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await PipelineStoreSql.LockAsync(db, ct);
+            freed = (await PipelineStoreSql.DroppableAsync(db, keepNewest, ct)).Bytes;
+            var runs = await PipelineStoreSql.DroppableRunsAsync(db, null, keepNewest, int.MaxValue, ct);
+            deleted = await PipelineStoreSql.DeleteRunsAsync(db, runs, ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        if (deleted > 0)
+        {
+            await PipelineRetentionHandler.QueueUrgentAsync(db, ct);
+        }
+
+        return new StorageReclaimResult(StorageReclaimGroups.PipelineBuilds, deleted, deleted > 0 ? freed : 0);
     }
 
     // ---- expired transfers ---------------------------------------------------------------

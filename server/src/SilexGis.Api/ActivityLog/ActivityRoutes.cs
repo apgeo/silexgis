@@ -70,6 +70,7 @@ public static class ActivityRoutes
         ["permissionGroupPreview"] = ActivityRouteClass.ReadShaped,
         ["karstLinkExportPreview"] = ActivityRouteClass.ReadShaped,
         ["syncFileLinks"] = ActivityRouteClass.ReadShaped,
+        ["validatePipelineDefinition"] = ActivityRouteClass.ReadShaped,
 
         // The parts of an act that is kept as a whole, and the chatter around the screen.
         ["mePreferenceMerge"] = ActivityRouteClass.Noise,

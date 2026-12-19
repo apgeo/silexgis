@@ -37,6 +37,13 @@ public sealed class InProcessStepRunner(IServiceScopeFactory scopes, ILogger<InP
 
     public string Name => WorkerName;
 
+    /// <summary>
+    /// A step here ends with its token: what it waits on is a database, a file or a git process
+    /// started with the same token, each given up at once when asked. The time is the git process's
+    /// to be ended and the call's to unwind, on a busy machine.
+    /// </summary>
+    public TimeSpan StopAllowance => TimeSpan.FromSeconds(10);
+
     // Nothing of the repository runs here: the in-process steps read and copy, never execute.
     public RunnerCapabilities Capabilities { get; } = new(
         CancelStep: true,
@@ -113,7 +120,7 @@ public sealed class InProcessStepRunner(IServiceScopeFactory scopes, ILogger<InP
             from run in db.PipelineRuns.AsNoTracking()
             join project in db.PipelineProjects.AsNoTracking() on run.PipelineProjectId equals project.Id
             where run.Id == request.RunId
-            select new { project.Id, project.CaveFeatureId, run.RequestedBy, project.CreatedBy })
+            select new { project.Id, project.CaveFeatureId, run.RequestedBy, project.OwnerUserId })
             .SingleOrDefaultAsync(stopped.Token);
         if (owner is null)
         {
@@ -121,10 +128,10 @@ public sealed class InProcessStepRunner(IServiceScopeFactory scopes, ILogger<InP
         }
 
         // Whatever the step writes is the job's work, done for the account that asked for the build
-        // or, for a build the watch started, the account that made the project.
+        // or, for a build the watch started, the account that owns the project.
         var changes = services.GetRequiredService<IChangeContext>();
         changes.Begin(ChangeSource.Job);
-        var actor = owner.RequestedBy ?? owner.CreatedBy;
+        var actor = owner.RequestedBy ?? owner.OwnerUserId;
         changes.ActFor(actor);
 
         var context = new ApiStepContext(

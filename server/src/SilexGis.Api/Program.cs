@@ -790,6 +790,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapSyncEndpoints();
     api.MapSurveyUploadEndpoints();
     api.MapPipelineEndpoints();
+    api.MapPipelineAdminEndpoints();
     api.MapProcessingProfileEndpoints();
     api.MapStorageEndpoints();
     api.MapStorageReportEndpoints();

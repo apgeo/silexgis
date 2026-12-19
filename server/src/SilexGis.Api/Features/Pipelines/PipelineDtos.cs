@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text;
+using System.Text.Json;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Pipelines;
@@ -15,9 +18,33 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="PollMinutes">How often watched branches are looked at, in minutes; zero when nothing is watched.</param>
 /// <param name="LocalRepositories">Whether a repository may be named by a path on the server.</param>
 /// <param name="FileSchema">The name the pipeline file's JSON Schema is served under, at <c>/api/v1/pipelines/schema/{name}</c>.</param>
-public sealed record PipelineStatusDto(bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema);
+/// <param name="TemplateSchema">The name the JSON Schema of a template's document is served under, at the same route.</param>
+public sealed record PipelineStatusDto(bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema, string TemplateSchema);
 
 /// <summary>A repository linked to a cave. The token is never answered; only whether there is one.</summary>
+/// <param name="EveryCommit">
+/// Whether its settings compile every commit and make it a version, even one that changes nothing
+/// the build reads: the template's input when they take a template's sections, else any target set so.
+/// </param>
+/// <param name="Owner">Whose link it is: who holds every right on it, and whom automatic builds act as.</param>
+/// <param name="Visibility">Who sees it without a grant: only people given rights, its club, or every signed-in account.</param>
+/// <param name="CavingGroupId">The caving group it is bound to, whose members work with it through their group's rights.</param>
+/// <param name="AudienceWiderThanCave">Its audience reaches people its cave's does not: it was set wider, or the cave was narrowed since.</param>
+/// <param name="WatchPausedCode">Why automatic builds are not running though nothing is wrong with the repository, as a stable code; null while they run.</param>
+/// <param name="WatchPausedSince">When that pause began.</param>
+/// <param name="Can">What the caller may do with it.</param>
+/// <param name="Definition">Its settings: a document of the pipeline file's schema, used while the repository has no pipeline file.</param>
+/// <param name="Template">The template its settings take their sections from, as name@version; null when they give their own.</param>
+/// <param name="TemplateState">
+/// About that template: <c>current</c>; <c>newer</c> when a later version is published; <c>retired</c>;
+/// <c>missing</c> when it resolves to nothing. Null with <paramref name="Template"/>.
+/// </param>
+/// <param name="StoreBytes">What its builds' stored files take, each file counted once.</param>
+/// <param name="KeptRuns">How many of its builds are kept.</param>
+/// <param name="StoreMaxBytes">The space limit a full administrator set for this repository alone; null when it has the installation's.</param>
+/// <param name="StoreLimitBytes">The space limit its builds are held to: <paramref name="StoreMaxBytes"/>, else the installation's per-repository limit; null for none.</param>
+/// <param name="CanSetStoreLimit">Whether the caller may set <paramref name="StoreMaxBytes"/>: full administrators only.</param>
+/// <param name="MaxKeptRuns">How many of its builds may be kept at once.</param>
 public sealed record PipelineProjectDto(
     Guid Id,
     Guid CaveId,
@@ -27,14 +54,28 @@ public sealed record PipelineProjectDto(
     string Branch,
     string? Username,
     bool HasToken,
-    string Thconfig,
-    int? Scale,
     bool Watching,
+    bool EveryCommit,
     string? LastSeenCommit,
     DateTimeOffset? LastPolledAt,
     string? PollErrorCode,
-    bool Writable,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    PipelineOwnerDto Owner,
+    Visibility Visibility,
+    Guid? CavingGroupId,
+    bool AudienceWiderThanCave,
+    string? WatchPausedCode,
+    DateTimeOffset? WatchPausedSince,
+    PipelineProjectRightsDto Can,
+    JsonElement Definition,
+    string? Template,
+    string? TemplateState,
+    long StoreBytes,
+    int KeptRuns,
+    long? StoreMaxBytes,
+    long? StoreLimitBytes,
+    bool CanSetStoreLimit,
+    int MaxKeptRuns);
 
 /// <summary>One step of a build.</summary>
 /// <param name="StepId">The step's id within the plan, such as <c>fetch</c> or <c>compile.main</c>.</param>
@@ -48,6 +89,8 @@ public sealed record PipelineProjectDto(
 /// <param name="ProgressMessage">A fixed word for the stage it is at.</param>
 /// <param name="LogBytes">How long its log is, in bytes.</param>
 /// <param name="LogTruncated">Its log reached its limit and the rest was left out.</param>
+/// <param name="ProgressCode">The stage it is at, as a code the client words; null when it named none, or one this version does not know.</param>
+/// <param name="Resources">What its last attempt used, as far as it was measured; null when nothing was.</param>
 public sealed record PipelineStepDto(
     string StepId,
     string StepType,
@@ -67,7 +110,57 @@ public sealed record PipelineStepDto(
     float? ProgressFraction,
     string? ProgressMessage,
     long LogBytes,
-    bool LogTruncated);
+    bool LogTruncated,
+    string? ProgressCode,
+    PipelineStepResourcesDto? Resources);
+
+/// <summary>
+/// What one attempt of a step used, as far as the side that ran it measured: figures about the
+/// step's own processes, which say nothing of where a cave is. A figure nobody measured is null.
+/// </summary>
+/// <param name="Source">Who measured: <c>wait4</c> (the launcher that waited for the step's process), <c>runner</c> (the runner's own clock) or <c>step</c> (the step itself, informational only).</param>
+/// <param name="WallMs">How long it ran, in milliseconds.</param>
+/// <param name="CpuMs">Processor time, user and kernel together, in milliseconds.</param>
+/// <param name="MaxRssBytes">The memory of the largest single process of the step, in bytes — not the sum of its processes.</param>
+/// <param name="OutputBytes">The bytes of output stored for it.</param>
+/// <param name="KilledBy">
+/// Why it was stopped from outside: <c>timeout</c>, <c>cancelled</c>, <c>cpu</c>, <c>file-size</c>,
+/// <c>oom</c> or <c>disk</c>; null when it was not. <c>oom</c> says the container the compile ran in
+/// ran out of memory while the compile was being ended: in the compile service that container holds
+/// nothing but compiles, while where the application compiles in its own container the memory may
+/// have been used by anything else running there.
+/// </param>
+/// <param name="Confinement">What confined it: <c>landlock</c>, <c>bwrap</c> or <c>none</c>; null when not known.</param>
+public sealed record PipelineStepResourcesDto(
+    string Source, long? WallMs, long? CpuMs, long? MaxRssBytes, long? OutputBytes, string? KilledBy, string? Confinement);
+
+/// <summary>
+/// One file a build's step made. No path of the server: <paramref name="Path"/> is the name the
+/// step gave it among its outputs, such as <c>files/cave.pdf</c>.
+/// </summary>
+/// <param name="Id">The id to download it by.</param>
+/// <param name="StepId">The step that made it.</param>
+/// <param name="Port">The step's output it was made on.</param>
+/// <param name="Kind">What it is: <c>therion.output</c>, <c>therion.config</c>, <c>therion.log</c>, <c>therion.inputs</c>, <c>git.snapshot</c> or <c>pipeline.file</c>.</param>
+/// <param name="Path">Its name among the step's outputs.</param>
+/// <param name="FileName">The name it is downloaded under: the last segment of <paramref name="Path"/>.</param>
+/// <param name="SizeBytes">Its size in bytes.</param>
+/// <param name="Sha256">The hash of its content, in lower-case hex.</param>
+/// <param name="OutputId">The pipeline file's output it is, for a compiled output.</param>
+/// <param name="TargetId">The pipeline file's target it belongs to.</param>
+/// <param name="Available">Whether its content is still stored.</param>
+public sealed record PipelineArtefactDto(
+    Guid Id,
+    string StepId,
+    string Port,
+    string Kind,
+    string Path,
+    string FileName,
+    long SizeBytes,
+    string Sha256,
+    string? OutputId,
+    string? TargetId,
+    bool Available);
 
 /// <summary>Something wrong with the definition a build was to be planned from, at its place in the pipeline file.</summary>
 /// <param name="Code">A stable code; the client translates by it.</param>
@@ -91,6 +184,9 @@ public sealed record PipelineWarningDto(string Code, string Message);
 /// <param name="CanCancel">Whether the caller may stop it now.</param>
 /// <param name="CanRetry">Whether the caller may run it again now.</param>
 /// <param name="Superseded">A later build of the repository has been made since, so this one cannot be run again.</param>
+/// <param name="KeptAt">When it was marked to be kept; null when it is not kept. A kept build is never removed automatically.</param>
+/// <param name="KeptNote">Why it is kept, in the words of who kept it; null for none.</param>
+/// <param name="CanKeep">Whether the caller may keep it, or stop keeping it, now: it has ended and they may build the repository.</param>
 public sealed record PipelineRunDto(
     Guid Id,
     PipelineTrigger Trigger,
@@ -114,7 +210,10 @@ public sealed record PipelineRunDto(
     IReadOnlyList<PipelineWarningDto> Warnings,
     bool CanCancel,
     bool CanRetry,
-    bool Superseded);
+    bool Superseded,
+    DateTimeOffset? KeptAt,
+    string? KeptNote,
+    bool CanKeep);
 
 /// <summary>A piece of a step's log: whole chunks from the one holding the offset asked for.</summary>
 /// <param name="Offset">Where <paramref name="Text"/> starts in the log, in bytes: at or before the offset asked for.</param>
@@ -141,6 +240,19 @@ public sealed class RetryPipelineRunRequestValidator : AbstractValidator<RetryPi
     }
 }
 
+/// <summary>Keeps an ended build.</summary>
+/// <param name="Note">Why it is kept, such as the survey's state before an expedition; null or blank for none. Replaces the note of a build kept already.</param>
+public sealed record KeepPipelineRunRequest(string? Note);
+
+public sealed class KeepPipelineRunRequestValidator : AbstractValidator<KeepPipelineRunRequest>
+{
+    public KeepPipelineRunRequestValidator()
+    {
+        RuleFor(x => x.Note).MaximumLength(PipelineRunConfiguration.KeptNoteLength)
+            .Must(n => n is null || !n.Any(char.IsControl)).WithMessage("The note holds a control character.");
+    }
+}
+
 /// <summary>Which piece of a step's log to answer.</summary>
 /// <param name="Offset">The byte offset to start at; 0, the start, when not given.</param>
 /// <param name="Limit">At most how many bytes to answer beyond the chunk holding the offset; 65,536 when not given.</param>
@@ -163,8 +275,20 @@ public sealed class PipelineStepLogQueryValidator : AbstractValidator<PipelineSt
 
 /// <summary>
 /// A repository to link, or the new settings of a linked one. <see cref="Token"/> replaces the
-/// stored token when given; <see cref="ClearToken"/> removes it; neither keeps it.
+/// stored token when given; <see cref="ClearToken"/> removes it; neither keeps it. The settings are
+/// given one way: as a document or as the text of a pipeline file.
 /// </summary>
+/// <param name="Visibility">
+/// Who sees the link without a grant. Left out when linking, the link takes its cave's audience
+/// and club; left out when saving, both stay as they are. Never public: no link is shown to a
+/// visitor without an account.
+/// </param>
+/// <param name="CavingGroupId">
+/// The caving group the link is bound to; read only with <paramref name="Visibility"/>, except
+/// when linking, where it may be given alone. Needed when the audience is a club.
+/// </param>
+/// <param name="Definition">The settings as a document of the pipeline file's schema, from a form.</param>
+/// <param name="DefinitionText">The settings as the text of a pipeline file, read as the file would be.</param>
 public sealed record PipelineProjectRequest(
     string Name,
     string RepositoryUrl,
@@ -172,13 +296,23 @@ public sealed record PipelineProjectRequest(
     string? Username,
     string? Token,
     bool ClearToken,
-    string Thconfig,
-    int? Scale,
-    bool Watching);
+    bool Watching,
+    Visibility? Visibility = null,
+    Guid? CavingGroupId = null,
+    JsonElement? Definition = null,
+    string? DefinitionText = null);
 
 public sealed class PipelineProjectRequestValidator : AbstractValidator<PipelineProjectRequest>
 {
     public const int MaxTokenLength = 1000;
+
+    /// <summary>Whether the settings are given as a document.</summary>
+    public static bool GivesDefinition(PipelineProjectRequest request) =>
+        request.Definition is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) };
+
+    /// <summary>In how many ways the settings are given; exactly one is accepted.</summary>
+    public static int SettingsGiven(PipelineProjectRequest request) =>
+        (GivesDefinition(request) ? 1 : 0) + (request.DefinitionText is not null ? 1 : 0);
 
     public PipelineProjectRequestValidator(IOptions<PipelineOptions> options)
     {
@@ -195,8 +329,29 @@ public sealed class PipelineProjectRequestValidator : AbstractValidator<Pipeline
             .Must(u => u is null || !u.Any(c => char.IsControl(c) || c == ':')).WithMessage("The user name holds a character it may not.");
         RuleFor(x => x.Token).MaximumLength(MaxTokenLength)
             .Must(t => t is null || !t.Any(char.IsControl)).WithMessage("The token holds a control character.");
-        RuleFor(x => x.Thconfig).Must(t => PipelineDefinition.RelativePath(t) is not null)
-            .WithMessage("Give the Therion configuration's path inside the repository, such as 'thconfig' or 'cave/thconfig'.");
-        RuleFor(x => x.Scale).InclusiveBetween(PipelineDefinition.MinScale, PipelineDefinition.MaxScale);
+        RuleFor(x => SettingsGiven(x)).Equal(1)
+            .OverridePropertyName("definition")
+            .WithMessage("Give the settings one way: a definition, or the text of a pipeline file.");
+        RuleFor(x => x.Definition)
+            .Must(d => d!.Value.ValueKind == JsonValueKind.Object)
+            .When(GivesDefinition)
+            .WithMessage("The definition must be a JSON object.");
+        RuleFor(x => x.Definition)
+            .Must(d => Encoding.UTF8.GetByteCount(d!.Value.GetRawText()) <= PipelineFile.MaxBytes)
+            .When(GivesDefinition)
+            .WithMessage($"The definition is larger than a pipeline file may be ({PipelineFile.MaxBytes} bytes).");
+        RuleFor(x => x.DefinitionText)
+            .Must(t => Encoding.UTF8.GetByteCount(t!) <= PipelineFile.MaxBytes)
+            .When(x => x.DefinitionText is not null)
+            .WithMessage($"The text is larger than a pipeline file may be ({PipelineFile.MaxBytes} bytes).");
+        RuleFor(x => x.Visibility).IsInEnum()
+            .Must(v => v != Domain.Visibility.Public)
+            .WithMessage("A linked repository is never shown to a visitor without an account; choose every signed-in account instead.");
+        RuleFor(x => x.CavingGroupId).NotNull()
+            .When(x => x.Visibility == Domain.Visibility.CavingGroup)
+            .WithMessage("Name the caving group whose members see the repository.");
+        RuleFor(x => x.CavingGroupId).Must(id => id != Guid.Empty)
+            .When(x => x.CavingGroupId is not null)
+            .WithMessage("That is not a caving group.");
     }
 }

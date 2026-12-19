@@ -63,8 +63,10 @@ public class SurveyUploadPipelineHandler(
     SilexGisDbContext db,
     IFileStore fileStore,
     ISurveyCompiler compiler,
+    CompileTurns turns,
     IOptions<SurveyUploadOptions> options,
     IOptions<SurveyCompilerOptions> compilerOptions,
+    IOptions<Pipelines.PipelineOptions> pipelineOptions,
     IOptions<FilesOptions> filesOptions,
     SurveyUploadArtefactStore artefacts,
     FeatureWriteService features,
@@ -145,6 +147,7 @@ public class SurveyUploadPipelineHandler(
 
         var stage = SurveyUploadStage.Archive;
         string? runDirectory = null;
+        var keepRunDirectory = false;
         try
         {
             var archived = await ArchivedFilesAsync(upload.Id, ct);
@@ -259,6 +262,9 @@ public class SurveyUploadPipelineHandler(
             // log, which is the operator's; the row says only that it happened, because the inside
             // of the server is not the uploader's to read.
             logger.LogError(e, "Survey upload {UploadId} failed unexpectedly at {Stage}", upload.Id, stage);
+            // A compile whose processes could not be confirmed ended: what is in its directory may
+            // still be changing, so it is left as it is rather than walked and deleted.
+            keepRunDirectory = e is SurveyCompileUnsettledException;
             await SurveyUploadWrites.FailAsync(
                 db,
                 upload.Id,
@@ -271,7 +277,7 @@ public class SurveyUploadPipelineHandler(
         }
         finally
         {
-            if (runDirectory is not null)
+            if (runDirectory is not null && !keepRunDirectory)
             {
                 DeleteRunDirectory(runDirectory);
             }
@@ -369,37 +375,84 @@ public class SurveyUploadPipelineHandler(
         SurveyCompileResult result;
         try
         {
-            var running = compiler.CompileAsync(new SurveyCompileRequest(project, scaffold.ConfigFileName, timeout), latest, ct);
-
-            // The compiler reports from the threads reading its output; the database is written
-            // from here only, every few seconds, with the latest of what it said.
-            SurveyCompileProgress? written = null;
-            while (!running.IsCompleted)
+            // A turn at the compiler first, as a repository build takes one: the compile's own time
+            // starts once it is held. Waiting too long is the compiler being unavailable for now.
+            using var turn = turns.TryTake() ?? await WaitForTurnAsync(uploadId, ct);
+            if (turn is null)
             {
-                await Task.WhenAny(running, Task.Delay(ProgressInterval, ct));
-                if (latest.Value is { } now && now != written)
+                throw new SurveyCompilerUnavailableException("No turn at the compiler came in time.");
+            }
+
+            // The compile is tied to its turn: whatever ends the watch below early — a progress write
+            // that fails, the host stopping — stops the compile and waits for it to end before the
+            // turn is given back. A compile still running with its turn returned would run beside
+            // the next one that turn lets in.
+            using var compiling = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+            // Stamped with the upload's own time, so the same upload compiled again gives the same bytes.
+            var epoch = CompileEpoch.For(upload.CreatedAt, upload.CreatedAt);
+            var running = MarkingUnsettledAsync(compiler.CompileAsync(
+                new SurveyCompileRequest(project, scaffold.ConfigFileName, timeout, epoch, RunsAlone: turns.RunsAlone),
+                latest,
+                compiling.Token));
+            try
+            {
+                // The compiler reports from the threads reading its output; the database is written
+                // from here only, every few seconds, with the latest of what it said.
+                SurveyCompileProgress? written = null;
+                while (!running.IsCompleted)
                 {
-                    written = now;
-                    await SurveyUploadWrites.ProgressAsync(
-                        db, uploadId, SurveyUploadStage.Compile, SurveyPipelineProgress.Overall(SurveyUploadStage.Compile, now.Percent),
-                        $"Compiling with Therion: {now.Stage}.", ct);
+                    await Task.WhenAny(running, Task.Delay(ProgressInterval, ct));
+                    if (latest.Value is { } now && now != written)
+                    {
+                        written = now;
+                        await SurveyUploadWrites.ProgressAsync(
+                            db, uploadId, SurveyUploadStage.Compile, SurveyPipelineProgress.Overall(SurveyUploadStage.Compile, now.Percent),
+                            $"Compiling with Therion: {now.Stage}.", ct);
+                    }
                 }
+            }
+            catch
+            {
+                await compiling.CancelAsync();
+                try
+                {
+                    await running;
+                }
+                catch (Exception e)
+                {
+                    // What the stopped compile says is not this failure's account; the failure that
+                    // ended the watch is what goes on.
+                    logger.LogDebug(e, "Survey upload {UploadId}: the compile stopped with the run ended", uploadId);
+                }
+
+                throw;
             }
 
             result = await running;
         }
         catch (TimeoutException)
         {
-            // Whatever log Therion had written by then is the only account of how far it got.
+            // Whatever log Therion had written by then is the only account of how far it got. The
+            // compile wrote it, so it is read as any file a compile wrote: never through a link,
+            // never anything but an ordinary file, and no more of it than a log is allowed.
             var partial = Path.Combine(project, SandboxedTherionRunner.LogFileName);
-            if (File.Exists(partial))
+            if (await UntrustedFiles.ReadHeadAsync(project, partial, LocalSurveyCompiler.MaxLogBytes, ct) is { } partialLog)
             {
-                await artefacts.StoreLogAsync(upload, cave, project, await File.ReadAllTextAsync(partial, ct), null, ct);
+                await artefacts.StoreLogAsync(upload, cave, project, partialLog, null, ct);
             }
 
             throw new SurveyPipelineException(
                 SurveyPipelineFailures.CompileTimeout,
                 $"Therion did not finish within {timeout.TotalMinutes:0.#} minutes and was stopped.");
+        }
+        catch (SurveyCompileRunTooLargeException)
+        {
+            // A compile that writes without end is stopped before it fills the disk other compiles
+            // share; it is a compile that failed, said in the code's own sentence.
+            throw new SurveyPipelineException(
+                SurveyPipelineFailures.CompileFailed,
+                "Therion wrote more than a compile may hold and was stopped.");
         }
         catch (SurveyCompilerUnavailableException e)
         {
@@ -413,6 +466,14 @@ public class SurveyUploadPipelineHandler(
         }
 
         await SurveyUploadWrites.RecordCompileAsync(db, uploadId, compiler.Version, result.OutputTail, ct);
+        if (result.IniLinesDropped > 0)
+        {
+            // An upload's project is laid out by the server, which writes no therion.ini at its
+            // top: lines dropped from one say something put a file there that should not be.
+            logger.LogWarning(
+                "Survey upload {UploadId}: {Count} lines of a therion.ini at the top of its project were left out of the compile",
+                uploadId, result.IniLinesDropped);
+        }
 
         var log = TherionLogParser.LooksLikeTherionLog(SandboxedTherionRunner.LogFileName, result.LogText)
             ? TherionLogParser.Parse(result.LogText)
@@ -445,6 +506,51 @@ public class SurveyUploadPipelineHandler(
         }
 
         return (reconciled, log, result.LogText);
+    }
+
+    /// <summary>
+    /// The compile, telling the turns when it ended unsettled — however its end is then taken, the
+    /// failure that stopped the watch included — so the compiles after it are not said to run alone
+    /// while what it left may still run.
+    /// </summary>
+    private async Task<SurveyCompileResult> MarkingUnsettledAsync(Task<SurveyCompileResult> compile)
+    {
+        try
+        {
+            return await compile;
+        }
+        catch (SurveyCompileUnsettledException)
+        {
+            turns.MarkUnsettled();
+            throw;
+        }
+    }
+
+    /// <summary>Says the upload waits for a free compiler, waits for a turn, and says it compiles once it has one; null when none came in time.</summary>
+    private async Task<IDisposable?> WaitForTurnAsync(Guid uploadId, CancellationToken ct)
+    {
+        await SurveyUploadWrites.ProgressAsync(
+            db, uploadId, SurveyUploadStage.Compile, SurveyPipelineProgress.Band(SurveyUploadStage.Compile).Start,
+            StepProgressCodes.Words(StepProgressCodes.CompileWaiting)!, ct);
+        var turn = await turns.WaitAsync(pipelineOptions.Value.EffectiveCompileQueueWait, ct);
+        if (turn is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            await SurveyUploadWrites.ProgressAsync(
+                db, uploadId, SurveyUploadStage.Compile, SurveyPipelineProgress.Band(SurveyUploadStage.Compile).Start,
+                "Compiling with Therion.", ct);
+        }
+        catch
+        {
+            turn.Dispose();
+            throw;
+        }
+
+        return turn;
     }
 
     private string NewRunDirectory(Guid uploadId)

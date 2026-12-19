@@ -14,7 +14,7 @@ public sealed class StorageAlertStateConfiguration : IEntityTypeConfiguration<St
             // Both are small enums stored as numbers; a value outside them would be a level or a
             // ceiling no code knows how to compare, so the database refuses it. Values are only
             // ever appended, and the upper bound moves with them in a migration.
-            t.HasCheckConstraint("ck_storage_alert_states_limit_kind", "limit_kind >= 0 AND limit_kind <= 4");
+            t.HasCheckConstraint("ck_storage_alert_states_limit_kind", "limit_kind >= 0 AND limit_kind <= 5");
             t.HasCheckConstraint("ck_storage_alert_states_level", "level >= 0 AND level <= 3");
         });
 

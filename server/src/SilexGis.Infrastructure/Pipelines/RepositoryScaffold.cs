@@ -35,6 +35,23 @@ namespace SilexGis.Infrastructure.Pipelines;
 /// repository's own build would.
 /// </para>
 /// </remarks>
+/// <summary>The two configurations a build writes, as <see cref="RepositoryScaffold.Preview"/> makes them without writing them.</summary>
+/// <param name="Thconfig">The repository's configuration, as a path of the repository in normal form.</param>
+/// <param name="SourceBytes">The repository's configuration as it is in the commit.</param>
+/// <param name="BuildConfig">The build's own configuration, written at the root as <see cref="RepositoryScaffold.ConfigFileName"/>.</param>
+/// <param name="SourceCopy">The copy of the repository's configuration, written beside it.</param>
+/// <param name="CopyRelative">Where the copy is written, relative to the root.</param>
+/// <param name="DrawnAt">The scale the maps are drawn at, as 1 to this.</param>
+/// <param name="ExpectedOutputs">What the build expects the compiler to write.</param>
+public sealed record ScaffoldPreview(
+    string Thconfig,
+    byte[] SourceBytes,
+    byte[] BuildConfig,
+    byte[] SourceCopy,
+    string CopyRelative,
+    int DrawnAt,
+    IReadOnlyList<SurveyExpectedOutput> ExpectedOutputs);
+
 public static class RepositoryScaffold
 {
     /// <summary>The build's own configuration, at the repository's root.</summary>
@@ -72,6 +89,36 @@ public static class RepositoryScaffold
         string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven, out int drawnAt)
     {
         var root = Path.GetFullPath(projectDirectory);
+        var preview = Preview(root, thconfig, outputs, scale, scaleGiven);
+        RefuseCommands(root, preview.Thconfig, Utf8.GetString(preview.SourceBytes), depth: 0, visited: new HashSet<string>(StringComparer.Ordinal) { preview.Thconfig });
+
+        ClearTheBuildsNames(root, preview.CopyRelative);
+        File.WriteAllBytes(Under(root, preview.CopyRelative), preview.SourceCopy);
+        File.WriteAllBytes(Path.Combine(root, ConfigFileName), preview.BuildConfig);
+        Directory.CreateDirectory(Path.Combine(root, OutputDirectory));
+
+        drawnAt = preview.DrawnAt;
+        return new SurveyScaffold(
+            ConfigFileName,
+            preview.ExpectedOutputs,
+            [],
+            Georeferenced: false,
+            [ConfigFileName, preview.CopyRelative]);
+    }
+
+    /// <summary>
+    /// The two configurations <see cref="Write(string, string, IReadOnlyList{string}, int, bool, out int)"/>
+    /// would write into the repository at <paramref name="projectDirectory"/>, as bytes, without
+    /// writing anything. Throws <see cref="SurveyPipelineException"/> when the configuration is not
+    /// a file of the repository; a command a build refuses is the writing's to refuse, not this.
+    /// </summary>
+    /// <remarks>
+    /// Every argument but the directory is one of a build's settings, so what a build writes depends
+    /// on the repository's configuration and on those settings and on nothing else.
+    /// </remarks>
+    public static ScaffoldPreview Preview(string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven)
+    {
+        var root = Path.GetFullPath(projectDirectory);
         var relative = PipelineDefinition.RelativePath(thconfig)
             ?? throw new SurveyPipelineException(SurveyPipelineFailures.SourceInvalid, "The Therion configuration is not a path inside the repository.");
         var configPath = Under(root, relative);
@@ -82,7 +129,6 @@ public static class RepositoryScaffold
         }
 
         var bytes = File.ReadAllBytes(configPath);
-        RefuseCommands(root, relative, Utf8.GetString(bytes), depth: 0, visited: new HashSet<string>(StringComparer.Ordinal) { relative });
 
         // The copy is made byte for byte: a configuration may be in any encoding Therion reads
         // (its own `encoding` line says which), and Therion's commands are ASCII. Read as Latin-1,
@@ -90,10 +136,9 @@ public static class RepositoryScaffold
         var bytewise = Encoding.Latin1.GetString(bytes);
         var directory = relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : "";
         var copyRelative = directory.Length == 0 ? CopyFileName : directory + "/" + CopyFileName;
-        ClearTheBuildsNames(root, copyRelative);
-        File.WriteAllBytes(Under(root, copyRelative), Encoding.Latin1.GetBytes(TherionConfigText.WithoutExports(bytewise)));
+        var copy = Encoding.Latin1.GetBytes(TherionConfigText.WithoutExports(bytewise));
 
-        drawnAt = scaleGiven ? scale : TherionConfigText.LayoutScale(bytewise) ?? scale;
+        var drawnAt = scaleGiven ? scale : TherionConfigText.LayoutScale(bytewise) ?? scale;
         var (options, names) = Options(outputs, drawnAt);
         var planned = TopodroidProjectScaffold.BuildThconfig(options);
         var sourceLine = $"source {ProjectName}.th\n";
@@ -104,16 +149,15 @@ public static class RepositoryScaffold
         }
 
         var config = planned.Replace(sourceLine, string.Create(CultureInfo.InvariantCulture, $"input \"{copyRelative}\"\n"), StringComparison.Ordinal);
-        File.WriteAllText(Path.Combine(root, ConfigFileName), config, Utf8);
-        Directory.CreateDirectory(Path.Combine(root, OutputDirectory));
-
         var expected = TopodroidProjectScaffold.ExpectedOutputs(options);
-        return new SurveyScaffold(
-            ConfigFileName,
-            [.. expected.Select((e, i) => new SurveyExpectedOutput(names[i], e.RelativePath))],
-            [],
-            Georeferenced: false,
-            [ConfigFileName, copyRelative]);
+        return new ScaffoldPreview(
+            relative,
+            bytes,
+            Utf8.GetBytes(config),
+            copy,
+            copyRelative,
+            drawnAt,
+            [.. expected.Select((e, i) => new SurveyExpectedOutput(names[i], e.RelativePath))]);
     }
 
     /// <summary>

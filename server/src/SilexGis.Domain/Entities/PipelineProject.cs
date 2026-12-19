@@ -24,12 +24,13 @@ public enum PipelineProjectKind : short
 /// it, what is stored here and what a run is planned from do not change shape.
 /// </para>
 /// <para>
-/// The project carries no rights of its own: who may see it and who may change or build it is
-/// decided by its cave, as for the cave's survey sources, because a Therion project holds fixed
-/// points and its log can quote them.
+/// A link carries an owner, a caving group and an audience, as other owned rows do: rights on the
+/// link are its own, asked only of somebody who may place its cave exactly, because a Therion
+/// project holds fixed points and its log can quote them. The owner is whom automatic builds act
+/// as, and an account that owns a link cannot be deleted from under it.
 /// </para>
 /// </remarks>
-public class PipelineProject : ITimestamped
+public class PipelineProject : ITimestamped, IProtectedEntity
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
@@ -83,7 +84,43 @@ public class PipelineProject : ITimestamped
     /// </summary>
     public string? PollErrorCode { get; set; }
 
+    /// <summary>
+    /// The most space this repository's builds may take, in bytes, set by a full administrator for
+    /// this repository alone; null for the installation's per-repository limit.
+    /// </summary>
+    public long? StoreMaxBytes { get; set; }
+
+    /// <summary>Who linked the repository, as a fact; not who owns it now.</summary>
     public Guid CreatedBy { get; set; }
+
+    /// <summary>
+    /// Whose link it is: who holds every right on it by owning it, and whom automatic builds act
+    /// as. The account cannot be deleted while it owns a link.
+    /// </summary>
+    public Guid OwnerUserId { get; set; }
+
+    /// <summary>The caving group the link is bound to, whose members work with it through their group's rights.</summary>
+    public Guid? CavingGroupId { get; set; }
+
+    /// <summary>Who sees the link without a grant; never <see cref="Visibility.Public"/>, as no link is shown to a visitor.</summary>
+    public Visibility Visibility { get; set; } = Visibility.Private;
+
+    /// <summary>
+    /// The template the stored definition takes its sections from — its <c>extends</c> when it gives
+    /// no sections of its own — or null. Kept beside the document so that "which links use this
+    /// template" is a column read, not a scan of every document.
+    /// </summary>
+    public string? Template { get; set; }
+
+    /// <summary>
+    /// Why automatic builds are not running though nothing is wrong with the repository — a stable
+    /// code — or null while they run. Separate from <see cref="PollErrorCode"/>, which says only why
+    /// the last look at the branch failed.
+    /// </summary>
+    public string? WatchPausedCode { get; set; }
+
+    /// <summary>When the pause began; null with <see cref="WatchPausedCode"/>.</summary>
+    public DateTimeOffset? WatchPausedSince { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

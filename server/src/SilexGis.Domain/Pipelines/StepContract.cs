@@ -21,7 +21,10 @@ namespace SilexGis.Domain.Pipelines;
 /// <param name="TimeoutSeconds">How long it may run.</param>
 /// <param name="Sandbox">What it is allowed, when its type runs anything of the repository's.</param>
 /// <param name="Limits">How much it may write.</param>
-/// <param name="SourceDateEpoch">The commit's time in seconds, for tools that stamp their outputs.</param>
+/// <param name="SourceDateEpoch">
+/// The time tools stamp their outputs with, in Unix seconds: the commit's, or the run's creation when
+/// the commit's cannot be used. The engine always sets it, the same for every attempt of a run.
+/// </param>
 public sealed record StepRequest(
     string Schema,
     Guid AttemptId,
@@ -79,10 +82,21 @@ public sealed record StepResult(
 public sealed record StepResultOutput(string Port, string Path, string Sha256, long SizeBytes, string? OutputId = null);
 
 /// <summary>A tool and its version, such as <c>therion</c> and <c>6.3.4</c>.</summary>
-public sealed record StepTool(string Name, string Version);
+/// <param name="Name">The tool.</param>
+/// <param name="Version">Its version.</param>
+/// <param name="Environment">
+/// A fingerprint of the programs the tool runs besides itself, where the runner knows one: two
+/// results of one tool version made among different programs are not the same result.
+/// </param>
+public sealed record StepTool(string Name, string Version, string? Environment = null);
 
 /// <summary>How far a step has got; reported through <see cref="IProgress{T}"/>, an object, not a file.</summary>
-public sealed record StepProgress(Guid AttemptId, double? Fraction, string? Message, DateTimeOffset At);
+/// <param name="AttemptId">The attempt.</param>
+/// <param name="Fraction">How far, from 0 to 1.</param>
+/// <param name="Message">The English words for the stage.</param>
+/// <param name="At">When.</param>
+/// <param name="Code">The stage, from <see cref="StepProgressCodes"/>; the client words it in the reader's language.</param>
+public sealed record StepProgress(Guid AttemptId, double? Fraction, string? Message, DateTimeOffset At, string? Code = null);
 
 /// <summary>The fixed names and bounds of the step contract.</summary>
 public static partial class StepContract
@@ -115,6 +129,24 @@ public static partial class StepContract
 
     public const string CancelFile = "cancel";
 
+    public const string ResourcesSchema = "silexgis/step-resources@1";
+
+    /// <summary>What a step that runs out of process and has no launcher may write into <c>out/</c>, by renaming <c>resources.json.part</c>.</summary>
+    public const string ResourcesFile = "resources.json";
+
+    /// <summary>The most of <c>resources.json</c> that is read; a larger one is not read at all.</summary>
+    public const int MaxResourcesBytes = 16 * 1024;
+
+    public const string ProgressSchema = "silexgis/step-progress@1";
+
+    /// <summary>Where a step that runs out of process says how far it has got: in <c>out/</c>, by renaming <see cref="ProgressPartFile"/>.</summary>
+    public const string ProgressFile = "progress.json";
+
+    public const string ProgressPartFile = "progress.json.part";
+
+    /// <summary>The most of <c>progress.json</c> that is read; a larger one is not read at all.</summary>
+    public const int MaxProgressBytes = 4096;
+
     /// <summary>The most of <c>result.json</c> the engine reads; a larger one is unreadable.</summary>
     public const int MaxResultBytes = 1024 * 1024;
 
@@ -135,6 +167,38 @@ public static partial class StepContract
     public static string ToJson(StepRequest request) => JsonSerializer.Serialize(request, Json);
 
     public static string ToJson(StepResult result) => JsonSerializer.Serialize(result, Json);
+
+    public static string ToJson(StepResourceSummary summary) => JsonSerializer.Serialize(summary, Json);
+
+    public static string ToJson(StepProgressFile progress) => JsonSerializer.Serialize(progress, Json);
+
+    /// <summary>A resource summary from its JSON text; null when it is not one. The schema is checked apart from this.</summary>
+    public static StepResourceSummary? ParseResources(string json)
+    {
+        try
+        {
+            var summary = JsonSerializer.Deserialize<StepResourceSummary>(json, Json);
+            return summary is { Schema: not null, Source: not null } ? summary : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A progress file from its JSON text; null when it is not one. The schema is checked apart from this.</summary>
+    public static StepProgressFile? ParseProgress(string json)
+    {
+        try
+        {
+            var progress = JsonSerializer.Deserialize<StepProgressFile>(json, Json);
+            return progress is { Schema: not null } ? progress : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>A result from its JSON text; null when it is not one. The schema is checked apart from this.</summary>
     public static StepResult? ParseResult(string json)

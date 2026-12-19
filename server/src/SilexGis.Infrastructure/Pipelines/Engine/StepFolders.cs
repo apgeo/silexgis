@@ -55,6 +55,94 @@ public static class StepFolders
             Path.Combine(root, StepContract.OutputFolder));
     }
 
+    /// <summary>
+    /// How far a step that runs out of process says it has got, from its <c>progress.json</c> — or a
+    /// compile service's, beside a project it compiles in place. Null, silently, unless the file is
+    /// an ordinary file reached through no link, at most <see cref="StepContract.MaxProgressBytes"/>,
+    /// valid against its schema and naming <paramref name="attemptId"/>. A stage code that is not one
+    /// of <see cref="StepProgressCodes.All"/> is dropped and the fraction kept; the words are the
+    /// server's English for the code.
+    /// </summary>
+    public static StepProgress? ReadProgress(string path, Guid attemptId)
+    {
+        try
+        {
+            if (!UntrustedFiles.EntryExists(path) || UntrustedFiles.IsLink(path))
+            {
+                return null;
+            }
+
+            using var stream = UntrustedFiles.OpenRegularFile(path);
+            if (stream is null || stream.Length > StepContract.MaxProgressBytes)
+            {
+                return null;
+            }
+
+            var buffer = new byte[StepContract.MaxProgressBytes + 1];
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            if (read > StepContract.MaxProgressBytes)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, read));
+            if (PipelineSchemaValidation.Validate(PipelineSchemas.StepProgressV1, document.RootElement).Count > 0
+                || StepContract.ParseProgress(document.RootElement.GetRawText()) is not { } file
+                || file.AttemptId != attemptId)
+            {
+                return null;
+            }
+
+            var code = file.Code is { } said && StepProgressCodes.All.Contains(said, StringComparer.Ordinal) ? said : null;
+            return new StepProgress(attemptId, file.Fraction, StepProgressCodes.Words(code), file.At, code);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The resource summary a step wrote itself into <c>out/resources.json</c>, marked as the step's;
+    /// null when there is none, or it is not an ordinary file of at most
+    /// <see cref="StepContract.MaxResourcesBytes"/> valid against the summary's schema. Informational
+    /// only: a step can write whatever it likes there.
+    /// </summary>
+    public static StepResourceSummary? ReadResources(StepFolderPaths folders)
+    {
+        var path = Path.Combine(folders.Output, StepContract.ResourcesFile);
+        try
+        {
+            if (!UntrustedFiles.EntryExists(path) || UntrustedFiles.IsLink(path))
+            {
+                return null;
+            }
+
+            using var stream = UntrustedFiles.OpenRegularFile(path);
+            if (stream is null || stream.Length > StepContract.MaxResourcesBytes)
+            {
+                return null;
+            }
+
+            var buffer = new byte[StepContract.MaxResourcesBytes + 1];
+            var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            if (read > StepContract.MaxResourcesBytes)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, read));
+            return PipelineSchemaValidation.Validate(PipelineSchemas.StepResourcesV1, document.RootElement).Count == 0
+                && StepContract.ParseResources(document.RootElement.GetRawText()) is { } summary
+                ? summary with { Source = StepResourceSummary.SourceStep }
+                : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Makes an attempt's folders, empty: whatever an earlier try left under the same name is removed first.</summary>
     public static StepFolderPaths Create(string workRoot, Guid attemptId)
     {

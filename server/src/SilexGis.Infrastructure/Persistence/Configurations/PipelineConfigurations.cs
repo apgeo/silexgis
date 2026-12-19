@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines;
+using SilexGis.Infrastructure.Identity;
 
 namespace SilexGis.Infrastructure.Persistence.Configurations;
 
@@ -13,10 +16,14 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
     public const int UsernameLength = 200;
     public const int CommitLength = 64;
     public const int CodeLength = 100;
+    public const int TemplateReferenceLength = 90;
 
     public void Configure(EntityTypeBuilder<PipelineProject> builder)
     {
-        builder.ToTable("pipeline_projects");
+        // No route about a link is open to a visitor without an account, so a public audience
+        // would promise something nothing can honour.
+        builder.ToTable("pipeline_projects", t =>
+            t.HasCheckConstraint("ck_pipeline_projects_visibility", $"visibility <> {(short)Visibility.Public}"));
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Kind).HasConversion<short>();
         builder.Property(x => x.Name).HasMaxLength(NameLength);
@@ -26,16 +33,47 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.Definition).HasColumnType("jsonb");
         builder.Property(x => x.LastSeenCommit).HasMaxLength(CommitLength);
         builder.Property(x => x.PollErrorCode).HasMaxLength(CodeLength);
+        builder.Property(x => x.Visibility).HasConversion<short>();
+        builder.Property(x => x.Template).HasMaxLength(TemplateReferenceLength);
+        builder.Property(x => x.WatchPausedCode).HasMaxLength(CodeLength);
 
         // A project goes with its cave. The survey it built into stays when the project goes:
         // its versions are the cave's survey, and the project was only how they arrived.
         builder.HasOne<Cave>().WithMany().HasForeignKey(x => x.CaveFeatureId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<CaveSurvey>().WithMany().HasForeignKey(x => x.CaveSurveyId).OnDelete(DeleteBehavior.SetNull);
 
+        // The owner is restricted and the club is set-null, as on every owned row: an account that
+        // owns a link is not deleted from under it — automatic builds act as that account — while a
+        // club that dissolves leaves its links standing without one.
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<CavingGroup>().WithMany().HasForeignKey(x => x.CavingGroupId).OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(x => x.OwnerUserId, "ix_pipeline_projects_owner_user_id")
+            .HasDatabaseName("ix_pipeline_projects_owner_user_id");
+        builder.HasIndex(x => x.CavingGroupId, "ix_pipeline_projects_caving_group_id")
+            .HasDatabaseName("ix_pipeline_projects_caving_group_id");
+        builder.HasIndex(x => x.Template, "ix_pipeline_projects_template")
+            .HasDatabaseName("ix_pipeline_projects_template");
         builder.HasIndex(x => x.CaveFeatureId, "ix_pipeline_projects_cave_feature_id")
             .HasDatabaseName("ix_pipeline_projects_cave_feature_id");
         builder.HasIndex(x => x.CaveSurveyId, "ix_pipeline_projects_cave_survey_id")
             .HasDatabaseName("ix_pipeline_projects_cave_survey_id");
+    }
+}
+
+public sealed class PipelineProjectStoreStateConfiguration : IEntityTypeConfiguration<PipelineProjectStoreState>
+{
+    public void Configure(EntityTypeBuilder<PipelineProjectStoreState> builder)
+    {
+        builder.ToTable("pipeline_project_store_states", t =>
+            t.HasCheckConstraint("ck_pipeline_project_store_states_level", "level >= 0 AND level <= 3"));
+
+        // One row per repository: two passes racing to record the same crossing collide on the key
+        // instead of both telling it. The row goes with its repository.
+        builder.HasKey(x => x.PipelineProjectId);
+        builder.Property(x => x.PipelineProjectId).ValueGeneratedNever();
+        builder.HasOne<PipelineProject>().WithOne().HasForeignKey<PipelineProjectStoreState>(x => x.PipelineProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -44,6 +82,7 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
     public const int RefLength = 300;
     public const int SchemaLength = 100;
     public const int MessageLength = 1000;
+    public const int KeptNoteLength = 300;
 
     public void Configure(EntityTypeBuilder<PipelineRun> builder)
     {
@@ -61,6 +100,7 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
         builder.Property(x => x.DefinitionSource).HasConversion<short?>();
         builder.Property(x => x.Problems).HasColumnType("jsonb");
         builder.Property(x => x.RetryFromStep).HasMaxLength(PipelineStepRunConfiguration.StepIdLength);
+        builder.Property(x => x.KeptNote).HasMaxLength(KeptNoteLength);
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
 
@@ -77,6 +117,11 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
             .HasDatabaseName("ix_pipeline_runs_project_created");
         builder.HasIndex(x => x.SurveyUploadId, "ix_pipeline_runs_survey_upload_id")
             .HasDatabaseName("ix_pipeline_runs_survey_upload_id");
+
+        // The kept builds of a project, counted against their limit and listed apart.
+        builder.HasIndex(x => x.PipelineProjectId, "ix_pipeline_runs_kept")
+            .HasDatabaseName("ix_pipeline_runs_kept")
+            .HasFilter("kept_at IS NOT NULL");
 
         // One build of a project at a time, held by the database: two requests that both found the
         // project idle cannot both queue one (queued = 0, running = 1).
@@ -98,6 +143,8 @@ public sealed class PipelineStepRunConfiguration : IEntityTypeConfiguration<Pipe
     public const int TargetLength = 40;
     public const int ResourceClassLength = 20;
     public const int ProgressMessageLength = 300;
+    public const int ProgressCodeLength = StepProgressCodes.MaxLength;
+    public const int ToolEnvironmentLength = 100;
 
     public void Configure(EntityTypeBuilder<PipelineStepRun> builder)
     {
@@ -121,6 +168,8 @@ public sealed class PipelineStepRunConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.ErrorMessage).HasMaxLength(PipelineRunConfiguration.MessageLength);
         builder.Property(x => x.ResultData).HasColumnType("jsonb");
         builder.Property(x => x.ProgressMessage).HasMaxLength(ProgressMessageLength);
+        builder.Property(x => x.ProgressCode).HasMaxLength(ProgressCodeLength);
+        builder.Property(x => x.ToolEnvironment).HasMaxLength(ToolEnvironmentLength);
         builder.Property(x => x.LogBytes).HasDefaultValue(0L);
         builder.Property(x => x.LogTruncated).HasDefaultValue(false);
         builder.Property(x => x.Reused).HasDefaultValue(false);

@@ -42,6 +42,10 @@ public interface IAppSettingsService
 
     ValueTask<SurveyUploadSettings> GetSurveyUploadsAsync(CancellationToken ct = default);
 
+    ValueTask<RepositoryBuildSettings> GetRepositoryBuildsAsync(CancellationToken ct = default);
+
+    ValueTask<RepositoryBuildLimitSettings> GetRepositoryBuildLimitsAsync(CancellationToken ct = default);
+
     ValueTask<TestDataSettings> GetTestDataAsync(CancellationToken ct = default);
 
     /// <summary>The entrance markers, every malformed reference already replaced by its default.</summary>

@@ -13,7 +13,9 @@ namespace SilexGis.Infrastructure.Files;
 /// <remarks>
 /// Every member takes as given that nothing of the program still runs. While something does, an
 /// entry can be swapped between a check and the use that follows it, and no check made by path can
-/// stand.
+/// stand. That is why the work is done by path rather than by directory handle: a compile's callers
+/// reach these only once its settling has confirmed that nothing of it runs, and refuse to — they
+/// neither read nor delete — when it could not (<c>SurveyCompileUnsettledException</c>).
 /// </remarks>
 public static class UntrustedFiles
 {
@@ -187,6 +189,77 @@ public static class UntrustedFiles
         }
 
         return !EntryExists(top);
+    }
+
+    /// <summary>
+    /// Gives <paramref name="root"/> and every folder from it down to <paramref name="path"/> their
+    /// owner's read, write and search permission back, where a program of this account took them
+    /// away — Landlock does not fence a change of mode, and a compile owns, by its account, the
+    /// folders its run lies in. A link on the way is left as it is and not followed, and so is a path
+    /// outside <paramref name="root"/>; a folder of another account stays as it is.
+    /// </summary>
+    public static void RestoreOwnerRights(string root, string path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var top = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (full != top && !full.StartsWith(top + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var current = top;
+        OpenUpFolder(current);
+        foreach (var part in full[top.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            if (!OpenUpFolder(current))
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives an ordinary file its owner's read and write permission back, where a program of this
+    /// account took them away; a link, a folder or a missing file is left as it is.
+    /// </summary>
+    public static void RestoreOwnerFileRights(string file)
+    {
+        if (OperatingSystem.IsWindows() || IsLink(file) || !File.Exists(file))
+        {
+            return;
+        }
+
+        try
+        {
+            var mode = File.GetUnixFileMode(file);
+            const UnixFileMode owner = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            if ((mode & owner) != owner)
+            {
+                File.SetUnixFileMode(file, mode | owner);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Another account's file: left as it is.
+        }
+    }
+
+    // Opens up a folder that is one and not a link; false for anything else.
+    private static bool OpenUpFolder(string path)
+    {
+        if (IsLink(path) || !Directory.Exists(path))
+        {
+            return false;
+        }
+
+        OpenUp(path);
+        return true;
     }
 
     private static void DeleteEntry(string path)

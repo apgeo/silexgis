@@ -77,6 +77,16 @@ public sealed class AppSettingsService(
     public ValueTask<SurveyUploadSettings> GetSurveyUploadsAsync(CancellationToken ct = default) =>
         GetAsync<SurveyUploadSettings>(AppSettingSections.SurveyUploads, "SurveyUploads", ct);
 
+    public ValueTask<RepositoryBuildSettings> GetRepositoryBuildsAsync(CancellationToken ct = default) =>
+        GetAsync<RepositoryBuildSettings>(AppSettingSections.RepositoryBuilds, "RepositoryBuilds", ct);
+
+    // The same configuration section as the deployment's other build settings (PipelineOptions),
+    // on purpose: the members are named as the deployment names them, so the values an operator set
+    // there before this page existed are what the page starts from. PipelineOptions does not bind
+    // these members itself, so they have this one home.
+    public ValueTask<RepositoryBuildLimitSettings> GetRepositoryBuildLimitsAsync(CancellationToken ct = default) =>
+        GetAsync<RepositoryBuildLimitSettings>(AppSettingSections.RepositoryBuildLimits, "Pipeline", ct);
+
     // The same configuration section as the deployment's permission (TestDataOptions.Allowed);
     // the two share no member name, so neither reads the other's key.
     public ValueTask<TestDataSettings> GetTestDataAsync(CancellationToken ct = default) =>

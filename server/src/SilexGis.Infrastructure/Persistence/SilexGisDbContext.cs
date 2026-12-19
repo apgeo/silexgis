@@ -235,6 +235,9 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<PipelineStepAttempt> PipelineStepAttempts => Set<PipelineStepAttempt>();
     public DbSet<PipelineStepLog> PipelineStepLogs => Set<PipelineStepLog>();
     public DbSet<PipelineArtefact> PipelineArtefacts => Set<PipelineArtefact>();
+    public DbSet<PipelineTemplateVersion> PipelineTemplates => Set<PipelineTemplateVersion>();
+
+    public DbSet<PipelineProjectStoreState> PipelineProjectStoreStates => Set<PipelineProjectStoreState>();
 
     public DbSet<ProcessingProfile> ProcessingProfiles => Set<ProcessingProfile>();
 

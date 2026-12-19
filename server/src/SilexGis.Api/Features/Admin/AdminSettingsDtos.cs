@@ -114,6 +114,8 @@ public sealed record AdminSettingsDto(
     TestDataSettingsDto TestData,
     MapSymbolSettingsDto MapSymbols,
     ActivityLogSettingsDto ActivityLog,
+    RepositoryBuildSettingsDto RepositoryBuilds,
+    RepositoryBuildLimitsDto RepositoryBuildLimits,
     bool MailConfigured,
     bool SmsConfigured,
     IReadOnlyList<string> Notices,
@@ -140,7 +142,9 @@ public sealed record AdminSettingsVersionsDto(
     string SurveyUploads,
     string TestData,
     string MapSymbols,
-    string ActivityLog);
+    string ActivityLog,
+    string RepositoryBuilds,
+    string RepositoryBuildLimits);
 
 /// <summary>
 /// What the installation has decided about surveys sent from a field device: whether a cave an
@@ -148,6 +152,21 @@ public sealed record AdminSettingsVersionsDto(
 /// </summary>
 [EveryValueRequired]
 public sealed record SurveyUploadSettingsDto(bool FirstModelOfCreatedCave);
+
+/// <summary>
+/// What the installation has decided about the builds of linked Therion repositories: whether every
+/// commit is compiled and made a version, even one that changes nothing a build reads.
+/// </summary>
+[EveryValueRequired]
+public sealed record RepositoryBuildSettingsDto(bool CompileEveryCommit);
+
+/// <summary>
+/// How much the builds of linked Therion repositories may keep: how many ended builds each repository
+/// keeps, how many of its newest no limit removes, and the space one repository's builds and all
+/// repositories' builds together may take, in bytes (zero for no limit).
+/// </summary>
+[EveryValueRequired]
+public sealed record RepositoryBuildLimitsDto(int KeepRuns, int KeepNewestRuns, long ProjectStoreMaxBytes, long StoreMaxBytes);
 
 /// <summary>
 /// The test-data generator's switch. <paramref name="Enabled"/> is the administrators' half;
@@ -490,6 +509,46 @@ public sealed class SurveyUploadSettingsDtoValidator : AbstractValidator<SurveyU
     // One switch, and either value is a valid decision; the validator exists so the route is
     // validated like every other settings section.
     public SurveyUploadSettingsDtoValidator() => RuleFor(x => x).NotNull();
+}
+
+public sealed class RepositoryBuildSettingsDtoValidator : AbstractValidator<RepositoryBuildSettingsDto>
+{
+    // One switch, and either value is a valid decision; the validator exists so the route is
+    // validated like every other settings section.
+    public RepositoryBuildSettingsDtoValidator() => RuleFor(x => x).NotNull();
+}
+
+public sealed class RepositoryBuildLimitsDtoValidator : AbstractValidator<RepositoryBuildLimitsDto>
+{
+    /// <summary>
+    /// The smallest space limit accepted, other than none: 64 MB. A limit below one build's own
+    /// snapshot would refuse every build of a repository, which is not a limit but a switch that
+    /// does not say so.
+    /// </summary>
+    public const long MinStoreBytes = 64L * 1024 * 1024;
+
+    /// <summary>The largest space limit accepted: 100 TB, past any disk the store sits on.</summary>
+    public const long MaxStoreBytes = 100L * 1024 * 1024 * 1024 * 1024;
+
+    public RepositoryBuildLimitsDtoValidator()
+    {
+        // Values outside these are refused rather than quietly held inside them: a form that
+        // accepted "0" newest builds and kept three would be lying to the person who typed it.
+        RuleFor(x => x.KeepNewestRuns)
+            .InclusiveBetween(RepositoryBuildLimitSettings.MinKeepNewestRuns, RepositoryBuildLimitSettings.MaxKeepNewestRuns);
+        RuleFor(x => x.KeepRuns)
+            .InclusiveBetween(RepositoryBuildLimitSettings.MinKeepNewestRuns, RepositoryBuildLimitSettings.MaxKeepRuns)
+            .GreaterThanOrEqualTo(x => x.KeepNewestRuns)
+            .WithMessage("Keep at least as many builds as the newest builds always kept.");
+        RuleFor(x => x.ProjectStoreMaxBytes)
+            .Must(BeNoneOrInRange)
+            .WithMessage("A repository's space limit is 0 for none, or between 64 MB and 100 TB.");
+        RuleFor(x => x.StoreMaxBytes)
+            .Must(BeNoneOrInRange)
+            .WithMessage("The space limit for all repositories is 0 for none, or between 64 MB and 100 TB.");
+    }
+
+    private static bool BeNoneOrInRange(long bytes) => bytes == 0 || bytes is >= MinStoreBytes and <= MaxStoreBytes;
 }
 
 public sealed class TestMessageRequestValidator : AbstractValidator<TestMessageRequest>

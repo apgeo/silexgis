@@ -18,8 +18,10 @@ public sealed record CompilerState(bool Available, bool Confined, int TimeoutSec
 /// <param name="Scale">The drawings' scale as 1 to this; null for the installation's default.</param>
 /// <param name="Outputs">Catalogue names of the outputs it takes; null or empty for the installation's defaults.</param>
 /// <param name="OutputIds">The id each output is known by, by catalogue name; an output not named here is known by its catalogue name.</param>
+/// <param name="EveryCommit">Whether the definition asks for every commit to be compiled, even one that changes nothing the build reads.</param>
 public sealed record PlannerTarget(
-    string Id, string Thconfig, int? Scale, IReadOnlyList<string>? Outputs, IReadOnlyDictionary<string, string>? OutputIds);
+    string Id, string Thconfig, int? Scale, IReadOnlyList<string>? Outputs, IReadOnlyDictionary<string, string>? OutputIds,
+    bool EveryCommit = false);
 
 /// <summary>Everything a plan is made from.</summary>
 /// <param name="RunId">The run planned.</param>
@@ -38,6 +40,10 @@ public sealed record PlannerTarget(
 /// <param name="Compiler">What the installation's compiler can do.</param>
 /// <param name="RetryOf">The run this one runs again, for a retry.</param>
 /// <param name="RetryFrom">The step a retry runs again from.</param>
+/// <param name="EveryCommit">
+/// Whether the installation compiles every commit, even one that changes nothing a survey reads;
+/// a definition can ask for it too, never against it.
+/// </param>
 public sealed record PlannerInput(
     Guid RunId,
     Guid ProjectId,
@@ -54,12 +60,14 @@ public sealed record PlannerInput(
     IReadOnlyList<string> AlwaysOutputs,
     CompilerState Compiler,
     Guid? RetryOf,
-    string? RetryFrom);
+    string? RetryFrom,
+    bool EveryCommit = false);
 
 /// <summary>
-/// Makes a run's plan from a resolved definition: the fetch the run started with, a compile of the
-/// target, and the import of what it made — or, where this installation cannot compile a
-/// repository, the fetch and an import that archives the commit, with a warning saying why.
+/// Makes a run's plan from a resolved definition: the fetch the run started with, the reading of
+/// what the target's build reads, a compile of the target keyed on that reading, and the import of
+/// what it made — or, where this installation cannot compile a repository, the fetch and an archive
+/// of the commit, with a warning saying why.
 /// </summary>
 /// <remarks>
 /// Pure: the same input gives the same plan, byte for byte. A plan it makes that does not check is
@@ -73,6 +81,9 @@ public static class PipelinePlanner
     public const string FetchStepId = "fetch";
 
     public const string IngestStepId = "ingest";
+
+    /// <summary>The step that reads what a target's build reads: this followed by the target's id.</summary>
+    public const string InputsStepPrefix = "inputs.";
 
     /// <summary>The compile step's id is this followed by the target's id.</summary>
     public const string CompileStepPrefix = "compile.";
@@ -89,6 +100,12 @@ public static class PipelinePlanner
     /// and the outputs it did not write are recorded as missing.
     /// </summary>
     public const string OutputsMissingWarning = "pipeline.outputs_missing";
+
+    /// <summary>
+    /// A build's warning that is not the plan's but the compile's: lines of the repository's own
+    /// <c>therion.ini</c> that could have named the programs a compile runs were left out of it.
+    /// </summary>
+    public const string TherionIniLinesDroppedWarning = "pipeline.therion_ini_lines_dropped";
 
     public const string CompiledMode = "compiled";
 
@@ -122,7 +139,9 @@ public static class PipelinePlanner
             StringComparer.Ordinal);
 
         var fetchType = Type(PipelineSteps.GitFetch);
+        var inputsType = Type(PipelineSteps.TherionInputs);
         var ingestType = Type(PipelineSteps.IngestUpload);
+        var archiveType = Type(PipelineSteps.IngestArchive);
         var compileType = Type(PipelineSteps.TherionCompile);
         var warnings = new List<PlanWarning>();
         var steps = new List<RunPlanStep>
@@ -133,7 +152,26 @@ public static class PipelinePlanner
         var usable = input.Compiler is { Available: true, Confined: true };
         if (usable)
         {
+            var inputsId = InputsStepPrefix + target.Id;
             var compileId = CompileStepPrefix + target.Id;
+
+            // What shapes the two configurations a build writes is given to the reader as well, so
+            // that what it lists holds them: two builds that differ only there never share a key.
+            steps.Add(Step(
+                inputsId,
+                inputsType,
+                [FetchStepId],
+                Element(new Dictionary<string, object>
+                {
+                    ["thconfig"] = thconfig,
+                    ["scale"] = scale,
+                    ["scaleGiven"] = target.Scale is not null,
+                    ["exports"] = exports,
+                    ["everyCommit"] = input.EveryCommit || target.EveryCommit,
+                }),
+                [new StepInputRef("source", FetchStepId, "source")],
+                (int)inputsType.DefaultTimeout.TotalSeconds,
+                target.Id));
             var parameters = Element(new Dictionary<string, object>
             {
                 ["target"] = target.Id,
@@ -148,9 +186,9 @@ public static class PipelinePlanner
             steps.Add(Step(
                 compileId,
                 compileType,
-                [FetchStepId],
+                [FetchStepId, inputsId],
                 parameters,
-                [new StepInputRef("source", FetchStepId, "source")],
+                [new StepInputRef("source", FetchStepId, "source"), new StepInputRef("inputs", inputsId, "inputs")],
                 checked(input.Compiler.TimeoutSeconds + (int)CompileAllowance.TotalSeconds),
                 target.Id));
             // The import records the build's settings on the version it makes, so they are its own
@@ -159,7 +197,7 @@ public static class PipelinePlanner
             steps.Add(Step(
                 IngestStepId,
                 ingestType,
-                [FetchStepId, compileId],
+                [FetchStepId, inputsId, compileId],
                 Element(new Dictionary<string, object?>
                 {
                     ["into"] = "survey-upload",
@@ -172,6 +210,7 @@ public static class PipelinePlanner
                 }),
                 [
                     new StepInputRef("source", FetchStepId, "source"),
+                    new StepInputRef("inputs", inputsId, "inputs"),
                     new StepInputRef("config", compileId, "config"),
                     new StepInputRef("outputs", compileId, "outputs"),
                     new StepInputRef("log", compileId, "log"),
@@ -186,7 +225,7 @@ public static class PipelinePlanner
                 : new PlanWarning(CompilerUnavailableWarning, "This server has no survey compiler, so the commit is archived and not compiled."));
             steps.Add(Step(
                 IngestStepId,
-                ingestType,
+                archiveType,
                 [FetchStepId],
                 Element(new Dictionary<string, object?>
                 {
@@ -197,7 +236,7 @@ public static class PipelinePlanner
                     ["scale"] = scale,
                 }),
                 [new StepInputRef("source", FetchStepId, "source")],
-                (int)ingestType.DefaultTimeout.TotalSeconds,
+                (int)archiveType.DefaultTimeout.TotalSeconds,
                 target.Id));
         }
 

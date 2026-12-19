@@ -65,6 +65,10 @@ public static class DependencyInjection
 
         connectionString = WithJitSwitch(connectionString, configuration.GetValue("Db:DisableJit", false));
 
+        // The step fence's sessions: from the same string, never pooled. Made here rather than read
+        // back from the context, whose opened connection no longer gives its password.
+        services.AddSingleton(Pipelines.Engine.StepFenceConnection.From(connectionString));
+
         // Defaults for a process with no request behind its work (the seeder, a command-line tool).
         // TryAdd, so a host that has already said who the caller is keeps its answer whichever of
         // the two registration calls runs first; the web host replaces both explicitly as well.
@@ -445,6 +449,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, SurveyCompilationHandler>();
         services.AddSingleton<Pipelines.GitRemote>();
         services.AddScoped<IProcessingJobHandler, Pipelines.PipelinePollHandler>();
+        services.AddScoped<Pipelines.PipelineOwnerFitness>();
 
         // The step engine: its catalogue of step types, the store of what steps make, the plan
         // source, the runners and the steps that run inside the application, and the handlers of
@@ -454,12 +459,19 @@ public static class DependencyInjection
             sp.GetRequiredService<IOptions<Pipelines.PipelineOptions>>().Value.StoreRoot(
                 sp.GetRequiredService<IOptions<FilesOptions>>().Value.Root)));
         services.AddScoped<Pipelines.Engine.IRunPlanSource, Pipelines.Planning.PipelineDefinitionReader>();
+        services.AddScoped<Pipelines.Planning.PipelineTemplateStore>();
         services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.InProcessStepRunner>();
         services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.TherionCompileStepRunner>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.GitFetchStep>();
-        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.IngestUploadStep>();
+        services.AddScoped<Pipelines.Steps.IngestUploadStep>();
+        services.AddScoped<Pipelines.Engine.IApiStep>(sp => sp.GetRequiredService<Pipelines.Steps.IngestUploadStep>());
+        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.IngestArchiveStep>();
+        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.TherionInputsStep>();
         services.AddScoped<Pipelines.Engine.PipelineEngine>();
         services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineStepJobHandler>();
+        services.AddScoped<Pipelines.Store.PipelineStoreCaps>();
+        services.AddScoped<Pipelines.Store.PipelineProjectStoreAlerts>();
+        services.AddScoped<Pipelines.PipelineAudience>();
         services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineRetentionHandler>();
         services.AddScoped<IProcessingJobHandler, PhotoGeoBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, AccountDataExportHandler>();
@@ -500,6 +512,9 @@ public static class DependencyInjection
         {
             services.AddSingleton<Surveys.ISurveyCompiler, Surveys.NoSurveyCompiler>();
         }
+
+        // The turns every caller of the compiler takes before it hands a project over.
+        services.AddSingleton<Surveys.CompileTurns>();
 
         Analysis.WhiteboxRegistration.AddWhiteboxTools(services, configuration);
 
@@ -635,7 +650,17 @@ public static class DependencyInjection
         services.AddScoped<FileAccessRecorder>();
         services.AddHostedService<AccessHistoryScheduler>();
         services.AddHostedService<Pipelines.PipelineScheduler>();
-        services.AddHostedService<Pipelines.Engine.PipelineStepWorker>();
+        // As many step workers as the setting asks for, each one serial loop. A factory per index,
+        // because AddHostedService adds a type once however often it is called; the index is copied
+        // inside the loop, or every worker would be handed the last one.
+        var stepWorkers = (configuration.GetSection(Pipelines.PipelineOptions.SectionName).Get<Pipelines.PipelineOptions>()
+            ?? new Pipelines.PipelineOptions()).EffectiveStepWorkers;
+        for (var i = 0; i < stepWorkers; i++)
+        {
+            var index = i;
+            services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService, Pipelines.Engine.PipelineStepWorker>(
+                sp => ActivatorUtilities.CreateInstance<Pipelines.Engine.PipelineStepWorker>(sp, index));
+        }
 
         // The activity log: switches read on every request, a queue a request hands its act to, and
         // the one writer per node that empties it.

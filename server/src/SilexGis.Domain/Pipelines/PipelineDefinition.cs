@@ -1,31 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace SilexGis.Domain.Pipelines;
 
-/// <summary>What a Therion project's default template is asked to vary.</summary>
-/// <param name="Thconfig">The repository's Therion configuration, relative to the repository's root with forward slashes.</param>
-/// <param name="Scale">The drawings' scale, as 1 to this; null for the installation's default.</param>
-public sealed record PipelineInputs(string Thconfig, int? Scale = null);
-
 /// <summary>
-/// A pipeline project's own settings, the form they are edited and stored in: a definition that
-/// extends the default template with the inputs the project gives it. A commit without a pipeline
-/// file is built by these.
+/// What every pipeline definition shares, whether a repository's file carries it or a link's
+/// settings do: the version and kind read here, the shipped template, the file's name, the bounds
+/// of a path and a scale, and the rule a repository path must pass.
 /// </summary>
 /// <remarks>
-/// The stored shape is a valid pipeline file of the current version — a version, a kind, the
-/// template it extends and the inputs it gives — and is checked and resolved the same way a file
-/// is, so the two sources make one kind of plan.
+/// A definition itself is a document of the pipeline file's schema, read and checked by the
+/// pipeline file's validator wherever it comes from; there is no second, typed form of it.
 /// </remarks>
-public sealed record PipelineDefinition(
-    int Version,
-    string Kind,
-    string Extends,
-    PipelineInputs Inputs)
+public static class PipelineDefinition
 {
     public const int CurrentVersion = 1;
 
@@ -44,64 +29,6 @@ public sealed record PipelineDefinition(
     public const int MaxScale = 100_000;
 
     public const string InvalidCode = "pipeline.definition_invalid";
-
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
-    /// <summary>The default template's definition for a configuration at <paramref name="thconfig"/>.</summary>
-    public static PipelineDefinition Default(string thconfig, int? scale = null) =>
-        new(CurrentVersion, TherionProjectKind, DefaultTemplate, new PipelineInputs(thconfig, scale));
-
-    public string ToJson() => JsonSerializer.Serialize(this, Json);
-
-    /// <summary>The definition stored as <paramref name="json"/>, or null when it is not one this version runs.</summary>
-    public static PipelineDefinition? Parse(string json)
-    {
-        PipelineDefinition? parsed;
-        try
-        {
-            parsed = JsonSerializer.Deserialize<PipelineDefinition>(json, Json);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-
-        return parsed is not null && Problem(parsed) is null ? parsed : null;
-    }
-
-    /// <summary>What is wrong with a definition, in a sentence; null when it can be run.</summary>
-    public static string? Problem(PipelineDefinition definition)
-    {
-        if (definition.Version != CurrentVersion)
-        {
-            return $"Only version {CurrentVersion} of a pipeline definition is read here.";
-        }
-
-        if (!string.Equals(definition.Kind, TherionProjectKind, StringComparison.Ordinal))
-        {
-            return "Only Therion projects are built here.";
-        }
-
-        if (!string.Equals(definition.Extends, DefaultTemplate, StringComparison.Ordinal))
-        {
-            return $"Only the template {DefaultTemplate} exists.";
-        }
-
-        if (definition.Inputs is null || RelativePath(definition.Inputs.Thconfig) is null)
-        {
-            return "The Therion configuration must be a path inside the repository, such as 'thconfig' or 'cave/thconfig'.";
-        }
-
-        if (definition.Inputs.Scale is { } scale && scale is < MinScale or > MaxScale)
-        {
-            return $"The scale must be between 1:{MinScale} and 1:{MaxScale}.";
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// The path as a relative one with forward slashes, or null when it is empty, rooted, climbs
@@ -136,7 +63,4 @@ public sealed record PipelineDefinition(
         char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format
             or System.Globalization.UnicodeCategory.LineSeparator
             or System.Globalization.UnicodeCategory.ParagraphSeparator;
-
-    /// <summary>The definition's hash: SHA-256 of its JSON, lower-case hex.</summary>
-    public string Hash() => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ToJson())));
 }

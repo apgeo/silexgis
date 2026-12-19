@@ -33,7 +33,18 @@ public static class PipelineFailureSentences
 
     public const string InputMissing = "pipeline.input_missing";
 
+    /// <summary>
+    /// A build was not started, or a step not run, for want of room: the disk of the build store has
+    /// less free space than the installation keeps, or the builds of all repositories together are at
+    /// their limit and no older build can be removed.
+    /// </summary>
     public const string StoreFull = "pipeline.store_full";
+
+    /// <summary>
+    /// A build was not started: its repository's builds are at their space limit, and every build
+    /// that could have been removed to make room is among the newest ones every limit keeps.
+    /// </summary>
+    public const string ProjectStoreFull = "pipeline.project_store_full";
 
     public const string RequirementRefused = "pipeline.requirement_refused";
 
@@ -46,6 +57,21 @@ public static class PipelineFailureSentences
     public const string InterruptedByUpgrade = "pipeline.interrupted_by_upgrade";
 
     public const string RunCancelled = "pipeline.run_cancelled";
+
+    /// <summary>
+    /// A step stopped because another attempt of it may have been running: the lock its attempt held
+    /// on it was lost. The queue tries it again; only on its last attempt is this a step's code.
+    /// </summary>
+    public const string StepBusy = "pipeline.step_busy";
+
+    /// <summary>A compile waited longer for a free compiler than it may, and was not started; the queue tries it again.</summary>
+    public const string CompilerBusy = "pipeline.compiler_busy";
+
+    /// <summary>
+    /// A compile ended without everything it started being confirmed ended: nothing it wrote was
+    /// read, and its folder is kept as it is.
+    /// </summary>
+    public const string CompileUnsettled = "pipeline.compile_unsettled";
 
     public const string Unexpected = "pipeline.unexpected";
 
@@ -109,6 +135,7 @@ public static class PipelineFailureSentences
 
         // Running a step.
         [StepFailed] = "The step ended with an error.",
+        [CompileUnsettled] = "The compile ended, but not everything it started could be confirmed stopped, so nothing it wrote was used. Its folder is kept for the administrator.",
         [StepRefusedInput] = "The step would not work on what it was given.",
         [StepTimeout] = "The step ran out of time.",
         [StepLost] = "The step stopped reporting, as many times as a step may, and was given up.",
@@ -118,13 +145,16 @@ public static class PipelineFailureSentences
         [OutputTooLarge] = "The step's outputs are larger, or more numerous, than a step may write.",
         [InputRefused] = "The step's inputs held a link, so the step was not started.",
         [InputMissing] = "An input of the step is no longer stored, so the step was not started.",
-        [StoreFull] = "There is too little free space on the server to start the step.",
+        [StoreFull] = "There is no room left on the server for builds, so the step was not started.",
+        [ProjectStoreFull] = "This repository's builds have used all the space they may, and only its newest and its kept builds are left, so the build was not started. Stop keeping a build, or ask an administrator to raise the limit.",
         [RequirementRefused] = "The step needs a sandbox this server cannot hold it to, so it was not started.",
         [CapabilityMissing] = "Nothing on this server can run this kind of step.",
         [StepTypeUnknown] = "The build names a kind of step this version does not have.",
         [PlanInvalid] = "The build could not be planned because of an error in SilexGIS; the server's log has the details.",
         [InterruptedByUpgrade] = "The build was under way when SilexGIS was updated; build again.",
         [RunCancelled] = "The build was stopped before it finished.",
+        [StepBusy] = "This step was stopped because another attempt of it may have been running. Run the build again.",
+        [CompilerBusy] = "The compiler was busy for too long. The build was not started; run it again later.",
     };
 
     /// <summary>Every code that has a sentence of its own.</summary>
