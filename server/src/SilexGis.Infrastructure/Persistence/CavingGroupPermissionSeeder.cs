@@ -76,6 +76,20 @@ public static class CavingGroupPermissionSeeder
             });
         }
 
+        // The club's linked repositories: its members see, edit, build, stop and read the logs of
+        // the repositories bound to it, as they work with the club's caves. Unlinking, granting,
+        // handing over and publishing stay with each link's owner and whoever the owner chooses.
+        db.AccessEntries.Add(new AccessEntry
+        {
+            PermissionGroupId = members.Id,
+            Effect = AccessEffect.Allow,
+            Domain = AccessDomain.PipelineProjects,
+            Actions = PipelineProjectRules.StarterActions,
+            ScopeKind = AccessScopeKind.CavingGroup,
+            ScopeId = group.Id,
+            GrantedBy = creatorUserId,
+        });
+
         var managers = new PermissionGroup
         {
             Name = await UniqueNameAsync(db, group.Name, " — managers", ct),

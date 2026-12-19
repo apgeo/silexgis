@@ -7,6 +7,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Notifications;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Notifications;
@@ -55,6 +56,7 @@ public static class NotificationTargets
     public static string? RouteTo(NotificationTarget target) => target.Kind switch
     {
         NotificationTargetKind.Feature => $"/features/{target.Id}",
+        NotificationTargetKind.PlacedCave => $"/caves/{target.Id}",
         NotificationTargetKind.TripLog => $"/trip-logs/{target.Id}",
         NotificationTargetKind.Expedition => $"/expeditions/{target.Id}",
         NotificationTargetKind.Event => $"/events/{target.Id}",
@@ -127,6 +129,30 @@ public static class NotificationTargets
     /// never tells the two apart, so it can never be used to find out whether something exists.
     /// </summary>
     public static async Task<HashSet<NotificationTarget>> ReadableAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        AccessContext ctx,
+        IReadOnlyCollection<NotificationTarget> targets,
+        CancellationToken ct)
+    {
+        var readable = await ReadableByReadAsync(db, access, ctx, targets, ct);
+
+        // A placed cave is opened by Read and its exact position together: whoever was told of
+        // something kept behind the position, and has since lost the position alone, still reads
+        // the cave and must not go on reading the notice.
+        var placed = readable.Where(t => t.Kind == NotificationTargetKind.PlacedCave).Select(t => t.Id).ToList();
+        if (placed.Count > 0)
+        {
+            var exact = await protection.ExactViewIdsAsync(ctx, placed, ct);
+            readable.RemoveWhere(t => t.Kind == NotificationTargetKind.PlacedCave && !exact.Contains(t.Id));
+        }
+
+        return readable;
+    }
+
+    /// <summary>Which of these targets the reader may read, by Read alone (and the walks of their own).</summary>
+    private static async Task<HashSet<NotificationTarget>> ReadableByReadAsync(
         SilexGisDbContext db,
         IAccessService access,
         AccessContext ctx,
@@ -280,7 +306,7 @@ public static class NotificationTargets
         SilexGisDbContext db, NotificationTargetKind kind, List<Guid> ids, CancellationToken ct) =>
         kind switch
         {
-            NotificationTargetKind.Feature =>
+            NotificationTargetKind.Feature or NotificationTargetKind.PlacedCave =>
                 [.. await db.Features.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
             NotificationTargetKind.TripLog =>
                 [.. await db.TripLogs.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct)],

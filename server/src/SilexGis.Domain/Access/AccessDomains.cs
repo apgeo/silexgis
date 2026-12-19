@@ -31,6 +31,7 @@ public static class AccessDomains
         Expedition => AccessDomain.Expeditions,
         Checklist => AccessDomain.Checklists,
         Event => AccessDomain.Events,
+        PipelineProject => AccessDomain.PipelineProjects,
         _ => throw new ArgumentException($"No access domain for {entity.GetType().Name}.", nameof(entity)),
     };
 }

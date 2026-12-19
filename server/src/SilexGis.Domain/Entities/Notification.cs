@@ -29,6 +29,15 @@ public enum NotificationTargetKind : short
     Expedition = 6,
     Document = 7,
     Event = 8,
+
+    /// <summary>
+    /// A cave, opened only by whoever may also see its exact position. For a notice about
+    /// something that exists, for its reader, only behind the cave's position — a linked
+    /// repository, whose name a reader who can no longer place the cave must no longer be shown.
+    /// A plain <see cref="Feature"/> target asks Read alone, which a cave with its position hidden
+    /// still answers.
+    /// </summary>
+    PlacedCave = 9,
 }
 
 /// <summary>

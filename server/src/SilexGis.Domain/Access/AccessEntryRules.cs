@@ -32,7 +32,8 @@ public static class AccessEntryRules
         domain is AccessDomain.Features or AccessDomain.TripLogs or AccessDomain.Geofiles
             or AccessDomain.GeoreferencedMaps or AccessDomain.MapViews
             or AccessDomain.Documents or AccessDomain.Expeditions
-            or AccessDomain.Checklists or AccessDomain.Events;
+            or AccessDomain.Checklists or AccessDomain.Events
+            or AccessDomain.PipelineProjects;
 
     /// <summary>Domains where an entry may scope to exactly one object. The others have
     /// no per-object identity worth an entry (catalog rows, settings, the audit log).</summary>
@@ -42,13 +43,31 @@ public static class AccessEntryRules
             or AccessDomain.PermissionGroups or AccessDomain.FeatureSets;
 
     /// <summary>
+    /// The actions an entry of <paramref name="domain"/> may carry. Most domains take every
+    /// action; two take only what means something there, so that a rule cannot store a flag that
+    /// nothing asks and that would read, on every screen listing rules, as a right somebody holds.
+    /// A linked repository has no position of its own and is not created inside anything — linking
+    /// one is a change of its cave, asked of the cave — so it takes neither ViewExactLocation nor
+    /// Create. A pipeline template is read by every signed-in account without any rule, is never
+    /// run, shared or given rights of its own, so it takes only Read, Write, Create and Delete.
+    /// </summary>
+    public static AccessAction ActionsTakenBy(AccessDomain domain) => domain switch
+    {
+        AccessDomain.PipelineProjects => PipelineProjectRules.GrantableActions,
+        AccessDomain.PipelineTemplates =>
+            AccessAction.Read | AccessAction.Write | AccessAction.Create | AccessAction.Delete,
+        _ => AccessActions.Everything,
+    };
+
+    /// <summary>
     /// Returns a problem code when the entry is invalid, null when it is well-formed.
     /// One code (<see cref="ScopeInvalidCode"/>) covers every scope-table violation —
     /// the accompanying message, not the code, says which cell was violated.
     /// </summary>
     public static string? Validate(AccessEntrySnapshot entry)
     {
-        if (entry.Actions == AccessAction.None)
+        if (entry.Actions == AccessAction.None
+            || (entry.Actions & ~ActionsTakenBy(entry.Domain)) != AccessAction.None)
         {
             return ScopeInvalidCode;
         }

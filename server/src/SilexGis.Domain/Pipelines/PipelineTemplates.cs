@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using SilexGis.Domain.Entities;
 
 namespace SilexGis.Domain.Pipelines;
 
@@ -10,7 +12,21 @@ namespace SilexGis.Domain.Pipelines;
 /// <param name="Title">What it does, in a line.</param>
 /// <param name="InputsSchemaJson">A JSON Schema (2020-12) of the object of inputs it takes.</param>
 /// <param name="BodyJson">The definition's sections, with <c>{ "$input": "name" }</c> placeholders.</param>
-public sealed record PipelineTemplate(string Name, int Version, string Kind, string Title, string InputsSchemaJson, string BodyJson)
+/// <param name="Description">What it is for, in a paragraph; null for none.</param>
+/// <param name="ExampleJson">Inputs it was checked with when it was saved; null for none.</param>
+/// <param name="BuiltIn">Shipped with SilexGIS, the same on every installation; otherwise the installation's own.</param>
+/// <param name="State">Where the version stands. A built-in is always published.</param>
+public sealed record PipelineTemplate(
+    string Name,
+    int Version,
+    string Kind,
+    string Title,
+    string InputsSchemaJson,
+    string BodyJson,
+    string? Description = null,
+    string? ExampleJson = null,
+    bool BuiltIn = false,
+    PipelineTemplateState State = PipelineTemplateState.Published)
 {
     public string Reference => $"{Name}@{Version}";
 }
@@ -25,9 +41,21 @@ public sealed record PipelineTemplate(string Name, int Version, string Kind, str
 /// member — or the array element — that held the placeholder is dropped. One level only: a
 /// template names no other template.
 /// </remarks>
-public static class PipelineTemplates
+public static partial class PipelineTemplates
 {
     public const string PlaceholderKey = "$input";
+
+    /// <summary>The value of a template document's <c>schema</c> member.</summary>
+    public const string DocumentSchema = "silexgis/pipeline-template@1";
+
+    /// <summary>The namespace of the templates shipped with SilexGIS; never a stored row's.</summary>
+    public const string BuiltInNamespace = "silexgis";
+
+    /// <summary>The namespace of the templates an installation keeps; never a shipped one's.</summary>
+    public const string LocalNamespace = "local";
+
+    /// <summary>The highest version a template's name may reach.</summary>
+    public const int MaxVersion = 9999;
 
     /// <summary>
     /// <c>silexgis/default@1</c>, in the shape a stored template will have: build the one named
@@ -40,6 +68,7 @@ public static class PipelineTemplates
           "version": 1,
           "kind": "therion-project",
           "title": "Build one Therion configuration with SilexGIS's own exports",
+          "description": "Compiles the one Therion configuration named, at the scale given or the installation's own, into the outputs chosen or the installation's default outputs.",
           "inputs": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "type": "object",
@@ -53,26 +82,27 @@ public static class PipelineTemplates
               "outputs": { "type": "array", "minItems": 1, "maxItems": 32,
                            "items": { "enum": ["lox", "3d", "plan-pdf", "extended-pdf", "plan-svg", "extended-svg", "kml", "dxf",
                                                "sql", "csv", "survey-list-html", "continuation-list-html", "shp"] },
-                           "title": "Outputs", "description": "Left out: the installation's default outputs." }
+                           "title": "Outputs", "description": "Left out: the installation's default outputs." },
+              "everyCommit": { "type": "boolean",
+                               "title": "Compile every commit",
+                               "description": "Compile and make a version of every commit, even one that changes nothing the build reads. Left out: only a commit that changes what it reads." }
             }
           },
           "body": {
             "targets": [
-              { "id": "main", "thconfig": { "$input": "thconfig" }, "scale": { "$input": "scale" }, "outputs": { "$input": "outputs" } }
+              { "id": "main", "thconfig": { "$input": "thconfig" }, "scale": { "$input": "scale" }, "outputs": { "$input": "outputs" },
+                "everyCommit": { "$input": "everyCommit" } }
             ]
-          }
+          },
+          "example": { "thconfig": "cave/main.thconfig", "scale": 500, "outputs": ["lox", "plan-pdf"] }
         }
         """;
 
-    public static PipelineTemplate Default { get; } = FromDocument(DefaultDocument);
+    public static PipelineTemplate Default { get; } = FromDocument(DefaultDocument) with { BuiltIn = true };
 
     public static IReadOnlyList<PipelineTemplate> BuiltIn { get; } = [Default];
 
-    /// <summary>The template of <paramref name="reference"/> (name@version) for a project of <paramref name="kind"/>, or null when there is none.</summary>
-    public static PipelineTemplate? Find(string reference, string kind) =>
-        BuiltIn.FirstOrDefault(t => string.Equals(t.Reference, reference, StringComparison.Ordinal) && string.Equals(t.Kind, kind, StringComparison.Ordinal));
-
-    /// <summary>A template from its stored document.</summary>
+    /// <summary>A template from its document; its description and example are read when it has them.</summary>
     public static PipelineTemplate FromDocument(string json)
     {
         var document = JsonNode.Parse(json)!.AsObject();
@@ -82,8 +112,77 @@ public static class PipelineTemplates
             document["kind"]!.GetValue<string>(),
             document["title"]!.GetValue<string>(),
             document["inputs"]!.ToJsonString(),
-            document["body"]!.ToJsonString());
+            document["body"]!.ToJsonString(),
+            document["description"] is JsonValue description && description.TryGetValue<string>(out var text) ? text : null,
+            document["example"]?.ToJsonString());
     }
+
+    /// <summary>
+    /// The template as its document: what Download gives, what a copy starts from, and what the
+    /// command-line checker reads.
+    /// </summary>
+    public static JsonObject ToDocument(PipelineTemplate template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        var document = new JsonObject
+        {
+            ["schema"] = DocumentSchema,
+            ["name"] = template.Name,
+            ["version"] = template.Version,
+            ["kind"] = template.Kind,
+            ["title"] = template.Title,
+        };
+        if (template.Description is not null)
+        {
+            document["description"] = template.Description;
+        }
+
+        document["inputs"] = JsonNode.Parse(template.InputsSchemaJson);
+        document["body"] = JsonNode.Parse(template.BodyJson);
+        if (template.ExampleJson is not null)
+        {
+            document["example"] = JsonNode.Parse(template.ExampleJson);
+        }
+
+        return document;
+    }
+
+    /// <summary>Whether <paramref name="name"/> is a template's name: a namespace and a name, each of the one pattern.</summary>
+    public static bool IsName(string? name) => name is not null && NamePattern().IsMatch(name);
+
+    /// <summary>
+    /// Splits a reference, <c>namespace/name@version</c>, into the template's name and its version;
+    /// false when it is not of that form.
+    /// </summary>
+    public static bool TryParseReference(string? reference, out string name, out int version)
+    {
+        name = "";
+        version = 0;
+        var match = reference is null ? Match.Empty : ReferencePattern().Match(reference);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        name = match.Groups["name"].Value;
+        version = int.Parse(match.Groups["version"].Value, System.Globalization.CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    /// <summary>The namespace of a template's name: the part before the slash.</summary>
+    public static string NamespaceOf(string name)
+    {
+        var slash = name.IndexOf('/', StringComparison.Ordinal);
+        return slash < 0 ? "" : name[..slash];
+    }
+
+    // The same patterns the pipeline file's schema holds an extends to; \z, because .NET's $ also
+    // matches before a final line break.
+    [GeneratedRegex(@"^[a-z][a-z0-9-]{0,39}/[a-z][a-z0-9-]{0,39}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex NamePattern();
+
+    [GeneratedRegex(@"^(?<name>[a-z][a-z0-9-]{0,39}/[a-z][a-z0-9-]{0,39})@(?<version>[1-9][0-9]{0,3})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ReferencePattern();
 
     /// <summary>The template's body with its inputs put in. Inputs are already valid against <see cref="PipelineTemplate.InputsSchemaJson"/>.</summary>
     public static JsonObject Resolve(PipelineTemplate template, JsonObject inputs) => Resolve(template, inputs, null);

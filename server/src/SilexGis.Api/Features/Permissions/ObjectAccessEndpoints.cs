@@ -9,9 +9,12 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Notifications;
 using SilexGis.Domain.Permissions;
+using Microsoft.Extensions.Options;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Permissions;
 
@@ -90,7 +93,7 @@ public static class ObjectAccessEndpoints
 
     private const string TargetVocabulary =
         "entityType is 'feature' (any feature, any kind) or one of 'tripLog', 'geofile', " +
-        "'georeferencedMap', 'mapView', 'expedition', 'event', 'checklist' (case-insensitive).";
+        "'georeferencedMap', 'mapView', 'expedition', 'event', 'checklist', 'pipelineProject' (case-insensitive).";
 
     public const string NotFoundCode = "access.entity_not_found";
 
@@ -121,6 +124,8 @@ public static class ObjectAccessEndpoints
         HttpContext http,
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
+        IOptions<PipelineOptions> pipelines,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         CancellationToken ct)
@@ -132,7 +137,7 @@ public static class ObjectAccessEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var (target, problem) = await ResolveAsync(db, ctx, entityType, id, ct);
+        var (target, problem) = await ResolveAsync(db, access, protection, pipelines, ctx, entityType, id, ct);
         if (problem is not null)
         {
             return problem;
@@ -161,6 +166,8 @@ public static class ObjectAccessEndpoints
         HttpContext http,
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
+        IOptions<PipelineOptions> pipelines,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         CancellationToken ct)
@@ -172,7 +179,7 @@ public static class ObjectAccessEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var (resolved, problem) = await ResolveAsync(db, ctx, entityType, id, ct);
+        var (resolved, problem) = await ResolveAsync(db, access, protection, pipelines, ctx, entityType, id, ct);
         if (problem is not null)
         {
             return problem;
@@ -185,7 +192,7 @@ public static class ObjectAccessEndpoints
         }
 
         // A subtree rule only means anything where there is a hierarchy to descend.
-        if (target.EntityType is not null
+        if (target.Kind is not ObjectAccessTarget.Feature
             && request.Entries.Any(e => e.ScopeKind == AccessScopeKind.Subtree))
         {
             return ApiProblems.BadRequest(AccessEntryRules.ScopeInvalidCode,
@@ -249,7 +256,7 @@ public static class ObjectAccessEndpoints
             .Where(e => e.Effect == AccessEffect.Allow
                 && !alreadyGranted.Any(a => a.SubjectKind == e.SubjectKind && a.SubjectId == e.SubjectId))
             .ToList();
-        await NotifyGranteesAsync(db, user, target, newlyGranted, ct);
+        await NotifyGranteesAsync(db, access, protection, user, target, newlyGranted, ct);
 
         await db.SaveChangesAsync(ct);
         var rules = await LoadAsync(db, user, target, ct);
@@ -279,6 +286,8 @@ public static class ObjectAccessEndpoints
         bool? explain,
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
+        IOptions<PipelineOptions> pipelines,
         AccessExplainer explainer,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
@@ -289,7 +298,7 @@ public static class ObjectAccessEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var (target, problem) = await ResolveAsync(db, ctx, entityType, id, ct);
+        var (target, problem) = await ResolveAsync(db, access, protection, pipelines, ctx, entityType, id, ct);
         if (problem is not null)
         {
             return problem;
@@ -350,6 +359,8 @@ public static class ObjectAccessEndpoints
     /// </remarks>
     private static async Task NotifyGranteesAsync(
         SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
         UserContext user,
         AccessTarget target,
         IReadOnlyList<ObjectAccessEntryWrite> granted,
@@ -377,6 +388,24 @@ public static class ObjectAccessEndpoints
 
         // Granting yourself access, or being in a caving group you just granted, is not news.
         recipients.Remove(user.UserId);
+
+        // A linked repository is read only by somebody who places its cave exactly, whatever they
+        // hold on the link. A notice is a copy of its name and of where the cave's page is, so it
+        // goes only to those the cave's own floor admits — each judged with a context of their
+        // own — and the grant stays silent, and inert, for the rest.
+        if (target.Entity is PipelineProject link)
+        {
+            var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == link.CaveFeatureId, ct);
+            foreach (var candidate in recipients.ToList())
+            {
+                var reader = await AccessContextResolver.ResolveAsync(db, candidate, ct);
+                if (cave is null || !await SurveyModelVisibility.VisibleAsync(access, protection, reader, cave, ct))
+                {
+                    recipients.Remove(candidate);
+                }
+            }
+        }
+
         if (recipients.Count == 0)
         {
             return;
@@ -410,7 +439,7 @@ public static class ObjectAccessEndpoints
                 // kind would read as "about nothing openable" — which is the one state that is
                 // never re-checked, so the frozen name would be printed for ever.
                 targetKind,
-                targetKind is null ? null : target.Entity.Id);
+                targetKind is null ? null : TargetIdOf(target));
         }
     }
 
@@ -419,16 +448,27 @@ public static class ObjectAccessEndpoints
     /// against. A kind with no arm here is one nothing points a reader at, so it names no target
     /// rather than one that could not be checked.
     /// </summary>
-    private static NotificationTargetKind? TargetKindOf(AccessTarget target) => target.EntityType switch
+    /// <remarks>
+    /// A linked repository is told of through its cave, as a placed cave: a reader's right to the
+    /// notice turns on reading the cave and seeing its exact position, and the inbox re-decides
+    /// both when the notice is opened — Read alone would go on showing the link's name to somebody
+    /// who has lost the position since.
+    /// </remarks>
+    private static NotificationTargetKind? TargetKindOf(AccessTarget target) => target.Kind switch
     {
-        null => NotificationTargetKind.Feature,
-        AttachedEntityType.TripLog => NotificationTargetKind.TripLog,
-        AttachedEntityType.Geofile => NotificationTargetKind.Geofile,
-        AttachedEntityType.GeoreferencedMap => NotificationTargetKind.GeoreferencedMap,
-        AttachedEntityType.MapView => NotificationTargetKind.MapView,
-        AttachedEntityType.Expedition => NotificationTargetKind.Expedition,
+        ObjectAccessTarget.Feature => NotificationTargetKind.Feature,
+        ObjectAccessTarget.PipelineProject => NotificationTargetKind.PlacedCave,
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.TripLog } => NotificationTargetKind.TripLog,
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.Geofile } => NotificationTargetKind.Geofile,
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.GeoreferencedMap } => NotificationTargetKind.GeoreferencedMap,
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.MapView } => NotificationTargetKind.MapView,
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.Expedition } => NotificationTargetKind.Expedition,
         _ => null,
     };
+
+    /// <summary>The id of what <see cref="TargetKindOf"/> names: the object itself, or a linked repository's cave.</summary>
+    private static Guid TargetIdOf(AccessTarget target) =>
+        target.Entity is PipelineProject link ? link.CaveFeatureId : target.Entity.Id;
 
     private static string NameOf(AccessTarget target) => target.Entity switch
     {
@@ -444,19 +484,22 @@ public static class ObjectAccessEndpoints
         GeoreferencedMap map => map.Name,
         MapView view => view.Name,
         Expedition expedition => expedition.Name,
+        PipelineProject link => link.Name,
         _ => string.Empty,
     };
 
-    private static string LinkTo(AccessTarget target) => target.EntityType switch
+    private static string LinkTo(AccessTarget target) => target.Kind switch
     {
-        null => $"/features/{target.Entity.Id}",
-        AttachedEntityType.TripLog => $"/trip-logs/{target.Entity.Id}",
-        AttachedEntityType.Geofile or AttachedEntityType.GeoreferencedMap => "/geodata",
-        AttachedEntityType.MapView => "/map",
-        AttachedEntityType.Expedition => $"/expeditions/{target.Entity.Id}",
-        AttachedEntityType.Event => $"/events/{target.Entity.Id}",
+        ObjectAccessTarget.Feature => $"/features/{target.Entity.Id}",
+        // A linked repository is shown on its cave's page.
+        ObjectAccessTarget.PipelineProject => $"/caves/{TargetIdOf(target)}",
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.TripLog } => $"/trip-logs/{target.Entity.Id}",
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.Geofile or AttachedEntityType.GeoreferencedMap } => "/geodata",
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.MapView } => "/map",
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.Expedition } => $"/expeditions/{target.Entity.Id}",
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.Event } => $"/events/{target.Entity.Id}",
         // A list has no page of its own; the lists page draws every one the caller may read.
-        AttachedEntityType.Checklist => "/checklists",
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.Checklist } => "/checklists",
         // A kind with no page in the client leads to the home page rather than to a URL that
         // renders the router's error screen. An arm is added here the day that page ships, never
         // before it.
@@ -469,79 +512,105 @@ public static class ObjectAccessEndpoints
     /// cannot see is "not found" here exactly as it is everywhere else (and soft-deleted
     /// ones never resolve at all).
     /// </summary>
+    /// <remarks>
+    /// A linked repository resolves only for a caller who places its cave exactly, as on every
+    /// pipeline route: somebody who may manage a link but not place its cave is told there is no
+    /// such object. While the installation has builds switched off it resolves for nobody, as the
+    /// pipeline routes answer for nobody then.
+    /// </remarks>
     private static async Task<(AccessTarget? Target, ProblemHttpResult? Problem)> ResolveAsync(
-        SilexGisDbContext db, AccessContext ctx, string entityType, Guid id, CancellationToken ct)
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IOptions<PipelineOptions> pipelines,
+        AccessContext ctx,
+        string entityType,
+        Guid id,
+        CancellationToken ct)
     {
-        if (!TryParseTarget(entityType, out var parsedType))
+        if (TryParseTarget(entityType, id) is not { } parsed)
         {
             return (null, ApiProblems.BadRequest("access.entity_type_unknown", $"Unknown entity type '{entityType}'."));
         }
 
-        IProtectedEntity? entity = parsedType switch
+        IProtectedEntity? entity = parsed switch
         {
-            null => await db.Features.AsNoTracking()
+            ObjectAccessTarget.Feature => await db.Features.AsNoTracking()
                 .Where(f => f.Id == id)
                 .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
                 .FirstOrDefaultAsync(ct),
-            AttachedEntityType.TripLog => await db.TripLogs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
-            AttachedEntityType.Geofile => await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
-            AttachedEntityType.GeoreferencedMap =>
+            ObjectAccessTarget.PipelineProject => await PlacedLinkAsync(db, access, protection, pipelines, ctx, id, ct),
+            ObjectAccessTarget.Attached { Type: AttachedEntityType.TripLog } =>
+                await db.TripLogs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
+            ObjectAccessTarget.Attached { Type: AttachedEntityType.Geofile } =>
+                await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
+            ObjectAccessTarget.Attached { Type: AttachedEntityType.GeoreferencedMap } =>
                 await db.GeoreferencedMaps.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
-            AttachedEntityType.MapView => await db.MapViews.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
-            AttachedEntityType.Expedition =>
+            ObjectAccessTarget.Attached { Type: AttachedEntityType.MapView } =>
+                await db.MapViews.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
+            ObjectAccessTarget.Attached { Type: AttachedEntityType.Expedition } =>
                 await db.Expeditions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
-            AttachedEntityType.Event =>
+            ObjectAccessTarget.Attached { Type: AttachedEntityType.Event } =>
                 await db.Events.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
-            AttachedEntityType.Checklist =>
+            ObjectAccessTarget.Attached { Type: AttachedEntityType.Checklist } =>
                 await db.Checklists.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
             _ => null,
         };
 
         return entity is null
             ? (null, ApiProblems.NotFound(NotFoundCode))
-            : (new AccessTarget(entity, parsedType), null);
+            : (new AccessTarget(entity, parsed), null);
+    }
+
+    /// <summary>
+    /// A linked repository, when builds are offered, the caller places its cave exactly and may read
+    /// the link; else nothing. Read is asked here as every pipeline route asks it, before any other
+    /// right: an account that holds the right to manage a link's rules and not to read the link —
+    /// a deny on Read, or an entry naming only that right — is told the link is not there, rather
+    /// than shown who holds what on it.
+    /// </summary>
+    private static async Task<PipelineProject?> PlacedLinkAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IOptions<PipelineOptions> pipelines,
+        AccessContext ctx,
+        Guid id,
+        CancellationToken ct)
+    {
+        if (!pipelines.Value.Enabled)
+        {
+            return null;
+        }
+
+        var link = await db.PipelineProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+        return link is not null
+            && await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, link.CaveFeatureId, ct) is not null
+            && (await access.DecideAsync(ctx, AccessAction.Read, link, ct)).Allowed
+            ? link
+            : null;
     }
 
     /// <summary>
     /// Parses the route's target vocabulary, case-insensitively (the JSON contract writes
     /// these names camelCase, and a client that read one out of a payload must be able to
-    /// put it back in a URL). A parsed <c>null</c> type means the feature world; caving
-    /// groups, permission groups and feature sets are deliberately absent — rules on those
-    /// are authored on their own pages, where the rest of their administration lives.
+    /// put it back in a URL). Caving groups, permission groups and feature sets are
+    /// deliberately absent — rules on those are authored on their own pages, where the rest
+    /// of their administration lives. Null for a name that is not a target.
     /// </summary>
-    private static bool TryParseTarget(string entityType, out AttachedEntityType? type)
+    private static ObjectAccessTarget? TryParseTarget(string entityType, Guid id) => entityType.ToLowerInvariant() switch
     {
-        switch (entityType.ToLowerInvariant())
-        {
-            case FeatureTargetName:
-                type = null;
-                return true;
-            case "triplog":
-                type = AttachedEntityType.TripLog;
-                return true;
-            case "geofile":
-                type = AttachedEntityType.Geofile;
-                return true;
-            case "georeferencedmap":
-                type = AttachedEntityType.GeoreferencedMap;
-                return true;
-            case "mapview":
-                type = AttachedEntityType.MapView;
-                return true;
-            case "expedition":
-                type = AttachedEntityType.Expedition;
-                return true;
-            case "event":
-                type = AttachedEntityType.Event;
-                return true;
-            case "checklist":
-                type = AttachedEntityType.Checklist;
-                return true;
-            default:
-                type = null;
-                return false;
-        }
-    }
+        FeatureTargetName => new ObjectAccessTarget.Feature(id),
+        "triplog" => new ObjectAccessTarget.Attached(AttachedEntityType.TripLog, id),
+        "geofile" => new ObjectAccessTarget.Attached(AttachedEntityType.Geofile, id),
+        "georeferencedmap" => new ObjectAccessTarget.Attached(AttachedEntityType.GeoreferencedMap, id),
+        "mapview" => new ObjectAccessTarget.Attached(AttachedEntityType.MapView, id),
+        "expedition" => new ObjectAccessTarget.Attached(AttachedEntityType.Expedition, id),
+        "event" => new ObjectAccessTarget.Attached(AttachedEntityType.Event, id),
+        "checklist" => new ObjectAccessTarget.Attached(AttachedEntityType.Checklist, id),
+        "pipelineproject" => new ObjectAccessTarget.PipelineProject(id),
+        _ => null,
+    };
 
     /// <summary>
     /// Every rule anchored on this object, at object or subtree reach, whoever wrote it. What
@@ -555,7 +624,7 @@ public static class ObjectAccessEndpoints
             e.SubjectKind != null
             && e.Domain == domain
             && (e.ScopeKind == AccessScopeKind.Object || e.ScopeKind == AccessScopeKind.Subtree));
-        return target.EntityType is null
+        return target.Kind is ObjectAccessTarget.Feature
             ? query.Where(e => e.ScopeFeatureId == id)
             : query.Where(e => e.ScopeId == id);
     }
@@ -583,8 +652,8 @@ public static class ObjectAccessEndpoints
         Domain = AccessDomains.Of(target.Entity),
         Actions = write.Actions,
         ScopeKind = write.ScopeKind,
-        ScopeFeatureId = target.EntityType is null ? target.Entity.Id : null,
-        ScopeId = target.EntityType is null ? null : target.Entity.Id,
+        ScopeFeatureId = target.Kind is ObjectAccessTarget.Feature ? target.Entity.Id : null,
+        ScopeId = target.Kind is ObjectAccessTarget.Feature ? null : target.Entity.Id,
         GrantedBy = grantedBy,
     };
 
@@ -623,8 +692,8 @@ public static class ObjectAccessEndpoints
     }
 
     /// <summary>
-    /// One resolved target. <see cref="EntityType"/> is null for features — the shape that
-    /// anchors rules by the feature FK — and set for the id-anchored entities.
+    /// One resolved target: the row, and what the route named it as — a feature, whose rules
+    /// are anchored by the feature key, or one of the id-anchored kinds.
     /// </summary>
-    private readonly record struct AccessTarget(IProtectedEntity Entity, AttachedEntityType? EntityType);
+    private readonly record struct AccessTarget(IProtectedEntity Entity, ObjectAccessTarget Kind);
 }

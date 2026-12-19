@@ -143,7 +143,7 @@ public static class AccessEntryMapping
                 "That combination of domain, actions and scope cannot be evaluated.");
         }
 
-        if (!await AnchorExistsAsync(db, entry, ct))
+        if (!await AnchorExistsAsync(db, entry, ct) || !await LinkPlacedAsync(db, access, ctx, entry, ct))
         {
             return ApiProblems.BadRequest("access_entry.anchor_not_found",
                 "What this rule is scoped to does not exist.");
@@ -171,6 +171,30 @@ public static class AccessEntryMapping
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// For a rule on one linked repository: whether its author places the link's cave exactly.
+    /// Every route of a link asks that before anything about the link itself, so a rule on a link
+    /// whose cave its author cannot place is answered exactly as a rule on nothing — telling them
+    /// otherwise would confirm that the link, and its cave, exist. True for every other rule.
+    /// </summary>
+    private static async Task<bool> LinkPlacedAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, AccessEntry entry, CancellationToken ct)
+    {
+        if (entry.Domain != AccessDomain.PipelineProjects || entry.ScopeKind != AccessScopeKind.Object
+            || entry.ScopeId is not { } linkId)
+        {
+            return true;
+        }
+
+        var caveId = await db.PipelineProjects.AsNoTracking()
+            .Where(p => p.Id == linkId).Select(p => (Guid?)p.CaveFeatureId).FirstOrDefaultAsync(ct);
+
+        // The floor's own question, asked as every pipeline route asks it. Nothing is read of the
+        // cave beyond whether it may be placed, so the reads of exact positions are not recorded.
+        return caveId is { } id
+            && await SurveyModelAccess.MeasurableCaveAsync(db, access, new FeatureProtection(db, access), ctx, id, ct) is not null;
     }
 
     /// <summary>
@@ -473,6 +497,9 @@ public static class AccessEntryMapping
             [typeof(Event)] = Protected(
                 (db, id, ct) => db.Events.AnyAsync(x => x.Id == id, ct),
                 db => db.Events),
+            [typeof(PipelineProject)] = Protected(
+                (db, id, ct) => db.PipelineProjects.AnyAsync(x => x.Id == id, ct),
+                db => db.PipelineProjects),
             [typeof(StoredFile)] = new((db, id, ct) => db.StoredFiles.AnyAsync(x => x.Id == id, ct), null),
             [typeof(CavingGroup)] = new((db, id, ct) => db.CavingGroups.AnyAsync(x => x.Id == id, ct), null),
             [typeof(PermissionGroup)] = new((db, id, ct) => db.PermissionGroups.AnyAsync(x => x.Id == id, ct), null),

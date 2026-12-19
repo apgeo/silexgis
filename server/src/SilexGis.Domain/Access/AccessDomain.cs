@@ -176,4 +176,34 @@ public enum AccessDomain : short
     /// </para>
     /// </summary>
     ScanProfiles = 25,
+
+    /// <summary>
+    /// Linked repositories: a git repository's branch built into one cave's survey. Rows carry the
+    /// owner/caving-group/visibility trio, so a link is governed like other owned content — by
+    /// entries written against it, by its owner, and by its audience — on top of a floor that is
+    /// not the link's to lower: every question about a link is asked only of somebody who may
+    /// place its cave exactly.
+    /// <para>
+    /// It is a domain of its own rather than something governed through the cave, because an
+    /// entry scoped to one object resolves what it is anchored to against the table its domain
+    /// names: a link's id written under the feature domain names nothing, so "let her build this
+    /// repository" could not be granted without granting the cave. Read sees a link; Write edits
+    /// its settings (and, with Write on the cave, where it fetches from); Execute builds, stops
+    /// and reads logs; Delete unlinks; ManagePermissions grants and hands over. Share is held
+    /// back for publishing a build and gates nothing yet; Create and ViewExactLocation mean
+    /// nothing here — linking is a change of the cave, and a link has no position of its own.
+    /// </para>
+    /// </summary>
+    PipelineProjects = 26,
+
+    /// <summary>
+    /// The installation's own pipeline templates: versions of a settings skeleton a linked
+    /// repository can take its build from. An installation-level domain like
+    /// <see cref="ScanProfiles"/>: a template has no owner, no caving group and no audience, and
+    /// holds no survey, so entries are only valid at the whole-installation scope and every
+    /// check is asked of the domain, never of a row. Create adds a template, Write edits a draft
+    /// and publishes or retires a version, Delete removes a draft; reading the catalogue needs
+    /// only a session.
+    /// </summary>
+    PipelineTemplates = 27,
 }

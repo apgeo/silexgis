@@ -19,23 +19,29 @@ internal sealed record Found<T>(T? Value, Feature? Cave, ProblemHttpResult? Prob
     public static Found<T> Answer(ProblemHttpResult problem) => new(null, null, problem);
 }
 
+/// <summary>What the caller may do with a linked repository they see, one flag per request a screen offers.</summary>
+/// <param name="HandOver">May make somebody else the owner: <see cref="Manage"/>, and holds everything an owner holds.</param>
+internal sealed record PipelineProjectRights(
+    bool Edit, bool EditSource, bool Operate, bool Build, bool Logs, bool Manage, bool HandOver, bool Unlink);
+
 /// <summary>
 /// Who may do what with a cave's linked repositories, their builds and their logs: the one place
 /// the slice decides it.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A project carries no rights of its own; its cave decides, as for the cave's survey models.
-/// Seeing a project, its builds and why they failed needs what placing the cave exactly needs,
-/// because a build's settings and steps describe a Therion project, which holds fixed points. A
-/// caller who sees the cave only with its location hidden is told there is no such project, run
-/// or cave, exactly as if it did not exist.
+/// Every question is asked in the same order. First the floor: the caller places the link's cave
+/// exactly. A Therion project holds fixed points and a build's log can quote them, so a caller who
+/// sees the cave only with its location hidden — or not at all — is told there is no such link,
+/// build or cave, whatever they hold on the link itself: a right on a link never shows where a cave
+/// is. Then the link's own right, from its owner, its club, its audience and the rules written on
+/// it (<see cref="PipelineProjectRules.ActionFor"/>); a caller who may not see the link is not told
+/// it exists, one who sees it and may not do what they ask is forbidden. Last, for the two requests
+/// that decide what is written to the cave — starting a build and changing where the link fetches
+/// from — Write on the cave as well, refused with its own code so a screen can say what is missing.
 /// </para>
 /// <para>
-/// Changing a project — linking, editing, unlinking, building, stopping or running a build again —
-/// and reading a step's log need Write on the cave as well. A step's log holds the tool's own
-/// output, which can name stations, fixed points and the repository's file names, so it is kept
-/// to those who may change the cave; one who sees the cave and may not change it is forbidden.
+/// No endpoint of the slice asks the access service itself; each asks here, naming the right.
 /// </para>
 /// </remarks>
 internal static class PipelineAccess
@@ -43,6 +49,9 @@ internal static class PipelineAccess
     public const string ProjectNotFoundCode = "pipeline_project.not_found";
     public const string RunNotFoundCode = "pipeline_run.not_found";
     public const string CaveNotFoundCode = "cave.not_found";
+
+    /// <summary>The request needs Write on the link's cave as well, and the caller does not hold it.</summary>
+    public const string CaveWriteRequiredCode = "pipeline_project.cave_write_required";
 
     /// <summary>The cave when the caller may place it exactly; else not found.</summary>
     public static async Task<Found<Feature>> SeeCaveAsync(
@@ -52,99 +61,186 @@ internal static class PipelineAccess
         return cave is null ? Found<Feature>.Answer(ApiProblems.NotFound(CaveNotFoundCode)) : new Found<Feature>(cave, cave, null);
     }
 
-    /// <summary>The cave when the caller may also change it; else not found, or forbidden.</summary>
-    public static async Task<Found<Feature>> ChangeCaveAsync(
+    /// <summary>
+    /// The cave when the caller may link a repository to it: the floor, and Write on the cave —
+    /// nothing else, because a link is a change of its cave. Else not found, or forbidden with
+    /// <see cref="CaveWriteRequiredCode"/>.
+    /// </summary>
+    public static async Task<Found<Feature>> LinkCaveAsync(
         SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid caveId, CancellationToken ct)
     {
         var found = await SeeCaveAsync(db, access, protection, ctx, caveId, ct);
-        return found.Problem is null && !await MayChangeAsync(access, ctx, found.Cave!, ct)
-            ? Found<Feature>.Answer(ApiProblems.Forbidden())
+        return found.Problem is null && !await CaveWritableAsync(access, ctx, found.Cave!, ct)
+            ? Found<Feature>.Answer(ApiProblems.Forbidden(CaveWriteRequiredCode))
             : found;
     }
 
-    /// <summary>The project, untracked, when the caller may see it; else not found.</summary>
-    public static Task<Found<PipelineProject>> SeeProjectAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid projectId, CancellationToken ct) =>
-        ProjectAsync(db, access, protection, ctx, projectId, change: false, ct);
-
-    /// <summary>The project, tracked, when the caller may change it; else not found, or forbidden.</summary>
-    public static Task<Found<PipelineProject>> ChangeProjectAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid projectId, CancellationToken ct) =>
-        ProjectAsync(db, access, protection, ctx, projectId, change: true, ct);
-
-    /// <summary>The run, untracked, when the caller may see its project; else not found.</summary>
-    public static Task<Found<PipelineRun>> SeeRunAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid runId, CancellationToken ct) =>
-        RunAsync(db, access, protection, ctx, runId, change: false, ct);
-
     /// <summary>
-    /// The run, tracked, when the caller may change its project — stop it, run it again, read its
-    /// logs; else not found, or forbidden.
+    /// The link — tracked when <paramref name="right"/> changes something, untracked when it only
+    /// sees — when the caller holds <paramref name="right"/> on it; else not found, or forbidden.
     /// </summary>
-    public static Task<Found<PipelineRun>> ChangeRunAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid runId, CancellationToken ct) =>
-        RunAsync(db, access, protection, ctx, runId, change: true, ct);
-
-    /// <summary>
-    /// The cave of a run the caller may change, read without the run itself; else not found, or
-    /// forbidden. For a route asked every few seconds that needs only the right, not the run: a
-    /// step's log is polled while the step runs, and loading and tracking the whole run with its
-    /// plan on every look is a cost the answer never uses.
-    /// </summary>
-    public static async Task<Found<Feature>> ChangeRunCaveAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid runId, CancellationToken ct)
+    public static async Task<Found<PipelineProject>> ProjectAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        Guid projectId, PipelineRight right, CancellationToken ct)
     {
-        var caveId = await db.PipelineRuns.AsNoTracking()
-            .Where(r => r.Id == runId)
-            .Join(db.PipelineProjects, r => r.PipelineProjectId, p => p.Id, (_, p) => (Guid?)p.CaveFeatureId)
-            .FirstOrDefaultAsync(ct);
-        var cave = caveId is { } id ? await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, id, ct) : null;
-        if (cave is null)
-        {
-            return Found<Feature>.Answer(ApiProblems.NotFound(RunNotFoundCode));
-        }
-
-        return !await MayChangeAsync(access, ctx, cave, ct)
-            ? Found<Feature>.Answer(ApiProblems.Forbidden())
-            : new Found<Feature>(cave, cave, null);
-    }
-
-    /// <summary>Whether the caller, who already sees <paramref name="cave"/>, may also change its repositories.</summary>
-    public static Task<bool> MayChangeAsync(IAccessService access, AccessContext ctx, Feature cave, CancellationToken ct) =>
-        SurveyModelAccess.WritableAsync(access, ctx, cave, ct);
-
-    private static async Task<Found<PipelineProject>> ProjectAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid projectId, bool change, CancellationToken ct)
-    {
-        var projects = change ? db.PipelineProjects : db.PipelineProjects.AsNoTracking();
+        var projects = right == PipelineRight.See ? db.PipelineProjects.AsNoTracking() : db.PipelineProjects;
         var project = await projects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
-        var cave = project is null ? null : await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, project.CaveFeatureId, ct);
-        if (project is null || cave is null)
+        if (project is null)
         {
             return Found<PipelineProject>.Answer(ApiProblems.NotFound(ProjectNotFoundCode));
         }
 
-        return change && !await MayChangeAsync(access, ctx, cave, ct)
-            ? Found<PipelineProject>.Answer(ApiProblems.Forbidden())
-            : new Found<PipelineProject>(project, cave, null);
+        var (cave, problem) = await CheckLinkAsync(db, access, protection, ctx, project, right, ProjectNotFoundCode, ct);
+        return problem is null ? new Found<PipelineProject>(project, cave, null) : Found<PipelineProject>.Answer(problem);
     }
 
-    private static async Task<Found<PipelineRun>> RunAsync(
-        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid runId, bool change, CancellationToken ct)
+    /// <summary>
+    /// The run — tracked when <paramref name="right"/> changes something — when the caller holds
+    /// <paramref name="right"/> on its link; else not found, or forbidden.
+    /// </summary>
+    public static async Task<Found<PipelineRun>> RunAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        Guid runId, PipelineRight right, CancellationToken ct)
     {
-        var runs = change ? db.PipelineRuns : db.PipelineRuns.AsNoTracking();
+        var runs = right == PipelineRight.See ? db.PipelineRuns.AsNoTracking() : db.PipelineRuns;
         var run = await runs.FirstOrDefaultAsync(r => r.Id == runId, ct);
-        var caveId = run is null
-            ? (Guid?)null
-            : await db.PipelineProjects.AsNoTracking().Where(p => p.Id == run.PipelineProjectId).Select(p => (Guid?)p.CaveFeatureId).FirstOrDefaultAsync(ct);
-        var cave = caveId is { } id ? await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, id, ct) : null;
-        if (run is null || cave is null)
+        var project = run is null
+            ? null
+            : await db.PipelineProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == run.PipelineProjectId, ct);
+        if (run is null || project is null)
         {
             return Found<PipelineRun>.Answer(ApiProblems.NotFound(RunNotFoundCode));
         }
 
-        return change && !await MayChangeAsync(access, ctx, cave, ct)
-            ? Found<PipelineRun>.Answer(ApiProblems.Forbidden())
-            : new Found<PipelineRun>(run, cave, null);
+        var (cave, problem) = await CheckLinkAsync(db, access, protection, ctx, project, right, RunNotFoundCode, ct);
+        return problem is null ? new Found<PipelineRun>(run, cave, null) : Found<PipelineRun>.Answer(problem);
     }
+
+    /// <summary>
+    /// The link of a run, read without the run itself, when the caller holds
+    /// <paramref name="right"/> on it; else not found, or forbidden. For a route asked every few
+    /// seconds that needs only the right, not the run: a step's log is polled while the step runs,
+    /// and loading and tracking the whole run with its plan on every look is a cost the answer
+    /// never uses.
+    /// </summary>
+    public static async Task<Found<PipelineProject>> RunProjectAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        Guid runId, PipelineRight right, CancellationToken ct)
+    {
+        var project = await db.PipelineRuns.AsNoTracking()
+            .Where(r => r.Id == runId)
+            .Join(db.PipelineProjects.AsNoTracking(), r => r.PipelineProjectId, p => p.Id, (_, p) => p)
+            .FirstOrDefaultAsync(ct);
+        if (project is null)
+        {
+            return Found<PipelineProject>.Answer(ApiProblems.NotFound(RunNotFoundCode));
+        }
+
+        var (cave, problem) = await CheckLinkAsync(db, access, protection, ctx, project, right, RunNotFoundCode, ct);
+        return problem is null ? new Found<PipelineProject>(project, cave, null) : Found<PipelineProject>.Answer(problem);
+    }
+
+    /// <summary>
+    /// What the caller, who already sees <paramref name="project"/> and places <paramref name="cave"/>,
+    /// may do with it: the link's actions asked once, the cave's Write once. Two decisions per link —
+    /// right for the handful of links a cave has, and not to be used for a list across caves.
+    /// </summary>
+    public static async Task<PipelineProjectRights> RightsAsync(
+        IAccessService access, AccessContext ctx, PipelineProject project, Feature cave, CancellationToken ct)
+    {
+        var held = await access.EffectiveAsync(ctx, project, ct);
+        var caveWrite = await CaveWritableAsync(access, ctx, cave, ct);
+        bool Holds(PipelineRight right) =>
+            (held & PipelineProjectRules.ActionFor(right)) != 0
+            && (caveWrite || !PipelineProjectRules.NeedsCaveWrite(right));
+        return new PipelineProjectRights(
+            Holds(PipelineRight.Edit),
+            Holds(PipelineRight.EditSource),
+            Holds(PipelineRight.Operate),
+            Holds(PipelineRight.Build),
+            Holds(PipelineRight.Logs),
+            Holds(PipelineRight.Manage),
+            Holds(PipelineRight.Manage) && MayGive(ctx, project, held),
+            Holds(PipelineRight.Unlink));
+    }
+
+    /// <summary>
+    /// Whether the caller, who holds <paramref name="held"/> on the link, may make somebody its
+    /// owner. Ownership gives every action on the link, so handing it over is a grant of all of
+    /// them, and nobody grants more than they hold: the caller is the owner, a full administrator,
+    /// or holds every action an owner holds. Managing the link's rules alone is not enough — a
+    /// manager hands out rules up to what they hold, and makes nobody, themselves included, the
+    /// owner.
+    /// </summary>
+    public static bool MayGive(AccessContext ctx, PipelineProject project, AccessAction held) =>
+        project.OwnerUserId == ctx.UserId
+        || ctx.IsFullAdmin
+        || (held & PipelineProjectRules.OwnerActions) == PipelineProjectRules.OwnerActions;
+
+    /// <summary>
+    /// <see cref="MayGive"/> for a caller whose actions on the link are not yet read: one
+    /// decision more, asked here so that no route asks the access service of a link itself.
+    /// </summary>
+    public static async Task<bool> MayGiveAsync(
+        IAccessService access, AccessContext ctx, PipelineProject project, CancellationToken ct) =>
+        MayGive(ctx, project, await access.EffectiveAsync(ctx, project, ct));
+
+    /// <summary>
+    /// Whether the caller, who already passed <see cref="CheckLinkAsync"/> for some right on the
+    /// link, also holds <paramref name="right"/> on it — for a route whose one request may need a
+    /// second right by what it changes. The link's own action only: the cave's Write is asked
+    /// apart, by <see cref="CaveWritableAsync"/>.
+    /// </summary>
+    public static async Task<bool> HoldsAsync(
+        IAccessService access, AccessContext ctx, PipelineProject project, PipelineRight right, CancellationToken ct) =>
+        (await access.DecideAsync(ctx, PipelineProjectRules.ActionFor(right), project, ct)).Allowed;
+
+    /// <summary>Whether the caller holds Write on the cave — asked only of one who places it.</summary>
+    public static Task<bool> CaveWritableAsync(IAccessService access, AccessContext ctx, Feature cave, CancellationToken ct) =>
+        SurveyModelAccess.WritableAsync(access, ctx, cave, ct);
+
+    /// <summary>
+    /// The floor, then the link's own right, then the cave's Write where the right needs it, for
+    /// a link already read. Answers the link's cave when the caller may, or the problem to answer
+    /// instead — not found with <paramref name="notFoundCode"/>, or forbidden.
+    /// </summary>
+    public static async Task<(Feature? Cave, ProblemHttpResult? Problem)> CheckLinkAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        PipelineProject project, PipelineRight right, string notFoundCode, CancellationToken ct)
+    {
+        // Every cave the link covers is asked before anything about the link. A link covers one
+        // cave today; the rule is written for a list so a link that covers several asks them all.
+        Feature? cave = null;
+        foreach (var caveId in CoveredCaveIds(project))
+        {
+            var placed = await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, caveId, ct);
+            if (placed is null)
+            {
+                return (null, ApiProblems.NotFound(notFoundCode));
+            }
+
+            cave ??= placed;
+        }
+
+        if (cave is null || !(await access.DecideAsync(ctx, AccessAction.Read, project, ct)).Allowed)
+        {
+            return (null, ApiProblems.NotFound(notFoundCode));
+        }
+
+        if (right != PipelineRight.See
+            && !(await access.DecideAsync(ctx, PipelineProjectRules.ActionFor(right), project, ct)).Allowed)
+        {
+            return (null, ApiProblems.Forbidden());
+        }
+
+        if (PipelineProjectRules.NeedsCaveWrite(right) && !await CaveWritableAsync(access, ctx, cave, ct))
+        {
+            return (null, ApiProblems.Forbidden(CaveWriteRequiredCode));
+        }
+
+        return (cave, null);
+    }
+
+    /// <summary>The caves a link's builds write to, each of which a caller must place exactly.</summary>
+    private static Guid[] CoveredCaveIds(PipelineProject project) => [project.CaveFeatureId];
 }

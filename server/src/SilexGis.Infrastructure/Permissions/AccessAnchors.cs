@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Identity;
@@ -94,6 +95,7 @@ public static class AccessAnchors
         ObjectArm(AccessDomain.Expeditions, typeof(Expedition)),
         ObjectArm(AccessDomain.Checklists, typeof(Checklist)),
         ObjectArm(AccessDomain.Events, typeof(Event)),
+        ObjectArm(AccessDomain.PipelineProjects, typeof(PipelineProject)),
         ObjectArm(AccessDomain.CavingGroups, typeof(CavingGroup)),
         ObjectArm(AccessDomain.PermissionGroups, typeof(PermissionGroup)),
         ObjectArm(AccessDomain.FeatureSets, typeof(FeatureSet)),
@@ -114,7 +116,8 @@ public static class AccessAnchors
     /// <summary>
     /// The database cascades that end at a row in <see cref="Arms"/>. Deleting an account takes
     /// the map views it owns; deleting a document takes its versions, a version its files, and a
-    /// file the renditions converted from it — each in the database, where no interceptor sees it.
+    /// file the renditions converted from it, a feature its cave row and a cave its linked
+    /// repositories — each in the database, where no interceptor sees it.
     /// </summary>
     public static IReadOnlyList<AccessAnchorCascade> Cascades { get; } =
     [
@@ -132,6 +135,14 @@ public static class AccessAnchors
             (db, ids) => db.StoredFiles
                 .Where(f => f.ConvertedFromFileId != null && ids.Contains(f.ConvertedFromFileId.Value))
                 .Select(f => f.Id)),
+        // A linked repository goes with its cave: a feature purged takes its cave row in the
+        // database (keyed by the feature's id and kind), the cave row takes the link, and with it
+        // goes every rule written on that one link.
+        new(typeof(Feature), typeof(Cave), $"{nameof(Cave.Id)}+Kind",
+            // A purge reaches a cave in the bin, so neither walk may stop at a filter that hides it.
+            (db, ids) => db.Caves.IgnoreQueryFilters().Where(c => ids.Contains(c.Id)).Select(c => c.Id)),
+        new(typeof(Cave), typeof(PipelineProject), nameof(PipelineProject.CaveFeatureId),
+            (db, ids) => db.PipelineProjects.IgnoreQueryFilters().Where(p => ids.Contains(p.CaveFeatureId)).Select(p => p.Id)),
     ];
 
     private static readonly HashSet<Type> Sources =

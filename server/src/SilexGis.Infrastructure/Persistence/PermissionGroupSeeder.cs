@@ -52,6 +52,22 @@ public static class PermissionGroupSeeder
         AccessDomain.PermissionGroups, AccessDomain.FeatureSets, AccessDomain.Settings,
     ];
 
+    /// <summary>
+    /// Domains whose Administrators entry is an explicit list rather than every action. Over
+    /// linked repositories every action would include Share, which is held back for publishing a
+    /// build and is to be granted by somebody's choice rather than inherited from a seed, and two
+    /// flags the domain does not take; over templates it would include actions that domain does
+    /// not take either. The same lists are written by the migration that brought these domains in,
+    /// for groups that existed before them.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<AccessDomain, AccessAction> AdministratorsListed =
+        new Dictionary<AccessDomain, AccessAction>
+        {
+            [AccessDomain.PipelineProjects] = PipelineProjectRules.GrantableActions & ~AccessAction.Share,
+            [AccessDomain.PipelineTemplates] =
+                AccessAction.Read | AccessAction.Write | AccessAction.Delete | AccessAction.Create,
+        };
+
     public static async Task SeedAsync(SilexGisDbContext db, CancellationToken ct = default)
     {
         var created = new List<string>();
@@ -97,7 +113,8 @@ public static class PermissionGroupSeeder
             [
                 .. Enum.GetValues<AccessDomain>()
                     .Where(domain => !AdministratorsExcluded.Contains(domain))
-                    .Select(domain => RulesetEntry(id, domain, AccessActions.Everything)),
+                    .Select(domain => RulesetEntry(id, domain,
+                        AdministratorsListed.GetValueOrDefault(domain, AccessActions.Everything))),
             ], ct);
 
         await EnsureGroupAsync(db, created, seeded, SeededPermissionGroups.CavingGroupManagersSlug,
@@ -119,6 +136,10 @@ public static class PermissionGroupSeeder
                 .. ContentDomains.Select(domain => RulesetEntry(id, domain,
                     AccessAction.Read | AccessAction.Create | AccessAction.Write
                     | AccessAction.Share | AccessAction.Execute)),
+                // Linked repositories are not a content domain: there Create and Share would mean
+                // nothing and publishing respectively, so Editors work with every link — see,
+                // edit, build, stop, read logs — and unlink, grant and hand over nothing.
+                RulesetEntry(id, AccessDomain.PipelineProjects, PipelineProjectRules.StarterActions),
             ], ct);
 
         await EnsureGroupAsync(db, created, seeded, SeededPermissionGroups.ReviewersSlug,
@@ -126,6 +147,7 @@ public static class PermissionGroupSeeder
             [
                 // Reads past visibility — an auditing role.
                 .. ContentDomains.Select(domain => RulesetEntry(id, domain, AccessAction.Read)),
+                RulesetEntry(id, AccessDomain.PipelineProjects, AccessAction.Read),
             ], ct);
 
         if (created.Count > 0)

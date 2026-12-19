@@ -71,6 +71,10 @@ public static class NotificationTargetPolicy
             [MessageTemplateCatalog.NotifyStorageScansCap] =
                 "About the installation as a whole, sent to administrators: there is no protected row "
                 + "it is about. It names sizes only, and links to an administrators' page.",
+            [MessageTemplateCatalog.NotifyStoragePipelineCap] =
+                "About the installation as a whole, sent to administrators: the builds of every "
+                + "repository together, so no one protected row it is about. It names sizes only, and "
+                + "links to an administrators' page.",
             [MessageTemplateCatalog.NotifyStorageDiskLow] =
                 "About the installation's own disks, sent to administrators: there is no protected row "
                 + "it is about. It names a server directory and sizes, and links to an administrators' page.",

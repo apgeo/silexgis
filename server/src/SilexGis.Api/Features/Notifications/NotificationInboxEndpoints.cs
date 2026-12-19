@@ -7,6 +7,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Notifications;
 using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Notifications;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Notifications;
@@ -107,6 +108,7 @@ public static class NotificationInboxEndpoints
     private static async Task<Results<Ok<PagedResult<NotificationDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         NotificationInboxRenderer renderer,
@@ -158,7 +160,7 @@ public static class NotificationInboxEndpoints
         var rows = await query.OrderByDescending(n => n.Id)
             .Skip(Paging.Offset(p, size)).Take(size).ToListAsync(ct);
 
-        var items = await PresentAsync(db, access, renderer, ctx, user.UserId, http, rows, ct);
+        var items = await PresentAsync(db, access, protection, renderer, ctx, user.UserId, http, rows, ct);
         return TypedResults.Ok(new PagedResult<NotificationDto>(items, p, size, total));
     }
 
@@ -190,6 +192,7 @@ public static class NotificationInboxEndpoints
         long id,
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         NotificationInboxRenderer renderer,
@@ -222,7 +225,7 @@ public static class NotificationInboxEndpoints
             return ApiProblems.NotFound("notification.not_found");
         }
 
-        var items = await PresentAsync(db, access, renderer, ctx, user.UserId, http, [row], ct);
+        var items = await PresentAsync(db, access, protection, renderer, ctx, user.UserId, http, [row], ct);
         return TypedResults.Ok(items[0]);
     }
 
@@ -334,6 +337,7 @@ public static class NotificationInboxEndpoints
     private static async Task<List<NotificationDto>> PresentAsync(
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
         NotificationInboxRenderer renderer,
         AccessContext ctx,
         Guid readerId,
@@ -353,7 +357,7 @@ public static class NotificationInboxEndpoints
         }
 
         var readable = await NotificationTargets.ReadableAsync(
-            db, access, ctx, [.. targets.Values.Distinct()], ct);
+            db, access, protection, ctx, [.. targets.Values.Distinct()], ct);
 
         var withheld = rows
             .Where(row => row.TargetKind is not null
