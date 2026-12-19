@@ -1,0 +1,65 @@
+# Builds the pipeline checker's image and publishes it to this repository's own container registry,
+# so a club can run `docker run --rm --network none -v "$PWD:/work:ro" ghcr.io/<owner>/silexgis-pipeline-lint`
+# in its CI without building it first.
+#
+# Started by hand only: publishing an image distributes the .NET runtime, three assemblies of this
+# repository and the packages they bring, which is a decision for the project's owner each time, not
+# a side effect of a push. Before it pushes, the job runs the same check a developer runs - every
+# file the image adds is on the allow-list, and the checker behaves with no network - so what is
+# published is what that check proved.
+#
+# Plain docker commands rather than marketplace actions: the job needs a build, a login and a push,
+# and every action added is one more party trusted with the registry credential.
+
+name: Pipeline checker image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The image tag to publish besides the commit's own (for example 0.1 or latest)
+        required: false
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # The domain references one module of the survey library, which lives in a submodule.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Name the image
+        id: name
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          case "$TAG" in
+            ''|*[!A-Za-z0-9._-]*) echo "the tag may hold letters, digits, '.', '_' and '-' only" >&2; exit 1 ;;
+          esac
+          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/silexgis-pipeline-lint"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Build and check
+        run: node scripts/pipeline-lint-check.mjs --image "${{ steps.name.outputs.image }}:${{ github.sha }}"
+      - name: Publish
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+          TAG: ${{ inputs.tag }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$TAG"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$TAG"
+          docker logout ghcr.io

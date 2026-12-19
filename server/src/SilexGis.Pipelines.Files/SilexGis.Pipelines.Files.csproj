@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The pipeline file's reader and validator, and the check of a pipeline template: everything that
+    decides whether a repository's silexgis.pipeline.yaml is one this server would build, and
+    nothing else. Two programs use it - the application, through the infrastructure layer, and the
+    command-line checker clubs run in their own CI - and it is a library of its own so that the
+    checker can be published without the infrastructure layer: a program's published folder holds
+    every assembly its references reach, and the infrastructure layer reaches the database context
+    and its migrations, the raster and image libraries with their native runtimes, the office-file
+    readers and the survey-format library.
+
+    It references the domain and two packages, and the architecture tests hold it to exactly that.
+
+    The types here keep the namespace SilexGis.Infrastructure.Pipelines.Planning, where they lived
+    before this library existed, so no file that uses them had to change. The assembly's name and
+    the namespace differ on purpose until the two are tidied together.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>SilexGis.Infrastructure.Pipelines.Planning</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SilexGis.Domain\SilexGis.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- JSON Schema 2020-12 evaluation: the pipeline file's schema, a template's document and the
+         inputs schema each template declares. MIT. -->
+    <PackageReference Include="JsonSchema.Net" />
+    <!-- Reads a repository's pipeline file (YAML) for its event stream only: scanner, parser and
+         the events with their marks, anchors, tags and scalar styles. The file comes from a
+         repository nobody here controls, so the reader refuses most of YAML itself - anchors,
+         aliases, tags, merge keys, duplicate keys, directives, oversize and over-deep documents -
+         and the parts of the package that would expand any of those (its representation model,
+         serializer and deserializer) are never named; an architecture test fails the build if
+         any assembly here reaches them, or if any project but this one references the package.
+         MIT, no package dependencies of its own. -->
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SilexGis.Api.Tests" />
+  </ItemGroup>
+
+</Project>

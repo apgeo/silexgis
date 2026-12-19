@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:silexgis:pipeline:therion-project:1",
+  "title": "SilexGIS pipeline file for a Therion project, version 1",
+  "type": "object",
+  "required": ["version", "kind"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1, "description": "The version of this file's format." },
+    "kind": { "const": "therion-project" },
+    "extends": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,39}/[a-z][a-z0-9-]{0,39}@[1-9][0-9]{0,3}(?![\\s\\S])",
+      "description": "A template kept in SilexGIS, as owner/name@version. Left out, with no targets: silexgis/default@1."
+    },
+    "inputs": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]{0,39}(?![\\s\\S])" },
+      "description": "Values for the template's inputs. Which are allowed is the template's to say."
+    },
+    "targets": {
+      "type": "array", "minItems": 1, "maxItems": 1,
+      "items": { "$ref": "#/$defs/target" },
+      "description": "What to build. One target in this version of SilexGIS. Given here, it replaces the template's."
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z](?:-?[a-z0-9])*(?![\\s\\S])" },
+    "path": { "type": "string", "minLength": 1, "maxLength": 260 },
+    "target": {
+      "type": "object",
+      "required": ["id", "thconfig"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "A stable name for the target." },
+        "thconfig": { "$ref": "#/$defs/path", "description": "The Therion configuration file, relative to the repository's root." },
+        "scale": { "type": "integer", "minimum": 50, "maximum": 100000, "description": "Map scale, 1 : n. Left out: the installation's default." },
+        "outputs": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "items": { "$ref": "#/$defs/output" },
+          "description": "What Therion is asked to export. Left out: the installation's default outputs."
+        },
+        "everyCommit": {
+          "type": "boolean",
+          "description": "Compile and make a version of every commit, even one that changes nothing this target reads. Left out: only a commit that changes what it reads, unless the installation compiles every commit."
+        }
+      }
+    },
+    "output": {
+      "oneOf": [
+        {
+          "enum": ["lox", "3d", "plan-pdf", "extended-pdf", "plan-svg", "extended-svg", "kml", "dxf", "sql", "csv",
+                   "survey-list-html", "continuation-list-html", "shp"],
+          "description": "An export by its short name; the name is also the output's id."
+        },
+        {
+          "type": "object",
+          "required": ["id", "export"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "#/$defs/id", "description": "A stable name for the output. Renaming it makes a new output." },
+            "export": {
+              "type": "object",
+              "required": ["type", "format"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "enum": ["model", "map", "database", "survey-list", "continuation-list"] },
+                "format": { "enum": ["loch", "survex", "kml", "dxf", "esri", "pdf", "svg", "sql", "csv", "html"] },
+                "projection": { "enum": ["plan", "extended"] }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

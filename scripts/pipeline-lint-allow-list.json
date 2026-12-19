@@ -1,0 +1,20 @@
+{
+  "comment": "Every path the pipeline checker's image may add to its base image. Exact names must all be present; a path on no line fails scripts/pipeline-lint-check.mjs. The program, the two assemblies it references, the domain's own references (the geometry library and the survey library's orientation-statistics module), the JSON Schema package with the three it brings, and the YAML package. Nothing else: no configuration, no secret, nothing of the application.",
+  "added": [
+    "/app",
+    "/app/silexgis-pipeline-lint",
+    "/app/silexgis-pipeline-lint.dll",
+    "/app/silexgis-pipeline-lint.deps.json",
+    "/app/silexgis-pipeline-lint.runtimeconfig.json",
+    "/app/SilexGis.Domain.dll",
+    "/app/SilexGis.Pipelines.Files.dll",
+    "/app/Therion.Orientation.dll",
+    "/app/NetTopologySuite.dll",
+    "/app/JsonSchema.Net.dll",
+    "/app/Json.More.dll",
+    "/app/JsonPointer.Net.dll",
+    "/app/Humanizer.dll",
+    "/app/YamlDotNet.dll",
+    "/work"
+  ]
+}

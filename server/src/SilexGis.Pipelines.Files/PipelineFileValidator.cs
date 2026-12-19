@@ -55,12 +55,33 @@ public static class PipelineFileValidator
         OutputFormat = OutputFormat.Hierarchical,
     };
 
-    /// <summary>Each schema built, by its text: the file's own and each kept template's inputs.</summary>
+    /// <summary>The most schemas kept built at once.</summary>
+    /// <remarks>
+    /// Any signed-in account can have a definition checked against a template's inputs, and an author
+    /// can try one against each new draft, so the texts seen are not a fixed set. Past this many the
+    /// cache is emptied and fills again with what is used: building a schema costs a millisecond or
+    /// two, a cache that only grows costs the process its memory.
+    /// </remarks>
+    internal const int MaxBuilt = 256;
+
+    /// <summary>Each schema built, by its text: the file's own and the inputs of the templates used lately.</summary>
     private static readonly ConcurrentDictionary<string, JsonSchema> Built = new(StringComparer.Ordinal);
 
-    public static PipelineFileResult Validate(JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain)
+    /// <summary>Checks and resolves a definition against the templates shipped with SilexGIS only.</summary>
+    public static PipelineFileResult Validate(JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain) =>
+        Validate(root, positions, plain, TemplateCatalogue.BuiltInOnly);
+
+    /// <summary>
+    /// Checks and resolves a definition against <paramref name="catalogue"/>: the shipped templates
+    /// and whichever of the installation's the caller loaded. On success the result also carries the
+    /// document as it was validated — every plain scalar the schema wanted as text put back as text —
+    /// which is the form a definition is stored in.
+    /// </summary>
+    public static PipelineFileResult Validate(
+        JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain, TemplateCatalogue catalogue)
     {
         ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(catalogue);
         var at = positions ?? new FilePositions();
         var problems = new Problems(at);
 
@@ -99,7 +120,7 @@ public static class PipelineFileValidator
         PipelineTemplate? template = null;
         if (Text(file["extends"]) is { } reference)
         {
-            template = PipelineTemplates.Find(reference, PipelineDefinition.TherionProjectKind);
+            template = catalogue.Find(reference, PipelineDefinition.TherionProjectKind);
             if (template is null)
             {
                 problems.AddAtValue(
@@ -113,6 +134,7 @@ public static class PipelineFileValidator
         }
 
         var origins = new Dictionary<string, string>(StringComparer.Ordinal);
+        var validated = file.DeepClone().AsObject();
         JsonObject body;
         if (template is not null)
         {
@@ -127,6 +149,11 @@ public static class PipelineFileValidator
             if (problems.Count > 0)
             {
                 return problems.Result();
+            }
+
+            if (validated.ContainsKey("inputs"))
+            {
+                validated["inputs"] = inputs.DeepClone();
             }
 
             body = PipelineTemplates.Resolve(template, inputs.AsObject(), origins);
@@ -163,7 +190,7 @@ public static class PipelineFileValidator
             problems.AddAtValue(problem.Code, problem.Message, pointer);
         }
 
-        return problems.Count > 0 ? problems.Result() : checkedDefinition;
+        return problems.Count > 0 ? problems.Result() : checkedDefinition with { Document = validated };
     }
 
     /// <summary>A file's schema error as a problem.</summary>
@@ -280,7 +307,7 @@ public static class PipelineFileValidator
         string schemaJson, JsonNode instance, IReadOnlyDictionary<string, string>? plain)
     {
         var schemaDocument = JsonNode.Parse(schemaJson)!;
-        var schema = Built.GetOrAdd(schemaJson, text => JsonSchema.FromText(text, new BuildOptions { SchemaRegistry = new SchemaRegistry() }));
+        var schema = Build(schemaJson);
         var errors = Errors(schema, schemaDocument, instance);
         if (errors.Count == 0 || plain is null || plain.Count == 0)
         {
@@ -300,6 +327,25 @@ public static class PipelineFileValidator
 
         return replaced ? (copy, Errors(schema, schemaDocument, copy)) : (instance, errors);
     }
+
+    /// <summary>The schema of <paramref name="schemaJson"/>, built once while it is kept.</summary>
+    private static JsonSchema Build(string schemaJson)
+    {
+        if (Built.TryGetValue(schemaJson, out var built))
+        {
+            return built;
+        }
+
+        if (Built.Count >= MaxBuilt)
+        {
+            Built.Clear();
+        }
+
+        return Built.GetOrAdd(schemaJson, text => JsonSchema.FromText(text, new BuildOptions { SchemaRegistry = new SchemaRegistry() }));
+    }
+
+    /// <summary>How many schemas are kept built now.</summary>
+    internal static int BuiltCount => Built.Count;
 
     private static List<SchemaError> Errors(JsonSchema schema, JsonNode schemaDocument, JsonNode instance)
     {

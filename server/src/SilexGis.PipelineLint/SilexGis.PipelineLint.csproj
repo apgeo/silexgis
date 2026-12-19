@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    silexgis-pipeline-lint: checks a repository's pipeline file with the server's own reader and
+    validator, before any build, for a club's own CI. It runs nothing of the repository - no git, no
+    Therion, no network - and writes no file.
+
+    It references the domain and the pipeline-file library and nothing else, because whatever it
+    references is published beside it and ends up in the image clubs build and run: the architecture
+    tests hold it to those two references and keep it a leaf nothing else references, and the image
+    check compares its published folder with an allow-list.
+
+    No culture is needed: every sentence is the server's own English, and every number it prints is
+    an integer. Invariant globalisation lets the program run on a runtime image without ICU.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>silexgis-pipeline-lint</AssemblyName>
+    <RootNamespace>SilexGis.PipelineLint</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SilexGis.Domain\SilexGis.Domain.csproj" />
+    <ProjectReference Include="..\SilexGis.Pipelines.Files\SilexGis.Pipelines.Files.csproj" />
+  </ItemGroup>
+
+</Project>
