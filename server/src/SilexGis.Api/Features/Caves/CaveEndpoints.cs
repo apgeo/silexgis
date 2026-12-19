@@ -461,12 +461,19 @@ public static class CaveEndpoints
             .ToListAsync(ct);
 
         // Every row here names this cave, which the caller was authorised for a few lines
-        // above — so reach through the attachment is established and the walk needs no query.
+        // above — so reach through the attachment is established, except where the attachment
+        // rule says this cave's attachment does not carry its file to this caller.
         var cabinetReach = await DocumentAccessRules.CabinetReachAsync(
             db, ctx!, AccessAction.Read, [.. attachmentRows.Select(r => r.Document.Id)], ct);
+        var unreaching = await FileAccessRules.UnreachingFeatureLinksAsync(
+            db, ctx!, [.. attachmentRows.Select(r => new FileAccessRules.FeatureLink(r.FileId, id)).Distinct()], ct);
         var readableRows = attachmentRows
             .Where(r => DocumentAccessRules.AllowedByOwnRulesOrAttachment(
-                ctx!, r.Document, AccessAction.Read, cabinetReach))
+                ctx!,
+                r.Document,
+                AccessAction.Read,
+                cabinetReach,
+                reachedByAttachment: !unreaching.Contains(new FileAccessRules.FeatureLink(r.FileId, id))))
             .ToList();
         var withheldAttachments = await associations.WithheldIdsAsync(
             ctx,

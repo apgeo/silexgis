@@ -174,12 +174,22 @@ public static class AttachmentEndpoints
         // it is not the only thing that decides them: a rule written against the document
         // itself is consulted first and a deny among them is final, so a listing that showed
         // everything attached here would hand out exactly what such a deny was written to
-        // stop. Answered without a further query — reach is not in doubt for these rows,
-        // because the target they name is the one this caller was just authorised for.
+        // stop. Reach is not in doubt for most of these rows, because the target they name is
+        // the one this caller was just authorised for — except where the attachment rule itself
+        // says a feature's attachment does not carry its file to this caller.
         var cabinetReach = await DocumentAccessRules.CabinetReachAsync(
             db, ctx, AccessAction.Read, [.. rows.Select(x => x.Document.Id)], ct);
+        var unreaching = parsedType is null
+            ? await FileAccessRules.UnreachingFeatureLinksAsync(
+                db, ctx, [.. rows.Select(x => new FileAccessRules.FeatureLink(x.Attachment.FileId, entityId)).Distinct()], ct)
+            : [];
         rows = [.. rows.Where(x =>
-            DocumentAccessRules.AllowedByOwnRulesOrAttachment(ctx, x.Document, AccessAction.Read, cabinetReach))];
+            DocumentAccessRules.AllowedByOwnRulesOrAttachment(
+                ctx,
+                x.Document,
+                AccessAction.Read,
+                cabinetReach,
+                reachedByAttachment: !unreaching.Contains(new FileAccessRules.FeatureLink(x.Attachment.FileId, entityId))))];
 
         // The documents themselves are none of this rule's business — what a caller may read is
         // decided by the rules written about each one. Withheld here is only the pairing: a

@@ -47,6 +47,7 @@ public static class FileAccessRules
         {
             var readable = link.FeatureId is { } featureId
                 ? await CanReadFeatureAsync(db, ctx, featureId, ct)
+                    && (await UnreachingFeatureLinksAsync(db, ctx, [new FeatureLink(file.Id, featureId)], ct)).Count == 0
                 : await CanReadEntityAsync(db, access, ctx, link.EntityType!.Value, link.EntityId!.Value, ct);
             if (readable)
             {
@@ -55,6 +56,71 @@ public static class FileAccessRules
         }
 
         return false;
+    }
+
+    /// <summary>One file hung on one feature.</summary>
+    public readonly record struct FeatureLink(Guid FileId, Guid FeatureId);
+
+    /// <summary>
+    /// Of some attachments of files to features, the ones that do not carry their file to this
+    /// caller even where the caller reads the feature: a document a survey upload stored, hung on
+    /// a feature whose exact position the caller may not see.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A survey upload's documents — the plan and elevation the compiler draws, and the exports the
+    /// device sends along — are the cave's passages over a grid, so they are a position as surely
+    /// as the survey's sources are. The upload hangs them on the cave so its readers find them
+    /// there, and the plain reach through an attachment would then hand them to every reader of
+    /// the cave, including one the cave's position is kept from. For these documents the
+    /// attachment reaches only a caller who may also place the feature exactly: the cave's survey
+    /// terms, the same ones every route of the upload itself answers on. It is decided at every
+    /// read, so protecting a cave later withholds what was hung on it earlier, and lifting the
+    /// protection gives it back.
+    /// </para>
+    /// <para>
+    /// The rule narrows only this reach. A document's own rules — its owner, its entries, its
+    /// audience — still decide it first; every other document hung on a protected feature is read
+    /// through it as before, with only the pairing withheld. A survey upload's document is
+    /// recognised by the upload batch it was stored in, which outlives the upload's own list of
+    /// its files.
+    /// </para>
+    /// <para>
+    /// This is the one place that decides it. Both forms of the file check ask it, and so does
+    /// every listing that takes reach through an attachment as given because the caller was
+    /// authorised for the object the rows hang on.
+    /// </para>
+    /// </remarks>
+    public static async Task<HashSet<FeatureLink>> UnreachingFeatureLinksAsync(
+        SilexGisDbContext db, AccessContext ctx, IReadOnlyCollection<FeatureLink> links, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(links);
+        if (links.Count == 0 || ctx.IsFullAdmin)
+        {
+            return [];
+        }
+
+        var fileIds = links.Select(l => l.FileId).Distinct().ToList();
+        var surveyFileIds = await (
+                from file in db.StoredFiles.AsNoTracking()
+                where fileIds.Contains(file.Id)
+                join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
+                join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on version.DocumentId equals document.Id
+                where document.UploadBatchId != null
+                    && db.SurveyUploads.Any(u => u.UploadBatchId == document.UploadBatchId)
+                select file.Id)
+            .ToListAsync(ct);
+        if (surveyFileIds.Count == 0)
+        {
+            return [];
+        }
+
+        var surveyLinks = links.Where(l => surveyFileIds.Contains(l.FileId)).ToList();
+        var placeable = await new Permissions.FeatureProtection(db, new Permissions.AccessService(db))
+            .ExactViewIdsAsync(ctx, [.. surveyLinks.Select(l => l.FeatureId).Distinct()], ct);
+        return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId))];
     }
 
     /// <summary>
@@ -142,6 +208,14 @@ public static class FileAccessRules
             db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers).Select(f => f.Id),
             [.. links.Where(l => l.FeatureId != null).Select(l => l.FeatureId!.Value)],
             ct);
+        var unreachingFeatureLinks = await UnreachingFeatureLinksAsync(
+            db,
+            ctx,
+            [.. links
+                .Where(l => l.FeatureId is { } featureId && readableFeatureIds.Contains(featureId))
+                .Select(l => new FeatureLink(l.FileId, l.FeatureId!.Value))
+                .Distinct()],
+            ct);
         var readableTripIds = await ReadableIdsAsync(
             db.TripLogs.AsNoTracking().VisibleTo(ctx, AccessDomain.TripLogs).Select(t => t.Id),
             EntityIdsOf(links, AttachedEntityType.TripLog),
@@ -195,6 +269,7 @@ public static class FileAccessRules
 
                 var reachable = group.Any(l => l.FeatureId is { } featureId
                     ? readableFeatureIds.Contains(featureId)
+                        && !unreachingFeatureLinks.Contains(new FeatureLink(l.FileId, featureId))
                     : l.EntityType switch
                     {
                         AttachedEntityType.TripLog => readableTripIds.Contains(l.EntityId!.Value),

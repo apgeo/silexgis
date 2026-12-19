@@ -340,9 +340,15 @@ public sealed class FeatureTargetResolver(
 
         var cabinetReach = await DocumentAccessRules.CabinetReachAsync(
             db, ctx, AccessAction.Read, [.. rows.Select(r => r.Document.Id)], ct);
+        var unreaching = await FileAccessRules.UnreachingFeatureLinksAsync(
+            db, ctx, [.. rows.Select(r => new FileAccessRules.FeatureLink(r.FileId, r.FeatureId)).Distinct()], ct);
         var readable = rows
             .Where(r => DocumentAccessRules.AllowedByOwnRulesOrAttachment(
-                ctx, r.Document, AccessAction.Read, cabinetReach))
+                ctx,
+                r.Document,
+                AccessAction.Read,
+                cabinetReach,
+                reachedByAttachment: !unreaching.Contains(new FileAccessRules.FeatureLink(r.FileId, r.FeatureId))))
             .ToList();
         if (readable.Count == 0)
         {
