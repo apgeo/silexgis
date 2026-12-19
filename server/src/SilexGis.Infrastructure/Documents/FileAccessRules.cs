@@ -75,18 +75,19 @@ public static class FileAccessRules
     /// the cave, including one the cave's position is kept from. For these documents the
     /// attachment reaches only a caller who may also place the feature exactly: the cave's survey
     /// terms, the same ones every route of the upload itself answers on. It is decided at every
-    /// read, so protecting a cave later withholds what was hung on it earlier, and lifting the
-    /// protection gives it back.
+    /// read, so protecting a cave later withholds what was hung on it earlier, whatever audience the
+    /// document itself was given. (Protecting a cave also narrows that audience to the uploader,
+    /// one way — see <see cref="SurveyUploadDocuments.NarrowOnProtectionAsync"/>.)
     /// </para>
     /// <para>
     /// The rule narrows only this reach. A document's own rules — its owner, its entries, its
     /// audience — still decide it first; every other document hung on a protected feature is read
-    /// through it as before, with only the pairing withheld. A survey upload's document is
-    /// recognised by the upload batch it was stored in, which outlives the upload's own list of
-    /// its files.
+    /// through it as before, with only the pairing withheld. Which documents a survey upload
+    /// stored is decided by <see cref="SurveyUploadDocuments.StoredBySurveyUpload"/>.
     /// </para>
     /// <para>
-    /// This is the one place that decides it. Both forms of the file check ask it, and so does
+    /// This is the one place that decides it. Both forms of the file check ask it, the write check
+    /// through an attachment asks it too, and so does
     /// every listing that takes reach through an attachment as given because the caller was
     /// authorised for the object the rows hang on.
     /// </para>
@@ -107,9 +108,8 @@ public static class FileAccessRules
                 from file in db.StoredFiles.AsNoTracking()
                 where fileIds.Contains(file.Id)
                 join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
-                join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on version.DocumentId equals document.Id
-                where document.UploadBatchId != null
-                    && db.SurveyUploads.Any(u => u.UploadBatchId == document.UploadBatchId)
+                join document in db.Documents.AsNoTracking().IgnoreQueryFilters().StoredBySurveyUpload(db)
+                    on version.DocumentId equals document.Id
                 select file.Id)
             .ToListAsync(ct);
         if (surveyFileIds.Count == 0)
@@ -317,6 +317,12 @@ public static class FileAccessRules
     /// document — a new version moves every attachment, so Write on any one attached object
     /// suffices. Evaluate against the file the document currently serves, which is the row
     /// attachments point at.
+    /// <para>
+    /// Writing through an attachment is held to the same reach as reading through it: a survey
+    /// upload's document hung on a feature whose exact position the caller may not see is not
+    /// written through that feature either. Rights to edit the cave are not a reason to replace,
+    /// rename, re-file or delete a drawing of its passages the caller is not allowed to look at.
+    /// </para>
     /// </summary>
     public static async Task<bool> CanWriteFileAsync(
         SilexGisDbContext db, IAccessService access, AccessContext ctx, StoredFile head, CancellationToken ct)
@@ -335,6 +341,7 @@ public static class FileAccessRules
         {
             var writable = link.FeatureId is { } featureId
                 ? await CanWriteFeatureAsync(db, access, ctx, featureId, ct)
+                    && (await UnreachingFeatureLinksAsync(db, ctx, [new FeatureLink(head.Id, featureId)], ct)).Count == 0
                 : await CanWriteEntityAsync(db, access, ctx, link.EntityType!.Value, link.EntityId!.Value, ct);
             if (writable)
             {

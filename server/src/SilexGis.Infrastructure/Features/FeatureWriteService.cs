@@ -5,6 +5,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Features;
 using SilexGis.Domain.Geo;
+using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Surveys;
@@ -920,13 +921,25 @@ public sealed class FeatureWriteService(
             byId[local.Id] = local;
         }
 
+        var newlyProtected = new List<Guid>();
         foreach (var feature in byId.Values)
         {
             var ancestors = ancestorSets[feature.Id];
+            var wasProtected = feature.IsProtectedEffective;
             feature.AncestorIds = [.. ancestors.OrderBy(a => a)];
             feature.IsProtectedEffective =
                 FeatureHierarchyRules.IsProtectedEffective(ancestors, protectedIds.Contains);
+            if (feature.IsProtectedEffective && !wasProtected && db.Entry(feature).State != EntityState.Added)
+            {
+                newlyProtected.Add(feature.Id);
+            }
         }
+
+        // A feature that has just become protected — by its own flag, by one set above it, or by
+        // being moved under a protected area — takes the drawings a survey upload hung on it while
+        // it was open down to their uploader, in this same unit of work. Only this direction:
+        // lifting a protection widens nothing back.
+        await SurveyUploadDocuments.NarrowOnProtectionAsync(db, newlyProtected, ct);
 
         // Nothing is done here about the write-ups already filed on the trips that were followed
         // in a cave this change has just protected. That is a known gap and it is open on
