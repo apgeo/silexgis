@@ -79,7 +79,9 @@ detail those walkthroughs link into.
 | [Reviewing uploads](upload-review.md) | The queue of uploads held for review, reading one, and accepting it whole, by line or by field |
 | [Phone recordings and trips that need a look](phone-recordings.md) | Recordings on the cave page, converting one by hand, and the notice on a flagged trip |
 | [Uploading surveys from TopoDroid](topodroid-uploads.md) | Access keys, a cave's surveys and their versions, the status page of an upload, the public result link, building a survey from a linked git repository |
-| [The pipeline file of a linked repository](pipeline-file.md) | `silexgis.pipeline.yaml`: every key, two examples, what is refused and why |
+| [The pipeline file of a linked repository](pipeline-file.md) | `silexgis.pipeline.yaml`: every key, two examples, `local/…` templates, what is refused and why |
+| [Pipeline templates](pipeline-templates.md) | The shipped templates and the installation's own: reading, copying, publishing, retiring; who may |
+| [Checking a pipeline file in your own CI](pipeline-file-ci.md) | The `silexgis-pipeline-lint` checker, and ready jobs for GitHub Actions, GitLab CI and Forgejo Actions |
 
 ## Keeping the record honest
 

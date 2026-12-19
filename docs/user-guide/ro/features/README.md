@@ -79,7 +79,9 @@ paginile acestea sunt detaliul spre care trimit ele.
 | [Verificarea încărcărilor](upload-review.md) | Coada încărcărilor reținute pentru verificare, citirea uneia și acceptarea ei întreagă, pe linii sau pe câmpuri |
 | [Înregistrări de pe telefon și ture care au nevoie de o privire](phone-recordings.md) | Înregistrările de pe pagina peșterii, transformarea manuală și notificarea de pe o tură semnalată |
 | [Încărcarea topografiilor din TopoDroid](topodroid-uploads.md) | Chei de acces, topografiile unei peșteri și versiunile lor, pagina de stare a unei încărcări, linkul public al rezultatului, construirea unei topografii dintr-un depozit git legat |
-| [Fișierul de pipeline al unui depozit legat](pipeline-file.md) | `silexgis.pipeline.yaml`: fiecare cheie, două exemple, ce este refuzat și de ce |
+| [Fișierul de pipeline al unui depozit legat](pipeline-file.md) | `silexgis.pipeline.yaml`: fiecare cheie, două exemple, șabloane `local/…`, ce este refuzat și de ce |
+| [Șabloane de pipeline](pipeline-templates.md) | Șabloanele livrate și cele ale instalării: citire, copiere, publicare, retragere; cine are voie |
+| [Verificarea fișierului de pipeline în propriul CI](pipeline-file-ci.md) | Verificatorul `silexgis-pipeline-lint` și joburi gata făcute pentru GitHub Actions, GitLab CI și Forgejo Actions |
 
 ## Păstrarea unei evidențe corecte
 

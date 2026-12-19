@@ -92,7 +92,9 @@ linking out to the reference pages for detail.
 [Mobile and offline sync](features/mobile-sync.md) ·
 [Phone recordings and trips that need a look](features/phone-recordings.md) ·
 [Uploading surveys from TopoDroid](features/topodroid-uploads.md) ·
-[The pipeline file of a linked repository](features/pipeline-file.md)
+[The pipeline file of a linked repository](features/pipeline-file.md) ·
+[Pipeline templates](features/pipeline-templates.md) ·
+[Checking a pipeline file in your own CI](features/pipeline-file-ci.md)
 
 **Keeping the record honest**
 [History and audit](features/history-and-audit.md) ·

@@ -82,6 +82,7 @@ its line and column: a misspelt key is never silently ignored.
 | `thconfig` | yes | a path, 1–260 characters | The Therion configuration file, relative to the repository's root. |
 | `scale` | no | a whole number from 50 to 100000 | Map scale, 1 : n. Left out: the installation's default. |
 | `outputs` | no | a list of 1 to 32 outputs | What Therion is asked to export. Left out: the installation's default outputs. |
+| `everyCommit` | no | `true` or `false` | `true`: every new commit is compiled and makes a new version, even one that changes nothing the survey reads. Left out or `false`: such a commit makes no new version, unless the installation compiles every commit. |
 
 ### An output
 
@@ -127,19 +128,41 @@ repository's own `export` lines are left out of a build, as they are without the
 
 ### The template `silexgis/default@1`
 
-The one template this version has. It builds one Therion configuration, as the card's settings do, with
-SilexGIS's own exports. It takes three inputs:
+The template SilexGIS ships. It builds one Therion configuration, as the card's settings do, with
+SilexGIS's own exports. It takes four inputs:
 
 | Input | Required | Value | What it means |
 |---|---|---|---|
 | `thconfig` | yes | a path, 1–260 characters | The Therion configuration file, relative to the repository's root. |
 | `scale` | no | a whole number from 50 to 100000 | Map scale, 1 : n. Left out: the installation's default. |
 | `outputs` | no | a list of 1 to 32 different short names | Left out: the installation's default outputs. |
+| `everyCommit` | no | `true` or `false` | Passed to the target's `everyCommit`. Left out: `false`. |
 
 Which template is used: the one `extends` names; with no `extends` and no `targets`, `silexgis/default@1`; with
 `targets` and no `extends`, none — the targets are built as written, and `inputs` are then refused because
 nothing takes them. When a template is used and the file also gives `targets`, the file's targets replace the
 template's whole; nothing is merged.
+
+### Templates of your installation (`local/…`)
+
+Besides the shipped templates, an installation can have templates of its own, made on its
+[Pipeline templates](pipeline-templates.md) page and named `local/<name>@<version>`:
+
+```yaml
+version: 1
+kind: therion-project
+extends: local/survey-plan@2
+inputs: { thconfig: therion/example.thconfig, scale: 500 }
+```
+
+Which inputs it takes, and what it builds, are on that page: open the version and read its form. Only a
+published or retired version can be named; a draft builds nothing. A retired version still builds, with the
+warning that it is no longer offered.
+
+**A `local/…` template ties the file to its installation.** Another installation has no such template, or has a
+different one under the same name, and refuses the file there. The check (**Check** in the repository's
+settings, and the [checker](pipeline-file-ci.md)) warns `pipeline.template_local` for this reason. A file meant
+to be built on more than one installation names a shipped template, or gives its own `targets`.
 
 ### Names
 
@@ -192,12 +215,24 @@ What is refused, and why:
 | The pipeline file asks for an output this server does not make. | An `export` combination not in the table above. |
 | The pipeline file asks for the same output twice. | Therion would write the same file twice. |
 | The pipeline file gives inputs but extends no template to give them to. | `inputs` beside `targets` with no `extends`. |
-| The pipeline file extends a template this server does not have. | Only `silexgis/default@1` exists. |
+| The pipeline file extends a template this server does not have. | The name is neither a shipped template nor a published or retired [`local/…` template](#templates-of-your-installation-local) of this installation. A draft is never found. |
 | The pipeline file gives its template inputs the template does not accept. | An unknown input, a missing `thconfig`, or a value of the wrong kind. |
 
 Whether the Therion configuration the file names exists in the commit, and whether it asks for something a build
 does not allow (Therion's `system` command, a file outside the repository), is found later, when the build
 compiles — exactly as without the file.
+
+---
+
+## Checking the file before you commit
+
+Two ways, both with the rules a build uses:
+
+- In a repository's settings, **What is built** → **Text**: paste the file and press **Check**; it says what is
+  wrong, line by line, without a build.
+- In the club's own CI, the `silexgis-pipeline-lint` checker does the same on every push — see
+  [Checking a pipeline file in your own CI](pipeline-file-ci.md), with ready jobs for GitHub, GitLab and
+  Forgejo.
 
 ---
 
@@ -210,4 +245,5 @@ compiles — exactly as without the file.
 
 ---
 
-[← Feature reference](README.md) · [Building a survey from a git repository](topodroid-uploads.md#building-a-survey-from-a-git-repository-experimental)
+[← Feature reference](README.md) · [Building a survey from a git repository](topodroid-uploads.md#building-a-survey-from-a-git-repository-experimental) ·
+[Pipeline templates](pipeline-templates.md) · [Checking a pipeline file in your own CI](pipeline-file-ci.md)

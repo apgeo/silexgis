@@ -287,11 +287,20 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   outside the repository. A repository is compiled only where the compiler runs in a sandbox;
   elsewhere it is archived and says it was not compiled.
 - Open a repository's row to see its latest builds: what started each, the commit, each step
-  (**Fetch**, **Compile**, **Store**) with its time and attempt, and, once it has become one,
+  (**Fetch**, **Read**, **Compile**, **Store**) with its time and attempt, and, once it has become one,
   **Open the version** — the version's status page, with the outputs. Each step has a **Log**,
   followed as it grows while the step runs; it says, among other things, which commit was built.
 - A build of a commit that was already built with the same settings and the same compiler
   finishes at once: its steps show as **Reused**, and no second version is made.
+- Before compiling, a build **reads** the configuration and lists the files it reaches: the
+  `source` files, every file they `input`, the sketches, pictures and models they name, and the
+  layouts' TeX and colour files. A later commit that changes none of them — only a README or a
+  photo, say — is not compiled again: the build says *Nothing this survey reads has changed*, and
+  the version an earlier commit made stands. When a configuration names its files in a way the
+  build cannot follow, it says so and compiles every commit instead.
+- **Compile every commit**, on a repository's card, has every new commit compiled and made a new
+  version, whatever it changed. An administrator can switch the same on for the whole installation
+  under [Installation settings → Repository builds](../admin/messaging.md#repository-builds); off there, each repository still chooses for itself.
 - **Stop** ends a build that is under way: steps not started yet are cancelled at once, a running
   one when it can be. **Run again** builds an ended build again from the step that failed or was
   stopped, and **Run again from here** from the step you choose, reusing what came before it.
@@ -299,12 +308,73 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   configuration, which scale, which outputs. A commit with that file is built from the file and
   not from the card — see [The pipeline file](pipeline-file.md).
 
-Linking, changing, unlinking, building, stopping, running again and reading a step's log need the
-right to change the cave. Somebody who may see the cave's survey sees its repositories and their
-builds; somebody who may not sees no card. A repository cannot be unlinked while a build of it is
-under way — stop the build first. Unlinking a repository leaves the survey it built, and every
-version of it, with the cave. A version a build made is not rerun from its own status page; run its
-build again from the repository's card.
+A repository cannot be unlinked while a build of it is under way — stop the build first. Unlinking
+a repository leaves the survey it built, and every version of it, with the cave. A version a build
+made is not rerun from its own status page; run its build again from the repository's card.
+
+### Who may do what with a repository
+
+A linked repository has rights of its own, as a document or a trip has, beneath one rule that comes
+first: **nobody reaches a repository whose cave they may not see with its exact position.** Somebody who
+may not sees no card; the cave's page shows the same as if it had no repositories.
+
+| To… | You need, on the repository | And on the cave |
+|---|---|---|
+| see it, its builds and their steps | to see it | — |
+| change its name, its build settings, *Watch the branch* | to change it | — |
+| change where it is fetched from — address, branch, user name, token | to change it | the right to change the cave |
+| **Build now**, **Run again** | to run it | the right to change the cave |
+| **Stop** a build, read a step's **Log** | to run it | — |
+| change **Who sees it**, or its club; **Access…** (who holds what on it) | to manage it | — |
+| **Hand over…** | to manage it, and to be its owner, a full administrator, or somebody who holds every right on it | — |
+| unlink it | to delete it | — |
+
+**Linking** a repository needs only the right to change the cave; whoever links it becomes its
+**owner** (*Owner: …* on its row) and holds every right on it. Building and changing the address still
+ask the right to change the cave of everybody, the owner included.
+
+**Who holds what when nobody has granted anything.** A new repository is shown to the people its cave
+is shown to, and is bound to the cave's club. The club's members may change it, build it and read its
+logs, as they may the club's other things; so may the installation's Editors; Reviewers may look. The
+**Access…** button opens the repository's own rules, where its owner or a manager names others.
+
+**Who sees it.** Three choices in its settings:
+
+- **Every signed-in account** — everybody who can see the cave with its position sees it; the club it is
+  bound to works with it.
+- **A club** — the club's members see it and work with it through their club's rights.
+- **Only people given rights** — hidden from the cave's ordinary audience. It is *not* hidden from
+  administrators, nor from the installation's Editors and Reviewers, whose rights cover every repository,
+  nor from the members of a club whose rights cover it.
+
+When the choice reaches people the cave itself is not shown to, the form says *Shown to more people than
+its cave*. Changing who sees a repository, or its club, is a grant — it gives a club's members the right
+to build it and read its logs — so it needs the right to **manage** the repository, not just to change
+it; without it the choice is shown read-only.
+
+**The address and the token.** The token is never shown again to anybody, its owner included. Changing
+the address needs the right to change the cave, and the token typed again with the change — without
+one, the kept token is forgotten: a token kept for one repository is never sent to another, even on the
+same server.
+
+**The owner.** Automatic builds — those *Watch the branch* starts — run in the owner's name, and only
+while the owner could start one by hand: if the owner loses the right to change the cave, or to see its
+position, the repository's row says *Automatic builds are paused: the owner can no longer build this
+repository*, and nothing is fetched until that is
+put right or the repository is handed to somebody who can. **Hand over…** gives it to another account
+that could build it; the new owner is told at once and may hand it on or back. The saved token stays in
+use — the new owner can build with it but cannot read it — so replace it if it was personal.
+
+**Why an account cannot be deleted.** An account that owns a linked repository cannot be deleted; the
+refusal lists *linked repositories* among what it still owns. Hand each one over first. **Handing over
+is not always enough:** the survey versions that automatic builds made in the owner's name are that
+account's uploads, and an account that made survey versions cannot be deleted either — the refusal says
+so. Those versions stay the account's after the repository changes hands.
+
+**Repositories linked before repositories had rights** were given to whoever linked them; where that
+account no longer exists, to the cave's owner, with automatic builds off until that owner switches them
+on (*Only the repository's owner may switch automatic builds back on*). Somebody who could build a
+repository before may find they cannot now: ask its owner, or somebody who manages it, to grant it.
 
 ---
 

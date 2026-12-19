@@ -168,6 +168,20 @@ peșterii și pagina de stare avertizează că versiunile mai vechi țin mult
 (`SILEXGIS__SurveyUploads__OlderVersionsWarnMegabytes`, implicit 500 MB). Amândouă se stabilesc în
 mediul instalării; fila le numește.
 
+## Construiri din depozite
+
+Fila **Construiri din depozite** ține alegerile despre topografiile construite dintr-un depozit
+Therion legat (vezi [Încărcarea topografiilor din TopoDroid](../features/topodroid-uploads.md)).
+
+**Compilează fiecare commit** — oprit dacă nu este pornit. Oprit, o construire listează întâi
+fișierele la care ajunge configurația Therion a depozitului, iar un commit care nu schimbă niciunul
+dintre ele păstrează versiunea făcută de un commit anterior, așa că un commit care doar modifică un
+README sau adaugă o fotografie nu costă o compilare și nu face o versiune nouă. Pornit, fiecare
+commit nou al fiecărui depozit legat este compilat și devine o versiune nouă. Un singur depozit
+poate cere același lucru pe propriul card; pornit aici, le cuprinde pe toate, iar un depozit nu se
+poate scoate de sub el. Mediul instalării îl poate seta și el
+(`SILEXGIS__RepositoryBuilds__CompileEveryCommit`); ce se salvează aici îl înlocuiește.
+
 ## Simboluri pe hartă
 
 Fila **Simboluri pe hartă** alege cum sunt desenate intrările de peșteră — la fel pe hartă, în

@@ -83,6 +83,7 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 | `thconfig` | da | o cale, 1–260 de caractere | Fișierul de configurație Therion, relativ la rădăcina depozitului. |
 | `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: valoarea implicită a instalării. |
 | `outputs` | nu | o listă de 1 până la 32 de rezultate | Ce i se cere lui Therion să exporte. Lipsind: rezultatele implicite ale instalării. |
+| `everyCommit` | nu | `true` sau `false` | `true`: fiecare commit nou este compilat și face o versiune nouă, chiar și unul care nu schimbă nimic din ce citește topografia. Lipsind sau `false`: un astfel de commit nu face o versiune nouă, decât dacă instalarea compilează fiecare commit. |
 
 ### Un rezultat
 
@@ -128,19 +129,41 @@ proprie. Liniile `export` proprii ale depozitului sunt lăsate deoparte la const
 
 ### Șablonul `silexgis/default@1`
 
-Singurul șablon din această versiune. Construiește o configurație Therion, ca setările cardului, cu exporturile
-proprii ale SilexGIS. Primește trei valori de intrare:
+Șablonul livrat cu SilexGIS. Construiește o configurație Therion, ca setările cardului, cu exporturile
+proprii ale SilexGIS. Primește patru valori de intrare:
 
 | Valoare de intrare | Obligatorie | Valoare | Ce înseamnă |
 |---|---|---|---|
 | `thconfig` | da | o cale, 1–260 de caractere | Fișierul de configurație Therion, relativ la rădăcina depozitului. |
 | `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: valoarea implicită a instalării. |
 | `outputs` | nu | o listă de 1 până la 32 de nume scurte diferite | Lipsind: rezultatele implicite ale instalării. |
+| `everyCommit` | nu | `true` sau `false` | Trecută în `everyCommit` al țintei. Lipsind: `false`. |
 
 Ce șablon se folosește: cel numit de `extends`; fără `extends` și fără `targets`, `silexgis/default@1`; cu
 `targets` și fără `extends`, niciunul — țintele se construiesc așa cum sunt scrise, iar `inputs` sunt atunci
 refuzate, pentru că nimic nu le primește. Când se folosește un șablon și fișierul dă și `targets`, țintele
 fișierului le înlocuiesc în întregime pe ale șablonului; nimic nu se îmbină.
+
+### Șabloanele instalării tale (`local/…`)
+
+Pe lângă șabloanele livrate, o instalare poate avea șabloane proprii, făcute în pagina ei
+[Șabloane de pipeline](pipeline-templates.md) și numite `local/<nume>@<versiune>`:
+
+```yaml
+version: 1
+kind: therion-project
+extends: local/survey-plan@2
+inputs: { thconfig: therion/example.thconfig, scale: 500 }
+```
+
+Ce intrări primește și ce construiește afli din acea pagină: deschide versiunea și citește-i formularul. Poate
+fi numită doar o versiune publicată sau retrasă; o ciornă nu construiește nimic. O versiune retrasă construiește
+în continuare, cu avertismentul că nu mai este oferită.
+
+**Un șablon `local/…` leagă fișierul de instalarea lui.** O altă instalare nu are un asemenea șablon, sau are
+altul cu același nume, și refuză fișierul acolo. Verificarea (**Verifică** în setările depozitului și
+[verificatorul](pipeline-file-ci.md)) avertizează `pipeline.template_local` din acest motiv. Un fișier care
+trebuie construit pe mai multe instalări numește un șablon livrat sau își dă propriile `targets`.
 
 ### Nume
 
@@ -194,11 +217,23 @@ Ce este refuzat și de ce:
 | Fișierul de pipeline cere un rezultat pe care acest server nu îl produce. | O combinație `export` care nu e în tabelul de mai sus. |
 | Fișierul de pipeline cere același rezultat de două ori. | Therion ar scrie același fișier de două ori. |
 | Fișierul de pipeline dă valori de intrare, dar nu extinde niciun șablon căruia să i le dea. | `inputs` lângă `targets`, fără `extends`. |
-| Fișierul de pipeline extinde un șablon pe care acest server nu îl are. | Există doar `silexgis/default@1`. |
+| Fișierul de pipeline extinde un șablon pe care acest server nu îl are. | Numele nu este nici un șablon livrat, nici un [șablon `local/…`](#șabloanele-instalării-tale-local) publicat sau retras al acestei instalări. O ciornă nu este găsită niciodată. |
 | Fișierul de pipeline dă șablonului valori de intrare pe care acesta nu le acceptă. | O valoare de intrare necunoscută, lipsa lui `thconfig` sau o valoare de tip greșit. |
 
 Dacă fișierul de configurație Therion numit există în commit și dacă cere ceva ce o construire nu permite (comanda
 `system` a Therion, un fișier din afara depozitului) se află mai târziu, la compilare — exact ca fără fișier.
+
+---
+
+## Verificarea fișierului înainte de commit
+
+Două căi, amândouă cu regulile unei construiri:
+
+- În setările unui depozit, **Ce se construiește** → **Text**: lipește fișierul și apasă **Verifică**; spune ce
+  este greșit, rând cu rând, fără nicio construire.
+- În CI-ul propriu al clubului, verificatorul `silexgis-pipeline-lint` face același lucru la fiecare push — vezi
+  [Verificarea fișierului de pipeline în propriul CI](pipeline-file-ci.md), cu joburi gata făcute pentru GitHub,
+  GitLab și Forgejo.
 
 ---
 
@@ -211,4 +246,5 @@ Dacă fișierul de configurație Therion numit există în commit și dacă cere
 
 ---
 
-[← Referință](README.md) · [O topografie construită dintr-un depozit git](topodroid-uploads.md#o-topografie-construită-dintr-un-depozit-git-experimental)
+[← Referință](README.md) · [O topografie construită dintr-un depozit git](topodroid-uploads.md#o-topografie-construită-dintr-un-depozit-git-experimental) ·
+[Șabloane de pipeline](pipeline-templates.md) · [Verificarea fișierului de pipeline în propriul CI](pipeline-file-ci.md)

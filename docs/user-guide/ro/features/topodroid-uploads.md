@@ -291,12 +291,24 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   una care include un fișier din afara depozitului. Un depozit este compilat doar unde compilatorul
   rulează într-un sandbox; în rest este arhivat și spune că nu a fost compilat.
 - Deschide rândul unui depozit ca să vezi ultimele construiri: ce a pornit-o, commitul, fiecare
-  pas (**Preluare**, **Compilare**, **Stocare**) cu timpul și încercarea lui și, odată ce a devenit
+  pas (**Preluare**, **Citire**, **Compilare**, **Stocare**) cu timpul și încercarea lui și, odată ce a devenit
   una, **Deschide versiunea** — pagina de stare a versiunii, cu rezultatele. Fiecare pas are un
   **Jurnal**, urmărit pe măsură ce crește cât timp pasul rulează; el spune, între altele, ce commit
   a fost construit.
 - O construire a unui commit deja construit cu aceleași setări și același compilator se termină
   imediat: pașii ei apar ca **Refolosită** și nu se face o a doua versiune.
+- Înainte de compilare, o construire **citește** configurația și listează fișierele la care
+  ajunge: fișierele `source`, fiecare fișier pe care îl includ cu `input`, schițele, imaginile și
+  modelele pe care le numesc, plus fișierele TeX și de culori ale layout-urilor. Un commit
+  ulterior care nu schimbă niciunul dintre ele — doar un README sau o fotografie, de pildă — nu
+  este compilat din nou: construirea spune *Nu s-a schimbat nimic din ce citește
+  această topografie*, iar versiunea făcută de un commit anterior rămâne. Când o configurație își numește
+  fișierele într-un fel pe care construirea nu îl poate urmări, o spune și compilează în schimb
+  fiecare commit.
+- **Compilează fiecare commit**, pe cardul unui depozit, face ca fiecare commit nou să fie
+  compilat și să devină o versiune nouă, orice ar fi schimbat. Un administrator poate porni
+  același lucru pentru toată instalarea, din [Setările instalației → Construiri din depozite](../admin/messaging.md#construiri-din-depozite); oprit acolo,
+  fiecare depozit alege în continuare singur.
 - **Oprește** încheie o construire în curs: pașii care nu au pornit sunt anulați imediat, iar cel
   care rulează, când se poate. **Rulează din nou** reia o construire încheiată de la pasul care a
   eșuat sau a fost oprit, iar **Rulează din nou de aici** de la pasul ales de tine, refolosind ce
@@ -305,12 +317,78 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   la rădăcina lui: ce configurație, ce scară, ce rezultate. Un commit care are acest fișier este
   construit după fișier, nu după card — vezi [Fișierul de pipeline](pipeline-file.md).
 
-Legarea, schimbarea, dezlegarea, construirea, oprirea, rularea din nou și citirea jurnalului unui
-pas cer dreptul de a modifica peștera. Cine poate vedea topografia peșterii îi vede depozitele și
-construirile; cine nu poate nu vede niciun card. Un depozit nu poate fi dezlegat cât timp o
-construire a lui este în curs — oprește întâi construirea. Dezlegarea unui depozit lasă la peșteră
-topografia construită și toate versiunile ei. O versiune făcută de o construire nu se rulează din
-nou din propria pagină de stare; rulează din nou construirea ei din cardul depozitului.
+Un depozit nu poate fi dezlegat cât timp o construire a lui este în curs — oprește întâi
+construirea. Dezlegarea unui depozit lasă la peșteră topografia construită și toate versiunile ei. O
+versiune făcută de o construire nu se rulează din nou din propria pagină de stare; rulează din nou
+construirea ei din cardul depozitului.
+
+### Cine ce poate face cu un depozit
+
+Un depozit legat are drepturi proprii, ca un document sau o tură, sub o regulă care vine înaintea
+tuturor: **nimeni nu ajunge la un depozit a cărui peșteră nu o poate vedea cu poziția ei exactă.** Cine
+nu poate nu vede niciun card; pagina peșterii arată la fel ca și cum nu ar avea depozite.
+
+| Ca să… | Îți trebuie, asupra depozitului | Și asupra peșterii |
+|---|---|---|
+| îl vezi, cu construirile și pașii lor | să-l poți vedea | — |
+| îi schimbi numele, setările de construire, *Urmărește ramura* | să-l poți modifica | — |
+| schimbi de unde este adus — adresa, ramura, numele de utilizator, tokenul | să-l poți modifica | dreptul de a modifica peștera |
+| **Construiește acum**, **Rulează din nou** | să-l poți rula | dreptul de a modifica peștera |
+| **Oprește** o construire, citești **Jurnalul** unui pas | să-l poți rula | — |
+| schimbi **Cine îl vede** sau clubul lui; **Acces…** (cine ce are asupra lui) | să-l poți administra | — |
+| **Predă…** | să-l poți administra și să fii proprietarul lui, administrator deplin sau cineva care are toate drepturile asupra lui | — |
+| îl dezlegi | să-l poți șterge | — |
+
+**Legarea** unui depozit cere doar dreptul de a modifica peștera; cine îl leagă devine
+**proprietarul** lui (*Proprietar: …* pe rândul lui) și are toate drepturile asupra lui. Construirea și
+schimbarea adresei cer tuturor, proprietarului inclusiv, și dreptul de a modifica peștera.
+
+**Cine ce are când nimeni nu a acordat nimic.** Un depozit nou este arătat celor cărora le este arătată
+peștera și este legat de clubul peșterii. Membrii clubului îl pot modifica, construi și îi pot citi
+jurnalele, cum pot și celelalte lucruri ale clubului; la fel Editorii instalării; Verificatorii se pot
+uita. Butonul **Acces…** deschide regulile proprii ale depozitului, unde proprietarul sau cineva care îl
+administrează numește alte persoane.
+
+**Cine îl vede.** Trei variante în setările lui:
+
+- **Orice cont autentificat** — îl vede oricine poate vedea peștera cu poziția ei; clubul de care este
+  legat lucrează cu el.
+- **Un club** — membrii clubului îl văd și lucrează cu el prin drepturile clubului.
+- **Doar persoanele care au primit drepturi** — ascuns de publicul obișnuit al peșterii. *Nu* este
+  ascuns de administratori, nici de Editorii și Verificatorii instalării, ale căror drepturi acoperă orice
+  depozit, nici de membrii unui club ale cărui drepturi îl acoperă.
+
+Când varianta aleasă ajunge la persoane cărora peștera însăși nu le este arătată, formularul spune *Este
+arătat mai multor persoane decât peștera lui*. Schimbarea celor care văd un depozit, sau a clubului lui,
+este o acordare de drepturi — dă membrilor unui club dreptul de a-l construi și de a-i citi jurnalele —
+așa că cere dreptul de a **administra** depozitul, nu doar de a-l modifica; fără el, varianta este
+arătată doar pentru citire.
+
+**Adresa și tokenul.** Tokenul nu mai este arătat nimănui, nici proprietarului. Schimbarea adresei cere
+dreptul de a modifica peștera și tokenul scris din nou odată cu schimbarea — fără el, tokenul păstrat
+este uitat: un token păstrat pentru un depozit nu este trimis niciodată altuia, nici pe același server.
+
+**Proprietarul.** Construirile automate — cele pornite de *Urmărește ramura* — rulează în numele
+proprietarului și doar cât timp proprietarul ar putea porni una de mână: dacă proprietarul pierde
+dreptul de a modifica peștera sau de a-i vedea poziția, rândul depozitului spune *Construirile automate
+sunt oprite: proprietarul nu mai poate construi acest depozit* și nu se mai aduce nimic până când
+situația este îndreptată sau depozitul este predat cuiva care îl poate construi. **Predă…** îl dă altui
+cont care l-ar putea construi; noul proprietar este anunțat imediat și îl poate preda mai departe sau
+înapoi. Tokenul salvat rămâne în folosință — noul proprietar poate construi cu el, dar nu îl poate citi —
+deci înlocuiește-l dacă era personal.
+
+**De ce un cont nu poate fi șters.** Un cont care deține un depozit legat nu poate fi șters; refuzul
+numără *depozite legate* printre ce mai deține. Predă-le întâi pe fiecare. **Predarea nu ajunge
+întotdeauna:** versiunile de topografie pe care construirile automate le-au făcut în numele
+proprietarului sunt încărcările acelui cont, iar un cont care a făcut versiuni de topografie nu poate fi
+șters nici el — refuzul o spune. Acele versiuni rămân ale contului și după ce depozitul își schimbă
+proprietarul.
+
+**Depozitele legate înainte ca depozitele să aibă drepturi** au fost date celui care le-a legat; unde
+acel cont nu mai există, proprietarului peșterii, cu construirile automate oprite până când acesta le
+pornește (*Doar proprietarul depozitului poate porni din nou construirile automate*). Cine putea construi
+un depozit înainte poate descoperi că acum nu mai poate: cere-i proprietarului, sau cuiva care îl
+administrează, să-i acorde dreptul.
 
 ---
 

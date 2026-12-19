@@ -913,34 +913,72 @@ for, each stored under the survey with the upload's date and time in its name.
 ```bash
 # in deploy/.env
 SILEXGIS__SurveyCompiler__Mode=service
+SILEXGIS__SurveyCompiler__ServiceSecret=...   # written by the installer; see below
 
 docker compose -f docker-compose.yml -f docker-compose.therion.yml up -d
 ```
 
+The application and the compiler share a secret, `SILEXGIS__SurveyCompiler__ServiceSecret`: the
+installer writes a random one into `.env`, and the overlay gives the one value to both containers
+and refuses to start without it. The application sends it with every request; the compiler refuses
+every request without it, except its health check, which answers an empty `200` and nothing else.
+On a kernel whose Landlock does not fence TCP (before Linux 6.7) a compile can reach the compiler's
+port, and without the secret it could ask the compiler to end another project's run early; a
+compile never sees the secret, because each one starts with an emptied environment and cannot read
+another process's. A compiler started by hand without one still compiles a project sent as a tar,
+with a warning in its log, but refuses to compile in place in the shared volume, and does not start
+at all when asked for that (the image asks for it).
+
+**Updating an installation that already runs the compiler** from a version before the secret: add
+one to `deploy/.env` before the update, or the update stops at the build with the overlay's message
+and puts the previous version back:
+
+```bash
+echo "SILEXGIS__SurveyCompiler__ServiceSecret=$(openssl rand -hex 32)" >> deploy/.env
+```
+
+Any value of letters and digits works; it is read by both containers from that one line.
+
 The overlay builds an image of about 1.6 GB from the server sources (Therion 6.3.4 and the TeX
 programs it draws maps with, on Ubuntu 26.04) and starts it as `therion`, with no published port, on
 an internal network the application shares with it and which has no way out. It runs with a
-read-only filesystem, no capabilities, a memory limit (`SILEXGIS_THERION_MEMORY`, default `6g`), a
+read-only filesystem, no capabilities, a memory limit (`SILEXGIS_THERION_MEMORY`, default `8g`), a
 processor limit (`SILEXGIS_THERION_CPUS`, default `2`) and a process limit, and holds nothing worth
 reading — no database password, no stored files, none of the application's settings — because the
 compiler runs over files somebody uploaded, and a Therion survey can name any file to read. Each
 compile is further bounded by `SILEXGIS__SurveyCompiler__TimeoutSeconds`, `__MaxMemoryBytes` and
-`__MaxOutputFileBytes`, runs one at a time (`SILEXGIS__TherionService__MaxConcurrentCompiles`,
-default `1`), takes a project of at most `SILEXGIS__TherionService__MaxProjectBytes` (default
-256 MB), and its directory (on the `silexgis-therion-work` volume) is deleted when it ends. Whatever
-a compile left running is ended before its directory is read and deleted, whenever no other
-compile is running (`SILEXGIS__TherionService__EndLeftoverProcesses`, set by the image); with more
-than one compile at a time, what one leaves can see the others' files until they have all ended.
+`__MaxOutputFileBytes`, runs at most two at a time (`SILEXGIS__TherionService__MaxConcurrentCompiles`,
+which the overlay sets to `2`; on a kernel older than Linux 6.12 it is held to 1, with a warning in
+the container's log — see below), takes a
+project of at most `SILEXGIS__TherionService__MaxProjectBytes` (default 256 MB), and its directory
+(on the `silexgis-compile-work` volume) is deleted when it ends. Whatever a compile left running is
+ended before its directory is read and deleted: by the compile launcher, which starts every
+compile in the image, and when a compile did not end cleanly under it, by the service once no other
+compile is running (`SILEXGIS__TherionService__EndLeftoverProcesses`, set by the image).
 
 Inside the container Therion is not wrapped in bubblewrap as it is in `local` mode: under Docker's
 default security profile bubblewrap cannot create the namespaces its sandbox is made of, and the
 profile changes that would let it weaken the container's own boundary towards the host by more
-than the inner sandbox adds. The container is the sandbox there.
+than the inner sandbox adds. Each compile is confined with **Landlock** instead, which needs no
+namespace and no change to that profile: before Therion starts, the image's compile launcher
+(`silexgis-compile-launch`, a small static program built with the image) limits the compile to
+writing its own run's directory and reading the system's programs and settings, so it cannot read
+or change another run's files. Landlock needs Linux 5.13 or later with `landlock` among the
+kernel's security modules (`cat /sys/kernel/security/lsm`); where it is missing the service
+compiles without it and says so in its log. On Linux 6.12 or later Landlock also keeps a compile
+from signalling any process outside it and from the network; on an older kernel it does not, one
+compile could signal another, and so compiles run one at a time there. `GET /version` on the service
+says which confinement its compiles run under, the Landlock version, whether the launcher starts
+them, and how many it runs at once; it answers only a request that carries the shared secret in
+the `X-SilexGIS-Service-Secret` header. The administration's pipeline queue page shows the same.
 
 **Natively**, install `therion`, `texlive-base`, `texlive-metapost` and `bubblewrap` from your
 distribution and set `SILEXGIS__SurveyCompiler__Mode=local`: the API then starts Therion itself,
 inside a bubblewrap sandbox, and refuses to compile without one unless
-`SILEXGIS__SurveyCompiler__AllowUnsandboxed=true`.
+`SILEXGIS__SurveyCompiler__AllowUnsandboxed=true`. With that setting and no bubblewrap, compiles
+are confined with Landlock through `setpriv` where the kernel offers it, as in the container — files
+only: such a compile can still reach the network and signal the API's own processes, and the API
+log says which of the two it uses at the first compile.
 
 To check the compiler is there, open the device capabilities the phone reads,
 `GET /api/v1/survey-uploads/capabilities` (signed in): `compiler.available` is `true` and
@@ -3039,7 +3077,7 @@ the reasoning beside each one.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SILEXGIS__Db__ConnectionString` | — | PostgreSQL connection string |
+| `SILEXGIS__Db__ConnectionString` | — | PostgreSQL connection string. It must reach PostgreSQL directly, or through a pooler in session mode: a repository build's step holds a session-level lock for as long as it runs, and a pooler in transaction mode (PgBouncer's `pool_mode = transaction`) can hand two holders one server session, which lets both through the lock |
 | `SILEXGIS__Db__AutoMigrate` | `true` | run migrations on start |
 | `SILEXGIS__Db__DisableJit` | `false` | `true` switches PostgreSQL's JIT compiler off for every connection the application opens (it is passed as the connection's `-c jit=off` startup option, beside any `Options` already in the connection string). Left `false`, the server's own setting applies; the map's cluster statement switches JIT off for itself either way, and no other route was measured to need it. Set it if the database log or `EXPLAIN ANALYZE` shows wide map or filter questions spending most of their time in `JIT:` compilation — typical on a large register whose access rules make the planner price ordinary questions high |
 | `SILEXGIS__PublicUrl` | `http://localhost:8080` | public URL (sign-in redirects derive from it) |
@@ -3097,18 +3135,25 @@ the reasoning beside each one.
 | `SILEXGIS__SurveyUploads__PublicRateLimitPerMinute` | `120` | requests one address may make per minute to public survey-upload pages. A page watching a run reads again every few seconds while it runs, so this is **cost control, not a secret** — the link cannot be guessed. **Checked at start** like the other per-minute limits: zero or less stops the application with a message naming the setting |
 | `SILEXGIS__SurveyCompiler__Mode` | `none` | whether and where uploaded surveys are compiled with Therion. `none` compiles nothing: an upload is archived, its archive read, and the run ends saying it was not compiled. `local` runs the `therion` program installed beside the API (a native install, or an image you built with it), inside a bubblewrap sandbox. `service` hands each upload's project to the survey compiler container (see *Survey compiler (optional)*); a service that does not answer fails that run as `survey_pipeline.compiler_unavailable`, which *Rerun* recovers once it is back. Any other value is read as `none` |
 | `SILEXGIS__SurveyCompiler__Url` | *(empty)* | the survey compiler service's address in `service` mode. The overlay sets it to `http://therion:3100`; `service` with no address is read as `none` |
+| `SILEXGIS__SurveyCompiler__ServiceSecret` | *(empty)*; the installer writes a random one | the secret the API and the survey compiler container share — *read by both*, and the overlay gives both the one value from `.env`, refusing to start without it. The API sends it with every request to the compiler; the compiler answers `401` to any request without it, or with a wrong one, except its health check (`GET /health`, an empty `200`). A compiler with none compiles a project sent as a tar, with a warning at start, refuses every path-mode call, and does not start when path mode is asked for. A compile never sees it. A secret the two sides disagree on fails each run as `survey_pipeline.compiler_unavailable`, and the API log names the setting. Generate one with `openssl rand -hex 32` |
 | `SILEXGIS__SurveyCompiler__MaxOutputBytes` | `536870912` | in `service` mode, the most one compile may hand back — its log and every output together (512 MB). A larger answer fails the run rather than being stored. Never below 1 MB |
 | `SILEXGIS__SurveyCompiler__TherionPath` | *(empty)* | the Therion program `local` mode runs. Empty, the first `therion` on the search path |
 | `SILEXGIS__SurveyCompiler__BwrapPath` | *(empty)* | the bubblewrap program `local` mode starts Therion through. Empty, the first `bwrap` on the search path. The sandbox gives Therion no network, none of the API's environment, the system's programs read-only, and the run's own directory as the only place it can read survey files from or write to — an uploaded survey can otherwise make Therion read any file the API can read, and Therion quotes what it read into a log the uploader is shown |
+| `SILEXGIS__SurveyCompiler__LauncherPath` | *(empty)*; the compiler image carries it | the compile launcher, a small program that starts each compile in its own process group with its limits, confines it with Landlock where the kernel offers it (Linux 6.12 or later keeps one compile from signalling another or reaching the network), stops it on time or on request, ends everything it left behind and writes down what the compile used. Empty, the first `silexgis-compile-launch` on the search path; not found, compiles run as before without it, and nothing is measured. Linux only |
 | `SILEXGIS__SurveyCompiler__AllowUnsandboxed` | `false` | whether `local` mode may run Therion without the sandbox when bubblewrap is not found. `false` refuses to compile at all (the capabilities say no compiler, and the API log says why); `true` runs Therion directly with the same limits and an emptied environment, and the API log warns at start-up |
 | `SILEXGIS__SurveyCompiler__TimeoutSeconds` | `600` | how long one compile may run before it is stopped, as `survey_pipeline.compile_timeout`. Values outside 10 to 7200 seconds are brought back inside that range |
 | `SILEXGIS__SurveyCompiler__MaxMemoryBytes` | `4294967296` | the address space one compile may use (4 GB): Therion and the TeX programs it starts for drawings. Never below 256 MB |
 | `SILEXGIS__SurveyCompiler__MaxOutputFileBytes` | `1073741824` | the largest single file one compile may write (1 GB). Never below 1 MB |
-| `SILEXGIS__TherionService__MaxConcurrentCompiles` | `1` | *read by the survey compiler container, not the API* (the overlay passes it through): how many compiles it runs at once; the rest wait their turn. Each compile can use up to `SILEXGIS__SurveyCompiler__MaxMemoryBytes`, so raise `SILEXGIS_THERION_MEMORY` with it. One at a time also means a run's files are the only survey files in the container while it compiles |
+| `SILEXGIS__SurveyCompiler__MaxConcurrentCompiles` | `1`; the overlay sets the compiler container's number, `2` | how many compiles the API starts at once, for uploads and repository builds together. Held to 1 to 8, and never more than the compiler says it runs at once: a survey compiler container that runs one compile at a time is sent one, and `local` mode runs one unless each compile is kept apart from the others. A compile that finds every turn taken waits for one before its own time limit starts; a repository build waits at most `SILEXGIS__Pipeline__CompileQueueWait`, an upload as long |
+| `SILEXGIS__TherionService__MaxConcurrentCompiles` | `1`; the overlay sets `2` | *read by the survey compiler container, not the API* (the overlay passes it through, and gives the API the same number): how many compiles it runs at once; the rest wait their turn. More than one is honoured only where the compile launcher runs them on a kernel whose Landlock keeps compiles apart (Linux 6.12 or later); elsewhere it is held to 1, with a warning in the container's log. Each compile can use up to `SILEXGIS__SurveyCompiler__MaxMemoryBytes`, so raise `SILEXGIS_THERION_MEMORY` with it |
 | `SILEXGIS__TherionService__EndLeftoverProcesses` | `false`; the image sets `true` | *read by the survey compiler container, not the API*: whether the service ends every other process it can see whenever no compile is running, so nothing a survey started outlives its compile and reads the next one's files. Set by the image, where every such process is one a compile started; leave it off anywhere else, where it would end the processes of the account that runs the service |
 | `SILEXGIS__TherionService__MaxProjectBytes` | `268435456` | *read by the survey compiler container, not the API* (the overlay passes it through): the most one project sent to it may hold, sources and drawings together (256 MB). A larger one is refused, that run fails (as `survey_pipeline.unexpected`), and the API log names the refusal. Never below 1 MB |
+| `SILEXGIS__SurveyCompiler__SharedWorkDir` | *(empty)*; the overlay sets `/data/compile-work` | in `service` mode, the directory the API shares with the compiler service (one volume mounted in both containers). A repository build writes its project there and the service compiles it in place, instead of receiving it as a tar — only when the service offers that (its compiles are confined with Landlock) and both sides see the same volume, which the service's `/version` and the directory's `.volume-id` tell. Empty: every project is sent as a tar |
+| `SILEXGIS__SurveyCompiler__MaxRunBytes` | `2147483648` | the most a compile's directory may hold while it runs — the project, Therion's working files and every output (2 GB). It is summed every second; a compile past it is stopped and its build or upload fails as having written too much, so one compile cannot fill a disk others share. Never below 64 MB |
+| `SILEXGIS__TherionService__PathMode` | `false`; the image sets `true` | *read by the survey compiler container, not the API*: whether it offers to compile a project the API made in the shared volume, in place. Offered only where its compiles are also confined with Landlock and nothing one compile leaves behind can reach the next: either `SILEXGIS__TherionService__EndLeftoverProcesses` is on, or the compile launcher runs them on a kernel whose Landlock keeps compiles apart (Linux 6.12 or later); `/version` says whether it is |
 | `SILEXGIS__SurveyCompiler__WorkDir` | *(empty)* | where compile runs are made, one directory per run, deleted when the run ends however it ends. Empty, `survey-work` under `SILEXGIS__Files__Root` — on the volume already sized for files. Do not point it at a memory-backed temporary directory: a run writes the project, Therion's own temporary files and every output |
 | `SILEXGIS__Pipeline__Enabled` | `false` | **experimental.** Whether a cave's survey can be built from a git repository holding its Therion project: linked on the cave's *Repository* tab, its branch watched, and each new commit built into a new version of a survey of the cave, compiled by the survey compiler above (without one a build is archived and says it was not compiled). Off, the routes answer not-found and nothing is watched. Linking and building need Write on the cave. The API runs `git`, which the packaged API image carries; a native install needs it on the search path. A build fetches one commit, never runs anything the repository holds, and refuses a configuration that gives Therion's `system` command or inputs a file outside the repository. A repository's configuration is compiled only by a sandboxed compiler (`local` with bubblewrap, or `service`); with `AllowUnsandboxed` a build is archived and not compiled |
+| `SILEXGIS__RepositoryBuilds__CompileEveryCommit` | `false` | whether every commit of a linked repository is compiled and made a new version of its survey, even a commit that changes nothing a build reads. A build first lists the files its Therion configuration reaches and compiles only when one of them, the build's settings or the compiler has changed; `false` lets a commit that changes only a README or a photo reuse the version an earlier commit made. `true` compiles every commit — for a repository whose survey a program outside Therion changes in ways the list cannot see; one link can also ask for that on its own. **A default only:** the administrator settings page (tab *Repository builds*) can change it while the application runs, and a saved value wins over this one |
 | `SILEXGIS__Pipeline__PollInterval` | `00:10:00` | how often watched branches are looked at (hours:minutes:seconds). `00:00:00` watches nothing: builds are then only started by hand |
 | `SILEXGIS__Pipeline__GitTimeout` | `00:05:00` | how long one call to `git` may take before it is stopped, as `pipeline.git_timeout` |
 | `SILEXGIS__Pipeline__MaxRepositoryBytes` | `268435456` | the most one commit's files may hold (256 MB), checked on the fetched repository and again while it is unpacked; a larger one fails as `pipeline.repository_too_large` |
@@ -3118,10 +3163,16 @@ the reasoning beside each one.
 | `SILEXGIS__Pipeline__DefaultScale` | `500` | the scale drawings are made at when a linked repository names none, as 1 to this |
 | `SILEXGIS__Pipeline__WorkDir` | *(empty)* | where a build's steps get their folders while they run; empty for `pipeline-work` under the file store's root. Each step's folders are deleted when it ends |
 | `SILEXGIS__Pipeline__StorePath` | *(empty)* | where the files a build's steps make are kept, by their content hash, so a file made twice is stored once; empty for `pipeline-store` under the file store's root. Files no kept build names any more are deleted a day after they were last used |
-| `SILEXGIS__Pipeline__StoreMinFreeBytes` | `2147483648` | a step is not started while the disk of the store has less free space than this (2 GB); it fails as `pipeline.store_full` |
+| `SILEXGIS__Pipeline__StoreMinFreeBytes` | `2147483648` | a step is not started while the disk of the store has less free space than this (2 GB). The build then queues a clean-up at once — one that removes stored files no build names any more after `SILEXGIS__Pipeline__StoreUrgentGrace` instead of a day — and its step is tried again after 30 seconds and after two minutes; still short on the last try, it fails as `pipeline.store_full` |
+| `SILEXGIS__Pipeline__StoreUrgentGrace` | `01:00:00` | how long a clean-up queued because free space ran short keeps a stored file no build names any more: one last written or used more than this long ago may be removed. Never under ten minutes. The daily clean-up keeps such a file for a day |
 | `SILEXGIS__Pipeline__MaxStepLogBytes` | `8388608` | the most log one step keeps (8 MB); what it writes after that is cut, and the log says where |
-| `SILEXGIS__Pipeline__KeepRuns` | `50` | how many ended builds each linked repository keeps; older ones are deleted once a day with their steps, logs and the files only they named |
+| `SILEXGIS__Pipeline__KeepRuns` | `50` | how many ended builds each linked repository keeps; older ones are deleted once a day with their steps, logs and the files only they named. Never fewer than `SILEXGIS__Pipeline__KeepNewestRuns`. **A default only**, as are the next three: the administrator settings page (tab *Repository builds*) changes them while the application runs, and saved values win over these |
+| `SILEXGIS__Pipeline__KeepNewestRuns` | `3` | how many of a repository's newest ended builds no limit removes, held to 1 to 20. A repository whose newest builds alone are over its space limit stops building, and each build it is asked for fails as `pipeline.project_store_full` |
+| `SILEXGIS__Pipeline__ProjectStoreMaxBytes` | `5368709120` | the most space one repository's builds may take (5 GB), counted over the distinct stored files their rows name; `0` for no limit. Checked before a build's first step: the repository's oldest ended builds are removed until it fits, and only when that is not enough is the build refused, as `pipeline.project_store_full`. A build that has started is never stopped by it |
+| `SILEXGIS__Pipeline__StoreMaxBytes` | `21474836480` | the most space all repositories' builds may take together (20 GB), counted the same way, a file two repositories name once; `0` for no limit. Handled as the per-repository limit, over every repository's oldest ended builds; refused as `pipeline.store_full`. Full administrators are told each time a build is refused by it or by the per-repository limit. It is separate from `SILEXGIS__Files__MaxTotalStoreBytes`: the build store is not in the file store |
 | `SILEXGIS__Pipeline__CancelGrace` | `00:00:15` | how long a step asked to stop is given to stop before the build stops waiting for it (hours:minutes:seconds) |
+| `SILEXGIS__Pipeline__StepWorkers` | `2` | how many build steps the API runs at once, each worker one step at a time; held to 1 to 8. One linked repository still builds one commit at a time, so two workers are two repositories building side by side. A step another worker is already running — a job handed on from a worker thought lost — waits for it rather than running beside it. Compiles are bounded apart from this, by `SILEXGIS__SurveyCompiler__MaxConcurrentCompiles`: a worker whose compile waits for a turn is busy meanwhile |
+| `SILEXGIS__Pipeline__CompileQueueWait` | `00:10:00` | how long a build's compile, and an upload's, waits for a free compiler before giving up for now (hours:minutes:seconds). A build's step is then tried again by the queue, and fails as `pipeline.compiler_busy` when it has no attempt left; an upload fails as `survey_pipeline.compiler_unavailable`, which *Rerun* recovers. Each such wait spends one of a step's three attempts, which is why it is minutes and not hours |
 | `SILEXGIS__Analysis__Whitebox__Mode` | `none` | whether and where WhiteboxTools runs the terrain analyses that need it (see *Terrain analysis with WhiteboxTools (optional)*). `none` runs nothing: those analyses are listed as not available. `local` starts the `whitebox_tools` program installed beside the API, inside a bubblewrap sandbox. `service` hands each run to the analysis container; a service that does not answer fails that run as not available, and the job queue tries it again. **Checked at start:** any other value stops the application with a message naming the setting |
 | `SILEXGIS__Analysis__Whitebox__Url` | *(empty)* | the analysis service's address in `service` mode. The overlay sets it to `http://whitebox:3200`. **Checked at start:** `service` without an `http` or `https` address stops the application |
 | `SILEXGIS__Analysis__Whitebox__WhiteboxPath` | *(empty)* | the WhiteboxTools program `local` mode runs. Empty, the first `whitebox_tools` on the search path. Its folder (which holds the program's `settings.json`) is made visible to the sandbox read-only |

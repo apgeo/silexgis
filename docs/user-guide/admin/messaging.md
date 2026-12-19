@@ -163,6 +163,19 @@ newest's) and the size at which the cave's *Surveys* card and the status page wa
 versions hold a lot (`SILEXGIS__SurveyUploads__OlderVersionsWarnMegabytes`, 500 MB by default).
 Both are set in the deployment's environment; the tab names them.
 
+## Repository builds
+
+The **Repository builds** tab holds choices about surveys built from a linked Therion repository
+(see [Uploading surveys from TopoDroid](../features/topodroid-uploads.md)).
+
+**Compile every commit** — off unless switched on. Off, a build first lists the files the
+repository's Therion configuration reaches, and a commit that changes none of them keeps the version
+an earlier commit made, so a commit that only edits a README or adds a photo costs no compile and
+makes no new version. On, every new commit of every linked repository is compiled and becomes a new
+version. A single repository can ask for the same on its own card; switching it on here covers them
+all, and a repository cannot opt out of it. The deployment's environment can set it too
+(`SILEXGIS__RepositoryBuilds__CompileEveryCommit`); what is saved here replaces that.
+
 ## Map symbols
 
 The **Map symbols** tab chooses how cave entrances are drawn — on the map, in the 3D view and on
