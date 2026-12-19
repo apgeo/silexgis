@@ -42,9 +42,15 @@ vi.mock('./client.ts', () => ({
   retryQuery: () => false,
 }));
 
-const { PIPELINE_LOG_POLL_MS, PIPELINE_RUN_POLL_MS, usePipelineRun, usePipelineRuns, usePipelineStepLog } = await import(
-  './hooks.ts'
-);
+const {
+  PIPELINE_LOG_POLL_MS,
+  PIPELINE_QUEUE_POLL_MS,
+  PIPELINE_RUN_POLL_MS,
+  usePipelineQueue,
+  usePipelineRun,
+  usePipelineRuns,
+  usePipelineStepLog,
+} = await import('./hooks.ts');
 
 /**
  * A build's polls follow something that has not ended. Once the server refuses — the build was
@@ -117,6 +123,30 @@ describe("a build's polls", () => {
 
     await waitOut(PIPELINE_LOG_POLL_MS * 5);
     expect(asked.length).toBe(1);
+  });
+
+  it('stop asking how the queue stands once the administrators\' page is refused', async () => {
+    answers = ['running', 'refused'];
+    const { wrapper, status } = harness();
+    renderHook(() => usePipelineQueue(), { wrapper });
+
+    await waitOut(1);
+    await waitOut(PIPELINE_QUEUE_POLL_MS);
+    expect(asked.length).toBe(2);
+    expect(status()).toBe('error');
+
+    await waitOut(PIPELINE_QUEUE_POLL_MS * 5);
+    expect(asked.length).toBe(2);
+  });
+
+  it('keep asking how the queue stands while the answers are good', async () => {
+    answers = ['running'];
+    const { wrapper } = harness();
+    renderHook(() => usePipelineQueue(), { wrapper });
+
+    await waitOut(1);
+    await waitOut(PIPELINE_QUEUE_POLL_MS * 2);
+    expect(asked.length).toBe(3);
   });
 
   it('keep asking while the answers are good and the build has not ended', async () => {

@@ -564,7 +564,7 @@ export default function CaveDetailPage() {
 
       {/* Where the cave's survey is kept in a git repository, the repository its versions are built
           from; directly under the surveys those versions join. */}
-      {id && <CaveRepositoriesSection caveId={id} canEdit={canEdit} />}
+      {id && <CaveRepositoriesSection caveId={id} />}
 
       {id && <SurveyModelSection caveId={id} caveName={cave.name} canEdit={canEdit} />}
 

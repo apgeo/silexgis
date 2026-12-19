@@ -6,8 +6,9 @@ import i18n from '../../i18n';
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 /**
- * What a request about a build — stopping it, running it again — can be refused with, in the words
- * of somebody who has to act on it. Anything not listed falls back to a general sentence.
+ * What a request about a linked repository or a build — saving, building, stopping, running again —
+ * can be refused with, in the words of somebody who has to act on it. Anything not listed falls
+ * back to a general sentence.
  *
  * Exported so the wording can be checked against both locales: the keys are looked up through a
  * variable, which hides every one of them from the scan that catches a key nobody translated.
@@ -21,16 +22,33 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_run.step_unknown': 'pipelines.refusals.stepUnknown',
   'pipeline_run.not_retryable': 'pipelines.refusals.notRetryable',
   'pipeline_run.superseded': 'pipelines.refusals.superseded',
+  'pipeline_run.keep_limit': 'pipelines.refusals.keepLimit',
+  'pipeline_project.kept_builds': 'pipelines.refusals.keptBuilds',
   'pipeline_project.busy': 'pipelines.busy',
   'pipeline_project.not_found': 'pipelines.refusals.projectNotFound',
   'pipeline.disabled': 'pipelines.refusals.disabled',
   'acl.forbidden': 'pipelines.refusals.forbidden',
+  'pipeline_project.cave_write_required': 'pipelines.rights.caveWriteRequired',
+  'pipeline_project.owner_unconfirmed': 'pipelines.rights.ownerUnconfirmed',
+  'pipeline_project.hand_over_exceeds': 'pipelines.rights.handOverExceeds',
+  'pipeline_project.owner_unfit': 'pipelines.rights.ownerUnfit',
+  'pipeline_project.audience_manage_required': 'pipelines.rights.audienceManageRequired',
+  'pipeline_project.caving_group_unknown': 'pipelines.audience.clubUnknown',
+  'pipeline_template.retired': 'pipelines.templateErrors.retired',
+  'access.caving_group_binding_forbidden': 'pipelines.audience.bindingForbidden',
 };
 
-/** The sentence for a refused request about a build. */
+/**
+ * The sentence for a refused request about a build. The keep limit's sentence names the limit the
+ * refusal carries, so it says what the server counted, whatever this client was built with.
+ */
 export function pipelineRequestErrorText(error: unknown, t: Translate): string {
   const key = error instanceof ApiError && error.code ? PIPELINE_REQUEST_ERROR_KEYS[error.code] : undefined;
-  return key ? t(key) : t('common.saveFailed');
+  if (!key) {
+    return t('common.saveFailed');
+  }
+  const limit = error instanceof ApiError ? error.problem?.['limit'] : undefined;
+  return t(key, { max: typeof limit === 'number' ? limit : 10 });
 }
 
 /** The part of a code after its area, which names its sentence: `pipeline.git_auth` → `git_auth`. */

@@ -81,6 +81,16 @@ import {
 } from '../pages/admin/terrain/terrainDerivative.ts';
 import { TERRAIN_PROBLEM_MESSAGE_KEYS } from '../pages/admin/terrain/terrainProblems.ts';
 import { SURVEY_MODEL_PROBLEM_MESSAGE_KEYS } from '../pages/caves/surveyModelProblems.ts';
+import {
+  ARTEFACT_KINDS,
+  COMPILER_MODES,
+  CONFINEMENTS,
+  CONFINEMENT_SCOPES,
+  JOB_LANES,
+  KILLED_BY_REASONS,
+  SERVICE_STATES,
+  STEP_TYPES,
+} from '../pages/caves/pipelineResources.ts';
 import { SETTINGS_SECTIONS } from '../pages/settings/sections.ts';
 import { RECORD_GROUPINGS } from '../pages/calendar/recordGrouping.ts';
 import type { TerrainDepthBand } from '../pages/admin/terrain/terrainDepth.ts';
@@ -150,6 +160,8 @@ const accessDomains: Record<AccessDomainName, true> = {
   terrain: true,
   uploadReview: true,
   scanProfiles: true,
+  pipelineProjects: true,
+  pipelineTemplates: true,
 };
 
 /**
@@ -954,6 +966,32 @@ describe('i18n locales', () => {
     ] as const) {
       expect(Object.keys(enNames).sort()).toEqual([...values].sort());
       expect(Object.keys(roNames).sort()).toEqual([...values].sort());
+    }
+  });
+
+  /**
+   * A build's files, the reason a step was stopped, and the queue page's lanes, compiler modes,
+   * confinements, confinement scopes and step types are each printed through a key built from the value. Step types and
+   * file kinds carry a dot, so their words sit one level deeper and are read back as dotted paths.
+   */
+  it('every build file kind, stop reason, lane, compiler mode, confinement, confinement scope and step type is named in both locales, and nothing else', () => {
+    const leaves = (branch: object, prefix = ''): string[] =>
+      Object.entries(branch).flatMap(([key, value]) =>
+        typeof value === 'object' && value !== null ? leaves(value as object, `${prefix}${key}.`) : [`${prefix}${key}`],
+      );
+    for (const locale of [en, ro]) {
+      for (const [values, branch] of [
+        [ARTEFACT_KINDS, locale.pipelines.fileKind],
+        [KILLED_BY_REASONS, locale.pipelines.killedBy],
+        [STEP_TYPES, locale.pipelines.stepType],
+        [JOB_LANES, locale.admin.pipelines.lane],
+        [COMPILER_MODES, locale.admin.pipelines.mode],
+        [CONFINEMENTS, locale.admin.pipelines.confinement],
+        [CONFINEMENT_SCOPES, locale.admin.pipelines.scope],
+        [SERVICE_STATES, locale.admin.pipelines.serviceState],
+      ] as const) {
+        expect(leaves(branch).sort()).toEqual([...values].sort());
+      }
     }
   });
 

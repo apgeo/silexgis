@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState, type Key } from 'react';
 import {
+  Alert,
   App,
   Card,
   Checkbox,
@@ -22,20 +23,24 @@ import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client.ts';
+import { DownloadError, downloadFile, pipelineArtefactUrl } from '../../api/download.ts';
 import {
   queryKeys,
   useBuildPipelineProject,
   useCancelPipelineRun,
   useDeletePipelineProject,
+  usePipelineLinkOptions,
+  useKeepPipelineRun,
+  usePipelineArtefacts,
   usePipelineProjects,
   usePipelineRun,
   usePipelineRuns,
   usePipelineStatus,
   usePipelineStepLog,
   useRetryPipelineRun,
-  useSavePipelineProject,
+  useSetPipelineProjectStoreLimit,
+  type PipelineArtefact,
   type PipelineProject,
-  type PipelineProjectRequest,
   type PipelineRun,
   type PipelineRunStatus,
   type PipelineStep,
@@ -44,6 +49,20 @@ import Button from '../../components/Button.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { FONT_SIZE } from '../../theme.ts';
 import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepNameKey } from './pipelineProblems.ts';
+import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
+import HandOverDialog from './HandOverDialog.tsx';
+import RepositoryLinkDialog from './RepositoryLinkDialog.tsx';
+import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
+import { configurationOf } from '../../components/pipelines/pipelineDefinition.ts';
+import {
+  LARGE_FILE_BYTES,
+  artefactKindText,
+  artefactsByStep,
+  killedByText,
+  resourceFigures,
+  stageText,
+} from './pipelineResources.ts';
+import { formatSize } from '../../components/attachments/fileFormat.ts';
 
 const STATUS_COLOURS: Record<PipelineRunStatus, string> = {
   queued: 'default',
@@ -54,22 +73,10 @@ const STATUS_COLOURS: Record<PipelineRunStatus, string> = {
   cancelled: 'warning',
 };
 
-/** The name of the file in a repository's commit that describes its build. */
-const PIPELINE_FILE_NAME = 'silexgis.pipeline.yaml';
-
 const unfinished = (status: PipelineRunStatus) => status === 'queued' || status === 'running';
 
-interface ProjectForm {
-  name: string;
-  repositoryUrl: string;
-  branch: string;
-  thconfig: string;
-  scale?: number | null;
-  username?: string;
-  token?: string;
-  clearToken: boolean;
-  watching: boolean;
-}
+/** A gibibyte: the unit space limits are typed in, as on the settings page. */
+const GIB = 1024 * 1024 * 1024;
 
 /**
  * The git repositories a cave's survey is built from, where the installation offers that: each
@@ -80,18 +87,28 @@ interface ProjectForm {
  * survey (the server answers as if the cave had none). A cave with no repository shows the card
  * only to somebody who may link one.
  *
- * The token a repository is read with is never shown back: the form says whether one is kept, and
- * replaces it only when a new one is typed.
+ * Every control is drawn from what the server says the caller may do: with each repository, from
+ * its own rights — a repository has an owner, a club and rules of its own — and for linking a new
+ * one, from whether the caller may change the cave. The page holds no copy of the rule.
  */
-export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: string; canEdit: boolean }) {
+export default function CaveRepositoriesSection({ caveId }: { caveId: string }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const { data: status } = usePipelineStatus();
   const enabled = status?.enabled === true;
   const { data: projects } = usePipelineProjects(caveId, enabled);
+  // Asked only once the cave's repositories have been answered: a caller the server answers as if
+  // the cave had no survey would be refused the options in the same way, and every refused request
+  // is one more failed resource in the browser's console.
+  const { data: linkOptions } = usePipelineLinkOptions(caveId, enabled && projects != null);
+  const canLink = linkOptions?.canLink === true;
   const build = useBuildPipelineProject(caveId);
   const remove = useDeletePipelineProject(caveId);
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState<PipelineProject | 'new' | null>(null);
+  const [granting, setGranting] = useState<PipelineProject | null>(null);
+  const [handingOver, setHandingOver] = useState<PipelineProject | null>(null);
+  const [limiting, setLimiting] = useState<PipelineProject | null>(null);
   // Which repositories are open: only an open one asks for its builds, so a card with many
   // repositories does not ask for, and poll, the builds of every one of them.
   const [expanded, setExpanded] = useState<readonly Key[]>([]);
@@ -99,7 +116,7 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
   if (!enabled || projects == null) {
     return null;
   }
-  if (projects.length === 0 && !canEdit) {
+  if (projects.length === 0 && !canLink) {
     return null;
   }
 
@@ -108,9 +125,7 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
       await build.mutateAsync(project.id);
       message.success(t('pipelines.buildQueued'));
     } catch (error) {
-      message.error(
-        error instanceof ApiError && error.code === 'pipeline_project.busy' ? t('pipelines.busy') : t('common.saveFailed'),
-      );
+      message.error(pipelineRequestErrorText(error, t));
     }
   };
 
@@ -123,7 +138,7 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
         </Flex>
       }
       extra={
-        canEdit && (
+        canLink && (
           <Button size="small" onClick={() => setEditing('new')} data-testid="pipeline-add">
             {t('pipelines.add')}
           </Button>
@@ -153,16 +168,52 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
           onExpandedRowsChange: setExpanded,
         }}
         columns={[
-          { title: t('pipelines.name'), dataIndex: 'name' },
+          {
+            title: t('pipelines.name'),
+            render: (_, project) => (
+              <Flex vertical gap={2}>
+                <Typography.Text>{project.name}</Typography.Text>
+                <Typography.Text type="secondary" data-testid={`pipeline-owner-${project.id}`}>
+                  {t('pipelines.rights.ownedBy', { name: project.owner.name })}
+                </Typography.Text>
+                {project.templateState && project.templateState !== 'current' && (
+                  <Tooltip title={t(`pipelines.templates.linkStates.${project.templateState}Hint`, { template: project.template })}>
+                    <Tag color={project.templateState === 'newer' ? 'blue' : 'warning'} data-testid={`pipeline-template-state-${project.id}`}>
+                      {t(`pipelines.templates.linkStates.${project.templateState}`)}
+                    </Tag>
+                  </Tooltip>
+                )}
+              </Flex>
+            ),
+          },
           {
             title: t('pipelines.repository'),
             render: (_, project) => (
               <Flex vertical>
                 <Typography.Text copyable={{ text: project.repositoryUrl }}>{project.repositoryUrl}</Typography.Text>
                 <Typography.Text type="secondary">
-                  {project.branch} · {project.thconfig}
+                  {[project.branch, configurationOf(project.definition)].filter(Boolean).join(' · ')}
                 </Typography.Text>
+                <StoreUse project={project} />
                 <DefinitionNote projectId={project.id} open={expanded.includes(project.id)} />
+                {project.watchPausedCode && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginTop: 4 }}
+                    title={
+                      project.watchPausedCode === 'pipeline_project.owner_unconfirmed'
+                        ? t('pipelines.rights.pausedUnconfirmed')
+                        : t('pipelines.rights.pausedUnfit')
+                    }
+                    data-testid={`pipeline-paused-${project.id}`}
+                  />
+                )}
+                {project.audienceWiderThanCave && (
+                  <Typography.Text type="warning" data-testid={`pipeline-audience-wider-${project.id}`}>
+                    {t('pipelines.audience.widerThanCave')}
+                  </Typography.Text>
+                )}
               </Flex>
             ),
           },
@@ -189,48 +240,161 @@ export default function CaveRepositoriesSection({ caveId, canEdit }: { caveId: s
           {
             title: <HiddenTitle>{t('pipelines.actions')}</HiddenTitle>,
             render: (_, project) =>
-              project.writable && (
+              (project.can.build ||
+                project.can.edit ||
+                project.can.unlink ||
+                project.can.manage ||
+                project.can.handOver ||
+                project.canSetStoreLimit) && (
                 <Flex gap={4} wrap>
-                  <Button
-                    size="small"
-                    type="primary"
-                    loading={build.isPending && build.variables === project.id}
-                    onClick={() => void startBuild(project)}
-                    data-testid={`pipeline-build-${project.id}`}
-                  >
-                    {t('pipelines.buildNow')}
-                  </Button>
-                  <Button size="small" onClick={() => setEditing(project)} data-testid={`pipeline-edit-${project.id}`}>
-                    {t('common.edit')}
-                  </Button>
-                  <Popconfirm
-                    title={t('pipelines.removeConfirm')}
-                    onConfirm={async () => {
-                      try {
-                        await remove.mutateAsync(project.id);
-                      } catch {
-                        message.error(t('common.deleteFailed'));
-                      }
-                    }}
-                  >
-                    <Button size="small" type="text" danger data-testid={`pipeline-remove-${project.id}`}>
-                      {t('pipelines.remove')}
+                  {project.can.build && (
+                    <Button
+                      size="small"
+                      type="primary"
+                      loading={build.isPending && build.variables === project.id}
+                      onClick={() => void startBuild(project)}
+                      data-testid={`pipeline-build-${project.id}`}
+                    >
+                      {t('pipelines.buildNow')}
                     </Button>
-                  </Popconfirm>
+                  )}
+                  {project.can.edit && (
+                    <Button size="small" onClick={() => setEditing(project)} data-testid={`pipeline-edit-${project.id}`}>
+                      {t('common.edit')}
+                    </Button>
+                  )}
+                  {project.can.manage && (
+                    <Button size="small" onClick={() => setGranting(project)} data-testid={`pipeline-access-${project.id}`}>
+                      {t('pipelines.rights.access')}
+                    </Button>
+                  )}
+                  {project.can.handOver && (
+                    <Button size="small" onClick={() => setHandingOver(project)} data-testid={`pipeline-hand-over-${project.id}`}>
+                      {t('pipelines.rights.handOver')}
+                    </Button>
+                  )}
+                  {project.canSetStoreLimit && (
+                    <Button size="small" onClick={() => setLimiting(project)} data-testid={`pipeline-store-limit-${project.id}`}>
+                      {t('pipelines.storeLimit')}
+                    </Button>
+                  )}
+                  {project.can.unlink && (
+                    // Kept builds go with the repository, so the question says how many: the
+                    // server refuses to unlink one with kept builds unless it is told the person
+                    // was asked.
+                    <Popconfirm
+                      title={
+                        project.keptRuns > 0
+                          ? t('pipelines.removeConfirmKept', { count: project.keptRuns })
+                          : t('pipelines.removeConfirm')
+                      }
+                      onConfirm={async () => {
+                        try {
+                          await remove.mutateAsync({ id: project.id, deleteKept: project.keptRuns > 0 });
+                        } catch (error) {
+                          if (error instanceof ApiError && error.code === 'pipeline_project.kept_builds') {
+                            // Kept since this page read the count: read it again, so the next
+                            // question names them.
+                            void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) });
+                            message.error(pipelineRequestErrorText(error, t));
+                          } else {
+                            message.error(t('common.deleteFailed'));
+                          }
+                        }
+                      }}
+                    >
+                      <Button size="small" type="text" danger data-testid={`pipeline-remove-${project.id}`}>
+                        {t('pipelines.remove')}
+                      </Button>
+                    </Popconfirm>
+                  )}
                 </Flex>
               ),
           },
         ]}
       />
       {editing && (
-        <ProjectModal
+        <RepositoryLinkDialog
           caveId={caveId}
           project={editing === 'new' ? null : editing}
           localRepositories={status.localRepositories}
           onClose={() => setEditing(null)}
         />
       )}
+      {granting && (
+        <PermissionsModal entityType="pipelineProject" entityId={granting.id} open onClose={() => setGranting(null)} />
+      )}
+      {handingOver && <HandOverDialog caveId={caveId} project={handingOver} onClose={() => setHandingOver(null)} />}
+      {limiting && <StoreLimitModal caveId={caveId} project={limiting} onClose={() => setLimiting(null)} />}
     </Card>
+  );
+}
+
+/**
+ * What a repository's builds take against the space they may, and how many of them are kept;
+ * marked when a full administrator gave this repository a limit of its own.
+ */
+function StoreUse({ project }: { project: PipelineProject }) {
+  const { t } = useTranslation();
+  const figures = {
+    used: formatSize(project.storeBytes),
+    kept: project.keptRuns,
+    max: project.maxKeptRuns,
+  };
+  return (
+    <Flex gap={4} wrap align="center" data-testid={`pipeline-store-${project.id}`}>
+      <Typography.Text type="secondary">
+        {project.storeLimitBytes != null
+          ? t('pipelines.storeUse', { ...figures, limit: formatSize(project.storeLimitBytes) })
+          : t('pipelines.storeUseNoLimit', figures)}
+      </Typography.Text>
+      {project.storeMaxBytes != null && <Tag data-testid={`pipeline-store-own-${project.id}`}>{t('pipelines.storeOwnLimit')}</Tag>}
+    </Flex>
+  );
+}
+
+/**
+ * A full administrator's space limit for one repository: a figure in gigabytes, or nothing for the
+ * installation's limit for every repository.
+ */
+function StoreLimitModal({ caveId, project, onClose }: { caveId: string; project: PipelineProject; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const [form] = Form.useForm<{ gb: number | null }>();
+  const save = useSetPipelineProjectStoreLimit(caveId);
+
+  const submit = async () => {
+    const { gb } = await form.validateFields();
+    try {
+      await save.mutateAsync({ id: project.id, storeMaxBytes: gb ? Math.round(gb * GIB) : null });
+      message.success(t('pipelines.storeLimitSaved'));
+      onClose();
+    } catch {
+      message.error(t('common.saveFailed'));
+    }
+  };
+
+  return (
+    <Modal
+      open
+      title={t('pipelines.storeLimitTitle')}
+      okText={t('common.save')}
+      onOk={() => void submit()}
+      confirmLoading={save.isPending}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary">{t('pipelines.storeLimitExplanation')}</Typography.Paragraph>
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ gb: project.storeMaxBytes != null ? Math.round((project.storeMaxBytes / GIB) * 100) / 100 : null }}
+      >
+        <Form.Item name="gb" label={t('pipelines.storeLimitGb')}>
+          <InputNumber min={0.01} max={1_000_000} step={1} style={{ width: '100%' }} data-testid="pipeline-store-limit-gb" />
+        </Form.Item>
+      </Form>
+    </Modal>
   );
 }
 
@@ -254,10 +418,6 @@ function DefinitionNote({ projectId, open }: { projectId: string; open: boolean 
   );
 }
 
-/** Whether the newest build that was planned at all was planned from the commit's pipeline file. */
-const latestFromFile = (runs: PipelineRun[] | undefined) =>
-  runs?.find((run) => run.definitionSource !== null)?.definitionSource === 'repository';
-
 /**
  * A repository's latest builds, each with its steps and, once it has become one, a link to the
  * version of the survey it made. A build opens to its steps, their logs for those who may change
@@ -268,10 +428,13 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const { data: runs } = usePipelineRuns(project.id);
+  const [keptOnly, setKeptOnly] = useState(false);
+  const { data: runs } = usePipelineRuns(project.id, true, keptOnly);
   const cancel = useCancelPipelineRun(project.id);
   const retry = useRetryPipelineRun(project.id);
+  const keep = useKeepPipelineRun(caveId, project.id);
   const [log, setLog] = useState<{ runId: string; step: PipelineStep } | null>(null);
+  const [keeping, setKeeping] = useState<PipelineRun | null>(null);
 
   // A build that ends has added or finished a version of the cave's survey: the surveys card
   // above, which stops asking once its own versions have ended, is told to ask again, and so is
@@ -303,8 +466,25 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
     }
   };
 
+  const unkeep = async (run: PipelineRun) => {
+    try {
+      await keep.mutateAsync({ runId: run.id, keep: false });
+      message.success(t('pipelines.unkept'));
+    } catch (error) {
+      message.error(pipelineRequestErrorText(error, t));
+    }
+  };
+
   return (
     <>
+      <Checkbox
+        checked={keptOnly}
+        onChange={(event) => setKeptOnly(event.target.checked)}
+        style={{ marginBottom: 8 }}
+        data-testid={`pipeline-kept-only-${project.id}`}
+      >
+        {t('pipelines.keptOnly')}
+      </Checkbox>
       <Table<PipelineRun>
         scroll={{ x: 'max-content' }}
         rowKey="id"
@@ -312,14 +492,14 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
         pagination={false}
         loading={!runs}
         dataSource={runs ?? []}
-        locale={{ emptyText: t('pipelines.noRuns') }}
+        locale={{ emptyText: keptOnly ? t('pipelines.noKeptRuns') : t('pipelines.noRuns') }}
         data-testid={`pipeline-runs-${project.id}`}
         expandable={{
           columnTitle: <HiddenTitle>{t('a11y.expandColumn')}</HiddenTitle>,
           expandedRowRender: (run) => (
             <RunDetail
               run={run}
-              mayReadLogs={project.writable}
+              mayReadLogs={project.can.logs}
               onLog={(step) => setLog({ runId: run.id, step })}
               onRunAgain={(fromStep) => void runAgain(run, fromStep)}
               retrying={retry.isPending}
@@ -342,6 +522,13 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
                   {t(`pipelines.statuses.${run.status}`)}
                 </Tag>
                 {run.cancelRequested && unfinished(run.status) && <Tag>{t('pipelines.stopping')}</Tag>}
+                {run.keptAt && (
+                  <Tooltip title={t('pipelines.keptHint', { date: new Date(run.keptAt).toLocaleDateString(i18n.language) })}>
+                    <Tag color="gold" data-testid={`pipeline-run-kept-${run.id}`}>
+                      {t('pipelines.kept')}
+                    </Tag>
+                  </Tooltip>
+                )}
               </Flex>
             ),
           },
@@ -364,6 +551,11 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
                 {run.errorCode && (
                   <Typography.Text type="danger">{pipelineErrorText(run.errorCode, run.errorMessage, t)}</Typography.Text>
                 )}
+                {run.keptNote && (
+                  <Typography.Text italic data-testid={`pipeline-run-kept-note-${run.id}`}>
+                    {run.keptNote}
+                  </Typography.Text>
+                )}
                 {run.warnings.map((warning) => (
                   <Typography.Text key={warning.code} type="secondary" data-testid={`pipeline-run-warning-${run.id}`}>
                     {pipelineWarningText(warning.code, warning.message, t)}
@@ -380,7 +572,34 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
           {
             title: <HiddenTitle>{t('pipelines.actions')}</HiddenTitle>,
             render: (_, run) => (
-              <Flex gap={4} wrap>
+              <Flex gap={4} wrap align="center">
+                {run.canKeep &&
+                  (run.keptAt ? (
+                    <>
+                      <Popconfirm title={t('pipelines.unkeepConfirm')} onConfirm={() => unkeep(run)}>
+                        <Switch
+                          size="small"
+                          checked
+                          checkedChildren={t('pipelines.keep')}
+                          loading={keep.isPending && keep.variables?.runId === run.id}
+                          aria-label={t('pipelines.unkeep')}
+                          data-testid={`pipeline-keep-${run.id}`}
+                        />
+                      </Popconfirm>
+                      <Button size="small" type="link" onClick={() => setKeeping(run)} data-testid={`pipeline-keep-note-${run.id}`}>
+                        {t('pipelines.editKeepNote')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Switch
+                      size="small"
+                      checked={false}
+                      unCheckedChildren={t('pipelines.keep')}
+                      onChange={() => setKeeping(run)}
+                      aria-label={t('pipelines.keepTitle')}
+                      data-testid={`pipeline-keep-${run.id}`}
+                    />
+                  ))}
                 {run.canCancel && (
                   <Popconfirm title={t('pipelines.cancelConfirm')} onConfirm={() => stop(run)}>
                     <Button size="small" danger loading={cancel.isPending && cancel.variables === run.id} data-testid={`pipeline-cancel-${run.id}`}>
@@ -399,7 +618,7 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
                   </Button>
                 )}
                 {/* Where the button would be for a build that stopped short: only the latest can be run again. */}
-                {project.writable && run.superseded && (run.status === 'failed' || run.status === 'cancelled') && (
+                {project.can.build && run.superseded && (run.status === 'failed' || run.status === 'cancelled') && (
                   <Tooltip title={t('pipelines.supersededHint')}>
                     <Tag data-testid={`pipeline-run-superseded-${run.id}`}>{t('pipelines.superseded')}</Tag>
                   </Tooltip>
@@ -410,7 +629,70 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
         ]}
       />
       {log && <StepLogDrawer runId={log.runId} step={log.step} onClose={() => setLog(null)} />}
+      {keeping && (
+        <KeepModal
+          run={keeping}
+          max={project.maxKeptRuns}
+          saving={keep.isPending}
+          onKeep={async (note) => {
+            try {
+              await keep.mutateAsync({ runId: keeping.id, keep: true, note });
+              message.success(t('pipelines.keepSaved'));
+              setKeeping(null);
+            } catch (error) {
+              message.error(pipelineRequestErrorText(error, t));
+            }
+          }}
+          onClose={() => setKeeping(null)}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * Keeping a build, with a note saying why: what keeping does, the limit of builds kept, and the
+ * note, which a build kept already has replaced.
+ */
+function KeepModal({
+  run,
+  max,
+  saving,
+  onKeep,
+  onClose,
+}: {
+  run: PipelineRun;
+  max: number;
+  saving: boolean;
+  onKeep: (note: string | null) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [note, setNote] = useState(run.keptNote ?? '');
+  return (
+    <Modal
+      open
+      title={t('pipelines.keepTitle')}
+      okText={t('pipelines.keep')}
+      onOk={() => void onKeep(note.trim() || null)}
+      confirmLoading={saving}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary">{t('pipelines.keepExplanation', { max })}</Typography.Paragraph>
+      <Form layout="vertical">
+        <Form.Item label={t('pipelines.keepNote')}>
+          <Input
+            value={note}
+            maxLength={300}
+            showCount
+            placeholder={t('pipelines.keepNotePlaceholder')}
+            onChange={(event) => setNote(event.target.value)}
+            data-testid="pipeline-keep-note"
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
   );
 }
 
@@ -487,17 +769,47 @@ function RunDetail({
             title: t('pipelines.duration'),
             render: (_, step) => {
               const seconds = durationSeconds(step);
-              return seconds === null ? '—' : t('pipelines.seconds', { value: seconds });
+              const figures = resourceFigures(step.resources, t);
+              const killedBy = killedByText(step.resources?.killedBy, t);
+              return (
+                <Flex vertical gap={2}>
+                  <span>{seconds === null ? '—' : t('pipelines.seconds', { value: seconds })}</span>
+                  {figures.length > 0 && (
+                    <Tooltip title={step.resources?.maxRssBytes != null ? t('pipelines.peakMemoryHint') : undefined}>
+                      <Typography.Text type="secondary" data-testid={`pipeline-step-figures-${run.id}-${step.stepId}`}>
+                        {figures.join(' · ')}
+                      </Typography.Text>
+                    </Tooltip>
+                  )}
+                  {killedBy && (
+                    <Tooltip
+                      title={
+                        step.resources?.killedBy === 'cpu'
+                          ? t('pipelines.killedByCpuHint')
+                          : step.resources?.killedBy === 'oom'
+                            ? t('pipelines.killedByOomHint')
+                            : undefined
+                      }
+                    >
+                      <Tag color="warning" data-testid={`pipeline-step-killed-${run.id}-${step.stepId}`}>
+                        {killedBy}
+                      </Tag>
+                    </Tooltip>
+                  )}
+                </Flex>
+              );
             },
           },
           {
             title: <HiddenTitle>{t('pipelines.details')}</HiddenTitle>,
             render: (_, step) => (
               <Flex vertical gap={2}>
-                {step.status === 'running' && step.progressMessage && (
-                  <Typography.Text type="secondary">{step.progressMessage}</Typography.Text>
+                {step.status === 'running' && stageText(step.progressCode, step.progressMessage, t) && (
+                  <Typography.Text type="secondary" data-testid={`pipeline-step-stage-${run.id}-${step.stepId}`}>
+                    {stageText(step.progressCode, step.progressMessage, t)}
+                  </Typography.Text>
                 )}
-                {step.status === 'failed' && step.errorCode && (
+                {(step.status === 'failed' || step.status === 'cancelled') && step.errorCode && (
                   <Typography.Text type="danger">{pipelineErrorText(step.errorCode, step.errorMessage, t)}</Typography.Text>
                 )}
               </Flex>
@@ -527,6 +839,108 @@ function RunDetail({
           },
         ]}
       />
+      {run.warnings.length > 0 && (
+        <Flex vertical gap={4} data-testid={`pipeline-run-notes-${run.id}`}>
+          {run.warnings.map((note) => (
+            <Alert
+              key={note.code}
+              type={INFORMATION_NOTES.has(note.code) ? 'info' : 'warning'}
+              showIcon
+              title={pipelineWarningText(note.code, note.message, t)}
+              data-testid={`pipeline-run-note-${run.id}-${note.code}`}
+            />
+          ))}
+        </Flex>
+      )}
+      {!unfinished(run.status) && <RunFiles runId={run.id} />}
+    </Flex>
+  );
+}
+
+/**
+ * The notes a build's steps give that say how it went rather than warn: nothing it reads had
+ * changed, or it was set to compile every commit. Every other note is something the reader should
+ * act on or tell an administrator.
+ */
+const INFORMATION_NOTES = new Set(['pipeline.unchanged', 'pipeline.every_commit']);
+
+/**
+ * The files an ended build made, grouped by the step that made them: each a button that fetches it
+ * with the account's token and hands it to the browser to save. A link the browser followed by
+ * itself would carry no token and be refused; the server answers a reader of the cave with the
+ * compiled outputs alone, and only somebody who may place the cave exactly with anything.
+ */
+function RunFiles({ runId }: { runId: string }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const queryClient = useQueryClient();
+  const { data: files, isError } = usePipelineArtefacts(runId, true);
+  const [loading, setLoading] = useState<string | null>(null);
+
+  const save = async (file: PipelineArtefact) => {
+    setLoading(file.id);
+    try {
+      await downloadFile(pipelineArtefactUrl(runId, file.id));
+    } catch (error) {
+      // The list was right when it was read: a file gone since, or a right lost since, is said as
+      // such, and the list is read again so it stops offering what the server will not hand over.
+      const status = error instanceof DownloadError ? error.status : undefined;
+      if (status === 404 || status === 403) {
+        message.error(t(status === 404 ? 'pipelines.fileNoLongerThere' : 'pipelines.fileNotAllowed'));
+        void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineArtefacts(runId) });
+      } else {
+        message.error(t('pipelines.fileDownloadFailed'));
+      }
+    } finally {
+      setLoading(null);
+    }
+  };
+
+  return (
+    <Flex vertical gap={4} data-testid={`pipeline-run-files-${runId}`}>
+      <Typography.Text strong>{t('pipelines.files')}</Typography.Text>
+      {isError ? (
+        <Typography.Text type="danger">{t('pipelines.filesFailed')}</Typography.Text>
+      ) : !files ? null : files.length === 0 ? (
+        <Typography.Text type="secondary">{t('pipelines.filesEmpty')}</Typography.Text>
+      ) : (
+        artefactsByStep(files).map((group) => (
+          <Flex key={group.stepId} vertical gap={2}>
+            <Typography.Text type="secondary">
+              {t(`pipelines.stepNames.${stepNameKey(group.stepId)}`, { defaultValue: group.stepId })}
+            </Typography.Text>
+            <Flex gap={4} wrap>
+              {group.files.map((file) => {
+                const large = file.sizeBytes > LARGE_FILE_BYTES;
+                const button = (
+                  <Button
+                    size="small"
+                    disabled={!file.available}
+                    loading={loading === file.id}
+                    onClick={() => void save(file)}
+                    data-testid={`pipeline-file-${file.id}`}
+                  >
+                    {file.fileName}{' '}
+                    <Typography.Text type="secondary">
+                      {t('pipelines.fileSize', { kind: artefactKindText(file.kind, t), size: formatSize(file.sizeBytes) })}
+                    </Typography.Text>
+                  </Button>
+                );
+                return (
+                  <Flex key={file.id} vertical gap={0}>
+                    <Tooltip title={file.available ? t('pipelines.fileDownload') : t('pipelines.fileGone')}>{button}</Tooltip>
+                    {large && (
+                      <Typography.Text type="warning" data-testid={`pipeline-file-large-${file.id}`}>
+                        {t('pipelines.fileLarge')}
+                      </Typography.Text>
+                    )}
+                  </Flex>
+                );
+              })}
+            </Flex>
+          </Flex>
+        ))
+      )}
     </Flex>
   );
 }
@@ -584,140 +998,5 @@ function StepLogDrawer({ runId, step, onClose }: { runId: string; step: Pipeline
       {log && !log.complete && <Typography.Text type="secondary">{t('pipelines.logFollowing')}</Typography.Text>}
       <div ref={end} />
     </Drawer>
-  );
-}
-
-function ProjectModal({
-  caveId,
-  project,
-  localRepositories,
-  onClose,
-}: {
-  caveId: string;
-  project: PipelineProject | null;
-  localRepositories: boolean;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const { message } = App.useApp();
-  const [form] = Form.useForm<ProjectForm>();
-  const save = useSavePipelineProject(caveId);
-  // While the repository's commits carry a pipeline file, the file says what is built; the two
-  // fields it replaces stay editable, because they apply again if the file is taken away.
-  const { data: runs } = usePipelineRuns(project?.id ?? '', project !== null);
-  const unusedHint = latestFromFile(runs) ? t('pipelines.fieldUnusedWithFile', { file: PIPELINE_FILE_NAME }) : null;
-
-  const submit = async () => {
-    const values = await form.validateFields();
-    const body: PipelineProjectRequest = {
-      name: values.name.trim(),
-      repositoryUrl: values.repositoryUrl.trim(),
-      branch: values.branch.trim(),
-      thconfig: values.thconfig.trim(),
-      scale: values.scale ?? null,
-      username: values.username?.trim() || null,
-      token: values.token?.trim() || null,
-      clearToken: values.clearToken,
-      watching: values.watching,
-    };
-    try {
-      await save.mutateAsync({ id: project?.id, body });
-      message.success(t('common.saved'));
-      onClose();
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 400) {
-        // The server names each field it refused; the same fields carry the sentence here.
-        const errors = (error.problem?.errors ?? {}) as Record<string, string[]>;
-        const fields = Object.entries(errors).map(([name, messages]) => ({
-          name: (name.charAt(0).toLowerCase() + name.slice(1)) as keyof ProjectForm,
-          errors: messages,
-        }));
-        if (fields.length > 0) {
-          form.setFields(fields);
-          return;
-        }
-      }
-      message.error(t('common.saveFailed'));
-    }
-  };
-
-  return (
-    <Modal
-      title={project ? t('pipelines.editTitle') : t('pipelines.addTitle')}
-      open
-      onCancel={onClose}
-      onOk={() => void submit()}
-      okText={t('common.save')}
-      confirmLoading={save.isPending}
-      width="min(640px, 95vw)"
-      destroyOnHidden
-    >
-      <Form<ProjectForm>
-        form={form}
-        layout="vertical"
-        initialValues={{
-          name: project?.name ?? '',
-          repositoryUrl: project?.repositoryUrl ?? '',
-          branch: project?.branch ?? 'main',
-          thconfig: project?.thconfig ?? 'thconfig',
-          scale: project?.scale ?? null,
-          username: project?.username ?? '',
-          token: '',
-          clearToken: false,
-          watching: project?.watching ?? true,
-        }}
-        data-testid="pipeline-form"
-      >
-        <Form.Item name="name" label={t('pipelines.name')} rules={[{ required: true, whitespace: true }]}>
-          <Input maxLength={200} />
-        </Form.Item>
-        <Form.Item
-          name="repositoryUrl"
-          label={t('pipelines.repositoryUrl')}
-          extra={localRepositories ? t('pipelines.repositoryUrlHintLocal') : t('pipelines.repositoryUrlHint')}
-          rules={[{ required: true, whitespace: true }]}
-        >
-          <Input placeholder="https://git.example.org/club/cave.git" />
-        </Form.Item>
-        <Flex gap={12} wrap>
-          <Form.Item name="branch" label={t('pipelines.branch')} rules={[{ required: true, whitespace: true }]} style={{ flex: 1, minWidth: 160 }}>
-            <Input />
-          </Form.Item>
-          <Form.Item
-            name="thconfig"
-            label={t('pipelines.thconfig')}
-            extra={unusedHint ?? t('pipelines.thconfigHint')}
-            rules={[{ required: true, whitespace: true }]}
-            style={{ flex: 2, minWidth: 220 }}
-          >
-            <Input />
-          </Form.Item>
-        </Flex>
-        <Form.Item name="scale" label={t('pipelines.scale')} extra={unusedHint ?? t('pipelines.scaleHint')}>
-          <InputNumber min={50} max={100000} prefix="1 :" style={{ width: 200 }} />
-        </Form.Item>
-        <Flex gap={12} wrap>
-          <Form.Item name="username" label={t('pipelines.username')} style={{ flex: 1, minWidth: 160 }}>
-            <Input autoComplete="off" />
-          </Form.Item>
-          <Form.Item
-            name="token"
-            label={t('pipelines.token')}
-            extra={project?.hasToken ? t('pipelines.tokenKept') : t('pipelines.tokenHint')}
-            style={{ flex: 2, minWidth: 220 }}
-          >
-            <Input.Password autoComplete="new-password" />
-          </Form.Item>
-        </Flex>
-        {project?.hasToken && (
-          <Form.Item name="clearToken" valuePropName="checked">
-            <Checkbox>{t('pipelines.clearToken')}</Checkbox>
-          </Form.Item>
-        )}
-        <Form.Item name="watching" valuePropName="checked" label={t('pipelines.watching')} extra={t('pipelines.watchingHint')}>
-          <Switch />
-        </Form.Item>
-      </Form>
-    </Modal>
   );
 }

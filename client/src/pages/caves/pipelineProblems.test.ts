@@ -37,7 +37,7 @@ describe("the wording for a build's problems", () => {
 
   it("has an English and a Romanian sentence for every warning a build can carry, its plan's and its steps'", () => {
     const codes = [...server('SilexGis.Domain/Pipelines/PipelinePlanner.cs').matchAll(/Warning = "(pipeline\.[a-z_]+)"/g)].map((m) => m[1]);
-    expect(codes.length).toBe(4);
+    expect(codes.length).toBe(5);
     for (const code of codes) {
       const key = `pipelines.warnings.${codeTail(code)}`;
       expect(typeof lookup(en, key), `en ${key}`).toBe('string');
@@ -48,7 +48,7 @@ describe("the wording for a build's problems", () => {
   it('has wording for every refusal of a request about a build, in both languages', () => {
     const declared = server('SilexGis.Api/Features/Pipelines/PipelineRunEndpoints.cs');
     const codes = [...declared.matchAll(/"((?:pipeline_run|pipeline_step)\.[a-z_]+)"/g)].map((match) => match[1]);
-    expect(codes.length).toBe(7);
+    expect(codes.length).toBe(8);
     expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
     for (const key of Object.values(PIPELINE_REQUEST_ERROR_KEYS)) {
       expect(typeof lookup(en, key), `en ${key}`).toBe('string');
@@ -111,12 +111,27 @@ describe("the pipeline's schemas as a browser or an editor reads them", () => {
   };
 
   it('reads every schema the server publishes', () => {
-    expect([...schemas.keys()]).toEqual(['RunPlanV2', 'StepRequestV1', 'StepResultV1', 'TherionProjectV1']);
+    expect([...schemas.keys()]).toEqual([
+      'RunPlanV2',
+      'StepRequestV1',
+      'StepResultV1',
+      'StepResourcesV1',
+      'StepProgressV1',
+      'TherionProjectV1',
+      'TherionInputsV1',
+    ]);
   });
 
   it('ends every pattern at the true end of the text, in a form ECMA-262 compiles with and without the u flag', () => {
+    // A resource summary holds numbers and closed lists only; every other schema has patterns, and
+    // finding none in one of those would mean this test read nothing.
+    const withoutPatterns = new Set(['StepResourcesV1']);
     for (const [name, schema] of schemas) {
       const found = patterns(schema);
+      if (withoutPatterns.has(name)) {
+        expect(found, name).toEqual([]);
+        continue;
+      }
       expect(found.length, name).toBeGreaterThan(0);
       for (const pattern of found) {
         expect(pattern, `${name}: ${pattern}`).not.toContain('$');

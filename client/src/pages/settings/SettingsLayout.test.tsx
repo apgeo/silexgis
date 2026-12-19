@@ -6,8 +6,10 @@ import '../../i18n';
 import SettingsLayout from './SettingsLayout.tsx';
 
 let mobile = false;
+let buildsRepositories = false;
 
 vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => mobile }));
+vi.mock('./pipelineTemplatesAccess.ts', () => ({ usePipelineTemplatesShown: () => buildsRepositories }));
 
 function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>;
@@ -30,6 +32,7 @@ function renderShell(at = '/settings/emails') {
 
 beforeEach(() => {
   mobile = false;
+  buildsRepositories = false;
 });
 
 afterEach(cleanup);
@@ -115,5 +118,23 @@ describe('SettingsLayout', () => {
   it('lets a long section name wrap in the side nav rather than be cut short', () => {
     renderShell();
     expect(screen.getByRole('menu')).toHaveClass('settings-nav');
+  });
+
+  it('lists the pipeline templates section only where repositories are built, after the scan profiles', () => {
+    renderShell();
+    expect(screen.queryByText('Pipeline templates')).toBeNull();
+    cleanup();
+
+    buildsRepositories = true;
+    renderShell();
+    const names = Array.from(document.querySelectorAll('.ant-menu-item'), (item) => item.textContent);
+    expect(names.indexOf('Pipeline templates')).toBe(names.indexOf('Scans · Processing profiles') + 1);
+    cleanup();
+
+    mobile = true;
+    buildsRepositories = false;
+    renderShell();
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    expect(screen.queryByText('Pipeline templates')).toBeNull();
   });
 });

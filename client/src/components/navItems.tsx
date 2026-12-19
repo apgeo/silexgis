@@ -198,6 +198,11 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
     ...(gates.can('jobs')
       ? [{ key: 'admin/maintenance', icon: <SyncOutlined />, label: t('nav.maintenance') }]
       : []),
+    // How the queue and the repository builds stand. Reading it is reading jobs: it names no cave or
+    // repository; the builds across every cave on it are a full administrator's, as the server answers.
+    ...(gates.can('jobs')
+      ? [{ key: 'admin/pipelines', icon: <ApartmentOutlined />, label: t('nav.pipelineQueue') }]
+      : []),
     // The elevation surface is one installation-wide asset, not content anybody
     // owns, so the right to see the builds is held over the domain and read is
     // what the page needs — starting one is a separate right the page asks for.

@@ -15,6 +15,11 @@ interface SubjectPickerProps {
   onSubjectChange: (subjectId: string | undefined, name: string | null) => void;
   kindWidth?: number;
   subjectMinWidth?: number;
+  /**
+   * Offer accounts only, with no choice of kind: for a question only a person can answer, such
+   * as who is to own something. The kind is then always an account.
+   */
+  accountsOnly?: boolean;
 }
 
 /**
@@ -34,6 +39,7 @@ export default function SubjectPicker({
   onSubjectChange,
   kindWidth = 140,
   subjectMinWidth = 200,
+  accountsOnly = false,
 }: SubjectPickerProps) {
   const { t } = useTranslation();
   const { data: cavingGroups } = useCavingGroups();
@@ -49,6 +55,7 @@ export default function SubjectPicker({
 
   return (
     <>
+      {!accountsOnly && (
       <Select
         aria-label={t('permissions.subjectKindLabel')}
         value={kind}
@@ -62,7 +69,8 @@ export default function SubjectPicker({
           { value: 'cavingGroup', label: t('permissions.cavingGroup') },
         ]}
       />
-      {kind === 'cavingGroup' ? (
+      )}
+      {kind === 'cavingGroup' && !accountsOnly ? (
         <Select
           aria-label={t('permissions.cavingGroupLabel')}
           style={{ flex: 1, minWidth: subjectMinWidth }}

@@ -12,7 +12,7 @@ import {
   useObjectAccess,
   useReplaceObjectAccess,
   type AccessActionFlag,
-  type EntityType,
+  type AccessTargetType,
   type ObjectAccessEntry,
   parseAccessActions,
 } from '../../api/hooks.ts';
@@ -26,6 +26,9 @@ import HiddenTitle from '../a11y/HiddenTitle.tsx';
 // Create is rejected at object scope (nothing is created "into" one row) and valid at
 // subtree scope (create under this feature) — mirroring the server's scope table.
 const objectActions = ACTION_ORDER.filter((flag) => flag !== 'create');
+// A linked repository shows no position of its own — its cave's rules decide that — so its
+// rules take no exact-location flag.
+const repositoryActions = objectActions.filter((flag) => flag !== 'viewExactLocation');
 const subtreeActions = ACTION_ORDER;
 
 interface DraftRule {
@@ -54,7 +57,7 @@ interface DraftRule {
 
 interface PermissionsModalProps {
   /** Grantable object class; anything in the feature world is granted as 'feature'. */
-  entityType: EntityType;
+  entityType: AccessTargetType;
   entityId: string;
   open: boolean;
   onClose: () => void;
@@ -536,7 +539,7 @@ export default function PermissionsModal({
                   }]
                 : []),
               // Create only ever applies to subtree reach, which only features offer.
-              ...(scopedToFeature ? subtreeActions : objectActions).map((flag) => ({
+              ...(scopedToFeature ? subtreeActions : entityType === 'pipelineProject' ? repositoryActions : objectActions).map((flag) => ({
                 title: t(`access.actions.${flag}`),
                 key: flag,
                 width: 84,

@@ -7,6 +7,7 @@ import {
   FilterOutlined,
   CloudUploadOutlined,
   ControlOutlined,
+  BranchesOutlined,
   IdcardOutlined,
   KeyOutlined,
   MailOutlined,
@@ -20,6 +21,7 @@ import { Flex, Menu, Select, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
+import { usePipelineTemplatesShown } from './pipelineTemplatesAccess.ts';
 import { SETTINGS_SECTIONS, sectionFromPath, type SettingsSection } from './sections.ts';
 import './SettingsLayout.css';
 
@@ -36,6 +38,7 @@ const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   'access-keys': <KeyOutlined />,
   'survey-uploads': <CloudUploadOutlined />,
   'scan-profiles': <ControlOutlined />,
+  'pipeline-templates': <BranchesOutlined />,
   activity: <FieldTimeOutlined />,
   advanced: <SlidersOutlined />,
 };
@@ -54,7 +57,10 @@ export default function SettingsLayout() {
   const isMobile = useIsMobile();
   const section = sectionFromPath(location.pathname);
 
-  const items = SETTINGS_SECTIONS.map((key) => ({
+  // The templates section exists only where the installation builds repositories; there, everybody
+  // signed in may read the templates, and the page offers each writing act by the caller's rights.
+  const templatesShown = usePipelineTemplatesShown();
+  const items = SETTINGS_SECTIONS.filter((key) => key !== 'pipeline-templates' || templatesShown).map((key) => ({
     key,
     icon: SECTION_ICONS[key],
     label: t(`settings.nav.${key}`),

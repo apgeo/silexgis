@@ -103,6 +103,12 @@ describe('the addresses this application hands out', () => {
     expect(pageFor('/admin/maintenance')).toBeTruthy();
   });
 
+  // The repository builds' queue, compiler and file store: offered by the sidebar beside the
+  // maintenance page, to the same readers, and reached from nowhere else.
+  it('include the builds queue page the sidebar offers', () => {
+    expect(pageFor('/admin/pipelines')).toBeTruthy();
+  });
+
   // The sidebar is the only way in to this one too, and only for full administrators — so a
   // missing route would be seen by the handful of people who are also the only ones who can use it.
   it('include the page of everything published that the sidebar offers', () => {

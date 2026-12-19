@@ -15,7 +15,17 @@
  * their own.
  */
 
-export type ParameterKind = 'boolean' | 'integer' | 'number' | 'choice' | 'fixed' | 'text' | 'numberList' | 'textList';
+export type ParameterKind =
+  | 'boolean'
+  | 'integer'
+  | 'number'
+  | 'choice'
+  | 'fixed'
+  | 'text'
+  | 'numberList'
+  | 'textList'
+  /** A choice of several: an array whose items are one of a fixed set of texts. */
+  | 'choiceList';
 
 export interface ParameterField {
   /** Where the value sits in the parameter object, outermost key first. */
@@ -23,13 +33,17 @@ export interface ParameterField {
   /** The key as the tool names it; shown as written, since it is the tool's word, not ours. */
   key: string;
   kind: ParameterKind;
+  /** What the schema calls the setting, when it names it (a pipeline template's inputs always do). */
+  title?: string;
+  /** Whether the object holding the setting lists it as required. */
+  required?: boolean;
   description?: string;
   minimum?: number;
   maximum?: number;
   /** A bound the value may not reach, rather than may not pass. */
   exclusiveMinimum?: number;
   exclusiveMaximum?: number;
-  /** The values a `choice` may take. */
+  /** The values a `choice` may take, or the items a `choiceList` may hold. */
   options?: readonly string[];
   /** What the step runs with when a profile says nothing; undefined when the schema has none. */
   defaultValue: unknown;
@@ -104,7 +118,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
   return false;
 }
 
-function fieldOf(node: SchemaNode, path: readonly string[], defaults: unknown): ParameterField {
+function fieldOf(node: SchemaNode, path: readonly string[], defaults: unknown, required: boolean): ParameterField {
   const key = path[path.length - 1];
   const type = typeOf(node);
   const fromDefaults = valueAt(defaults, path);
@@ -112,6 +126,8 @@ function fieldOf(node: SchemaNode, path: readonly string[], defaults: unknown): 
     path,
     key,
     kind: 'text',
+    ...(typeof node.title === 'string' ? { title: node.title } : {}),
+    ...(required ? { required: true } : {}),
     description: typeof node.description === 'string' ? node.description : undefined,
     minimum: numberOr(node.minimum),
     maximum: numberOr(node.maximum),
@@ -134,6 +150,10 @@ function fieldOf(node: SchemaNode, path: readonly string[], defaults: unknown): 
     case 'number':
       return { ...field, kind: 'number' };
     case 'array': {
+      const itemEnum = isRecord(node.items) ? node.items.enum : undefined;
+      if (Array.isArray(itemEnum) && itemEnum.length > 0 && itemEnum.every((v) => typeof v === 'string')) {
+        return { ...field, kind: 'choiceList', options: itemEnum as string[] };
+      }
       const items = isRecord(node.items) ? typeOf(node.items) : undefined;
       return { ...field, kind: items === 'string' ? 'textList' : 'numberList' };
     }
@@ -151,12 +171,13 @@ export function parameterGroups(schema: unknown, defaults: unknown): ParameterGr
   const groups: ParameterGroup[] = [];
   const walk = (node: unknown, path: readonly string[]) => {
     if (!isRecord(node) || !isRecord(node.properties)) return;
+    const required = new Set(Array.isArray(node.required) ? node.required.filter((k) => typeof k === 'string') : []);
     const fields: ParameterField[] = [];
     const nested: [string, SchemaNode][] = [];
     for (const [key, child] of Object.entries(node.properties)) {
       if (!isRecord(child)) continue;
       if (typeOf(child) === 'object' || isRecord(child.properties)) nested.push([key, child]);
-      else fields.push(fieldOf(child, [...path, key], defaults));
+      else fields.push(fieldOf(child, [...path, key], defaults, required.has(key)));
     }
     if (fields.length > 0) {
       groups.push({ id: path.join('.'), title: path[path.length - 1] ?? '', fields });

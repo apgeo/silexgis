@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { App } from 'antd';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../../i18n';
+import i18n from '../../i18n';
+import { ApiError } from '../../api/client.ts';
+import type { PipelineProject, PipelineRun, PipelineTemplate, PipelineTemplateSummary } from '../../api/hooks.ts';
+
+/**
+ * The repository dialog: which level of the settings it opens on, that it sends the settings as a
+ * document and never as the old pair of a configuration and a scale, where the server's problems
+ * land, what the audience choices send, and which fields only a person who may change the cave
+ * may change. Every name, address and path below is invented.
+ */
+
+let runs: PipelineRun[] = [];
+const save = vi.fn();
+const validate = vi.fn();
+
+const defaultTemplate: PipelineTemplate = {
+  reference: 'silexgis/default@1',
+  name: 'silexgis/default',
+  version: 1,
+  kind: 'therion-project',
+  title: 'Build one Therion configuration',
+  description: null,
+  inputs: {
+    type: 'object',
+    required: ['thconfig'],
+    additionalProperties: false,
+    properties: {
+      thconfig: { type: 'string', title: 'Therion configuration file' },
+      scale: { type: 'integer', minimum: 50, maximum: 100000, title: 'Map scale' },
+      outputs: { type: 'array', items: { enum: ['lox', '3d', 'plan-pdf'] }, title: 'Outputs' },
+      everyCommit: { type: 'boolean', title: 'Compile every commit' },
+    },
+  } as never,
+  body: {} as never,
+  example: null,
+  state: 'published',
+  builtIn: true,
+  copiedFrom: null,
+  usedByLinks: null, usedByOthers: null,
+  publishedAt: null,
+  retiredAt: null,
+};
+
+const summaries: PipelineTemplateSummary[] = [
+  { reference: 'silexgis/default@1', name: 'silexgis/default', version: 1, kind: 'therion-project', title: 'Build one Therion configuration', description: null, state: 'published', builtIn: true, copiedFrom: null, usedByLinks: null, usedByOthers: null },
+  { reference: 'local/invented@1', name: 'local/invented', version: 1, kind: 'therion-project', title: 'Invented retired', description: null, state: 'retired', builtIn: false, copiedFrom: null, usedByLinks: null, usedByOthers: null },
+  { reference: 'local/invented@2', name: 'local/invented', version: 2, kind: 'therion-project', title: 'Invented draft', description: null, state: 'draft', builtIn: false, copiedFrom: null, usedByLinks: null, usedByOthers: null },
+];
+
+vi.mock('../../api/hooks.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../api/hooks.ts')>('../../api/hooks.ts');
+  return {
+    ...actual,
+    useCave: () => ({ data: { visibility: 'cavingGroup', cavingGroupId: 'g-cave' } }),
+    usePipelineLinkOptions: () => ({ data: { canLink: true, cavingGroups: [{ id: 'g1', name: 'Invented Club' }] } }),
+    usePipelineRuns: () => ({ data: runs }),
+    usePipelineTemplates: () => ({ data: summaries }),
+    usePipelineTemplate: (reference: string | null) => ({ data: reference === 'silexgis/default@1' ? defaultTemplate : undefined }),
+    useSavePipelineProject: () => ({ mutateAsync: save, isPending: false }),
+    useValidatePipeline: () => ({ mutateAsync: validate, isPending: false }),
+  };
+});
+
+const { default: RepositoryLinkDialog } = await import('./RepositoryLinkDialog.tsx');
+
+const rights = (editSource: boolean): PipelineProject['can'] => ({
+  edit: true,
+  editSource,
+  operate: true,
+  build: true,
+  logs: true,
+  manage: true,
+  handOver: true,
+  unlink: true,
+});
+
+const simpleDefinition = {
+  version: 1,
+  kind: 'therion-project',
+  extends: 'silexgis/default@1',
+  inputs: { thconfig: 'cave/main.th', scale: 500, outputs: ['lox', 'plan-pdf'] },
+};
+
+function project(over: Partial<PipelineProject> = {}): PipelineProject {
+  return {
+    id: 'p1',
+    caveId: 'c1',
+    caveSurveyId: null,
+    name: 'Invented repository',
+    repositoryUrl: 'https://git.example.invalid/club/cave.git',
+    branch: 'main',
+    username: 'reader',
+    hasToken: true,
+    watching: true,
+    lastSeenCommit: null,
+    lastPolledAt: null,
+    pollErrorCode: null,
+    createdAt: '2026-12-01T10:00:00Z',
+    owner: { id: 'u1', name: 'Invented Owner' },
+    visibility: 'cavingGroup',
+    cavingGroupId: 'g1',
+    audienceWiderThanCave: false,
+    watchPausedCode: null,
+    watchPausedSince: null,
+    can: rights(true),
+    definition: structuredClone(simpleDefinition) as never,
+    template: 'silexgis/default@1',
+    templateState: 'current',
+    everyCommit: false,
+    storeBytes: 0,
+    keptRuns: 0,
+    storeMaxBytes: null,
+    storeLimitBytes: null,
+    canSetStoreLimit: false,
+    maxKeptRuns: 10,
+    ...over,
+  };
+}
+
+function open(linked: PipelineProject | null = project()) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <App>
+        <RepositoryLinkDialog caveId="c1" project={linked} localRepositories={false} onClose={() => undefined} />
+      </App>
+    </QueryClientProvider>,
+  );
+}
+
+async function saveAndRead() {
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  return save.mock.calls.at(-1)![0] as { id?: string; body: Record<string, unknown> };
+}
+
+const level = () => screen.getByTestId('pipeline-definition-level').querySelector('.ant-segmented-item-selected')?.textContent;
+
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  runs = [];
+  save.mockReset().mockResolvedValue({});
+  validate.mockReset();
+});
+
+afterEach(cleanup);
+
+describe('the repository dialog', () => {
+  it('opens on the template form for settings that take their sections from a template', () => {
+    open();
+    expect(level()).toBe('Simple');
+    expect((screen.getByLabelText('Therion configuration file') as HTMLInputElement).value).toBe('cave/main.th');
+  });
+
+  it('opens on all settings for settings with targets of their own, whether or not they name a template', () => {
+    for (const definition of [
+      { version: 1, kind: 'therion-project', targets: [{ id: 'main', thconfig: 'a.th' }] },
+      { version: 1, kind: 'therion-project', extends: 'silexgis/default@1', targets: [{ id: 'main', thconfig: 'a.th' }] },
+    ]) {
+      open(project({ definition: definition as never, template: null, templateState: null }));
+      expect(level()).toBe('All settings');
+      expect((screen.getByLabelText('Therion configuration') as HTMLInputElement).value).toBe('a.th');
+      cleanup();
+    }
+  });
+
+  it('keeps every setting it did not show: an unchanged save sends the stored settings back whole', async () => {
+    open();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } });
+    const { id, body } = await saveAndRead();
+    expect(id).toBe('p1');
+    expect(body.definition).toEqual(simpleDefinition);
+    expect(body).not.toHaveProperty('thconfig');
+    expect(body).not.toHaveProperty('scale');
+    expect(body).not.toHaveProperty('definitionText');
+    expect(body.name).toBe('Renamed');
+  });
+
+  it('keeps a document with targets of its own and the template it names, untouched, on an unchanged save', async () => {
+    const definition = {
+      version: 1,
+      kind: 'therion-project',
+      extends: 'silexgis/default@1',
+      targets: [{ id: 'main', thconfig: 'a.th', scale: 250, outputs: ['lox', { id: 'plan', export: { type: 'map', format: 'pdf', projection: 'plan' } }] }],
+    };
+    open(project({ definition: structuredClone(definition) as never, template: null, templateState: null }));
+    const { body } = await saveAndRead();
+    expect(body.definition).toEqual(definition);
+    expect(body).not.toHaveProperty('thconfig');
+  });
+
+  it('sends what was changed in the template form, and leaves an emptied input out', async () => {
+    open();
+    fireEvent.change(screen.getByLabelText('Therion configuration file'), { target: { value: 'other.th' } });
+    fireEvent.change(screen.getByLabelText('Map scale'), { target: { value: '' } });
+    const { body } = await saveAndRead();
+    expect(body.definition).toEqual({
+      version: 1,
+      kind: 'therion-project',
+      extends: 'silexgis/default@1',
+      inputs: { thconfig: 'other.th', outputs: ['lox', 'plan-pdf'] },
+    });
+  });
+
+  it('shows whether the settings compile every commit and sends the switch in the document as it is left', async () => {
+    open(project({ everyCommit: true, definition: { ...structuredClone(simpleDefinition), inputs: { ...simpleDefinition.inputs, everyCommit: true } } as never }));
+    const every = screen.getByLabelText('Compile every commit');
+    expect(every.getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(every);
+    const { body } = await saveAndRead();
+    expect((body.definition as { inputs: Record<string, unknown> }).inputs.everyCommit).toBe(false);
+    expect(body).not.toHaveProperty('everyCommit');
+  });
+
+  it('puts each problem the server found at the field its pointer names, and the rest above the buttons', async () => {
+    save.mockRejectedValue(
+      new ApiError(422, 'pipeline.definition_invalid', 'x', {
+        code: 'pipeline.definition_invalid',
+        problems: [
+          { code: 'pipeline.file_value_invalid', message: 'The scale is out of range.', line: null, column: null, pointer: '/inputs/scale' },
+          { code: 'pipeline.something_unplaced', message: 'Something about the whole.', line: null, column: null, pointer: null },
+        ],
+      }),
+    );
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const scale = (await screen.findAllByTestId('template-input')).find((row) => row.getAttribute('data-key') === 'scale')!;
+    await waitFor(() => expect(within(scale).getByText('The scale is out of range.')).toBeTruthy());
+    expect(within(screen.getByTestId('pipeline-definition-problems')).getByText('Something about the whole.')).toBeTruthy();
+  });
+
+  it('marks the settings as unused while the repository file decides what is built', () => {
+    runs = [{ id: 'r1', status: 'succeeded', definitionSource: 'repository' } as PipelineRun];
+    open();
+    expect(screen.getByTestId('pipeline-definition-unused').textContent).toContain('silexgis.pipeline.yaml');
+  });
+
+  it('makes where it is fetched from read-only without the right to change the source', () => {
+    open(project({ can: rights(false) }));
+    expect(screen.getByTestId('pipeline-source-locked')).toBeTruthy();
+    for (const label of ['Repository address', 'Branch', 'User name', 'Access token']) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).disabled).toBe(true);
+    }
+    expect((screen.getByLabelText('Name') as HTMLInputElement).disabled).toBe(false);
+    cleanup();
+    open(project({ can: rights(true) }));
+    expect(screen.queryByTestId('pipeline-source-locked')).toBeNull();
+    expect((screen.getByLabelText('Repository address') as HTMLInputElement).disabled).toBe(false);
+    expect(screen.getByText(/Changing the address needs the token typed again/)).toBeTruthy();
+  });
+
+  it('makes the audience read-only without the right to manage the link', () => {
+    open(project({ can: { ...rights(true), manage: false } }));
+    expect(screen.getByTestId('pipeline-audience-locked')).toBeTruthy();
+    for (const choice of ['pipeline-audience-private', 'pipeline-audience-club', 'pipeline-audience-everyone']) {
+      expect((screen.getByTestId(choice) as HTMLInputElement).disabled).toBe(true);
+    }
+    cleanup();
+    open(project({ can: rights(true) }));
+    expect(screen.queryByTestId('pipeline-audience-locked')).toBeNull();
+    expect((screen.getByTestId('pipeline-audience-private') as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('sends no audience when none was chosen, so a link keeps the club it is bound to', async () => {
+    open();
+    const { body } = await saveAndRead();
+    expect(body).not.toHaveProperty('visibility');
+    expect(body).not.toHaveProperty('cavingGroupId');
+  });
+
+  it('offers three audiences and sends what each one means', async () => {
+    const cases: [string, Record<string, unknown>][] = [
+      ['pipeline-audience-private', { visibility: 'private', cavingGroupId: null }],
+      ['pipeline-audience-everyone', { visibility: 'authenticated', cavingGroupId: 'g1' }],
+      ['pipeline-audience-club', { visibility: 'cavingGroup', cavingGroupId: 'g1' }],
+    ];
+    for (const [choice, sent] of cases) {
+      // Start from the other end, so choosing is a change.
+      open(project({ visibility: choice === 'pipeline-audience-private' ? 'authenticated' : 'private', cavingGroupId: 'g1' }));
+      expect(screen.getByText('Editors and administrators still reach it, and so do the members of a club whose rights cover it.')).toBeTruthy();
+      fireEvent.click(screen.getByTestId(choice));
+      const { body } = await saveAndRead();
+      expect({ visibility: body.visibility, cavingGroupId: body.cavingGroupId }).toEqual(sent);
+      cleanup();
+    }
+  });
+
+  it('starts a new link on the cave audience and the shipped template, and sends a document', async () => {
+    open(null);
+    expect((screen.getByTestId('pipeline-audience-club') as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New one' } });
+    fireEvent.change(screen.getByLabelText('Repository address'), { target: { value: 'https://git.example.invalid/x.git' } });
+    const { id, body } = await saveAndRead();
+    expect(id).toBeUndefined();
+    // The configuration a repository is most often built from is filled in, as it always was.
+    expect(body.definition).toEqual({ version: 1, kind: 'therion-project', extends: 'silexgis/default@1', inputs: { thconfig: 'thconfig' } });
+    expect(body).not.toHaveProperty('thconfig');
+  });
+
+  it('lists published templates and the link own retired one, marked, never a draft', () => {
+    open(project({ template: 'local/invented@1', definition: { version: 1, kind: 'therion-project', extends: 'local/invented@1' } as never }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }));
+    const listbox = document.querySelectorAll('.ant-select-item-option');
+    expect(Array.from(listbox, (option) => option.getAttribute('title'))).toEqual(['Build one Therion configuration', 'Invented retired']);
+    expect(screen.getAllByText('Retired').length).toBeGreaterThan(0);
+  });
+
+  it('writes the settings out as a pipeline file on the text level, and sends that text', async () => {
+    open();
+    fireEvent.click(screen.getByText('Text'));
+    const text = (await screen.findByLabelText('Pipeline file')) as HTMLTextAreaElement;
+    expect(text.value).toContain('extends: "silexgis/default@1"');
+    expect(text.value).toContain('  thconfig: "cave/main.th"');
+    fireEvent.change(text, { target: { value: `${text.value}# a comment\n` } });
+    const { body } = await saveAndRead();
+    expect(body.definitionText).toContain('# a comment');
+    expect(body).not.toHaveProperty('definition');
+    expect(body).not.toHaveProperty('thconfig');
+  });
+
+  it('checks the text without saving it and lists its problems by line and column', async () => {
+    validate.mockResolvedValue({
+      valid: false,
+      problems: [{ code: 'pipeline.file_syntax', message: 'x', line: 3, column: 5, pointer: null }],
+      template: null,
+      templateState: null,
+      targets: [],
+      warnings: [],
+    });
+    open();
+    fireEvent.click(screen.getByText('Text'));
+    fireEvent.click(await screen.findByTestId('definition-check'));
+    const problems = await screen.findByTestId('definition-text-problems');
+    expect(problems.textContent).toContain('3:5');
+    expect(problems.textContent).toContain('not valid YAML');
+    expect(validate).toHaveBeenCalledWith({ text: expect.stringContaining('version: 1') });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('moves to all settings from what the template resolves to, after saying the template no longer applies', async () => {
+    validate.mockResolvedValue({
+      valid: true,
+      problems: [],
+      template: 'silexgis/default@1',
+      templateState: 'current',
+      targets: [{ id: 'main', thconfig: 'cave/main.th', scale: 500, outputs: [{ id: 'lox', export: 'lox' }] }],
+      warnings: [],
+    });
+    open();
+    fireEvent.click(screen.getByText('All settings'));
+    fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(level()).toBe('All settings'));
+    const { body } = await saveAndRead();
+    expect(body.definition).toEqual({
+      version: 1,
+      kind: 'therion-project',
+      targets: [{ id: 'main', thconfig: 'cave/main.th', scale: 500, outputs: ['lox'] }],
+    });
+  });
+});

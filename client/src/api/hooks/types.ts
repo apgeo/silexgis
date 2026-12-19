@@ -98,6 +98,8 @@ export type SmsSettingsWrite = components['schemas']['SmsSettingsWriteRequest'];
 export type SecuritySettings = components['schemas']['SecuritySettingsDto'];
 export type ProtectionSettings = components['schemas']['ProtectionSettingsDto'];
 export type SurveyUploadSettings = components['schemas']['SurveyUploadSettingsDto'];
+export type RepositoryBuildSettings = components['schemas']['RepositoryBuildSettingsDto'];
+export type RepositoryBuildLimits = components['schemas']['RepositoryBuildLimitsDto'];
 export type TestDataSettings = components['schemas']['TestDataSettingsDto'];
 export type MapSymbolSettings = components['schemas']['MapSymbolSettingsDto'];
 export type TestDataOverview = components['schemas']['TestDataOverviewDto'];
@@ -259,6 +261,11 @@ export type EntityType =
 // Stored files additionally carry taggings (never attachments or grants) — the tag
 // endpoints accept the extra target; the server rejects it everywhere else.
 export type AttachedEntityType = EntityType | 'storedFile';
+/**
+ * What the object-access routes can grant on: every grantable object above, and a linked
+ * repository — which takes rules and grants of its own and is never an attachment or a tag target.
+ */
+export type AccessTargetType = EntityType | 'pipelineProject';
 export type AttachmentRole = AttachmentInfo['role'];
 
 export interface CabinetDocumentParams {

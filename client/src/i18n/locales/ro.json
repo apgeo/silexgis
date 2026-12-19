@@ -71,7 +71,8 @@
     "testData": "Date de test",
     "renderNodes": "Noduri de randare",
     "maintenance": "Întreținere",
-    "activityLog": "Jurnal de activitate"
+    "activityLog": "Jurnal de activitate",
+    "pipelineQueue": "Construiri și coadă"
   },
   "terrain": {
     "title": "Relief",
@@ -4035,7 +4036,9 @@
       "checklists": "Liste de verificare",
       "events": "Evenimente din calendar",
       "uploadReview": "Revizuirea încărcărilor",
-      "scanProfiles": "Scanări · Profiluri de procesare"
+      "scanProfiles": "Scanări · Profiluri de procesare",
+      "pipelineProjects": "Depozite legate",
+      "pipelineTemplates": "Șabloane de pipeline"
     },
     "sources": {
       "fullAdministrators": "Administrare deplină: apartenența decide înainte de orice regulă.",
@@ -5262,6 +5265,7 @@
       "access-keys": "Chei de acces",
       "survey-uploads": "Încărcări de topografii",
       "scan-profiles": "Scanări · Profiluri de procesare",
+      "pipeline-templates": "Șabloane de pipeline",
       "advanced": "Avansat",
       "activity": "Activitate"
     },
@@ -5644,6 +5648,7 @@
           "geofiles": "fișiere de geodate",
           "georeferenced_maps": "hărți georeferențiate",
           "import_batches": "importuri confirmate",
+          "pipeline_projects": "depozite legate",
           "processing_profiles": "profiluri de procesare a scanărilor",
           "raster_maps": "hărți scanate",
           "survey_uploads": "încărcări de topografii",
@@ -5661,7 +5666,8 @@
         "cannotChangeOwnReviewMark": "Dacă încărcările tale au nevoie de verificare decide un alt administrator.",
         "cannotResetOwnTwoFactor": "Propriul al doilea factor îl gestionezi din setările de securitate.",
         "twoFactorNotEnabled": "Acest cont nu are activ niciun al doilea factor, deci nu este nimic de resetat.",
-        "fullAdministratorAccount": "Doar un administrator deplin poate bloca, debloca, șterge sau reseta al doilea factor al contului unui administrator deplin."
+        "fullAdministratorAccount": "Doar un administrator deplin poate bloca, debloca, șterge sau reseta al doilea factor al contului unui administrator deplin.",
+        "deleteBlockedPipelines": "Predarea depozitelor legate nu îl eliberează de versiunile de topografie pe care construirile lor le-au făcut în numele lui; acelea rămân încărcările lui."
       }
     },
     "settingsProblems": {
@@ -5674,7 +5680,7 @@
     },
     "messaging": {
       "title": "Setările instalației",
-      "intro": "Setări pentru întreaga instalație: e-mail, SMS, regulile de autentificare, protecția locațiilor, importul vectorial, sincronizarea cu telefonul, notificările, bibliotecile foto, încărcarea topografiilor, simbolurile și fundalurile hărții, zona de lucru implicită și datele de test. Cele mai multe pot fi setate și din mediul de instalare; ce salvezi aici înlocuiește acele valori.",
+      "intro": "Setări pentru întreaga instalație: e-mail, SMS, regulile de autentificare, protecția locațiilor, importul vectorial, sincronizarea cu telefonul, notificările, bibliotecile foto, încărcarea topografiilor, construirile din depozite, simbolurile și fundalurile hărții, zona de lucru implicită și datele de test. Cele mai multe pot fi setate și din mediul de instalare; ce salvezi aici înlocuiește acele valori.",
       "mailTab": "E-mail",
       "smsTab": "SMS",
       "policyTab": "Politică de autentificare",
@@ -5784,6 +5790,19 @@
       "firstModelOfCreatedCave": "O peșteră creată de o încărcare primește primul ei model",
       "firstModelOfCreatedCaveHint": "Când o încărcare creează o peșteră, primul model adus devine modelul curent al peșterii, iar drumuirea lui forma peșterii. Oprit: un model dintr-o încărcare nu devine niciodată curent singur; cineva alege pe web.",
       "surveyUploadsEnvironmentNote": "Câte versiuni ale unei topografii își păstrează rezultatele (SILEXGIS__SurveyUploads__KeepArtefactVersions) și mărimea de la care paginile avertizează (SILEXGIS__SurveyUploads__OlderVersionsWarnMegabytes) se setează în mediul serverului.",
+      "repositoryBuildsTab": "Construiri din depozite",
+      "repositoryBuildsIntro": "Alegeri despre topografiile construite dintr-un depozit Therion legat.",
+      "compileEveryCommit": "Compilează fiecare commit",
+      "compileEveryCommitHint": "Oprit: o construire află mai întâi fișierele la care ajunge configurația Therion, iar un commit care nu schimbă niciunul dintre ele — doar un README sau o fotografie, de pildă — păstrează versiunea făcută de un commit anterior. Pornit: fiecare commit este compilat și devine o versiune nouă. Un singur depozit poate cere același lucru în propriile setări.",
+      "buildLimitsIntro": "Cât spațiu pot ocupa pe server construirile din depozite. Înainte să pornească o construire, cele mai vechi construiri sunt șterse până când toate încap în limitele de mai jos; cele mai noi construiri ale fiecărui depozit nu sunt șterse niciodată pentru spațiu, iar o construire este refuzată când au rămas doar ele. Până când salvezi aici, sunt afișate valorile configurate la instalare.",
+      "buildLimitsKeepRuns": "Construiri păstrate pentru fiecare depozit",
+      "buildLimitsKeepRunsHint": "Construirile mai vechi peste acest număr sunt șterse de curățenia zilnică. Cel puțin cât numărul celor mai noi construiri păstrate.",
+      "buildLimitsKeepNewest": "Cele mai noi construiri, niciodată șterse pentru spațiu",
+      "buildLimitsKeepNewestHint": "Între 1 și 20. Acestea rămân chiar și când un depozit sau serverul și-a depășit limita.",
+      "buildLimitsProjectMax": "Spațiu pentru construirile unui depozit",
+      "buildLimitsProjectMaxHint": "0 înseamnă fără limită. Altfel, cel puțin 0,06 GB (64 MB). Fișierele folosite de mai multe construiri sunt numărate o singură dată.",
+      "buildLimitsStoreMax": "Spațiu pentru toate construirile din depozite",
+      "buildLimitsStoreMaxHint": "0 înseamnă fără limită. Administratorii sunt anunțați când o construire este refuzată din lipsă de spațiu.",
       "photoLibrariesIntro": "Aceste comutatoare opresc folosirea unei fototeci pe care instalarea o are deja și o pornesc la loc. Ele nu pot conecta una: ce fototeci are această instalare se decide prin implementarea care le-a dat adresele și credențialele."
     },
     "basemap": {
@@ -6127,6 +6146,7 @@
       "name_notify_storage_store_cap": "Stocare aproape plină: limita instalării",
       "name_notify_storage_scans_cap": "Stocare aproape plină: limita norilor de puncte",
       "name_notify_storage_disk_low": "Stocare aproape plină: un disc rămâne fără spațiu liber",
+      "name_notify_storage_pipeline_cap": "Stocare aproape plină: limita construirilor depozitelor",
       "name_notify_trip_plan_invitation": "Invitat la o tură planificată",
       "name_notify_trip_plan_changed": "O tură planificată s-a schimbat",
       "name_notify_trip_plan_cancelled": "O tură planificată a fost anulată",
@@ -6143,6 +6163,9 @@
       "name_notify_job_failed": "Procesarea a eșuat",
       "name_notify_survey_upload_succeeded": "O topografie trimisă de tine a fost procesată",
       "name_notify_pipeline_run_failed": "Construirea unui depozit legat de o peșteră nu a reușit",
+      "name_notify_pipeline_project_handed_over": "Mi-a fost predat un depozit legat de o peșteră",
+      "name_notify_pipeline_run_store_full": "Construirea unui depozit legat de o peșteră nu a pornit din lipsă de spațiu",
+      "name_notify_pipeline_project_store": "Construirile unui depozit legat de o peșteră își umplu limita de spațiu",
       "name_notify_survey_upload_failed": "O topografie trimisă de tine nu a putut fi procesată",
       "name_notify_security_password_changed": "Parola a fost schimbată",
       "name_notify_security_email_changed": "Adresa de e-mail a fost schimbată",
@@ -6153,7 +6176,117 @@
       "name_notify_group_announcement_sms": "Un anunț către un club speologic, prin SMS",
       "name_notify_digest": "Rezumat zilnic"
     },
-    "importSection": "Import vectorial"
+    "importSection": "Import vectorial",
+    "pipelines": {
+      "title": "Construiri și coadă",
+      "intro": "Cum stau acum culoarele cozii, construirile depozitelor, compilatorul de topografii și depozitul construirilor. Pagina se reîmprospătează la fiecare cinci secunde cât timp e deschisă.",
+      "off": "Această instalare nu construiește depozite. Coada și compilatorul sunt arătate așa cum sunt.",
+      "loadFailed": "Starea cozii nu a putut fi citită.",
+      "lanes": "Culoarele cozii",
+      "laneHeading": "Culoar",
+      "lane": {
+        "general": "General",
+        "heavy": "Lucrări grele",
+        "render-node": "Noduri de randare",
+        "pipeline": "Construiri de depozite"
+      },
+      "queued": "În așteptare",
+      "running": "În curs",
+      "oldestQueued": "Cea mai veche în așteptare",
+      "failedLastDay": "Eșuate în ultima zi",
+      "stepWorkers": "Pași de construire rulați deodată",
+      "runningSteps": "Pași de construire în curs",
+      "noRunningSteps": "Niciun pas de construire nu rulează.",
+      "job": "Lucrare",
+      "stepType": "Pas",
+      "attempt": "Încercare",
+      "started": "Pornit",
+      "stage": "Etapă",
+      "compiler": "Compilatorul de topografii",
+      "compilerMode": "Mod",
+      "mode": {
+        "none": "Niciunul",
+        "local": "Pe acest server",
+        "service": "Serviciu de compilare"
+      },
+      "noCompiler": "Niciun compilator: construirile sunt arhivate, nu compilate.",
+      "serviceNotAnswering": "Serviciul de compilare nu poate compila acum. Compilările cerute între timp așteaptă și sunt încercate din nou.",
+      "serviceStateLabel": "Ultimul răspuns al serviciului",
+      "serviceStateAge": "{{state}}, acum {{seconds}} s",
+      "serviceState": {
+        "not_asked": "Încă neîntrebat",
+        "answered": "Poate compila",
+        "cannot_compile": "Spune că nu poate compila acum",
+        "unreachable": "Nu poate fi contactat",
+        "secret_refused": "Refuză secretul acestei instalări"
+      },
+      "caveDeleted": "peșteră ștearsă",
+      "compilerVersion": "Versiune",
+      "environment": "Mediu",
+      "confinementLabel": "Izolare",
+      "confinement": {
+        "landlock": "Landlock",
+        "bwrap": "bubblewrap",
+        "none": "Niciuna"
+      },
+      "isolatesCompiles": "Ține compilările separate",
+      "slots": "Compilări pe care compilatorul le acceptă deodată",
+      "scope": {
+        "signal": "semnale",
+        "abstract-unix-socket": "socket-uri locale",
+        "tcp": "conexiuni TCP"
+      },
+      "launcher": "Lansator",
+      "pathMode": "Proiecte predate pe loc",
+      "turns": "Compilări deodată",
+      "turnsWaiting": "Compilări în așteptare",
+      "launcherNeeded": "Fără lansator nu se fac mai multe compilări deodată, așa că ele rulează pe rând.",
+      "yes": "Da",
+      "no": "Nu",
+      "runners": "Unde rulează pașii de construire",
+      "runner": "Executant",
+      "confined": "Izolat",
+      "perJobIsolation": "Fiecare pas separat",
+      "resourceLimits": "Limite de resurse",
+      "resourceMetrics": "Măsoară consumul",
+      "networkIsolation": "Fără rețea",
+      "inputProtection": "Intrări",
+      "toolVersion": "Unealtă",
+      "store": "Depozitul construirilor",
+      "storeNamed": "Folosit de construirile păstrate",
+      "storeFree": "Liber pe disc",
+      "minFree": "Niciun pas nu pornește sub",
+      "storeCap": "Limita pentru toate depozitele",
+      "projectCap": "Limita pe depozit",
+      "noCap": "Fără limită",
+      "lastRetention": "Ultima curățare",
+      "neverCollected": "Niciodată",
+      "storeFullNotice": "Când o construire este refuzată din lipsă de spațiu, contul care a cerut-o și toți administratorii deplini primesc o notificare.",
+      "collectNow": "Curăță acum",
+      "collectQueued": "O curățare a construirilor a fost pusă la coadă.",
+      "collectInProgress": "O curățare a construirilor este deja la coadă sau în curs.",
+      "collectFailed": "Curățarea nu a putut fi pusă la coadă.",
+      "builds": "Construiri",
+      "buildsActive": "Neîncheiate",
+      "buildsRecent": "Încheiate de curând",
+      "buildsNone": "Nicio construire.",
+      "buildsFailed": "Construirile nu au putut fi citite.",
+      "largest": "Depozitele care ocupă cel mai mult spațiu",
+      "repository": "Depozit",
+      "cave": "Peșteră",
+      "status": "Stare",
+      "trigger": "Pornită de",
+      "currentStep": "La pasul",
+      "created": "Cerută la",
+      "finished": "Încheiată la",
+      "error": "De ce a eșuat",
+      "size": "Spațiu",
+      "runs": "Construiri stocate",
+      "keptRuns": "Păstrate anume",
+      "limit": "Limită",
+      "ownLimit": "proprie",
+      "onlyFullAdmins": "Construirile numesc peșteri și depozite din toată instalarea, așa că doar administratorii deplini le văd."
+    }
   },
   "notifications": {
     "bell": "Notificări",
@@ -7481,7 +7614,7 @@
     "notYet": "Încă prea puține rapoarte",
     "notInSight": "Nu se întrevede",
     "reclaimable": "Ce s-ar putea șterge",
-    "reclaimableIntro": "Nimic de aici nu se șterge automat. Fiecare grup se șterge întreg, după confirmare, iar ștergerea este înregistrată în jurnalul de audit.",
+    "reclaimableIntro": "În afară de construirile mai vechi din depozite, nimic de aici nu se șterge automat. Fiecare grup se șterge întreg, după confirmare, iar ștergerea este înregistrată în jurnalul de audit.",
     "group": "Grup",
     "items": "Elemente",
     "saving": "Economie",
@@ -7535,6 +7668,10 @@
         "title": "Încărcări expirate",
         "hint": "Transferuri neterminate, trecute de perioada de păstrare."
       },
+      "pipelineBuilds": {
+        "title": "Construiri mai vechi din depozite",
+        "hint": "Construirile depozitelor legate, mai vechi decât cele mai noi ale fiecăruia, și fișierele folosite doar de ele. Construirile mai vechi se șterg și singure, după limitele din pagina de setări."
+      },
       "other": {
         "title": "Altele",
         "hint": "Un grup pe care această pagină nu îl descrie."
@@ -7555,7 +7692,8 @@
       "pointCloudLazDisplay": "Copii rărite",
       "pointCloudTiles": "Seturi de dale",
       "trajectory": "Traiectorii",
-      "report": "Rapoarte"
+      "report": "Rapoarte",
+      "pipelineStore": "Construiri din depozite"
     },
     "room": {
       "installation": "Tot depozitul",
@@ -8292,6 +8430,30 @@
     "busy": "O construire a acestui depozit nu s-a terminat încă.",
     "removeConfirm": "Dezlegi acest depozit? Topografia construită din el și toate versiunile ei rămân la peșteră.",
     "remove": "Dezleagă",
+    "removeConfirmKept_one": "Dezlegi acest depozit? Construirea lui păstrată va fi ștearsă odată cu el. Topografia construită din el și toate versiunile ei rămân la peșteră.",
+    "removeConfirmKept": "Dezlegi acest depozit? Cele {{count}} construiri păstrate ale lui vor fi șterse odată cu el. Topografia construită din el și toate versiunile ei rămân la peșteră.",
+    "keep": "Păstrează",
+    "kept": "Păstrată",
+    "keptHint": "Păstrată din {{date}}: nu este ștearsă niciodată automat.",
+    "keepTitle": "Păstrează această construire",
+    "keepExplanation": "O construire păstrată nu este ștearsă niciodată de numărul de construiri păstrate, de limitele de spațiu sau de curățare. Fișierele ei se socotesc totuși în limita de spațiu a depozitului. Cel mult {{max}} construiri ale unui depozit pot fi păstrate.",
+    "keepNote": "Notă",
+    "keepNotePlaceholder": "De exemplu: topografia dinaintea expediției din 2027",
+    "keepSaved": "Construirea este păstrată.",
+    "unkeep": "Nu mai păstra",
+    "unkeepConfirm": "Nu mai păstrezi această construire? Va fi ștearsă ca oricare alta când e destul de veche sau când e nevoie de spațiul ei.",
+    "unkept": "Construirea nu mai este păstrată.",
+    "editKeepNote": "Schimbă nota",
+    "keptOnly": "Doar construirile păstrate",
+    "noKeptRuns": "Nicio construire a acestui depozit nu este păstrată.",
+    "storeUse": "Construirile ocupă {{used}} din {{limit}} · {{kept}} din {{max}} păstrate",
+    "storeUseNoLimit": "Construirile ocupă {{used}} · {{kept}} din {{max}} păstrate",
+    "storeOwnLimit": "Limită stabilită pentru acest depozit",
+    "storeLimit": "Limită de spațiu",
+    "storeLimitTitle": "Limita de spațiu a acestui depozit",
+    "storeLimitExplanation": "Cel mai mult spațiu pe care îl pot ocupa construirile acestui depozit, în gigaocteți. Lasă câmpul gol pentru limita instalării, aceeași pentru fiecare depozit. Construirile mai vechi sunt șterse ca să rămână în limită; când cele mai noi și cele păstrate o umplu singure, construirile noi sunt refuzate.",
+    "storeLimitGb": "Limită (GB)",
+    "storeLimitSaved": "Limita de spațiu a fost salvată.",
     "noRuns": "Nu s-a construit încă nimic.",
     "when": "Pornită",
     "trigger": "Pornită de",
@@ -8332,6 +8494,7 @@
     },
     "stepNames": {
       "fetch": "Preluare",
+      "inputs": "Citire",
       "compile": "Compilare",
       "ingest": "Stocare"
     },
@@ -8385,13 +8548,17 @@
       "output_too_large": "Rezultatele pasului sunt mai mari sau mai numeroase decât poate scrie un pas.",
       "input_refused": "Datele de intrare ale pasului conțineau o legătură, așa că pasul nu a fost pornit.",
       "input_missing": "O dată de intrare a pasului nu mai este stocată, așa că pasul nu a fost pornit.",
-      "store_full": "Pe server este prea puțin spațiu liber pentru a porni pasul.",
+      "store_full": "Pe server nu mai este loc pentru construiri, așa că pasul nu a fost pornit.",
+      "project_store_full": "Construirile acestui depozit au folosit tot spațiul permis și au rămas doar cele mai noi și cele păstrate, așa că această construire nu a fost pornită. Renunță la păstrarea unei construiri sau cere unui administrator să mărească limita.",
       "requirement_refused": "Pasul cere un mediu izolat pe care acest server nu i-l poate asigura, așa că nu a fost pornit.",
       "capability_missing": "Nimic de pe acest server nu poate rula acest fel de pas.",
       "step_type_unknown": "Construirea numește un fel de pas pe care această versiune nu îl are.",
       "plan_invalid": "Construirea nu a putut fi planificată din cauza unei erori în SilexGIS; jurnalul serverului are detaliile.",
       "interrupted_by_upgrade": "Construirea era în curs când SilexGIS a fost actualizat; construiește din nou.",
       "run_cancelled": "Construirea a fost oprită înainte să se termine.",
+      "step_busy": "Pasul a fost oprit pentru că o altă încercare a lui putea fi încă în desfășurare. Pornește construirea din nou.",
+      "compiler_busy": "Compilatorul a fost ocupat prea mult timp. Construirea nu a început; pornește-o din nou mai târziu.",
+      "compile_unsettled": "Compilarea s-a încheiat, dar nu s-a putut confirma că tot ce a pornit s-a oprit, așa că nu s-a folosit nimic din ce a scris. Dosarul ei este păstrat pentru administrator.",
       "source_missing": "Configurația Therion numită de construire nu este în commit.",
       "source_invalid": "Fișierele commit-ului nu au putut fi citite ca proiect Therion.",
       "config_refused": "Configurația Therion, sau un fișier pe care îl include, cere ceva ce o construire nu permite.",
@@ -8401,7 +8568,8 @@
       "store_failed": "Rezultatele construirii nu au putut fi stocate.",
       "archive_invalid": "Instantaneul commit-ului nu a putut fi citit ca arhivă.",
       "archive_too_large": "Instantaneul commit-ului este mai mare decât acceptă acest server.",
-      "compiler_unavailable": "Compilatorul Therion nu a putut fi contactat."
+      "compiler_unavailable": "Compilatorul Therion nu a putut fi contactat.",
+      "template_retired": "Șablonul numit este retras."
     },
     "reused": "Refolosită",
     "stopping": "Se oprește",
@@ -8427,9 +8595,19 @@
       "compiler_unavailable": "Arhivată, necompilată: acest server nu are un compilator de topografii.",
       "compiler_unconfined": "Arhivată, necompilată: compilatorul acestui server nu rulează într-un mediu izolat.",
       "retry_step_gone": "Pasul de la care s-a rulat din nou construirea nu mai există în construire, așa că nu s-a refolosit nimic anterior.",
-      "outputs_missing": "Therion s-a oprit cu o eroare după ce a scris modelul topografiei. Modelul a fost importat; rezultatele pe care nu le-a scris apar ca lipsă."
+      "outputs_missing": "Therion s-a oprit cu o eroare după ce a scris modelul topografiei. Modelul a fost importat; rezultatele pe care nu le-a scris apar ca lipsă.",
+      "template_retired": "Șablonul numit este retras; construiește în continuare.",
+      "template_local": "Acesta numește un șablon al acestei instalări; doar instalările care îl au pot construi acest fișier.",
+      "validate_repository_unchecked": "Dacă configurația Therion este în depozit și dacă se compilează se află doar la construire.",
+      "unchanged": "Nu s-a schimbat nimic din ce citește această topografie. Rămâne versiunea făcută de o construire anterioară; nu s-a făcut alta nouă.",
+      "cache_whole_commit": "SilexGIS nu a putut afla ce fișiere citește această construire, așa că o compilează din nou la fiecare commit.",
+      "every_commit": "Această construire este setată să compileze fiecare commit, așa că a fost compilată orice s-ar fi schimbat.",
+      "outputs_not_repeatable": "Compilarea acelorași fișiere a dat din nou alte rezultate. Construirea este păstrată; spuneți-i administratorului.",
+      "therion_ini_lines_dropped": "Câteva rânduri din fișierul therion.ini al depozitului au fost lăsate deoparte la construire: SilexGIS păstrează doar setările pentru text, fonturi, unități și limbi, niciodată una care numește un program, iar fișierele de fonturi doar când sunt numite simplu, în interiorul depozitului. Jurnalul pasului spune câte."
     },
     "refusals": {
+      "keepLimit": "{{max}} construiri ale acestui depozit sunt deja păstrate; renunță mai întâi la păstrarea uneia.",
+      "keptBuilds": "Acest depozit are construiri păstrate; dezlegarea le șterge și pe ele. Încearcă din nou pentru a confirma.",
       "runNotFound": "Construirea nu mai există sau nu ai voie să o vezi.",
       "stepNotFound": "Construirea nu are un astfel de pas.",
       "notActive": "Această construire s-a încheiat deja.",
@@ -8440,7 +8618,249 @@
       "superseded": "De atunci s-a făcut o construire mai nouă a acestui depozit; doar ultima construire poate fi rulată din nou.",
       "projectNotFound": "Depozitul nu mai este legat sau nu ai voie să îl vezi.",
       "disabled": "Această instalare nu mai construiește depozite.",
-      "forbidden": "Nu ai voie să modifici depozitele acestei peșteri."
+      "forbidden": "Nu ai voie să faci asta cu acest depozit. Cere-i proprietarului său sau cuiva care îl administrează."
+    },
+    "rights": {
+      "caveWriteRequired": "Construirea acestui depozit, sau schimbarea locului de unde este adus, cere și dreptul de a modifica peștera.",
+      "ownerUnconfirmed": "Doar proprietarul depozitului poate porni din nou construirile automate.",
+      "handOverExceeds": "Doar proprietarul depozitului, un administrator deplin sau cineva care are toate drepturile asupra lui îl poate preda.",
+      "ownerUnfit": "Acel cont nu ar putea construi acest depozit, deci nu îl poate deține.",
+      "audienceManageRequired": "Schimbarea celor care văd acest depozit, sau a grupului său de speologie, cere dreptul de a-l administra.",
+      "ownedBy": "Proprietar: {{name}}",
+      "pausedUnfit": "Construirile automate sunt oprite: proprietarul nu mai poate construi acest depozit.",
+      "pausedUnconfirmed": "Acest depozit a fost dat proprietarului peșterii când depozitele au primit drepturi proprii. Construirile automate sunt oprite până când proprietarul le pornește.",
+      "access": "Acces…",
+      "handOver": "Predă…",
+      "handOverTitle": "Predă {{name}}",
+      "handOverConfirm": "Predă",
+      "currentOwner": "Acum îl deține {{name}}. Alege cine îl va deține:",
+      "handOverMeaning": "Noul proprietar are toate drepturile asupra acestui depozit, construirile automate rulează în numele lui, iar contul lui nu poate fi șters cât timp îl deține. Este anunțat imediat și îl poate preda mai departe sau înapoi.",
+      "handOverToken": "Tokenul de acces salvat rămâne în folosință: noul proprietar poate construi cu el, dar nu îl poate citi. Înlocuiește-l dacă era personal.",
+      "handedOver": "Predat.",
+      "sourceLocked": "Schimbarea locului de unde este adus un depozit — adresa, ramura, numele de utilizator sau tokenul — cere dreptul de a modifica peștera.",
+      "audienceLocked": "Schimbarea celor care văd acest depozit, sau a grupului său de speologie, cere dreptul de a-l administra.",
+      "addressNeedsToken": "Schimbarea adresei cere ca tokenul să fie scris din nou."
+    },
+    "audience": {
+      "title": "Cine îl vede",
+      "private": "Doar persoanele care au primit drepturi",
+      "privateHint": "Editorii și administratorii ajung în continuare la el, la fel și membrii unui club ale cărui drepturi îl acoperă.",
+      "club": "Un club",
+      "clubHint": "Membrii clubului îl văd și lucrează cu el prin drepturile clubului.",
+      "clubLabel": "Club",
+      "everyone": "Orice cont autentificat",
+      "everyoneHint": "Îl vede oricine poate vedea peștera cu poziția ei; clubul de care este legat lucrează cu el.",
+      "currentClub": "Clubul lui actual",
+      "widerThanCave": "Este arătat mai multor persoane decât peștera lui.",
+      "useCaves": "Folosește-l pe al peșterii",
+      "bindingForbidden": "Nu ai voie să legi depozitul de acel club.",
+      "clubUnknown": "Acel grup de speologie nu mai există; alege altul."
+    },
+    "definition": {
+      "title": "Ce se construiește",
+      "levels": {
+        "simple": "Simplu",
+        "all": "Toate setările",
+        "text": "Text"
+      },
+      "template": "Șablon",
+      "copyAsFile": "Copiază ca fișier",
+      "copyFailed": "Fișierul nu a putut fi descărcat.",
+      "problems": "Setările nu sunt unele pe care acest server le poate construi:",
+      "leaveTextTitle": "Părăsești textul?",
+      "leaveText": "Ce s-a scris în text nu este preluat în formular. Salvează din nivelul text ca să-l păstrezi.",
+      "toAllTitle": "Setezi totul de mână?",
+      "toAll": "Șablonul nu se mai aplică: setările lui sunt copiate aici, iar de acum depozitul este construit doar din ele.",
+      "toSimpleTitle": "Folosești un șablon?",
+      "toSimple": "Setările de mai jos sunt înlocuite de un șablon; configurația Therion, scara și rezultatele sunt preluate acolo unde șablonul le primește.",
+      "textLabel": "Fișier de pipeline",
+      "commentsNotKept": "Comentariile nu sunt păstrate: setările sunt stocate ca date și scrise din nou fără ele.",
+      "check": "Verifică",
+      "checkValid": "Nu s-a găsit nicio problemă.",
+      "targetId": "Numele țintei",
+      "outputs": "Rezultate",
+      "outputsDefault": "Niciunul ales: se fac rezultatele implicite ale instalării.",
+      "outputExport": "Export",
+      "outputId": "Numele rezultatului",
+      "removeOutput": "Elimină acest rezultat",
+      "addOutput": "Adaugă un rezultat",
+      "outputIdHint": "Un rezultat își păstrează numele de la o construire la alta; redenumirea lui face un rezultat nou."
+    },
+    "templates": {
+      "intro": "Șabloanele spun ce construiește un depozit legat: un formular de intrări și setările pe care le completează. Cele livrate se copiază, nu se modifică; cele proprii trec de la ciornă la publicat, iar o versiune publicată nu se mai schimbă.",
+      "notEnabled": "Această instalare nu construiește depozite, deci nu are șabloane de pipeline.",
+      "loadFailed": "Șabloanele nu au putut fi încărcate.",
+      "noInputs": "Acest șablon nu primește intrări.",
+      "titleColumn": "Titlu",
+      "description": "Descriere",
+      "reference": "Referință",
+      "state": "Stare",
+      "states": {
+        "draft": "Ciornă",
+        "published": "Publicat",
+        "retired": "Retras"
+      },
+      "linkStates": {
+        "newer": "Șablon mai nou",
+        "newerHint": "Este publicată o versiune mai nouă a {{template}}. Deschide setările ca să treci la ea.",
+        "retired": "Șablon retras",
+        "retiredHint": "{{template}} este retras. Construiește în continuare; nu mai este oferit altor depozite.",
+        "missing": "Șablon lipsă",
+        "missingHint": "{{template}} nu există pe această instalare. Construirile eșuează până când setările numesc un șablon care există."
+      },
+      "builtInTag": "Livrat",
+      "usedBy": "Folosit de",
+      "usedByAndOthers": "{{seen}} și altele",
+      "copiedFrom": "Copiat din {{reference}}",
+      "open": "Deschide",
+      "copy": "Copiază",
+      "copyTitle": "Copiază {{reference}}",
+      "copyName": "Numele copiei",
+      "copyNameHint": "Litere mici, cifre și liniuțe, începând cu o literă.",
+      "newVersion": "Versiune nouă",
+      "publish": "Publică",
+      "publishConfirm": "Publici această ciornă? O versiune publicată nu se mai schimbă și nu se șterge.",
+      "published": "Publicat.",
+      "retire": "Retrage",
+      "retireConfirm": "Retragi această versiune? Rămâne unde este folosită și nu mai este oferită.",
+      "bringBack": "Readu",
+      "bringBackConfirm": "Oferi din nou această versiune?",
+      "delete": "Șterge",
+      "deleteConfirm": "Ștergi această ciornă?",
+      "download": "Descarcă",
+      "inputs": "Intrări",
+      "body": "Setările pe care le dă",
+      "editTitle": "Editează {{reference}}",
+      "everybodyReads": "Oricine este autentificat poate citi un șablon — nu pune în el numele vreunei peșteri, numele vreunei persoane sau o cale privată.",
+      "boxes": {
+        "inputs": "Intrări (JSON Schema)",
+        "inputsHint": "Formularul pe care îl dă șablonul: fiecare proprietate un câmp, cu un titlu.",
+        "body": "Setări (JSON)",
+        "bodyHint": "Setările pe care le primește un depozit, cu {\"$input\": \"nume\"} acolo unde merge valoarea unei intrări.",
+        "example": "Exemplu (JSON)",
+        "exampleHint": "Intrările cu care este verificat șablonul la salvare; arătate ca exemplu în fiecare câmp."
+      },
+      "notJson": "Acesta nu este JSON valid.",
+      "preview": "Formularul și încercarea lui",
+      "tryHint": "Încearcă rezolvă setările unui depozit cu această ciornă, așa cum a fost salvată ultima dată, cu intrările scrise aici. Nu se stochează nimic.",
+      "tryIt": "Încearcă",
+      "triedValid": "Aceste setări ar construi:",
+      "triedInvalid": "Aceste intrări nu dau setări pe care acest server le poate construi:",
+      "triedTarget": "Ținta {{id}}: {{thconfig}}, scara 1 : {{scale}}, rezultate {{outputs}}",
+      "defaultOutputs": "cele implicite ale instalării",
+      "builtIn": {
+        "default": {
+          "thconfig": {
+            "title": "Fișierul de configurație Therion",
+            "help": "Relativ la rădăcina depozitului."
+          },
+          "scale": {
+            "title": "Scara hărții",
+            "help": "1 : n. Lăsată goală: cea implicită a instalării."
+          },
+          "outputs": {
+            "title": "Rezultate",
+            "help": "Niciunul ales: rezultatele implicite ale instalării."
+          },
+          "everyCommit": {
+            "title": "Compilează fiecare commit",
+            "help": "Oprit: un commit care nu schimbă nimic din ce citește topografia păstrează versiunea făcută de un commit anterior. Pornit: fiecare commit este compilat și devine o versiune nouă."
+          }
+        }
+      }
+    },
+    "templateErrors": {
+      "not_found": "Acel șablon nu mai există.",
+      "name_taken": "Instalarea are deja un șablon cu acest nume.",
+      "built_in": "Un șablon livrat nu poate fi modificat; copiază-l.",
+      "not_draft": "Doar o ciornă poate fi modificată sau ștearsă.",
+      "is_draft": "O ciornă se publică, nu se retrage.",
+      "draft_exists": "Acest șablon are deja o ciornă; termin-o sau șterge-o întâi.",
+      "limit": "Instalarea păstrează deja câte șabloane are voie.",
+      "invalid": "Șablonul are probleme; sunt arătate acolo unde sunt.",
+      "retired": "Acea versiune a șablonului este retrasă; alege una care este oferită.",
+      "forbidden": "Nu ai voie să modifici șabloane.",
+      "inputs_schema": "Intrările nu sunt un formular pe care acest server îl poate desena.",
+      "default_invalid": "O valoare implicită nu se potrivește cu propria intrare.",
+      "body": "Setările folosesc o intrare pe care șablonul nu o declară, sau o secțiune pe care un fișier de pipeline nu o poate da.",
+      "example_invalid": "Exemplul nu se potrivește cu intrările.",
+      "resolves_invalid": "Completat cu exemplul, șablonul nu dă setări pe care acest server le poate construi.",
+      "document": "Șablonul are un membru pe care un șablon nu îl poate avea."
+    },
+    "stage": {
+      "fetch": {
+        "fetching": "Se preia commitul.",
+        "reading": "Se citesc fișierele commitului."
+      },
+      "inputs": {
+        "unpacking": "Se despachetează depozitul.",
+        "reading": "Se citește ce folosește construirea."
+      },
+      "compile": {
+        "waiting": "Se așteaptă un compilator liber.",
+        "unpacking": "Se despachetează depozitul.",
+        "preparing": "Se pregătește construirea.",
+        "handed-over": "Se compilează cu Therion.",
+        "reading": "Se compilează cu Therion: se citește topografia.",
+        "calculating": "Se compilează cu Therion: se calculează topografia.",
+        "writing": "Se compilează cu Therion: se scriu rezultatele.",
+        "collecting": "Se adună ce a scris Therion."
+      },
+      "ingest": {
+        "importing": "Se importă versiunea topografiei.",
+        "archiving": "Se arhivează commitul."
+      }
+    },
+    "files": "Fișiere",
+    "filesEmpty": "Construirea nu a păstrat niciun fișier pe care îl poți descărca.",
+    "filesFailed": "Fișierele construirii nu au putut fi listate.",
+    "fileDownload": "Descarcă fișierul",
+    "fileDownloadFailed": "Fișierul nu a putut fi descărcat.",
+    "fileNoLongerThere": "Fișierul nu mai există. Lista fișierelor a fost reîmprospătată.",
+    "fileNotAllowed": "Nu mai ai voie să descarci acest fișier. Lista fișierelor a fost reîmprospătată.",
+    "fileSize": "{{kind}}, {{size}}",
+    "fileLarge": "Fișier mare: se încarcă întâi în browser și abia apoi se salvează.",
+    "fileGone": "Fișierul nu mai este păstrat.",
+    "fileKind": {
+      "therion": {
+        "output": "rezultat",
+        "config": "configurație",
+        "log": "jurnalul Therion",
+        "inputs": "lista fișierelor citite"
+      },
+      "git": {
+        "snapshot": "instantaneul commitului"
+      },
+      "pipeline": {
+        "file": "fișierul de construire"
+      }
+    },
+    "cpuTime": "procesor {{value}}",
+    "peakMemory": "cel mai mare program {{value}}",
+    "peakMemoryHint": "Memoria celui mai mare program al pasului, nu suma tuturor programelor lui.",
+    "killedBy": {
+      "timeout": "Timp depășit",
+      "cancelled": "Oprit",
+      "cpu": "Limită de procesor",
+      "file-size": "Fișier prea mare",
+      "oom": "Memorie epuizată",
+      "disk": "Prea multe rezultate",
+      "processes": "Prea multe programe"
+    },
+    "killedByCpuHint": "Therion a folosit mai mult timp de procesor decât îi este permis; un program de desenare care face asta apare în schimb ca o compilare eșuată.",
+    "killedByOomHint": "Containerul în care a rulat compilarea a rămas fără memorie în timp ce compilarea era oprită. Acolo unde aplicația compilează în propriul container, memoria poate să fi fost folosită de altceva care rula acolo.",
+    "stepType": {
+      "git": {
+        "fetch": "Preluarea commitului"
+      },
+      "therion": {
+        "inputs": "Citirea a ce folosește construirea",
+        "compile": "Compilarea cu Therion"
+      },
+      "ingest": {
+        "upload": "Importul ca versiune a topografiei",
+        "archive": "Arhivarea commitului"
+      }
     }
   },
   "surveySources": {

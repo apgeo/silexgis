@@ -4,7 +4,7 @@ import { api } from '../client.ts';
 import type { components } from '../schema';
 import { sharesKeepingVersion } from '../readingVersion.ts';
 import { retryUnlessRefused, unwrap, unwrapVersioned, unwrapVoid } from './shared.ts';
-import type { EntityType } from './types.ts';
+import type { AccessTargetType } from './types.ts';
 import { queryKeys } from './queryKeys.ts';
 
 // ---- capabilities: what the caller may do, per resource domain ----
@@ -110,7 +110,7 @@ export type AccessExplanation = components['schemas']['AccessExplanationDto'];
  * anchors the caller may not read.
  */
 export function useEffectiveAccess(
-  entityType: EntityType,
+  entityType: AccessTargetType,
   entityId: string | undefined,
   options: { explain?: boolean; enabled?: boolean } = {},
 ) {
@@ -132,7 +132,7 @@ export type ObjectAccessEntry = components['schemas']['ObjectAccessEntryDto'];
 export type ObjectAccessEntryWrite = components['schemas']['ObjectAccessEntryWrite'];
 
 /** The rules written directly onto one object (server-side: ManagePermissions). */
-export function useObjectAccess(entityType: EntityType, entityId: string | undefined, enabled: boolean) {
+export function useObjectAccess(entityType: AccessTargetType, entityId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.objectAccess(entityType, entityId ?? ''),
     // Read with the version of the rules a save replaces, which the save is held to.
@@ -146,7 +146,7 @@ export function useObjectAccess(entityType: EntityType, entityId: string | undef
   });
 }
 
-export function useReplaceObjectAccess(entityType: EntityType, entityId: string) {
+export function useReplaceObjectAccess(entityType: AccessTargetType, entityId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     // `ifMatch` names the version of the rules the drafts were built from: the save replaces

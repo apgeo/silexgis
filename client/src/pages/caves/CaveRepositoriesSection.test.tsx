@@ -6,7 +6,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import i18n from '../../i18n';
-import type { PipelineProject, PipelineRun, PipelineStatus, PipelineStep, PipelineStepLog } from '../../api/hooks.ts';
+import { ApiError } from '../../api/client.ts';
+import type {
+  PipelineArtefact,
+  PipelineProject,
+  PipelineRun,
+  PipelineStatus,
+  PipelineStep,
+  PipelineStepLog,
+} from '../../api/hooks.ts';
 
 /**
  * A cave's linked repositories: shown only where builds are offered and the cave's survey may be
@@ -17,12 +25,27 @@ let status: PipelineStatus | undefined;
 let projects: PipelineProject[] | null | undefined;
 let runs: PipelineRun[];
 let stepLog: PipelineStepLog | undefined;
+let canLink = true;
 const build = vi.fn();
 const save = vi.fn();
 const cancel = vi.fn();
 const retry = vi.fn();
+const keep = vi.fn();
+const removeProject = vi.fn();
+const setLimit = vi.fn();
+let keptRuns: PipelineRun[];
 const logAsked = vi.fn();
 const runsAsked = vi.fn();
+const handOver = vi.fn();
+const linkOptionsAsked = vi.fn();
+let artefacts: PipelineArtefact[] | undefined;
+const artefactsAsked = vi.fn();
+const downloadFile = vi.fn();
+
+vi.mock('../../api/download.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../api/download.ts')>('../../api/download.ts');
+  return { ...actual, downloadFile: (url: string) => downloadFile(url) };
+});
 
 vi.mock('../../api/hooks.ts', async () => {
   const actual = await vi.importActual<typeof import('../../api/hooks.ts')>('../../api/hooks.ts');
@@ -30,24 +53,56 @@ vi.mock('../../api/hooks.ts', async () => {
     ...actual,
     usePipelineStatus: () => ({ data: status }),
     usePipelineProjects: (_caveId: string, enabled: boolean) => ({ data: enabled ? projects : undefined }),
-    usePipelineRuns: (projectId: string, enabled = true) => {
-      runsAsked(projectId, enabled);
-      return { data: enabled ? runs : undefined };
+    usePipelineLinkOptions: (_caveId: string, enabled: boolean) => {
+      linkOptionsAsked(enabled);
+      return { data: enabled ? { canLink, cavingGroups: [] } : undefined };
+    },
+    usePipelineRuns: (projectId: string, enabled = true, kept = false) => {
+      runsAsked(projectId, enabled, kept);
+      return { data: enabled ? (kept ? keptRuns : runs) : undefined };
     },
     usePipelineRun: (runId: string) => ({ data: runs.find((run) => run.id === runId) }),
     usePipelineStepLog: (runId: string, stepId: string, options: { enabled: boolean }) => {
       logAsked(runId, stepId, options.enabled);
       return { data: stepLog, error: null };
     },
+    usePipelineArtefacts: (runId: string, enabled: boolean) => {
+      artefactsAsked(runId, enabled);
+      return { data: enabled ? artefacts : undefined, isError: false };
+    },
     useCancelPipelineRun: () => ({ mutateAsync: cancel, isPending: false, variables: undefined }),
     useRetryPipelineRun: () => ({ mutateAsync: retry, isPending: false, variables: undefined }),
     useBuildPipelineProject: () => ({ mutateAsync: build, isPending: false, variables: undefined }),
-    useDeletePipelineProject: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useDeletePipelineProject: () => ({ mutateAsync: removeProject, isPending: false }),
+    useKeepPipelineRun: () => ({ mutateAsync: keep, isPending: false, variables: undefined }),
+    useSetPipelineProjectStoreLimit: () => ({ mutateAsync: setLimit, isPending: false }),
     useSavePipelineProject: () => ({ mutateAsync: save, isPending: false }),
+    useCave: () => ({ data: undefined }),
+    usePipelineTemplates: () => ({ data: [] }),
+    usePipelineTemplate: () => ({ data: undefined }),
+    useValidatePipeline: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useHandOverPipelineProject: () => ({ mutateAsync: handOver, isPending: false }),
+    useCavingGroups: () => ({ data: [] }),
+    useUserSearch: (query: string) => ({ data: query ? [{ id: 'u2', label: 'Invented Receiver', email: null }] : [] }),
   };
 });
 
 const { default: CaveRepositoriesSection } = await import('./CaveRepositoriesSection.tsx');
+const { DownloadError } = await import('../../api/download.ts');
+const { queryKeys } = await import('../../api/hooks.ts');
+
+function allRights(value: boolean): PipelineProject['can'] {
+  return {
+    edit: value,
+    editSource: value,
+    operate: value,
+    build: value,
+    logs: value,
+    manage: value,
+    handOver: value,
+    unlink: value,
+  };
+}
 
 function project(over: Partial<PipelineProject> = {}): PipelineProject {
   return {
@@ -59,14 +114,25 @@ function project(over: Partial<PipelineProject> = {}): PipelineProject {
     branch: 'main',
     username: null,
     hasToken: true,
-    thconfig: 'thconfig',
-    scale: null,
     watching: true,
+    everyCommit: false,
     lastSeenCommit: 'a'.repeat(40),
     lastPolledAt: null,
     pollErrorCode: null,
-    writable: true,
     createdAt: '2026-12-01T10:00:00Z',
+    owner: { id: 'u1', name: 'Invented Owner' },
+    visibility: 'authenticated',
+    cavingGroupId: null,
+    audienceWiderThanCave: false,
+    watchPausedCode: null,
+    watchPausedSince: null,
+    can: allRights(true),
+    storeBytes: 1024 * 1024 * 1024,
+    keptRuns: 0,
+    storeMaxBytes: null,
+    storeLimitBytes: 5 * 1024 * 1024 * 1024,
+    canSetStoreLimit: false,
+    maxKeptRuns: 10,
     ...over,
   } as PipelineProject;
 }
@@ -92,6 +158,8 @@ function step(over: Partial<PipelineStep> = {}): PipelineStep {
     progressMessage: null,
     logBytes: 10,
     logTruncated: false,
+    progressCode: null,
+    resources: null,
     ...over,
   };
 }
@@ -124,16 +192,20 @@ function run(over: Partial<PipelineRun> = {}): PipelineRun {
     canCancel: false,
     canRetry: false,
     superseded: false,
+    keptAt: null,
+    keptNote: null,
+    canKeep: false,
     ...over,
   };
 }
 
-function show(canEdit = true) {
+function show(mayLink = true) {
+  canLink = mayLink;
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <App>
         <MemoryRouter>
-          <CaveRepositoriesSection caveId="c1" canEdit={canEdit} />
+          <CaveRepositoriesSection caveId="c1" />
         </MemoryRouter>
       </App>
     </QueryClientProvider>,
@@ -142,7 +214,7 @@ function show(canEdit = true) {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
-  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json' };
+  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json' };
   projects = [project()];
   runs = [run()];
   stepLog = undefined;
@@ -151,7 +223,16 @@ beforeEach(async () => {
   save.mockReset().mockResolvedValue({});
   cancel.mockReset().mockResolvedValue({});
   retry.mockReset().mockResolvedValue({});
+  keep.mockReset().mockResolvedValue({});
+  removeProject.mockReset().mockResolvedValue(undefined);
+  setLimit.mockReset().mockResolvedValue(undefined);
+  keptRuns = [];
   logAsked.mockReset();
+  handOver.mockReset().mockResolvedValue({});
+  linkOptionsAsked.mockReset();
+  artefacts = [];
+  artefactsAsked.mockReset();
+  downloadFile.mockReset().mockResolvedValue(undefined);
 });
 
 /** Opens the repository's builds, and the first build's steps. */
@@ -166,7 +247,7 @@ afterEach(cleanup);
 
 describe('the cave repositories section', () => {
   it('draws nothing where the installation does not build repositories', () => {
-    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json' };
+    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json' };
     show();
     expect(screen.queryByTestId('cave-repositories')).toBeNull();
   });
@@ -175,6 +256,19 @@ describe('the cave repositories section', () => {
     projects = null;
     show();
     expect(screen.queryByTestId('cave-repositories')).toBeNull();
+  });
+
+  it('asks for the link options only once the cave answered its repositories', () => {
+    projects = null;
+    show();
+    expect(linkOptionsAsked).toHaveBeenCalled();
+    expect(linkOptionsAsked).not.toHaveBeenCalledWith(true);
+
+    cleanup();
+    linkOptionsAsked.mockReset();
+    projects = [project()];
+    show();
+    expect(linkOptionsAsked).toHaveBeenCalledWith(true);
   });
 
   it('draws nothing for a cave with no repository to somebody who may not link one', () => {
@@ -198,9 +292,17 @@ describe('the cave repositories section', () => {
   });
 
   it('offers no build, edit or unlink to a reader who may not change the cave', () => {
-    projects = [project({ writable: false })];
+    projects = [project({ can: allRights(false) })];
     show(false);
     expect(screen.queryByTestId('pipeline-build-p1')).toBeNull();
+    expect(screen.queryByTestId('pipeline-add')).toBeNull();
+  });
+
+  it('offers each action on a repository only where the server says the caller holds its right', () => {
+    projects = [project({ can: { ...allRights(false), build: true } })];
+    show(false);
+    expect(screen.getByTestId('pipeline-build-p1')).toBeTruthy();
+    expect(screen.queryByTestId('pipeline-edit-p1')).toBeNull();
     expect(screen.queryByTestId('pipeline-add')).toBeNull();
   });
 
@@ -252,6 +354,24 @@ describe('the cave repositories section', () => {
     expect(within(detail).getByText('Compiling with Therion.')).toBeTruthy();
     expect(within(detail).getAllByText('4 s').length).toBe(3);
     expect(screen.getByTestId('pipeline-run-status-r1').textContent).toBe('Stopped');
+  });
+
+  it('says why a stopped step that could not be confirmed ended kept its folder', async () => {
+    runs = [
+      run({
+        status: 'cancelled',
+        errorCode: null,
+        errorMessage: null,
+        steps: [
+          step({ stepId: 'compile.main', position: 1, status: 'cancelled', errorCode: 'pipeline.compile_unsettled', errorMessage: 'server words' }),
+          step({ stepId: 'ingest', position: 2, status: 'cancelled', startedAt: null, finishedAt: null }),
+        ],
+      }),
+    ];
+    show();
+    const detail = await openRun();
+    expect(within(detail).getByText(i18n.t('pipelines.errors.compile_unsettled'))).toBeTruthy();
+    expect(within(detail).queryByText('server words')).toBeNull();
   });
 
   it("lists a pipeline file's problems with their line and column, in the reader's words where it has them", async () => {
@@ -341,7 +461,7 @@ describe('the cave repositories section', () => {
   });
 
   it('offers no log to a reader who may not change the cave', async () => {
-    projects = [project({ writable: false })];
+    projects = [project({ can: allRights(false) })];
     show(false);
     const detail = await openRun();
     expect(within(detail).queryByTestId('pipeline-log-r1-fetch')).toBeNull();
@@ -361,7 +481,9 @@ describe('the cave repositories section', () => {
     expect((await screen.findByTestId('pipeline-from-file-p1')).textContent).toContain('silexgis.pipeline.yaml');
 
     fireEvent.click(screen.getByTestId('pipeline-edit-p1'));
-    expect((await screen.findAllByText(/Not used while the repository has silexgis.pipeline.yaml/)).length).toBe(2);
+    expect((await screen.findByTestId('pipeline-definition-unused')).textContent).toMatch(
+      /Not used while the repository has silexgis.pipeline.yaml/,
+    );
   });
 
   it('says a build was archived and not compiled', async () => {
@@ -369,5 +491,324 @@ describe('the cave repositories section', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
     expect((await screen.findByTestId('pipeline-run-warning-r1')).textContent).toMatch(/Archived, not compiled/);
+  });
+
+  it("names each repository's owner", () => {
+    show();
+    expect(screen.getByTestId('pipeline-owner-p1').textContent).toBe('Owner: Invented Owner');
+  });
+
+  it('says why automatic builds are paused, for each reason, whether or not a commit is waiting', () => {
+    projects = [project({ watchPausedCode: 'pipeline_project.owner_unfit', watchPausedSince: '2026-12-01T10:00:00Z' })];
+    show();
+    expect(screen.getByTestId('pipeline-paused-p1').textContent).toMatch(/the owner can no longer build this repository/);
+    cleanup();
+    projects = [project({ watchPausedCode: 'pipeline_project.owner_unconfirmed', watching: false })];
+    show();
+    expect(screen.getByTestId('pipeline-paused-p1').textContent).toMatch(/given to its cave's owner/);
+    cleanup();
+    projects = [project()];
+    show();
+    expect(screen.queryByTestId('pipeline-paused-p1')).toBeNull();
+  });
+
+  it("marks a repository whose template is newer, retired or missing, and not one whose template is current", () => {
+    for (const [state, words] of [
+      ['newer', 'Newer template'],
+      ['retired', 'Template retired'],
+      ['missing', 'Template missing'],
+    ] as const) {
+      projects = [project({ template: 'local/invented@1', templateState: state } as Partial<PipelineProject>)];
+      show();
+      expect(screen.getByTestId('pipeline-template-state-p1').textContent).toBe(words);
+      cleanup();
+    }
+    projects = [project({ template: 'silexgis/default@1', templateState: 'current' } as Partial<PipelineProject>)];
+    show();
+    expect(screen.queryByTestId('pipeline-template-state-p1')).toBeNull();
+  });
+
+  it('says when a repository is shown to more people than its cave', () => {
+    projects = [project({ audienceWiderThanCave: true })];
+    show();
+    expect(screen.getByTestId('pipeline-audience-wider-p1')).toBeTruthy();
+  });
+
+  it('offers access only to a manager, and handing over only where the server says the caller may give it', () => {
+    projects = [project({ can: { ...allRights(false), manage: true } })];
+    show(false);
+    expect(screen.getByTestId('pipeline-access-p1')).toBeTruthy();
+    expect(screen.queryByTestId('pipeline-hand-over-p1')).toBeNull();
+    cleanup();
+    projects = [project({ can: { ...allRights(false), handOver: true } })];
+    show(false);
+    expect(screen.queryByTestId('pipeline-access-p1')).toBeNull();
+    expect(screen.getByTestId('pipeline-hand-over-p1')).toBeTruthy();
+  });
+
+  it('hands a repository over to the account chosen, saying what that means, and says a refusal in words', async () => {
+    handOver.mockRejectedValueOnce(new ApiError(422, 'pipeline_project.owner_unfit'));
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-hand-over-p1'));
+    const dialog = await screen.findByTestId('pipeline-hand-over');
+    expect(dialog.textContent).toMatch(/saved access token stays in use/);
+    expect(dialog.textContent).toMatch(/holds every right on this repository/);
+    const picker = within(dialog).getByRole('combobox');
+    fireEvent.change(picker, { target: { value: 'Inv' } });
+    fireEvent.click(await screen.findByText('Invented Receiver'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+    expect((await screen.findByTestId('pipeline-hand-over-refusal')).textContent).toMatch(/could not build this repository/);
+    expect(handOver).toHaveBeenCalledWith({ id: 'p1', userId: 'u2' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hand over' }));
+    await waitFor(() => expect(handOver).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId('pipeline-hand-over')).toBeNull());
+  });
+});
+
+function artefact(over: Partial<PipelineArtefact> = {}): PipelineArtefact {
+  return {
+    id: 'a1',
+    stepId: 'compile.main',
+    port: 'outputs',
+    kind: 'therion.output',
+    path: 'files/cave.pdf',
+    fileName: 'cave.pdf',
+    sizeBytes: 2048,
+    sha256: 'c'.repeat(64),
+    outputId: 'plan-pdf',
+    targetId: 'main',
+    available: true,
+    ...over,
+  };
+}
+
+describe('a build opened: its stage, its figures, its notes and its files', () => {
+  it('words a running step by its stage code in the reader\'s language, and shows the server\'s words for a code it does not know', async () => {
+    await i18n.changeLanguage('ro');
+    runs = [
+      run({
+        status: 'running',
+        errorCode: null,
+        steps: [
+          step({ status: 'running', finishedAt: null, progressCode: 'compile.waiting', progressMessage: 'Waiting for a free compiler.' }),
+          step({ stepId: 'compile.main', position: 1, status: 'running', finishedAt: null, progressCode: 'compile.later-stage', progressMessage: 'Some later stage.' }),
+        ],
+      }),
+    ];
+    show();
+    await openRun();
+    expect(screen.getByTestId('pipeline-step-stage-r1-fetch').textContent).toBe('Se așteaptă un compilator liber.');
+    expect(screen.getByTestId('pipeline-step-stage-r1-compile.main').textContent).toBe('Some later stage.');
+  });
+
+  it('shows the processor time and the largest program after the duration, and a tag for why a step was stopped', async () => {
+    runs = [
+      run({
+        steps: [
+          step({ resources: { source: 'wait4', wallMs: 4000, cpuMs: 3500, maxRssBytes: 64 * 1024 * 1024, outputBytes: 10, killedBy: null, confinement: 'landlock' } }),
+          step({
+            stepId: 'compile.main',
+            position: 1,
+            status: 'failed',
+            resources: { source: 'wait4', wallMs: 9000, cpuMs: null, maxRssBytes: null, outputBytes: null, killedBy: 'cpu', confinement: null },
+          }),
+        ],
+      }),
+    ];
+    show();
+    await openRun();
+    expect(screen.getByTestId('pipeline-step-figures-r1-fetch').textContent).toBe('CPU 3.5 s · largest program 64 MB');
+    expect(screen.queryByTestId('pipeline-step-figures-r1-compile.main')).toBeNull();
+    expect(screen.getByTestId('pipeline-step-killed-r1-compile.main').textContent).toBe('Processor limit');
+    expect(screen.queryByTestId('pipeline-step-killed-r1-fetch')).toBeNull();
+  });
+
+  it('lists an ended build\'s files by step, each a button that downloads it with the account\'s token and no link to the API', async () => {
+    runs = [run({ status: 'succeeded', errorCode: null })];
+    artefacts = [
+      artefact({ id: 'a0', stepId: 'fetch', port: 'snapshot', kind: 'git.snapshot', path: 'snapshot.tar', fileName: 'snapshot.tar', outputId: null }),
+      artefact(),
+      artefact({ id: 'a2', path: 'files/cave.3d', fileName: 'cave.3d', sizeBytes: 300 * 1024 * 1024, outputId: '3d' }),
+    ];
+    show();
+    const detail = await openRun();
+    expect(artefactsAsked).toHaveBeenCalledWith('r1', true);
+    const files = within(detail).getByTestId('pipeline-run-files-r1');
+    expect(within(files).getByText('Fetch')).toBeTruthy();
+    expect(within(files).getByText('Compile')).toBeTruthy();
+    expect(files.querySelectorAll('a[href*="/api/"]')).toHaveLength(0);
+
+    fireEvent.click(within(files).getByTestId('pipeline-file-a1'));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith('/api/v1/pipeline-runs/r1/artefacts/a1'));
+
+    // A file over 256 MB says, before it is pressed, that it passes through the browser's memory.
+    expect(within(files).getByTestId('pipeline-file-large-a2').textContent).toBe(
+      'A large file: it is loaded into the browser before it is saved.',
+    );
+    expect(within(files).queryByTestId('pipeline-file-large-a1')).toBeNull();
+  });
+
+  it.each([
+    [404, 'This file is no longer there. The list of files has been refreshed.'],
+    [403, 'You may no longer download this file. The list of files has been refreshed.'],
+  ])('says a file answered %i is gone or not allowed, and reads the list again', async (code, said) => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    runs = [run({ status: 'succeeded', errorCode: null })];
+    artefacts = [artefact()];
+    downloadFile.mockRejectedValue(new DownloadError(code, { code: code === 404 ? 'pipeline_artefact.not_found' : 'acl.forbidden' }));
+    show();
+    const detail = await openRun();
+
+    fireEvent.click(within(within(detail).getByTestId('pipeline-run-files-r1')).getByTestId('pipeline-file-a1'));
+
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.queryByText('The file could not be downloaded.')).toBeNull();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.pipelineArtefacts('r1') });
+    invalidate.mockRestore();
+  });
+
+  it('says only that a download failed for any other failure, and leaves the list as it is', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    runs = [run({ status: 'succeeded', errorCode: null })];
+    artefacts = [artefact()];
+    downloadFile.mockRejectedValue(new DownloadError(500));
+    show();
+    const detail = await openRun();
+
+    fireEvent.click(within(within(detail).getByTestId('pipeline-run-files-r1')).getByTestId('pipeline-file-a1'));
+
+    expect(await screen.findByText('The file could not be downloaded.')).toBeTruthy();
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: queryKeys.pipelineArtefacts('r1') });
+    invalidate.mockRestore();
+  });
+
+  it('shows a reader only the files the server listed', async () => {
+    projects = [project({ can: allRights(false) })];
+    runs = [run({ status: 'succeeded', errorCode: null })];
+    artefacts = [artefact()];
+    show(false);
+    const detail = await openRun();
+    const files = within(detail).getByTestId('pipeline-run-files-r1');
+    const buttons = Array.from(files.querySelectorAll('[data-testid^="pipeline-file-"]')).map((b) => b.getAttribute('data-testid'));
+    expect(buttons).toEqual(['pipeline-file-a1']);
+  });
+
+  it('asks for no files for a build that has not ended', async () => {
+    runs = [run({ status: 'running', errorCode: null })];
+    show();
+    const running = await openRun();
+    expect(within(running).queryByTestId('pipeline-run-files-r1')).toBeNull();
+    expect(artefactsAsked).not.toHaveBeenCalled();
+  });
+
+  it('shows the unchanged note as information and the other notes as warnings', async () => {
+    runs = [
+      run({
+        status: 'succeeded',
+        errorCode: null,
+        warnings: [
+          { code: 'pipeline.unchanged', message: 'Nothing this survey reads has changed.' },
+          { code: 'pipeline.outputs_not_repeatable', message: 'Compiling the same files again gave different outputs.' },
+        ],
+      }),
+    ];
+    show();
+    await openRun();
+    const unchanged = screen.getByTestId('pipeline-run-note-r1-pipeline.unchanged');
+    expect(unchanged.className).toContain('ant-alert-info');
+    expect(unchanged.textContent).toContain(i18n.t('pipelines.warnings.unchanged'));
+    expect(screen.getByTestId('pipeline-run-note-r1-pipeline.outputs_not_repeatable').className).toContain('ant-alert-warning');
+  });
+
+  it('words a build refused for want of space by its code, for the repository and for the whole store', async () => {
+    runs = [
+      run({ id: 'r1', errorCode: 'pipeline.project_store_full', errorMessage: 'server words' }),
+      run({ id: 'r2', errorCode: 'pipeline.store_full', errorMessage: 'server words' }),
+    ];
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: /expand row/i })[0]);
+    const list = await screen.findByTestId('pipeline-runs-p1');
+    expect(within(list).getByText(i18n.t('pipelines.errors.project_store_full'))).toBeTruthy();
+    expect(within(list).getByText(i18n.t('pipelines.errors.store_full'))).toBeTruthy();
+  });
+});
+
+describe('kept builds and the space a repository uses', () => {
+  it('keeps an ended build with the note written for it', async () => {
+    runs = [run({ canKeep: true })];
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    fireEvent.click(await screen.findByTestId('pipeline-keep-r1'));
+    fireEvent.change(await screen.findByTestId('pipeline-keep-note'), { target: { value: '  Sent to the invented journal  ' } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('pipelines.keep') }));
+    await waitFor(() => expect(keep).toHaveBeenCalledWith({ runId: 'r1', keep: true, note: 'Sent to the invented journal' }));
+  });
+
+  it('marks a kept build with its note, and stops keeping it only once asked', async () => {
+    runs = [run({ canKeep: true, keptAt: '2026-12-10T10:00:00Z', keptNote: 'Invented reason' })];
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    expect((await screen.findByTestId('pipeline-run-kept-note-r1')).textContent).toContain('Invented reason');
+    expect(screen.getByTestId('pipeline-run-kept-r1')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('pipeline-keep-r1'));
+    expect(keep).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: /ok|yes/i }));
+    await waitFor(() => expect(keep).toHaveBeenCalledWith({ runId: 'r1', keep: false }));
+  });
+
+  it('offers no keeping to somebody who may not keep the build', async () => {
+    runs = [run({ canKeep: false, keptAt: '2026-12-10T10:00:00Z' })];
+    show(false);
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    expect(await screen.findByTestId('pipeline-run-kept-r1')).toBeTruthy();
+    expect(screen.queryByTestId('pipeline-keep-r1')).toBeNull();
+  });
+
+  it('lists only the kept builds when asked, and says when there are none', async () => {
+    runs = [run(), run({ id: 'r2' })];
+    keptRuns = [];
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    await screen.findByTestId('pipeline-runs-p1');
+    fireEvent.click(screen.getByTestId('pipeline-kept-only-p1'));
+    await waitFor(() => expect(runsAsked).toHaveBeenLastCalledWith('p1', true, true));
+    expect(await screen.findByText(i18n.t('pipelines.noKeptRuns'))).toBeTruthy();
+  });
+
+  it('asks before unlinking a repository with kept builds, naming how many go with it', async () => {
+    projects = [project({ keptRuns: 3 })];
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-remove-p1'));
+    expect(await screen.findByText(i18n.t('pipelines.removeConfirmKept', { count: 3 }))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /ok|yes/i }));
+    await waitFor(() => expect(removeProject).toHaveBeenCalledWith({ id: 'p1', deleteKept: true }));
+  });
+
+  it('unlinks a repository with no kept builds with the plain question', async () => {
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-remove-p1'));
+    expect(await screen.findByText(i18n.t('pipelines.removeConfirm'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /ok|yes/i }));
+    await waitFor(() => expect(removeProject).toHaveBeenCalledWith({ id: 'p1', deleteKept: false }));
+  });
+
+  it('shows the space used against the limit, and lets only a full administrator set the repository its own', async () => {
+    show();
+    expect(screen.getByTestId('pipeline-store-p1').textContent).toContain('5');
+    expect(screen.queryByTestId('pipeline-store-own-p1')).toBeNull();
+    expect(screen.queryByTestId('pipeline-store-limit-p1')).toBeNull();
+    cleanup();
+
+    projects = [project({ canSetStoreLimit: true, storeMaxBytes: 2 * 1024 ** 3, storeLimitBytes: 2 * 1024 ** 3 })];
+    show();
+    expect(screen.getByTestId('pipeline-store-own-p1')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('pipeline-store-limit-p1'));
+    const input = await screen.findByTestId('pipeline-store-limit-gb');
+    expect((input as HTMLInputElement).value).toBe('2');
+    fireEvent.change(input, { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }));
+    await waitFor(() => expect(setLimit).toHaveBeenCalledWith({ id: 'p1', storeMaxBytes: 8 * 1024 ** 3 }));
   });
 });

@@ -275,6 +275,16 @@ export function registryRegionsExportUrl(params: RegistryRegionsParams): string 
   return buildUrl('/api/v1/stats/registry/regions/export', { ...params });
 }
 
+/**
+ * GET /api/v1/pipeline-runs/{runId}/artefacts/{artefactId} — one file a repository's build made.
+ *
+ * Fetched with the account's token like every other download here: the server hands it over only to
+ * somebody who may place the cave exactly, so there is no address of it that opens by itself.
+ */
+export function pipelineArtefactUrl(runId: string, artefactId: string): string {
+  return `/api/v1/pipeline-runs/${encodeURIComponent(runId)}/artefacts/${encodeURIComponent(artefactId)}`;
+}
+
 /** GET /api/v1/geofiles/{id}/export — an imported geofile's rows re-exported. */
 export function geofileExportUrl(id: string, format: string): string {
   return buildUrl(`/api/v1/geofiles/${encodeURIComponent(id)}/export`, { format });

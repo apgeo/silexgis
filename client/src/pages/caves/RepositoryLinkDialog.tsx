@@ -1,0 +1,507 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useMemo, useState } from 'react';
+import { DownloadOutlined } from '@ant-design/icons';
+import { Alert, App, Checkbox, Flex, Form, Input, Modal, Radio, Segmented, Select, Switch, Tag, Typography } from 'antd';
+import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../api/client.ts';
+import { downloadFile } from '../../api/download.ts';
+import {
+  pipelineDefinitionFileUrl,
+  useCave,
+  usePipelineLinkOptions,
+  usePipelineRuns,
+  usePipelineTemplate,
+  usePipelineTemplates,
+  useSavePipelineProject,
+  useValidatePipeline,
+  type PipelineProject,
+  type PipelineProjectRequest,
+} from '../../api/hooks.ts';
+import Button from '../../components/Button.tsx';
+import DefinitionTextEditor from '../../components/pipelines/DefinitionTextEditor.tsx';
+import TargetsForm, { type TargetField } from '../../components/pipelines/TargetsForm.tsx';
+import TemplateInputsForm from '../../components/pipelines/TemplateInputsForm.tsx';
+import {
+  DEFAULT_TEMPLATE,
+  audienceFromCave,
+  audienceOf,
+  audienceRequest,
+  documentAsYaml,
+  documentOf,
+  inputOfPointer,
+  levelFor,
+  outputEntry,
+  problemsIn,
+  simpleDocument,
+  targetFieldOfPointer,
+  targetFieldsOf,
+  targetOfFields,
+  targetsDocument,
+  type AudienceChoice,
+  type DefinitionLevel,
+  type DefinitionProblem,
+  type PipelineDocument,
+  type TargetFields,
+} from '../../components/pipelines/pipelineDefinition.ts';
+import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
+import { pipelineErrorText, pipelineRequestErrorText } from './pipelineProblems.ts';
+
+interface SourceForm {
+  name: string;
+  repositoryUrl: string;
+  branch: string;
+  username?: string;
+  token?: string;
+  clearToken: boolean;
+  watching: boolean;
+}
+
+const LEVELS: readonly DefinitionLevel[] = ['simple', 'all', 'text'];
+
+const SOURCE_FIELDS: readonly string[] = ['name', 'repositoryUrl', 'branch', 'username', 'token'];
+
+/** What a template's inputs schema declares, by name; null while the schema is not known. */
+function declaredInputs(schema: unknown): Set<string> | null {
+  if (typeof schema !== 'object' || schema === null) return null;
+  const properties = (schema as Record<string, unknown>).properties;
+  return typeof properties === 'object' && properties !== null ? new Set(Object.keys(properties)) : null;
+}
+
+/**
+ * Links a repository to a cave, or changes a linked repository's settings.
+ *
+ * Where it is fetched from — address, branch, user name, token — needs the right to change the
+ * cave as well as the repository, and is read-only without it. The token a repository is read with
+ * is never shown back: the form says whether one is kept, and replaces it only when a new one is
+ * typed. Who sees the repository is one of three choices, each saying what it means; it is sent
+ * only when it was changed, so a link bound to a club keeps that binding unless somebody moves it.
+ *
+ * What is built is edited at one of three levels: a template and its inputs, all the settings of
+ * the one target, or the text of a pipeline file. Whichever is used, the dialog sends the settings
+ * as one document of the pipeline file's format, so nothing it did not show is lost by saving: a
+ * document it opened is sent back as it was, with only what was changed in it changed.
+ */
+export default function RepositoryLinkDialog({
+  caveId,
+  project,
+  localRepositories,
+  onClose,
+}: {
+  caveId: string;
+  project: PipelineProject | null;
+  localRepositories: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { message, modal } = App.useApp();
+  const [form] = Form.useForm<SourceForm>();
+  const save = useSavePipelineProject(caveId);
+  const validate = useValidatePipeline();
+  const { data: cave } = useCave(caveId);
+  const { data: linkOptions } = usePipelineLinkOptions(caveId, true);
+  const { data: templates } = usePipelineTemplates();
+  // While the repository's commits carry a pipeline file, the file says what is built; the
+  // settings stay editable, because they apply again if the file is taken away.
+  const { data: runs } = usePipelineRuns(project?.id ?? '', project !== null);
+  const fromFile = latestFromFile(runs);
+  const mayChangeSource = project === null || project.can.editSource;
+  // Who the link is shown to and which club's entry covers it decide what other people hold on
+  // it, so changing either is a grant, and asks the right to manage the link.
+  const mayChangeAudience = project === null || project.can.manage;
+
+  const stored = useMemo(() => documentOf(project?.definition), [project]);
+  const [level, setLevel] = useState<DefinitionLevel>(() => levelFor(stored));
+  const [templateRef, setTemplateRef] = useState<string>(() => stored.extends ?? DEFAULT_TEMPLATE);
+  const [inputs, setInputs] = useState<Record<string, unknown>>(() => ({ ...(stored.inputs ?? {}) }));
+  const [target, setTarget] = useState<TargetFields>(() =>
+    targetFieldsOf(stored.targets?.[0], typeof stored.inputs?.thconfig === 'string' ? stored.inputs.thconfig : 'thconfig'),
+  );
+  // Members of the stored document that neither form shows are carried as they are. A document
+  // that names a template and gives its own targets as well opens on the full settings, which do
+  // not show the template: it is carried too, and the inputs with it.
+  const [rest] = useState<Record<string, unknown>>(() => {
+    const others: Record<string, unknown> = { ...stored };
+    const carried = stored.targets !== undefined ? ['version', 'kind', 'targets'] : ['version', 'kind', 'extends', 'inputs', 'targets'];
+    for (const member of carried) delete others[member];
+    return others;
+  });
+  const [text, setText] = useState<string>('');
+  const [textEdited, setTextEdited] = useState(false);
+  const [problems, setProblems] = useState<DefinitionProblem[]>([]);
+
+  const ownAudience: { choice: AudienceChoice; club: string | null } = project
+    ? { choice: audienceOf(project.visibility), club: project.cavingGroupId }
+    : cave
+      ? { choice: audienceOf(audienceFromCave(cave.visibility)), club: cave.cavingGroupId }
+      : { choice: 'everyone', club: null };
+  const [audience, setAudience] = useState<{ choice: AudienceChoice; club: string | null } | null>(null);
+  const shownAudience = audience ?? ownAudience;
+
+  const { data: template } = usePipelineTemplate(level === 'simple' ? templateRef : null);
+  const declared = template?.reference === templateRef ? declaredInputs(template.inputs) : null;
+
+  /** The document the two forms describe as they stand. */
+  const formDocument = (): PipelineDocument => {
+    if (level === 'all') return { ...rest, ...targetsDocument(targetOfFields(target)) };
+    // Inputs the chosen template does not declare — carried over from another template — are left out.
+    const kept = declared ? Object.fromEntries(Object.entries(inputs).filter(([name]) => declared.has(name))) : inputs;
+    const { extends: _template, inputs: _inputs, ...others } = rest;
+    return { ...others, ...simpleDocument(templateRef, kept) };
+  };
+
+  const changeLevel = (next: DefinitionLevel) => {
+    if (next === level) return;
+    if (level === 'text' && textEdited) {
+      modal.confirm({
+        title: t('pipelines.definition.leaveTextTitle'),
+        content: t('pipelines.definition.leaveText'),
+        onOk: () => {
+          setTextEdited(false);
+          setLevel(next);
+        },
+      });
+      return;
+    }
+    if (next === 'text') {
+      setText(documentAsYaml(level === 'text' ? stored : formDocument()));
+      setTextEdited(false);
+      setLevel('text');
+      return;
+    }
+    if (next === 'all' && level === 'simple') {
+      modal.confirm({
+        title: t('pipelines.definition.toAllTitle'),
+        content: t('pipelines.definition.toAll'),
+        onOk: async () => {
+          // The template's targets, filled with the inputs as they stand, are where the full
+          // settings start; the server resolves them, since only it holds every template.
+          try {
+            const answer = await validate.mutateAsync({ document: formDocument() });
+            const first = answer.targets[0];
+            if (first) {
+              setTarget(
+                targetFieldsOf({
+                  id: first.id,
+                  thconfig: first.thconfig,
+                  ...(first.scale != null ? { scale: first.scale } : {}),
+                  ...(first.outputs ? { outputs: first.outputs.map((output) => outputEntry(output)) } : {}),
+                }),
+              );
+            }
+          } catch {
+            // Nothing resolved: the full settings start from what the form already holds.
+          }
+          setLevel('all');
+        },
+      });
+      return;
+    }
+    if (next === 'simple' && level === 'all') {
+      modal.confirm({
+        title: t('pipelines.definition.toSimpleTitle'),
+        content: t('pipelines.definition.toSimple'),
+        onOk: () => {
+          // Carried over under the names the shipped template's inputs have; the template chosen
+          // keeps those it declares.
+          const carried: Record<string, unknown> = { ...inputs, thconfig: target.thconfig };
+          if (target.scale !== null) carried.scale = target.scale;
+          const outputs = target.outputs.filter((row) => row.export !== '' && row.id === row.export).map((row) => row.export);
+          if (outputs.length > 0) carried.outputs = outputs;
+          setInputs(carried);
+          setLevel('simple');
+        },
+      });
+      return;
+    }
+    setLevel(next);
+  };
+
+  const submit = async () => {
+    const values = await form.validateFields();
+    setProblems([]);
+    const body: PipelineProjectRequest = {
+      name: values.name.trim(),
+      repositoryUrl: values.repositoryUrl.trim(),
+      branch: values.branch.trim(),
+      username: values.username?.trim() || null,
+      token: values.token?.trim() || null,
+      clearToken: values.clearToken,
+      watching: values.watching,
+      ...(level === 'text' ? { definitionText: text } : { definition: formDocument() }),
+      ...(audience ? audienceRequest(audience.choice, audience.club) : {}),
+    };
+    try {
+      await save.mutateAsync({ id: project?.id, body });
+      message.success(t('common.saved'));
+      onClose();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) {
+        // The server names each field it refused; the same fields carry the sentence here.
+        const errors = (error.problem?.errors ?? {}) as Record<string, string[]>;
+        const fields = Object.entries(errors)
+          .map(([name, messages]) => ({ name: (name.charAt(0).toLowerCase() + name.slice(1)) as keyof SourceForm, errors: messages }))
+          .filter((field) => SOURCE_FIELDS.includes(field.name));
+        if (fields.length > 0) {
+          form.setFields(fields);
+          return;
+        }
+      }
+      if (error instanceof ApiError && error.status === 422 && error.code === 'pipeline.definition_invalid') {
+        setProblems(problemsIn(error.problem));
+        return;
+      }
+      message.error(pipelineRequestErrorText(error, t));
+    }
+  };
+
+  // Each problem goes to the field its pointer names, on the level that shows that field; the
+  // rest are listed above the buttons. The text level lists its own, by line.
+  const inputErrors: Record<string, string> = {};
+  const targetErrors: Partial<Record<TargetField, string>> = {};
+  const unplaced: DefinitionProblem[] = [];
+  for (const problem of problems) {
+    const input = level === 'simple' ? inputOfPointer(problem.pointer) : null;
+    const member = level === 'all' ? targetFieldOfPointer(problem.pointer) : null;
+    const sentence = pipelineErrorText(problem.code, problem.message, t);
+    if (input) inputErrors[input] = sentence;
+    else if (member) targetErrors[member] = sentence;
+    else if (level !== 'text') unplaced.push(problem);
+  }
+
+  const bindable = linkOptions?.cavingGroups ?? [];
+  const clubOptions = [
+    ...bindable.map((group) => ({ value: group.id, label: group.name })),
+    ...(shownAudience.club && !bindable.some((group) => group.id === shownAudience.club)
+      ? [{ value: shownAudience.club, label: t('pipelines.audience.currentClub') }]
+      : []),
+  ];
+
+  const templateOptions = (templates ?? [])
+    .filter((option) => option.state === 'published' || (option.state === 'retired' && option.reference === project?.template))
+    .map((option) => ({
+      value: option.reference,
+      title: option.title,
+      label: (
+        <Flex gap={6} align="center" wrap>
+          <span>{option.title}</span>
+          <Typography.Text type="secondary">{option.reference}</Typography.Text>
+          {option.state === 'retired' && <Tag>{t('pipelines.templates.states.retired')}</Tag>}
+        </Flex>
+      ),
+    }));
+
+  return (
+    <Modal
+      title={project ? t('pipelines.editTitle') : t('pipelines.addTitle')}
+      open
+      onCancel={onClose}
+      onOk={() => void submit()}
+      okText={t('common.save')}
+      confirmLoading={save.isPending}
+      width="min(720px, 95vw)"
+      destroyOnHidden
+    >
+      <Form<SourceForm>
+        form={form}
+        layout="vertical"
+        initialValues={{
+          name: project?.name ?? '',
+          repositoryUrl: project?.repositoryUrl ?? '',
+          branch: project?.branch ?? 'main',
+          username: project?.username ?? '',
+          token: '',
+          clearToken: false,
+          watching: project?.watching ?? true,
+        }}
+        data-testid="pipeline-form"
+      >
+        <Form.Item name="name" label={t('pipelines.name')} rules={[{ required: true, whitespace: true }]}>
+          <Input maxLength={200} />
+        </Form.Item>
+        {!mayChangeSource && (
+          <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('pipelines.rights.sourceLocked')} data-testid="pipeline-source-locked" />
+        )}
+        <Form.Item
+          name="repositoryUrl"
+          label={t('pipelines.repositoryUrl')}
+          extra={
+            <>
+              {localRepositories ? t('pipelines.repositoryUrlHintLocal') : t('pipelines.repositoryUrlHint')}
+              {project && <div>{t('pipelines.rights.addressNeedsToken')}</div>}
+            </>
+          }
+          rules={[{ required: true, whitespace: true }]}
+        >
+          <Input placeholder="https://git.example.org/club/cave.git" disabled={!mayChangeSource} />
+        </Form.Item>
+        <Form.Item name="branch" label={t('pipelines.branch')} rules={[{ required: true, whitespace: true }]}>
+          <Input disabled={!mayChangeSource} style={{ maxWidth: 260 }} />
+        </Form.Item>
+        <Flex gap={12} wrap>
+          <Form.Item name="username" label={t('pipelines.username')} style={{ flex: 1, minWidth: 160 }}>
+            <Input autoComplete="off" disabled={!mayChangeSource} />
+          </Form.Item>
+          <Form.Item
+            name="token"
+            label={t('pipelines.token')}
+            extra={project?.hasToken ? t('pipelines.tokenKept') : t('pipelines.tokenHint')}
+            style={{ flex: 2, minWidth: 220 }}
+          >
+            <Input.Password autoComplete="new-password" disabled={!mayChangeSource} />
+          </Form.Item>
+        </Flex>
+        {project?.hasToken && (
+          <Form.Item name="clearToken" valuePropName="checked">
+            <Checkbox disabled={!mayChangeSource}>{t('pipelines.clearToken')}</Checkbox>
+          </Form.Item>
+        )}
+        <Form.Item name="watching" valuePropName="checked" label={t('pipelines.watching')} extra={t('pipelines.watchingHint')}>
+          <Switch />
+        </Form.Item>
+      </Form>
+
+      <Flex vertical gap={6} style={{ marginBottom: 16 }} data-testid="pipeline-audience">
+        <Typography.Text strong id="pipeline-audience-title">
+          {t('pipelines.audience.title')}
+        </Typography.Text>
+        {!mayChangeAudience && (
+          <Typography.Text type="secondary" data-testid="pipeline-audience-locked">
+            {t('pipelines.rights.audienceLocked')}
+          </Typography.Text>
+        )}
+        {mayChangeAudience && project?.audienceWiderThanCave && audience === null && cave && (
+          <Alert
+            type="warning"
+            showIcon
+            title={t('pipelines.audience.widerThanCave')}
+            action={
+              <Button
+                size="small"
+                onClick={() => setAudience({ choice: audienceOf(audienceFromCave(cave.visibility)), club: cave.cavingGroupId })}
+                data-testid="pipeline-audience-use-cave"
+              >
+                {t('pipelines.audience.useCaves')}
+              </Button>
+            }
+          />
+        )}
+        <Radio.Group
+          aria-labelledby="pipeline-audience-title"
+          value={shownAudience.choice}
+          onChange={(event) => {
+            const choice = event.target.value as AudienceChoice;
+            const club =
+              choice === 'club' ? (shownAudience.club ?? clubOptions[0]?.value ?? null) : choice === 'private' ? null : shownAudience.club;
+            setAudience({ choice, club });
+          }}
+        >
+          <Flex vertical gap={6}>
+            <Radio value="private" disabled={!mayChangeAudience} data-testid="pipeline-audience-private">
+              {t('pipelines.audience.private')}
+              <Typography.Text type="secondary" style={{ display: 'block' }}>
+                {t('pipelines.audience.privateHint')}
+              </Typography.Text>
+            </Radio>
+            <Radio value="club" disabled={!mayChangeAudience || clubOptions.length === 0} data-testid="pipeline-audience-club">
+              {t('pipelines.audience.club')}
+              <Typography.Text type="secondary" style={{ display: 'block' }}>
+                {t('pipelines.audience.clubHint')}
+              </Typography.Text>
+            </Radio>
+            {shownAudience.choice === 'club' && (
+              <Select
+                aria-label={t('pipelines.audience.clubLabel')}
+                disabled={!mayChangeAudience}
+                value={shownAudience.club ?? undefined}
+                options={clubOptions}
+                style={{ maxWidth: 320, marginInlineStart: 24 }}
+                onChange={(club: string) => setAudience({ choice: 'club', club })}
+              />
+            )}
+            <Radio value="everyone" disabled={!mayChangeAudience} data-testid="pipeline-audience-everyone">
+              {t('pipelines.audience.everyone')}
+              <Typography.Text type="secondary" style={{ display: 'block' }}>
+                {t('pipelines.audience.everyoneHint')}
+              </Typography.Text>
+            </Radio>
+          </Flex>
+        </Radio.Group>
+      </Flex>
+
+      <Flex vertical gap={8} data-testid="pipeline-definition">
+        <Flex justify="space-between" align="center" gap={8} wrap>
+          <Typography.Text strong>{t('pipelines.definition.title')}</Typography.Text>
+          {project && (
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              onClick={() => void downloadFile(pipelineDefinitionFileUrl(project.id)).catch(() => message.error(t('pipelines.definition.copyFailed')))}
+              data-testid="pipeline-copy-as-file"
+            >
+              {t('pipelines.definition.copyAsFile')}
+            </Button>
+          )}
+        </Flex>
+        {fromFile && (
+          <Alert
+            type="info"
+            showIcon
+            title={t('pipelines.fieldUnusedWithFile', { file: PIPELINE_FILE_NAME })}
+            data-testid="pipeline-definition-unused"
+          />
+        )}
+        <Segmented<DefinitionLevel>
+          value={level}
+          onChange={changeLevel}
+          options={LEVELS.map((value) => ({ value, label: t(`pipelines.definition.levels.${value}`) }))}
+          data-testid="pipeline-definition-level"
+        />
+        {level === 'simple' && (
+          <Flex vertical gap={8}>
+            <Form layout="vertical" component={false}>
+              <Form.Item label={t('pipelines.definition.template')} htmlFor="pipeline-template" style={{ marginBottom: 8 }}>
+                <Select
+                  id="pipeline-template"
+                  value={templateRef}
+                  options={templateOptions}
+                  optionLabelProp="title"
+                  onChange={(next: string) => setTemplateRef(next)}
+                  data-testid="pipeline-template"
+                />
+              </Form.Item>
+            </Form>
+            {template && template.reference === templateRef && (
+              <TemplateInputsForm template={template} values={inputs} onChange={setInputs} errors={inputErrors} />
+            )}
+          </Flex>
+        )}
+        {level === 'all' && <TargetsForm target={target} onChange={setTarget} errors={targetErrors} />}
+        {level === 'text' && (
+          <DefinitionTextEditor
+            value={text}
+            onChange={(next) => {
+              setText(next);
+              setTextEdited(true);
+            }}
+            problems={problems}
+          />
+        )}
+        {unplaced.length > 0 && (
+          <Alert
+            type="error"
+            showIcon
+            data-testid="pipeline-definition-problems"
+            title={t('pipelines.definition.problems')}
+            description={
+              <Flex vertical>
+                {unplaced.map((problem, index) => (
+                  <span key={`${problem.code}-${index}`}>{pipelineErrorText(problem.code, problem.message, t)}</span>
+                ))}
+              </Flex>
+            }
+          />
+        )}
+      </Flex>
+    </Modal>
+  );
+}

@@ -2,6 +2,7 @@
 import {
   AimOutlined,
   AppstoreOutlined,
+  BranchesOutlined,
   BellOutlined,
   CameraOutlined,
   CloudUploadOutlined,
@@ -19,6 +20,7 @@ import {
 } from '@ant-design/icons';
 import {
   Alert,
+  Divider,
   Flex,
   Tabs,
   Typography,
@@ -28,6 +30,8 @@ import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import MapBackgroundsForm from './MapBackgroundsForm.tsx';
 import WorkspaceDefaultForm from './WorkspaceDefaultForm.tsx';
 import SurveyUploadsSettingsForm from './SurveyUploadsSettingsForm.tsx';
+import RepositoryBuildsSettingsForm from './RepositoryBuildsSettingsForm.tsx';
+import RepositoryBuildLimitsForm from './RepositoryBuildLimitsForm.tsx';
 import TestDataSettingsForm from './TestDataSettingsForm.tsx';
 import MapSymbolsSettingsForm from './MapSymbolsSettingsForm.tsx';
 import ActivityLogSettingsForm from './ActivityLogSettingsForm.tsx';
@@ -187,6 +191,21 @@ export default function MessagingSettingsPage() {
                 </span>
               ),
               children: <SurveyUploadsSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+            },
+            {
+              key: 'repository-builds',
+              label: (
+                <span>
+                  <BranchesOutlined /> {t('admin.messaging.repositoryBuildsTab')}
+                </span>
+              ),
+              children: (
+                <>
+                  <RepositoryBuildsSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                  <Divider />
+                  <RepositoryBuildLimitsForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                </>
+              ),
             },
             {
               key: 'map-symbols',

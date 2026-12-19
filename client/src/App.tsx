@@ -80,6 +80,7 @@ const NotificationHealthPage = lazyRetrying(() => import('./pages/admin/Notifica
 const StoragePage = lazyRetrying(() => import('./pages/admin/StoragePage.tsx'));
 const MaintenancePage = lazyRetrying(() => import('./pages/admin/MaintenancePage.tsx'));
 const RenderNodesPage = lazyRetrying(() => import('./pages/admin/RenderNodesPage.tsx'));
+const PipelineQueuePage = lazyRetrying(() => import('./pages/admin/PipelineQueuePage.tsx'));
 const TestDataPage = lazyRetrying(() => import('./pages/admin/TestDataPage.tsx'));
 const PublishedTripsPage = lazyRetrying(() => import('./pages/admin/PublishedTripsPage.tsx'));
 const PermissionGroupsPage = lazyRetrying(() => import('./pages/admin/permissionGroups/PermissionGroupsPage.tsx'));
@@ -136,6 +137,7 @@ const PublicSurveyViewerPage = lazyRetrying(() => import('./pages/public/PublicS
 const AccessKeysSettingsPage = lazyRetrying(() => import('./pages/settings/AccessKeysSettingsPage.tsx'));
 const SurveyUploadSettingsPage = lazyRetrying(() => import('./pages/settings/SurveyUploadSettingsPage.tsx'));
 const ScanProfileSettingsPage = lazyRetrying(() => import('./pages/settings/ScanProfileSettingsPage.tsx'));
+const PipelineTemplatesPage = lazyRetrying(() => import('./pages/settings/PipelineTemplatesPage.tsx'));
 const ActivitySettingsPage = lazyRetrying(() => import('./pages/settings/ActivitySettingsPage.tsx'));
 const AdvancedSettingsPage = lazyRetrying(() => import('./pages/settings/AdvancedSettingsPage.tsx'));
 
@@ -284,6 +286,7 @@ export const routes: RouteObject[] = guarded([
           { path: '/admin/storage', element: <Loadable><StoragePage /></Loadable> },
           { path: '/admin/maintenance', element: <Loadable><MaintenancePage /></Loadable> },
           { path: '/admin/render-nodes', element: <Loadable><RenderNodesPage /></Loadable> },
+          { path: '/admin/pipelines', element: <Loadable><PipelineQueuePage /></Loadable> },
           { path: '/admin/test-data', element: <Loadable><TestDataPage /></Loadable> },
           { path: '/admin/published-trips', element: <Loadable><PublishedTripsPage /></Loadable> },
           { path: '/admin/message-templates', element: <Loadable><MessageTemplatesPage /></Loadable> },
@@ -329,6 +332,7 @@ export const routes: RouteObject[] = guarded([
               { path: 'access-keys', element: <Loadable><AccessKeysSettingsPage /></Loadable> },
               { path: 'survey-uploads', element: <Loadable><SurveyUploadSettingsPage /></Loadable> },
               { path: 'scan-profiles', element: <Loadable><ScanProfileSettingsPage /></Loadable> },
+              { path: 'pipeline-templates', element: <Loadable><PipelineTemplatesPage /></Loadable> },
               { path: 'activity', element: <Loadable><ActivitySettingsPage /></Loadable> },
               { path: 'advanced', element: <Loadable><AdvancedSettingsPage /></Loadable> },
             ],

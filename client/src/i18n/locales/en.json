@@ -71,7 +71,8 @@
     "testData": "Test data",
     "renderNodes": "Render nodes",
     "maintenance": "Maintenance",
-    "activityLog": "Activity log"
+    "activityLog": "Activity log",
+    "pipelineQueue": "Builds and queue"
   },
   "terrain": {
     "title": "Terrain",
@@ -4035,7 +4036,9 @@
       "checklists": "Checklists",
       "events": "Calendar events",
       "uploadReview": "Upload review",
-      "scanProfiles": "Scans · Processing profiles"
+      "scanProfiles": "Scans · Processing profiles",
+      "pipelineProjects": "Linked repositories",
+      "pipelineTemplates": "Pipeline templates"
     },
     "sources": {
       "fullAdministrators": "Full administration: membership decides before any rule is consulted.",
@@ -5262,6 +5265,7 @@
       "access-keys": "Access keys",
       "survey-uploads": "Survey uploads",
       "scan-profiles": "Scans · Processing profiles",
+      "pipeline-templates": "Pipeline templates",
       "advanced": "Advanced",
       "activity": "Activity"
     },
@@ -5644,6 +5648,7 @@
           "geofiles": "geodata files",
           "georeferenced_maps": "georeferenced maps",
           "import_batches": "confirmed imports",
+          "pipeline_projects": "linked repositories",
           "processing_profiles": "scan processing profiles",
           "raster_maps": "scanned maps",
           "survey_uploads": "survey uploads",
@@ -5661,7 +5666,8 @@
         "cannotChangeOwnReviewMark": "Another administrator decides whether your uploads need review.",
         "cannotResetOwnTwoFactor": "You manage your own second factor from your security settings.",
         "twoFactorNotEnabled": "This account has no second factor switched on, so there is nothing to reset.",
-        "fullAdministratorAccount": "Only a full administrator can lock, unlock, delete or reset the second factor of a full administrator's account."
+        "fullAdministratorAccount": "Only a full administrator can lock, unlock, delete or reset the second factor of a full administrator's account.",
+        "deleteBlockedPipelines": "Handing its linked repositories over does not free it from the survey versions their builds made in its name; those stay its own uploads."
       }
     },
     "settingsProblems": {
@@ -5674,7 +5680,7 @@
     },
     "messaging": {
       "title": "Installation settings",
-      "intro": "Settings for this whole installation: email, text messages, sign-in policy, location protection, vector import, phone sync, notifications, photo libraries, survey uploads, map symbols and backgrounds, the default workspace and test data. Most can also be set from the deployment environment; anything saved here replaces it.",
+      "intro": "Settings for this whole installation: email, text messages, sign-in policy, location protection, vector import, phone sync, notifications, photo libraries, survey uploads, repository builds, map symbols and backgrounds, the default workspace and test data. Most can also be set from the deployment environment; anything saved here replaces it.",
       "mailTab": "Email",
       "smsTab": "Text messages",
       "policyTab": "Sign-in policy",
@@ -5784,6 +5790,19 @@
       "firstModelOfCreatedCave": "A cave made by an upload takes its first model",
       "firstModelOfCreatedCaveHint": "When an upload creates a cave, the first model it brings becomes the cave's current model and its centreline the cave's shape. Off: a model from an upload never becomes current on its own; somebody chooses on the web.",
       "surveyUploadsEnvironmentNote": "How many versions of a survey keep their results (SILEXGIS__SurveyUploads__KeepArtefactVersions) and the size the pages warn at (SILEXGIS__SurveyUploads__OlderVersionsWarnMegabytes) are set in the server's environment.",
+      "repositoryBuildsTab": "Repository builds",
+      "repositoryBuildsIntro": "Choices about surveys built from a linked Therion repository.",
+      "compileEveryCommit": "Compile every commit",
+      "compileEveryCommitHint": "Off: a build first lists the files its Therion configuration reaches, and a commit that changes none of them — only a README or a photo, say — keeps the version an earlier commit made. On: every commit is compiled and becomes a new version. A single repository can also ask for this in its own settings.",
+      "buildLimitsIntro": "How much room repository builds may take on the server. Before a build starts, the oldest builds are deleted until the builds fit the limits below; the newest builds of each repository are never deleted for room, and a build is refused when only they are left. The values the deployment configured are shown until you save here.",
+      "buildLimitsKeepRuns": "Builds kept per repository",
+      "buildLimitsKeepRunsHint": "Older builds past this number are deleted by the daily clean-up. At least as many as the newest builds kept.",
+      "buildLimitsKeepNewest": "Newest builds never deleted for room",
+      "buildLimitsKeepNewestHint": "From 1 to 20. These stay even when a repository or the server is over its limit.",
+      "buildLimitsProjectMax": "Space for one repository's builds",
+      "buildLimitsProjectMaxHint": "0 means no limit. Otherwise at least 0.06 GB (64 MB). Files shared by several builds are counted once.",
+      "buildLimitsStoreMax": "Space for all repository builds",
+      "buildLimitsStoreMaxHint": "0 means no limit. Administrators are told when a build is refused for want of room.",
       "photoLibrariesIntro": "These switches stop this installation using a photo library it already has, and start it again afterwards. They cannot connect one: which libraries this installation has is decided by the deployment that gave them their addresses and credentials."
     },
     "basemap": {
@@ -6127,6 +6146,7 @@
       "name_notify_storage_store_cap": "Storage filling up: the installation's cap",
       "name_notify_storage_scans_cap": "Storage filling up: the point clouds' cap",
       "name_notify_storage_disk_low": "Storage filling up: a disk running short of free space",
+      "name_notify_storage_pipeline_cap": "Storage filling up: the repository builds' cap",
       "name_notify_trip_plan_invitation": "Invited to a planned trip",
       "name_notify_trip_plan_changed": "A planned trip changed",
       "name_notify_trip_plan_cancelled": "A planned trip was called off",
@@ -6143,6 +6163,9 @@
       "name_notify_job_failed": "Processing failed",
       "name_notify_survey_upload_succeeded": "A survey you sent was processed",
       "name_notify_pipeline_run_failed": "A build of a repository linked to a cave failed",
+      "name_notify_pipeline_project_handed_over": "A repository linked to a cave was handed to me",
+      "name_notify_pipeline_run_store_full": "A build of a repository linked to a cave was not started for want of space",
+      "name_notify_pipeline_project_store": "The builds of a repository linked to a cave are filling its space limit",
       "name_notify_survey_upload_failed": "A survey you sent could not be processed",
       "name_notify_security_password_changed": "Password changed",
       "name_notify_security_email_changed": "Email address changed",
@@ -6153,7 +6176,117 @@
       "name_notify_group_announcement_sms": "An announcement to a caving group, by text",
       "name_notify_digest": "Daily summary"
     },
-    "importSection": "Vector import"
+    "importSection": "Vector import",
+    "pipelines": {
+      "title": "Builds and queue",
+      "intro": "How the queue's lanes, the repository builds, the survey compiler and the build store stand now. Looked at again every five seconds while this page is open.",
+      "off": "This installation does not build repositories. The queue and the compiler are shown as they are.",
+      "loadFailed": "How the queue stands could not be read.",
+      "lanes": "Queue lanes",
+      "laneHeading": "Lane",
+      "lane": {
+        "general": "General",
+        "heavy": "Heavy",
+        "render-node": "Render nodes",
+        "pipeline": "Repository builds"
+      },
+      "queued": "Waiting",
+      "running": "Running",
+      "oldestQueued": "Oldest waiting",
+      "failedLastDay": "Failed in the last day",
+      "stepWorkers": "Build steps run at once",
+      "runningSteps": "Build steps running",
+      "noRunningSteps": "No build step is running.",
+      "job": "Job",
+      "stepType": "Step",
+      "attempt": "Attempt",
+      "started": "Started",
+      "stage": "Stage",
+      "compiler": "Survey compiler",
+      "compilerMode": "Mode",
+      "mode": {
+        "none": "None",
+        "local": "On this server",
+        "service": "Compile service"
+      },
+      "noCompiler": "No compiler: builds are archived, not compiled.",
+      "serviceNotAnswering": "The compile service cannot compile now. Compiles asked for meanwhile wait and are tried again.",
+      "serviceStateLabel": "Service's last answer",
+      "serviceStateAge": "{{state}}, {{seconds}} s ago",
+      "serviceState": {
+        "not_asked": "Not asked yet",
+        "answered": "Can compile",
+        "cannot_compile": "Says it cannot compile now",
+        "unreachable": "Cannot be reached",
+        "secret_refused": "Refuses this installation's secret"
+      },
+      "caveDeleted": "cave deleted",
+      "compilerVersion": "Version",
+      "environment": "Environment",
+      "confinementLabel": "Confinement",
+      "confinement": {
+        "landlock": "Landlock",
+        "bwrap": "bubblewrap",
+        "none": "None"
+      },
+      "isolatesCompiles": "Keeps compiles apart",
+      "slots": "Compiles the compiler honours at once",
+      "scope": {
+        "signal": "signals",
+        "abstract-unix-socket": "local sockets",
+        "tcp": "TCP connections"
+      },
+      "launcher": "Launcher",
+      "pathMode": "Projects handed over in place",
+      "turns": "Compiles at once",
+      "turnsWaiting": "Compiles waiting",
+      "launcherNeeded": "More than one compile at a time is not honoured without the launcher, so compiles run one at a time.",
+      "yes": "Yes",
+      "no": "No",
+      "runners": "Where build steps run",
+      "runner": "Runner",
+      "confined": "Confined",
+      "perJobIsolation": "Each step apart",
+      "resourceLimits": "Resource limits",
+      "resourceMetrics": "Measures use",
+      "networkIsolation": "No network",
+      "inputProtection": "Inputs",
+      "toolVersion": "Tool",
+      "store": "Build store",
+      "storeNamed": "Used by kept builds",
+      "storeFree": "Free on its disk",
+      "minFree": "No step starts below",
+      "storeCap": "Limit for all repositories",
+      "projectCap": "Limit per repository",
+      "noCap": "No limit",
+      "lastRetention": "Last clean-up",
+      "neverCollected": "Never",
+      "storeFullNotice": "When a build is refused for want of space, the account that asked for it and every full administrator get a notice.",
+      "collectNow": "Clean up now",
+      "collectQueued": "A clean-up of the builds is queued.",
+      "collectInProgress": "A clean-up of the builds is already queued or running.",
+      "collectFailed": "The clean-up could not be queued.",
+      "builds": "Builds",
+      "buildsActive": "Not ended",
+      "buildsRecent": "Recently ended",
+      "buildsNone": "No builds.",
+      "buildsFailed": "The builds could not be read.",
+      "largest": "Repositories taking the most space",
+      "repository": "Repository",
+      "cave": "Cave",
+      "status": "Status",
+      "trigger": "Started by",
+      "currentStep": "At step",
+      "created": "Asked for",
+      "finished": "Ended",
+      "error": "Why it failed",
+      "size": "Space",
+      "runs": "Builds stored",
+      "keptRuns": "Kept by hand",
+      "limit": "Limit",
+      "ownLimit": "own",
+      "onlyFullAdmins": "The builds name caves and repositories across the installation, so only full administrators see them."
+    }
   },
   "notifications": {
     "bell": "Notifications",
@@ -7481,7 +7614,7 @@
     "notYet": "Not enough reports yet",
     "notInSight": "Not in sight",
     "reclaimable": "What could be deleted",
-    "reclaimableIntro": "Nothing here is deleted automatically. Each group is deleted as a whole, after you confirm, and the deletion is recorded in the audit trail.",
+    "reclaimableIntro": "Apart from older repository builds, nothing here is deleted automatically. Each group is deleted as a whole, after you confirm, and the deletion is recorded in the audit trail.",
     "group": "Group",
     "items": "Items",
     "saving": "Saving",
@@ -7535,6 +7668,10 @@
         "title": "Expired uploads",
         "hint": "Transfers nobody completed, past their retention."
       },
+      "pipelineBuilds": {
+        "title": "Older repository builds",
+        "hint": "Builds of linked repositories older than each one's newest, and the files only they use. Older builds also go on their own, as the limits on the settings page ask."
+      },
       "other": {
         "title": "Other",
         "hint": "A group this page has no description for."
@@ -7555,7 +7692,8 @@
       "pointCloudLazDisplay": "Thinned copies",
       "pointCloudTiles": "Tilesets",
       "trajectory": "Trajectories",
-      "report": "Reports"
+      "report": "Reports",
+      "pipelineStore": "Repository builds"
     },
     "room": {
       "installation": "Whole store",
@@ -8292,6 +8430,30 @@
     "busy": "A build of this repository has not finished yet.",
     "removeConfirm": "Unlink this repository? The survey it built, and every version of it, stay with the cave.",
     "remove": "Unlink",
+    "removeConfirmKept_one": "Unlink this repository? Its {{count}} kept build will be deleted with it. The survey it built, and every version of it, stay with the cave.",
+    "removeConfirmKept": "Unlink this repository? Its {{count}} kept builds will be deleted with it. The survey it built, and every version of it, stay with the cave.",
+    "keep": "Keep",
+    "kept": "Kept",
+    "keptHint": "Kept on {{date}}: never removed automatically.",
+    "keepTitle": "Keep this build",
+    "keepExplanation": "A kept build is never removed by the count of builds kept, the space limits or the clean-up. Its files still count against the repository's space limit. At most {{max}} builds of a repository are kept.",
+    "keepNote": "Note",
+    "keepNotePlaceholder": "For example: the survey before the 2027 expedition",
+    "keepSaved": "The build is kept.",
+    "unkeep": "Stop keeping",
+    "unkeepConfirm": "Stop keeping this build? It will be removed like any other once it is old enough, or when its space is needed.",
+    "unkept": "The build is no longer kept.",
+    "editKeepNote": "Edit the note",
+    "keptOnly": "Kept builds only",
+    "noKeptRuns": "No build of this repository is kept.",
+    "storeUse": "Builds use {{used}} of {{limit}} · {{kept}} of {{max}} kept",
+    "storeUseNoLimit": "Builds use {{used}} · {{kept}} of {{max}} kept",
+    "storeOwnLimit": "Limit set for this repository",
+    "storeLimit": "Space limit",
+    "storeLimitTitle": "Space limit of this repository",
+    "storeLimitExplanation": "The most space this repository's builds may take, in gigabytes. Leave it empty to give it the installation's limit for every repository. Older builds are removed to stay within it; when the newest and the kept builds alone fill it, new builds are refused.",
+    "storeLimitGb": "Limit (GB)",
+    "storeLimitSaved": "The space limit is saved.",
     "noRuns": "Nothing has been built yet.",
     "when": "Started",
     "trigger": "Started by",
@@ -8332,6 +8494,7 @@
     },
     "stepNames": {
       "fetch": "Fetch",
+      "inputs": "Read",
       "compile": "Compile",
       "ingest": "Store"
     },
@@ -8385,13 +8548,17 @@
       "output_too_large": "The step's outputs are larger, or more numerous, than a step may write.",
       "input_refused": "The step's inputs held a link, so the step was not started.",
       "input_missing": "An input of the step is no longer stored, so the step was not started.",
-      "store_full": "There is too little free space on the server to start the step.",
+      "store_full": "There is no room left on the server for builds, so the step was not started.",
+      "project_store_full": "This repository's builds have used all the space they may, and only its newest and its kept builds are left, so the build was not started. Stop keeping a build, or ask an administrator to raise the limit.",
       "requirement_refused": "The step needs a sandbox this server cannot hold it to, so it was not started.",
       "capability_missing": "Nothing on this server can run this kind of step.",
       "step_type_unknown": "The build names a kind of step this version does not have.",
       "plan_invalid": "The build could not be planned because of an error in SilexGIS; the server's log has the details.",
       "interrupted_by_upgrade": "The build was under way when SilexGIS was updated; build again.",
       "run_cancelled": "The build was stopped before it finished.",
+      "step_busy": "This step was stopped because another attempt of it may have been running. Run the build again.",
+      "compiler_busy": "The compiler was busy for too long. The build was not started; run it again later.",
+      "compile_unsettled": "The compile ended, but not everything it started could be confirmed stopped, so nothing it wrote was used. Its folder is kept for the administrator.",
       "source_missing": "The Therion configuration the build names is not in the commit.",
       "source_invalid": "The commit's files could not be read as a Therion project.",
       "config_refused": "The Therion configuration, or a file it inputs, asks for something a build does not allow.",
@@ -8401,7 +8568,8 @@
       "store_failed": "The build's outputs could not be stored.",
       "archive_invalid": "The commit's snapshot could not be read as an archive.",
       "archive_too_large": "The commit's snapshot is larger than this server accepts.",
-      "compiler_unavailable": "The Therion compiler could not be reached."
+      "compiler_unavailable": "The Therion compiler could not be reached.",
+      "template_retired": "The template this names is retired."
     },
     "reused": "Reused",
     "stopping": "Stopping",
@@ -8427,9 +8595,19 @@
       "compiler_unavailable": "Archived, not compiled: this server has no survey compiler.",
       "compiler_unconfined": "Archived, not compiled: this server's compiler does not run in a sandbox.",
       "retry_step_gone": "The step this build was run again from is no longer in the build, so nothing earlier was reused.",
-      "outputs_missing": "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing."
+      "outputs_missing": "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing.",
+      "template_retired": "The template this names is retired; it still builds.",
+      "template_local": "This names a template of this installation; only installations that have it can build this file.",
+      "validate_repository_unchecked": "Whether the Therion configuration is in the repository, and whether it compiles, is known only when it is built.",
+      "unchanged": "Nothing this survey reads has changed. The version an earlier build made stands; no new one was made.",
+      "cache_whole_commit": "SilexGIS could not tell which files this build reads, so it compiles again on every commit.",
+      "every_commit": "This build is set to compile every commit, so it was compiled whatever changed.",
+      "outputs_not_repeatable": "Compiling the same files again gave different outputs. The build is kept; tell the administrator.",
+      "therion_ini_lines_dropped": "Some lines of the repository's therion.ini were left out of the build: SilexGIS keeps only its settings for text, fonts, units and languages, never one that names a program, and font files only when they are named plainly inside the repository. The step's log says how many."
     },
     "refusals": {
+      "keepLimit": "{{max}} builds of this repository are kept already; stop keeping one first.",
+      "keptBuilds": "This repository has kept builds; unlinking it deletes them. Try again to confirm.",
       "runNotFound": "That build is not there any more, or you may not see it.",
       "stepNotFound": "That build has no such step.",
       "notActive": "This build has ended already.",
@@ -8440,7 +8618,249 @@
       "superseded": "A later build of this repository has been made; only the latest build can be run again.",
       "projectNotFound": "That repository is not linked any more, or you may not see it.",
       "disabled": "This installation no longer builds repositories.",
-      "forbidden": "You may not change this cave's repositories."
+      "forbidden": "You may not do that with this repository. Ask its owner, or somebody who manages it."
+    },
+    "rights": {
+      "caveWriteRequired": "Building this repository, or changing where it is fetched from, also needs the right to change the cave.",
+      "ownerUnconfirmed": "Only the repository's owner may switch automatic builds back on.",
+      "handOverExceeds": "Only the repository's owner, a full administrator or somebody who holds every right on it may hand it over.",
+      "ownerUnfit": "That account could not build this repository, so it cannot own it.",
+      "audienceManageRequired": "Changing who sees this repository, or its caving group, needs the right to manage it.",
+      "ownedBy": "Owner: {{name}}",
+      "pausedUnfit": "Automatic builds are paused: the owner can no longer build this repository.",
+      "pausedUnconfirmed": "This repository was given to its cave's owner when repositories gained rights of their own. Automatic builds are off until the owner switches them on.",
+      "access": "Access…",
+      "handOver": "Hand over…",
+      "handOverTitle": "Hand over {{name}}",
+      "handOverConfirm": "Hand over",
+      "currentOwner": "Owned now by {{name}}. Choose who is to own it:",
+      "handOverMeaning": "The new owner holds every right on this repository, its automatic builds run in their name, and their account cannot be deleted while they own it. They are told at once, and may hand it on or back.",
+      "handOverToken": "The saved access token stays in use: the new owner can build with it but cannot read it. Replace it if it was personal.",
+      "handedOver": "Handed over.",
+      "sourceLocked": "Changing where a repository is fetched from — its address, branch, user name or token — needs the right to change the cave.",
+      "audienceLocked": "Changing who sees this repository, or its caving group, needs the right to manage it.",
+      "addressNeedsToken": "Changing the address needs the token typed again."
+    },
+    "audience": {
+      "title": "Who sees it",
+      "private": "Only people given rights",
+      "privateHint": "Editors and administrators still reach it, and so do the members of a club whose rights cover it.",
+      "club": "A club",
+      "clubHint": "The club's members see it and work with it through their club's rights.",
+      "clubLabel": "Club",
+      "everyone": "Every signed-in account",
+      "everyoneHint": "Everybody who can see the cave with its position sees it; the club it is bound to works with it.",
+      "currentClub": "Its current club",
+      "widerThanCave": "Shown to more people than its cave.",
+      "useCaves": "Use the cave's",
+      "bindingForbidden": "You may not bind the repository to that club.",
+      "clubUnknown": "That caving group does not exist any more; choose another."
+    },
+    "definition": {
+      "title": "What is built",
+      "levels": {
+        "simple": "Simple",
+        "all": "All settings",
+        "text": "Text"
+      },
+      "template": "Template",
+      "copyAsFile": "Copy as file",
+      "copyFailed": "The file could not be downloaded.",
+      "problems": "The settings are not ones this server can build:",
+      "leaveTextTitle": "Leave the text?",
+      "leaveText": "What was typed in the text is not carried over to the form. Save from the text level to keep it.",
+      "toAllTitle": "Set everything by hand?",
+      "toAll": "The template no longer applies: its settings are copied here, and from then on this repository is built from them alone.",
+      "toSimpleTitle": "Use a template?",
+      "toSimple": "The settings below are replaced by a template; the Therion configuration, scale and outputs are carried over where the template takes them.",
+      "textLabel": "Pipeline file",
+      "commentsNotKept": "Comments are not kept: the settings are stored as data and written out again without them.",
+      "check": "Check",
+      "checkValid": "No problems found.",
+      "targetId": "Target name",
+      "outputs": "Outputs",
+      "outputsDefault": "None chosen: the installation's default outputs are made.",
+      "outputExport": "Export",
+      "outputId": "Output name",
+      "removeOutput": "Remove this output",
+      "addOutput": "Add an output",
+      "outputIdHint": "An output keeps its name from build to build; renaming it makes a new output."
+    },
+    "templates": {
+      "intro": "Templates say what a linked repository builds: a form of inputs and the settings they fill. The shipped ones are copied, never changed; your own go from draft to published, and a published version never changes again.",
+      "notEnabled": "This installation does not build repositories, so it has no pipeline templates.",
+      "loadFailed": "The templates could not be loaded.",
+      "noInputs": "This template takes no inputs.",
+      "titleColumn": "Title",
+      "description": "Description",
+      "reference": "Reference",
+      "state": "State",
+      "states": {
+        "draft": "Draft",
+        "published": "Published",
+        "retired": "Retired"
+      },
+      "linkStates": {
+        "newer": "Newer template",
+        "newerHint": "A newer version of {{template}} is published. Open the settings to move to it.",
+        "retired": "Template retired",
+        "retiredHint": "{{template}} is retired. It still builds; it is no longer offered for other repositories.",
+        "missing": "Template missing",
+        "missingHint": "{{template}} is not on this installation. Builds fail until the settings name a template that is."
+      },
+      "builtInTag": "Shipped",
+      "usedBy": "Used by",
+      "usedByAndOthers": "{{seen}} and others",
+      "copiedFrom": "Copied from {{reference}}",
+      "open": "Open",
+      "copy": "Copy",
+      "copyTitle": "Copy {{reference}}",
+      "copyName": "Name of the copy",
+      "copyNameHint": "Lower-case letters, digits and dashes, starting with a letter.",
+      "newVersion": "New version",
+      "publish": "Publish",
+      "publishConfirm": "Publish this draft? A published version is never changed or deleted.",
+      "published": "Published.",
+      "retire": "Retire",
+      "retireConfirm": "Retire this version? It stays where it is used and is no longer offered.",
+      "bringBack": "Bring back",
+      "bringBackConfirm": "Offer this version again?",
+      "delete": "Delete",
+      "deleteConfirm": "Delete this draft?",
+      "download": "Download",
+      "inputs": "Inputs",
+      "body": "Settings it gives",
+      "editTitle": "Edit {{reference}}",
+      "everybodyReads": "Everybody signed in can read a template — put no cave's name, no person's name and no private path in it.",
+      "boxes": {
+        "inputs": "Inputs (JSON Schema)",
+        "inputsHint": "The form the template gives: each property a field, with a title.",
+        "body": "Settings (JSON)",
+        "bodyHint": "The settings a link gets, with {\"$input\": \"name\"} where an input's value goes.",
+        "example": "Example (JSON)",
+        "exampleHint": "Inputs the template is checked with when it is saved; shown as each field's example."
+      },
+      "notJson": "This is not valid JSON.",
+      "preview": "The form, and trying it",
+      "tryHint": "Try it resolves a repository's settings against this draft as last saved, with the inputs typed here. Nothing is stored.",
+      "tryIt": "Try it",
+      "triedValid": "These settings would build:",
+      "triedInvalid": "These inputs do not give settings this server can build:",
+      "triedTarget": "Target {{id}}: {{thconfig}}, scale 1 : {{scale}}, outputs {{outputs}}",
+      "defaultOutputs": "the installation's default",
+      "builtIn": {
+        "default": {
+          "thconfig": {
+            "title": "Therion configuration file",
+            "help": "Relative to the repository's root."
+          },
+          "scale": {
+            "title": "Map scale",
+            "help": "1 : n. Left empty: the installation's default."
+          },
+          "outputs": {
+            "title": "Outputs",
+            "help": "None chosen: the installation's default outputs."
+          },
+          "everyCommit": {
+            "title": "Compile every commit",
+            "help": "Off: a commit that changes nothing the survey reads keeps the version an earlier commit made. On: every commit is compiled and becomes a new version."
+          }
+        }
+      }
+    },
+    "templateErrors": {
+      "not_found": "That template is not there any more.",
+      "name_taken": "The installation already has a template of that name.",
+      "built_in": "A shipped template cannot be changed; copy it instead.",
+      "not_draft": "Only a draft can be changed or deleted.",
+      "is_draft": "A draft is published, not retired.",
+      "draft_exists": "This template already has a draft; finish or delete it first.",
+      "limit": "The installation keeps as many templates as it may.",
+      "invalid": "The template has problems; they are shown where they are.",
+      "retired": "That version of the template is retired; choose one that is offered.",
+      "forbidden": "You may not change templates.",
+      "inputs_schema": "The inputs are not a form this server can draw.",
+      "default_invalid": "A default does not fit its own input.",
+      "body": "The settings use an input the template does not declare, or a section a pipeline file may not give.",
+      "example_invalid": "The example does not fit the inputs.",
+      "resolves_invalid": "Filled with the example, the template does not give settings this server can build.",
+      "document": "The template has a member a template may not have."
+    },
+    "stage": {
+      "fetch": {
+        "fetching": "Fetching the commit.",
+        "reading": "Reading the commit's files."
+      },
+      "inputs": {
+        "unpacking": "Unpacking the repository.",
+        "reading": "Reading what the build reads."
+      },
+      "compile": {
+        "waiting": "Waiting for a free compiler.",
+        "unpacking": "Unpacking the repository.",
+        "preparing": "Preparing the build.",
+        "handed-over": "Compiling with Therion.",
+        "reading": "Compiling with Therion: reading the survey.",
+        "calculating": "Compiling with Therion: calculating the survey.",
+        "writing": "Compiling with Therion: writing the outputs.",
+        "collecting": "Collecting what Therion wrote."
+      },
+      "ingest": {
+        "importing": "Importing the survey version.",
+        "archiving": "Archiving the commit."
+      }
+    },
+    "files": "Files",
+    "filesEmpty": "This build kept no files you may download.",
+    "filesFailed": "The build's files could not be listed.",
+    "fileDownload": "Download this file",
+    "fileDownloadFailed": "The file could not be downloaded.",
+    "fileNoLongerThere": "This file is no longer there. The list of files has been refreshed.",
+    "fileNotAllowed": "You may no longer download this file. The list of files has been refreshed.",
+    "fileSize": "{{kind}}, {{size}}",
+    "fileLarge": "A large file: it is loaded into the browser before it is saved.",
+    "fileGone": "This file is no longer stored.",
+    "fileKind": {
+      "therion": {
+        "output": "output",
+        "config": "configuration",
+        "log": "Therion log",
+        "inputs": "list of inputs"
+      },
+      "git": {
+        "snapshot": "snapshot of the commit"
+      },
+      "pipeline": {
+        "file": "pipeline file"
+      }
+    },
+    "cpuTime": "CPU {{value}}",
+    "peakMemory": "largest program {{value}}",
+    "peakMemoryHint": "The memory of the largest single program of the step, not the sum of its programs.",
+    "killedBy": {
+      "timeout": "Out of time",
+      "cancelled": "Stopped",
+      "cpu": "Processor limit",
+      "file-size": "File too large",
+      "oom": "Out of memory",
+      "disk": "Too much output",
+      "processes": "Too many programs"
+    },
+    "killedByCpuHint": "Therion itself used more processor time than it may; a drawing program that does so shows as a failed compile instead.",
+    "killedByOomHint": "The container the compile ran in ran out of memory while the compile was being ended. Where the application compiles in its own container, the memory may have been used by something else running there.",
+    "stepType": {
+      "git": {
+        "fetch": "Fetch the commit"
+      },
+      "therion": {
+        "inputs": "Read what the build reads",
+        "compile": "Compile with Therion"
+      },
+      "ingest": {
+        "upload": "Import as a survey version",
+        "archive": "Archive the commit"
+      }
     }
   },
   "surveySources": {

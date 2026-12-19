@@ -74,6 +74,7 @@ export const RECLAIM_GROUPS = [
   'failed-run-work',
   'older-survey-versions',
   'expired-uploads',
+  'pipeline-builds',
 ] as const;
 
 /** The translation keys of a deletable group's name and hint; an unknown one (a newer server) gets a general wording. */
@@ -83,6 +84,7 @@ export function reclaimGroupKeys(group: string): { title: string; hint: string }
     'failed-run-work': 'failedRunWork',
     'older-survey-versions': 'olderSurveyVersions',
     'expired-uploads': 'expiredUploads',
+    'pipeline-builds': 'pipelineBuilds',
   };
   const stem = known[group] ?? 'other';
   return { title: `fileStorage.groups.${stem}.title`, hint: `fileStorage.groups.${stem}.hint` };

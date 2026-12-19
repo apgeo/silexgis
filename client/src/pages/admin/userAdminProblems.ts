@@ -35,6 +35,8 @@ function blockingLabel(kind: string, t: TFunction): string {
       return t('admin.users.problems.deleteBlockedKinds.georeferenced_maps');
     case 'import_batches':
       return t('admin.users.problems.deleteBlockedKinds.import_batches');
+    case 'pipeline_projects':
+      return t('admin.users.problems.deleteBlockedKinds.pipeline_projects');
     case 'processing_profiles':
       return t('admin.users.problems.deleteBlockedKinds.processing_profiles');
     case 'raster_maps':
@@ -93,9 +95,17 @@ export function userAdminProblem(error: unknown, t: TFunction): string {
       return t('admin.users.problems.cannotDeleteSelf');
     case 'user.delete_blocked': {
       const owned = blockingList(error, t);
-      return owned
-        ? t('admin.users.problems.deleteBlocked', { owned })
-        : t('common.saveFailed');
+      if (!owned) {
+        return t('common.saveFailed');
+      }
+      // Handing an account's linked repositories over does not free it of the survey versions
+      // their builds made in its name: those hold it as uploads of its own, and say so here.
+      const ownsLinks =
+        Array.isArray(error.problem?.blocking) &&
+        error.problem.blocking.some((entry: unknown) => (entry as { kind?: unknown } | null)?.kind === 'pipeline_projects');
+      return ownsLinks
+        ? `${t('admin.users.problems.deleteBlocked', { owned })} ${t('admin.users.problems.deleteBlockedPipelines')}`
+        : t('admin.users.problems.deleteBlocked', { owned });
     }
     case 'user.email_taken':
       return t('admin.users.problems.emailTaken');
