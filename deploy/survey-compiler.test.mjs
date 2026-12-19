@@ -20,6 +20,7 @@ const read = (...parts) => readFileSync(join(repoDir, ...parts), 'utf8');
 const overlay = read('deploy', 'docker-compose.therion.yml');
 const image = read('deploy', 'therion', 'Dockerfile');
 const envExample = read('deploy', '.env.example');
+const appImage = read('server', 'Dockerfile');
 const solution = read('server', 'SilexGis.slnx');
 
 /** The block of a top-level compose service, up to the next service or top-level key. */
@@ -73,17 +74,64 @@ describe('the compiler overlay', () => {
     assert.doesNotMatch(overlay, /seccomp[:=]unconfined|apparmor[:=]unconfined|systempaths|privileged:/);
   });
 
-  it('makes its runs on a volume the image prepared for its own user', () => {
-    assert.match(therion, /- silexgis-therion-work:\/work\n/);
-    assert.match(overlay, /\nvolumes:\n {2}silexgis-therion-work:/);
+  it('confines compiles with Landlock without touching the container’s seccomp or AppArmor profile', () => {
+    // Landlock needs no profile change, so none is made — not even one that looks harmless: a
+    // custom profile is the one place a later edit could quietly let more through.
+    const lines = overlay.split('\n').filter((l) => !l.trimStart().startsWith('#')).join('\n');
+    assert.doesNotMatch(lines, /seccomp|apparmor|label[:=]/i);
+    const options = /\n {4}security_opt:\n((?: {6}- .*\n)+)/.exec(therion);
+    assert.ok(options, 'the compiler has security options');
+    assert.deepEqual(options[1].trim().split('\n').map((l) => l.trim()), ['- no-new-privileges:true']);
+  });
+
+  it('makes its runs on a volume the image prepared for an account with the application’s uid', () => {
+    assert.match(therion, /- silexgis-compile-work:\/work\n/);
+    assert.match(overlay, /\nvolumes:\n {2}silexgis-compile-work:/);
+    // The old work volume is named only in the comment on removing it, never mounted or declared.
+    const yaml = overlay.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+    assert.doesNotMatch(yaml, /silexgis-therion-work/);
     assert.match(image, /SILEXGIS__SurveyCompiler__WorkDir=\/work/);
-    assert.match(image, /mkdir -p \/work && chown therion:therion \/work/);
+    // Both sides write and remove what the other made in the shared volume: one uid and gid, the
+    // one the application's image runs as (the .NET images' app account).
+    assert.match(image, /groupadd --gid 1654 therion/);
+    assert.match(image, /useradd --uid 1654 --gid 1654 /);
+    assert.match(image, /mkdir -p \/work && chown 1654:1654 \/work/);
     assert.match(image, /\nUSER therion\n/);
+    assert.match(appImage, /\/data\/compile-work[^\n]*&& chown -R app:app \/data/);
+  });
+
+  it('shares that one volume with the application, which is told where it is', () => {
+    assert.match(api, /\n {4}volumes:\n {6}- silexgis-compile-work:\/data\/compile-work\n/);
+    assert.match(api, /SILEXGIS__SurveyCompiler__SharedWorkDir: \/data\/compile-work\n/);
+    assert.match(
+      api,
+      /SILEXGIS__SurveyCompiler__MaxConcurrentCompiles: \$\{SILEXGIS__TherionService__MaxConcurrentCompiles:-\d+\}\n/);
+  });
+
+  it('asks for path mode in the image, which offers it only where compiles are confined', () => {
+    assert.match(image, /SILEXGIS__TherionService__PathMode=true/);
+    assert.match(image, /SILEXGIS__TherionService__EndLeftoverProcesses=true/);
   });
 
   it('builds the image from the server sources, with the Dockerfile kept here', () => {
     assert.match(therion, /context: \.\.\/server\n/);
     assert.match(therion, /dockerfile: \.\.\/deploy\/therion\/Dockerfile\n/);
+  });
+
+  it('gives both sides one shared secret from one variable, and refuses to start without it', () => {
+    // Two variables would let the two sides drift apart, which looks like no compiler at all; a
+    // default would be a secret every installation shares, which is no secret.
+    const guarded = /SILEXGIS__SurveyCompiler__ServiceSecret: \$\{SILEXGIS__SurveyCompiler__ServiceSecret:\?[^}\n]+\}\n/;
+    assert.match(api, guarded);
+    assert.match(therion, guarded);
+    assert.doesNotMatch(overlay, /ServiceSecret:-/);
+    assert.doesNotMatch(image, /ServiceSecret/);
+  });
+
+  it('checks its health on the one route open without the secret', () => {
+    assert.match(therion, /\n {4}healthcheck:\n/);
+    assert.match(therion, /GET \/health HTTP\/1\.0/);
+    assert.match(therion, /\/dev\/tcp\/127\.0\.0\.1\/3100/);
   });
 });
 
@@ -102,6 +150,17 @@ describe('the compiler image', () => {
     assert.match(image, /--no-install-recommends/);
   });
 
+  it('writes the hash of its installed packages after the last package is installed', () => {
+    // The fifth line of the environment's fingerprint: an image rebuilt with other packages is
+    // another compiler. Written before a later installation, the hash would miss that one.
+    const compiler = image.slice(image.indexOf(' AS compiler'), image.indexOf(' AS runtime'));
+    const written = compiler.indexOf('> /etc/silexgis-compiler-packages');
+    assert.notEqual(written, -1, 'the compiler stage writes /etc/silexgis-compiler-packages');
+    assert.match(compiler, /dpkg-query -W -f='\$\{Package\} \$\{Version\}\\n' \| sha256sum/);
+    assert.equal(compiler.slice(written).search(/apt-get install|dpkg -i/), -1, 'no package is installed after the hash is written');
+    assert.equal(image.slice(image.indexOf(' AS runtime')).search(/apt-get install|dpkg -i/), -1, 'the runtime stage installs no package');
+  });
+
   it('runs without bubblewrap only because it says so, and installs none to be found', () => {
     // A bubblewrap present but unable to make namespaces under Docker's default profile would be
     // found by the runner and fail every compile; its absence is explicit, and so is the setting
@@ -111,8 +170,50 @@ describe('the compiler image', () => {
   });
 });
 
+describe('the compile launcher', () => {
+  const stage = (name) => {
+    const start = image.indexOf(` AS ${name}\n`);
+    assert.notEqual(start, -1, `the image has a ${name} stage`);
+    const next = image.indexOf('\nFROM ', start);
+    return next === -1 ? image.slice(start) : image.slice(start, next);
+  };
+
+  it('is built static in a stage of its own, and the compiler stage receives only the program', () => {
+    // A C compiler in the image a survey runs in is a tool handed to whatever the survey manages to
+    // run. So the program is built elsewhere, static so it needs nothing from the stage it lands in.
+    const launcher = stage('launcher');
+    assert.match(launcher, /COPY native\/compile-launch\/compile-launch\.c /);
+    assert.match(launcher, /gcc [^\n]*-static\b/);
+    assert.match(launcher, /-Werror\b/);
+    const compiler = stage('compiler');
+    assert.match(compiler, /\nCOPY --from=launcher \/silexgis-compile-launch \/usr\/local\/bin\/\n/);
+    for (const name of ['compiler', 'runtime']) {
+      assert.doesNotMatch(stage(name), /\b(gcc|cc|clang|build-essential|libc6-dev)\b(?![-.\w])/, `the ${name} stage installs no C compiler`);
+    }
+    assert.ok(image.indexOf(' AS launcher') < image.indexOf(' AS compiler'), 'the launcher stage comes first');
+  });
+
+  it('runs two compiles at once by default, on both sides, with room for both in the container', () => {
+    // The application starts no more compiles at once than the service runs, so the two read one
+    // variable with one default. Each compile may use MaxMemoryBytes, so the container's own limit
+    // holds that many of them.
+    const therion = service(overlay, 'therion');
+    const api = service(overlay, 'api');
+    const both = /MaxConcurrentCompiles: \$\{SILEXGIS__TherionService__MaxConcurrentCompiles:-(\d+)\}/;
+    const served = Number(therion.match(both)?.[1]);
+    assert.equal(served, 2);
+    assert.equal(Number(api.match(both)?.[1]), served);
+    const perCompile = Number(therion.match(/MaxMemoryBytes: \$\{SILEXGIS__SurveyCompiler__MaxMemoryBytes:-(\d+)\}/)?.[1]);
+    const limit = therion.match(/\n {4}mem_limit: \$\{SILEXGIS_THERION_MEMORY:-(\d+)g\}\n/);
+    assert.ok(limit, 'the container has a memory limit in gigabytes');
+    assert.ok(Number(limit[1]) * 1024 ** 3 >= served * perCompile, `${limit[1]}g holds ${served} compiles of ${perCompile} bytes`);
+    assert.ok(Number(therion.match(/\n {4}pids_limit: (\d+)\n/)?.[1]) >= 512);
+  });
+});
+
 describe('the application’s settings for it', () => {
   it('are offered in the sample environment file', () => {
+    assert.match(envExample, /# SILEXGIS__SurveyCompiler__ServiceSecret=\n/);
     assert.match(envExample, /# SILEXGIS__SurveyCompiler__Mode=none/);
     assert.match(envExample, /# SILEXGIS__SurveyCompiler__Url=http:\/\/therion:3100/);
     assert.match(envExample, /# SILEXGIS__SurveyCompiler__MaxOutputBytes=\d+/);

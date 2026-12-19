@@ -18,7 +18,7 @@ RUN dotnet publish src/SilexGis.TherionService -c Release -o /app/publish
 # desktop viewer out. Survex is the exception, though Therion only recommends it: Therion hands the
 # centreline to Survex's cavern, and without it the log has no station, shot, length, range or loop
 # count, so every figure read from those lines comes out blank. prlimit (util-linux) and timeout
-# (coreutils) bound each compile's memory, file sizes and time.
+# (coreutils) bound each compile's memory, file sizes and time, and setpriv (util-linux) confines it.
 #
 # bubblewrap is deliberately absent. Inside a container started with the default security profile
 # it cannot make the namespaces its sandbox is built from, and the profile changes that would let it
@@ -29,6 +29,30 @@ RUN dotnet publish src/SilexGis.TherionService -c Release -o /app/publish
 # database password, no stored files, none of the application's settings. So the service is told to
 # compile without bubblewrap, which the same runner then does with the same limits and an emptied
 # environment.
+#
+# Inside the container each compile is confined with Landlock instead, applied by the compile
+# launcher below (or, without it, by setpriv) before Therion starts: it can write only its own run's
+# directory and read only the system's programs and settings, so a compile cannot read or change
+# another run's files. From Landlock 4 (Linux 6.7) it also refuses a compile every TCP connection
+# and listening port — UDP and other socket families are not something Landlock fences; the
+# container's internal network is what keeps those in. On a kernel whose Landlock has scopes (Linux
+# 6.12 or later) the launcher also keeps a compile from signalling a process outside it, which is
+# what lets the service run more than one compile at a time. The launcher refuses a compile changing
+# a file's mode or owner by path too (a seccomp filter), since Landlock does not fence that and the
+# compile's account owns the folders of the work volume. Landlock needs no namespace and no change
+# to the container's security profile, so the namespaces stay blocked as they are.
+#
+# The launcher is a small C program built here, static, in a stage of its own: the compiler stage
+# receives the one file, and no C compiler ever reaches the image a survey runs in.
+FROM ubuntu:26.04 AS launcher
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY native/compile-launch/compile-launch.c /src/
+RUN gcc -std=c17 -O2 -static -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2 -fstack-protector-strong \
+        -o /silexgis-compile-launch /src/compile-launch.c \
+    && /silexgis-compile-launch probe
+
 FROM ubuntu:26.04 AS compiler
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -36,15 +60,26 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && therion --version \
     && command -v cavern \
-    && useradd --system --no-create-home --shell /usr/sbin/nologin therion
+    && groupadd --gid 1654 therion \
+    && useradd --uid 1654 --gid 1654 --no-create-home --shell /usr/sbin/nologin therion
+COPY --from=launcher /silexgis-compile-launch /usr/local/bin/
+# Last in this stage, after every package is installed: a hash of every installed package with its
+# version. The service puts it into the fingerprint of the programs a compile runs, beside the
+# version lines of Therion, Survex, pdfTeX and MetaPost, so an image rebuilt with other TeX
+# packages, fonts or map projections — none of which changes a version line, and each of which can
+# change an output — counts as another compiler, and nothing an earlier image compiled is reused.
+RUN dpkg-query -W -f='${Package} ${Version}\n' | sha256sum | cut -d' ' -f1 > /etc/silexgis-compiler-packages
 
 FROM compiler AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
-# Runs are made under /work, one directory per run, deleted when it ends. The overlay mounts a
-# volume here; the directory must exist and belong to the service's user for a fresh volume to be
-# seeded writable.
-RUN mkdir -p /work && chown therion:therion /work
+# Runs are made under /work: a project sent as a tar in tar/, one directory per run, deleted when it
+# ends; a project the application made in the volume both containers share in path/, compiled in
+# place. The overlay mounts that volume here and in the application's container. The service's
+# account has the uid and gid of the application's (1654), so each side can write and remove what
+# the other made, and the directory must exist and belong to that account for a fresh volume to be
+# seeded writable whichever container mounts it first.
+RUN mkdir -p /work && chown 1654:1654 /work
 USER therion
 # The service is this container's only program, so whenever no compile is running every other
 # process is one a compile left behind, and the service ends them all (never itself, never process
@@ -54,6 +89,7 @@ ENV ASPNETCORE_HTTP_PORTS=3100 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     SILEXGIS__SurveyCompiler__WorkDir=/work \
     SILEXGIS__SurveyCompiler__AllowUnsandboxed=true \
-    SILEXGIS__TherionService__EndLeftoverProcesses=true
+    SILEXGIS__TherionService__EndLeftoverProcesses=true \
+    SILEXGIS__TherionService__PathMode=true
 EXPOSE 3100
 ENTRYPOINT ["dotnet", "SilexGis.TherionService.dll"]

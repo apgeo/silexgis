@@ -103,6 +103,7 @@ else
 	say "Writing $ENV_FILE"
 	DB_PASSWORD="$(openssl rand -base64 30 | tr -d '/+=' | cut -c1-32)"
 	ADMIN_PASSWORD="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-20)"
+	COMPILER_SECRET="$(openssl rand -hex 32)"
 
 	# COMPOSE_FILE is read by Compose itself from this file, so the overlays this
 	# installation runs are recorded once here instead of being retyped -- and a plain
@@ -130,6 +131,10 @@ else
 		echo
 		echo "# Accounts are created by an administrator; visitors cannot sign themselves up."
 		echo "SILEXGIS_OPEN_REGISTRATION=false"
+		echo
+		echo "# Shared by the application and the survey compiler (docker-compose.therion.yml), which"
+		echo "# refuses to start without it. Nothing reads it until that overlay is started."
+		echo "SILEXGIS__SurveyCompiler__ServiceSecret=$COMPILER_SECRET"
 		if [ -n "$DOMAIN" ]; then
 			echo
 			echo "# TLS front (Caddy, automatic Let's Encrypt). Ports 80 and 443 must be"
@@ -157,6 +162,8 @@ else
 fi
 
 say "Configuration"
-grep -E '^(COMPOSE_FILE|SILEXGIS_PUBLIC_URL|SILEXGIS_HTTP_PORT|SILEXGIS_ADMIN_EMAIL|SILEXGIS_OPEN_REGISTRATION|SILEXGIS__)' "$ENV_FILE" | sed 's/^/    /'
+# The settings, never a secret: the compiler's shared secret is a SILEXGIS__ line too.
+grep -E '^(COMPOSE_FILE|SILEXGIS_PUBLIC_URL|SILEXGIS_HTTP_PORT|SILEXGIS_ADMIN_EMAIL|SILEXGIS_OPEN_REGISTRATION|SILEXGIS__)' "$ENV_FILE" \
+	| grep -v '^SILEXGIS__SurveyCompiler__ServiceSecret=' | sed 's/^/    /'
 echo
 echo "Next: cd $APP_DIR/deploy && docker compose build && docker compose up -d"

@@ -110,6 +110,7 @@ describe('the compose files resolve together', () => {
     SILEXGIS_TERRAIN_DIR: '/srv/terrain-tiles',
     SILEXGIS__Terrain__BakeEnabled: 'true',
     SILEXGIS__SurveyCompiler__Mode: 'service',
+    SILEXGIS__SurveyCompiler__ServiceSecret: 'x',
     SILEXGIS__Analysis__Whitebox__Mode: 'service',
     SILEXGIS__Scans__ProcessingEnabled: 'true',
     SILEXGIS_PGADMIN_PASSWORD: 'x',

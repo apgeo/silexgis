@@ -27,11 +27,31 @@ public sealed class SurveyCompilerOptions
     /// <summary>The compiler service's address in service mode, such as <c>http://therion:3100</c>.</summary>
     public string Url { get; set; } = "";
 
+    /// <summary>
+    /// The secret the application and the compiler service share, set to the same value on both
+    /// sides (the compiler overlay gives both containers one variable, generated at install time).
+    /// The application sends it with every request to the service; the service refuses every
+    /// request without it but its health check. A compile never sees it: the service starts each
+    /// compile with an emptied environment, and a confined compile cannot read another process's.
+    /// Empty on the service: compiling in place in the shared volume is refused, and the service
+    /// does not start when the image asks for that; a project sent as a tar is still compiled,
+    /// with a warning at start.
+    /// </summary>
+    public string ServiceSecret { get; set; } = "";
+
     /// <summary>The Therion program to run in local mode. Empty means the first <c>therion</c> on the search path.</summary>
     public string TherionPath { get; set; } = "";
 
     /// <summary>The sandbox program (bubblewrap) local mode starts Therion through. Empty means the first <c>bwrap</c> on the search path.</summary>
     public string BwrapPath { get; set; } = "";
+
+    /// <summary>
+    /// The compile launcher (<c>silexgis-compile-launch</c>), a small program of the compiler's image
+    /// that starts each compile under its limits and Landlock, measures it, and ends whatever it left
+    /// running. Empty means the first one on the search path; none at all is fine, and compiles are
+    /// then started as before, through <c>setpriv</c>, <c>prlimit</c> and <c>timeout</c>.
+    /// </summary>
+    public string LauncherPath { get; set; } = "";
 
     /// <summary>
     /// Whether local mode may run Therion without the sandbox when bubblewrap cannot be found.
@@ -66,6 +86,29 @@ public sealed class SurveyCompilerOptions
     /// </summary>
     public long MaxOutputBytes { get; set; } = 512L * 1024 * 1024;
 
+    /// <summary>
+    /// How many compiles the application starts at once, held to one to eight and never more than the
+    /// compiler says it honours: a service that runs one compile at a time is sent one, and local mode
+    /// runs one unless each compile is kept apart from the others. A compile that finds every turn
+    /// taken waits for one before its clock starts.
+    /// </summary>
+    public int MaxConcurrentCompiles { get; set; } = 1;
+
+    /// <summary>
+    /// The directory the application shares with the compiler service, as the application sees it
+    /// (the overlay mounts one volume in both containers). A repository build writes its project
+    /// there and the service compiles it in place — path mode — when the service offers that and
+    /// both sides see the same volume. Empty (the default): every project is sent as a tar.
+    /// </summary>
+    public string SharedWorkDir { get; set; } = "";
+
+    /// <summary>
+    /// The most a compile's directory may hold while it runs, in bytes (2 GB by default): the
+    /// project, Therion's working files and every output together. A compile past it is stopped —
+    /// on a volume several compiles share, one that writes without end would fail them all.
+    /// </summary>
+    public long MaxRunBytes { get; set; } = 2L * 1024 * 1024 * 1024;
+
     /// <summary>Whether <see cref="Mode"/> names local mode.</summary>
     public bool IsLocal => string.Equals(Mode?.Trim(), ModeLocal, StringComparison.OrdinalIgnoreCase);
 
@@ -81,6 +124,9 @@ public sealed class SurveyCompilerOptions
 
     /// <summary>The written-file limit, never below 1 MB.</summary>
     public long OutputFileCap => Math.Max(1024L * 1024, MaxOutputFileBytes);
+
+    /// <summary>The limit on what a compile's directory may hold while it runs, never below 64 MB.</summary>
+    public long RunCap => Math.Max(64L * 1024 * 1024, MaxRunBytes);
 
     /// <summary>The limit on what a compiler service hands back, never below 1 MB.</summary>
     public long OutputCap => Math.Max(1024L * 1024, MaxOutputBytes);

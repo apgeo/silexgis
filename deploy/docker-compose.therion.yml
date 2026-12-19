@@ -12,14 +12,18 @@
 #
 # Requires in .env (or `up` stops and says so):
 #   SILEXGIS__SurveyCompiler__Mode=service
+#   SILEXGIS__SurveyCompiler__ServiceSecret=…   # shared by the application and the compiler; letters and
+#                                              # digits, e.g. the output of `openssl rand -hex 32`. The
+#                                              # installer writes one; an installation from before it
+#                                              # adds the line itself before its next update.
 #
 # Optional in .env:
 #   SILEXGIS__SurveyCompiler__TimeoutSeconds=600            # per compile; maps take longest
 #   SILEXGIS__SurveyCompiler__MaxMemoryBytes=4294967296     # per compile, inside the container's own limit
 #   SILEXGIS__SurveyCompiler__MaxOutputBytes=536870912      # the most one compile may hand back
-#   SILEXGIS__TherionService__MaxConcurrentCompiles=1       # compiles at once; raise the memory with it
+#   SILEXGIS__TherionService__MaxConcurrentCompiles=2       # compiles at once; more than 1 needs Linux 6.12 (see below)
 #   SILEXGIS__TherionService__MaxProjectBytes=268435456     # the most one project sent to it may hold
-#   SILEXGIS_THERION_MEMORY=6g                              # the container's limit, above MaxMemoryBytes
+#   SILEXGIS_THERION_MEMORY=8g                              # the container's limit: MaxMemoryBytes per compile at once
 #   SILEXGIS_THERION_CPUS=2
 #
 # The image is built here, from the same sources as the application (about 1.6 GB: Therion and the
@@ -34,11 +38,45 @@
 # application is its only caller. Each compile is also bounded inside it by time, memory and file
 # size, and its directory is deleted when it ends.
 #
-# What it does not separate is one compile from another inside the container. With the default of
-# one compile at a time no other survey's files are there while a compile runs, and whatever a
-# compile left running is ended before the next one starts. Raise MaxConcurrentCompiles above 1 and
-# compiles running side by side can read each other's directories — an upload's, or a repository
-# build's — until they have all ended.
+# Inside the container each compile is started by the image's compile launcher and confined with
+# Landlock (no seccomp or AppArmor change is needed here): it can write only its own run's directory
+# and read only the system's programs and settings, never another run's files. The kernel needs
+# Landlock (Linux 5.13 or later with "landlock" among its security modules); without it the service
+# compiles unconfined and says so in its log. The launcher also gives each compile its own process
+# group and limits, stops it on time or when its request goes away, ends everything it left running
+# before the compile is answered, and writes down what it used. From Linux 6.7 Landlock refuses a
+# compile TCP; on Linux 6.12 or later it also keeps a compile from signalling any process outside
+# it, and only there does the service run more than one compile at a time. On an older kernel one
+# compile could signal another, so MaxConcurrentCompiles above 1 is held to 1, with a warning in its
+# log.
+#
+# Two compiles at once share the container's memory and its process limit: there is no limit of
+# each compile's own (that would need a control group per compile, which the container cannot make
+# without a privilege it does not have). Each can use MaxMemoryBytes per process, which is why the
+# container's limit is twice that; when memory runs out anyway, the kernel ends a compile's
+# processes first — never the service — and the largest of them first. Each compile may have at
+# most 128 processes and threads alive; one that starts more is ended whole by its launcher. So a
+# hostile repository can make the other compile running beside it fail, never read or change it.
+#
+# A repository build's project is not sent to the compiler: the application writes it into the
+# volume both containers mount (silexgis-compile-work), and the compiler compiles it there in place
+# and puts what it made into an answer folder beside it, out of the compile's reach, before the
+# application reads anything (path mode). The compiler offers that only with Landlock; without it,
+# builds are sent as a tar as uploads always are. Updating from a version before this volume: the
+# old one can be removed with `docker volume rm silexgis_silexgis-therion-work`, nothing in it was
+# kept between compiles; removing silexgis-compile-work clears what interrupted builds left there.
+#
+# The shared secret. The application sends it with every request to the compiler, and the compiler
+# refuses every request without it but its health check — which answers an empty 200 and nothing
+# else. On a kernel whose Landlock does not fence TCP (before Linux 6.7) a compile can reach the
+# compiler's port, and without the secret it could ask the compiler to end another project's run; a
+# compile never sees the secret: each one starts with an emptied environment, and the compiler keeps
+# its own process files (its environment among them) from every other program of its account. With
+# Landlock a compile can also read no other process's environment; on a kernel with neither Landlock
+# nor bubblewrap it can still read that of the container's init, which holds the container's
+# environment — there path mode is not offered, and the secret buys a compile only the tar route,
+# which does nothing a compile cannot already do inside this container. The compiler does not start
+# without one (the image asks for path mode).
 #
 # Stop it again with:
 #   docker compose -f docker-compose.yml -f docker-compose.therion.yml stop therion
@@ -54,6 +92,19 @@ services:
       # compiled" with nobody the wiser. This turns it into a sentence at `up`.
       SILEXGIS__SurveyCompiler__Mode: ${SILEXGIS__SurveyCompiler__Mode:?set SILEXGIS__SurveyCompiler__Mode=service in .env so the application hands its uploads to the compiler}
       SILEXGIS__SurveyCompiler__Url: http://therion:3100
+      # One secret for both sides, guarded like the mode: a compiler that refuses the application
+      # looks to every upload like no compiler at all.
+      SILEXGIS__SurveyCompiler__ServiceSecret: ${SILEXGIS__SurveyCompiler__ServiceSecret:?set SILEXGIS__SurveyCompiler__ServiceSecret in .env (for example the output of openssl rand -hex 32) so the application and the compiler share a secret}
+      # Repository builds write their project into the volume the compiler shares, and the compiler
+      # compiles it in place instead of receiving it as a tar (path mode). The compiler says on
+      # /version whether it offers that, and with which volume; the application uses it only when
+      # the volume it sees here is the same.
+      SILEXGIS__SurveyCompiler__SharedWorkDir: /data/compile-work
+      # One setting for both sides: the application starts no more compiles at once than the
+      # compiler runs, and the compiler holds that to what it can keep apart.
+      SILEXGIS__SurveyCompiler__MaxConcurrentCompiles: ${SILEXGIS__TherionService__MaxConcurrentCompiles:-2}
+    volumes:
+      - silexgis-compile-work:/data/compile-work
     # The base file names no network for the application, which puts it on the default one; naming
     # one here would take it off that unless the default is named too.
     networks:
@@ -79,29 +130,58 @@ services:
     # No published ports on purpose — see the note above.
     networks:
       - therion
+    # The one route answered without the shared secret, and it says nothing but that the service is
+    # up. The image carries bash but neither curl nor wget, so the probe is a plain HTTP/1.0 request
+    # written to a TCP socket. A probe that starts while the service ends what a compile left running
+    # is ended with it and counts as one failed probe, which the retries absorb.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/3100 &&
+          printf 'GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          head -n 1 <&3 | grep -q ' 200 '
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     environment:
+      SILEXGIS__SurveyCompiler__ServiceSecret: ${SILEXGIS__SurveyCompiler__ServiceSecret:?set SILEXGIS__SurveyCompiler__ServiceSecret in .env (for example the output of openssl rand -hex 32) so the application and the compiler share a secret}
       SILEXGIS__SurveyCompiler__TimeoutSeconds: ${SILEXGIS__SurveyCompiler__TimeoutSeconds:-600}
       SILEXGIS__SurveyCompiler__MaxMemoryBytes: ${SILEXGIS__SurveyCompiler__MaxMemoryBytes:-4294967296}
       SILEXGIS__SurveyCompiler__MaxOutputFileBytes: ${SILEXGIS__SurveyCompiler__MaxOutputFileBytes:-1073741824}
-      SILEXGIS__TherionService__MaxConcurrentCompiles: ${SILEXGIS__TherionService__MaxConcurrentCompiles:-1}
+      SILEXGIS__TherionService__MaxConcurrentCompiles: ${SILEXGIS__TherionService__MaxConcurrentCompiles:-2}
       SILEXGIS__TherionService__MaxProjectBytes: ${SILEXGIS__TherionService__MaxProjectBytes:-268435456}
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: ${SILEXGIS_THERION_MEMORY:-6g}
+    mem_limit: ${SILEXGIS_THERION_MEMORY:-8g}
     cpus: ${SILEXGIS_THERION_CPUS:-2}
-    # Therion, the TeX programs it starts and the service itself need a few dozen processes; a
-    # survey that makes them fork without end stops here.
-    pids_limit: 256
+    # Therion, the TeX programs it starts and the service itself need a few dozen processes for each
+    # compile running; a survey that makes them fork without end stops here.
+    pids_limit: 512
+    # No System V shared memory, message queues or semaphores: nothing a compile runs needs them, and
+    # a segment outlives the process that made it, charged to the container's memory until it is
+    # removed — a compile could fill the container's memory with segments nobody holds.
+    sysctls:
+      kernel.shmmax: 0
+      kernel.shmall: 0
+      kernel.shmmni: 0
+      kernel.msgmni: 0
+      kernel.sem: "0 0 0 0"
     tmpfs:
       # The service's own temporary files only; every compile's go to its run directory.
       - /tmp:size=64m
     volumes:
-      # Compile runs, one directory each, deleted when the run ends: on a volume rather than in
-      # memory, because a run holds the project, Therion's working files and every output.
-      - silexgis-therion-work:/work
+      # Compile runs, one directory each: on a volume rather than in memory, because a run holds the
+      # project, Therion's working files and every output. The application mounts the same volume,
+      # so a repository build's project is written here once and compiled in place.
+      - silexgis-compile-work:/work
 
 networks:
   # Internal: the compiler can answer the application and reach nothing else, the internet included.
@@ -109,4 +189,4 @@ networks:
     internal: true
 
 volumes:
-  silexgis-therion-work:
+  silexgis-compile-work:

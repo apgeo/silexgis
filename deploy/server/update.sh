@@ -77,6 +77,33 @@ fail() { printf '\nFAILED: %s\n' "$*" >&2; exit 1; }
 cd "$DEPLOY_DIR"
 [ -f .env ] || fail "$DEPLOY_DIR/.env is missing"
 
+# ---------------------------------------------------------------------------
+# The survey compiler refuses to start without the secret it shares with the application, and an
+# installation made before the installer wrote one has none: its first update with the compiler's
+# overlay in use would build everything and then fail on that line. Where the overlay is in use and
+# .env has no secret, one is made and appended before anything else, and never printed. --check
+# changes nothing, so it only says that the next update will.
+# ---------------------------------------------------------------------------
+if grep -Eq '^(COMPOSE_FILE=.*docker-compose\.therion\.yml|SILEXGIS__SurveyCompiler__Mode=service[[:space:]]*$)' .env \
+	&& ! grep -Eq '^SILEXGIS__SurveyCompiler__ServiceSecret=[^[:space:]]' .env; then
+	if [ "$MODE" = check ]; then
+		echo "note: the survey compiler's overlay is in use and .env has no SILEXGIS__SurveyCompiler__ServiceSecret; the next update adds one"
+	else
+		_secret="$(openssl rand -hex 32)" || fail "could not make a secret for the survey compiler (openssl rand failed)"
+		[ "${#_secret}" -eq 64 ] || fail "could not make a secret for the survey compiler (openssl rand gave no 64-digit value)"
+		# A file that ends without a line break would join the new line to its last one.
+		[ -z "$(tail -c 1 .env)" ] || printf '\n' >> .env
+		{
+			echo
+			echo "# Shared by the application and the survey compiler (docker-compose.therion.yml), which"
+			echo "# refuses to start without it. Added by the update of $(date -u +%Y-%m-%d)."
+			echo "SILEXGIS__SurveyCompiler__ServiceSecret=$_secret"
+		} >> .env
+		unset _secret
+		say "Added a shared secret for the survey compiler to $DEPLOY_DIR/.env (SILEXGIS__SurveyCompiler__ServiceSecret); its value is not shown"
+	fi
+fi
+
 # Check the address users actually reach, and follow redirects to it. Checking
 # http://127.0.0.1:<port> instead looks equivalent and is not: with the TLS overlay in front,
 # that port belongs to Caddy, which answers every plain-HTTP request with a 308 to https --

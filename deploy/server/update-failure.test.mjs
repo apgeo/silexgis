@@ -309,3 +309,72 @@ describe('update.sh', { skip: SKIP_ON_WINDOWS }, () => {
     });
   });
 });
+
+describe('update.sh and the survey compiler secret', { skip: SKIP_ON_WINDOWS }, () => {
+  const SECRET_LINE = /^SILEXGIS__SurveyCompiler__ServiceSecret=([0-9a-f]{64})$/m;
+  const envOf = (box) => readFileSync(join(box.app, 'deploy', '.env'), 'utf8');
+  const setEnv = (box, text) => writeFileSync(join(box.app, 'deploy', '.env'), text);
+
+  it('adds a secret, unprinted and once, where the overlay is in use and .env has none', () => {
+    withBox((box) => {
+      setEnv(box, 'SILEXGIS_PUBLIC_URL=http://127.0.0.1:9\nCOMPOSE_FILE=docker-compose.yml:docker-compose.therion.yml');
+      const r = run(box);
+      assert.equal(r.status, 0, r.out);
+      const env = envOf(box);
+      const secret = env.match(SECRET_LINE)?.[1];
+      assert.ok(secret, `a 64-digit secret was appended:\n${env.replace(/[0-9a-f]{64}/g, '<secret>')}`);
+      assert.match(env, /docker-compose\.therion\.yml\n/, 'the line before it is not joined to it');
+      assert.ok(!r.out.includes(secret), 'the secret is never printed');
+      assert.match(r.stdout, /Added a shared secret for the survey compiler/);
+
+      // The next update finds it and leaves it as it is.
+      writeFileSync(join(box.state, 'built'), `${box.next}\n`);
+      const again = run(box, {}, { args: ['--force'] });
+      assert.equal(again.status, 0, again.out);
+      assert.equal(envOf(box), env);
+      assert.doesNotMatch(again.stdout, /Added a shared secret/);
+    });
+  });
+
+  it('adds one where the compiler is asked for by its mode alone', () => {
+    withBox((box) => {
+      setEnv(box, 'SILEXGIS_PUBLIC_URL=http://127.0.0.1:9\nSILEXGIS__SurveyCompiler__Mode=service\n');
+      const r = run(box);
+      assert.equal(r.status, 0, r.out);
+      assert.match(envOf(box), SECRET_LINE);
+    });
+  });
+
+  it('adds it before anything else is done, so an update that then fails keeps it', () => {
+    withBox((box) => {
+      setEnv(box, 'SILEXGIS_PUBLIC_URL=http://127.0.0.1:9\nCOMPOSE_FILE=docker-compose.yml:docker-compose.therion.yml\n');
+      const r = run(box, { STANDIN_BUILD_FAIL: box.next });
+      assert.notEqual(r.status, 0, r.out);
+      assert.match(envOf(box), SECRET_LINE);
+      assert.ok(r.stdout.indexOf('Added a shared secret') < r.stdout.indexOf('Backup ->'), r.out);
+    });
+  });
+
+  it('touches nothing without the overlay, with a secret already set, or when only asked to check', () => {
+    withBox((box) => {
+      const plain = 'SILEXGIS_PUBLIC_URL=http://127.0.0.1:9\nSILEXGIS__SurveyCompiler__Mode=none\n';
+      setEnv(box, plain);
+      assert.equal(run(box).status, 0);
+      assert.equal(envOf(box), plain);
+    });
+    withBox((box) => {
+      const set = 'SILEXGIS_PUBLIC_URL=http://127.0.0.1:9\nCOMPOSE_FILE=docker-compose.yml:docker-compose.therion.yml\nSILEXGIS__SurveyCompiler__ServiceSecret=invented0secret\n';
+      setEnv(box, set);
+      assert.equal(run(box).status, 0);
+      assert.equal(envOf(box), set);
+    });
+    withBox((box) => {
+      const missing = 'SILEXGIS_PUBLIC_URL=http://127.0.0.1:9\nCOMPOSE_FILE=docker-compose.yml:docker-compose.therion.yml\n';
+      setEnv(box, missing);
+      const r = run(box, {}, { args: ['--check'] });
+      assert.equal(r.status, 0, r.out);
+      assert.equal(envOf(box), missing);
+      assert.match(r.stdout, /the next update adds one/);
+    });
+  });
+});

@@ -31,6 +31,7 @@ const DOCKER = `#!/usr/bin/env bash
 exit 0
 `;
 
+/** Runs the script; with `envText` null there is no .env yet, so it writes one. */
 function rerun(envText, env) {
   const root = mkdtempSync(join(tmpdir(), 'silexgis-install-app-'));
   try {
@@ -44,7 +45,7 @@ function rerun(envText, env) {
     chmodSync(join(bin, 'git'), 0o755);
     chmodSync(join(bin, 'docker'), 0o755);
     const envFile = join(app, 'deploy', '.env');
-    writeFileSync(envFile, envText);
+    if (envText !== null) writeFileSync(envFile, envText);
     const r = spawnSync('bash', [join(here, 'install-app.sh')], {
       encoding: 'utf8',
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, SILEXGIS_APP_DIR: app, STANDIN_LOG: join(root, 'git.log'), ...env },
@@ -77,5 +78,20 @@ describe('install-app.sh re-run over an existing .env', { skip: SKIP }, () => {
     const r = rerun(PLAIN, { SILEXGIS_HOST: '203.0.113.10' });
     assert.equal(r.status, 0, r.stderr);
     assert.doesNotMatch(r.stderr, /NOT applied/);
+  });
+});
+
+describe('install-app.sh writing a new .env', { skip: SKIP }, () => {
+  it('generates the compiler’s shared secret and never prints it', () => {
+    const first = rerun(null, { SILEXGIS_HOST: '203.0.113.10' });
+    assert.equal(first.status, 0, first.stderr);
+    const secret = /^SILEXGIS__SurveyCompiler__ServiceSecret=([0-9a-f]{64})$/m.exec(first.envAfter)?.[1];
+    assert.ok(secret, 'a 64-digit hexadecimal secret is written');
+    assert.ok(!`${first.stdout}${first.stderr}`.includes(secret), 'the secret is not printed');
+    assert.match(first.stdout, /SILEXGIS_PUBLIC_URL=http:\/\/203\.0\.113\.10/, 'the other settings still are');
+
+    const second = rerun(null, { SILEXGIS_HOST: '203.0.113.10' });
+    const other = /^SILEXGIS__SurveyCompiler__ServiceSecret=([0-9a-f]{64})$/m.exec(second.envAfter)?.[1];
+    assert.notEqual(other, secret, 'each installation gets its own');
   });
 });
