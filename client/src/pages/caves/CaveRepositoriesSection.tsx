@@ -48,7 +48,7 @@ import {
 import Button from '../../components/Button.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { FONT_SIZE } from '../../theme.ts';
-import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepNameKey } from './pipelineProblems.ts';
+import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepNameKey } from '../../components/pipelines/pipelineProblems.ts';
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
 import HandOverDialog from './HandOverDialog.tsx';
 import RepositoryLinkDialog from './RepositoryLinkDialog.tsx';
@@ -61,7 +61,7 @@ import {
   killedByText,
   resourceFigures,
   stageText,
-} from './pipelineResources.ts';
+} from '../../components/pipelines/pipelineResources.ts';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
 
 const STATUS_COLOURS: Record<PipelineRunStatus, string> = {

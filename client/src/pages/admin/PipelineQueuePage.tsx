@@ -16,7 +16,7 @@ import Button from '../../components/Button.tsx';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
 import { useIsFullAdmin } from '../../components/reslinks/permissions.ts';
-import { pipelineErrorText } from '../caves/pipelineProblems.ts';
+import { pipelineErrorText } from '../../components/pipelines/pipelineProblems.ts';
 import {
   COMPILER_MODES,
   CONFINEMENTS,
@@ -25,7 +25,7 @@ import {
   SERVICE_STATES,
   STEP_TYPES,
   stageText,
-} from '../caves/pipelineResources.ts';
+} from '../../components/pipelines/pipelineResources.ts';
 
 /** The refusal of a clean-up asked for while one is queued or running. */
 const SWEEP_IN_PROGRESS_CODE = 'job.sweep_in_progress';

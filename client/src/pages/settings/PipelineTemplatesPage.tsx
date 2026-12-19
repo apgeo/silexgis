@@ -25,7 +25,7 @@ import Button from '../../components/Button.tsx';
 import TemplateInputsForm from '../../components/pipelines/TemplateInputsForm.tsx';
 import { PIPELINE_KIND, givenInputs, problemsIn, type DefinitionProblem } from '../../components/pipelines/pipelineDefinition.ts';
 import i18n from '../../i18n';
-import { codeTail, pipelineErrorText } from '../caves/pipelineProblems.ts';
+import { codeTail, pipelineErrorText } from '../../components/pipelines/pipelineProblems.ts';
 import { usePipelineTemplatesShown } from './pipelineTemplatesAccess.ts';
 
 const STATE_COLOURS: Record<PipelineTemplateState, string> = { draft: 'gold', published: 'green', retired: 'default' };

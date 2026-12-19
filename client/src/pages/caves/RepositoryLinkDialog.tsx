@@ -44,7 +44,7 @@ import {
   type TargetFields,
 } from '../../components/pipelines/pipelineDefinition.ts';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
-import { pipelineErrorText, pipelineRequestErrorText } from './pipelineProblems.ts';
+import { pipelineErrorText, pipelineRequestErrorText } from '../../components/pipelines/pipelineProblems.ts';
 
 interface SourceForm {
   name: string;

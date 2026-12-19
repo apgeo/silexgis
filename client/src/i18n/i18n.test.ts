@@ -90,7 +90,7 @@ import {
   KILLED_BY_REASONS,
   SERVICE_STATES,
   STEP_TYPES,
-} from '../pages/caves/pipelineResources.ts';
+} from '../components/pipelines/pipelineResources.ts';
 import { SETTINGS_SECTIONS } from '../pages/settings/sections.ts';
 import { RECORD_GROUPINGS } from '../pages/calendar/recordGrouping.ts';
 import type { TerrainDepthBand } from '../pages/admin/terrain/terrainDepth.ts';

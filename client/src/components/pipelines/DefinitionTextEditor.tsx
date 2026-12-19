@@ -4,7 +4,7 @@ import { Alert, Flex, Input, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useValidatePipeline } from '../../api/hooks.ts';
 import Button from '../Button.tsx';
-import { pipelineErrorText, pipelineRequestErrorText } from '../../pages/caves/pipelineProblems.ts';
+import { pipelineErrorText, pipelineRequestErrorText } from './pipelineProblems.ts';
 import { problemPlace, type DefinitionProblem } from './pipelineDefinition.ts';
 
 /**

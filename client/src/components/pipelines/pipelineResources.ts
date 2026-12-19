@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { useTranslation } from 'react-i18next';
 import type { PipelineArtefact, PipelineStepResources } from '../../api/hooks.ts';
-import { formatSize } from '../../components/attachments/fileFormat.ts';
+import { formatSize } from '../attachments/fileFormat.ts';
 import i18n from '../../i18n';
 
 type Translate = ReturnType<typeof useTranslation>['t'];

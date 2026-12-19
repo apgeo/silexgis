@@ -4,7 +4,7 @@ import { Alert, App, Flex, Modal, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useHandOverPipelineProject, type PipelineProject } from '../../api/hooks.ts';
 import SubjectPicker from '../../components/permissions/SubjectPicker.tsx';
-import { pipelineRequestErrorText } from './pipelineProblems.ts';
+import { pipelineRequestErrorText } from '../../components/pipelines/pipelineProblems.ts';
 
 /**
  * Makes another account the owner of a linked repository. It takes effect at once and the new
