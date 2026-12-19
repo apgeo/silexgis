@@ -4,8 +4,9 @@
 // the same tree, and no test hiding in a file the class convention would never deal out.
 
 import { strict as assert } from 'node:assert';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { listClasses, shard, testDir } from './gate-shard.mjs';
@@ -37,23 +38,29 @@ describe('dealing the suite into shards', () => {
   // The convention is "a top-level *Tests.cs file is a class". A [Fact] or [Theory] anywhere else
   // — a subfolder, a file named differently — would be in no shard and run in no CI job, and
   // nothing would say so. Nested test classes inside a *Tests.cs file are fine: the filter pins
-  // the outer class name, which selects everything within it.
+  // the outer class name, which selects everything within it. So is another part of such a class,
+  // in a top-level file named `<Class>Tests.<Part>.cs` beside `<Class>Tests.cs`: the same filter
+  // selects it. The files looked at are the ones git tracks or would add: a file git ignores is in
+  // no commit, so in no CI job either, and is the checkout's own business.
   it('no test attribute lives in a file the convention does not deal', () => {
+    const listed = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.'], {
+      cwd: testDir,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
     const offenders = [];
-    const walk = (dir) => {
-      for (const entry of readdirSync(dir)) {
-        if (entry === 'bin' || entry === 'obj') continue;
-        const full = join(dir, entry);
-        if (statSync(full).isDirectory()) walk(full);
-        else if (entry.endsWith('.cs')) {
-          const text = readFileSync(full, 'utf8');
-          if (!/\[(Fact|Theory)\b/.test(text)) continue;
-          const topLevel = dir === testDir && /^[A-Za-z0-9]+Tests\.cs$/.test(entry);
-          if (!topLevel) offenders.push(relative(testDir, full));
-        }
-      }
-    };
-    walk(testDir);
+    for (const path of listed.split('\0').filter((p) => p.endsWith('.cs'))) {
+      const full = join(testDir, path);
+      if (!existsSync(full)) continue;
+      if (!/\[(Fact|Theory)\b/.test(readFileSync(full, 'utf8'))) continue;
+      const entry = basename(full);
+      const part = /^([A-Za-z0-9]+Tests)\.[A-Za-z0-9]+\.cs$/.exec(entry);
+      const topLevel =
+        dirname(full) === testDir &&
+        (/^[A-Za-z0-9]+Tests\.cs$/.test(entry) || (part !== null && existsSync(join(testDir, `${part[1]}.cs`))));
+      if (!topLevel) offenders.push(relative(testDir, full));
+    }
+    assert.ok(listed.length > 0, 'git listed no files in the test project');
     assert.deepEqual(offenders, [], `tests outside the class convention would run in no shard: ${offenders.join(', ')}`);
   });
 });

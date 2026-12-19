@@ -230,8 +230,14 @@ export const specs = {
     // Structural readings on a stereonet and the passage tested against their strikes.
     'structural-stereonet.spec.ts',
   ],
-  // Repositories linked to a cave and built into survey versions: the cave's repository tab.
-  pipelines: ['cave-repository.spec.ts'],
+  // Repositories linked to a cave and built into survey versions: the cave's repository tab, the
+  // templates page, and the administrators' page of the builds' queue, compiler and file store.
+  pipelines: [
+    'cave-repository.spec.ts', 'cave-repository-rights.spec.ts', 'pipeline-templates.spec.ts', 'admin-pipelines.spec.ts',
+  ],
+  // The survey compiler, which a browser meets only as what the administrators' queue page says of
+  // it: the installation the suite runs against has none.
+  compiler: ['admin-pipelines.spec.ts'],
   // Room in storage: the administrators' report, and the scans whose uploads and runs it caps.
   storage: ['storage-admin.spec.ts', 'point-clouds.spec.ts'],
   // The test-data generator's page, driven without generating (the browser suite's database is shared).
@@ -383,6 +389,12 @@ export const clientAreas = {
   'client/src/pages/caves/CaveRepositoriesSection': 'pipelines',
   'client/src/api/hooks/pipelines': 'pipelines',
   'client/src/pages/caves/pipelineProblems': 'pipelines',
+  'client/src/pages/caves/RepositoryLinkDialog': 'pipelines',
+  'client/src/pages/caves/pipelineFile': 'pipelines',
+  'client/src/pages/caves/HandOverDialog': 'pipelines',
+  'client/src/components/pipelines/': 'pipelines',
+  'client/src/pages/caves/pipelineResources': 'pipelines',
+  'client/src/pages/admin/PipelineQueuePage': 'pipelines',
   'client/src/api/aStepLogIsReadOnwardsAndStopsWhenWhole': 'pipelines',
   'client/src/api/aRefusedBuildPollStopsAsking': 'pipelines',
   'client/src/pages/caves/PointCloudUploadModal': 'surveyUploads',
@@ -407,6 +419,8 @@ export const clientAreas = {
   'client/src/pages/settings/AccessKeysSettingsPage': 'surveyUploads',
   'client/src/pages/settings/SurveyUploadSettingsPage': 'surveyUploads',
   'client/src/pages/settings/ScanProfileSettingsPage': 'scanProfiles',
+  'client/src/pages/settings/PipelineTemplatesPage': 'pipelines',
+  'client/src/pages/settings/pipelineTemplatesAccess': 'pipelines',
   'client/src/pages/settings/ActivitySettingsPage': 'audit',
   'client/src/pages/surveyUploads/': 'surveyUploads',
   'client/src/pages/public/PublicSurveyResultPage': 'surveyUploads',
