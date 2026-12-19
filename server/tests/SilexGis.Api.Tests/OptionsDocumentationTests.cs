@@ -98,6 +98,8 @@ public class OptionsDocumentationTests
         ("TestData", typeof(TestDataSettings)),
         ("MapSymbols", typeof(MapSymbolSettings)),
         ("ActivityLog", typeof(SilexGis.Domain.Activity.ActivityLogSettings)),
+        ("RepositoryBuilds", typeof(RepositoryBuildSettings)),
+        ("Pipeline", typeof(RepositoryBuildLimitSettings)),
     ];
 
     public static TheoryData<string> Documents() => new()

@@ -393,6 +393,10 @@ public sealed class SilexGisApiFactory : WebApplicationFactory<Program>
         // below this line and therefore still win. Everywhere else it is an accident of the traffic
         // a class generates for itself: raise it so a class's own requests cannot trip it.
         builder.UseSetting("Auth:RateLimitPerMinute", "100000");
+        // One pipeline step worker, as the engine's tests were written for: they turn the lane a
+        // step at a time and are made independent of timing with one worker in mind. A class about
+        // two workers asks for them, which is applied after this.
+        builder.UseSetting("Pipeline:StepWorkers", "1");
         if (settings is not null)
         {
             foreach (var (key, value) in settings)

@@ -22,10 +22,15 @@ namespace SilexGis.Api.Tests.Support;
 /// </remarks>
 internal static class JobWorkers
 {
-    public static void RemoveFrom(IServiceCollection services)
+    public static void RemoveFrom(IServiceCollection services) => RemoveFrom(services, keep: null);
+
+    /// <param name="services">The host's services.</param>
+    /// <param name="keep">A worker type to leave in place, for a class about what that worker does on its own.</param>
+    public static void RemoveFrom(IServiceCollection services, Type? keep)
     {
         var workers = services
-            .Where(s => s.ImplementationType is { } type
+            .Where(s => ImplementationOf(s) is { } type
+                && type != keep
                 && (typeof(ProcessingJobWorkerBase).IsAssignableFrom(type)
                     || type == typeof(SilexGis.Infrastructure.Rendering.RenderNodeSweeper)))
             .ToList();
@@ -34,5 +39,28 @@ internal static class JobWorkers
         {
             services.Remove(worker);
         }
+    }
+
+    /// <summary>
+    /// The type a registration makes: named, or — for one made by a factory, as the pipeline's step
+    /// workers are, one per index — the type the factory is declared to return. A step worker left
+    /// behind because its registration names no type would be a drain this class thinks it removed.
+    /// </summary>
+    private static Type? ImplementationOf(ServiceDescriptor descriptor)
+    {
+        if (descriptor.IsKeyedService)
+        {
+            return descriptor.KeyedImplementationType;
+        }
+
+        if (descriptor.ImplementationType is { } type)
+        {
+            return type;
+        }
+
+        return descriptor.ImplementationFactory?.GetType() is { IsGenericType: true } factory
+            && factory.GetGenericTypeDefinition() == typeof(Func<,>)
+            ? factory.GetGenericArguments()[1]
+            : null;
     }
 }

@@ -1,0 +1,19 @@
+encoding utf-8
+scrap s-plan -projection plan -scale [0 0 100 0 0.0 0.0 1.0 0.0 m]
+  point 0 0 station -name 0
+  point 500 0 station -name 1
+  point 778 278 station -name 2
+  point 1296 -20 station -name 3
+  line wall -close on
+    -50 -80
+    -50 80
+    480 80
+    720 360
+    850 360
+    1340 60
+    1340 -100
+    800 120
+    520 -80
+  endline
+  point 300 0 label -text "Invented"
+endscrap

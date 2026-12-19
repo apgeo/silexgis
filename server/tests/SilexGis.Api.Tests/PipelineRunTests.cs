@@ -86,6 +86,10 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
             // Ahead of the real import, which the engine and the runner take as the first of its type.
             s.AddSingleton(cut);
             s.Insert(0, ServiceDescriptor.Scoped<IApiStep, CutShortIngest>());
+
+            // A step taken over after a failure in passing is opened at once: the import fails in
+            // passing on purpose here, and the fence's own wait after a take-over is tens of seconds.
+            s.AddSingleton(new PipelineStepObserver { FenceSettle = TimeSpan.Zero, FencePoll = TimeSpan.FromMilliseconds(100) });
             more?.Invoke(s);
         });
 
@@ -132,20 +136,21 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         run.TryGetProperty("plan", out _).ShouldBeFalse();
 
         var steps = run.GetProperty("steps").EnumerateArray().ToList();
-        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "compile.main", "ingest"]);
+        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "inputs.main", "compile.main", "ingest"]);
         steps.ShouldAllBe(s => s.GetProperty("status").GetString() == "succeeded");
         steps.ShouldAllBe(s => s.GetProperty("attempt").GetInt32() == 1);
         steps.ShouldAllBe(s => !s.GetProperty("reused").GetBoolean());
         steps[0].GetProperty("logBytes").GetInt64().ShouldBeGreaterThan(0);
-        steps[1].GetProperty("logBytes").GetInt64().ShouldBeGreaterThan(0);
+        steps[2].GetProperty("logBytes").GetInt64().ShouldBeGreaterThan(0);
         steps[1].GetProperty("dependsOn").EnumerateArray().Select(d => d.GetString()).ShouldBe(["fetch"]);
-        steps[1].GetProperty("targetId").GetString().ShouldBe("main");
-        steps[1].GetProperty("toolVersion").GetString().ShouldNotBeNull();
+        steps[2].GetProperty("dependsOn").EnumerateArray().Select(d => d.GetString()).ShouldBe(["fetch", "inputs.main"]);
+        steps[2].GetProperty("targetId").GetString().ShouldBe("main");
+        steps[2].GetProperty("toolVersion").GetString().ShouldNotBeNull();
 
         // The list answers the same build the same way.
         var listed = (await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/runs")).EnumerateArray().Single();
         listed.GetProperty("canRetry").GetBoolean().ShouldBeTrue();
-        listed.GetProperty("steps").GetArrayLength().ShouldBe(3);
+        listed.GetProperty("steps").GetArrayLength().ShouldBe(4);
 
         // The version it made says so, and is run again only by running the build again.
         var uploadId = run.GetProperty("surveyUploadId").GetGuid();
@@ -157,6 +162,44 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         // The compiler's words are in the compile's log, and nowhere else.
         (await WholeLogAsync(runId, "compile.main")).ShouldContain(Marker);
         answers.ShouldNotContain(a => a.Contains(Marker, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_step_s_stored_figures_are_answered_with_only_the_sources_reasons_and_confinements_the_lists_know()
+    {
+        var (projectId, _) = await LinkedRepositoryAsync();
+        var runId = await BuildAndRunAsync(projectId);
+        const string Schema = StepContract.ResourcesSchema;
+        await SetResourcesAsync(runId, "fetch",
+            $$$"""{"schema":"{{{Schema}}}","source":"wait4","wallMs":1200,"killedBy":"<b>gone</b>","confinement":{"mechanism":"chroot"}}""");
+        await SetResourcesAsync(runId, "inputs.main",
+            $$$"""{"schema":"{{{Schema}}}","source":"wait4","wallMs":900,"killedBy":"oom","confinement":{"mechanism":"landlock"}}""");
+        await SetResourcesAsync(runId, "compile.main",
+            $$$"""{"schema":"{{{Schema}}}","source":"somewhere-else","wallMs":5}""");
+
+        var steps = (await GetRunAsync(owner, runId)).GetProperty("steps").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("stepId").GetString()!, s => s.GetProperty("resources"));
+
+        // A reason or a mechanism no list holds is dropped, and the figures beside it are kept.
+        steps["fetch"].GetProperty("source").GetString().ShouldBe("wait4");
+        steps["fetch"].GetProperty("wallMs").GetInt64().ShouldBe(1200);
+        steps["fetch"].GetProperty("killedBy").ValueKind.ShouldBe(JsonValueKind.Null);
+        steps["fetch"].GetProperty("confinement").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // The control: known words are answered as stored.
+        steps["inputs.main"].GetProperty("killedBy").GetString().ShouldBe("oom");
+        steps["inputs.main"].GetProperty("confinement").GetString().ShouldBe("landlock");
+
+        // A source no list holds makes the whole summary unknown.
+        steps["compile.main"].ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    private async Task SetResourcesAsync(Guid runId, string stepId, string resources)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().PipelineStepRuns
+            .Where(s => s.PipelineRunId == runId && s.StepId == stepId)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.Resources, resources))).ShouldBe(1);
     }
 
     [Fact]
@@ -322,12 +365,13 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         var run = await GetRunAsync(owner, runId);
 
         run.GetProperty("status").GetString().ShouldBe("failed");
-        var compile = run.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "compile.main");
-        var code = compile.GetProperty("errorCode").GetString()!;
+        // The reading opens the configuration before the compile does, so it is the step refused.
+        var reading = run.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "inputs.main");
+        var code = reading.GetProperty("errorCode").GetString()!;
         code.ShouldBe(SurveyPipelineFailures.SourceMissing);
-        compile.GetProperty("errorMessage").GetString().ShouldBe(PipelineFailureSentences.For(code));
+        reading.GetProperty("errorMessage").GetString().ShouldBe(PipelineFailureSentences.For(code));
         run.GetProperty("errorMessage").GetString().ShouldBe(PipelineFailureSentences.For(code));
-        (await WholeLogAsync(runId, "compile.main")).ShouldContain("zq-path-marker");
+        (await WholeLogAsync(runId, "inputs.main")).ShouldContain("zq-path-marker");
         answers.ShouldNotContain(a => a.Contains("zq-path-marker", StringComparison.Ordinal));
     }
 
@@ -675,7 +719,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         run.GetProperty("surveyUploadId").ValueKind.ShouldBe(JsonValueKind.Null);
         run.GetProperty("canRetry").GetBoolean().ShouldBeTrue();
         run.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("status").GetString())
-            .ShouldBe(["succeeded", "cancelled", "cancelled"]);
+            .ShouldBe(["succeeded", "succeeded", "cancelled", "cancelled"]);
         compiler.SawCancel.ShouldBeTrue();
 
         var ended = await owner.PostAsync($"/api/v1/pipeline-runs/{runId}/cancel", null);
@@ -1020,8 +1064,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
             username = (string?)null,
             token = (string?)null,
             clearToken = false,
-            thconfig,
-            scale = (int?)null,
+            definition = DefaultSettings.Document(thconfig),
             watching = false,
         });
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
@@ -1038,8 +1081,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
             username = (string?)null,
             token = (string?)null,
             clearToken = false,
-            thconfig = "thconfig",
-            scale = (int?)null,
+            definition = DefaultSettings.Document(),
             watching = false,
         });
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());

@@ -1,0 +1,7 @@
+encoding utf-8
+survey invented_shared -title "Invented shared"
+  centreline
+    data normal from to length compass clino
+    1 2 12.00 300.0 -2.0
+  endcentreline
+endsurvey

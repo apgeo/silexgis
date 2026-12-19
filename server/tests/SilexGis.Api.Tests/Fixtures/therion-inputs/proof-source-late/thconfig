@@ -1,0 +1,4 @@
+encoding utf-8
+# An invented project: a data file is sourced before the configuration whose directory finds its input.
+source data/main.th
+input cfg/all.thconfig

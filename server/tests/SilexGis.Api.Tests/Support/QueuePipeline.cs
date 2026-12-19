@@ -59,7 +59,15 @@ public sealed class QueuePipeline : IAsyncDisposable
         IReadOnlyDictionary<string, string?>? settings = null,
         Action<IServiceCollection>? services = null)
     {
-        var observer = new PipelineStepObserver { AfterInputs = setup.AfterInputs };
+        // A take-over waits for nothing and a held fence is asked for again often, unless a test
+        // that is about them says otherwise: the engine's own intervals are tens of seconds, and the
+        // tests here take steps over from runners they killed on purpose.
+        var observer = new PipelineStepObserver
+        {
+            AfterInputs = setup.AfterInputs,
+            FencePoll = TimeSpan.FromMilliseconds(100),
+            FenceSettle = TimeSpan.Zero,
+        };
         var all = new Dictionary<string, string?>
         {
             ["Files:Root"] = Path.GetFullPath(Path.Combine(setup.WorkRoot, "..", "files")),
@@ -120,6 +128,11 @@ public sealed class QueuePipeline : IAsyncDisposable
             RepositoryUrl = "https://git.invalid/invented.git",
             Branch = "main",
             Watching = false,
+            CreatedBy = OwnerId,
+            OwnerUserId = OwnerId,
+            // The audience a link made on this private cave by the routes would take.
+            Visibility = Visibility.Private,
+            CavingGroupId = null,
         };
         db.PipelineProjects.Add(project);
         await db.SaveChangesAsync();
@@ -192,11 +205,19 @@ public sealed class QueuePipeline : IAsyncDisposable
     /// <summary>
     /// Hands the job that ran a step to its handler once more as a claim would, Running with the
     /// attempt count it had: a repeated delivery of the same attempt. The job's row is put back as
-    /// it was afterwards.
+    /// it was afterwards. A job still running is left as it is: the delivery is a second runner
+    /// beside the first, which waits at the step's fence and may outlast the first's own end, and
+    /// putting the row back then would undo what the first wrote at its close.
     /// </summary>
     public async Task ClaimAgainAsync(Guid stepRunId)
     {
         var before = await JobOfAsync(stepRunId);
+        if (before.Status == ProcessingJobStatus.Running)
+        {
+            await RunHandlerAsync(before.Id);
+            return;
+        }
+
         await SetJobAsync(before.Id, ProcessingJobStatus.Running, before.Attempts);
         try
         {

@@ -77,4 +77,29 @@ public class SingleHomeRuleTests
         // The scan is looking at real text: files taking the clock exist.
         TripSoftDeleteGuardTests.Sources().Count(s => injected.IsMatch(s.Source)).ShouldBeGreaterThan(10);
     }
+
+    [Fact]
+    public void A_pipeline_route_asks_about_a_link_only_through_the_helper_that_asks_the_floor_first()
+    {
+        // A linked repository is reached only by somebody who may place its cave exactly, and a
+        // grant on the link must never stand in for that. PipelineAccess asks the cave's floor and
+        // then the link's own right, in that order, in one place; a route that asked the access
+        // service about a link itself could ask the right and forget the floor, and a grant on a
+        // link would then show a hidden cave's survey.
+        var asked = new Regex(@"\b(DecideAsync|EffectiveAsync)\(");
+        var routes = TripSoftDeleteGuardTests.Sources()
+            .Where(s => s.File.Contains("/Features/Pipelines/", StringComparison.Ordinal)
+                && s.File.EndsWith("Endpoints.cs", StringComparison.Ordinal))
+            .ToList();
+
+        // The scan is looking at real files.
+        routes.Count.ShouldBeGreaterThanOrEqualTo(3);
+        routes.Where(s => asked.IsMatch(s.Source)).Select(s => s.File).ToList()
+            .ShouldBeEmpty("ask PipelineAccess instead of asking the access service directly");
+
+        // The positive twin: the helper itself asks, so the pattern matches real text.
+        TripSoftDeleteGuardTests.Sources()
+            .Single(s => s.File.EndsWith("/Features/Pipelines/PipelineAccess.cs", StringComparison.Ordinal))
+            .Source.ShouldMatch(asked.ToString());
+    }
 }

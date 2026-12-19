@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -120,7 +121,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         // The token is never answered, only that there is one; and it is stored protected.
         project.GetProperty("hasToken").GetBoolean().ShouldBeTrue();
         project.TryGetProperty("token", out _).ShouldBeFalse();
-        project.GetProperty("writable").GetBoolean().ShouldBeTrue();
+        project.GetProperty("can").GetProperty("edit").GetBoolean().ShouldBeTrue();
         var projectId = project.GetProperty("id").GetGuid();
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -128,7 +129,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
                 .SingleAsync(p => p.Id == projectId);
             stored.ProtectedToken.ShouldNotBeNull();
             stored.ProtectedToken.ShouldNotContain("an-invented-token");
-            PipelineDefinition.Parse(stored.Definition)!.Inputs.Thconfig.ShouldBe("thconfig");
+            JsonNode.Parse(stored.Definition)!["inputs"]!["thconfig"]!.GetValue<string>().ShouldBe("thconfig");
         }
 
         var started = await owner.PostAsync($"/api/v1/pipeline-projects/{projectId}/builds", null);
@@ -150,9 +151,9 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         run.GetProperty("planSchema").GetString().ShouldBe(RunPlan.CurrentSchema);
         run.GetProperty("surveyUploadId").GetGuid().ShouldBe(uploadId);
         var steps = run.GetProperty("steps").EnumerateArray().ToList();
-        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "compile.main", "ingest"]);
+        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "inputs.main", "compile.main", "ingest"]);
         steps.ShouldAllBe(s => s.GetProperty("status").GetString() == "succeeded");
-        steps[1].GetProperty("toolVersion").GetString().ShouldBe(FakeSurveyCompiler.FakeVersion);
+        steps[2].GetProperty("toolVersion").GetString().ShouldBe(FakeSurveyCompiler.FakeVersion);
 
         // The compiler was handed the build's own configuration, which inputs the copy of the
         // repository's; the copy keeps the repository's sources and silences its exports.
@@ -179,7 +180,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
             // The snapshot is the version's archive, kept as a protected source of the survey.
             var plan = RunPlan.Parse((await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == runId)).Plan!);
             plan!.Run.Commit.ShouldBe(commit);
-            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@2", "therion.compile@2", "ingest.upload@2"]);
+            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@2", "therion.inputs@1", "therion.compile@3", "ingest.upload@3"]);
             (await db.SurveySources.AsNoTracking().CountAsync(s => s.Kind == SurveySourceKind.RepositorySnapshot && s.CaveSurveyId == row.CaveSurveyId))
                 .ShouldBe(1);
         }
@@ -223,8 +224,9 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         (await StepLogAsync(runId, "compile.main")).ShouldContain("more.thconfig, line 1");
         var steps = run.GetProperty("steps").EnumerateArray().ToList();
         steps[0].GetProperty("status").GetString().ShouldBe("succeeded");
-        steps[1].GetProperty("status").GetString().ShouldBe("failed");
-        steps[2].GetProperty("status").GetString().ShouldBe("skipped");
+        steps[1].GetProperty("status").GetString().ShouldBe("succeeded");
+        steps[2].GetProperty("status").GetString().ShouldBe("failed");
+        steps[3].GetProperty("status").GetString().ShouldBe("skipped");
     }
 
     [Fact]
@@ -306,24 +308,35 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
     }
 
     [Theory]
-    [InlineData("http://example.invalid/repo.git", "main", "thconfig", "RepositoryUrl")]
-    [InlineData("https://user:secret@example.invalid/repo.git", "main", "thconfig", "RepositoryUrl")]
-    [InlineData("/srv/git/cave.git", "main", "thconfig", "RepositoryUrl")]
-    [InlineData("https://example.invalid/repo.git", "-upload-pack=x", "thconfig", "Branch")]
-    [InlineData("https://example.invalid/repo.git", "a..b", "thconfig", "Branch")]
-    [InlineData("https://example.invalid/repo.git", "main", "../thconfig", "Thconfig")]
-    [InlineData("https://example.invalid/repo.git", "main", "/etc/thconfig", "Thconfig")]
-    public async Task A_link_with_an_address_branch_or_configuration_path_git_or_the_build_would_misread_is_refused(
-        string url, string branch, string thconfig, string field)
+    [InlineData("http://example.invalid/repo.git", "main", "RepositoryUrl")]
+    [InlineData("https://user:secret@example.invalid/repo.git", "main", "RepositoryUrl")]
+    [InlineData("/srv/git/cave.git", "main", "RepositoryUrl")]
+    [InlineData("https://example.invalid/repo.git", "-upload-pack=x", "Branch")]
+    [InlineData("https://example.invalid/repo.git", "a..b", "Branch")]
+    public async Task A_link_with_an_address_or_branch_git_would_misread_is_refused(string url, string branch, string field)
     {
         var caveId = await CreateCaveAsync();
         var response = await owner.PostAsJsonAsync(
             $"/api/v1/caves/{caveId}/pipeline-projects",
-            new { name = "Invented", repositoryUrl = url, branch, thconfig, watching = true, clearToken = false });
+            new { name = "Invented", repositoryUrl = url, branch, watching = true, clearToken = false, definition = DefaultSettings.Document() });
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
         errors.EnumerateObject().Select(e => e.Name).ShouldBe([field], ignoreOrder: true, errors.ToString());
+    }
+
+    [Theory]
+    [InlineData("../thconfig")]
+    [InlineData("/etc/thconfig")]
+    public async Task A_link_whose_settings_name_a_configuration_outside_the_repository_is_refused(string thconfig)
+    {
+        var caveId = await CreateCaveAsync();
+        var response = await owner.PostAsJsonAsync(
+            $"/api/v1/caves/{caveId}/pipeline-projects",
+            new { name = "Invented", repositoryUrl = "https://example.invalid/repo.git", branch = "main", watching = true, clearToken = false, definition = DefaultSettings.Document(thconfig) });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().ShouldBe(PipelineDefinition.InvalidCode);
     }
 
     [Fact]
@@ -335,7 +348,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         var projectId = (await LinkAsync(caveId, repository.Url)).GetProperty("id").GetGuid();
 
         var listed = await viewer.GetFromJsonAsync<JsonElement>($"/api/v1/caves/{caveId}/pipeline-projects");
-        listed.EnumerateArray().ShouldHaveSingleItem().GetProperty("writable").GetBoolean().ShouldBeFalse();
+        listed.EnumerateArray().ShouldHaveSingleItem().GetProperty("can").GetProperty("edit").GetBoolean().ShouldBeFalse();
         (await viewer.GetAsync($"/api/v1/pipeline-projects/{projectId}/runs")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await viewer.PostAsync($"/api/v1/pipeline-projects/{projectId}/builds", null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -395,7 +408,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         var body = await kept.Content.ReadFromJsonAsync<JsonElement>();
         body.GetProperty("hasToken").GetBoolean().ShouldBeTrue();
         body.GetProperty("lastSeenCommit").GetString().ShouldBe(new string('a', 40));
-        body.GetProperty("scale").GetInt32().ShouldBe(1000);
+        body.GetProperty("definition").GetProperty("inputs").GetProperty("scale").GetInt32().ShouldBe(1000);
 
         var moved = await owner.PutAsJsonAsync(
             $"/api/v1/pipeline-projects/{projectId}", Request("https://example.invalid/repo.git", branch: "survey/2026") with { ClearToken = true });
@@ -528,10 +541,10 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
     }
 
     private sealed record LinkRequest(
-        string Name, string RepositoryUrl, string Branch, string? Username, string? Token, bool ClearToken, string Thconfig, int? Scale, bool Watching);
+        string Name, string RepositoryUrl, string Branch, string? Username, string? Token, bool ClearToken, bool Watching, JsonObject Definition);
 
     private static LinkRequest Request(string url, string branch = "main", string? token = null, bool watching = true, int? scale = null) =>
-        new("Invented repository", url, branch, null, token, false, "thconfig", scale, watching);
+        new("Invented repository", url, branch, null, token, false, watching, DefaultSettings.Document(scale: scale));
 
     private async Task<JsonElement> LinkAsync(Guid caveId, string url, string branch = "main", string? token = null, bool watching = true)
     {

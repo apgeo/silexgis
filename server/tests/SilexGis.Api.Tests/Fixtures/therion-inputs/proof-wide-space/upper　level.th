@@ -1,0 +1,7 @@
+encoding utf-8
+survey invented_upper -title "Invented upper level"
+  centreline
+    data normal from to length compass clino
+    1 2 4.00 200.0 10.0
+  endcentreline
+endsurvey

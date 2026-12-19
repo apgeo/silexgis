@@ -1,0 +1,27 @@
+encoding utf-8
+# Invented survey for the compile-twice checks. No real cave, place or person.
+survey spike -title "Invented spike cave"
+  centreline
+    date 2026.01.01
+    team "Ion A."
+    cs UTM35N
+    fix 0 400000.0 5000000.0 1000.0
+    units length meters
+    units compass clino degrees
+    data normal from to length compass clino
+    0 1 5.00  90.0   0.0
+    1 2 4.00  45.0 -10.0
+    2 3 6.00 120.0   5.0
+    2 5 4.50  10.0   0.0
+    3 4 3.00 200.0 -20.0
+    extend right
+  endcentreline
+  input spike-plan.th2
+  input spike-ext.th2
+  map m-plan -projection plan
+    s-plan
+  endmap
+  map m-ext -projection extended
+    s-ext
+  endmap
+endsurvey

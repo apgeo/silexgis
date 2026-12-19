@@ -1,0 +1,17 @@
+encoding utf-8
+scrap s-ext -projection extended -scale [0 0 100 0 0.0 0.0 1.0 0.0 m]
+  point 0 0 station -name 0
+  point 500 0 station -name 1
+  point 894 -69 station -name 2
+  point 1492 -17 station -name 3
+  line wall -close on
+    -50 -100
+    -50 100
+    500 100
+    894 40
+    1530 90
+    1530 -120
+    894 -170
+    500 -100
+  endline
+endscrap

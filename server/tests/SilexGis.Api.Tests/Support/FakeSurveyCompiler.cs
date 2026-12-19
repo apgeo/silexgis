@@ -25,6 +25,33 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
     public string? Version => FakeVersion;
 
+    /// <summary>The environment's fingerprint it says it compiles in; none unless given.</summary>
+    public string? Environment { get; init; }
+
+    /// <summary>How many lines of a project's therion.ini it says it left out of each compile.</summary>
+    public int IniLinesDropped { get; init; }
+
+    /// <summary>The summary of each compile it gives back; none unless given.</summary>
+    public SilexGis.Domain.Pipelines.StepResourceSummary? Resources { get; init; }
+
+    /// <summary>Whether it says its compiles cannot reach each other; not unless given.</summary>
+    public bool IsolatesCompiles { get; init; }
+
+    /// <summary>Whether it says a launcher starts and measures its compiles; not unless given.</summary>
+    public bool MeasuresResources { get; init; }
+
+    /// <summary>What it says confines its compiles; nothing unless given.</summary>
+    public ConfinementFacts? Confinement { get; init; }
+
+    /// <summary>How many compiles it says it honours at once.</summary>
+    public int Slots { get; init; } = 1;
+
+    /// <summary>Whether it says projects are made in place, in a directory it shares.</summary>
+    public bool PathModeInUse { get; init; }
+
+    /// <summary>The last request it was given.</summary>
+    public SurveyCompileRequest? LastRequest { get; private set; }
+
     /// <summary>
     /// The coordinate system its log says the outputs were written in, as Therion names it; null
     /// for a log of a survey fixed to no position, which names none.
@@ -40,6 +67,15 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
     /// </summary>
     public string? StatisticsBlock { get; init; }
 
+    /// <summary>
+    /// Called once its compile has ended and before it hands back the log, as a compiler of the
+    /// service settles each compile; the service's harness gives it the service's own.
+    /// </summary>
+    public CompileSettling? Settle { get; set; }
+
+    /// <summary>Run while it compiles, with the request, before anything is written.</summary>
+    public Action<SurveyCompileRequest>? WhileCompiling { get; init; }
+
     /// <summary>How many compiles were asked of it.</summary>
     public int Calls => calls;
 
@@ -50,12 +86,14 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
         SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
     {
         Interlocked.Increment(ref calls);
+        LastRequest = request;
         LastProject = Directory.EnumerateFiles(request.ProjectDirectory, "*", SearchOption.AllDirectories)
             .ToDictionary(
                 f => Path.GetRelativePath(request.ProjectDirectory, f).Replace('\\', '/'),
                 f => File.ReadAllText(f));
 
-        progress.Report(new SurveyCompileProgress("writing the outputs", 75));
+        WhileCompiling?.Invoke(request);
+        progress.Report(new SurveyCompileProgress("writing the outputs", 75, SilexGis.Domain.Pipelines.StepProgressCodes.CompileWriting));
         var config = await File.ReadAllTextAsync(Path.Combine(request.ProjectDirectory, request.ConfigFileName), ct);
         var log = new StringBuilder("therion 6.3.4 (2025-04-08)\nreading source files ... done\n");
         if (OutputCoordinateSystem is { } cs)
@@ -91,7 +129,12 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
         log.Append("compilation time: 1 sec\n");
         await File.WriteAllTextAsync(Path.Combine(request.ProjectDirectory, "therion.log"), log.ToString(), ct);
-        return new SurveyCompileResult(!logSaysFailed, logSaysFailed ? 1 : 0, log.ToString(), written, "invented tail");
+        if (Settle is { } settle)
+        {
+            await settle(null, CancellationToken.None);
+        }
+
+        return new SurveyCompileResult(!logSaysFailed, logSaysFailed ? 1 : 0, log.ToString(), written, "invented tail", IniLinesDropped, Resources);
     }
 
     [GeneratedRegex("""-o\s+"(?<path>[^"]+)"|-o\s+(?<path>\S+)""")]

@@ -68,6 +68,7 @@ public class ChangeHistoryCoverageTests
         ["PipelineStepAttempt"] = Machinery + ": one try at a step of a build of a linked repository",
         ["PipelineStepLog"] = Machinery + ": what a step of a build of a linked repository wrote while it ran",
         ["PipelineArtefact"] = Machinery + ": a file a step of a build made, kept by its hash in the store",
+        ["PipelineProjectStoreState"] = Machinery + ": whether a linked repository's people were told its builds fill their space",
         ["ProcessingJob"] = Machinery + ": the job queue",
         ["ScanArtifact"] = Derived + ": what processing a scan produced",
         ["ScanProfileChoice"] = "a person's own preference: the profile offered to them next time",

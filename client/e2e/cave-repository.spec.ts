@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -182,4 +182,46 @@ test('a build shows its steps and their logs, a pipeline file describes it or is
   const retriedDetail = await openRun(card, retried);
   await expect(retriedDetail.getByTestId(`pipeline-step-status-${retried}-fetch`)).toContainText('Built');
   await expect(retriedDetail.getByTestId(`pipeline-step-status-${retried}-ingest`)).toHaveText('Built');
+});
+
+/**
+ * An ended build lists the files its steps kept, and the commit's archive — the one file a build on
+ * an installation without a compiler keeps — is saved from its button. The button fetches the file
+ * with the account's token and hands it to the browser, so what is checked is the browser's own
+ * download: a file of the archive's name that is not empty.
+ */
+test("an ended build lists its files and the commit's archive is downloaded from its button", async ({ page }, testInfo) => {
+  const card = await linkToNewCave(page, inventedRepository(testInfo.outputPath('repository')));
+  await card.getByRole('button', { name: /expand row/i }).first().click();
+  const built = await buildAndWait(card, [], 'Built', async () => card.getByRole('button', { name: 'Build now' }).click());
+  const detail = await openRun(card, built);
+
+  const files = detail.getByTestId(`pipeline-run-files-${built}`);
+  await expect(files).toBeVisible();
+  const archive = files.getByRole('button', { name: /source\.tar/ });
+  await expect(archive).toContainText('snapshot of the commit');
+  // Never a link the browser could follow by itself: it would carry no token.
+  await expect(files.locator('a[href*="/api/"]')).toHaveCount(0);
+
+  const [download] = await Promise.all([page.waitForEvent('download'), archive.click()]);
+  expect(download.suggestedFilename()).toBe('source.tar');
+  const saved = await download.path();
+  expect(statSync(saved).size).toBeGreaterThan(0);
+
+  // An ended build is kept with a note, and the list of kept builds names it.
+  await test.step('the build is kept and listed among the kept builds', async () => {
+    await card.getByTestId(`pipeline-keep-${built}`).click();
+    const keeping = page.getByRole('dialog', { name: 'Keep this build' });
+    await keeping.getByTestId('pipeline-keep-note').fill('Invented reason to keep it');
+    await keeping.getByRole('button', { name: 'Keep' }).click();
+    await expect(keeping).toBeHidden();
+    await expect(card.getByTestId(`pipeline-run-kept-${built}`)).toBeVisible();
+    await expect(card.getByTestId(`pipeline-run-kept-note-${built}`)).toContainText('Invented reason to keep it');
+    await expect(card.locator('[data-testid^="pipeline-store-"]').first()).toContainText('1 of 10 kept');
+
+    await card.locator('[data-testid^="pipeline-kept-only-"]').check();
+    const runs = card.locator('[data-testid^="pipeline-runs-"]');
+    await expect(runs.locator(`tr[data-row-key="${built}"]`)).toBeVisible();
+    await expect(runs.getByText('No build of this repository is kept.')).toHaveCount(0);
+  });
 });

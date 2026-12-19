@@ -297,6 +297,13 @@ public sealed class UserDeleteBlockedTests : IAsyncLifetime, IDisposable, IClass
     private static object Arbitrary(IProperty property)
     {
         var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+
+        // A JSON column kept as text must still hold JSON; the database refuses anything else.
+        if (type == typeof(string) && property.GetColumnType() == "jsonb")
+        {
+            return "{}";
+        }
+
         if (type == typeof(string))
         {
             var text = Guid.NewGuid().ToString("N");

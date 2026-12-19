@@ -1,0 +1,7 @@
+encoding utf-8
+survey invented_side -title "Invented side"
+  centreline
+    data normal from to length compass clino
+    1 2 8.00 120.0 3.0
+  endcentreline
+endsurvey

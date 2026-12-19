@@ -593,6 +593,110 @@ public sealed class SurveyUploadPipelineTests : IAsyncLifetime, IDisposable, ICl
         kept.ShouldAllBe(p => System.IO.File.Exists(Path.Combine(filesRoot, p)));
     }
 
+    [Fact]
+    public async Task A_compile_whose_progress_cannot_be_written_is_stopped_and_has_ended_before_its_turn_is_given_back()
+    {
+        var compiler = new CompilerThatRunsUntilStopped();
+        var refusing = new RefuseCompileProgress();
+        using var host = new SilexGisApiFactory(
+            postgres.ConnectionString,
+            Settings(filesRoot),
+            services =>
+            {
+                JobWorkers.RemoveFrom(services);
+                services.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(compiler));
+                services.ConfigureDbContext<SilexGisDbContext>(options => options.AddInterceptors(refusing));
+            });
+        try
+        {
+            await AuthHelper.CreateUserAsync(host, GlobalRoles.Editor, $"supipe-turn-{suffix}@t.local");
+            using var client = await AuthHelper.BearerClientAsync(host, $"supipe-turn-{suffix}@t.local");
+            var id = await SendAsync(client, $"Turn {suffix}", "pestera_inventata",
+                ("pestera_inventata.zip", InventedArchive()), ("pestera_inventata.th", Fixture("pestera_inventata.th")),
+                ("pestera_inventata-1p.th2", Fixture("pestera_inventata-1p.th2")));
+
+            await Should.ThrowAsync<InvalidOperationException>(() => RunPipelineAsync(host, id));
+
+            // The write of the compile's progress failed while the compile ran. The compile was told
+            // to stop and had ended by the time the run gave its turn back: a compile still running
+            // with its turn returned would be a second compile beside the next one at one turn.
+            refusing.Refused.ShouldBeTrue();
+            compiler.Stopped.ShouldBeTrue("the compile was never told to stop");
+            compiler.Running.ShouldBe(0, "the compile was still running after its run had ended");
+            host.Services.GetRequiredService<CompileTurns>().InUse.ShouldBe(0);
+            (await client.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{id}")).GetProperty("status").GetString().ShouldBe("failed");
+        }
+        finally
+        {
+            compiler.Release();
+        }
+    }
+
+    /// <summary>
+    /// A compiler that reports how far it got, then runs until it is told to stop or the test lets it
+    /// go; it counts the compiles still running and remembers whether one was stopped.
+    /// </summary>
+    private sealed class CompilerThatRunsUntilStopped : ISurveyCompiler
+    {
+        private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int running;
+        private int stopped;
+
+        public bool IsAvailable => true;
+
+        public string? Version => FakeSurveyCompiler.FakeVersion;
+
+        public int Running => Volatile.Read(ref running);
+
+        public bool Stopped => Volatile.Read(ref stopped) == 1;
+
+        public void Release() => released.TrySetResult();
+
+        public async Task<SurveyCompileResult> CompileAsync(
+            SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
+        {
+            Interlocked.Increment(ref running);
+            try
+            {
+                progress.Report(new SurveyCompileProgress("reading the survey", 10));
+                await released.Task.WaitAsync(ct);
+                throw new InvalidOperationException("Let go by the test without having compiled.");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                Volatile.Write(ref stopped, 1);
+                throw;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref running);
+            }
+        }
+    }
+
+    /// <summary>Fails the write of a compile's progress as it runs, as a database that went away would.</summary>
+    private sealed class RefuseCompileProgress : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        private int refused;
+
+        public bool Refused => Volatile.Read(ref refused) == 1;
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(
+            System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.Parameters.Cast<System.Data.Common.DbParameter>().Any(p => p.Value is string s && s.StartsWith("Compiling with Therion: ", StringComparison.Ordinal)))
+            {
+                Volatile.Write(ref refused, 1);
+                throw new InvalidOperationException("Refused by the test, as a database that went away would.");
+            }
+
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
     /// <summary>Fails every save that would record a stored PDF, and remembers where its bytes were put.</summary>
     private sealed class RefuseSavingAPdf : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
     {
@@ -1089,6 +1193,73 @@ public sealed class SurveyUploadPipelineTests : IAsyncLifetime, IDisposable, ICl
         (await db.SurveySources.AsNoTracking().CountAsync(s => s.SurveyUploadId == id && s.Kind == SurveySourceKind.TherionConfig)).ShouldBe(1);
         var logSource = await db.SurveySources.AsNoTracking().SingleAsync(s => s.SurveyUploadId == id && s.Kind == SurveySourceKind.TherionLog);
         (await db.SurveyCompilations.AsNoTracking().CountAsync(c => c.SurveySourceId == logSource.Id)).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_compile_out_of_time_keeps_the_log_it_had_written_but_never_one_its_name_links_elsewhere(bool linked)
+    {
+        var outside = Path.Combine(TestScratch.Root, $"silexgis-test-timeoutlog-{Guid.NewGuid():N}.txt");
+        await System.IO.File.WriteAllTextAsync(outside, "invented text outside the project\n");
+        try
+        {
+            using var host = WithCompiler(new OutOfTimeWritingLog(linked ? outside : null));
+            var email = $"supipe-t{(linked ? 1 : 0)}-{suffix}@t.local";
+            await AuthHelper.CreateUserAsync(host, GlobalRoles.Editor, email);
+            using var client = await AuthHelper.BearerClientAsync(host, email);
+
+            var id = await SendAsync(client, $"Slow {suffix}", "pestera_inventata",
+                ("pestera_inventata.zip", InventedArchive()), ("pestera_inventata.th", Fixture("pestera_inventata.th")));
+            await Should.ThrowAsync<InvalidOperationException>(RunPipelineAsync(host, id));
+
+            var status = await client.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{id}");
+            status.GetProperty("error").GetProperty("code").GetString().ShouldBe(SurveyPipelineFailures.CompileTimeout);
+            var logs = status.GetProperty("artefacts").EnumerateArray()
+                .Where(a => a.GetProperty("kind").GetString() == SurveyUploadArtefacts.LogKind).ToList();
+            if (linked)
+            {
+                logs.ShouldBeEmpty();
+            }
+            else
+            {
+                (await client.GetStringAsync(logs.ShouldHaveSingleItem().GetProperty("contentUrl").GetString()))
+                    .ShouldContain(OutOfTimeWritingLog.Written);
+            }
+        }
+        finally
+        {
+            System.IO.File.Delete(outside);
+        }
+    }
+
+    /// <summary>
+    /// A compiler that writes the start of a log and then runs out of time; given a file outside the
+    /// project, its log is a link to that file instead.
+    /// </summary>
+    private sealed class OutOfTimeWritingLog(string? linkTo) : ISurveyCompiler
+    {
+        public const string Written = "invented: reading source files";
+
+        public bool IsAvailable => true;
+
+        public string? Version => FakeSurveyCompiler.FakeVersion;
+
+        public async Task<SurveyCompileResult> CompileAsync(
+            SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
+        {
+            var log = Path.Combine(request.ProjectDirectory, SandboxedTherionRunner.LogFileName);
+            if (linkTo is null)
+            {
+                await System.IO.File.WriteAllTextAsync(log, Written + "\n", ct);
+            }
+            else
+            {
+                System.IO.File.CreateSymbolicLink(log, linkTo);
+            }
+
+            throw new TimeoutException("invented: out of time");
+        }
     }
 
     [Fact]

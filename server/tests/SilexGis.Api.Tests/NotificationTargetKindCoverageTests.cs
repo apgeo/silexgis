@@ -6,6 +6,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -67,6 +68,7 @@ public sealed class NotificationTargetKindCoverageTests(PostgresFixture postgres
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         var access = scope.ServiceProvider.GetRequiredService<IAccessService>();
+        var protection = scope.ServiceProvider.GetRequiredService<FeatureProtection>();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var group = new CavingGroup { Name = $"coverage {suffix}", Slug = $"coverage-{suffix}" };
@@ -82,7 +84,7 @@ public sealed class NotificationTargetKindCoverageTests(PostgresFixture postgres
             new NotificationTarget(NotificationTargetKind.Document, document.Id),
         };
 
-        var readable = await NotificationTargets.ReadableAsync(db, access, admin, asked, CancellationToken.None);
+        var readable = await NotificationTargets.ReadableAsync(db, access, protection, admin, asked, CancellationToken.None);
         readable.ShouldBe(asked, ignoreOrder: true);
 
         // The positive case above is what gives the absence below its meaning: the same walks
@@ -92,6 +94,6 @@ public sealed class NotificationTargetKindCoverageTests(PostgresFixture postgres
             new NotificationTarget(NotificationTargetKind.CavingGroup, Guid.NewGuid()),
             new NotificationTarget(NotificationTargetKind.Document, Guid.NewGuid()),
         };
-        (await NotificationTargets.ReadableAsync(db, access, admin, absent, CancellationToken.None)).ShouldBeEmpty();
+        (await NotificationTargets.ReadableAsync(db, access, protection, admin, absent, CancellationToken.None)).ShouldBeEmpty();
     }
 }

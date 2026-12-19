@@ -15,7 +15,8 @@ namespace SilexGis.Api.Tests;
 /// <summary>
 /// The step engine's migration over a database holding builds of the first engine: a finished build
 /// stays as history with its steps' placement moved to its own column; a build under way or waiting
-/// cannot be carried on and is failed, and its job removed.
+/// cannot be carried on and is failed, and its job removed. And the update that lets a build be kept
+/// and a repository have a space limit of its own, over a database holding builds: it only adds.
 /// </summary>
 public sealed class PipelineEngineMigrationTests(PostgresFixture postgres) : IAsyncLifetime, IClassFixture<PostgresFixture>
 {
@@ -126,6 +127,71 @@ public sealed class PipelineEngineMigrationTests(PostgresFixture postgres) : IAs
 
             // Nothing is left active, so both projects can build again.
             (await db.PipelineRuns.CountAsync(r => r.Status == PipelineStatus.Queued || r.Status == PipelineStatus.Running)).ShouldBe(0);
+        }
+    }
+
+    private const string BeforeKept = "20261218114556_PipelineSandboxAndStore";
+    private const string Kept = "20261219104219_PipelineKeptBuildsAndRepositoryLimits";
+
+    [Fact]
+    public async Task Kept_builds_and_repository_limits_add_to_a_database_with_builds_and_change_none_of_its_rows()
+    {
+        var connectionString = await DatabaseAtAsync(BeforeKept);
+        var owner = Guid.CreateVersion7();
+        var cave = Guid.CreateVersion7();
+        var project = Guid.CreateVersion7();
+        var ended = Guid.CreateVersion7();
+        var finishedAt = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero);
+
+        await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
+            {MigrationFixtureSql.User(owner, "migration-kept-owner")}
+            INSERT INTO features (id, kind, category, name, owner_user_id, visibility, location_protected,
+                is_protected_effective, ancestor_ids, created_at, updated_at)
+            VALUES ('{cave}', {(short)FeatureKind.Cave}, 0, 'pestera 3', '{owner}', 0, false, false, '{"{}"}', now(), now());
+            INSERT INTO cave_types (code, name, sort_order, created_at, updated_at)
+            VALUES ('invented_kept_class', 'Invented class', 992, now(), now());
+            INSERT INTO caves (id, cave_type_id, exploration_status, is_show_cave, entrance_count)
+            SELECT '{cave}', t.id, 0, false, 0 FROM cave_types t WHERE t.code = 'invented_kept_class';
+            INSERT INTO pipeline_projects (id, kind, cave_feature_id, name, repository_url, branch, definition, watching,
+                created_by, created_at, updated_at)
+            VALUES ('{project}', 0, '{cave}', 'invented', 'https://git.invalid/kept.git', 'main', '{"{}"}', true, '{owner}', now(), now());
+            INSERT INTO pipeline_runs (id, pipeline_project_id, trigger, ref, status, commit_sha, created_at, updated_at, finished_at)
+            VALUES ('{ended}', '{project}', 1, 'refs/heads/main', 2, '{new string('b', 40)}', now(), now(), '{finishedAt:O}');
+            INSERT INTO storage_alert_states (limit_kind, level, changed_at) VALUES (0, 1, now()), (4, 2, now());
+            """);
+
+        await using (var db = Context(connectionString))
+        {
+            await db.GetService<IMigrator>().MigrateAsync(Kept);
+        }
+
+        await using (var db = Context(connectionString))
+        {
+            var run = await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == ended);
+            run.Status.ShouldBe(PipelineStatus.Succeeded);
+            run.FinishedAt.ShouldBe(finishedAt);
+            run.KeptAt.ShouldBeNull("no build was kept before there was a way to keep one");
+            run.KeptBy.ShouldBeNull();
+            run.KeptNote.ShouldBeNull();
+            (await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == project)).StoreMaxBytes.ShouldBeNull();
+            (await db.PipelineProjectStoreStates.CountAsync()).ShouldBe(0);
+            (await db.StorageAlertStates.AsNoTracking().OrderBy(s => s.LimitKind).Select(s => (short)s.LimitKind).ToListAsync())
+                .ShouldBe([0, 4]);
+        }
+
+        // The widened check takes the repository builds' own ceiling, and still refuses past it.
+        await MigrationFixtureSql.ExecuteAsync(connectionString, "INSERT INTO storage_alert_states (limit_kind, level, changed_at) VALUES (5, 1, now());");
+        await Should.ThrowAsync<PostgresException>(() => MigrationFixtureSql.ExecuteAsync(
+            connectionString, "INSERT INTO storage_alert_states (limit_kind, level, changed_at) VALUES (6, 1, now());"));
+
+        // The level of a repository goes with it.
+        await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
+            INSERT INTO pipeline_project_store_states (pipeline_project_id, level, changed_at) VALUES ('{project}', 2, now());
+            DELETE FROM pipeline_projects WHERE id = '{project}';
+            """);
+        await using (var db = Context(connectionString))
+        {
+            (await db.PipelineProjectStoreStates.CountAsync()).ShouldBe(0);
         }
     }
 

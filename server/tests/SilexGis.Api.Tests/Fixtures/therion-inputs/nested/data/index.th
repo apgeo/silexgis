@@ -1,0 +1,15 @@
+encoding utf-8
+survey invented_nested -title "Invented nested cave"
+  input level1/a.th
+  input "side passage.th"
+  input plan(old).th2
+  survey branch
+    import ../imported/branch.3d -surveys ignore
+  endsurvey
+  surface
+    bitmap ../surface/area.png [0 0 0 0 16 16 10 10]
+  endsurface
+  map m-plan -projection plan
+    s1
+  endmap
+endsurvey

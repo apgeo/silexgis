@@ -1,0 +1,17 @@
+encoding utf-8
+# An invented project for the reader proof: one file per command that names a file.
+source data/index.th
+layout local
+  scale 1 200
+  sketches on
+  surface top
+  map-image 0 0 nw "images/north arrow.png"
+  colour-profile rgb profiles/invented-srgb.icc
+  code tex-map
+    \def\fixturedir{../../tex/parts}
+    \input ../../tex/macros.tex
+    \input \fixturedir/extra.tex
+  endcode
+endlayout
+export map -o cave.pdf -layout local
+export model -o cave.lox

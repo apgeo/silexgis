@@ -128,7 +128,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         var plan = RunPlan.Parse(run.Plan!).ShouldNotBeNull();
         plan.Run.DefinitionSource.ShouldBe("repository");
         plan.Run.Template.ShouldBeNull();
-        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "compile.survey", "ingest"]);
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.survey", "compile.survey", "ingest"]);
 
         // What the compiler was asked for is what the file says.
         var compile = plan.Steps.Single(s => s.Id == "compile.survey").Parameters;
@@ -422,8 +422,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
             username = (string?)null,
             token = (string?)null,
             clearToken = false,
-            thconfig,
-            scale = (int?)null,
+            definition = DefaultSettings.Document(thconfig),
             watching = false,
         });
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());

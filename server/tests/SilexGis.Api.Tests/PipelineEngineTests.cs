@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Entities;
@@ -44,8 +46,11 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
 
     private static readonly IStepType Stubborn = new TestStepType("test.stubborn", cancellable: false);
 
+    /// <summary>A step with a time limit of two seconds.</summary>
+    private static readonly IStepType Brief = new TestStepType("test.brief", timeout: TimeSpan.FromSeconds(2));
+
     private static readonly IStepCatalogue Catalogue = new ListedStepCatalogue(
-        PipelineSteps.Find(PipelineSteps.GitFetch)!, ConformanceSteps.Make, ConformanceSteps.Join, Tooled, Stubborn);
+        PipelineSteps.Find(PipelineSteps.GitFetch)!, ConformanceSteps.Make, ConformanceSteps.Join, Tooled, Stubborn, Brief);
 
     private Task<QueuePipeline> PipelineAsync(
         Func<PipelineRun, RunPlan>? plan = null, IReadOnlyDictionary<string, string?>? settings = null) =>
@@ -521,6 +526,123 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
         }
     }
 
+    /// <summary>
+    /// Notes the attempt's folder, waits to be stopped (cancelled, or with <paramref name="onAbort"/>
+    /// given up by the engine), then goes on <paramref name="after"/> longer, as a runner's own stop
+    /// sequence does, and ends saying whether something it started may still run.
+    /// </summary>
+    private static InMemoryStepScript StopsLate(TimeSpan after, bool unsettled, Action<string> folder, bool onAbort = false) => async call =>
+    {
+        folder(call.Folders.Root);
+        try
+        {
+            await Task.Delay(Timeout.Infinite, onAbort ? call.Aborted : call.Cancelled);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        await Task.Delay(after, CancellationToken.None);
+        return call.Exit(1) with { Unsettled = unsettled };
+    };
+
+    [Fact]
+    public async Task A_stopped_step_is_waited_for_as_long_as_its_runners_own_stop_takes_and_an_unsettled_end_keeps_its_folder_and_says_so()
+    {
+        string? folder = null;
+        runner.StopAllowance = TimeSpan.FromSeconds(5);
+        runner.Scripts["a"] = StopsLate(TimeSpan.FromSeconds(1), unsettled: true, f => folder = f);
+        await using var pipeline = await PipelineAsync(
+            Linear(ConformanceSteps.Make),
+            new Dictionary<string, string?> { ["Pipeline:CancelGrace"] = "00:00:00.200" });
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        var turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+        await WhenDispatchedAsync("a", 1);
+
+        (await pipeline.CancelAsync(runId)).ShouldBeTrue();
+        (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+
+        var step = (await pipeline.ReadAsync(runId)).Step("a");
+        step.Status.ShouldBe(PipelineStatus.Cancelled);
+        var attempt = step.Attempts.ShouldHaveSingleItem();
+        attempt.ExitCode.ShouldBe(1, "the engine stopped waiting before the runner's own stop had ended");
+        step.ErrorCode.ShouldBe(PipelineFailureSentences.CompileUnsettled);
+        Directory.Exists(folder.ShouldNotBeNull()).ShouldBeTrue("the folder of a step that may still be running was deleted");
+
+        // The same stop ended settled: the folder goes.
+        string? settledFolder = null;
+        runner.Scripts["a"] = StopsLate(TimeSpan.FromSeconds(1), unsettled: false, f => settledFolder = f);
+        var next = await pipeline.StartAsync(OtherCommit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+        await UntilAsync(() => Task.FromResult(settledFolder is not null), "the second step never started");
+        (await pipeline.CancelAsync(next)).ShouldBeTrue();
+        (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+        var settled = (await pipeline.ReadAsync(next)).Step("a");
+        settled.Status.ShouldBe(PipelineStatus.Cancelled);
+        settled.ErrorCode.ShouldBeNull();
+        Directory.Exists(settledFolder!).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_stopped_step_that_never_ends_keeps_its_folder()
+    {
+        var release = new TaskCompletionSource();
+        string? folder = null;
+        runner.StopAllowance = TimeSpan.FromMilliseconds(300);
+        runner.Scripts["a"] = async call =>
+        {
+            folder = call.Folders.Root;
+            return await InMemoryScripts.IgnoreCancellation(release.Task)(call);
+        };
+        try
+        {
+            await using var pipeline = await PipelineAsync(
+                Linear(ConformanceSteps.Make),
+                new Dictionary<string, string?> { ["Pipeline:CancelGrace"] = "00:00:00.200" });
+            var runId = await pipeline.StartAsync(Commit);
+            (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+            var turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+            await WhenDispatchedAsync("a", 1);
+
+            (await pipeline.CancelAsync(runId)).ShouldBeTrue();
+            (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+
+            var attempt = (await pipeline.ReadAsync(runId)).Step("a").Attempts.ShouldHaveSingleItem();
+            attempt.Status.ShouldBe(PipelineAttemptStatus.Cancelled);
+            attempt.ExitCode.ShouldBe(StepExitCodes.NotSeen);
+            Directory.Exists(folder.ShouldNotBeNull()).ShouldBeTrue("the folder of a step still running was deleted under it");
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
+    [Fact]
+    public async Task A_step_whose_fence_is_lost_is_given_its_runners_stop_before_its_folder_is_decided()
+    {
+        string? folder = null;
+        runner.StopAllowance = TimeSpan.FromSeconds(5);
+        runner.Scripts["a"] = StopsLate(TimeSpan.FromSeconds(1), unsettled: true, f => folder = f, onAbort: true);
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        pipeline.Observer.FenceWatch = TimeSpan.FromSeconds(1);
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+        await pipeline.SetJobAsync((await pipeline.JobOfAsync(stepId)).Id, ProcessingJobStatus.Queued, JobRetry.MaxAttempts - 1);
+
+        var turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+        await WhenDispatchedAsync("a", JobRetry.MaxAttempts);
+        var session = (await FenceSessionsAsync(pipeline)).ShouldHaveSingleItem();
+        await WithDbAsync(pipeline, db => db.Database.SqlQueryRaw<bool>("SELECT pg_terminate_backend({0}) AS \"Value\"", session).SingleAsync());
+        (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+
+        (await pipeline.ReadAsync(runId)).Step("a").ErrorCode.ShouldBe(PipelineFailureSentences.StepBusy);
+        Directory.Exists(folder.ShouldNotBeNull()).ShouldBeTrue("the folder was deleted before the runner said whether its step had settled");
+    }
+
     [Fact]
     public async Task A_cancel_on_a_context_that_read_the_steps_before_one_started_does_not_cancel_it_from_that_read()
     {
@@ -854,7 +976,7 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
     {
         await using var pipeline = await PipelineAsync(
             Linear(ConformanceSteps.Make),
-            new Dictionary<string, string?> { ["Pipeline:KeepRuns"] = "2" });
+            new Dictionary<string, string?> { ["Pipeline:KeepRuns"] = "2", ["Pipeline:KeepNewestRuns"] = "1" });
         var runs = new List<Guid>();
         foreach (var commit in new[] { "1", "2", "3", "4" }.Select(d => d + Commit[1..]))
         {
@@ -900,7 +1022,7 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
     {
         await using var pipeline = await PipelineAsync(
             Linear(ConformanceSteps.Make),
-            new Dictionary<string, string?> { ["Pipeline:KeepRuns"] = "1" });
+            new Dictionary<string, string?> { ["Pipeline:KeepRuns"] = "1", ["Pipeline:KeepNewestRuns"] = "1" });
         var first = await pipeline.StartAsync(Commit);
         await pipeline.DrainAsync();
         var second = await pipeline.StartAsync(Commit);
@@ -989,6 +1111,418 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
         (await WithDbAsync(pipeline, db => db.ProcessingJobs.AnyAsync(j => j.Kind == ProcessingJobKinds.PipelinePoll))).ShouldBeFalse();
     }
 
+    private static StepFenceConnection FenceOf(QueuePipeline pipeline) => pipeline.Services.GetRequiredService<StepFenceConnection>();
+
+    private static async Task UntilAsync(Func<Task<bool>> condition, string what, int seconds = 30)
+    {
+        var until = DateTime.UtcNow.AddSeconds(seconds);
+        while (!await condition())
+        {
+            DateTime.UtcNow.ShouldBeLessThan(until, what);
+            await Task.Delay(50);
+        }
+    }
+
+    /// <summary>The server processes of this database's sessions that carry the fence's name.</summary>
+    private static Task<List<int>> FenceSessionsAsync(QueuePipeline pipeline) => WithDbAsync(pipeline, db => db.Database
+        .SqlQueryRaw<int>(
+            "SELECT pid AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND application_name = {0}",
+            StepFenceSql.ApplicationName)
+        .ToListAsync());
+
+    /// <summary>How many locks of the fence's class any session of this database holds.</summary>
+    private static Task<int> FenceLocksAsync(QueuePipeline pipeline) => WithDbAsync(pipeline, db => db.Database
+        .SqlQueryRaw<int>(
+            "SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE locktype = 'advisory' AND database = "
+            + "(SELECT oid FROM pg_database WHERE datname = current_database()) AND classid::bigint = {0} AND granted",
+            (long)StepFenceSql.LockClass)
+        .SingleAsync());
+
+    /// <summary>
+    /// A step that runs until the engine gives it up, saying when it saw that; a later attempt succeeds,
+    /// unless <paramref name="always"/>, when every attempt runs until it is given up.
+    /// </summary>
+    private static InMemoryStepScript StopsOnlyWhenAborted(TaskCompletionSource stopped, bool always = false) => async call =>
+    {
+        if (!always && call.Request.Attempt > 1)
+        {
+            return await InMemoryScripts.Succeed()(call);
+        }
+
+        try
+        {
+            await Task.Delay(Timeout.Infinite, call.Aborted);
+        }
+        catch (OperationCanceledException)
+        {
+            stopped.TrySetResult();
+            throw;
+        }
+
+        return call.Exit(StepExitCodes.Ok);
+    };
+
+    [Fact]
+    public async Task A_claimant_that_finds_the_step_held_waits_for_it_without_opening_an_attempt_and_runs_once_it_is_let_go()
+    {
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        var refusals = 0;
+        pipeline.Observer.FencePoll = TimeSpan.FromMilliseconds(50);
+        pipeline.Observer.FenceRefused = _ => Interlocked.Increment(ref refusals);
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+        var locksAtClose = -1;
+        pipeline.Observer.BeforeClose = async _ => locksAtClose = await FenceLocksAsync(pipeline);
+
+        var held = (await StepFenceSql.TryHoldAsync(FenceOf(pipeline), stepId, null, CancellationToken.None)).ShouldNotBeNull();
+        Task<bool> turn;
+        try
+        {
+            turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+
+            // Asked again more often than the queue has attempts to give: answered by a retry each,
+            // the step would have been given up by now without ever running.
+            await UntilAsync(() => Task.FromResult(Volatile.Read(ref refusals) > 3 * JobRetry.MaxAttempts), "the claimant never asked for the fence again");
+            turn.IsCompleted.ShouldBeFalse("the claimant stopped waiting for a fence that was still held");
+            var waiting = await pipeline.ReadAsync(runId);
+            waiting.Step("a").Status.ShouldBe(PipelineStatus.Queued);
+            waiting.Step("a").Attempts.ShouldBeEmpty();
+            var job = await pipeline.JobOfAsync(stepId);
+            job.Status.ShouldBe(ProcessingJobStatus.Running);
+            job.Attempts.ShouldBe(1);
+        }
+        finally
+        {
+            await held.DisposeAsync();
+        }
+
+        // The claimant's own fence is still held when it closes its attempt, and let go after.
+        (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+        locksAtClose.ShouldBe(1, "the step's fence was let go before its attempt was closed");
+        (await FenceLocksAsync(pipeline)).ShouldBe(0);
+        var run = await pipeline.ReadAsync(runId);
+        run.Step("a").Status.ShouldBe(PipelineStatus.Succeeded);
+        run.Step("a").Attempts.ShouldHaveSingleItem().Attempt.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_holder_whose_fence_session_is_ended_stops_its_attempt_and_the_step_is_run_again()
+    {
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.Scripts["a"] = StopsOnlyWhenAborted(stopped);
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+
+        // The fence's own look comes every fifteen seconds; a second here keeps the bound below far
+        // from it under a loaded machine, and without a look at all nothing would ever stop the step.
+        pipeline.Observer.FenceWatch = TimeSpan.FromSeconds(1);
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        (await FenceSessionsAsync(pipeline)).ShouldBeEmpty();
+
+        var turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+        await WhenDispatchedAsync("a", 1);
+
+        // The fence's session is its own, never from the pool: it is found by its name.
+        var session = (await FenceSessionsAsync(pipeline)).ShouldHaveSingleItem();
+        (await FenceLocksAsync(pipeline)).ShouldBe(1);
+        var clock = Stopwatch.StartNew();
+        await WithDbAsync(pipeline, db => db.Database.SqlQueryRaw<bool>("SELECT pg_terminate_backend({0}) AS \"Value\"", session).SingleAsync());
+
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        (await turn.WaitAsync(TimeSpan.FromSeconds(20))).ShouldBeTrue();
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
+
+        // A failure in passing: the job is put back, and the attempt is left for the next claim to close.
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+        (await pipeline.JobOfAsync(stepId)).Status.ShouldBe(ProcessingJobStatus.Queued);
+        (await pipeline.ReadAsync(runId)).Step("a").Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Running);
+
+        await pipeline.DrainAsync();
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Succeeded);
+        run.Step("a").Attempts.Select(a => a.Status).ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Succeeded]);
+
+        // Every fence was let go with its session.
+        (await FenceSessionsAsync(pipeline)).ShouldBeEmpty();
+        (await FenceLocksAsync(pipeline)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_fence_lost_on_the_last_attempt_fails_the_step_as_busy()
+    {
+        // The step is first run on the queue's last attempt: it must still be running when its fence goes.
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.Scripts["a"] = StopsOnlyWhenAborted(stopped, always: true);
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        pipeline.Observer.FenceWatch = TimeSpan.FromSeconds(1);
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+        await pipeline.SetJobAsync((await pipeline.JobOfAsync(stepId)).Id, ProcessingJobStatus.Queued, JobRetry.MaxAttempts - 1);
+
+        var turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+        await WhenDispatchedAsync("a", JobRetry.MaxAttempts);
+        var session = (await FenceSessionsAsync(pipeline)).ShouldHaveSingleItem();
+        await WithDbAsync(pipeline, db => db.Database.SqlQueryRaw<bool>("SELECT pg_terminate_backend({0}) AS \"Value\"", session).SingleAsync());
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Failed);
+        run.Step("a").ErrorCode.ShouldBe(PipelineFailureSentences.StepBusy);
+        run.Step("a").Attempts.ShouldHaveSingleItem().ErrorCode.ShouldBe(PipelineFailureSentences.StepBusy);
+    }
+
+    [Fact]
+    public async Task A_claimant_taking_over_an_attempt_left_open_opens_its_own_only_after_the_settle_time()
+    {
+        var calls = 0;
+        runner.Scripts["a"] = async call => Interlocked.Increment(ref calls) == 1 ? await NeverAnswersAsync(call) : await InMemoryScripts.Succeed()(call);
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        await DieDuringAsync(pipeline, "a", 1);
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+        await ExpireLeaseAsync(pipeline, (await pipeline.JobOfAsync(stepId)).Id);
+        await pipeline.SweepAsync();
+        await pipeline.MakeDueAsync();
+
+        // The fence is free — its holder's session ended with it — and the step still shows the
+        // attempt that holder opened: it may still be working, as after a database restart.
+        (await FenceLocksAsync(pipeline)).ShouldBe(0);
+        pipeline.Observer.FenceSettle = TimeSpan.FromSeconds(5);
+        var clock = Stopwatch.StartNew();
+        var turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+
+        // Inside the settle — the claimant holds the fence and waits: the attempt left open is still
+        // the step's only one, still running, and nothing has been opened beside it or dispatched.
+        await UntilAsync(async () => await FenceLocksAsync(pipeline) == 1, "the claimant never took the fence");
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        var settling = await pipeline.ReadAsync(runId);
+        var only = settling.Step("a").Attempts.ShouldHaveSingleItem("an attempt was opened during the settle");
+        only.Attempt.ShouldBe(1);
+        only.Status.ShouldBe(PipelineAttemptStatus.Running);
+        runner.Dispatched.ShouldNotContain(("a", 2));
+
+        await WhenDispatchedAsync("a", 2);
+        clock.Elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(5));
+        (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+
+        var run = await pipeline.ReadAsync(runId);
+        run.Step("a").Attempts.Select(a => a.Status).ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Succeeded]);
+
+        // A step whose earlier attempt was closed is opened at once.
+        var next = await pipeline.StartAsync(OtherCommit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        clock.Restart();
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        (await pipeline.ReadAsync(next)).Step("a").Status.ShouldBe(PipelineStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task The_abandoning_sweep_leaves_a_step_whose_fence_is_held_and_the_orphan_sweep_fails_it_once_it_is_free()
+    {
+        runner.Scripts["a"] = NeverAnswersAsync;
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        using var death = new CancellationTokenSource();
+        var holder = pipeline.Lane.TurnAsync(death.Token);
+        await WhenDispatchedAsync("a", 1);
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+        var job = await pipeline.JobOfAsync(stepId);
+
+        // The queue thinks the runner lost on its last attempt, while it still works.
+        await StaleJobSweep.LoseOnLastAttemptAsync(pipeline.Services, job.Id);
+        await pipeline.SweepAsync();
+        (await pipeline.JobOfAsync(stepId)).Status.ShouldBe(ProcessingJobStatus.Failed);
+        (await pipeline.ReadAsync(runId)).Step("a").Status.ShouldBe(PipelineStatus.Running);
+
+        // Long enough ended to be an orphan: still not failed from outside while somebody is inside.
+        await WithDbAsync(pipeline, db => db.ProcessingJobs.Where(j => j.Id == job.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.CompletedAt, DateTimeOffset.UtcNow - PipelineEngine.OrphanAfter - TimeSpan.FromSeconds(30))));
+        await pipeline.SweepAsync();
+        var held = await pipeline.ReadAsync(runId);
+        held.Step("a").Status.ShouldBe(PipelineStatus.Running);
+        held.Step("a").Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Running);
+
+        await death.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => holder);
+        await pipeline.SweepAsync();
+
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Failed);
+        run.Step("a").ErrorCode.ShouldBe(PipelineFailureSentences.StepLost);
+        run.Step("a").Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Lost);
+    }
+
+    [Fact]
+    public async Task A_claimant_that_waits_longer_than_the_step_can_take_gives_its_job_up_and_the_step_is_failed_only_once_the_fence_is_free()
+    {
+        // An honest holder's time is the step's own two seconds alone: no grace, no wait for a
+        // compiler, no settle and no grace after a cancel.
+        await using var pipeline = await PipelineAsync(Linear(Brief), new Dictionary<string, string?>
+        {
+            ["Pipeline:CompileQueueWait"] = "00:00:00",
+            ["Pipeline:CancelGrace"] = "00:00:00",
+        });
+        pipeline.Observer.TimeoutGrace = TimeSpan.Zero;
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+
+        await using (var held = (await StepFenceSql.TryHoldAsync(FenceOf(pipeline), stepId, null, CancellationToken.None)).ShouldNotBeNull())
+        {
+            // Each claim waits out the step's two seconds and is a failure in passing; the third is the last.
+            await pipeline.DrainAsync();
+            var job = await pipeline.JobOfAsync(stepId);
+            job.Status.ShouldBe(ProcessingJobStatus.Failed);
+            job.Attempts.ShouldBe(JobRetry.MaxAttempts);
+            var untouched = await pipeline.ReadAsync(runId);
+            untouched.Step("a").Status.ShouldBe(PipelineStatus.Queued);
+            untouched.Step("a").Attempts.ShouldBeEmpty();
+            Dispatched().ShouldNotContain("a");
+
+            await WithDbAsync(pipeline, db => db.ProcessingJobs.Where(j => j.Id == job.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.CompletedAt, DateTimeOffset.UtcNow - PipelineEngine.OrphanAfter - TimeSpan.FromSeconds(30))));
+            await pipeline.SweepAsync();
+            (await pipeline.ReadAsync(runId)).Step("a").Status.ShouldBe(PipelineStatus.Queued);
+        }
+
+        await pipeline.SweepAsync();
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Failed);
+        run.Step("a").ErrorCode.ShouldBe(PipelineFailureSentences.StepLost);
+    }
+
+    [Fact]
+    public async Task A_step_that_begins_after_a_wait_has_its_time_counted_from_when_it_began()
+    {
+        // Two seconds of its own and no grace; it begins three seconds after it was dispatched and
+        // runs half a second past that, its own time not yet spent.
+        runner.StartAfter["a"] = TimeSpan.FromSeconds(3);
+        runner.Scripts["a"] = async call =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3.5), call.Aborted);
+            return await InMemoryScripts.Succeed()(call);
+        };
+        await using var pipeline = await PipelineAsync(Linear(Brief));
+        pipeline.Observer.TimeoutGrace = TimeSpan.Zero;
+        var runId = await pipeline.StartAsync(Commit);
+        await pipeline.DrainAsync();
+
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Succeeded);
+        run.Step("a").Attempts.ShouldHaveSingleItem().TimedOut.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_step_that_begins_at_once_still_times_out()
+    {
+        runner.Scripts["a"] = async call =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3.5), call.Aborted);
+            return await InMemoryScripts.Succeed()(call);
+        };
+        await using var pipeline = await PipelineAsync(Linear(Brief));
+        pipeline.Observer.TimeoutGrace = TimeSpan.Zero;
+        var runId = await pipeline.StartAsync(Commit);
+        await pipeline.DrainAsync();
+
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Failed);
+        run.Step("a").ErrorCode.ShouldBe(PipelineFailureSentences.StepTimeout);
+        run.Step("a").Attempts.ShouldHaveSingleItem().TimedOut.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_claimant_waits_for_a_holder_as_long_as_an_honest_one_can_hold_with_its_compile_wait_settle_and_cancel_grace()
+    {
+        // The step's own two seconds and no grace; an honest holder may also have waited four for a
+        // compiler, settled three before it opened, and been given two after a cancel: eleven in all.
+        await using var pipeline = await PipelineAsync(Linear(Brief), new Dictionary<string, string?>
+        {
+            ["Pipeline:CompileQueueWait"] = "00:00:04",
+            ["Pipeline:CancelGrace"] = "00:00:02",
+        });
+        pipeline.Observer.TimeoutGrace = TimeSpan.Zero;
+        pipeline.Observer.FenceSettle = TimeSpan.FromSeconds(3);
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+
+        var held = (await StepFenceSql.TryHoldAsync(FenceOf(pipeline), stepId, null, CancellationToken.None)).ShouldNotBeNull();
+        Task<bool> turn;
+        try
+        {
+            // Held for ten seconds: longer than the step's own time with any one of the three, shorter
+            // than all of them together. A claimant that gave up meanwhile would have spent an attempt
+            // and, on the last one, thrown away an honest holder's work.
+            turn = pipeline.Lane.TurnAsync(CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(10));
+            turn.IsCompleted.ShouldBeFalse("the claimant gave up on a holder that may still be honest");
+        }
+        finally
+        {
+            await held.DisposeAsync();
+        }
+
+        (await turn.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeTrue();
+        (await pipeline.JobOfAsync(stepId)).Attempts.ShouldBe(1);
+        var run = await pipeline.ReadAsync(runId);
+        run.Step("a").Status.ShouldBe(PipelineStatus.Succeeded);
+        run.Step("a").Attempts.ShouldHaveSingleItem().Attempt.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_step_that_begins_after_a_wait_and_never_ends_times_out_its_own_time_after_it_began()
+    {
+        // It begins a second after it was dispatched, has two seconds of its own and no grace, and
+        // never answers: only the timeout armed when it began can end it.
+        runner.StartAfter["a"] = TimeSpan.FromSeconds(1);
+        runner.Scripts["a"] = NeverAnswersAsync;
+        await using var pipeline = await PipelineAsync(Linear(Brief));
+        pipeline.Observer.TimeoutGrace = TimeSpan.Zero;
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+
+        var clock = Stopwatch.StartNew();
+        (await pipeline.Lane.TurnAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(1))).ShouldBeTrue();
+        clock.Elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(3));
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
+
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Failed);
+        run.Step("a").ErrorCode.ShouldBe(PipelineFailureSentences.StepTimeout);
+        run.Step("a").Attempts.ShouldHaveSingleItem().TimedOut.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task The_fences_sessions_ask_the_server_for_keepalives_of_their_own_and_keep_the_options_already_given()
+    {
+        // A host that vanished without closing its socket would otherwise keep its fence until the
+        // server's own keepalive notices, which by default is after two hours.
+        var given = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Options = "-c jit=off" }.ConnectionString;
+        await using var session = new NpgsqlConnection(StepFenceConnection.From(given).ConnectionString);
+        await session.OpenAsync();
+
+        async Task<string?> SettingAsync(string name)
+        {
+            await using var command = session.CreateCommand();
+            command.CommandText = "SELECT setting FROM pg_settings WHERE name = @name";
+            command.Parameters.AddWithValue("name", name);
+            return (string?)await command.ExecuteScalarAsync();
+        }
+
+        (await SettingAsync("tcp_keepalives_idle")).ShouldBe("30");
+        (await SettingAsync("tcp_keepalives_interval")).ShouldBe("10");
+        (await SettingAsync("tcp_keepalives_count")).ShouldBe("3");
+        (await SettingAsync("jit")).ShouldBe("off");
+        (await SettingAsync("application_name")).ShouldBe(StepFenceSql.ApplicationName);
+    }
+
     /// <summary>A plan source whose query fails on the engine's own connection, aborting its transaction.</summary>
     private sealed class FailingQueryPlanSource(SilexGisDbContext db) : IRunPlanSource
     {
@@ -1014,7 +1548,7 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
     }
 
     /// <summary>A test step type: as the conformance suite's, with its reuse and cancel answers chosen.</summary>
-    private sealed class TestStepType(string id, bool reuseIncludesToolVersion = false, bool cancellable = true) : IStepType
+    private sealed class TestStepType(string id, bool reuseIncludesToolVersion = false, bool cancellable = true, TimeSpan? timeout = null) : IStepType
     {
         public string Id => id;
 
@@ -1033,7 +1567,7 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
 
         public string ResourceClass => StepResourceClasses.Small;
 
-        public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(5);
+        public TimeSpan DefaultTimeout => timeout ?? TimeSpan.FromMinutes(5);
 
         public bool Cancellable => cancellable;
 

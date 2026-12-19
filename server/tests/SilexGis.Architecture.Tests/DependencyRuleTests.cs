@@ -7,11 +7,15 @@ using Shouldly;
 using SilexGis.Api.Features.PhotoLibraries;
 using SilexGis.Domain;
 using SilexGis.Infrastructure;
+using SilexGis.Infrastructure.Pipelines.Planning;
+using SilexGis.PipelineLint;
 
 namespace SilexGis.Architecture.Tests;
 
 /// <summary>
-/// Layer dependency rules: Domain depends on nothing, Infrastructure on Domain, Api on both.
+/// Layer dependency rules: Domain depends on nothing; the pipeline-file library on Domain and two
+/// packages; Infrastructure on Domain and that library; Api on all of them; the command-line
+/// pipeline checker on Domain and the pipeline-file library only, and nothing on it.
 /// These tests are a hard quality floor — if one fails, the design is wrong. Fix the design;
 /// never weaken or delete a rule here to make a build pass.
 /// </summary>
@@ -41,6 +45,162 @@ public class DependencyRuleTests
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(FailureMessage(result));
+    }
+
+    [Fact]
+    public void The_pipeline_file_library_references_the_domain_and_its_two_packages_only()
+    {
+        // The library exists so that a program can check a pipeline file without carrying the
+        // infrastructure layer: whatever it references is published beside that program. So the
+        // rule is on references, read twice. The build's dependency manifest lists what the project
+        // declares, used or not; the compiled file lists what its code names. Neither may name a
+        // SilexGIS assembly but the domain, and the manifest names exactly three dependencies.
+        var library = typeof(PipelineFileValidator).Assembly;
+        library.GetName().Name.ShouldBe(PipelineFilesProject);
+
+        ProjectDependencies(PipelineFilesProject).Order(StringComparer.Ordinal).ToArray().ShouldBe(
+            new[] { "JsonSchema.Net", DomainProject, YamlPackage },
+            customMessage: "The pipeline-file library declares a dependency beyond the domain and its two packages.");
+
+        var ours = library.GetReferencedAssemblies()
+            .Select(a => a.Name ?? string.Empty)
+            .Where(n => n.StartsWith("SilexGis.", StringComparison.Ordinal) || n == "SilexGis")
+            .ToArray();
+        ours.ShouldBe(new[] { DomainProject }, customMessage: "The pipeline-file library's code names a SilexGIS assembly other than the domain.");
+
+        // Its types keep the infrastructure namespace they had before the library existed, so a rule
+        // on that namespace cannot tell them from infrastructure's own: the two reference checks
+        // above are what keep infrastructure out. This one keeps the web, data and ORM frameworks
+        // out, whose namespaces are their own.
+        var result = Types.InAssembly(library)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "SilexGis.Api",
+                "Microsoft.EntityFrameworkCore",
+                "Microsoft.AspNetCore",
+                "Npgsql",
+                "Dapper")
+            .GetResult();
+        result.IsSuccessful.ShouldBeTrue(FailureMessage(result));
+    }
+
+    [Fact]
+    public void Only_infrastructure_the_checker_and_tests_reference_the_pipeline_file_library()
+    {
+        // The domain must stay below it, and the application reaches it through infrastructure.
+        typeof(Visibility).Assembly.GetReferencedAssemblies()
+            .ShouldNotContain(a => a.Name == PipelineFilesProject, "The domain references the pipeline-file library.");
+
+        ProjectsDependingOn(PipelineFilesProject)
+            .Where(p => !p.EndsWith(".Tests", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .ToArray()
+            .ShouldBe(
+                PipelineFilesConsumers,
+                customMessage: "Only the infrastructure layer and the command-line checker may reference the pipeline-file library.");
+    }
+
+    /// <summary>The library holding the pipeline file's reader and validator.</summary>
+    private const string PipelineFilesProject = "SilexGis.Pipelines.Files";
+
+    private const string DomainProject = "SilexGis.Domain";
+
+    /// <summary>Every project but a test project that may reference the pipeline-file library, in order.</summary>
+    private static readonly string[] PipelineFilesConsumers = ["SilexGis.Infrastructure", CheckerProject];
+
+    /// <summary>The command-line pipeline checker, by its assembly's name.</summary>
+    private const string CheckerProject = "silexgis-pipeline-lint";
+
+    [Fact]
+    public void The_pipeline_checker_references_the_domain_and_the_pipeline_file_library_and_nothing_else()
+    {
+        // The checker is published into an image clubs run over their own repositories, and what it
+        // references is what that image holds. Two references and no package of its own: the domain
+        // and the reader and validator. Read from the manifest (declared) and the compiled file (used).
+        var checker = typeof(LintProgram).Assembly;
+        checker.GetName().Name.ShouldBe(CheckerProject);
+
+        ProjectDependencies(CheckerProject).Order(StringComparer.Ordinal).ToArray().ShouldBe(
+            new[] { DomainProject, PipelineFilesProject },
+            customMessage: "The pipeline checker declares a reference beyond the domain and the pipeline-file library.");
+
+        checker.GetReferencedAssemblies()
+            .Select(a => a.Name ?? string.Empty)
+            .Where(n => n.StartsWith("SilexGis", StringComparison.Ordinal) || n.StartsWith("Therion", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .ToArray()
+            .ShouldBeSubsetOf(new[] { DomainProject, PipelineFilesProject });
+
+        var result = Types.InAssembly(checker)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "SilexGis.Api",
+                "SilexGis.Infrastructure.Persistence",
+                "Microsoft.EntityFrameworkCore",
+                "Microsoft.AspNetCore",
+                "System.Net.Http",
+                "System.Net.Sockets")
+            .GetResult();
+        result.IsSuccessful.ShouldBeTrue(FailureMessage(result));
+    }
+
+    [Fact]
+    public void Nothing_but_tests_references_the_pipeline_checker()
+    {
+        // A leaf, like the application: a project that referenced it would be one more way for the
+        // checker's code to run where it was not meant to, and for its references to grow unseen.
+        ProjectsDependingOn(CheckerProject)
+            .Where(p => !p.EndsWith(".Tests", StringComparison.Ordinal))
+            .ShouldBeEmpty("A project references the pipeline checker.");
+    }
+
+    /// <summary>What <paramref name="project"/> declares in this test's dependency manifest: its packages and projects, by name.</summary>
+    private static HashSet<string> ProjectDependencies(string project)
+    {
+        using var document = ReadManifest();
+        foreach (var target in document.RootElement.GetProperty("targets").EnumerateObject())
+        {
+            foreach (var library in target.Value.EnumerateObject())
+            {
+                if (library.Name.Split('/')[0] == project)
+                {
+                    return library.Value.TryGetProperty("dependencies", out var dependencies)
+                        ? dependencies.EnumerateObject().Select(d => d.Name).ToHashSet(StringComparer.Ordinal)
+                        : new HashSet<string>(StringComparer.Ordinal);
+                }
+            }
+        }
+
+        throw new ShouldAssertException($"{project} is not in the dependency manifest, so nothing about its references can be asserted.");
+    }
+
+    /// <summary>The projects in this test's dependency manifest that declare <paramref name="dependency"/> themselves.</summary>
+    private static HashSet<string> ProjectsDependingOn(string dependency)
+    {
+        using var document = ReadManifest();
+        var depending = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var target in document.RootElement.GetProperty("targets").EnumerateObject())
+        {
+            foreach (var library in target.Value.EnumerateObject())
+            {
+                if (library.Value.TryGetProperty("dependencies", out var dependencies)
+                    && dependencies.EnumerateObject().Any(d => d.Name == dependency))
+                {
+                    depending.Add(library.Name.Split('/')[0]);
+                }
+            }
+        }
+
+        return depending;
+    }
+
+    private static System.Text.Json.JsonDocument ReadManifest()
+    {
+        var manifest = Path.Combine(
+            AppContext.BaseDirectory,
+            typeof(DependencyRuleTests).Assembly.GetName().Name + ".deps.json");
+        File.Exists(manifest).ShouldBeTrue($"No dependency manifest at {manifest}.");
+        return System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifest));
     }
 
     [Fact]
@@ -263,6 +423,10 @@ public class DependencyRuleTests
                      typeof(SilexGis.TherionService.TherionServiceHost).Assembly,
                      // So is the analysis service, which shares the infrastructure layer.
                      typeof(SilexGis.WhiteboxService.WhiteboxServiceHost).Assembly,
+                     // And the pipeline file's reader and validator, which infrastructure references,
+                     // and the command-line checker built from them.
+                     typeof(PipelineFileValidator).Assembly,
+                     typeof(LintProgram).Assembly,
                  })
         {
             var reached = TherionTypesReferencedBy(assembly);
@@ -295,6 +459,8 @@ public class DependencyRuleTests
         var loaded = TherionAssembliesReachedFrom(
             typeof(Visibility).Assembly,
             typeof(InfrastructureMarker).Assembly,
+            typeof(PipelineFileValidator).Assembly,
+            typeof(LintProgram).Assembly,
             typeof(Program).Assembly,
             typeof(SilexGis.TherionService.TherionServiceHost).Assembly,
             typeof(SilexGis.WhiteboxService.WhiteboxServiceHost).Assembly);
@@ -316,7 +482,7 @@ public class DependencyRuleTests
     }
 
     [Fact]
-    public void Only_infrastructure_references_the_yaml_package_and_never_its_object_model()
+    public void Only_the_pipeline_file_library_references_the_yaml_package_and_never_its_object_model()
     {
         // A repository's pipeline file is read as a stream of parser events, and the reader
         // refuses anchors, aliases, tags and merge keys itself. The package's representation model,
@@ -328,6 +494,8 @@ public class DependencyRuleTests
         [
             typeof(Visibility).Assembly,
             typeof(InfrastructureMarker).Assembly,
+            typeof(PipelineFileValidator).Assembly,
+            typeof(LintProgram).Assembly,
             typeof(Program).Assembly,
             typeof(SilexGis.TherionService.TherionServiceHost).Assembly,
             typeof(SilexGis.WhiteboxService.WhiteboxServiceHost).Assembly,
@@ -336,23 +504,23 @@ public class DependencyRuleTests
         var named = Types.InAssemblies(ours).ShouldNot().HaveDependencyOnAny(objectModel).GetResult();
         named.IsSuccessful.ShouldBeTrue(FailureMessage(named));
 
-        // Untrusted text is parsed in infrastructure and nowhere else: no other assembly of ours
-        // references the package at all.
+        // Untrusted text is parsed in the pipeline-file library and nowhere else: no other assembly
+        // of ours references the package at all.
         var elsewhere = ours
-            .Where(a => a != typeof(InfrastructureMarker).Assembly)
+            .Where(a => a != typeof(PipelineFileValidator).Assembly)
             .Where(a => a.GetReferencedAssemblies().Any(r => r.Name == YamlPackage))
             .Select(a => a.GetName().Name)
             .ToArray();
-        elsewhere.ShouldBeEmpty("Assemblies other than Infrastructure reference the YAML package: " + string.Join(", ", elsewhere));
+        elsewhere.ShouldBeEmpty("Assemblies other than the pipeline-file library reference the YAML package: " + string.Join(", ", elsewhere));
 
         // The compiled references leave out a package nothing calls yet, so the build's dependency
         // manifest is read as well: it lists what each project declares, used or not.
         var declaring = ProjectsDeclaringPackage(YamlPackage);
         declaring.ShouldContain(
-            "SilexGis.Infrastructure",
-            "The infrastructure project no longer declares the YAML package; this rule should be re-read before it is trusted.");
-        declaring.Where(p => p.StartsWith("SilexGis.", StringComparison.Ordinal) && p != "SilexGis.Infrastructure")
-            .ShouldBeEmpty("Only the infrastructure project may declare the YAML package.");
+            PipelineFilesProject,
+            "The pipeline-file library no longer declares the YAML package; this rule should be re-read before it is trusted.");
+        declaring.Where(p => p.StartsWith("SilexGis.", StringComparison.Ordinal) && p != PipelineFilesProject)
+            .ShouldBeEmpty("Only the pipeline-file library may declare the YAML package.");
     }
 
     private const string YamlPackage = "YamlDotNet";
@@ -803,6 +971,10 @@ public class DependencyRuleTests
                      typeof(SilexGis.TherionService.TherionServiceHost).Assembly,
                      // So is the analysis service, which shares the infrastructure layer.
                      typeof(SilexGis.WhiteboxService.WhiteboxServiceHost).Assembly,
+                     // And the pipeline file's reader and validator, which infrastructure references,
+                     // and the command-line checker built from them.
+                     typeof(PipelineFileValidator).Assembly,
+                     typeof(LintProgram).Assembly,
                  })
         {
             var result = Types.InAssembly(assembly)

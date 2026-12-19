@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Shouldly;
+using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Planning;
 
@@ -99,20 +100,20 @@ public sealed class PipelineFileValidatorTests
     [Fact]
     public void The_projects_stored_definition_validates_and_resolves_to_one_target_main()
     {
-        var stored = JsonNode.Parse(PipelineDefinition.Default("x.thconfig", 500).ToJson())!.AsObject();
+        var stored = DefaultSettings.Document("x.thconfig", 500);
 
         var result = PipelineFileValidator.Validate(stored, null, null);
 
         result.Problems.ShouldBeEmpty();
         result.Definition.ShouldNotBeNull().Targets.ShouldHaveSingleItem().ShouldBe(new PipelineTarget("main", "x.thconfig", 500, null));
-        PipelineFileValidator.Validate(JsonNode.Parse(PipelineDefinition.Default("x.thconfig").ToJson())!.AsObject(), null, null)
+        PipelineFileValidator.Validate(DefaultSettings.Document("x.thconfig"), null, null)
             .Definition.ShouldNotBeNull().Targets[0].Scale.ShouldBeNull();
     }
 
     [Fact]
     public void A_file_and_the_stored_settings_that_say_the_same_thing_hash_alike()
     {
-        var stored = PipelineFileValidator.Validate(JsonNode.Parse(PipelineDefinition.Default("cave/thconfig", 500).ToJson())!.AsObject(), null, null);
+        var stored = PipelineFileValidator.Validate(DefaultSettings.Document("cave/thconfig", 500), null, null);
         var file = Validate("version: 1\nkind: therion-project\nextends: silexgis/default@1\ninputs:\n  scale: 500\n  thconfig: cave/thconfig\n");
 
         file.Definition!.Hash().ShouldBe(stored.Definition!.Hash());

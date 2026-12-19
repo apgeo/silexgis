@@ -45,6 +45,7 @@ public sealed class AdminSettingsVersionTests : IAsyncLifetime, IDisposable, ICl
         { "surveyUploads", "survey-uploads" },
         { "testData", "test-data" },
         { "mapSymbols", "map-symbols" },
+        { "repositoryBuildLimits", "repository-build-limits" },
     };
 
     public async ValueTask InitializeAsync()
@@ -105,6 +106,8 @@ public sealed class AdminSettingsVersionTests : IAsyncLifetime, IDisposable, ICl
         { "sync", "sync", "peopleDirectoryScope" },
         { "surveyUploads", "survey-uploads", "firstModelOfCreatedCave" },
         { "testData", "test-data", "enabled" },
+        { "repositoryBuildLimits", "repository-build-limits", "keepNewestRuns" },
+        { "repositoryBuildLimits", "repository-build-limits", "storeMaxBytes" },
     };
 
     /// <summary>

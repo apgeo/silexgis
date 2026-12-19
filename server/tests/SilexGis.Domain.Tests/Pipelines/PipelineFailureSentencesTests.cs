@@ -26,8 +26,9 @@ public class PipelineFailureSentencesTests
         "pipeline.file_inputs_without_template", "pipeline.template_unknown", "pipeline.template_inputs_invalid",
         "pipeline.step_failed", "pipeline.step_refused_input", "pipeline.step_timeout", "pipeline.step_lost", "pipeline.result_invalid",
         "pipeline.artefact_mismatch", "pipeline.output_refused", "pipeline.output_too_large", "pipeline.input_refused",
-        "pipeline.input_missing", "pipeline.store_full", "pipeline.requirement_refused", "pipeline.capability_missing",
+        "pipeline.input_missing", "pipeline.store_full", "pipeline.project_store_full", "pipeline.requirement_refused", "pipeline.capability_missing",
         "pipeline.step_type_unknown", "pipeline.plan_invalid", "pipeline.interrupted_by_upgrade",
+        "pipeline.step_busy", "pipeline.compiler_busy",
     ];
 
     [Theory]

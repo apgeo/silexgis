@@ -1,0 +1,4 @@
+encoding utf-8
+survey invented_top -title "Invented top"
+  input cfg/extra.th
+endsurvey

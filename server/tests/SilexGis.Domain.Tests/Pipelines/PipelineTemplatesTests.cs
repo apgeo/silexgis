@@ -15,7 +15,7 @@ public class PipelineTemplatesTests
     [MemberData(nameof(BuiltIn))]
     public void Every_placeholder_of_a_kept_template_names_an_input_its_schema_declares(string reference)
     {
-        var template = PipelineTemplates.Find(reference, PipelineDefinition.TherionProjectKind).ShouldNotBeNull();
+        var template = TemplateCatalogue.BuiltInOnly.Find(reference, PipelineDefinition.TherionProjectKind).ShouldNotBeNull();
         var declared = PipelineTemplates.DeclaredInputs(template);
 
         PipelineTemplates.Placeholders(template).ShouldNotBeEmpty();
@@ -26,7 +26,7 @@ public class PipelineTemplatesTests
     [MemberData(nameof(BuiltIn))]
     public void A_kept_template_names_no_other_template(string reference)
     {
-        var template = PipelineTemplates.Find(reference, PipelineDefinition.TherionProjectKind).ShouldNotBeNull();
+        var template = TemplateCatalogue.BuiltInOnly.Find(reference, PipelineDefinition.TherionProjectKind).ShouldNotBeNull();
         JsonNode.Parse(template.BodyJson)!.AsObject().ContainsKey("extends").ShouldBeFalse();
     }
 
@@ -34,14 +34,14 @@ public class PipelineTemplatesTests
     public void The_default_template_is_found_by_its_reference_and_nothing_else_is()
     {
         const string Therion = PipelineDefinition.TherionProjectKind;
-        PipelineTemplates.Find("silexgis/default@1", Therion).ShouldBeSameAs(PipelineTemplates.Default);
+        TemplateCatalogue.BuiltInOnly.Find("silexgis/default@1", Therion).ShouldBeSameAs(PipelineTemplates.Default);
         PipelineTemplates.Default.Reference.ShouldBe(PipelineDefinition.DefaultTemplate);
         PipelineTemplates.Default.Kind.ShouldBe(Therion);
-        PipelineTemplates.Find("silexgis/default@2", Therion).ShouldBeNull();
-        PipelineTemplates.Find("silexgis/Default@1", Therion).ShouldBeNull();
+        TemplateCatalogue.BuiltInOnly.Find("silexgis/default@2", Therion).ShouldBeNull();
+        TemplateCatalogue.BuiltInOnly.Find("silexgis/Default@1", Therion).ShouldBeNull();
 
         // A template is found only for the kind of project it builds.
-        PipelineTemplates.Find("silexgis/default@1", "survex-project").ShouldBeNull();
+        TemplateCatalogue.BuiltInOnly.Find("silexgis/default@1", "survex-project").ShouldBeNull();
     }
 
     [Fact]

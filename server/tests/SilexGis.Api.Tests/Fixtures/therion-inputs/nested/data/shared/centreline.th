@@ -1,0 +1,8 @@
+encoding utf-8
+centreline
+  fix 0 0 0 0
+  data normal from to length compass clino
+  0 1 5.00  90.0   0.0
+  1 2 4.00  45.0 -10.0
+  2 3 6.00 120.0   5.0
+endcentreline

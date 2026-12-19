@@ -110,7 +110,7 @@ public sealed class SurveyUploadTherionTests : IAsyncLifetime, IDisposable, ICla
             therion.ArgumentList.Add("upload.thconfig");
 
             var sandboxed = new SandboxedTherionRunner("/usr/bin/therion", "/usr/bin/bwrap", options)
-                .Wrap(therion, project, scratch, timeout);
+                .Wrap(therion, project, scratch, timeout, CompileEpoch.Floor);
             List<string> command = [sandboxed.FileName, .. sandboxed.ArgumentList];
             var bwrap = command.IndexOf("/usr/bin/bwrap");
             bwrap.ShouldBeGreaterThanOrEqualTo(0, string.Join(' ', command));
@@ -137,7 +137,7 @@ public sealed class SurveyUploadTherionTests : IAsyncLifetime, IDisposable, ICla
             inside.Select((argument, at) => (argument, at))
                 .Where(a => a.argument == "--setenv")
                 .Select(a => inside[a.at + 1])
-                .ShouldBe(["PATH", "HOME", "TMPDIR", "TEXMFVAR", "LANG"], ignoreOrder: true);
+                .ShouldBe(["PATH", "HOME", "TMPDIR", "TEXMFVAR", "LANG", "SOURCE_DATE_EPOCH"], ignoreOrder: true);
 
             // The compiler is what the sandbox runs, with its own arguments, and its output is
             // read as it was asked to be.
@@ -163,7 +163,7 @@ public sealed class SurveyUploadTherionTests : IAsyncLifetime, IDisposable, ICla
             }
 
             // Sandboxed or not, nothing of the server's own settings reaches the child.
-            var direct = new SandboxedTherionRunner("/usr/bin/therion", null, options).Wrap(therion, project, scratch, timeout);
+            var direct = new SandboxedTherionRunner("/usr/bin/therion", null, options).Wrap(therion, project, scratch, timeout, CompileEpoch.Floor);
             direct.ArgumentList.ShouldNotContain("--unshare-all");
             direct.Environment["HOME"].ShouldBe(scratch);
             direct.Environment["TMPDIR"].ShouldBe(scratch);
@@ -290,7 +290,13 @@ public sealed class SurveyUploadTherionTests : IAsyncLifetime, IDisposable, ICla
         await using var service = await TherionServiceHarness.StartAsync(local);
         var remote = new ServiceSurveyCompiler(
             service,
-            Options.Create(new SurveyCompilerOptions { Mode = SurveyCompilerOptions.ModeService, Url = "http://therion:3100", TimeoutSeconds = 120 }),
+            Options.Create(new SurveyCompilerOptions
+            {
+                Mode = SurveyCompilerOptions.ModeService,
+                Url = "http://therion:3100",
+                ServiceSecret = TherionServiceHarness.Secret,
+                TimeoutSeconds = 120,
+            }),
             NullLogger<ServiceSurveyCompiler>.Instance);
         var root = Path.Combine(filesRoot, "service-mode");
         using var host = new SilexGisApiFactory(

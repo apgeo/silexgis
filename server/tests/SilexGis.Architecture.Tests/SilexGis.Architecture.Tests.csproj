@@ -34,6 +34,8 @@
     <ProjectReference Include="..\..\src\SilexGis.Api\SilexGis.Api.csproj" />
     <ProjectReference Include="..\..\src\SilexGis.TherionService\SilexGis.TherionService.csproj" />
     <ProjectReference Include="..\..\src\SilexGis.WhiteboxService\SilexGis.WhiteboxService.csproj" />
+    <!-- Held to its two references and kept a leaf. -->
+    <ProjectReference Include="..\..\src\SilexGis.PipelineLint\SilexGis.PipelineLint.csproj" />
   </ItemGroup>
 
 </Project>

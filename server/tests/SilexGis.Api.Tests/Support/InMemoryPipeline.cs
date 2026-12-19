@@ -33,8 +33,18 @@ public sealed class InMemoryStepRunner(params string[] placements) : IStepRunner
 
     public RunnerCapabilities Capabilities { get; set; } = Holding(toolVersion: null);
 
+    /// <summary>How long it says its own stop of a step can take; none unless the test says so.</summary>
+    public TimeSpan StopAllowance { get; set; } = TimeSpan.Zero;
+
     /// <summary>The script per step id; a step without one succeeds with one file per output port.</summary>
     public ConcurrentDictionary<string, InMemoryStepScript> Scripts { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Per step id, how long after its dispatch the step says it has really begun, as a runner that
+    /// waits for a turn first does. A step without one begins when it is dispatched, and its
+    /// execution says nothing of when it began.
+    /// </summary>
+    public ConcurrentDictionary<string, TimeSpan> StartAfter { get; } = new(StringComparer.Ordinal);
 
     /// <summary>When set, what asking a step to stop throws, as a runner that cannot be reached does.</summary>
     public Exception? CancelFails { get; set; }
@@ -68,7 +78,8 @@ public sealed class InMemoryStepRunner(params string[] placements) : IStepRunner
             var outcome = await script(call);
             return outcome with { WallSeconds = clock.Elapsed.TotalSeconds };
         });
-        return Task.FromResult(new StepExecution(request.AttemptId, completion));
+        Task? begun = StartAfter.TryGetValue(request.StepId, out var after) ? Task.Delay(after, CancellationToken.None) : null;
+        return Task.FromResult(new StepExecution(request.AttemptId, completion, begun));
     }
 
     public Task CancelAsync(StepExecution execution, CancellationToken ct)

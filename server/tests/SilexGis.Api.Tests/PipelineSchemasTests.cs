@@ -209,7 +209,7 @@ public sealed class PipelineSchemasTests
         Problems(compile, Changed(parameters, p => p["target"] = name)).ShouldNotBeEmpty("the compile's target");
         Problems(compile, Changed(parameters, p => p["outputIds"]!["lox"] = name)).ShouldNotBeEmpty("the compile's output id");
 
-        var ingest = PipelineSteps.Find(PipelineSteps.IngestUpload)!.ParameterSchemaJson;
+        var ingest = PipelineSteps.Find(PipelineSteps.IngestArchive)!.ParameterSchemaJson;
         Problems(ingest, new JsonObject { ["into"] = "survey-upload", ["mode"] = "archive", ["target"] = "main" }).ShouldBeEmpty("the import's parameters");
         Problems(ingest, new JsonObject { ["into"] = "survey-upload", ["mode"] = "archive", ["target"] = name }).ShouldNotBeEmpty("the import's target");
 
@@ -263,6 +263,50 @@ public sealed class PipelineSchemasTests
 
         var plan = planned.Plan.ShouldNotBeNull(string.Join("; ", planned.Problems.Select(p => p.Message)));
         PipelineSchemaValidation.PlanProblems(plan, new PipelineStepCatalogue()).ShouldBeEmpty();
+    }
+
+    // Every plan the planner makes passes the engine's own check, each step's parameters against its
+    // type's schema: the four steps with a compiler, the fetch and the archive without one, and a
+    // target that asks to compile every commit.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void The_planners_plans_check_whole_with_a_compiler_and_without(bool compiler, bool everyCommit)
+    {
+        var read = Infrastructure.Pipelines.Planning.PipelineYamlReader.Read(System.Text.Encoding.UTF8.GetBytes(
+            $"version: 1\nkind: therion-project\ntargets:\n  - id: main\n    thconfig: cave/thconfig\n    scale: 1000\n    everyCommit: {(everyCommit ? "true" : "false")}\n"));
+        var result = Infrastructure.Pipelines.Planning.PipelineFileValidator.Validate(read.Root!, read.Positions, read.PlainScalars);
+        var definition = result.Definition.ShouldNotBeNull(string.Join("; ", result.Problems.Select(p => p.Message)));
+        definition.Targets[0].EveryCommit.ShouldBe(everyCommit);
+
+        var planned = PipelinePlanner.Plan(new PlannerInput(
+            Guid.NewGuid(), Guid.NewGuid(), "refs/heads/main", new string('c', 40), null,
+            JsonSerializer.SerializeToElement(new Dictionary<string, string?> { ["ref"] = "refs/heads/main", ["commit"] = null }),
+            definition.Targets[0].ToPlannerTarget(), definition.Hash(), PipelineDefinitionSource.Repository, null, 500, ["lox", "plan-pdf"], [],
+            new CompilerState(Available: compiler, Confined: compiler, TimeoutSeconds: 600), null, null));
+
+        var plan = planned.Plan.ShouldNotBeNull(string.Join("; ", planned.Problems.Select(p => p.Message)));
+        plan.Steps.Select(s => s.Type).ShouldBe(compiler
+            ? [PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.IngestUpload]
+            : [PipelineSteps.GitFetch, PipelineSteps.IngestArchive]);
+        PipelineSchemaValidation.PlanProblems(plan, new PipelineStepCatalogue()).ShouldBeEmpty();
+        if (compiler)
+        {
+            plan.Steps.Single(s => s.Type == PipelineSteps.TherionInputs).Parameters.GetProperty("everyCommit").GetBoolean().ShouldBe(everyCommit);
+        }
+    }
+
+    [Fact]
+    public void A_target_whose_every_commit_is_not_true_or_false_is_refused()
+    {
+        var read = Infrastructure.Pipelines.Planning.PipelineYamlReader.Read(System.Text.Encoding.UTF8.GetBytes(
+            "version: 1\nkind: therion-project\ntargets:\n  - id: main\n    thconfig: thconfig\n    everyCommit: often\n"));
+        var result = Infrastructure.Pipelines.Planning.PipelineFileValidator.Validate(read.Root!, read.Positions, read.PlainScalars);
+
+        result.Definition.ShouldBeNull();
+        result.Problems.ShouldNotBeEmpty();
     }
 
     private static IReadOnlyList<string> Problems(string schemaJson, JsonNode instance)

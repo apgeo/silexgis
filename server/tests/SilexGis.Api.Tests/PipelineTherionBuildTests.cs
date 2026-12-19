@@ -35,7 +35,7 @@ namespace SilexGis.Api.Tests;
 /// Every repository is made by the test, on disk, of an invented Therion project, read through a
 /// <c>file://</c> address the test host allows, and compiled by a stand-in compiler.
 /// </remarks>
-public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
+public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
 {
     private const string InventedConfig =
         "encoding utf-8\nsource cave.th\nlayout local\n  scale 1 500\nendlayout\nexport map -o cave.pdf -layout local\n";
@@ -48,7 +48,10 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
     private readonly string filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-pipebuild-{Guid.NewGuid():N}");
     private readonly string suffix = Guid.NewGuid().ToString("N")[..8];
     private readonly StandInCompiler compiler = new(new FakeSurveyCompiler());
-    private readonly PipelineStepObserver observer = new();
+    private readonly TherionInputsHooks hooks = new();
+    // A step taken over after a failure in passing is opened at once: some tests here fail a close in
+    // passing on purpose, and the fence's own wait after a take-over is tens of seconds.
+    private readonly PipelineStepObserver observer = new() { FenceSettle = TimeSpan.Zero, FencePoll = TimeSpan.FromMilliseconds(100) };
     private readonly SilexGisApiFactory factory;
 
     private HttpClient owner = null!;
@@ -82,6 +85,7 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
 
             s.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(compiler));
             s.AddSingleton(observer);
+            s.AddSingleton(hooks);
             services?.Invoke(s);
         });
 
@@ -114,7 +118,7 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
         engine.RunnerFor(StepPlacements.Api).ShouldBeOfType<InProcessStepRunner>();
         engine.RunnerFor(StepPlacements.TherionWorker).ShouldBeOfType<TherionCompileStepRunner>();
         scope.ServiceProvider.GetServices<IApiStep>().Select(s => s.Type).Order(StringComparer.Ordinal)
-            .ShouldBe([PipelineSteps.GitFetch, PipelineSteps.IngestUpload]);
+            .ShouldBe(new[] { PipelineSteps.GitFetch, PipelineSteps.IngestUpload, PipelineSteps.IngestArchive, PipelineSteps.TherionInputs }.Order(StringComparer.Ordinal));
         scope.ServiceProvider.GetServices<SilexGis.Infrastructure.Jobs.IProcessingJobHandler>()
             .ShouldNotContain(h => h.Kind == "pipeline-run");
     }
@@ -186,6 +190,500 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
         runs.Single(r => r.Id == first).SurveyUploadId.ShouldBe(firstUpload);
     }
 
+    // What a build reads decides what is compiled again. Each case below is a commit, or a change of the
+    // build, and whether the compiler is called for it, whether a new version is made, and the note the
+    // build's card shows.
+
+    private const string MentioningSurvey =
+        "encoding utf-8\nsurvey invented_cave\n  input parts/a.th\n  centreline\n    data normal from to length compass clino\n"
+        + "    1 2 10.0 0 0\n  endcentreline\nendsurvey\n";
+
+    private async Task<Guid> ReadingProjectAsync(TestGitRepository repository)
+    {
+        repository.Commit(
+            ("thconfig", InventedConfig),
+            ("cave.th", MentioningSurvey),
+            ("parts/a.th", "# invented part\ninput parts/deep/b.th\n# see sketches\n"),
+            ("parts/deep/b.th", "# invented, reached from the root\n"),
+            ("sketches/one.txt", "invented sketch notes\n"),
+            ("README.md", "Nothing a build reads.\n"));
+        return await LinkAsync(await CreateCaveAsync(), repository.Url);
+    }
+
+    private async Task<int> VersionsAsync(Guid projectId)
+    {
+        var caveId = (await RunsAsync(projectId))[0].CaveId;
+        return await WithDbAsync(db => db.SurveyUploads.AsNoTracking().CountAsync(u => u.CaveFeatureId == caveId));
+    }
+
+    private async Task<List<string>> NotesAsync(Guid runId)
+    {
+        var dto = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
+        return [.. dto.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString()!)];
+    }
+
+    [Fact]
+    public async Task Reuse_1_a_commit_that_changes_only_an_unread_file_is_not_compiled_and_makes_no_version()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
+        var second = await BuildAndRunAsync(projectId);
+
+        compiler.Calls.ShouldBe(calls);
+        var steps = await StepsAsync(second);
+        steps["inputs.main"].Status.ShouldBe(PipelineStatus.Succeeded);
+        steps["inputs.main"].ReusedFromStepRunId.ShouldBeNull();
+        steps["compile.main"].ReusedFromStepRunId.ShouldNotBeNull();
+        steps["ingest"].ReusedFromStepRunId.ShouldNotBeNull();
+        (await VersionsAsync(projectId)).ShouldBe(1);
+        (await NotesAsync(second)).ShouldBe([PipelineRunNotes.Unchanged]);
+    }
+
+    [Theory]
+    [InlineData("cave.th")]
+    [InlineData("parts/deep/b.th")]
+    [InlineData("sketches/one.txt")]
+    public async Task Reuse_2_3_4_a_commit_that_changes_a_read_file_is_compiled_and_makes_a_version(string changed)
+    {
+        // cave.th is named by the configuration; parts/deep/b.th only from a nested file, by its path
+        // from the root; sketches/one.txt only as a file under a directory a file names.
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        repository.Commit((changed, "# an invented change\n" + (changed == "cave.th" ? MentioningSurvey : string.Empty)));
+        var second = await BuildAndRunAsync(projectId);
+
+        compiler.Calls.ShouldBe(calls + 1);
+        var steps = await StepsAsync(second);
+        steps["compile.main"].ReusedFromStepRunId.ShouldBeNull();
+        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
+        (await VersionsAsync(projectId)).ShouldBe(2);
+        (await NotesAsync(second)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Reuse_5_another_scale_is_compiled_again()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        var update = await owner.PutAsJsonAsync($"/api/v1/pipeline-projects/{projectId}", new
+        {
+            name = "Invented repository", repositoryUrl = repository.Url, branch = "main", username = (string?)null, token = (string?)null,
+            clearToken = false, watching = false, definition = DefaultSettings.Document(scale: 1000),
+        });
+        update.StatusCode.ShouldBe(HttpStatusCode.OK, await update.Content.ReadAsStringAsync());
+        var second = await BuildAndRunAsync(projectId);
+
+        compiler.Calls.ShouldBe(calls + 1);
+        (await StepsAsync(second))["compile.main"].ReusedFromStepRunId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Reuse_6_another_compiler_version_and_then_another_environment_are_each_compiled_again()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        compiler.VersionNow = "fake-compiler 2.0";
+        await BuildAndRunAsync(projectId);
+        compiler.Calls.ShouldBe(calls + 1);
+
+        compiler.EnvironmentNow = "a1b2c3d4e5f6";
+        var third = await BuildAndRunAsync(projectId);
+        compiler.Calls.ShouldBe(calls + 2);
+        var compiled = (await StepsAsync(third))["compile.main"];
+        compiled.ReusedFromStepRunId.ShouldBeNull();
+        compiled.ToolEnvironment.ShouldBe("a1b2c3d4e5f6");
+
+        // The same environment again is the same key.
+        var fourth = await BuildAndRunAsync(projectId);
+        compiler.Calls.ShouldBe(calls + 2);
+        (await StepsAsync(fourth))["compile.main"].ReusedFromStepRunId.ShouldBe(compiled.Id);
+    }
+
+    [Fact]
+    public async Task Reuse_7_a_reading_that_could_not_tell_compiles_every_commit_and_says_so()
+    {
+        hooks.Budget = new MentionBudget(TextBytes: 8, Words: 5_000_000, Files: 20_000);
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+        (await NotesAsync(first)).ShouldContain(PipelineRunNotes.CacheWholeCommit);
+
+        repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
+        var second = await BuildAndRunAsync(projectId);
+
+        compiler.Calls.ShouldBe(calls + 1);
+        (await StepsAsync(second))["compile.main"].ReusedFromStepRunId.ShouldBeNull();
+        (await NotesAsync(second)).ShouldBe([PipelineRunNotes.CacheWholeCommit]);
+    }
+
+    [Fact]
+    public async Task Reuse_8_without_a_compiler_a_second_commit_is_archived_as_a_new_version()
+    {
+        compiler.AvailableNow = false;
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+        (await StepsAsync(first)).Keys.Order(StringComparer.Ordinal).ShouldBe(["fetch", "ingest"]);
+
+        repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
+        var second = await BuildAndRunAsync(projectId);
+
+        var steps = await StepsAsync(second);
+        steps["ingest"].Status.ShouldBe(PipelineStatus.Succeeded);
+        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
+        (await VersionsAsync(projectId)).ShouldBe(2);
+        compiler.Calls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Reuse_9_build_now_on_a_built_commit_reads_again_and_reuses_everything_else()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        var second = await BuildAndRunAsync(projectId);
+
+        compiler.Calls.ShouldBe(calls);
+        var steps = await StepsAsync(second);
+        var earlier = await StepsAsync(first);
+        steps["inputs.main"].ReusedFromStepRunId.ShouldBeNull();
+        steps["inputs.main"].Status.ShouldBe(PipelineStatus.Succeeded);
+        steps["compile.main"].ReusedFromStepRunId.ShouldBe(earlier["compile.main"].Id);
+        steps["ingest"].ReusedFromStepRunId.ShouldBe(earlier["ingest"].Id);
+        (await VersionsAsync(projectId)).ShouldBe(1);
+        (await NotesAsync(second)).ShouldBe([PipelineRunNotes.Unchanged]);
+    }
+
+    [Fact]
+    public async Task Reuse_10_going_back_to_earlier_content_reuses_its_compile_and_makes_a_new_newest_version()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var a = await BuildAndRunAsync(projectId);
+        repository.Commit(("cave.th", "# an invented change\n" + MentioningSurvey));
+        var b = await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        repository.Commit(("cave.th", MentioningSurvey));
+        var back = await BuildAndRunAsync(projectId);
+
+        compiler.Calls.ShouldBe(calls);
+        var steps = await StepsAsync(back);
+        steps["compile.main"].ReusedFromStepRunId.ShouldBe((await StepsAsync(a))["compile.main"].Id);
+        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
+        steps["ingest"].Status.ShouldBe(PipelineStatus.Succeeded);
+        (await VersionsAsync(projectId)).ShouldBe(3);
+        (await NotesAsync(back)).ShouldBeEmpty();
+
+        var runs = await RunsAsync(projectId);
+        var made = runs.Single(r => r.Id == back).SurveyUploadId.ShouldNotBeNull();
+        var newest = await WithDbAsync(db => db.SurveyUploads.AsNoTracking()
+            .Where(u => u.CaveFeatureId == runs[0].CaveId).OrderByDescending(u => u.VersionAt).Select(u => u.Id).FirstAsync());
+        newest.ShouldBe(made);
+        var outputs = await WithDbAsync(db => db.PipelineArtefacts.AsNoTracking()
+            .Where(x => x.Port == "outputs" && (x.PipelineRunId == a || x.PipelineRunId == back))
+            .Select(x => new { x.PipelineRunId, x.Sha256 })
+            .ToListAsync());
+        outputs.Where(o => o.PipelineRunId == back).Select(o => o.Sha256).Order(StringComparer.Ordinal)
+            .ShouldBe(outputs.Where(o => o.PipelineRunId == a).Select(o => o.Sha256).Order(StringComparer.Ordinal));
+        b.ShouldNotBe(back);
+    }
+
+    [Fact]
+    public async Task Reuse_11_another_upload_of_the_survey_between_two_builds_of_one_content_is_imported_again()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+        var built = (await RunsAsync(projectId)).Single().SurveyUploadId!.Value;
+
+        // A device's upload of the same survey, made after the build's: the build's version no longer stands newest.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var upload = await db.SurveyUploads.AsNoTracking().SingleAsync(u => u.Id == built);
+            upload.Id = Guid.CreateVersion7();
+            upload.VersionAt = upload.VersionAt.AddMinutes(1);
+            upload.Source = SurveyOrigin.TopoDroid;
+            db.SurveyUploads.Add(upload);
+            await db.SaveChangesAsync();
+        }
+
+        var second = await BuildAndRunAsync(projectId);
+
+        var steps = await StepsAsync(second);
+        steps["compile.main"].ReusedFromStepRunId.ShouldBe((await StepsAsync(first))["compile.main"].Id);
+        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
+        (await RunsAsync(projectId)).Single(r => r.Id == second).SurveyUploadId.ShouldNotBe(built);
+        (await NotesAsync(second)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Reuse_12_a_new_reader_reads_a_built_commit_again_and_compiles_it()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        hooks.ReaderVersion = TherionInputs.ReaderVersion + 1;
+        var second = await BuildAndRunAsync(projectId);
+
+        compiler.Calls.ShouldBe(calls + 1);
+        (await StepsAsync(second))["compile.main"].ReusedFromStepRunId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Running_the_compile_again_with_other_bytes_records_the_difference_and_the_build_still_succeeds()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+
+        compiler.WritesOtherBytes = true;
+        var again = await RetryAsync(first, "compile.main");
+
+        (await RunsAsync(projectId)).Single(r => r.Id == again).Status.ShouldBe(PipelineStatus.Succeeded);
+        var compiled = (await StepsAsync(again))["compile.main"];
+        compiled.ReusedFromStepRunId.ShouldBeNull();
+        var determinism = Determinism(compiled).ShouldNotBeNull();
+        determinism.GetProperty("comparedWith").GetGuid().ShouldBe((await StepsAsync(first))["compile.main"].Id);
+        // The stand-in writes every output with other words, so every output compared differs.
+        determinism.GetProperty("compared").GetInt32().ShouldBeGreaterThan(0);
+        determinism.GetProperty("differing").GetInt32().ShouldBe(determinism.GetProperty("compared").GetInt32());
+        (await NotesAsync(again)).ShouldContain(PipelineRunNotes.OutputsNotRepeatable);
+    }
+
+    [Fact]
+    public async Task Running_the_compile_again_with_the_same_bytes_records_no_difference_and_no_note()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+
+        var again = await RetryAsync(first, "compile.main");
+
+        var determinism = Determinism((await StepsAsync(again))["compile.main"]).ShouldNotBeNull();
+        determinism.GetProperty("differing").GetInt32().ShouldBe(0);
+        (await NotesAsync(again)).ShouldNotContain(PipelineRunNotes.OutputsNotRepeatable);
+    }
+
+    [Fact]
+    public async Task A_compile_of_another_commit_time_is_not_compared()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().PipelineRuns.Where(r => r.Id == first)
+                .ExecuteUpdateAsync(x => x.SetProperty(r => r.CommitTime, new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+        }
+
+        compiler.WritesOtherBytes = true;
+        var again = await RetryAsync(first, "compile.main");
+
+        Determinism((await StepsAsync(again))["compile.main"]).ShouldBeNull();
+        (await NotesAsync(again)).ShouldNotContain(PipelineRunNotes.OutputsNotRepeatable);
+    }
+
+    [Fact]
+    public async Task A_reused_compile_is_not_compared_for_the_outputs_it_copied_from_a_compile_of_another_commit_time()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var first = await BuildAndRunAsync(projectId);
+        repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
+        var second = await BuildAndRunAsync(projectId);
+        (await StepsAsync(second))["compile.main"].Reused.ShouldBeTrue();
+
+        // The second build's compile holds copies of the first's outputs, made at the first commit's
+        // time; compiling the second commit again may stamp other bytes, honestly.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().PipelineRuns.Where(r => r.Id == first)
+                .ExecuteUpdateAsync(x => x.SetProperty(r => r.CommitTime, new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+        }
+
+        compiler.WritesOtherBytes = true;
+        var again = await RetryAsync(second, "compile.main");
+
+        (await StepsAsync(again))["compile.main"].ReusedFromStepRunId.ShouldBeNull();
+        Determinism((await StepsAsync(again))["compile.main"]).ShouldBeNull();
+        (await NotesAsync(again)).ShouldNotContain(PipelineRunNotes.OutputsNotRepeatable);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_compile_that_stopped_part_way_is_compiled_again_by_the_next_commit_unless_its_map_was_too_large(bool mapTooLarge)
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        var drawings = RepositoryScaffold.ExpectedOutputs(["plan-pdf", "extended-pdf"], 500).Select(o => o.RelativePath).ToArray();
+        var partial = new FakeSurveyCompiler(logSaysFailed: true, drawings)
+        {
+            StatisticsBlock = mapTooLarge
+                ? "making map ... therion: error -- Map is too large for PDF format. Try smaller scale!"
+                : "making map ... therion: error -- an invented failure part way through the drawings",
+        };
+        using var host = Factory(s => s.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(partial)));
+        await QueueAsync(projectId, PipelineTrigger.Manual, ownerId);
+        await DrainAsync(host);
+        var calls = partial.Calls;
+
+        repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
+        var second = await QueueAsync(projectId, PipelineTrigger.Manual, ownerId);
+        await DrainAsync(host);
+
+        var compile = (await StepsAsync(second))["compile.main"];
+        compile.Status.ShouldBe(PipelineStatus.Succeeded);
+        if (mapTooLarge)
+        {
+            // The same files at the same scale give the same map too large: nothing to compile again.
+            partial.Calls.ShouldBe(calls);
+            compile.ReusedFromStepRunId.ShouldNotBeNull();
+        }
+        else
+        {
+            partial.Calls.ShouldBe(calls + 1);
+            compile.ReusedFromStepRunId.ShouldBeNull();
+            compile.ReuseKey.ShouldBeNull();
+        }
+    }
+
+    [Fact]
+    public async Task An_administrator_can_have_every_commit_compiled_and_only_an_administrator()
+    {
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, $"pipe-build-adm-{suffix}@t.local");
+        using var admin = await AuthHelper.BearerClientAsync(factory, $"pipe-build-adm-{suffix}@t.local");
+        (await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/settings"))
+            .GetProperty("repositoryBuilds").GetProperty("compileEveryCommit").GetBoolean().ShouldBeFalse();
+        (await owner.PutAsJsonAsync("/api/v1/admin/settings/repository-builds", new { compileEveryCommit = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using (var anonymous = factory.CreateClient())
+        {
+            (await anonymous.PutAsJsonAsync("/api/v1/admin/settings/repository-builds", new { compileEveryCommit = true }))
+                .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        var on = await admin.PutAsJsonAsync("/api/v1/admin/settings/repository-builds", new { compileEveryCommit = true });
+        on.StatusCode.ShouldBe(HttpStatusCode.OK, await on.Content.ReadAsStringAsync());
+        (await on.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("repositoryBuilds").GetProperty("compileEveryCommit").GetBoolean().ShouldBeTrue();
+        try
+        {
+            repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
+            var compiled = await BuildAndRunAsync(projectId);
+
+            compiler.Calls.ShouldBe(calls + 1);
+            (await StepsAsync(compiled))["compile.main"].ReusedFromStepRunId.ShouldBeNull();
+            (await VersionsAsync(projectId)).ShouldBe(2);
+            (await NotesAsync(compiled)).ShouldBe([PipelineRunNotes.EveryCommit]);
+        }
+        finally
+        {
+            var settings = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/settings");
+            using var off = new HttpRequestMessage(HttpMethod.Put, "/api/v1/admin/settings/repository-builds")
+            {
+                Content = JsonContent.Create(new { compileEveryCommit = false }),
+            };
+            off.Headers.TryAddWithoutValidation("If-Match", settings.GetProperty("versions").GetProperty("repositoryBuilds").GetString());
+            (await admin.SendAsync(off)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        // Switched off again, the next unread change reuses the first compile but imports once more:
+        // the newest version came of the every-commit build, whose reading held its commit, and an
+        // import stands in only while its version is the newest. The change after that is reused whole.
+        repository.Commit(("README.md", "Said a third way.\n"));
+        var back = await BuildAndRunAsync(projectId);
+        compiler.Calls.ShouldBe(calls + 1);
+        (await StepsAsync(back))["compile.main"].ReusedFromStepRunId.ShouldNotBeNull();
+        (await VersionsAsync(projectId)).ShouldBe(3);
+        (await NotesAsync(back)).ShouldBeEmpty();
+
+        repository.Commit(("README.md", "Said a fourth way.\n"));
+        var reused = await BuildAndRunAsync(projectId);
+        compiler.Calls.ShouldBe(calls + 1);
+        (await VersionsAsync(projectId)).ShouldBe(3);
+        (await NotesAsync(reused)).ShouldBe([PipelineRunNotes.Unchanged]);
+    }
+
+    [Fact]
+    public async Task A_link_can_ask_to_compile_every_commit_on_its_own()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        var projectId = await ReadingProjectAsync(repository);
+        await BuildAndRunAsync(projectId);
+        var calls = compiler.Calls;
+
+        var update = await owner.PutAsJsonAsync($"/api/v1/pipeline-projects/{projectId}", new
+        {
+            name = "Invented repository", repositoryUrl = repository.Url, branch = "main", username = (string?)null, token = (string?)null,
+            clearToken = false, watching = false, definition = DefaultSettings.Document(everyCommit: true),
+        });
+        update.StatusCode.ShouldBe(HttpStatusCode.OK, await update.Content.ReadAsStringAsync());
+        (await update.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("everyCommit").GetBoolean().ShouldBeTrue();
+
+        repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
+        var compiled = await BuildAndRunAsync(projectId);
+        compiler.Calls.ShouldBe(calls + 1);
+        (await NotesAsync(compiled)).ShouldBe([PipelineRunNotes.EveryCommit]);
+        using (var data = JsonDocument.Parse((await StepsAsync(compiled))["inputs.main"].ResultData!))
+        {
+            data.RootElement.GetProperty("reason").GetString().ShouldBe(TherionInputs.Policy);
+        }
+
+        // Asked no more, the setting leaves the stored definition as it was before it was asked.
+        var back = await owner.PutAsJsonAsync($"/api/v1/pipeline-projects/{projectId}", new
+        {
+            name = "Invented repository", repositoryUrl = repository.Url, branch = "main", username = (string?)null, token = (string?)null,
+            clearToken = false, watching = false, definition = DefaultSettings.Document(),
+        });
+        back.StatusCode.ShouldBe(HttpStatusCode.OK, await back.Content.ReadAsStringAsync());
+        (await back.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("everyCommit").GetBoolean().ShouldBeFalse();
+        // The column is jsonb, which keeps the members and their values but not their order or spacing.
+        var stored = await WithDbAsync(db => db.PipelineProjects.AsNoTracking().Where(p => p.Id == projectId).Select(p => p.Definition).SingleAsync());
+        JsonNode.DeepEquals(JsonNode.Parse(stored), DefaultSettings.Document()).ShouldBeTrue(stored);
+    }
+
+    private static JsonElement? Determinism(PipelineStepRun step)
+    {
+        using var data = JsonDocument.Parse(step.ResultData!);
+        return data.RootElement.TryGetProperty(PipelineRunNotes.EngineMember, out var engine) && engine.TryGetProperty("determinism", out var found)
+            ? found.Clone()
+            : null;
+    }
+
+    private async Task<Guid> RetryAsync(Guid runId, string fromStep)
+    {
+        var response = await owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{runId}/retry", new { fromStep });
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
+        var again = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await DrainAsync();
+        return again;
+    }
+
     [Fact]
     public async Task A_failed_build_tells_whoever_asked_for_it_once_and_a_build_the_watch_started_tells_the_projects_maker()
     {
@@ -205,6 +703,32 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
         notices.ShouldAllBe(n => n.Placeholders.Contains("compile.main") && !n.Placeholders.Contains("touch"));
         asked.ShouldNotBe(watched);
         (await NoticesAsync(MessageTemplateCatalog.NotifySurveyUploadFailed)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_build_is_not_told_to_its_requester_once_they_may_no_longer_see_the_caves_survey()
+    {
+        // A reader of the cave whose exact position is withheld from them: the cave's name is theirs
+        // to read, that it has builds of a named repository is not.
+        var readerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"pipe-build-reader-{suffix}@t.local");
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(("thconfig", "source cave.th\nsystem \"touch /tmp/x\"\n"), ("cave.th", InventedSurvey));
+        var projectId = await LinkAsync(await CreateCaveAsync(locationProtected: true), repository.Url);
+
+        await QueueAsync(projectId, PipelineTrigger.Manual, requestedBy: readerId);
+        await DrainAsync();
+        (await RunsAsync(projectId)).ShouldHaveSingleItem().Status.ShouldBe(PipelineStatus.Failed);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Notifications.AsNoTracking()
+                    .CountAsync(n => n.RecipientUserId == readerId && n.TemplateKey == MessageTemplateCatalog.NotifyPipelineRunFailed))
+                .ShouldBe(0, "a requester who may not see the cave's survey was told of its repository's build");
+        }
+
+        // The same failure asked for by the cave's owner, who sees its survey, is told.
+        await QueueAsync(projectId, PipelineTrigger.Manual, requestedBy: ownerId);
+        await DrainAsync();
+        (await NoticesAsync(MessageTemplateCatalog.NotifyPipelineRunFailed)).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -343,6 +867,104 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
         made.ShouldNotBe(runs.Single(r => r.Id == first).SurveyUploadId!.Value);
         (await WithDbAsync(db => db.SurveyUploads.AsNoTracking().Where(u => u.Id == made).Select(u => u.CompilerVersion).SingleAsync()))
             .ShouldBe("fake-compiler 2.0");
+    }
+
+    [Fact]
+    public async Task A_compile_that_left_lines_of_the_repositorys_therion_ini_out_ends_with_a_warning_that_says_how_many()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
+        using var host = Factory(s => s.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(new FakeSurveyCompiler { IniLinesDropped = 2 })));
+
+        var runId = await QueueAsync(projectId, PipelineTrigger.Manual, ownerId);
+        await DrainAsync(host);
+
+        (await RunsAsync(projectId)).Single().Status.ShouldBe(PipelineStatus.Succeeded);
+        var dto = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
+        var warning = dto.GetProperty("warnings").EnumerateArray().ShouldHaveSingleItem();
+        warning.GetProperty("code").GetString().ShouldBe(PipelinePlanner.TherionIniLinesDroppedWarning);
+        warning.GetProperty("message").GetString().ShouldNotBeNull().ShouldStartWith("2 line(s) of the repository's therion.ini");
+    }
+
+    [Fact]
+    public async Task What_the_compiler_measured_of_a_compile_reaches_the_steps_figures_with_the_engines_own_bytes_and_exit_code()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
+        var measured = StepResourceSummary.Empty(StepResourceSummary.SourceWait4) with
+        {
+            WallMs = 4100,
+            UserMs = 3200,
+            SysMs = 300,
+            MaxRssKiB = 2048,
+            ExitCode = 77,
+            OutputBytes = 1,
+            Confinement = new StepConfinement(StepConfinement.Landlock, 6, [StepConfinement.ScopeSignal]),
+        };
+        using var host = Factory(s => s.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(new FakeSurveyCompiler { Resources = measured })));
+
+        var runId = await QueueAsync(projectId, PipelineTrigger.Manual, ownerId);
+        await DrainAsync(host);
+
+        (await RunsAsync(projectId)).Single().Status.ShouldBe(PipelineStatus.Succeeded);
+        var compile = (await StepsAsync(runId))["compile.main"];
+        var stored = StepContract.ParseResources(compile.Resources.ShouldNotBeNull()).ShouldNotBeNull();
+        stored.Source.ShouldBe(StepResourceSummary.SourceWait4);
+        stored.UserMs.ShouldBe(3200);
+        stored.WallMs.ShouldBe(4100);
+        stored.ExitCode.ShouldBe(StepExitCodes.Ok, "the exit code is the one the engine saw, not the compiler's word");
+        var storedBytes = await WithDbAsync(db => db.PipelineArtefacts.AsNoTracking()
+            .Where(a => a.PipelineStepRunId == compile.Id).SumAsync(a => a.SizeBytes));
+        stored.OutputBytes.ShouldBe(storedBytes);
+        stored.OutputBytes.ShouldNotBe(1);
+
+        var dto = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
+        var figures = dto.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "compile.main").GetProperty("resources");
+        figures.GetProperty("source").GetString().ShouldBe(StepResourceSummary.SourceWait4);
+        figures.GetProperty("cpuMs").GetInt64().ShouldBe(3500);
+        figures.GetProperty("maxRssBytes").GetInt64().ShouldBe(2048L * 1024);
+        figures.GetProperty("confinement").GetString().ShouldBe(StepConfinement.Landlock);
+    }
+
+    [Fact]
+    public async Task A_compile_that_could_not_be_confirmed_ended_fails_with_its_own_code_and_its_folder_is_left_as_it_is()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
+        var unsettled = new FakeSurveyCompiler
+        {
+            Settle = (_, _) => throw new SurveyCompileUnsettledException("An invented compile left something running."),
+        };
+        using var host = Factory(s => s.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(unsettled)));
+
+        var runId = await QueueAsync(projectId, PipelineTrigger.Manual, ownerId);
+        await DrainAsync(host);
+
+        (await RunsAsync(projectId)).Single().Status.ShouldBe(PipelineStatus.Failed);
+        var compile = (await StepsAsync(runId))["compile.main"];
+        compile.Status.ShouldBe(PipelineStatus.Failed);
+        compile.ErrorCode.ShouldBe(PipelineFailureSentences.CompileUnsettled);
+        var attempt = await WithDbAsync(db => db.PipelineStepAttempts.AsNoTracking()
+            .Where(a => a.PipelineStepRunId == compile.Id).Select(a => a.Id).SingleAsync());
+        var workRoot = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PipelineOptions>>().Value.WorkRoot(filesRoot);
+        var folder = StepFolders.For(workRoot, attempt);
+        Directory.Exists(Path.Combine(folder.Root, StepContract.WorkFolder, "project")).ShouldBeTrue(
+            "the folder of a compile that may still be running was deleted under it");
+        File.Exists(Path.Combine(folder.Root, StepContract.WorkFolder, "project", "therion.log")).ShouldBeTrue(
+            "what the compile wrote was taken away with its folder");
+
+        // A compile that ended settled leaves nothing behind.
+        repository.Commit(("cave.th", InventedSurvey + "\n"));
+        var next = await QueueAsync(projectId, PipelineTrigger.Manual, ownerId);
+        await DrainAsync();
+        var nextCompile = (await StepsAsync(next))["compile.main"];
+        nextCompile.Status.ShouldBe(PipelineStatus.Succeeded);
+        var settled = await WithDbAsync(db => db.PipelineStepAttempts.AsNoTracking()
+            .Where(a => a.PipelineStepRunId == nextCompile.Id).Select(a => a.Id).SingleAsync());
+        Directory.Exists(StepFolders.For(workRoot, settled).Root).ShouldBeFalse();
     }
 
     [Fact]
@@ -564,6 +1186,55 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
         }
     }
 
+    [Fact]
+    public async Task A_stop_that_ends_unsettled_says_so_on_the_build_and_no_compile_after_it_is_taken_as_running_alone()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
+        compiler.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        compiler.StopsUnsettled = true;
+        Guid runId;
+        try
+        {
+            runId = await QueueAsync(projectId, PipelineTrigger.Manual, ownerId);
+            var draining = DrainAsync();
+            await compiler.Started.Task.WaitAsync(TimeSpan.FromSeconds(60));
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                (await scope.ServiceProvider.GetRequiredService<PipelineEngine>().RequestCancelAsync(runId, ownerId, CancellationToken.None)).ShouldBeTrue();
+            }
+
+            await draining.WaitAsync(TimeSpan.FromSeconds(60));
+        }
+        finally
+        {
+            compiler.Gate.TrySetResult();
+            compiler.Gate = null;
+            compiler.StopsUnsettled = false;
+        }
+
+        (await RunsAsync(projectId)).Single().Status.ShouldBe(PipelineStatus.Cancelled);
+        var compile = (await StepsAsync(runId))["compile.main"];
+        compile.Status.ShouldBe(PipelineStatus.Cancelled);
+        compile.ErrorCode.ShouldBe(PipelineFailureSentences.CompileUnsettled, "the stop's unsettled end was recorded as an ordinary cancel");
+
+        // What the build page reads: the step's code, with its sentence.
+        var page = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
+        page.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "compile.main")
+            .GetProperty("errorCode").GetString().ShouldBe(PipelineFailureSentences.CompileUnsettled);
+
+        // The folder is left as it is, and what it left may still run beside the next compile.
+        var attempt = await WithDbAsync(db => db.PipelineStepAttempts.AsNoTracking()
+            .Where(a => a.PipelineStepRunId == compile.Id).Select(a => a.Id).SingleAsync());
+        var workRoot = factory.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<PipelineOptions>>().Value.WorkRoot(filesRoot);
+        Directory.Exists(StepFolders.For(workRoot, attempt).Root).ShouldBeTrue("the folder of an unsettled stop was deleted");
+
+        await BuildAndRunAsync(projectId);
+        compiler.LastRequest.ShouldNotBeNull().RunsAlone.ShouldBeFalse("a compile after an unsettled one was taken as running alone");
+        factory.Services.GetRequiredService<CompileTurns>().OneAtATime.ShouldBeTrue();
+    }
+
     /// <summary>The ingest's first close fails in passing, after <paramref name="before"/> has run on the database.</summary>
     private Task FailFirstCloseOfIngestAsync(Func<SilexGisDbContext, Task>? before)
     {
@@ -600,6 +1271,129 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
         (await NoticesAsync(MessageTemplateCatalog.NotifySurveyUploadSucceeded)).ShouldHaveSingleItem();
     }
 
+    [Fact]
+    public async Task Two_step_workers_compile_two_repositories_of_one_cave_at_the_same_moment_and_each_build_makes_one_version()
+    {
+        var caveId = await CreateCaveAsync();
+        var one = TestGitRepository.Create(filesRoot);
+        one.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
+        var other = TestGitRepository.Create(filesRoot);
+        other.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey.Replace("10.0", "12.0", StringComparison.Ordinal)));
+        var first = await LinkAsync(caveId, one.Url);
+        var second = await LinkAsync(caveId, other.Url);
+
+        // A second application on the same database whose only worker is the pipeline's, as many as
+        // the setting asks, compiling with a compiler that holds every compile at a gate.
+        var gated = new GatedCompiler(new FakeSurveyCompiler());
+        using var workers = new SilexGisApiFactory(
+            postgres.ConnectionString,
+            new Dictionary<string, string?>
+            {
+                ["Files:Root"] = filesRoot,
+                ["Keys:Path"] = Path.Combine(filesRoot, "keys"),
+                ["Pipeline:Enabled"] = "true",
+                ["Pipeline:AllowLocalRepositories"] = "true",
+                ["Pipeline:StoreMinFreeBytes"] = "1048576",
+                ["Pipeline:StepWorkers"] = "2",
+                ["SurveyCompiler:MaxConcurrentCompiles"] = "2",
+                ["Jobs:PollSeconds"] = "1",
+            },
+            s =>
+            {
+                JobWorkers.RemoveFrom(s, keep: typeof(PipelineStepWorker));
+                foreach (var scheduler in s.Where(d => d.ImplementationType == typeof(PipelineScheduler)).ToList())
+                {
+                    s.Remove(scheduler);
+                }
+
+                s.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(gated));
+            });
+        workers.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PipelineStepWorker>().Count().ShouldBe(2);
+        workers.Services.GetRequiredService<CompileTurns>().Capacity.ShouldBe(2);
+
+        foreach (var project in new[] { first, second })
+        {
+            var response = await owner.PostAsync($"/api/v1/pipeline-projects/{project}/builds", null);
+            response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
+        }
+
+        await gated.BothInside.Task.WaitAsync(TimeSpan.FromSeconds(90));
+        gated.Gate.SetResult();
+
+        var until = DateTime.UtcNow.AddSeconds(90);
+        List<RunRow> runs;
+        while (true)
+        {
+            runs = [.. await RunsAsync(first), .. await RunsAsync(second)];
+            if (runs.Count == 2 && runs.All(r => PipelineStates.IsTerminal(r.Status)))
+            {
+                break;
+            }
+
+            DateTime.UtcNow.ShouldBeLessThan(until, "the two builds never ended");
+            await Task.Delay(200);
+        }
+
+        gated.MostAtOnce.ShouldBe(2);
+        runs.ShouldAllBe(r => r.Status == PipelineStatus.Succeeded);
+        runs.Select(r => r.SurveyUploadId).ShouldAllBe(id => id != null);
+        runs.Select(r => r.SurveyUploadId).Distinct().Count().ShouldBe(2);
+        var versions = await WithDbAsync(db => db.SurveyUploads.AsNoTracking()
+            .Where(u => runs.Select(r => r.SurveyUploadId).Contains(u.Id))
+            .Select(u => u.Status)
+            .ToListAsync());
+        versions.ShouldBe([SurveyUploadStatus.Succeeded, SurveyUploadStatus.Succeeded]);
+    }
+
+    /// <summary>A compiler that honours two compiles at once and holds each at a gate, counting how many it holds.</summary>
+    private sealed class GatedCompiler(FakeSurveyCompiler inner) : ISurveyCompiler
+    {
+        private int inside;
+        private int most;
+
+        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource BothInside { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int MostAtOnce => Volatile.Read(ref most);
+
+        public bool IsAvailable => true;
+
+        public string? Version => FakeSurveyCompiler.FakeVersion;
+
+        public bool Confined => true;
+
+        public int Slots => 2;
+
+        public async Task<SurveyCompileResult> CompileAsync(SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
+        {
+            var now = Interlocked.Increment(ref inside);
+            InterlockedMax(ref most, now);
+            if (now >= 2)
+            {
+                BothInside.TrySetResult();
+            }
+
+            try
+            {
+                await Gate.Task.WaitAsync(ct);
+                return await inner.CompileAsync(request, progress, ct);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref inside);
+            }
+        }
+
+        private static void InterlockedMax(ref int target, int value)
+        {
+            int seen;
+            while ((seen = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, seen) != seen)
+            {
+            }
+        }
+    }
+
     private async Task<T> WithDbAsync<T>(Func<SilexGisDbContext, Task<T>> read)
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -614,7 +1408,16 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
     /// </summary>
     private sealed class StandInCompiler(FakeSurveyCompiler inner) : ISurveyCompiler
     {
+        private readonly FakeSurveyCompiler other = new() { Word = "other" };
+
         public string? VersionNow { get; set; } = FakeSurveyCompiler.FakeVersion;
+
+        public string? EnvironmentNow { get; set; }
+
+        public bool AvailableNow { get; set; } = true;
+
+        /// <summary>Whether its outputs are written with other bytes than before.</summary>
+        public bool WritesOtherBytes { get; set; }
 
         public TaskCompletionSource? Gate { get; set; }
 
@@ -622,16 +1425,29 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
 
         public bool SawCancel { get; private set; }
 
-        public int Calls => inner.Calls;
+        /// <summary>Whether a stop while it is held at <see cref="Gate"/> ends as a compile whose processes could not be confirmed ended.</summary>
+        public bool StopsUnsettled { get; set; }
 
-        public bool IsAvailable => true;
+        /// <summary>The last request it compiled.</summary>
+        public SurveyCompileRequest? LastRequest => inner.LastRequest;
+
+        public int Calls => inner.Calls + other.Calls;
+
+        public bool IsAvailable => AvailableNow;
 
         public bool Confined => true;
 
         public string? Version => VersionNow;
 
+        public string? Environment => EnvironmentNow;
+
         public async Task<SurveyCompileResult> CompileAsync(SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
         {
+            if (WritesOtherBytes)
+            {
+                return await other.CompileAsync(request, progress, ct);
+            }
+
             if (Gate is { } gate)
             {
                 Started.TrySetResult();
@@ -642,6 +1458,11 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
                 catch (OperationCanceledException)
                 {
                     SawCancel = true;
+                    if (StopsUnsettled)
+                    {
+                        throw new SurveyCompileUnsettledException("An invented compile left something running when it was stopped.");
+                    }
+
                     throw;
                 }
             }
@@ -763,22 +1584,21 @@ public sealed class PipelineTherionBuildTests : IAsyncLifetime, IDisposable, ICl
             username = (string?)null,
             token = (string?)null,
             clearToken = false,
-            thconfig = "thconfig",
-            scale = (int?)null,
+            definition = DefaultSettings.Document(),
             watching = false,
         });
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
-    private async Task<Guid> CreateCaveAsync()
+    private async Task<Guid> CreateCaveAsync(bool locationProtected = false)
     {
         var response = await owner.PostAsJsonAsync("/api/v1/caves", new
         {
             name = $"Pipeline Cave {Guid.NewGuid():N}"[..30],
             caveTypeId,
             visibility = "authenticated",
-            locationProtected = false,
+            locationProtected,
             explorationStatus = "Unknown",
             isShowCave = false,
         });

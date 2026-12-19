@@ -15,6 +15,7 @@ using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
 
 namespace SilexGis.Api.Tests;
 
@@ -38,6 +39,7 @@ namespace SilexGis.Api.Tests;
 public sealed class AccessAnchorCleanupTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
 {
     private readonly SilexGisApiFactory factory;
+    private readonly PostgresFixture postgres;
     private readonly string suffix = Guid.NewGuid().ToString("N")[..8];
 
     private HttpClient admin = null!;
@@ -46,7 +48,9 @@ public sealed class AccessAnchorCleanupTests : IAsyncLifetime, IDisposable, ICla
     private Guid readerId;
     private long caveTypeId;
 
-    public AccessAnchorCleanupTests(PostgresFixture postgres) =>
+    public AccessAnchorCleanupTests(PostgresFixture postgres)
+    {
+        this.postgres = postgres;
         factory = new SilexGisApiFactory(
             postgres.ConnectionString,
             new Dictionary<string, string?>
@@ -55,6 +59,7 @@ public sealed class AccessAnchorCleanupTests : IAsyncLifetime, IDisposable, ICla
                 ["DocumentRetention:RetentionDays"] = "30",
             },
             configureServices: JobWorkers.RemoveFrom);
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -116,6 +121,7 @@ public sealed class AccessAnchorCleanupTests : IAsyncLifetime, IDisposable, ICla
             "scope:Cabinet" => await RefusedCabinetAsync(),
             "subject:User" or "member:User" => await DeletedAccountAsync(),
             "feature" => await PurgedCaveAsync(),
+            "object:PipelineProjects" => await UnlinkedAndPurgedRepositoriesAsync(),
             _ => throw new Xunit.Sdk.XunitException(
                 $"Nothing here removes what a '{arm}' reference names through its own route. Write that case: "
                 + "a reference with no case is one whose rows nobody has shown go with their row."),
@@ -466,6 +472,68 @@ public sealed class AccessAnchorCleanupTests : IAsyncLifetime, IDisposable, ICla
 
         (await ExistsAsync(db => db.Features.IgnoreQueryFilters().AnyAsync(f => f.Id == cave))).ShouldBeFalse();
         return ([cave], true);
+    }
+
+    /// <summary>
+    /// One linked repository unlinked through its route, and another taken by the database when its
+    /// cave is purged — the second never passes the change tracker, so only the declared cascade
+    /// from the feature through its cave row reaches the rules on it.
+    /// </summary>
+    private async Task<(Guid[], bool)> UnlinkedAndPurgedRepositoriesAsync()
+    {
+        var cave = await CreateCaveAsync();
+        var unlinked = await LinkRowAsync(cave);
+        var purged = await LinkRowAsync(cave);
+        await ObjectRuleAsync(AccessDomain.PipelineProjects, unlinked);
+        await ObjectRuleAsync(AccessDomain.PipelineProjects, purged);
+
+        // The pipeline routes exist only where builds are switched on.
+        await using (var builds = new SilexGisApiFactory(
+            postgres.ConnectionString,
+            new Dictionary<string, string?> { ["Pipeline:Enabled"] = "true" },
+            configureServices: services =>
+            {
+                JobWorkers.RemoveFrom(services);
+                foreach (var scheduler in services.Where(s => s.ImplementationType == typeof(PipelineScheduler)).ToList())
+                {
+                    services.Remove(scheduler);
+                }
+            }))
+        {
+            var client = await AuthHelper.BearerClientAsync(builds, $"aac-adm-{suffix}@t.local");
+            (await client.DeleteAsync($"/api/v1/pipeline-projects/{unlinked}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        (await RowsNamingAsync(unlinked)).ShouldBe(0, "an unlinked repository's rules went with it");
+        (await RowsNamingAsync(purged)).ShouldBe(1);
+        (await admin.DeleteAsync($"/api/v1/caves/{cave}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var writer = scope.ServiceProvider.GetRequiredService<FeatureWriteService>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await writer.PurgeAsync(cave);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        (await ExistsAsync(db => db.PipelineProjects.AnyAsync(p => p.Id == purged))).ShouldBeFalse();
+        return ([unlinked, purged], true);
+    }
+
+    private async Task<Guid> LinkRowAsync(Guid cave)
+    {
+        var link = new PipelineProject
+        {
+            CaveFeatureId = cave,
+            Name = "Invented repository",
+            RepositoryUrl = "https://git.example.invalid/invented.git",
+            Branch = "main",
+            CreatedBy = adminId,
+            OwnerUserId = adminId,
+        };
+        await WithDbAsync(db => db.PipelineProjects.Add(link));
+        return link.Id;
     }
 
     // ---- building blocks

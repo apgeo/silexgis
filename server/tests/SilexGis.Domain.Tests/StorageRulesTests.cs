@@ -76,6 +76,33 @@ public class StorageRulesTests
     public void A_cap_is_at_the_level_its_use_has_reached(long used, StorageLevel level) =>
         StorageRules.LevelOf(used, 1000, Default).ShouldBe(level);
 
+    [Theory]
+    // Full falls back only under 95 %, and then to the warning while it is at 85 % or more.
+    [InlineData(StorageLevel.Full, 990, StorageLevel.Full)]
+    [InlineData(StorageLevel.Full, 950, StorageLevel.Full)]
+    [InlineData(StorageLevel.Full, 949, StorageLevel.Warning)]
+    [InlineData(StorageLevel.Full, 850, StorageLevel.Warning)]
+    [InlineData(StorageLevel.Full, 849, StorageLevel.Notice)]
+    [InlineData(StorageLevel.Full, 699, StorageLevel.Normal)]
+    // The warning falls back only under 85 %.
+    [InlineData(StorageLevel.Warning, 870, StorageLevel.Warning)]
+    [InlineData(StorageLevel.Warning, 849, StorageLevel.Notice)]
+    [InlineData(StorageLevel.Notice, 700, StorageLevel.Notice)]
+    [InlineData(StorageLevel.Notice, 699, StorageLevel.Normal)]
+    // A climb is taken at once, whatever was held.
+    [InlineData(StorageLevel.Warning, 1000, StorageLevel.Full)]
+    [InlineData(StorageLevel.Normal, 900, StorageLevel.Warning)]
+    [InlineData(StorageLevel.Normal, 899, StorageLevel.Notice)]
+    public void A_level_falls_back_only_once_use_is_clearly_under_its_threshold(StorageLevel last, long used, StorageLevel level) =>
+        StorageRules.LevelHeldFrom(last, used, 1000, Default).ShouldBe(level);
+
+    [Fact]
+    public void A_held_level_falls_to_normal_when_the_cap_is_taken_away()
+    {
+        StorageRules.LevelHeldFrom(StorageLevel.Full, 5000, null, Default).ShouldBe(StorageLevel.Normal);
+        StorageRules.LevelHeldFrom(StorageLevel.Full, 5000, 0, Default).ShouldBe(StorageLevel.Normal);
+    }
+
     [Fact]
     public void One_byte_short_of_a_threshold_has_not_crossed_it()
     {

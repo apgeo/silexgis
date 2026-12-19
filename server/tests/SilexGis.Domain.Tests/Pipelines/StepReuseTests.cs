@@ -64,6 +64,42 @@ public class StepReuseTests
     [Fact]
     public void The_tool_is_left_out_by_the_caller_for_a_type_whose_result_does_not_depend_on_it() =>
         StepReuse.Key("ingest.upload@2", Params, Inputs(), null).ShouldBe(StepReuse.Key("ingest.upload@2", Params, Inputs(), null));
+
+    [Fact]
+    public void The_tool_entry_is_the_version_and_its_environment_when_there_is_one()
+    {
+        StepReuse.ToolEntry("therion 6.3.4", null).ShouldBe("therion 6.3.4");
+        StepReuse.ToolEntry("therion 6.3.4", "3f2a01bc9d44").ShouldBe("therion 6.3.4 [3f2a01bc9d44]");
+        StepReuse.ToolEntry(null, "3f2a01bc9d44").ShouldBeNull();
+        StepReuse.ToolEntry(null, null).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Two_environments_are_two_keys_and_none_and_none_are_one()
+    {
+        var plain = Key(tool: StepReuse.ToolEntry("6.3.4", null));
+        var one = Key(tool: StepReuse.ToolEntry("6.3.4", "aaaaaaaaaaaa"));
+        var other = Key(tool: StepReuse.ToolEntry("6.3.4", "bbbbbbbbbbbb"));
+
+        one.ShouldNotBe(other);
+        one.ShouldNotBe(plain);
+        Key(tool: StepReuse.ToolEntry("6.3.4", null)).ShouldBe(plain);
+        Key(tool: StepReuse.ToolEntry("6.3.4", "aaaaaaaaaaaa")).ShouldBe(one);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("{}", true)]
+    [InlineData("{\"warning\":\"pipeline.outputs_missing\",\"mapTooLarge\":true}", true)]
+    [InlineData("{\"warning\":\"pipeline.outputs_missing\",\"mapTooLarge\":false}", false)]
+    [InlineData("{\"warning\":\"pipeline.outputs_missing\"}", false)]
+    [InlineData("{\"warning\":\"another\"}", true)]
+    public void A_result_missing_outputs_for_another_cause_than_a_map_too_large_is_not_kept_for_reuse(string? data, bool kept)
+    {
+        JsonElement? element = data is null ? null : JsonDocument.Parse(data).RootElement;
+
+        StepReuse.Keeps(element).ShouldBe(kept);
+    }
 }
 
 /// <summary>The one canonical-JSON hash, moved out of the scan recipes with its values unchanged.</summary>

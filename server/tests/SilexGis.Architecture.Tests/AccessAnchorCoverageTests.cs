@@ -146,7 +146,9 @@ public class AccessAnchorCoverageTests
             foreach (var key in context.Model.FindEntityType(dependent)!.GetForeignKeys()
                          .Where(k => k.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade))
             {
-                found.Add((key.PrincipalEntityType.ClrType, dependent, key.Properties.Single().Name));
+                // A subtype row is keyed to its feature by id and kind together; the pair is
+                // named as one key.
+                found.Add((key.PrincipalEntityType.ClrType, dependent, string.Join("+", key.Properties.Select(p => p.Name))));
                 pending.Enqueue(key.PrincipalEntityType.ClrType);
             }
         }

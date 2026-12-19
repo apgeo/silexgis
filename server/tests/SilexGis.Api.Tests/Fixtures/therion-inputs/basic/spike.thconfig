@@ -1,0 +1,20 @@
+encoding utf-8
+source spike.th
+cs UTM35N
+layout lay
+  scale 1 200
+endlayout
+export model -fmt loch -o out/spike.lox
+export model -fmt survex -o out/spike.3d
+export model -fmt kml -o out/spike-model.kml
+export model -fmt dxf -o out/spike-model.dxf
+export map -projection plan -fmt pdf -layout lay -o out/plan.pdf
+export map -projection extended -fmt pdf -layout lay -o out/extended.pdf
+export map -projection plan -fmt svg -layout lay -o out/plan.svg
+export map -projection extended -fmt svg -layout lay -o out/extended.svg
+export map -projection plan -fmt kml -o out/plan.kml
+export map -projection plan -fmt esri -o out/plan-shp
+export database -fmt sql -o out/spike.sql
+export database -fmt csv -o out/spike.csv
+export survey-list -o out/survey-list.html
+export continuation-list -o out/continuations.html

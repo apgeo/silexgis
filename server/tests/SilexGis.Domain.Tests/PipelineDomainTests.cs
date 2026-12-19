@@ -128,32 +128,6 @@ public class PipelineDomainTests
     }
 
     [Fact]
-    public void The_default_definition_round_trips_through_its_json_form_and_has_a_stable_hash()
-    {
-        var definition = PipelineDefinition.Default("cave/thconfig", 1000);
-
-        var json = definition.ToJson();
-        json.ShouldBe("""{"version":1,"kind":"therion-project","extends":"silexgis/default@1","inputs":{"thconfig":"cave/thconfig","scale":1000}}""");
-
-        var parsed = PipelineDefinition.Parse(json).ShouldNotBeNull();
-        parsed.ShouldBe(definition);
-        parsed.Hash().ShouldBe(definition.Hash());
-        PipelineDefinition.Default("cave/thconfig", 500).Hash().ShouldNotBe(definition.Hash());
-    }
-
-    [Theory]
-    [InlineData("""{"version":2,"kind":"therion-project","extends":"silexgis/default@1","inputs":{"thconfig":"thconfig"}}""")]
-    [InlineData("""{"version":1,"kind":"scans","extends":"silexgis/default@1","inputs":{"thconfig":"thconfig"}}""")]
-    [InlineData("""{"version":1,"kind":"therion-project","extends":"club/other@3","inputs":{"thconfig":"thconfig"}}""")]
-    [InlineData("""{"version":1,"kind":"therion-project","extends":"silexgis/default@1","inputs":{"thconfig":"../x"}}""")]
-    [InlineData("""{"version":1,"kind":"therion-project","extends":"silexgis/default@1","inputs":{"thconfig":"thconfig","scale":10}}""")]
-    [InlineData("not json")]
-    public void A_definition_this_version_cannot_run_is_not_parsed(string json)
-    {
-        PipelineDefinition.Parse(json).ShouldBeNull();
-    }
-
-    [Fact]
     public void The_default_plan_fetches_compiles_in_a_sandbox_and_imports_in_order()
     {
         var input = PlannerInputFor(new CompilerState(Available: true, Confined: true, TimeoutSeconds: 600));
@@ -171,12 +145,13 @@ public class PipelineDomainTests
         plan.Steps.Select(s => (s.Id, s.Type, string.Join(',', s.DependsOn), s.Placement)).ShouldBe(
         [
             ("fetch", "git.fetch@2", "", "api"),
-            ("compile.main", "therion.compile@2", "fetch", "worker:therion"),
-            ("ingest", "ingest.upload@2", "fetch,compile.main", "api"),
+            ("inputs.main", "therion.inputs@1", "fetch", "api"),
+            ("compile.main", "therion.compile@3", "fetch,inputs.main", "worker:therion"),
+            ("ingest", "ingest.upload@3", "fetch,inputs.main,compile.main", "api"),
         ]);
 
         // Only the step that runs over the repository's content is sandboxed, with no network.
-        var compile = plan.Steps[1];
+        var compile = plan.Steps[2];
         compile.Sandbox.ShouldBe(new StepSandbox("none", "read-only", "confined"));
         plan.Steps[0].Sandbox.ShouldBeNull();
         compile.Target.ShouldBe("main");
@@ -187,20 +162,25 @@ public class PipelineDomainTests
 
         // The compile's time is the compiler's and the room around it.
         compile.Resources!.TimeoutSeconds.ShouldBe(600 + (int)PipelinePlanner.CompileAllowance.TotalSeconds);
-        plan.Steps[2].Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe(
+        plan.Steps[1].Sandbox.ShouldBeNull();
+        plan.Steps[1].Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([("source", "fetch", "source")]);
+        compile.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe(
+            [("source", "fetch", "source"), ("inputs", "inputs.main", "inputs")]);
+        plan.Steps[3].Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe(
         [
             ("source", "fetch", "source"),
+            ("inputs", "inputs.main", "inputs"),
             ("config", "compile.main", "config"),
             ("outputs", "compile.main", "outputs"),
             ("log", "compile.main", "log"),
         ]);
-        plan.Steps[2].Parameters.GetProperty("mode").GetString().ShouldBe("compiled");
+        plan.Steps[3].Parameters.GetProperty("mode").GetString().ShouldBe("compiled");
 
         // Pure: the same input makes the same plan, byte for byte, and what is stored is what is read back.
         PipelinePlanner.Plan(input).Plan!.ToJson().ShouldBe(plan.ToJson());
         var read = RunPlan.Parse(plan.ToJson()).ShouldNotBeNull();
-        read.Steps.Count.ShouldBe(3);
-        read.Steps[2].DependsOn.ShouldBe(["fetch", "compile.main"]);
+        read.Steps.Count.ShouldBe(4);
+        read.Steps[3].DependsOn.ShouldBe(["fetch", "inputs.main", "compile.main"]);
     }
 
     [Theory]

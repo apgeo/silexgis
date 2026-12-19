@@ -1,0 +1,13 @@
+encoding utf-8
+source cave.th
+layout local
+  scale 1 200
+  code tex-map
+    \def\inventedpartsdir{tex/parts}
+    \def\inventedpartsfile{more.tex}
+    \input ../../\inventedpartsdir/\inventedpartsfile
+    \input ../../tex/macros\relax
+    \input ../../tex/other.tex% a comment straight after the name
+  endcode
+endlayout
+export map -o cave.pdf -layout local

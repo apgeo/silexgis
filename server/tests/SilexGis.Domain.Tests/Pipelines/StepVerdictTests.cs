@@ -37,6 +37,27 @@ public class StepVerdictTests
     }
 
     [Fact]
+    public void A_cancellation_whose_runner_could_not_confirm_everything_ended_says_so()
+    {
+        var unsettled = new StepVerdict(
+            PipelineAttemptStatus.Cancelled,
+            PipelineFailureSentences.CompileUnsettled,
+            PipelineFailureSentences.For(PipelineFailureSentences.CompileUnsettled));
+        StepVerdict.Judge(new LaunchObservation(1, false, true, Unsettled: true), ResultReading.Valid, Result("failed", PipelineFailureSentences.CompileUnsettled), Good)
+            .ShouldBe(unsettled);
+        StepVerdict.Judge(new LaunchObservation(StepExitCodes.NotSeen, false, true, Unsettled: true), ResultReading.Missing, null, Good)
+            .ShouldBe(unsettled);
+        StepVerdict.Judge(new LaunchObservation(0, false, true, Unsettled: true), ResultReading.Valid, Result("cancelled"), Good)
+            .ShouldBe(unsettled);
+
+        // A timeout is still a timeout, and an unsettled end nobody asked to stop keeps its own code.
+        StepVerdict.Judge(new LaunchObservation(124, true, true, Unsettled: true), ResultReading.Missing, null, Good)
+            .ShouldBe(Failed(PipelineFailureSentences.StepTimeout));
+        StepVerdict.Judge(new LaunchObservation(1, false, false, Unsettled: true), ResultReading.Valid, Result("failed", PipelineFailureSentences.CompileUnsettled), Good)
+            .ShouldBe(Failed(PipelineFailureSentences.CompileUnsettled));
+    }
+
+    [Fact]
     public void Rows_3_and_4_a_refusal_exit_takes_the_steps_code_only_beside_a_refused_result()
     {
         Judge(65, false, false, ResultReading.Valid, Result("refused", "survey_pipeline.config_refused"))

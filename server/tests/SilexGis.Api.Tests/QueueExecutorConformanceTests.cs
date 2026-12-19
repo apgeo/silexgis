@@ -336,12 +336,16 @@ public abstract class ExecutorConformance : IDisposable
         await using var executor = Executor();
         var runId = await executor.StartAsync(Commit);
         var draining = executor.DrainAsync();
+        Task again;
         try
         {
             // Claimed again while the attempt is running: not opened a second time, not run twice.
+            // An executor may answer the second claim at once or keep it waiting until the first
+            // attempt has let the step go; either way nothing of it shows while the first runs.
             await Runner.WhenStarted("a").WaitAsync(TimeSpan.FromSeconds(30));
             var running = (await executor.ReadAsync(runId)).Step("a");
-            await executor.ClaimAgainAsync(running.Id).WaitAsync(TimeSpan.FromSeconds(30));
+            again = executor.ClaimAgainAsync(running.Id);
+            await Task.WhenAny(again, Task.Delay(TimeSpan.FromSeconds(1)));
             var during = (await executor.ReadAsync(runId)).Step("a");
             during.Status.ShouldBe(PipelineStatus.Running);
             during.Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Running);
@@ -353,6 +357,12 @@ public abstract class ExecutorConformance : IDisposable
         }
 
         await draining.WaitAsync(TimeSpan.FromSeconds(30));
+        await again.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // The second claim, once let in, found the attempt closed and did nothing with it.
+        var after = (await executor.ReadAsync(runId)).Step("a");
+        after.Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Succeeded);
+        DispatchedSteps().Count(s => s == "a").ShouldBe(1);
 
         // And claimed again once everything has ended.
         var before = await executor.ReadAsync(runId);

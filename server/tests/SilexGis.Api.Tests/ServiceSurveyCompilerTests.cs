@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
+using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Tests;
@@ -18,6 +19,9 @@ namespace SilexGis.Api.Tests;
 public sealed class ServiceSurveyCompilerTests : IDisposable
 {
     private const string Config = "proba.thconfig";
+
+    /// <summary>An invented commit time, 2023-11-14.</summary>
+    private const long Epoch = 1_700_000_000;
 
     private readonly string project = Path.Combine(TestScratch.Root, $"silexgis-test-servicecompiler-{Guid.NewGuid():N}", "project");
 
@@ -64,6 +68,143 @@ public sealed class ServiceSurveyCompilerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_compiles_time_and_the_lines_of_a_therion_ini_left_out_travel_both_ways_and_the_services_environment_is_remembered()
+    {
+        var fake = new FakeSurveyCompiler { Environment = "0123456789ab", IniLinesDropped = 2 };
+        await using var service = await TherionServiceHarness.StartAsync(fake);
+        var compiler = Compiler(service);
+
+        var result = await compiler.CompileAsync(Request(), new Progress<SurveyCompileProgress>(), CancellationToken.None);
+
+        fake.LastRequest.ShouldNotBeNull().SourceDateEpoch.ShouldBe(Epoch);
+        result.IniLinesDropped.ShouldBe(2);
+        (await compiler.AskVersionAsync()).ShouldNotBeNull().Environment.ShouldBe("0123456789ab");
+        compiler.Environment.ShouldBe("0123456789ab");
+    }
+
+    [Fact]
+    public async Task How_many_compiles_the_service_honours_and_what_confines_them_are_what_it_last_said()
+    {
+        var summary = StepResourceSummary.Empty(StepResourceSummary.SourceRunner) with { Confinement = ConfinementFacts.BySetpriv.ToSummary() };
+        var fake = new FakeSurveyCompiler { Confinement = ConfinementFacts.BySetpriv, Resources = summary };
+        await using (var service = await TherionServiceHarness.StartAsync(
+            fake, new Dictionary<string, string?> { ["TherionService:MaxConcurrentCompiles"] = "4" }))
+        {
+            var compiler = Compiler(service);
+            await compiler.AskVersionAsync();
+            compiler.Slots.ShouldBe(1);
+            compiler.IsolatesCompiles.ShouldBeFalse();
+            var confinement = compiler.Confinement.ShouldNotBeNull();
+            confinement.Mechanism.ShouldBe(ConfinementFacts.Landlock);
+            confinement.LandlockAbi.ShouldBeNull();
+            confinement.Scopes.ShouldBeEmpty();
+
+            var result = await compiler.CompileAsync(Request(), new Progress<SurveyCompileProgress>(), CancellationToken.None);
+            result.Resources.ShouldNotBeNull().Confinement.ShouldNotBeNull().Mechanism.ShouldBe(StepConfinement.Landlock);
+        }
+
+        await using (var service = await TherionServiceHarness.StartAsync(
+            new FakeSurveyCompiler { IsolatesCompiles = true, Confinement = ConfinementFacts.ByBubblewrap },
+            new Dictionary<string, string?> { ["TherionService:MaxConcurrentCompiles"] = "3" }))
+        {
+            var compiler = Compiler(service);
+            await compiler.AskVersionAsync();
+            compiler.Slots.ShouldBe(3);
+            compiler.IsolatesCompiles.ShouldBeTrue();
+        }
+
+        // A service that says nothing about either — an older one, or one that cannot be reached — is held to one, not kept apart.
+        var older = Compiler(new Answering(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"available\":true,\"version\":\"invented 1.0\",\"slots\":40}", System.Text.Encoding.UTF8, "application/json"),
+        }));
+        await older.AskVersionAsync();
+        older.Slots.ShouldBe(LocalSurveyCompiler.IsolatedSlots);
+        older.IsolatesCompiles.ShouldBeFalse();
+        older.Confinement.ShouldBeNull();
+
+        var silent = Compiler(new Answering(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"available\":true,\"version\":\"invented 1.0\"}", System.Text.Encoding.UTF8, "application/json"),
+        }));
+        await silent.AskVersionAsync();
+        silent.Slots.ShouldBe(1);
+
+        var down = Compiler(new Answering(_ => throw new HttpRequestException("invented: connection refused")));
+        await down.AskVersionAsync();
+        down.Slots.ShouldBe(1);
+        down.IsolatesCompiles.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_compile_without_its_time_is_refused_by_the_service_and_is_the_installations_fault_not_the_surveys()
+    {
+        var fake = new FakeSurveyCompiler();
+        await using var service = await TherionServiceHarness.StartAsync(fake);
+
+        await Should.ThrowAsync<SurveyCompilerUnavailableException>(
+            () => Compiler(service).CompileAsync(Request() with { SourceDateEpoch = null }, new Progress<SurveyCompileProgress>(), CancellationToken.None));
+
+        fake.Calls.ShouldBe(0);
+        service.Leftovers().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_service_that_refuses_the_applications_secret_is_a_fact_about_the_installation()
+    {
+        var fake = new FakeSurveyCompiler();
+        await using var service = await TherionServiceHarness.StartAsync(
+            fake, new Dictionary<string, string?> { ["SurveyCompiler:ServiceSecret"] = "invented-another-secret-0000000000" });
+        var compiler = Compiler(service);
+
+        (await compiler.AskVersionAsync()).ShouldBeNull();
+        await Should.ThrowAsync<SurveyCompilerUnavailableException>(() => CompileAsync(compiler));
+        fake.Calls.ShouldBe(0);
+
+        var bare = new ServiceSurveyCompiler(
+            service,
+            Options.Create(new SurveyCompilerOptions { Mode = SurveyCompilerOptions.ModeService, Url = "http://therion:3100" }),
+            NullLogger<ServiceSurveyCompiler>.Instance);
+        await Should.ThrowAsync<SurveyCompilerUnavailableException>(() => CompileAsync(bare));
+        fake.Calls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_compile_the_service_stopped_for_its_time_comes_back_with_what_its_launcher_measured()
+    {
+        var measured = StepResourceSummary.Empty(StepResourceSummary.SourceWait4) with
+        {
+            WallMs = 30_200,
+            UserMs = 29_000,
+            SysMs = 400,
+            MaxRssKiB = 640_000,
+            KilledBy = StepResourceSummary.KilledByTimeout,
+            LeftoversRemaining = 0,
+        };
+        await using var service = await TherionServiceHarness.StartAsync(new OutOfTimeCompiler(measured));
+
+        var stopped = await Should.ThrowAsync<SurveyCompileTimeoutException>(() => CompileAsync(Compiler(service)));
+
+        stopped.Resources.ShouldBe(measured);
+
+        await using var unmeasured = await TherionServiceHarness.StartAsync(new OutOfTimeCompiler(null));
+        (await Should.ThrowAsync<SurveyCompileTimeoutException>(() => CompileAsync(Compiler(unmeasured)))).Resources.ShouldBeNull();
+    }
+
+    /// <summary>A compiler whose every compile runs out of time, with what was measured of it, or nothing.</summary>
+    private sealed class OutOfTimeCompiler(StepResourceSummary? measured) : ISurveyCompiler
+    {
+        public bool IsAvailable => true;
+
+        public bool Confined => true;
+
+        public string? Version => FakeSurveyCompiler.FakeVersion;
+
+        public Task<SurveyCompileResult> CompileAsync(SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct) =>
+            throw new SurveyCompileTimeoutException("invented: out of time", measured);
+    }
+
+    [Fact]
     public async Task A_service_that_cannot_be_reached_or_cannot_compile_is_a_fact_about_the_installation()
     {
         var down = Compiler(new Answering(_ => throw new HttpRequestException("invented: connection refused")));
@@ -78,6 +219,91 @@ public sealed class ServiceSurveyCompilerTests : IDisposable
 
         var broken = Compiler(new Answering(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
         await Should.ThrowAsync<InvalidOperationException>(() => CompileAsync(broken));
+    }
+
+    [Fact]
+    public async Task A_compile_the_service_could_not_confirm_ended_comes_back_unsettled_not_as_a_crash()
+    {
+        var unsettled = Compiler(new Answering(request => request.RequestUri!.AbsolutePath.StartsWith("/version", StringComparison.Ordinal)
+            ? Status("{\"available\":true,\"version\":\"invented 1.0\"}")
+            : new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(new { code = SurveyCompilerServiceProtocol.UnsettledCode }), System.Text.Encoding.UTF8, "application/problem+json"),
+            }));
+        await Should.ThrowAsync<SurveyCompileUnsettledException>(() => CompileAsync(unsettled));
+
+        await using var service = await TherionServiceHarness.StartAsync(new UnsettledCompiler());
+        await Should.ThrowAsync<SurveyCompileUnsettledException>(() => CompileAsync(Compiler(service)));
+
+        var broken = Compiler(new Answering(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+        await Should.ThrowAsync<InvalidOperationException>(() => CompileAsync(broken));
+    }
+
+    /// <summary>A compiler whose every compile ends without its runner able to confirm that nothing of it still runs.</summary>
+    private sealed class UnsettledCompiler : ISurveyCompiler
+    {
+        public bool IsAvailable => true;
+
+        public bool Confined => true;
+
+        public string? Version => FakeSurveyCompiler.FakeVersion;
+
+        public Task<SurveyCompileResult> CompileAsync(SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct) =>
+            throw new SurveyCompileUnsettledException("invented: a process of the compile could not be confirmed ended");
+    }
+
+    [Fact]
+    public async Task What_the_service_last_answered_about_itself_is_kept_with_when_and_confinement_is_its_word()
+    {
+        var confined = Compiler(new Answering(_ => Status("{\"available\":true,\"version\":\"invented 1.0\",\"confinement\":\"landlock\"}")));
+        confined.StateAt.ShouldBeNull();
+        await confined.AskVersionAsync();
+        confined.State.ShouldBe(SurveyCompilerServiceState.Answered);
+        confined.StateAt.ShouldNotBeNull();
+        confined.Confined.ShouldBeTrue();
+
+        var bare = Compiler(new Answering(_ => Status("{\"available\":true,\"version\":\"invented 1.0\",\"confinement\":\"none\"}")));
+        await bare.AskVersionAsync();
+        bare.State.ShouldBe(SurveyCompilerServiceState.Answered);
+        bare.Confined.ShouldBeFalse();
+
+        var silent = Compiler(new Answering(_ => Status("{\"available\":true,\"version\":\"invented 1.0\"}")));
+        await silent.AskVersionAsync();
+        silent.Confined.ShouldBeFalse();
+
+        var cannot = Compiler(new Answering(_ => Status("{\"available\":false}")));
+        await cannot.AskVersionAsync();
+        cannot.State.ShouldBe(SurveyCompilerServiceState.CannotCompile);
+
+        var down = Compiler(new Answering(_ => throw new HttpRequestException("invented: connection refused")));
+        await down.AskVersionAsync();
+        down.State.ShouldBe(SurveyCompilerServiceState.Unreachable);
+
+        var refusing = Compiler(new Answering(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized)));
+        await refusing.AskVersionAsync();
+        refusing.State.ShouldBe(SurveyCompilerServiceState.SecretRefused);
+    }
+
+    private static HttpResponseMessage Status(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+
+    [Fact]
+    public async Task A_compile_the_service_stopped_for_writing_too_much_is_said_to_be_too_large()
+    {
+        var stopped = Compiler(new Answering(_ => new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge)
+        {
+            Content = new StringContent(
+                $"{{\"code\":\"{SurveyCompilerServiceProtocol.RunTooLargeCode}\"}}", System.Text.Encoding.UTF8, "application/problem+json"),
+        }));
+        await Should.ThrowAsync<SurveyCompileRunTooLargeException>(() => CompileAsync(stopped));
+
+        // The project itself too large to be taken is not the compile's doing.
+        var refused = Compiler(new Answering(_ => new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge)
+        {
+            Content = new StringContent("{\"code\":\"therion_service.project_too_large\"}", System.Text.Encoding.UTF8, "application/problem+json"),
+        }));
+        await Should.ThrowAsync<InvalidOperationException>(() => CompileAsync(refused));
     }
 
     [Theory]
@@ -260,7 +486,7 @@ public sealed class ServiceSurveyCompilerTests : IDisposable
         service.Leftovers().ShouldBeEmpty();
     }
 
-    private SurveyCompileRequest Request() => new(project, Config, TimeSpan.FromSeconds(60));
+    private SurveyCompileRequest Request() => new(project, Config, TimeSpan.FromSeconds(60), Epoch);
 
     private Task<SurveyCompileResult> CompileAsync(ServiceSurveyCompiler compiler) =>
         compiler.CompileAsync(Request(), new Progress<SurveyCompileProgress>(), CancellationToken.None);
@@ -272,6 +498,7 @@ public sealed class ServiceSurveyCompilerTests : IDisposable
             {
                 Mode = SurveyCompilerOptions.ModeService,
                 Url = "http://therion:3100",
+                ServiceSecret = TherionServiceHarness.Secret,
                 MaxOutputBytes = maxOutputBytes,
             }),
             NullLogger<ServiceSurveyCompiler>.Instance);

@@ -487,6 +487,10 @@ public sealed class PhotoLibrarySuspensionTests
         public ValueTask<SyncSettings> GetSyncAsync(CancellationToken ct = default) => throw NotAsked();
         public ValueTask<SurveyUploadSettings> GetSurveyUploadsAsync(CancellationToken ct = default) => throw NotAsked();
 
+        public ValueTask<RepositoryBuildSettings> GetRepositoryBuildsAsync(CancellationToken ct = default) => throw NotAsked();
+
+        public ValueTask<RepositoryBuildLimitSettings> GetRepositoryBuildLimitsAsync(CancellationToken ct = default) => throw NotAsked();
+
         public ValueTask<TestDataSettings> GetTestDataAsync(CancellationToken ct = default) => throw NotAsked();
 
         public ValueTask<MapSymbolSettings> GetMapSymbolsAsync(CancellationToken ct = default) => throw NotAsked();

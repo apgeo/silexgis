@@ -1,0 +1,4 @@
+encoding utf-8
+survey invented_main -title "Invented main"
+  input [side passage.th]
+endsurvey

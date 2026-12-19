@@ -84,6 +84,31 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_compiles_time_and_its_environment_pass_through_and_lines_left_out_of_a_therion_ini_are_counted_and_said()
+    {
+        var compiler = new StandInCompiler { SaysEnvironment = "0123456789ab", IniLinesDropped = 2 };
+        var runner = Runner(compiler);
+        var lines = new Lines();
+
+        var (outcome, _) = await RunAsync(runner, ["lox"], lines: lines, sourceDateEpoch: 1_700_000_000);
+
+        compiler.LastRequest.ShouldNotBeNull().SourceDateEpoch.ShouldBe(1_700_000_000);
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Tool.ShouldNotBeNull().Environment.ShouldBe("0123456789ab");
+        runner.Capabilities.ToolEnvironment.ShouldBe("0123456789ab");
+        using var data = JsonDocument.Parse(result.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("sourceDateEpoch").GetInt64().ShouldBe(1_700_000_000);
+        data.RootElement.GetProperty(TherionCompileStepRunner.IniLinesDroppedMember).GetInt32().ShouldBe(2);
+        lines.Text.ShouldContain("2 line(s) of the repository's therion.ini were left out");
+
+        // A request written without a time is given the floor, never a clock's.
+        var (again, _) = await RunAsync(Runner(compiler), ["lox"]);
+        compiler.LastRequest.SourceDateEpoch.ShouldBe(CompileEpoch.Floor);
+        using var againData = JsonDocument.Parse(again.Result.ShouldNotBeNull().Data!.Value.GetRawText());
+        againData.RootElement.GetProperty(TherionCompileStepRunner.IniLinesDroppedMember).GetInt32().ShouldBe(2);
+    }
+
+    [Fact]
     public async Task A_link_deep_inside_an_output_is_refused_and_nothing_is_kept()
     {
         // The link's target is a file of the test's own, readable and writable by this account, so
@@ -536,10 +561,40 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
         var (timedOut, _) = await RunAsync(Runner(new StandInCompiler { Throws = new TimeoutException() }), ["lox"]);
         timedOut.ExitCode.ShouldBe(StepExitCodes.TimedOut);
         timedOut.TimedOut.ShouldBeTrue();
+        timedOut.Resources.ShouldBeNull();
 
         var unreachable = Runner(new StandInCompiler { Throws = new SurveyCompilerUnavailableException("invented outage") });
         (await Should.ThrowAsync<StepTransientException>(RunAsync(unreachable, ["lox"])))
             .Code.ShouldBe(SurveyPipelineFailures.CompilerUnavailable);
+    }
+
+    [Fact]
+    public async Task A_compile_stopped_for_its_time_keeps_what_the_launcher_measured_and_says_the_time_ended_it()
+    {
+        // The launcher's report of a compile the runner's net ended names the stop it was sent, not
+        // the time: the step's own record says what ended it.
+        var measured = StepResourceSummary.Empty(StepResourceSummary.SourceWait4) with
+        {
+            WallMs = 61_000,
+            UserMs = 58_000,
+            SysMs = 900,
+            MaxRssKiB = 812_000,
+            KilledBy = StepResourceSummary.KilledByCancel,
+            LeftoversRemaining = 0,
+        };
+
+        var (outcome, _) = await RunAsync(
+            Runner(new StandInCompiler { Throws = new SurveyCompileTimeoutException("invented: out of time", measured) }), ["lox"]);
+
+        outcome.ExitCode.ShouldBe(StepExitCodes.TimedOut);
+        outcome.TimedOut.ShouldBeTrue();
+        var kept = outcome.Resources.ShouldNotBeNull();
+        kept.Source.ShouldBe(StepResourceSummary.SourceWait4);
+        kept.UserMs.ShouldBe(58_000);
+        kept.SysMs.ShouldBe(900);
+        kept.MaxRssKiB.ShouldBe(812_000);
+        kept.WallMs.ShouldBe(61_000);
+        kept.KilledBy.ShouldBe(StepResourceSummary.KilledByTimeout);
     }
 
     [Fact]
@@ -552,6 +607,14 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
         var unconfined = Runner(new StandInCompiler { IsConfined = false }).Capabilities;
         SandboxRequirements.Unmet(PipelineSteps.Find(PipelineSteps.TherionCompile)!.Sandbox, unconfined).ShouldNotBeEmpty();
         SandboxRequirements.Unmet(PipelineSteps.Find(PipelineSteps.TherionCompile)!.Sandbox, Runner(new StandInCompiler()).Capabilities).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Each_job_is_kept_from_the_others_only_when_the_compiler_says_its_compiles_cannot_reach_each_other()
+    {
+        Runner(new StandInCompiler()).Capabilities.PerJobIsolation.ShouldBeFalse();
+        Runner(new StandInCompiler { IsolatesCompiles = true }).Capabilities.PerJobIsolation.ShouldBeTrue();
+        Runner(new StandInCompiler { IsolatesCompiles = true, IsConfined = false }).Capabilities.PerJobIsolation.ShouldBeFalse();
     }
 
     private const string SecretText = "invented secret the build must never keep";
@@ -625,6 +688,147 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
         return compiler;
     }
 
+    [Fact]
+    public async Task A_compile_is_told_it_runs_alone_only_when_one_compile_at_a_time_is_let_in()
+    {
+        var alone = new StandInCompiler();
+        await RunAsync(Runner(alone), ["lox"]);
+        alone.LastRequest.ShouldNotBeNull().RunsAlone.ShouldBeTrue();
+
+        var two = new StandInCompiler { IsolatesCompiles = true, Slots = 2 };
+        var turns = new CompileTurns(Options.Create(new SurveyCompilerOptions { MaxConcurrentCompiles = 2 }), two);
+        await RunAsync(Runner(two, turns), ["lox"]);
+        two.LastRequest.ShouldNotBeNull().RunsAlone.ShouldBeFalse(
+            "another compile may hold the second turn beside it, and a kill the container counted could be that one's");
+    }
+
+    [Fact]
+    public async Task After_a_compile_ends_unsettled_none_is_told_it_runs_alone_until_what_it_left_can_no_longer_run()
+    {
+        var unsettled = new StandInCompiler { Throws = new SurveyCompileUnsettledException("An invented compile left something running.") };
+        var compiler = new StandInCompiler();
+        var clock = new TestTimeProvider(DateTimeOffset.UtcNow);
+        var options = new SurveyCompilerOptions();
+        var turns = new CompileTurns(Options.Create(options), compiler, clock);
+        turns.RunsAlone.ShouldBeTrue();
+
+        var (outcome, _) = await RunAsync(Runner(unsettled, turns), ["lox"]);
+        outcome.Unsettled.ShouldBeTrue();
+        turns.InUse.ShouldBe(0, "the turn of an unsettled compile was kept for good");
+        turns.RunsAlone.ShouldBeFalse("a compile after an unsettled one would be taken as running alone");
+
+        await RunAsync(Runner(compiler, turns), ["lox"]);
+        compiler.LastRequest.ShouldNotBeNull().RunsAlone.ShouldBeFalse();
+
+        // Once anything a compile started can no longer be running, a compile runs alone again.
+        clock.Now += PipelineWork.StaleAfter((int)options.Timeout.TotalSeconds);
+        turns.RunsAlone.ShouldBeTrue();
+        await RunAsync(Runner(compiler, turns), ["lox"]);
+        compiler.LastRequest.ShouldNotBeNull().RunsAlone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_compile_begins_only_once_it_has_a_turn_and_says_it_waits_meanwhile()
+    {
+        var compiler = new StandInCompiler();
+        var turns = new CompileTurns(Options.Create(new SurveyCompilerOptions()), compiler);
+        var held = turns.TryTake().ShouldNotBeNull();
+        var stages = new StageRecorder();
+        var invocation = await InvocationAsync(["lox"], progress: stages);
+
+        var execution = await Runner(compiler, turns).DispatchAsync(invocation, CancellationToken.None);
+        await WaitUntilAsync(() => turns.Waiting == 1, "the compile never asked for a turn");
+        await Task.Delay(300);
+
+        execution.Started.IsCompleted.ShouldBeFalse("the step said it had begun while it still waited for a turn");
+        compiler.Calls.ShouldBe(0);
+        stages.Codes.ShouldContain(StepProgressCodes.CompileWaiting);
+
+        held.Dispose();
+        await execution.Started.WaitAsync(TimeSpan.FromSeconds(10));
+        var outcome = await execution.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+        outcome.ExitCode.ShouldBe(StepExitCodes.Ok);
+        compiler.Calls.ShouldBe(1);
+        turns.InUse.ShouldBe(0);
+        stages.Codes[0].ShouldBe(StepProgressCodes.CompileWaiting);
+    }
+
+    [Fact]
+    public async Task A_compile_stopped_while_it_waits_for_a_turn_ends_cancelled_and_takes_no_turn()
+    {
+        var compiler = new StandInCompiler();
+        var turns = new CompileTurns(Options.Create(new SurveyCompilerOptions()), compiler);
+        using var held = turns.TryTake().ShouldNotBeNull();
+        var runner = Runner(compiler, turns);
+        var execution = await runner.DispatchAsync(await InvocationAsync(["lox"]), CancellationToken.None);
+        await WaitUntilAsync(() => turns.Waiting == 1, "the compile never asked for a turn");
+
+        await runner.CancelAsync(execution, CancellationToken.None);
+
+        var outcome = await execution.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        outcome.Result.ShouldNotBeNull().Status.ShouldBe(StepContract.StatusCancelled);
+        execution.Started.IsCompleted.ShouldBeFalse();
+        compiler.Calls.ShouldBe(0);
+        turns.Waiting.ShouldBe(0);
+        turns.InUse.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_compile_that_waits_longer_than_allowed_for_a_turn_is_the_compiler_being_busy_for_now()
+    {
+        var compiler = new StandInCompiler();
+        var turns = new CompileTurns(Options.Create(new SurveyCompilerOptions()), compiler);
+        using var held = turns.TryTake().ShouldNotBeNull();
+        var runner = Runner(compiler, turns, new PipelineOptions { CompileQueueWait = TimeSpan.FromMilliseconds(300) });
+
+        var execution = await runner.DispatchAsync(await InvocationAsync(["lox"]), CancellationToken.None);
+
+        var busy = await Should.ThrowAsync<StepTransientException>(() => execution.Completion.WaitAsync(TimeSpan.FromSeconds(10)));
+        busy.Code.ShouldBe(PipelineFailureSentences.CompilerBusy);
+        execution.Started.IsCompleted.ShouldBeFalse();
+        compiler.Calls.ShouldBe(0);
+        turns.Waiting.ShouldBe(0);
+        turns.InUse.ShouldBe(1);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string what)
+    {
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            DateTime.UtcNow.ShouldBeLessThan(until, what);
+            await Task.Delay(20);
+        }
+    }
+
+    /// <summary>The stages a step reported, in order, recorded as they are reported.</summary>
+    private sealed class StageRecorder : IProgress<StepProgress>
+    {
+        private readonly List<string> codes = [];
+
+        public List<string> Codes
+        {
+            get
+            {
+                lock (codes)
+                {
+                    return [.. codes];
+                }
+            }
+        }
+
+        public void Report(StepProgress value)
+        {
+            if (value.Code is { } code)
+            {
+                lock (codes)
+                {
+                    codes.Add(code);
+                }
+            }
+        }
+    }
+
     private static void Refused(StepLaunchOutcome outcome, string code)
     {
         outcome.ExitCode.ShouldBe(1);
@@ -639,10 +843,11 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
             Options.Create(new SurveyCompilerOptions { Mode = SurveyCompilerOptions.ModeLocal, TimeoutSeconds = 120 }),
             NullLogger<LocalSurveyCompiler>.Instance));
 
-    private TherionCompileStepRunner Runner(ISurveyCompiler compiler) =>
+    private TherionCompileStepRunner Runner(ISurveyCompiler compiler, CompileTurns? turns = null, PipelineOptions? pipeline = null) =>
         new(
             compiler,
-            Options.Create(new PipelineOptions()),
+            turns ?? new CompileTurns(Options.Create(new SurveyCompilerOptions()), compiler),
+            Options.Create(pipeline ?? new PipelineOptions()),
             Options.Create(new SurveyCompilerOptions { TimeoutSeconds = 60 }),
             TimeProvider.System,
             NullLogger<TherionCompileStepRunner>.Instance);
@@ -658,7 +863,26 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
         IReadOnlyList<(string Name, string Text)>? extra = null,
         IStepLogSink? lines = null,
         string survey = "survey invented\nendsurvey\n",
-        bool? scaleGiven = null)
+        bool? scaleGiven = null,
+        long? sourceDateEpoch = null)
+    {
+        var invocation = await InvocationAsync(exports, outputIds, limits, config, extra, lines, survey, scaleGiven, sourceDateEpoch: sourceDateEpoch);
+        var execution = await runner.DispatchAsync(invocation, CancellationToken.None);
+        return (await execution.Completion, invocation.Folders);
+    }
+
+    /// <summary>An attempt of a compile over an invented snapshot, as the engine hands one to its runner.</summary>
+    private async Task<StepInvocation> InvocationAsync(
+        IReadOnlyList<string> exports,
+        IReadOnlyDictionary<string, string>? outputIds = null,
+        StepLimits? limits = null,
+        string config = Config,
+        IReadOnlyList<(string Name, string Text)>? extra = null,
+        IStepLogSink? lines = null,
+        string survey = "survey invented\nendsurvey\n",
+        bool? scaleGiven = null,
+        IProgress<StepProgress>? progress = null,
+        long? sourceDateEpoch = null)
     {
         var attempt = Guid.NewGuid();
         var folders = StepFolders.Create(Path.Combine(root, "work"), attempt);
@@ -700,9 +924,8 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
             600,
             null,
             limits ?? Limits(),
-            null);
-        var execution = await runner.DispatchAsync(new StepInvocation(request, folders, lines ?? new Lines(), new Progress<StepProgress>()), CancellationToken.None);
-        return (await execution.Completion, folders);
+            sourceDateEpoch);
+        return new StepInvocation(request, folders, lines ?? new Lines(), progress ?? new Progress<StepProgress>());
     }
 
     private static string Expected(string project, string output) =>
@@ -776,6 +999,10 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
 
         public bool IsConfined { get; init; } = true;
 
+        public bool IsolatesCompiles { get; init; }
+
+        public int Slots { get; init; } = 1;
+
         public bool LogSaysFailed { get; init; }
 
         public bool WritesNothing { get; init; }
@@ -796,6 +1023,17 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
 
         public int Calls { get; private set; }
 
+        /// <summary>The fingerprint of the environment it says it compiles in.</summary>
+        public string? SaysEnvironment { get; init; }
+
+        /// <summary>How many lines of a therion.ini it says it left out.</summary>
+        public int IniLinesDropped { get; init; }
+
+        /// <summary>The last request it was given.</summary>
+        public SurveyCompileRequest? LastRequest { get; private set; }
+
+        string? ISurveyCompiler.Environment => SaysEnvironment;
+
         public bool IsAvailable => Available;
 
         public bool Confined => IsConfined;
@@ -805,6 +1043,7 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
         public async Task<SurveyCompileResult> CompileAsync(SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
         {
             Calls++;
+            LastRequest = request;
             if (Throws is not null)
             {
                 throw Throws;
@@ -847,7 +1086,7 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
 
             log.Append("compilation time: 1 sec\n");
             AfterWriting?.Invoke(request.ProjectDirectory);
-            return new SurveyCompileResult(!LogSaysFailed, LogSaysFailed ? 1 : 0, log.ToString(), written, "invented tail");
+            return new SurveyCompileResult(!LogSaysFailed, LogSaysFailed ? 1 : 0, log.ToString(), written, "invented tail", IniLinesDropped);
         }
     }
 }

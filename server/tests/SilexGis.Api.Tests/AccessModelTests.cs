@@ -138,9 +138,20 @@ public sealed class AccessModelTests : IAsyncLifetime, IDisposable, IClassFixtur
             .Where(m => m.MemberKind == AccessSubjectKind.CavingGroup && m.MemberId == groupId)
             .Select(m => m.PermissionGroupId)
             .SingleAsync();
-        var starter = await db.AccessEntries.AsNoTracking()
+        var entries = await db.AccessEntries.AsNoTracking()
             .Where(e => e.PermissionGroupId == membersGroupId)
             .ToListAsync();
+
+        // The club's linked repositories: members work with them — see, change, build, stop, read
+        // logs — and unlink, grant and hand over nothing. A link is not created inside anything
+        // and has no position, so the entry carries neither Create nor the exact view.
+        var links = entries.Where(e => e.Domain == AccessDomain.PipelineProjects).ShouldHaveSingleItem();
+        links.Effect.ShouldBe(AccessEffect.Allow);
+        links.ScopeKind.ShouldBe(AccessScopeKind.CavingGroup);
+        links.ScopeId.ShouldBe(groupId);
+        links.Actions.ShouldBe(AccessAction.Read | AccessAction.Write | AccessAction.Execute);
+
+        var starter = entries.Where(e => e.Domain != AccessDomain.PipelineProjects).ToList();
         starter.ShouldAllBe(e => e.Effect == AccessEffect.Allow
             && e.ScopeKind == AccessScopeKind.CavingGroup && e.ScopeId == groupId
             && (e.Actions & (AccessAction.Read | AccessAction.Write | AccessAction.Create))
