@@ -13,6 +13,14 @@ public interface IAccessService
     Task<AccessDecision> DecideAsync(
         AccessContext? ctx, AccessAction action, IProtectedEntity entity, CancellationToken ct = default);
 
+    /// <summary>
+    /// Decides one action on one protected row by the caller's entries alone
+    /// (<see cref="AccessEvaluator.DecideByEntries"/>): neither full administration nor owning
+    /// the row, its audience or an attachment gives it. Null context → deny.
+    /// </summary>
+    Task<AccessDecision> DecideByEntriesAsync(
+        AccessContext? ctx, AccessAction action, IProtectedEntity entity, CancellationToken ct = default);
+
     /// <summary>All action flags the caller holds on the row (UI capability hints).</summary>
     Task<AccessAction> EffectiveAsync(
         AccessContext? ctx, IProtectedEntity entity, CancellationToken ct = default);

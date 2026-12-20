@@ -120,7 +120,9 @@ public static class PipelineTemplateRules
             }
         }
 
-        Body(body, "/body", properties, problems);
+        var mayExpand = string.Equals(
+            PipelineTemplates.NamespaceOf(Text(document["name"]) ?? ""), PipelineTemplates.BuiltInNamespace, StringComparison.Ordinal);
+        Body(body, "/body", properties, mayExpand, problems);
         if (problems.Count > 0)
         {
             return problems;
@@ -188,10 +190,25 @@ public static class PipelineTemplateRules
     }
 
     // A template's body is at most a document's size, parsed with the JSON reader's own depth limit.
-    private static void Body(JsonNode? node, string pointer, JsonObject declared, List<PipelineProblem> problems)
+    private static void Body(JsonNode? node, string pointer, JsonObject declared, bool mayExpand, List<PipelineProblem> problems)
     {
         switch (node)
         {
+            case JsonObject members when members.ContainsKey(PipelineTemplates.ExpandKey):
+                // An expansion runs code of SilexGIS's own; an installation's template is somebody's
+                // typing and stays within whole-value replacement.
+                if (!mayExpand)
+                {
+                    Add(problems, new PipelineProblem(
+                        BodyCode, "Only a template shipped with SilexGIS may hold \"$expand\".", Pointer: pointer));
+                }
+                else if (!PipelineTemplates.IsExpansion(members, out var function) || !PipelineTemplates.Expansions.Contains(function))
+                {
+                    Add(problems, new PipelineProblem(
+                        BodyCode, "An expansion is an object with one member, \"$expand\", naming one SilexGIS has.", Pointer: pointer));
+                }
+
+                break;
             case JsonObject members when members.ContainsKey(PipelineTemplates.PlaceholderKey):
                 if (members.Count != 1 || Text(members[PipelineTemplates.PlaceholderKey]) is not { } name)
                 {
@@ -208,18 +225,19 @@ public static class PipelineTemplateRules
             case JsonObject members:
                 foreach (var (key, child) in members)
                 {
-                    Body(child, JsonPointers.Append(pointer, key), declared, problems);
+                    Body(child, JsonPointers.Append(pointer, key), declared, mayExpand, problems);
                 }
 
                 break;
             case JsonArray items:
                 for (var i = 0; i < items.Count; i++)
                 {
-                    Body(items[i], JsonPointers.Append(pointer, i), declared, problems);
+                    Body(items[i], JsonPointers.Append(pointer, i), declared, mayExpand, problems);
                 }
 
                 break;
-            case JsonValue value when Text(value) is { } text && text.Contains(PipelineTemplates.PlaceholderKey, StringComparison.Ordinal):
+            case JsonValue value when Text(value) is { } text
+                && (text.Contains(PipelineTemplates.PlaceholderKey, StringComparison.Ordinal) || text.Contains(PipelineTemplates.ExpandKey, StringComparison.Ordinal)):
                 Add(problems, new PipelineProblem(
                     BodyCode, "An input's value replaces a whole value; it is never put inside a text.", Pointer: pointer));
                 break;

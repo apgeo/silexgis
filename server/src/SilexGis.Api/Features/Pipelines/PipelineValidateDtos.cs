@@ -31,8 +31,9 @@ public sealed record ValidatedProblemDto(string Code, string Message, int? Line,
 
 /// <summary>One output of a resolved target.</summary>
 /// <param name="Id">The id it is known by.</param>
-/// <param name="Export">The export of the catalogue it is.</param>
-public sealed record ValidatedOutputDto(string Id, string Export);
+/// <param name="Export">The export of the catalogue it is; null for a file the configuration's own exports write.</param>
+/// <param name="FromThconfig">The file the configuration's own exports write, relative to the repository's root; null for an export of the catalogue.</param>
+public sealed record ValidatedOutputDto(string Id, string? Export, string? FromThconfig);
 
 /// <summary>One target of the definition, resolved.</summary>
 /// <param name="Thconfig">The Therion configuration, relative to the repository's root, in normal form.</param>

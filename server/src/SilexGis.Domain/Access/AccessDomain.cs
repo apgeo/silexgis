@@ -189,8 +189,9 @@ public enum AccessDomain : short
     /// names: a link's id written under the feature domain names nothing, so "let her build this
     /// repository" could not be granted without granting the cave. Read sees a link; Write edits
     /// its settings (and, with Write on the cave, where it fetches from); Execute builds, stops
-    /// and reads logs; Delete unlinks; ManagePermissions grants and hands over. Share is held
-    /// back for publishing a build and gates nothing yet; Create and ViewExactLocation mean
+    /// and reads logs; Delete unlinks; ManagePermissions grants and hands over. Share publishes a
+    /// build into its caves, and is held only by a rule that names it — owning the link or full
+    /// administration does not give it; Create and ViewExactLocation mean
     /// nothing here — linking is a change of the cave, and a link has no position of its own.
     /// </para>
     /// </summary>

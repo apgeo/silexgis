@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -30,8 +31,8 @@ public sealed class PipelineGitException(string code, string message) : Exceptio
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing is checked out. A commit is fetched into an empty bare repository of its own and its
-/// files are written out by <c>git archive</c> as a tar stream, so no working tree, hook,
+/// Nothing is checked out. A commit is fetched into an empty bare repository of its own and the
+/// files of its tree are written out by <c>git archive</c> as a tar stream, so no working tree, hook,
 /// attribute filter or submodule of the repository ever runs or is written to disk here; what the
 /// stream holds is unpacked later, by code that refuses links and bounds the size.
 /// </para>
@@ -152,7 +153,22 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
                 throw new PipelineGitException(FailedCode, "git did not say which commit it fetched.");
             }
 
-            await RunAsync(["-C", repository, "archive", "--format=tar", sha], source, home, destination, null, ct);
+            // The commit's tree is archived, not the commit: for a commit git fills the placeholders
+            // of files marked export-subst in the repository's attributes with the commit's own
+            // details — its id, committer, date — so two commits holding the same files would
+            // build different content. A tree's archive carries no commit header and would stamp
+            // its entries with the time of day, so they are stamped with the commit's time here,
+            // which is what a build takes as its epoch.
+            var committed = new StringBuilder();
+            await RunAsync(["-C", repository, "show", "-s", "--format=%ct", sha], source, home, null, committed, ct);
+            if (!long.TryParse(committed.ToString().Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var seconds))
+            {
+                throw new PipelineGitException(FailedCode, "git did not say when the commit was made.");
+            }
+
+            await RunAsync(
+                ["-C", repository, "archive", "--format=tar", "--mtime=@" + seconds.ToString(CultureInfo.InvariantCulture), sha + "^{tree}"],
+                source, home, destination, null, ct);
             return sha;
         }
         finally

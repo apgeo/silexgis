@@ -19,7 +19,13 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="LocalRepositories">Whether a repository may be named by a path on the server.</param>
 /// <param name="FileSchema">The name the pipeline file's JSON Schema is served under, at <c>/api/v1/pipelines/schema/{name}</c>.</param>
 /// <param name="TemplateSchema">The name the JSON Schema of a template's document is served under, at the same route.</param>
-public sealed record PipelineStatusDto(bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema, string TemplateSchema);
+/// <param name="PublishEveryBuildOffered">
+/// Whether a link may be set to publish every successful build automatically, with nobody looking.
+/// Off unless the operator turns it on; publishing after an approval and by hand are always offered.
+/// </param>
+public sealed record PipelineStatusDto(
+    bool Enabled, bool CompilerAvailable, int PollMinutes, bool LocalRepositories, string FileSchema, string TemplateSchema,
+    bool PublishEveryBuildOffered);
 
 /// <summary>A repository linked to a cave. The token is never answered; only whether there is one.</summary>
 /// <param name="EveryCommit">
@@ -45,7 +51,14 @@ public sealed record PipelineStatusDto(bool Enabled, bool CompilerAvailable, int
 /// <param name="StoreLimitBytes">The space limit its builds are held to: <paramref name="StoreMaxBytes"/>, else the installation's per-repository limit; null for none.</param>
 /// <param name="CanSetStoreLimit">Whether the caller may set <paramref name="StoreMaxBytes"/>: full administrators only.</param>
 /// <param name="MaxKeptRuns">How many of its builds may be kept at once.</param>
-public sealed record PipelineProjectDto(
+/// <param name="Publishing">How its releases reach its caves: by hand or automatically, in whose name, and whether that is paused.</param>
+/// <param name="AutoPublish">
+/// On the answer of a change of where it is fetched from or of its settings, what that did to its
+/// automatic publishing: <c>unchanged</c>; <c>switchedOff</c>, because the caller could not publish
+/// it themselves and it ran in somebody else's name; <c>takenOver</c>, because the caller could, and
+/// it now runs in theirs with nothing agreed to yet. Null on every other answer.
+/// </param>
+public sealed partial record PipelineProjectDto(
     Guid Id,
     Guid CaveId,
     Guid? CaveSurveyId,
@@ -75,7 +88,27 @@ public sealed record PipelineProjectDto(
     long? StoreMaxBytes,
     long? StoreLimitBytes,
     bool CanSetStoreLimit,
-    int MaxKeptRuns);
+    int MaxKeptRuns,
+    PipelinePublishingDto Publishing,
+    string? AutoPublish = null);
+
+/// <summary>How a linked repository's releases reach its caves.</summary>
+/// <param name="Mode">
+/// <c>manual</c>: each waits for somebody to publish it; <c>afterApproval</c>: one whose change was
+/// approved in SilexGIS is published automatically; <c>everyBuild</c>: every successful build is.
+/// </param>
+/// <param name="By">In whose name automatic publishing runs; null when it publishes by hand or that account is gone.</param>
+/// <param name="Since">When automatic publishing was switched on in that name.</param>
+/// <param name="Powers">What that account agreed automatic publishing may do, by the powers' names.</param>
+/// <param name="PausedCode">Why automatic publishing is publishing nothing until somebody publishes by hand, as a stable code; null while it is not paused.</param>
+/// <param name="PausedSince">When that pause began.</param>
+public sealed record PipelinePublishingDto(
+    PipelinePublishMode Mode,
+    PipelineOwnerDto? By,
+    DateTimeOffset? Since,
+    IReadOnlyList<string> Powers,
+    string? PausedCode,
+    DateTimeOffset? PausedSince);
 
 /// <summary>One step of a build.</summary>
 /// <param name="StepId">The step's id within the plan, such as <c>fetch</c> or <c>compile.main</c>.</param>
@@ -187,7 +220,14 @@ public sealed record PipelineWarningDto(string Code, string Message);
 /// <param name="KeptAt">When it was marked to be kept; null when it is not kept. A kept build is never removed automatically.</param>
 /// <param name="KeptNote">Why it is kept, in the words of who kept it; null for none.</param>
 /// <param name="CanKeep">Whether the caller may keep it, or stop keeping it, now: it has ended and they may build the repository.</param>
-public sealed record PipelineRunDto(
+/// <param name="TrialScale">
+/// For a trial build, the scale it was asked to draw at in place of its settings', as 1 to this;
+/// null for an ordinary build. A trial makes no version of the survey and changes nothing.
+/// </param>
+/// <param name="MapTooLarge">What its compile says of a map too large for a page at its scale, with the scales to try; null when every map was drawn.</param>
+/// <param name="CanTryScale">Whether the caller may try a smaller scale now: its map was too large, and they may build the repository.</param>
+/// <param name="CanUseScale">Whether the caller may take this trial's scale for good: a trial that drew every map, and they may change the link's settings.</param>
+public sealed partial record PipelineRunDto(
     Guid Id,
     PipelineTrigger Trigger,
     string Ref,
@@ -213,7 +253,24 @@ public sealed record PipelineRunDto(
     bool Superseded,
     DateTimeOffset? KeptAt,
     string? KeptNote,
-    bool CanKeep);
+    bool CanKeep,
+    int? TrialScale,
+    PipelineMapTooLargeDto? MapTooLarge,
+    bool CanTryScale,
+    bool CanUseScale);
+
+/// <summary>A map that was too large for one page at the scale a build drew it at, and the scales to try instead.</summary>
+/// <param name="DrawnAt">The scale it was drawn at, as 1 to this.</param>
+/// <param name="PageLongestM">About how long the page's longest side would have been there, in metres; null when the compile's log did not measure the survey.</param>
+/// <param name="MaximalScale">The largest scale Therion said the map fits at, as 1 to this; null when it did not say.</param>
+/// <param name="Proposals">Up to three scales at which the map is reckoned to fit, smallest number first.</param>
+public sealed record PipelineMapTooLargeDto(int DrawnAt, double? PageLongestM, int? MaximalScale, IReadOnlyList<PipelineScaleProposalDto> Proposals);
+
+/// <summary>A scale to try, with about how large the plan would be there.</summary>
+/// <param name="Scale">The scale, as 1 to this.</param>
+/// <param name="WidthM">The plan's width on paper, east to west, in metres; null when the survey was not measured.</param>
+/// <param name="HeightM">The plan's height on paper, south to north, in metres; null when the survey was not measured.</param>
+public sealed record PipelineScaleProposalDto(int Scale, double? WidthM, double? HeightM);
 
 /// <summary>A piece of a step's log: whole chunks from the one holding the offset asked for.</summary>
 /// <param name="Offset">Where <paramref name="Text"/> starts in the log, in bytes: at or before the offset asked for.</param>

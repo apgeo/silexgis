@@ -8,6 +8,19 @@ public enum PipelineProjectKind : short
     Therion = 0,
 }
 
+/// <summary>How a link's releases reach its cave. Stored as smallint; append, never renumber.</summary>
+public enum PipelinePublishMode : short
+{
+    /// <summary>A release waits until somebody publishes it.</summary>
+    Manual = 0,
+
+    /// <summary>A release of a change approved in SilexGIS is published by itself; any other waits.</summary>
+    AfterApproval = 1,
+
+    /// <summary>Every successful build of the branch is published by itself, with nobody looking.</summary>
+    EveryBuild = 2,
+}
+
 /// <summary>
 /// A git repository linked to a cave, built whenever the head of its branch changes or someone
 /// asks, each build becoming the next version of one survey of the cave.
@@ -121,6 +134,32 @@ public class PipelineProject : ITimestamped, IProtectedEntity
 
     /// <summary>When the pause began; null with <see cref="WatchPausedCode"/>.</summary>
     public DateTimeOffset? WatchPausedSince { get; set; }
+
+    /// <summary>Whether releases wait for somebody to publish them, which is the default, or are published by themselves.</summary>
+    public PipelinePublishMode PublishMode { get; set; } = PipelinePublishMode.Manual;
+
+    /// <summary>
+    /// The account automatic publishing runs as: whoever switched it on, or took it over. Null
+    /// while it is off, and once that account is gone — then it pauses.
+    /// </summary>
+    public Guid? AutoPublishBy { get; set; }
+
+    /// <summary>When automatic publishing was switched on, or passed to another account.</summary>
+    public DateTimeOffset? AutoPublishSince { get; set; }
+
+    /// <summary>The powers that account acknowledged for automatic publishing; emptied when the name moves.</summary>
+    public string[] AutoPublishPowers { get; set; } = [];
+
+    /// <summary>Why automatic publishing is not happening, as a stable code; null when nothing stops it.</summary>
+    public string? PublishPausedCode { get; set; }
+
+    public DateTimeOffset? PublishPausedSince { get; set; }
+
+    /// <summary>
+    /// When the link's owner was sent the one notice that builds now wait for somebody to publish
+    /// them; null until then. What makes "once" hold across restarts.
+    /// </summary>
+    public DateTimeOffset? PublishArrivalNotifiedAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

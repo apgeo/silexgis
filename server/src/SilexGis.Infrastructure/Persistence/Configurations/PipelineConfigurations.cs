@@ -36,6 +36,9 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.Visibility).HasConversion<short>();
         builder.Property(x => x.Template).HasMaxLength(TemplateReferenceLength);
         builder.Property(x => x.WatchPausedCode).HasMaxLength(CodeLength);
+        builder.Property(x => x.PublishMode).HasConversion<short>();
+        builder.Property(x => x.AutoPublishPowers).HasDefaultValueSql("'{}'::text[]");
+        builder.Property(x => x.PublishPausedCode).HasMaxLength(PipelinePublicationConfiguration.CodeLength);
 
         // A project goes with its cave. The survey it built into stays when the project goes:
         // its versions are the cave's survey, and the project was only how they arrived.
@@ -47,6 +50,12 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
         // club that dissolves leaves its links standing without one.
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CavingGroup>().WithMany().HasForeignKey(x => x.CavingGroupId).OnDelete(DeleteBehavior.SetNull);
+
+        // Automatic publishing runs in a named account's name, which does not hold the account
+        // down: when it goes, the name goes null and publishing pauses.
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.AutoPublishBy).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.AutoPublishBy, "ix_pipeline_projects_auto_publish_by")
+            .HasDatabaseName("ix_pipeline_projects_auto_publish_by");
 
         builder.HasIndex(x => x.OwnerUserId, "ix_pipeline_projects_owner_user_id")
             .HasDatabaseName("ix_pipeline_projects_owner_user_id");
@@ -86,7 +95,9 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
 
     public void Configure(EntityTypeBuilder<PipelineRun> builder)
     {
-        builder.ToTable("pipeline_runs");
+        // A trial's scale is one a build draws at, as the request's check holds it.
+        builder.ToTable("pipeline_runs", t => t.HasCheckConstraint(
+            "ck_pipeline_runs_trial_scale", "trial_scale IS NULL OR (trial_scale >= 50 AND trial_scale <= 100000)"));
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Trigger).HasConversion<short>();
         builder.Property(x => x.Status).HasConversion<short>();
@@ -117,6 +128,11 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
             .HasDatabaseName("ix_pipeline_runs_project_created");
         builder.HasIndex(x => x.SurveyUploadId, "ix_pipeline_runs_survey_upload_id")
             .HasDatabaseName("ix_pipeline_runs_survey_upload_id");
+
+        // The release a build recorded, or found standing; a release goes only with its link.
+        builder.HasOne<PipelineRelease>().WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.ReleaseId, "ix_pipeline_runs_release_id")
+            .HasDatabaseName("ix_pipeline_runs_release_id");
 
         // The kept builds of a project, counted against their limit and listed apart.
         builder.HasIndex(x => x.PipelineProjectId, "ix_pipeline_runs_kept")

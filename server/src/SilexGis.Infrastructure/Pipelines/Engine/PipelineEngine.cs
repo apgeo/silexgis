@@ -12,6 +12,7 @@ using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
 
@@ -99,8 +100,8 @@ public sealed partial class PipelineEngine(
     /// <summary>The id of the step every run starts with, before it has a plan.</summary>
     public const string FetchStepId = PipelinePlanner.FetchStepId;
 
-    /// <summary>The step whose result names the survey version a build became.</summary>
-    public const string IngestStepId = PipelinePlanner.IngestStepId;
+    /// <summary>The step whose result names the release a build recorded or found standing.</summary>
+    public const string ReleaseStepId = PipelinePlanner.ReleaseStepId;
 
     /// <summary>How long a step's job must have ended, with the step left open, before the step is failed as lost.</summary>
     public static readonly TimeSpan OrphanAfter = TimeSpan.FromSeconds(60);
@@ -779,6 +780,11 @@ public sealed partial class PipelineEngine(
             "project" => PipelineDefinitionSource.Project,
             _ => null,
         };
+
+        // The caves the build is held to for good, whatever the link covers later: its own cave and
+        // every cave a target is bound to when the build is planned. A release copies them.
+        run.CoveredCaves = [.. await PipelineCaves.CoveredAsync(db, project, ct)];
+
         // The project's row is written under the run's lock, so this takes the run's row and then
         // the project's; a delete of the project or its cave takes them the other way. The two
         // meeting in the same instant deadlock and the database aborts one; for a close that is a
@@ -786,7 +792,9 @@ public sealed partial class PipelineEngine(
         // A retry that built again the commit it was asked for saw nothing new of the branch; the
         // project may have seen a later commit since, and must not be moved back to this one, or
         // the next look would build the later one again as if it were new.
-        if (run.CommitSha is not null && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
+        // A trial builds a commit somebody chose, not what the branch has: it says nothing new of it.
+        if (run.CommitSha is not null && run.TrialScale is null
+            && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
         {
             project.LastSeenCommit = run.CommitSha;
         }
@@ -887,15 +895,12 @@ public sealed partial class PipelineEngine(
     /// </remarks>
     private async Task QueueFailureNoticeAsync(PipelineRun run, string stepName, CancellationToken ct)
     {
-        var project = await db.PipelineProjects.AsNoTracking()
-            .Where(p => p.Id == run.PipelineProjectId)
-            .Select(p => new { p.Name, p.CaveFeatureId, p.OwnerUserId })
-            .SingleAsync(ct);
+        var project = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == run.PipelineProjectId, ct);
         var recipient = run.RequestedBy ?? project.OwnerUserId;
         var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId, ct);
         var recipientTold = cave is not null
             && await db.Users.AsNoTracking().AnyAsync(u => u.Id == recipient, ct)
-            && await audience.MayBeToldAsync(recipient, cave, ct) is not null;
+            && await audience.MayBeToldAsync(recipient, project, cave, ct) is not null;
         var refused = run.ErrorCode is PipelineFailureSentences.ProjectStoreFull or PipelineFailureSentences.StoreFull;
         if (!recipientTold && !refused)
         {
@@ -1117,7 +1122,11 @@ public sealed partial class PipelineEngine(
                 byPort[input.Name] = list = [];
             }
 
-            list.AddRange(entries.Select(e => StepReuse.InputEntry(e.Path, e.Sha256)));
+            // A step given its inputs by reference may take one port from several steps whose files
+            // share names, one per target: each file is named with the step that made it, so files
+            // that moved from one target to another make another key.
+            var byStep = type?.InputsByReference == true;
+            list.AddRange(entries.Select(e => StepReuse.InputEntry(byStep ? $"{input.Step}/{e.Path}" : e.Path, e.Sha256)));
         }
 
         if (type?.ReuseIncludesInputToolVersions == true)
@@ -1236,16 +1245,18 @@ public sealed partial class PipelineEngine(
     {
         MoveRun(run, status);
         run.FinishedAt = clock.GetUtcNow();
-        if (status == PipelineStatus.Succeeded && run.SurveyUploadId is null
-            && steps.FirstOrDefault(s => s.StepId == IngestStepId)?.ResultData is { } data)
+        // The release the build recorded, or found standing: the record step's result, whether it
+        // ran or was taken from an earlier build — a reused step's result is copied onto it.
+        if (status == PipelineStatus.Succeeded && run.ReleaseId is null
+            && steps.FirstOrDefault(s => s.StepId == ReleaseStepId)?.ResultData is { } data)
         {
             using var document = JsonDocument.Parse(data);
             if (document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("surveyUploadId", out var upload)
-                && upload.ValueKind == JsonValueKind.String
-                && upload.TryGetGuid(out var uploadId))
+                && document.RootElement.TryGetProperty("releaseId", out var release)
+                && release.ValueKind == JsonValueKind.String
+                && release.TryGetGuid(out var releaseId))
             {
-                run.SurveyUploadId = uploadId;
+                run.ReleaseId = releaseId;
             }
         }
 
@@ -1259,17 +1270,20 @@ public sealed partial class PipelineEngine(
             await QueueFailureNoticeAsync(run, failed?.StepId ?? FetchStepId, ct);
         }
 
-        // The import ends its version itself only on the ways out it catches. Cut short — by its
-        // timeout, a failure in passing on the last attempt the queue allows, or given up as lost —
-        // it leaves the version started with nothing left that will end it, and the version's own
-        // "run again" would refuse for good as already running. A run that ends without succeeding
-        // therefore ends its version too, in the same transaction, unless the version ended already.
+        // A build planned before builds recorded releases may have started a survey version in its
+        // import step, which is no longer run and fails as a retired type. Nothing else will end that
+        // version, and its own "run again" would refuse for good as already running, so a run that
+        // ends without succeeding ends its version too, in the same transaction, unless it ended.
         if (status != PipelineStatus.Succeeded && run.SurveyUploadId is { } version)
         {
             var reason = code ?? PipelineFailureSentences.RunCancelled;
             await SurveyUploadWrites.GiveUpAsync(db, version, reason, PipelineFailureSentences.For(reason), ct);
         }
 
+        // A build that ended with a release hands it on in the same transaction: whatever follows a
+        // release — publishing it, telling people — is a job of its own, so the build has ended by then
+        // and nothing that follow-up does can hold it open or fail it.
+        ReleaseFollowUps.Queue(db, run);
         await db.SaveChangesAsync(ct);
     }
 

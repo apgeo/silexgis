@@ -121,6 +121,7 @@ public sealed class PipelineStoreCaps(IAppSettingsService settings, ILogger<Pipe
         SilexGisDbContext db, Guid? projectId, long cap, RepositoryBuildLimitSettings limits, CancellationToken ct)
     {
         var dropped = 0;
+        HashSet<Guid>? refused = null;
         while (true)
         {
             var bytes = projectId is { } id
@@ -144,10 +145,22 @@ public sealed class PipelineStoreCaps(IAppSettingsService settings, ILogger<Pipe
             if (deleted == 0)
             {
                 // Every run listed came back to life, or went another way, between the list and the
-                // delete: the next list no longer names them.
+                // delete: the next list no longer names them. When it names the very same runs
+                // again, the list and the delete disagree about them and asking once more would
+                // loop for good: what is over the limit stays over it.
+                if (refused is not null && refused.SetEquals(runs))
+                {
+                    logger.LogWarning(
+                        "Repository builds of {Scope} are over their limit of {Cap} bytes, and the {Count} build(s) offered to drop are refused by the delete",
+                        projectId?.ToString() ?? "all repositories", cap, runs.Count);
+                    return (false, dropped);
+                }
+
+                refused = [.. runs];
                 continue;
             }
 
+            refused = null;
             dropped += deleted;
             logger.LogInformation(
                 "Dropped {Count} ended build(s) of {Scope} to stay within its limit of {Cap} bytes",

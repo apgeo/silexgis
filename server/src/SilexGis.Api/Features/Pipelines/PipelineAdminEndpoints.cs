@@ -49,6 +49,7 @@ public static class PipelineAdminEndpoints
     public const string LaneHeavy = "heavy";
     public const string LaneRenderNode = "render-node";
     public const string LanePipeline = "pipeline";
+    public const string LanePublish = "publish";
 
     public static RouteGroupBuilder MapPipelineAdminEndpoints(this RouteGroupBuilder api)
     {
@@ -162,6 +163,7 @@ public static class PipelineAdminEndpoints
             (LaneHeavy, JobLane.TerrainFor(configuration)),
             (LaneRenderNode, JobLane.RenderNode),
             (LanePipeline, JobLane.Pipeline),
+            (LanePublish, JobLane.Publish),
         ];
         return [.. lanes.Select(l =>
         {

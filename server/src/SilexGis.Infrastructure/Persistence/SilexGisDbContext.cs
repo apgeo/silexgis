@@ -238,6 +238,14 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<PipelineTemplateVersion> PipelineTemplates => Set<PipelineTemplateVersion>();
 
     public DbSet<PipelineProjectStoreState> PipelineProjectStoreStates => Set<PipelineProjectStoreState>();
+    public DbSet<PipelineRelease> PipelineReleases => Set<PipelineRelease>();
+    public DbSet<PipelineReleaseOutput> PipelineReleaseOutputs => Set<PipelineReleaseOutput>();
+    public DbSet<PipelineStage> PipelineStages => Set<PipelineStage>();
+    public DbSet<PipelinePublication> PipelinePublications => Set<PipelinePublication>();
+    public DbSet<PipelinePublicationOutput> PipelinePublicationOutputs => Set<PipelinePublicationOutput>();
+    public DbSet<PipelineSlot> PipelineSlots => Set<PipelineSlot>();
+    public DbSet<PipelineProjectTarget> PipelineProjectTargets => Set<PipelineProjectTarget>();
+    public DbSet<CaveWatch> CaveWatches => Set<CaveWatch>();
 
     public DbSet<ProcessingProfile> ProcessingProfiles => Set<ProcessingProfile>();
 

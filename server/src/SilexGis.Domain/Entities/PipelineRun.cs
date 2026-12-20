@@ -115,6 +115,28 @@ public class PipelineRun : ITimestamped
     /// <summary>The step a retry starts again from: it and everything after it run, nothing of theirs is reused.</summary>
     public string? RetryFromStep { get; set; }
 
+    /// <summary>
+    /// For a trial build, the scale it draws at in place of the one its definition gives, as 1 to
+    /// this; null for an ordinary build. A trial builds a commit as any build does, with this one
+    /// difference shown wherever it is listed, and makes no version of the survey: it changes
+    /// nothing in the repository, the link's settings or the survey, is never the latest build to
+    /// run again, and is kept and removed by the store's rules as any build is.
+    /// </summary>
+    public int? TrialScale { get; set; }
+
+    /// <summary>
+    /// The release the build recorded, or found standing because nothing it reads had changed;
+    /// null for a build that recorded none, or once that release is gone.
+    /// </summary>
+    public Guid? ReleaseId { get; set; }
+
+    /// <summary>
+    /// The caves the link covered when the build was planned. The build, its logs and its files are
+    /// held to them for good. Null for a build planned before the column existed: it is held to the
+    /// link's caves as they are now.
+    /// </summary>
+    public Guid[]? CoveredCaves { get; set; }
+
     /// <summary>When somebody asked for the run to stop; null while nobody has.</summary>
     public DateTimeOffset? CancelRequestedAt { get; set; }
 

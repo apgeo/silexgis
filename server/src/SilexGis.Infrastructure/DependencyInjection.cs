@@ -15,6 +15,7 @@ using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Messaging;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Settings;
 using SilexGis.Infrastructure.Sms;
 
@@ -463,9 +464,7 @@ public static class DependencyInjection
         services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.InProcessStepRunner>();
         services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.TherionCompileStepRunner>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.GitFetchStep>();
-        services.AddScoped<Pipelines.Steps.IngestUploadStep>();
-        services.AddScoped<Pipelines.Engine.IApiStep>(sp => sp.GetRequiredService<Pipelines.Steps.IngestUploadStep>());
-        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.IngestArchiveStep>();
+        services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.ReleaseRecordStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.TherionInputsStep>();
         services.AddScoped<Pipelines.Engine.PipelineEngine>();
         services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineStepJobHandler>();
@@ -473,6 +472,9 @@ public static class DependencyInjection
         services.AddScoped<Pipelines.Store.PipelineProjectStoreAlerts>();
         services.AddScoped<Pipelines.PipelineAudience>();
         services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineRetentionHandler>();
+
+        // Publishing a release into its caves: one registration per part, each in a file of its own.
+        services.AddPipelinePublishingRights().AddPipelinePublishingEngine().AddPipelinePublishingGeodata();
         services.AddScoped<IProcessingJobHandler, PhotoGeoBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, AccountDataExportHandler>();
         services.AddScoped<IProcessingJobHandler, FeatureIntegrityVerifyHandler>();
@@ -488,6 +490,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, DirectoryImportHandler>();
         services.AddScoped<IProcessingJobHandler, ImportCommitHandler>();
         services.AddScoped<IProcessingJobHandler, UploadSessionSweepHandler>();
+        services.AddScoped<Surveys.SurveyModelFiles>();
         services.AddScoped<Surveys.SurveyUploadArtefactStore>();
         services.AddScoped<IProcessingJobHandler, SurveyUploadPipelineHandler>();
         services.AddScoped<IProcessingJobHandler, PointCloudPipelineHandler>();

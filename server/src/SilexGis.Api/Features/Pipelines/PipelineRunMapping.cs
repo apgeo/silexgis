@@ -18,8 +18,10 @@ namespace SilexGis.Api.Features.Pipelines;
 /// one that can be run again — and what a build must match to be run again: the branch the
 /// project builds now, and the last change of its address or branch.
 /// </summary>
+/// <param name="MayEdit">Whether the caller may change the link's settings: what taking a trial's scale for good changes.</param>
 internal readonly record struct RunActions(
-    bool MayCancel, bool MayRetry, bool MayKeep, bool ProjectBusy, Guid? LatestRunId, string? CurrentRef, DateTimeOffset? SourceChangedAt);
+    bool MayCancel, bool MayRetry, bool MayKeep, bool ProjectBusy, Guid? LatestRunId, string? CurrentRef, DateTimeOffset? SourceChangedAt,
+    bool MayEdit = false);
 
 /// <summary>
 /// A build and its steps as the API answers them, with what the caller may do with it now.
@@ -50,7 +52,8 @@ internal static class PipelineRunMapping
             await PipelineBuilds.BusyAsync(db, projectId, ct),
             await PipelineBuilds.LatestRunIdAsync(db, projectId, ct),
             source is null ? null : GitRemote.RefOf(source.Branch),
-            source?.SourceChangedAt);
+            source?.SourceChangedAt,
+            rights.Edit);
     }
 
     /// <summary>Runs, each with its steps read from the database.</summary>
@@ -62,7 +65,17 @@ internal static class PipelineRunMapping
                 .Where(s => runIds.Contains(s.PipelineRunId))
                 .ToListAsync(ct))
             .ToLookup(s => s.PipelineRunId);
-        return [.. runs.Select(r => ToDto(r, [.. steps[r.Id]], actions))];
+        var releaseIds = runs.Select(r => r.ReleaseId).OfType<Guid>().Distinct().ToList();
+        var numbers = await db.PipelineReleases.AsNoTracking()
+            .Where(r => releaseIds.Contains(r.Id))
+            .ToDictionaryAsync(r => r.Id, r => r.Number, ct);
+        return [.. runs.Select(r => ToDto(r, [.. steps[r.Id]], actions) with
+        {
+            ReleaseNumber = r.ReleaseId is { } release && numbers.TryGetValue(release, out var number) ? number : null,
+            // Its release step stood in for by an earlier one: the build ended with a release it did not record.
+            ReleaseUnchanged = r.ReleaseId is not null
+                && steps[r.Id].Any(s => s.StepId == PipelinePlanner.ReleaseStepId && s.Reused && s.Status == PipelineStatus.Succeeded),
+        })];
     }
 
     /// <summary>A run just queued by the caller, who may build its project and so stop it, with the steps queued with it.</summary>
@@ -76,7 +89,10 @@ internal static class PipelineRunMapping
     {
         var plan = run.Plan is null ? null : RunPlan.Parse(run.Plan);
         var ended = PipelineStates.IsTerminal(run.Status);
-        var superseded = actions.LatestRunId is { } latest && latest != run.Id;
+        var trial = run.TrialScale is not null;
+        // A trial is never the latest build, and never stands in the way of the one that is.
+        var superseded = !trial && actions.LatestRunId is { } latest && latest != run.Id;
+        var tooLarge = MapTooLargeOf(steps);
         return new PipelineRunDto(
             run.Id,
             run.Trigger,
@@ -102,14 +118,58 @@ internal static class PipelineRunMapping
             // Asking twice changes nothing, so a build already asked to stop is not offered the button again.
             CanCancel: actions.MayCancel && !ended && run.CancelRequestedAt is null,
             // Running an older build again would build an older commit after a newer one, and its
-            // version would become the survey's newest: only the latest build is offered.
+            // release would become the link's newest: only the latest build is offered.
             CanRetry: actions.MayRetry && ended && !actions.ProjectBusy && !superseded
                 && Retryable(run, steps, actions.CurrentRef, actions.SourceChangedAt),
             Superseded: superseded,
             KeptAt: run.KeptAt,
             KeptNote: run.KeptNote,
-            CanKeep: actions.MayKeep && ended);
+            CanKeep: actions.MayKeep && ended,
+            TrialScale: run.TrialScale,
+            MapTooLarge: tooLarge is null ? null : ToDto(tooLarge),
+            // A smaller scale is tried on the commit this build built, from its stored snapshot: so
+            // only while that is still the repository the link builds, as for running a build again.
+            CanTryScale: tooLarge is not null && actions.MayRetry && ended && !actions.ProjectBusy
+                && run.CommitSha is not null && run.PlanSchema == RunPlan.CurrentSchema
+                && SameSource(run, actions.CurrentRef, actions.SourceChangedAt),
+            CanUseScale: trial && run.Status == PipelineStatus.Succeeded && tooLarge is null && actions.MayEdit);
     }
+
+    /// <summary>What the build's compile says of a map too large for its page; null when it drew every map, or has not compiled.</summary>
+    internal static MapTooLarge? MapTooLargeOf(IEnumerable<PipelineStepRun> steps)
+    {
+        foreach (var step in steps.Where(s => s.Status == PipelineStatus.Succeeded && s.StepId.StartsWith(PipelinePlanner.CompileStepPrefix, StringComparison.Ordinal)))
+        {
+            if (step.ResultData is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                using var document = JsonDocument.Parse(step.ResultData);
+                if (TrialScales.Read(document.RootElement) is { } found)
+                {
+                    return found;
+                }
+            }
+            catch (JsonException)
+            {
+                // Read tolerantly, as every stored result is: a result that is not JSON says nothing.
+            }
+        }
+
+        return null;
+    }
+
+    private static PipelineMapTooLargeDto ToDto(MapTooLarge found) => new(
+        found.DrawnAt,
+        found.Extent is null ? null : Math.Round(TrialScales.PageLongestM(found.Extent, found.DrawnAt), 1),
+        found.MaximalScale,
+        [.. TrialScales.Propose(found.DrawnAt, found.Extent, found.MaximalScale).Select(p => new PipelineScaleProposalDto(
+            p.Scale,
+            p.WidthM is { } width ? Math.Round(width, 2) : null,
+            p.HeightM is { } height ? Math.Round(height, 2) : null))]);
 
     /// <summary>
     /// Whether an ended run can be run again at all: it built the branch the project builds now,
@@ -122,12 +182,20 @@ internal static class PipelineRunMapping
     /// <param name="currentRef">The ref of the branch the project builds now; null when the project is gone.</param>
     /// <param name="sourceChangedAt">When the project's address or branch last changed; null when never.</param>
     public static bool Retryable(PipelineRun run, IEnumerable<PipelineStepRun> steps, string? currentRef, DateTimeOffset? sourceChangedAt) =>
-        // A run again builds the stored snapshot of the commit the run built, which is the old
-        // repository's after an edit of the address, under the branch the project names now.
-        string.Equals(run.Ref, currentRef, StringComparison.Ordinal)
-        && (sourceChangedAt is null || run.CreatedAt >= sourceChangedAt)
+        // A trial is tried again at a scale chosen again, never run again as it was.
+        run.TrialScale is null
+        && SameSource(run, currentRef, sourceChangedAt)
         && (run.PlanSchema == RunPlan.CurrentSchema
             || (run.Plan is null && steps.Any(s => s.StepId == PipelineEngine.FetchStepId && s.Status is PipelineStatus.Failed or PipelineStatus.Cancelled)));
+
+    /// <summary>
+    /// Whether a build was of the repository and branch the link builds now: a run again, or a
+    /// trial, builds the stored snapshot of the commit the run built, which is the old repository's
+    /// after an edit of the address, under the branch the project names now.
+    /// </summary>
+    public static bool SameSource(PipelineRun run, string? currentRef, DateTimeOffset? sourceChangedAt) =>
+        string.Equals(run.Ref, currentRef, StringComparison.Ordinal)
+        && (sourceChangedAt is null || run.CreatedAt >= sourceChangedAt);
 
     private static PipelineStepDto ToDto(PipelineStepRun s) => new(
         s.StepId,

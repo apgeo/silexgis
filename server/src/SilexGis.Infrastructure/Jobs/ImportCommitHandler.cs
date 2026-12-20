@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Import;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
@@ -47,6 +48,7 @@ public sealed record ImportCommitPayload(
 /// </summary>
 public sealed class ImportCommitHandler(
     SilexGisDbContext db,
+    FeatureProtection protection,
     ImportCommitService commitService,
     TermRuleSetStore ruleSets,
     IJobProgress progress) : IProcessingJobHandler
@@ -85,7 +87,16 @@ public sealed class ImportCommitHandler(
             return;
         }
 
-        var geofile = await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(g => g.Id == payload.GeofileId, ct);
+        // Rebuilt for the person who confirmed rather than carried from the request that queued
+        // this: rights may have been taken away in between, and what is created must be exactly
+        // what its confirmer may create now.
+        var ctx = await AccessContextResolver.ResolveAsync(db, payload.UserId, ct)
+            ?? throw new InvalidOperationException(
+                $"The account that confirmed this import can no longer be resolved ({payload.UserId}).");
+
+        // A layer tied since to a cave the confirmer may not place is gone for them, as it would be
+        // on every route they could ask.
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, payload.GeofileId, tracked: false, ct);
         if (geofile is null)
         {
             // The upload was deleted between confirming and running. Nothing to create and
@@ -93,13 +104,6 @@ public sealed class ImportCommitHandler(
             throw new InvalidOperationException(
                 $"The file this confirmation was made against is no longer here ({payload.GeofileId}).");
         }
-
-        // Rebuilt for the person who confirmed rather than carried from the request that queued
-        // this: rights may have been taken away in between, and what is created must be exactly
-        // what its confirmer may create now.
-        var ctx = await AccessContextResolver.ResolveAsync(db, payload.UserId, ct)
-            ?? throw new InvalidOperationException(
-                $"The account that confirmed this import can no longer be resolved ({payload.UserId}).");
 
         var ruleSet = payload.TermRuleSetId is null
             ? null

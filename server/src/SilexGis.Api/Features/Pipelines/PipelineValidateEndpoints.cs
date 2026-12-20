@@ -106,7 +106,7 @@ public static class PipelineValidateEndpoints
             check.Template,
             state,
             [.. check.Targets.Select(t => new ValidatedTargetDto(
-                t.Id, t.Thconfig, t.Scale, t.Outputs?.Select(o => new ValidatedOutputDto(o.Id, o.Export)).ToList()))],
+                t.Id, t.Thconfig, t.Scale, t.Outputs?.Select(o => new ValidatedOutputDto(o.Id, o.Export, o.FromThconfig)).ToList()))],
             [
                 .. check.Warnings.Select(w => new PipelineWarningDto(w.Code, w.Message)),
                 new PipelineWarningDto(
@@ -129,6 +129,6 @@ public static class PipelineValidateEndpoints
             catalogue = catalogue.With([draft]);
         }
 
-        return PipelineFileCheck.Check(root, positions, plain, catalogue);
+        return PipelineFileCheck.Check(root, positions, plain, catalogue, store.Limits);
     }
 }

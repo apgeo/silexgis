@@ -50,6 +50,14 @@ public class Geofile : IProtectedEntity, ITimestamped, IAuditable
 
     public Visibility Visibility { get; set; } = Visibility.Private;
 
+    /// <summary>
+    /// The cave a layer drawn of it is tied to (FK to the cave subtype row), or null for a layer of
+    /// no cave. Set by the pipeline for the layers it makes, and by nothing else. A tied layer is
+    /// withheld, as a whole, from whoever may not see that cave's exact position; it goes untied when
+    /// the cave is purged for good.
+    /// </summary>
+    public Guid? CaveFeatureId { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

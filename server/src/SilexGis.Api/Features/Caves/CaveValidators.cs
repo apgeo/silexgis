@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json;
 using FluentValidation;
+using SilexGis.Domain.Features;
 
 namespace SilexGis.Api.Features.Caves;
 

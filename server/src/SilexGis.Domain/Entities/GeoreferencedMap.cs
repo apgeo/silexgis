@@ -36,6 +36,12 @@ public enum PlacementSource : short
 
     /// <summary>Control points somebody set by hand, which outrank the document's own.</summary>
     Manual = 1,
+
+    /// <summary>
+    /// A placement given by whatever made the sheet — a repository build that knows where its plan
+    /// lies. Outranked by a manual one; outranks the document's own; kept by a redraw.
+    /// </summary>
+    Supplied = 2,
 }
 
 /// <summary>

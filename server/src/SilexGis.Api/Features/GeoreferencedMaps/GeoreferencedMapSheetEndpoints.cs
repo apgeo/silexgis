@@ -117,6 +117,14 @@ public static class GeoreferencedMapSheetEndpoints
             .WithSummary(
                 "Draws a map sheet's document again with another page, other layers or another resolution "
                 + "(Write). A hand placement is kept and applied to the new drawing.");
+        maps.MapPost("/{id:guid}/source", ReplaceSourceAsync)
+            .DisableAntiforgery()
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(RasterUploadLimits.MaxRequestBytes))
+            .WithSummary(
+                "Replaces a map sheet's file in place (Write; optional If-Match) with another of the same kind — a "
+                + "PDF with a PDF, a picture with a picture — and draws it again. The sheet keeps its id, name, cave, "
+                + "audience and, while the page is the same, its hand placement; the page and layers fall back to "
+                + "the first page and all layers when the new file lacks them.");
         maps.MapPut("/{id:guid}/placement", PlaceAsync).WithValidation<MapPlacementDto>()
             .WithSummary(
                 "Sets where a drawn map sheet lies — control points as picture fractions matched to ground "
@@ -372,6 +380,64 @@ public static class GeoreferencedMapSheetEndpoints
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(map.ToDto(tokens));
     }
+
+    private static async Task<Results<Ok<GeoreferencedMapDto>, ProblemHttpResult>> ReplaceSourceAsync(
+        Guid id,
+        IFormFile file,
+        HttpContext http,
+        SilexGisDbContext db,
+        GeoreferencedMapSources sources,
+        IFileStore fileStore,
+        IFileAccessTokenService tokens,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        var (map, refusal) = await WritableSheetAsync(id, db, access, protection, ctx, ct);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var (checkedFile, problem) = await GeoreferencedMapUploads.CheckAsync(file, ct);
+        if (problem is not null)
+        {
+            return problem;
+        }
+
+        await using var hold = await Concurrency.HoldIfMatchAsync(http, db, VersionedTable.GeoreferencedMaps, map!.Id, ct);
+        if (hold.Refusal is { } stale)
+        {
+            return stale;
+        }
+
+        // Asked under the hold and before the bytes are kept, so that a refused file leaves nothing
+        // in the store; the replace asks again under its own lock, which is the hold's.
+        if (await sources.RefusalAsync(map, checkedFile!.MimeType, ct) is { } refused)
+        {
+            return Refused(refused);
+        }
+
+        var content = await GeoreferencedMapUploads.StoreAsync(file, checkedFile, fileStore, ct);
+        var user = await userAccessor.GetAsync(ct);
+        try
+        {
+            await sources.ReplaceAsync(map, content, user?.UserId, supplied: null, ct);
+        }
+        catch (MapSourceRefused late)
+        {
+            return Refused(late);
+        }
+
+        await hold.AnswerAsync(ct);
+        return TypedResults.Ok(map.ToDto(tokens));
+    }
+
+    private static ProblemHttpResult Refused(MapSourceRefused refusal) =>
+        refusal.Code == GeoreferencedMapSources.BusyCode ? Busy() : ApiProblems.BadRequest(refusal.Code, refusal.Message);
 
     private static async Task<Results<Ok<GeoreferencedMapDto>, ProblemHttpResult>> PlaceAsync(
         Guid id,

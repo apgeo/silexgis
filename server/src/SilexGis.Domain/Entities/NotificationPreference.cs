@@ -148,6 +148,13 @@ public enum NotificationCategory : short
     /// mutable: an installation with two administrators may well agree that one of them watches it.
     /// </remarks>
     StorageAlert = 15,
+
+    /// <summary>
+    /// The map of a cave the reader watches was updated: something was published to it. Sent only
+    /// to people who asked, by watching the cave, and only while they may see its surveys; the
+    /// message names the cave and nothing else.
+    /// </summary>
+    MapUpdated = 16,
 }
 
 /// <summary>
@@ -304,6 +311,7 @@ public static class NotificationCategories
         NotificationCategory.TripPlanning => InboxAndMail,
         NotificationCategory.ExpeditionUpdate => InboxAndMail,
         NotificationCategory.StorageAlert => InboxAndMail,
+        NotificationCategory.MapUpdated => InboxAndMail,
         // An overdue party, and the one message with a safety argument for reaching a phone:
         // whoever is going to drive to a cave entrance is standing outside with no data, where a
         // text arrives and a mailbox does not. Naming the channel here makes it permissible and
@@ -360,8 +368,19 @@ public static class NotificationCategories
         (Ceiling(category) & channel) == channel
         && NotificationChannelKinds.IsSingle(channel)
         && (NotificationChannelKinds.Paid & channel) != channel
-            ? NotificationChannelChoice.Immediate
+            ? SummarisedByDefault(category, channel) ? NotificationChannelChoice.Daily : NotificationChannelChoice.Immediate
             : NotificationChannelChoice.Off;
+
+    /// <summary>
+    /// Whether a category's mail starts gathered into the daily summary rather than sent as it
+    /// happens, for somebody who has never touched their settings. One category does: a watched
+    /// cave's map may be updated by every build a club pushes, and a message per publication would
+    /// teach a watcher to switch the category off. The inbox still shows each one as it happens.
+    /// </summary>
+    public static bool SummarisedByDefault(NotificationCategory category, NotificationChannelKind channel) =>
+        category == NotificationCategory.MapUpdated
+        && NotificationChannelKinds.CanDefer(channel)
+        && !IsAlwaysImmediate(category);
 
     /// <summary>
     /// Whether the user may switch a category off. Some may not: a security alert warns the owner

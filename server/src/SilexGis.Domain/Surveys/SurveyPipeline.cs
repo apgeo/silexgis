@@ -381,7 +381,7 @@ public enum SurveyCompileVerdict
 /// that output alone — a KML of a survey that has no position is the ordinary case — so a run
 /// fails only when the compiler did, or when none of what was asked for came out.
 /// </summary>
-public static class SurveyCompileOutcome
+public static partial class SurveyCompileOutcome
 {
     public static SurveyCompileVerdict Judge(int exitCode, bool logSaysFailed, int producedCount) =>
         exitCode != 0 || logSaysFailed ? SurveyCompileVerdict.CompilerFailed
@@ -415,4 +415,35 @@ public static class SurveyCompileOutcome
         !string.IsNullOrEmpty(logText)
         && (logText.Contains("too large for PDF", StringComparison.OrdinalIgnoreCase)
             || logText.Contains("maximal scale", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The largest scale Therion's log says the map can be drawn at ("maximal scale for this map is
+    /// 1:3200"), as 1 to this — every scale whose number is at least this fits; null when the log
+    /// does not say, or says something outside what a build draws at. The largest when it says it
+    /// of more than one map.
+    /// </summary>
+    public static int? MaximalScale(string? logText)
+    {
+        if (string.IsNullOrEmpty(logText))
+        {
+            return null;
+        }
+
+        int? largest = null;
+        foreach (System.Text.RegularExpressions.Match match in MaximalScalePattern().Matches(logText))
+        {
+            if (int.TryParse(match.Groups["scale"].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var scale)
+                && scale is >= SurveyUploadRunOptions.MinMapScale and <= SurveyUploadRunOptions.MaxMapScale)
+            {
+                largest = Math.Max(largest ?? 0, scale);
+            }
+        }
+
+        return largest;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"maximal scale[^\r\n0-9]{0,40}1\s*:\s*(?<scale>[0-9]{1,7})",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex MaximalScalePattern();
 }

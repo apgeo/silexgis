@@ -11,6 +11,7 @@ using SilexGis.Domain.Notifications;
 using SilexGis.Domain.Permissions;
 using Microsoft.Extensions.Options;
 using SilexGis.Infrastructure.Notifications;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -542,8 +543,9 @@ public static class ObjectAccessEndpoints
             ObjectAccessTarget.PipelineProject => await PlacedLinkAsync(db, access, protection, pipelines, ctx, id, ct),
             ObjectAccessTarget.Attached { Type: AttachedEntityType.TripLog } =>
                 await db.TripLogs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
+            // A layer tied to a cave the caller may not place is not there for them, rules included.
             ObjectAccessTarget.Attached { Type: AttachedEntityType.Geofile } =>
-                await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
+                await GeofileReads.FindAsync(db, protection, ctx, id, tracked: false, ct),
             ObjectAccessTarget.Attached { Type: AttachedEntityType.GeoreferencedMap } =>
                 await db.GeoreferencedMaps.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
             ObjectAccessTarget.Attached { Type: AttachedEntityType.MapView } =>

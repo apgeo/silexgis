@@ -11,7 +11,7 @@ namespace SilexGis.Domain.Pipelines;
 /// </summary>
 public static class PipelineRunNotes
 {
-    /// <summary>The compile and the import were both reused: the version an earlier build made stands.</summary>
+    /// <summary>The compiles and the release step were all reused: the release an earlier build recorded stands.</summary>
     public const string Unchanged = "pipeline.unchanged";
 
     /// <summary>The reading of what the build reads could not tell, so the whole commit is its key.</summary>
@@ -52,13 +52,13 @@ public static class PipelineRunNotes
             notes.Add(new PipelineProblem(PipelinePlanner.TherionIniLinesDroppedWarning, SurveyPipelineNotes.TherionIniLinesDropped(dropped)));
         }
 
-        // A reused import alone is not "nothing changed": with a compile that ran, the same outputs
-        // came of other inputs. Both reused means the version that stands is still the newest.
+        // A reused release step alone is not "nothing changed": with a compile that ran, the same
+        // outputs came of other inputs. All reused means the release that stands is still the newest.
         var compiles = succeeded.Where(s => IdOf(s) == "therion.compile").ToList();
-        if (compiles.Count > 0 && compiles.All(s => s.Reused) && succeeded.Any(s => IdOf(s) == "ingest.upload" && s.Reused))
+        if (compiles.Count > 0 && compiles.All(s => s.Reused) && succeeded.Any(s => IdOf(s) == "release.record" && s.Reused))
         {
             notes.Add(new PipelineProblem(
-                Unchanged, "Nothing this survey reads has changed. The version an earlier build made stands; no new one was made."));
+                Unchanged, "Nothing this survey reads has changed. The release an earlier build recorded stands; no new one was recorded."));
         }
 
         foreach (var reading in succeeded.Where(s => IdOf(s) == "therion.inputs").Select(Data).OfType<JsonElement>())

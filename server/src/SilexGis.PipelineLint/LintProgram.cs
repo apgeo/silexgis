@@ -48,13 +48,17 @@ public static class LintProgram
 
     private const string Usage = """
         Usage:
-          silexgis-pipeline-lint [--format text|json|github] [--templates <folder>] [--strict] [<file>...]
+          silexgis-pipeline-lint [--format text|json|github] [--templates <folder>] [--strict]
+                                 [--max-targets <n>] [<file>...]
           silexgis-pipeline-lint --print-schema therion-1.json|pipeline-template-1.json
           silexgis-pipeline-lint --version
 
         Checks SilexGIS pipeline files (default: silexgis.pipeline.yaml in the working directory) as a
         SilexGIS build would, before any build. Exit code 0: nothing wrong; 1: problems; 2: wrong use,
         or a file could not be read.
+
+        --max-targets says what the server the file is meant for allows, which the checker cannot
+        know: the most targets a file may build (default 16, the most any server allows).
         """;
 
     /// <summary>Runs the checker with <paramref name="args"/>, as from <paramref name="workingDirectory"/>.</summary>
@@ -128,7 +132,7 @@ public static class LintProgram
                 continue;
             }
 
-            reports.Add(new LintReport(display, CheckFile(bytes, path, catalogue, options.Strict)));
+            reports.Add(new LintReport(display, CheckFile(bytes, path, catalogue, options.Strict, options.Limits)));
         }
 
         LintFormats.Write(options.Format, reports, stdout);
@@ -144,7 +148,7 @@ public static class LintProgram
     }
 
     /// <summary>One pipeline file, read and checked as a build would, with the checker's own additions.</summary>
-    private static PipelineCheck CheckFile(byte[] bytes, string path, TemplateCatalogue catalogue, bool strict)
+    private static PipelineCheck CheckFile(byte[] bytes, string path, TemplateCatalogue catalogue, bool strict, PipelineFileLimits limits)
     {
         var read = PipelineYamlReader.Read(bytes);
         if (read.Problem is { } refused)
@@ -156,11 +160,11 @@ public static class LintProgram
         PipelineCheck check;
         if (NotGiven(root, catalogue) is { } reference)
         {
-            check = CheckWithoutTemplate(root, read, catalogue, reference);
+            check = CheckWithoutTemplate(root, read, catalogue, reference, limits);
         }
         else
         {
-            check = PipelineFileCheck.Check(root, read.Positions, read.PlainScalars, catalogue);
+            check = PipelineFileCheck.Check(root, read.Positions, read.PlainScalars, catalogue, limits);
         }
 
         if (strict && check.Valid)
@@ -227,7 +231,8 @@ public static class LintProgram
     /// are checked as a build would check them; when it takes them from the template, nothing more
     /// can be said of them here.
     /// </summary>
-    private static PipelineCheck CheckWithoutTemplate(JsonObject root, PipelineYamlDocument read, TemplateCatalogue catalogue, string reference)
+    private static PipelineCheck CheckWithoutTemplate(
+        JsonObject root, PipelineYamlDocument read, TemplateCatalogue catalogue, string reference, PipelineFileLimits limits)
     {
         PipelineTemplates.TryParseReference(reference, out var name, out var version);
         var ownTargets = root.ContainsKey("targets");
@@ -238,7 +243,7 @@ public static class LintProgram
             "Not given",
             """{"type":"object"}""",
             ownTargets ? "{}" : """{"targets":[{"id":"main","thconfig":"thconfig"}]}""");
-        var check = PipelineFileCheck.Check(root, read.Positions, read.PlainScalars, catalogue.With([standIn]));
+        var check = PipelineFileCheck.Check(root, read.Positions, read.PlainScalars, catalogue.With([standIn]), limits);
         var warning = new PipelineProblem(
             TemplateNotGivenCode,
             $"The file extends {reference}, an installation's own template that was not given with --templates, so its inputs were not checked.",

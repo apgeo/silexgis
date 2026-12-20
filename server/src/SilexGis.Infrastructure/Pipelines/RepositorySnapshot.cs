@@ -35,21 +35,22 @@ public enum SnapshotRootFile
 /// <param name="Links">How many links it holds.</param>
 /// <param name="Bytes">How many bytes its ordinary files hold together.</param>
 /// <param name="CommitTime">
-/// The time every entry carries — <c>git archive</c> stamps each with the commit's time — or null
-/// when the entries disagree or there are none.
+/// The time every entry carries — the fetch has <c>git archive</c> stamp each with the commit's
+/// time — or null when the entries disagree or there are none.
 /// </param>
 /// <param name="RootFile">What became of the root file looked for.</param>
 public sealed record RepositorySnapshotFacts(int Files, int Links, long Bytes, DateTimeOffset? CommitTime, SnapshotRootFile RootFile);
 
 /// <summary>
-/// Unpacks the tar stream <c>git archive</c> wrote for one commit into a directory the compiler
-/// is run in, or reads what its headers say.
+/// Unpacks the tar stream <c>git archive</c> wrote for one commit's tree into a directory the
+/// compiler is run in, or reads what its headers say.
 /// </summary>
 /// <remarks>
 /// Ordinary files and directories are written; links are not, because a link in a repository can
 /// point anywhere on the machine that unpacks it, and a compiler reading through one would read
-/// what the link names. They are counted, so a build can say its project held some. The header
-/// git writes first, holding the commit's id, is read past. Anything else — a device, a pipe —
+/// what the link names. They are counted, so a build can say its project held some. Extended
+/// headers are read past: an archive of a tree has none naming a commit, and an older snapshot,
+/// made of the commit itself, begins with one. Anything else — a device, a pipe —
 /// refuses the whole snapshot, as do a path outside the destination, the same path twice, and
 /// either bound.
 /// </remarks>

@@ -11,8 +11,8 @@ namespace SilexGis.Infrastructure.Pipelines.Planning;
 /// <summary>
 /// Checks a pipeline definition — a file read by <see cref="PipelineYamlReader"/>, or a project's
 /// stored settings — and resolves it: version and kind first, then the schema, then the template,
-/// then the checks a schema cannot make. Answers the resolved definition, or at most fifty
-/// problems in file order.
+/// then the checks a schema cannot make, among them what the server it is checked for allows.
+/// Answers the resolved definition, or at most fifty problems in file order.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -43,7 +43,14 @@ public static class PipelineFileValidator
     /// <summary>Keys the design of the pipeline file has and this version does not, by where they may appear.</summary>
     private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "checks", "stages", "after-publish", "steps" };
 
-    private static readonly HashSet<string> LaterTargetOrOutputKeys = new(StringComparer.Ordinal) { "publish", "from-thconfig", "needs" };
+    private static readonly HashSet<string> LaterTargetKeys = new(StringComparer.Ordinal) { "needs", "from-thconfig", "publish" };
+
+    private static readonly HashSet<string> LaterOutputKeys = new(StringComparer.Ordinal) { "needs" };
+
+    private static readonly HashSet<string> LaterPublishKeys = new(StringComparer.Ordinal) { "visibility" };
+
+    /// <summary>The <c>to</c> of the design that this version does not publish to.</summary>
+    private const string LaterDestination = "data";
 
     private static readonly HashSet<string> LaterExportKeys = new(StringComparer.Ordinal) { "encoding" };
 
@@ -77,11 +84,22 @@ public static class PipelineFileValidator
     /// document as it was validated — every plain scalar the schema wanted as text put back as text —
     /// which is the form a definition is stored in.
     /// </summary>
+    /// <remarks>Held to the widest limits — sixteen targets, both placements — as a check made away from any server is.</remarks>
     public static PipelineFileResult Validate(
-        JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain, TemplateCatalogue catalogue)
+        JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain, TemplateCatalogue catalogue) =>
+        Validate(root, positions, plain, catalogue, PipelineFileLimits.Widest);
+
+    /// <summary>
+    /// As <see cref="Validate(JsonObject, FilePositions?, IReadOnlyDictionary{string, string}?, TemplateCatalogue)"/>,
+    /// holding the definition to what <paramref name="limits"/> say a server builds: how many targets,
+    /// and whether a sheet may be placed by the survey's bounding box.
+    /// </summary>
+    public static PipelineFileResult Validate(
+        JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain, TemplateCatalogue catalogue, PipelineFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(catalogue);
+        ArgumentNullException.ThrowIfNull(limits);
         var at = positions ?? new FilePositions();
         var problems = new Problems(at);
 
@@ -106,7 +124,7 @@ public static class PipelineFileValidator
         var (document, schemaErrors) = Evaluate(PipelineSchemas.TherionProjectV1, root, plain);
         foreach (var error in schemaErrors)
         {
-            FileSchemaProblem(error, document, problems);
+            FileSchemaProblem(error, document, problems, limits);
         }
 
         if (problems.Count > 0)
@@ -183,7 +201,7 @@ public static class PipelineFileValidator
             }
         }
 
-        var checkedDefinition = PipelineFileRules.Check(body, template?.Reference);
+        var checkedDefinition = PipelineFileRules.Check(body, template?.Reference, limits);
         foreach (var problem in checkedDefinition.Problems)
         {
             var pointer = FilePointer(problem.Pointer ?? "", origins);
@@ -194,7 +212,7 @@ public static class PipelineFileValidator
     }
 
     /// <summary>A file's schema error as a problem.</summary>
-    private static void FileSchemaProblem(SchemaError error, JsonNode document, Problems problems)
+    private static void FileSchemaProblem(SchemaError error, JsonNode document, Problems problems, PipelineFileLimits limits)
     {
         var pointer = error.InstancePointer;
         if (error.Keyword == "additionalProperties")
@@ -216,7 +234,17 @@ public static class PipelineFileValidator
 
         if (error.Keyword == "maxItems" && pointer == "/targets")
         {
-            problems.AddAtValue(PipelineFile.FeatureUnsupported, "A second target is not in this version of SilexGIS.", JsonPointers.Append(pointer, 1));
+            problems.AddAtValue(
+                PipelineFile.TargetsTooMany,
+                $"This server builds at most {limits.MaxTargets} targets from one repository.",
+                JsonPointers.Append(pointer, limits.MaxTargets));
+            return;
+        }
+
+        if (error.Keyword == "enum" && JsonPointers.Last(pointer) == "to" && JsonPointers.Last(JsonPointers.Parent(pointer)) == "publish"
+            && Text(Find(document, pointer)) == LaterDestination)
+        {
+            problems.AddAtValue(PipelineFile.FeatureUnsupported, "Data bindings are not in this version of SilexGIS.", pointer);
             return;
         }
 
@@ -411,12 +439,29 @@ public static class PipelineFileValidator
     private static EvaluationResults Matching(IReadOnlyList<EvaluationResults> branches, JsonNode schemaDocument, JsonNode? value)
     {
         var kind = KindOf(value);
-        foreach (var branch in branches)
+        var typed = branches
+            .Where(b => SchemaAt(schemaDocument, b.SchemaLocation) is JsonObject declared && declared["type"] is { } type
+                && Types(type).Any(t => Matches(t, kind, value)))
+            .ToList();
+
+        // Of two branches for a mapping, the one whose required keys the value has: an output that
+        // takes a file of the configuration's own exports is told what is wrong with that form,
+        // not that it lacks an export.
+        if (typed.Count > 1 && value is JsonObject members)
         {
-            if (SchemaAt(schemaDocument, branch.SchemaLocation) is JsonObject declared && declared["type"] is { } type && Types(type).Any(t => Matches(t, kind, value)))
+            foreach (var branch in typed)
             {
-                return branch;
+                if (SchemaAt(schemaDocument, branch.SchemaLocation)?["required"] is JsonArray required
+                    && required.Select(Text).OfType<string>().All(members.ContainsKey))
+                {
+                    return branch;
+                }
             }
+        }
+
+        if (typed.Count > 0)
+        {
+            return typed[0];
         }
 
         return branches.FirstOrDefault(b => SchemaAt(schemaDocument, b.SchemaLocation) is not JsonObject declared || !declared.ContainsKey("type"))
@@ -508,7 +553,11 @@ public static class PipelineFileValidator
         {
             if (Within(resolved, at))
             {
-                return JsonPointers.Append("/inputs", input) + resolved[at.Length..];
+                // An output a shipped template's expansion made names the input element it came
+                // from as a pointer; what lies under it has no counterpart in that element.
+                return input.StartsWith('/')
+                    ? "/inputs" + input
+                    : JsonPointers.Append("/inputs", input) + resolved[at.Length..];
             }
         }
 
@@ -524,7 +573,9 @@ public static class PipelineFileValidator
         return segments switch
         {
             [] => LaterTopLevelKeys,
-            ["targets", _] or ["targets", _, "outputs", _] => LaterTargetOrOutputKeys,
+            ["targets", _] => LaterTargetKeys,
+            ["targets", _, "outputs", _] => LaterOutputKeys,
+            ["targets", _, "outputs", _, "publish"] => LaterPublishKeys,
             ["targets", _, "outputs", _, "export"] => LaterExportKeys,
             _ => new HashSet<string>(),
         };

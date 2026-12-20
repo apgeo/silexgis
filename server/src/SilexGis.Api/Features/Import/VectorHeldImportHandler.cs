@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Import;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
@@ -47,7 +48,8 @@ internal sealed class VectorHeldImportHandler(
 
         // Everything the confirmation route decides before it queues the work is asked again, of
         // the uploader as they stand now: a review never lands what the account could no longer do.
-        var geofile = await Db.Geofiles.AsNoTracking().FirstOrDefaultAsync(g => g.Id == payload.GeofileId, ct);
+        // A layer that has since been tied to a cave the uploader may not place is gone for them too.
+        var geofile = await GeofileReads.FindAsync(Db, Protection, uploader, payload.GeofileId, tracked: false, ct);
         if (geofile is null || !(await access.DecideAsync(uploader, AccessAction.Read, geofile, ct)).Allowed)
         {
             return new HeldCommitFailure(FileGoneCode, "The file this import was made from is no longer here.");

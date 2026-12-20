@@ -120,6 +120,14 @@ public interface IStepType
     bool Retired => false;
 
     /// <summary>
+    /// Whether it is given its inputs as the rows that name them rather than as files: the engine
+    /// copies none of them into its folder, and its reuse key names each input file with the step
+    /// that made it. For a step that records what earlier steps made and reads none of it whole —
+    /// several of which may give one port files of the same names, one per target.
+    /// </summary>
+    bool InputsByReference => false;
+
+    /// <summary>
     /// The output ports whose files a later run of the same key is compared on: when two runs of
     /// equal keys made different files there, the step is not repeatable, which the run notes.
     /// </summary>
@@ -184,13 +192,15 @@ public static class PipelineSteps
         new GitFetchStepType(),
         new TherionInputsStepType(),
         new TherionCompileStepType(),
-        new IngestUploadStepType(),
-        new IngestArchiveStepType(),
+        new ReleaseRecordStepType(),
         new RetiredStepType("git.fetch", 1, "Fetch the commit", StepPlacements.Api),
         new RetiredStepType("therion.compile", 1, "Compile with Therion", StepPlacements.TherionWorker),
         new RetiredStepType("ingest.upload", 1, "Import as a survey version", StepPlacements.Api),
         new RetiredStepType("therion.compile", 2, "Compile with Therion", StepPlacements.TherionWorker),
         new RetiredStepType("ingest.upload", 2, "Import as a survey version", StepPlacements.Api),
+        new RetiredStepType("therion.compile", 3, "Compile with Therion", StepPlacements.TherionWorker),
+        new RetiredStepType("ingest.upload", 3, "Import as a survey version", StepPlacements.Api),
+        new RetiredStepType("ingest.archive", 1, "Archive as a survey version", StepPlacements.Api),
     ];
 
     private static readonly Dictionary<string, IStepType> ByName =
@@ -203,11 +213,9 @@ public static class PipelineSteps
 
     public const string TherionInputs = "therion.inputs@1";
 
-    public const string TherionCompile = "therion.compile@3";
+    public const string TherionCompile = "therion.compile@4";
 
-    public const string IngestUpload = "ingest.upload@3";
-
-    public const string IngestArchive = "ingest.archive@1";
+    public const string ReleaseRecord = "release.record@1";
 }
 
 /// <summary>
@@ -307,16 +315,21 @@ internal sealed class TherionInputsStepType : IStepType
     public StepSandbox? Sandbox => null;
 }
 
-/// <summary><c>therion.compile@3</c>: unpack the snapshot, write the build's configuration around the repository's own, compile.</summary>
+/// <summary>
+/// <c>therion.compile@4</c>: unpack the snapshot, write the build's configuration around the
+/// repository's own — keeping that configuration's own exports when asked — compile, and take the
+/// files of those exports asked for as outputs of their own.
+/// </summary>
 /// <remarks>
 /// Its reuse key holds the list of what the build reads and not the snapshot: a commit that
-/// changes only files the build does not read compiles nothing.
+/// changes only files the build does not read compiles nothing. Whether the configuration's own
+/// exports are kept, and which of their files are taken, are parameters, so in the key.
 /// </remarks>
 internal sealed class TherionCompileStepType : IStepType
 {
     public string Id => "therion.compile";
 
-    public int Version => 3;
+    public int Version => 4;
 
     public string DisplayName => "Compile with Therion";
 
@@ -354,35 +367,37 @@ internal sealed class TherionCompileStepType : IStepType
     public StepSandbox? Sandbox { get; } = new(StepSandbox.NoNetwork, StepSandbox.ReadOnlyInputs, StepSandbox.Confined);
 }
 
-/// <summary><c>ingest.upload@3</c>: a compiled build as the next version of the project's survey.</summary>
+/// <summary>
+/// <c>release.record@1</c>: a build's result recorded as a release of its link — the files every
+/// target's compile made, named by their hashes, with what the definition asks of each — and
+/// nothing written to a cave.
+/// </summary>
 /// <remarks>
-/// Not cancellable: the import writes a survey version in several saves, and stopping between them
-/// would leave a half-written one. Its key holds what the build read and what the compile made,
-/// not the snapshot, so a commit that changes nothing the build reads imports nothing — as long as
-/// the version the earlier import made is still the survey's newest.
+/// Not cancellable: the release, its manifest and the run's pointer to it are written together.
+/// Its key holds what the compiles made and the parameters, not the snapshot, so a commit that
+/// changes nothing a target reads records nothing new and points at the release that stands. In
+/// archive mode it has only the snapshot to be keyed on, and each new commit is a new release.
 /// </remarks>
-internal sealed class IngestUploadStepType : IStepType
+internal sealed class ReleaseRecordStepType : IStepType
 {
-    public string Id => "ingest.upload";
+    public string Id => "release.record";
 
-    public int Version => 3;
+    public int Version => 1;
 
-    public string DisplayName => "Import as a survey version";
+    public string DisplayName => "Record the release";
 
     public string Placement => StepPlacements.Api;
 
     public IReadOnlyList<StepPort> Inputs { get; } =
     [
-        new("source", ArtefactKinds.GitSnapshot, InKey: false),
-        new("inputs", ArtefactKinds.TherionInputs),
-        new("config", ArtefactKinds.TherionConfig, Optional: true),
+        new("snapshot", ArtefactKinds.GitSnapshot, Optional: true),
         new("outputs", ArtefactKinds.TherionOutput, Many: true, Optional: true),
-        new("log", ArtefactKinds.TherionLog, Optional: true),
+        new("log", ArtefactKinds.TherionLog, Many: true, Optional: true),
     ];
 
     public IReadOnlyList<StepPort> Outputs { get; } = [];
 
-    public string ParameterSchemaJson => StepParameterSchemas.IngestUpload;
+    public string ParameterSchemaJson => StepParameterSchemas.ReleaseRecord;
 
     public string ResourceClass => StepResourceClasses.Small;
 
@@ -394,47 +409,13 @@ internal sealed class IngestUploadStepType : IStepType
 
     public bool ReuseIncludesToolVersion => false;
 
-    // The version records the compiler that made it; the same outputs from another compiler
-    // version are another version, not a reuse of the old one.
+    // A release records the compiler that made its files; the same files from another compiler
+    // version are another release, not the old one again.
     public bool ReuseIncludesInputToolVersions => true;
 
-    public StepSandbox? Sandbox => null;
-}
-
-/// <summary>
-/// <c>ingest.archive@1</c>: a build this installation cannot compile, archived as the next version
-/// of the project's survey.
-/// </summary>
-/// <remarks>
-/// A type of its own because it has nothing but the snapshot to be keyed on: without a compiler
-/// there is no list of what the build reads, and the configuration may not even be there. So the
-/// snapshot is in its key, and each new commit is a new version.
-/// </remarks>
-internal sealed class IngestArchiveStepType : IStepType
-{
-    public string Id => "ingest.archive";
-
-    public int Version => 1;
-
-    public string DisplayName => "Archive as a survey version";
-
-    public string Placement => StepPlacements.Api;
-
-    public IReadOnlyList<StepPort> Inputs { get; } = [new("source", ArtefactKinds.GitSnapshot)];
-
-    public IReadOnlyList<StepPort> Outputs { get; } = [];
-
-    public string ParameterSchemaJson => StepParameterSchemas.IngestArchive;
-
-    public string ResourceClass => StepResourceClasses.Small;
-
-    public TimeSpan DefaultTimeout => TimeSpan.FromMinutes(10);
-
-    public bool Cancellable => false;
-
-    public bool Reusable => true;
-
-    public bool ReuseIncludesToolVersion => false;
+    // It reads the compiles' rows and each log from the store; every target's compile writes a log
+    // of the same name, so its inputs could not even be laid out side by side as files.
+    public bool InputsByReference => true;
 
     public StepSandbox? Sandbox => null;
 }
@@ -478,7 +459,7 @@ internal static class StepParameterSchemas
 
     private const string Commit = "^([0-9a-f]{40}|[0-9a-f]{64})" + PipelineNames.EndOfText;
 
-    // The build's settings, as the compile takes them and the import records them. Declared before
+    // The build's settings, as the compile takes them and a release records them. Declared before
     // the schemas that use them: static fields are set in the order they are written.
     private static readonly Dictionary<string, object> ThconfigProperty = new()
     {
@@ -491,10 +472,11 @@ internal static class StepParameterSchemas
     };
 
     // The export names are written from the catalogue itself, so the schema cannot drift from it.
+    // Empty for a target that names only files of its own exports and takes nothing of the catalogue.
     private static readonly Dictionary<string, object> ExportsProperty = new()
     {
         ["type"] = "array",
-        ["minItems"] = 1,
+        ["minItems"] = 0,
         ["maxItems"] = 32,
         ["uniqueItems"] = true,
         ["items"] = new Dictionary<string, object> { ["enum"] = SurveyOutputs.Catalogue.ToArray() },
@@ -507,6 +489,16 @@ internal static class StepParameterSchemas
     };
 
     // An output's id is a name, or the catalogue name of an export the file gave by its short name.
+    // An output's id: a name the file gives it, or the catalogue's name of an output it leaves unnamed.
+    private static readonly Dictionary<string, object> OutputIdProperty = new()
+    {
+        ["anyOf"] = new object[]
+        {
+            TargetIdProperty,
+            new Dictionary<string, object> { ["enum"] = SurveyOutputs.Catalogue.ToArray() },
+        },
+    };
+
     private static readonly Dictionary<string, object> OutputIdsProperty = new()
     {
         ["type"] = "object",
@@ -520,6 +512,47 @@ internal static class StepParameterSchemas
                     ["type"] = "string", ["minLength"] = 1, ["maxLength"] = PipelineNames.MaxLength, ["pattern"] = PipelineNames.Pattern,
                 },
                 new Dictionary<string, object> { ["enum"] = SurveyOutputs.Catalogue.ToArray() },
+            },
+        },
+    };
+
+    // The files of the configuration's own exports taken as outputs: each by its id, at its path
+    // relative to the repository's root.
+    private static readonly Dictionary<string, object> TakeProperty = new()
+    {
+        ["type"] = "array",
+        ["maxItems"] = 32,
+        ["items"] = new Dictionary<string, object>
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["required"] = new[] { "id", "path" },
+            ["properties"] = new Dictionary<string, object>
+            {
+                ["id"] = TargetIdProperty,
+                ["path"] = ThconfigProperty,
+            },
+        },
+    };
+
+    // What publishing an output does, resolved: where it goes, under what title, whether a model
+    // asks for the cave's current mark, how a plan is also laid on the map.
+    private static readonly Dictionary<string, object> ResolvedPublishProperty = new()
+    {
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+        ["required"] = new[] { "to", "current" },
+        ["properties"] = new Dictionary<string, object>
+        {
+            ["to"] = new Dictionary<string, object>
+            {
+                ["enum"] = new[] { Publishing.PublishDefaults.None, Publishing.PublishDefaults.Model, Publishing.PublishDefaults.Document, Publishing.PublishDefaults.VectorLayer },
+            },
+            ["title"] = new Dictionary<string, object> { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 200 },
+            ["current"] = new Dictionary<string, object> { ["type"] = "boolean" },
+            ["placement"] = new Dictionary<string, object>
+            {
+                ["enum"] = new[] { Publishing.PublishDefaults.PlacementManual },
             },
         },
     };
@@ -543,7 +576,7 @@ internal static class StepParameterSchemas
         ["$schema"] = Draft,
         ["type"] = "object",
         ["additionalProperties"] = false,
-        ["required"] = new[] { "target", "thconfig", "scale", "exports", "outputIds" },
+        ["required"] = new[] { "target", "thconfig", "scale", "exports", "outputIds", "ownExports", "take" },
         ["properties"] = new Dictionary<string, object>
         {
             ["target"] = TargetIdProperty,
@@ -554,6 +587,9 @@ internal static class StepParameterSchemas
             ["scaleGiven"] = new Dictionary<string, object> { ["type"] = "boolean" },
             ["exports"] = ExportsProperty,
             ["outputIds"] = OutputIdsProperty,
+            // True: the configuration's own export commands are kept rather than turned into comments.
+            ["ownExports"] = new Dictionary<string, object> { ["type"] = "boolean" },
+            ["take"] = TakeProperty,
         },
     });
 
@@ -574,48 +610,68 @@ internal static class StepParameterSchemas
             // True: the build is keyed on the whole commit whatever the reading finds, so every
             // commit compiles and makes a version.
             ["everyCommit"] = new Dictionary<string, object> { ["type"] = "boolean" },
+            // True: the copy of the configuration keeps its own exports. Absent: they are comments.
+            ["ownExports"] = new Dictionary<string, object> { ["type"] = "boolean" },
         },
     });
 
-    public static readonly string IngestUpload = Write(new Dictionary<string, object>
+    // A release records each target as it was built and what publishing each of its outputs does.
+    public static readonly string ReleaseRecord = Write(new Dictionary<string, object>
     {
         ["$schema"] = Draft,
         ["type"] = "object",
         ["additionalProperties"] = false,
-        ["required"] = new[] { "into", "mode", "thconfig", "scale", "exports", "outputIds" },
+        ["required"] = new[] { "mode", "targets" },
         ["properties"] = new Dictionary<string, object>
         {
-            ["into"] = new Dictionary<string, object> { ["const"] = "survey-upload" },
-            ["mode"] = new Dictionary<string, object> { ["const"] = "compiled" },
-            ["target"] = new Dictionary<string, object>
+            ["mode"] = new Dictionary<string, object> { ["enum"] = new[] { "compiled", "archive" } },
+            ["targets"] = new Dictionary<string, object>
             {
-                ["anyOf"] = new object[] { new Dictionary<string, object> { ["type"] = "null" }, TargetIdProperty },
+                ["type"] = "array",
+                ["minItems"] = 1,
+                ["maxItems"] = PipelineFileLimits.MostTargets,
+                ["items"] = new Dictionary<string, object>
+                {
+                    ["type"] = "object",
+                    ["additionalProperties"] = false,
+                    ["required"] = new[] { "id", "thconfig", "scale", "outputs", "caveRecord" },
+                    ["properties"] = new Dictionary<string, object>
+                    {
+                        ["id"] = TargetIdProperty,
+                        ["thconfig"] = ThconfigProperty,
+                        ["scale"] = ScaleProperty,
+                        ["outputs"] = new Dictionary<string, object>
+                        {
+                            ["type"] = "array",
+                            ["maxItems"] = 64,
+                            ["items"] = new Dictionary<string, object>
+                            {
+                                ["type"] = "object",
+                                ["additionalProperties"] = false,
+                                ["required"] = new[] { "id", "publish" },
+                                ["properties"] = new Dictionary<string, object>
+                                {
+                                    ["id"] = OutputIdProperty,
+                                    ["export"] = new Dictionary<string, object> { ["enum"] = SurveyOutputs.Catalogue.ToArray() },
+                                    ["fromThconfig"] = ThconfigProperty,
+                                    ["publish"] = ResolvedPublishProperty,
+                                },
+                            },
+                        },
+                        ["caveRecord"] = new Dictionary<string, object>
+                        {
+                            ["type"] = "object",
+                            ["additionalProperties"] = false,
+                            ["required"] = new[] { "length", "depth" },
+                            ["properties"] = new Dictionary<string, object>
+                            {
+                                ["length"] = new Dictionary<string, object> { ["enum"] = new[] { PipelineCaveRecord.Keep, PipelineCaveRecord.Update } },
+                                ["depth"] = new Dictionary<string, object> { ["enum"] = new[] { PipelineCaveRecord.Keep, PipelineCaveRecord.Update } },
+                            },
+                        },
+                    },
+                },
             },
-            ["thconfig"] = ThconfigProperty,
-            ["scale"] = ScaleProperty,
-            ["exports"] = ExportsProperty,
-            ["outputIds"] = OutputIdsProperty,
-        },
-    });
-
-    // The version an archive makes records the configuration and the scale the project names,
-    // though nothing is compiled with them.
-    public static readonly string IngestArchive = Write(new Dictionary<string, object>
-    {
-        ["$schema"] = Draft,
-        ["type"] = "object",
-        ["additionalProperties"] = false,
-        ["required"] = new[] { "into", "mode" },
-        ["properties"] = new Dictionary<string, object>
-        {
-            ["into"] = new Dictionary<string, object> { ["const"] = "survey-upload" },
-            ["mode"] = new Dictionary<string, object> { ["const"] = "archive" },
-            ["target"] = new Dictionary<string, object>
-            {
-                ["anyOf"] = new object[] { new Dictionary<string, object> { ["type"] = "null" }, TargetIdProperty },
-            },
-            ["thconfig"] = ThconfigProperty,
-            ["scale"] = ScaleProperty,
         },
     });
 

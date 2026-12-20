@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Json;
 using SilexGis.Domain.Pipelines;
@@ -33,8 +34,15 @@ public sealed class PipelineTemplateStateException(string code, string message) 
 /// query for its template.
 /// </para>
 /// </remarks>
-public sealed class PipelineTemplateStore(SilexGisDbContext db)
+public sealed class PipelineTemplateStore(SilexGisDbContext db, IOptions<PipelineOptions> options)
 {
+    /// <summary>
+    /// What this server allows a definition resolved against its catalogue: its most targets, and
+    /// whether it places a map sheet by the survey's extent. Every path that saves or builds a
+    /// definition checks it within these, so none can store what a build would refuse.
+    /// </summary>
+    public PipelineFileLimits Limits => PipelineFileLimits.ForServer(options.Value.EffectiveMaxTargets);
+
     public const string NotFoundCode = "pipeline_template.not_found";
     public const string NotDraftCode = "pipeline_template.not_draft";
     public const string IsDraftCode = "pipeline_template.is_draft";

@@ -315,7 +315,7 @@ public sealed class TherionCompileStepRunner(
 
         Report(step, 0.05, "Preparing the build.");
         var scaffold = RepositoryScaffold.Write(
-            project, parameters.Thconfig, parameters.Exports, parameters.Scale, parameters.ScaleGiven, out var drawnAt);
+            project, parameters.Thconfig, parameters.Exports, parameters.Scale, parameters.ScaleGiven, parameters.OwnExports, out var drawnAt);
 
         // The configuration is taken as written, before the compile: a file the repository inputs
         // can export over it, so what is in the folder afterwards is not what was compiled.
@@ -413,11 +413,21 @@ public sealed class TherionCompileStepRunner(
         }
 
         var reconciled = OutputReconciler.Reconcile(scaffold.ExpectedOutputs.Select(o => o.RelativePath), logged, project);
+
+        // A file the configuration's own exports write is taken only when Therion's log says this
+        // compile finished writing it: a file of that name committed to the repository, or left by
+        // an export that failed half-way, is not this build's.
+        var takenWritten = OutputReconciler.Reconcile(parameters.Take.Select(t => t.Path), logged, project).Produced
+            .ToHashSet(StringComparer.Ordinal);
+        var taken = parameters.Take.Where(t => takenWritten.Contains(t.Path)).ToList();
+        var takenMissing = parameters.Take.Where(t => !takenWritten.Contains(t.Path)).Select(t => t.Id).ToList();
         var data = new Dictionary<string, object?>
         {
             ["asked"] = scaffold.ExpectedOutputs.Count,
             ["produced"] = reconciled.Produced,
             ["missing"] = reconciled.Missing,
+            ["taken"] = taken.Select(t => t.Id).ToList(),
+            ["takenMissing"] = takenMissing,
             ["therionExitCode"] = compiled.ExitCode,
             ["linksSkipped"] = unpacked.LinksSkipped,
             ["scratchSkipped"] = unpacked.ScratchSkipped,
@@ -430,7 +440,7 @@ public sealed class TherionCompileStepRunner(
         var names = scaffold.ExpectedOutputs.ToLookup(o => o.RelativePath, o => o.Name, StringComparer.Ordinal);
         var modelProduced = reconciled.Produced.Any(p => names[p].Any(SurveyCompileOutcome.IsModel));
         switch (SurveyCompileOutcome.JudgeBuild(
-            compiled.ExitCode, log is null || log.Outcome == TherionLogOutcome.Failed, reconciled.Produced.Count, modelProduced))
+            compiled.ExitCode, log is null || log.Outcome == TherionLogOutcome.Failed, reconciled.Produced.Count + taken.Count, modelProduced))
         {
             case SurveyCompileVerdict.CompilerFailed:
                 step.Log.Write(StepLogStreams.Engine, log is null
@@ -448,7 +458,24 @@ public sealed class TherionCompileStepRunner(
                     ? "Therion wrote the survey's model, then stopped: a map is too large for a PDF page at this scale. The model is kept; give a larger scale in the pipeline file to draw the map.\n"
                     : $"Therion wrote the survey's model, then stopped with an error ({log?.Errors.Count() ?? 0} errors). What it wrote is kept; the rest is missing.\n");
                 data["warning"] = PipelinePlanner.OutputsMissingWarning;
-                data["mapTooLarge"] = mapTooLarge;
+                data[TrialScales.MapTooLargeMember] = mapTooLarge;
+                if (mapTooLarge)
+                {
+                    // What a smaller scale to try is reckoned from: the survey's extent as Therion
+                    // measured it, and the largest scale it said the map fits at, when it said one.
+                    // Figures only — no station's name or position.
+                    if (log is { EastWestRange: { } eastWest, NorthSouthRange: { } northSouth })
+                    {
+                        data[TrialScales.ExtentMember] = TrialScales.ExtentData(
+                            new SurveyExtent(eastWest.Length, northSouth.Length, log.VerticalRange?.Length ?? 0));
+                    }
+
+                    if (SurveyCompileOutcome.MaximalScale(compiled.LogText) is { } maximal)
+                    {
+                        data[TrialScales.MaximalScaleMember] = maximal;
+                    }
+                }
+
                 break;
         }
 
@@ -460,6 +487,27 @@ public sealed class TherionCompileStepRunner(
             var name = names[produced].First();
             var outputId = parameters.OutputIds.TryGetValue(name, out var id) ? id : name;
             collected.AddRange(await collector.CopyTreeAsync(produced, "outputs", FilesFolder, outputId, ct));
+        }
+
+        foreach (var take in taken)
+        {
+            var fileName = take.Path[(take.Path.LastIndexOf('/') + 1)..];
+            if (await collector.CopyTakenAsync(take.Path, "outputs", $"{FilesFolder}/{take.Id}/{fileName}", take.Id, ct) is { } copied)
+            {
+                collected.Add(copied);
+            }
+            else
+            {
+                takenMissing.Add(take.Id);
+            }
+        }
+
+        if (takenMissing.Count > 0)
+        {
+            step.Log.Write(StepLogStreams.Engine, string.Create(
+                CultureInfo.InvariantCulture,
+                $"{takenMissing.Count} file(s) the configuration's own exports were to write are not there; they are missing from this build.\n"));
+            data["warning"] = PipelinePlanner.OutputsMissingWarning;
         }
 
         if (!string.IsNullOrEmpty(compiled.LogText))
@@ -505,9 +553,18 @@ public sealed class TherionCompileStepRunner(
             tool,
             data is null ? null : JsonSerializer.SerializeToElement(data, JsonSerializerOptions.Web));
 
+    /// <summary>A file the configuration's own exports write, taken as the output <paramref name="Id"/>.</summary>
+    private sealed record TakenFile(string Id, string Path);
+
     /// <summary>The compile's parameters, as its plan gives them.</summary>
     private sealed record CompileParameters(
-        string Thconfig, int Scale, bool ScaleGiven, IReadOnlyList<string> Exports, IReadOnlyDictionary<string, string> OutputIds)
+        string Thconfig,
+        int Scale,
+        bool ScaleGiven,
+        IReadOnlyList<string> Exports,
+        IReadOnlyDictionary<string, string> OutputIds,
+        bool OwnExports,
+        IReadOnlyList<TakenFile> Take)
     {
         public static CompileParameters? Read(JsonElement parameters)
         {
@@ -532,7 +589,29 @@ public sealed class TherionCompileStepRunner(
 
                 // A plan that does not say whether the scale was given for the build gave it.
                 var given = !parameters.TryGetProperty("scaleGiven", out var stated) || stated.ValueKind != JsonValueKind.False;
-                return new CompileParameters(path, scale.GetInt32(), given, [.. exports.EnumerateArray().Select(e => e.GetString()!)], ids);
+                var ownExports = parameters.TryGetProperty("ownExports", out var own) && own.ValueKind == JsonValueKind.True;
+
+                // A path to take is a path of the repository in normal form, and an id a name a file
+                // can be written under; anything else is not a plan's, and the parameters are refused.
+                var take = new List<TakenFile>();
+                if (parameters.TryGetProperty("take", out var taking) && taking.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in taking.EnumerateArray())
+                    {
+                        var takeId = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("id", out var takeName) ? takeName.GetString() : null;
+                        var takePath = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("path", out var at) ? at.GetString() : null;
+                        if (takeId is null || takePath is null || PipelineDefinition.RelativePath(takePath) != takePath
+                            || takeId.Contains('/') || PipelineDefinition.RelativePath(takeId) != takeId)
+                        {
+                            return null;
+                        }
+
+                        take.Add(new TakenFile(takeId, takePath));
+                    }
+                }
+
+                return new CompileParameters(
+                    path, scale.GetInt32(), given, [.. exports.EnumerateArray().Select(e => e.GetString()!)], ids, ownExports, take);
             }
             catch (Exception e) when (e is InvalidOperationException or FormatException)
             {
@@ -654,6 +733,23 @@ public sealed class TherionCompileStepRunner(
             }
 
             return copied;
+        }
+
+        /// <summary>
+        /// A file of the project the configuration's own exports wrote, by its path relative to the
+        /// project, to <paramref name="target"/> in <c>out/</c>; null when nothing is there. It may lie
+        /// anywhere in the project, not only in the outputs folder, but must stay inside it, reach no
+        /// link on its way and be an ordinary file.
+        /// </summary>
+        public async Task<StepResultOutput?> CopyTakenAsync(string relative, string port, string target, string outputId, CancellationToken ct)
+        {
+            var full = StepFolders.ResolveUnder(projectRoot, relative) ?? throw Refused("A file to take is outside the compiler's folder.");
+            if (UntrustedFiles.LinkOnTheWay(projectRoot, full))
+            {
+                throw Refused("A file to take is a link, or lies behind one.");
+            }
+
+            return UntrustedFiles.EntryExists(full) ? await CopyFileAsync(full, projectRoot, port, target, outputId, ct) : null;
         }
 
         /// <summary>Text the runner holds, written to <c>out/</c> as an output.</summary>

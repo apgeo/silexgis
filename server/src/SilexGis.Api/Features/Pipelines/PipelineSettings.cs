@@ -58,7 +58,7 @@ internal static class PipelineSettings
         }
 
         var catalogue = await templates.CatalogueForAsync(root, ct);
-        var result = PipelineFileValidator.Validate(root, positions, plain, catalogue);
+        var result = PipelineFileValidator.Validate(root, positions, plain, catalogue, templates.Limits);
         if (result.Definition is null || result.Document is not { } document)
         {
             return (null, Invalid(result.Problems));

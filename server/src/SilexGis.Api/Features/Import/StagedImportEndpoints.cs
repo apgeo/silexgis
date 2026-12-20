@@ -11,6 +11,8 @@ using SilexGis.Domain.Import;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Import;
@@ -60,13 +62,14 @@ public static class StagedImportEndpoints
     private static async Task<Results<Ok<ImportSessionDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetSessionAsync(
         Guid geofileId,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         TermRuleSetStore ruleSets,
         IAppSettingsService settings,
         CancellationToken ct)
     {
-        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, access, accessAccessor, ct);
+        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, protection, access, accessAccessor, ct);
         if (problem is not null)
         {
             return problem;
@@ -104,12 +107,13 @@ public static class StagedImportEndpoints
         Guid geofileId,
         ImportSessionWriteRequest request,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         IAppSettingsService settings,
         CancellationToken ct)
     {
-        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, access, accessAccessor, ct);
+        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, protection, access, accessAccessor, ct);
         if (problem is not null)
         {
             return problem;
@@ -165,13 +169,14 @@ public static class StagedImportEndpoints
         Guid geofileId,
         ImportPreviewRequest request,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         TermRuleSetStore ruleSets,
         ImportCandidateService candidateService,
         CancellationToken ct)
     {
-        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, access, accessAccessor, ct);
+        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, protection, access, accessAccessor, ct);
         if (problem is not null)
         {
             return problem;
@@ -238,6 +243,7 @@ public static class StagedImportEndpoints
         Guid geofileId,
         ImportCommitRequest request,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         TermRuleSetStore ruleSets,
@@ -246,7 +252,7 @@ public static class StagedImportEndpoints
         IAppSettingsService settings,
         CancellationToken ct)
     {
-        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, access, accessAccessor, ct);
+        var (ctx, geofile, problem) = await LoadReadableAsync(geofileId, db, protection, access, accessAccessor, ct);
         if (problem is not null)
         {
             return problem;
@@ -560,16 +566,20 @@ public static class StagedImportEndpoints
         return decisions;
     }
 
-    /// <summary>Read-gated fetch of the file being reviewed; unreadable and missing are both 404.</summary>
+    /// <summary>
+    /// Read-gated fetch of the file being reviewed; unreadable, missing and withheld — a layer tied to a
+    /// cave the caller may not place, which can be no source of new features for them — are all 404.
+    /// </summary>
     private static async Task<(AccessContext? Ctx, Geofile? Geofile, ProblemHttpResult? Problem)> LoadReadableAsync(
         Guid geofileId,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var geofile = await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(g => g.Id == geofileId, ct);
+        var geofile = ctx is null ? null : await GeofileReads.FindAsync(db, protection, ctx, geofileId, tracked: false, ct);
         if (ctx is null || geofile is null || !(await access.DecideAsync(ctx, AccessAction.Read, geofile, ct)).Allowed)
         {
             return (ctx, null, ApiProblems.NotFound("geofile.not_found"));

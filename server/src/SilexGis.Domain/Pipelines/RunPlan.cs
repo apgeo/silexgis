@@ -71,6 +71,7 @@ public sealed record RunPlanStep(
 /// <param name="Template">The template the definition extends.</param>
 /// <param name="RetryOf">The run this one runs again.</param>
 /// <param name="RetryFrom">The step it runs again from.</param>
+/// <param name="TrialScale">For a trial build, the scale it was asked to draw at in place of its definition's; it makes no version.</param>
 /// <remarks>The members after <paramref name="DefinitionHash"/> arrived with the second plan format.</remarks>
 public sealed record RunPlanIdentity(
     Guid Project,
@@ -83,7 +84,8 @@ public sealed record RunPlanIdentity(
     string? DefinitionSource = null,
     string? Template = null,
     Guid? RetryOf = null,
-    string? RetryFrom = null);
+    string? RetryFrom = null,
+    int? TrialScale = null);
 
 /// <summary>Something the planner wants the reader to know about a plan that runs nonetheless.</summary>
 public sealed record PlanWarning(string Code, string Message);

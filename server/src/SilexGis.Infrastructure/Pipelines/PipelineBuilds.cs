@@ -20,12 +20,14 @@ public static class PipelineBuilds
             ct);
 
     /// <summary>
-    /// The project's latest build: the one made last, in the order its builds are listed and kept.
-    /// Only this one can be run again; null when it has none.
+    /// The project's latest build: the one made last, in the order its builds are listed and kept,
+    /// of those that are not trials. Only this one can be run again; null when it has none. A trial
+    /// tries a scale on a commit already built and makes no version, so it never stands for the
+    /// repository: the build before it stays the one to run again.
     /// </summary>
     public static Task<Guid?> LatestRunIdAsync(SilexGisDbContext db, Guid projectId, CancellationToken ct) =>
         db.PipelineRuns.AsNoTracking()
-            .Where(r => r.PipelineProjectId == projectId)
+            .Where(r => r.PipelineProjectId == projectId && r.TrialScale == null)
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
             .Select(r => (Guid?)r.Id)
@@ -57,6 +59,7 @@ public static class PipelineBuilds
     /// <param name="commit">The commit wanted, or null for the branch's head when the fetch runs.</param>
     /// <param name="retryOf">The ended run this one retries, if it is a retry.</param>
     /// <param name="retryFrom">The step the retry starts again from: it and everything after it take no earlier result.</param>
+    /// <param name="trialScale">For a trial build, the scale it draws at in place of its definition's; it makes no version.</param>
     public static PipelineRun Queue(
         SilexGisDbContext db,
         PipelineProject project,
@@ -65,7 +68,8 @@ public static class PipelineBuilds
         Guid? requestedBy,
         TimeProvider clock,
         Guid? retryOf = null,
-        string? retryFrom = null)
+        string? retryFrom = null,
+        int? trialScale = null)
     {
         var fetchType = PipelineSteps.Find(PipelineSteps.GitFetch)
             ?? throw new InvalidOperationException("The fetch step type is not in the catalogue.");
@@ -79,6 +83,7 @@ public static class PipelineBuilds
             RequestedBy = requestedBy,
             RetryOfRunId = retryOf,
             RetryFromStep = retryFrom,
+            TrialScale = trialScale,
         };
         var fetch = new PipelineStepRun
         {

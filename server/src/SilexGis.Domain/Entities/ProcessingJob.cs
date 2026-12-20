@@ -335,6 +335,20 @@ public static class ProcessingJobKinds
     public const string BlenderRender = "blender-render";
 
     /// <summary>
+    /// Publish a release of a linked repository: copy its files into the file store, then write
+    /// the cave's things and move the link's Live pointer in one transaction. Payload:
+    /// <c>{ "publicationId": "…" }</c>. Queued with the publication's row, requested by its publisher.
+    /// </summary>
+    public const string PipelinePublish = "pipeline-publish";
+
+    /// <summary>
+    /// Decide what follows a build that recorded a release: publish it automatically, tell the
+    /// people who may publish that it waits, or nothing. Payload: <c>{ "releaseId": "…" }</c>.
+    /// Queued by the build's end, in the transaction it ends in, which decides nothing itself.
+    /// </summary>
+    public const string PipelineReleaseFollowUp = "pipeline-release-followup";
+
+    /// <summary>
     /// The kinds only a render node claims, through its own routes. Neither in-process worker
     /// takes them: the general lane excludes them beside the heavy lane's kinds, and the heavy lane
     /// names only its own.
@@ -352,6 +366,13 @@ public static class ProcessingJobKinds
     /// would wait behind hour-long terrain builds.
     /// </summary>
     public static readonly IReadOnlyList<string> PipelineLane = [PipelineStep];
+
+    /// <summary>
+    /// Publishing, and deciding what follows a build, which a worker of their own claims. They copy
+    /// files and write rows and wait behind nothing but each other: on the general lane a
+    /// publication would wait behind any long job, holding its link's "one at a time" meanwhile.
+    /// </summary>
+    public static readonly IReadOnlyList<string> PublishLane = [PipelinePublish, PipelineReleaseFollowUp];
 
     /// <summary>
     /// The kinds that run on a worker of their own rather than on the general one.

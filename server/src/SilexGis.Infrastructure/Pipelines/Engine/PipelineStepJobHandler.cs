@@ -438,7 +438,13 @@ public sealed class PipelineStepJobHandler(
 
         var folders = StepFolders.Create(settings.WorkRoot(files.Value.Root), opened.AttemptId);
         made(folders);
-        await StepFolders.MaterialiseInputsAsync(folders, opened.Inputs, store, ct);
+        // A step given its inputs by reference reads the rows they are named by, and no file of
+        // them is laid out for it.
+        if (!type.InputsByReference)
+        {
+            await StepFolders.MaterialiseInputsAsync(folders, opened.Inputs, store, ct);
+        }
+
         observer?.AfterInputs?.Invoke(opened.StepId, folders);
         StepFolders.AssertNoLinks(folders.Input);
 

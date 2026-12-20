@@ -27,8 +27,8 @@ namespace SilexGis.Api.Features.Pipelines;
 /// what seeing its project needs. Stopping it needs the link's right to operate it; reading a
 /// step's log, or a build's files other than its compiled outputs, needs the right to read its
 /// logs — they hold the tool's own output and the repository's files; running it again, and
-/// keeping it, need the right to build, which also needs the right to change the cave, because
-/// the build writes a survey version of it.
+/// keeping it, need the right to build, and nothing of the cave: a build writes nothing to it. It
+/// records a release of the link, and only publishing a release writes to a cave.
 /// </remarks>
 public static class PipelineRunEndpoints
 {
@@ -130,7 +130,7 @@ public static class PipelineRunEndpoints
             .Produces(StatusCodes.Status304NotModified)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("A published JSON Schema: the pipeline file a repository can describe its build with (therion-1.json), or a template's document (pipeline-template-1.json).");
-        return api;
+        return api.MapPipelineReleaseEndpoints();
     }
 
     private static async Task<Results<Ok<PipelineRunDto>, UnauthorizedHttpResult, ProblemHttpResult>> RunAsync(
@@ -279,6 +279,12 @@ public static class PipelineRunEndpoints
             return ApiProblems.Conflict(NotFinishedCode, "This build has not ended yet.");
         }
 
+        // A trial is tried again at a scale chosen again, through its own route.
+        if (run.TrialScale is not null)
+        {
+            return ApiProblems.Conflict(NotRetryableCode, "A trial build is not run again; try a scale again instead.");
+        }
+
         // Only the latest build: an older one would build an older commit after a newer one, and
         // the version it made would become the survey's newest.
         if (await PipelineBuilds.LatestRunIdAsync(db, run.PipelineProjectId, ct) != run.Id)
@@ -345,8 +351,7 @@ public static class PipelineRunEndpoints
 
     /// <summary>
     /// Keeps an ended build, or replaces the note of one kept already. Who may build the repository
-    /// may keep its builds, which also needs the right to change the cave: a kept build stands for
-    /// the repository's survey as a new build does.
+    /// may keep its builds.
     /// </summary>
     /// <remarks>
     /// Decided under the build store's lock, which every clean-up and every making of room holds while
@@ -661,7 +666,7 @@ public static class PipelineRunEndpoints
     {
         var run = found.Value!;
         var project = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == run.PipelineProjectId, ct);
-        var rights = await PipelineAccess.RightsAsync(access, ctx, project, found.Cave!, ct);
+        var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, found.Cave!, ct);
         var actions = await PipelineRunMapping.MayActAsync(db, rights, run.PipelineProjectId, ct);
         return (await PipelineRunMapping.ToDtosAsync(db, [run], actions, ct))[0];
     }

@@ -7,6 +7,8 @@ using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Import;
+using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Import;
@@ -49,6 +51,7 @@ public static class ImportBatchEndpoints
 
     private static async Task<Results<Ok<PagedResult<ImportBatchDto>>, UnauthorizedHttpResult>> ListAsync(
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         Guid? geofileId,
         int? page,
@@ -84,7 +87,7 @@ public static class ImportBatchEndpoints
             .Take(size)
             .ToListAsync(ct);
 
-        var names = await GeofileNamesAsync(db, rows, ct);
+        var names = await GeofileNamesAsync(db, protection, ctx, rows, ct);
         var items = rows
             .Select(b => StagedImportEndpoints.ToDto(
                 b, b.GeofileId is { } id ? names.GetValueOrDefault(id) : null, CanRevert(ctx, b)))
@@ -95,6 +98,7 @@ public static class ImportBatchEndpoints
     private static async Task<Results<Ok<ImportBatchDetailDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(
         Guid id,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
@@ -157,7 +161,7 @@ public static class ImportBatchEndpoints
         // exist — and would hand the reader a name the line above deliberately withheld.
         var recordsTripTitles = batch.Source == ImportSource.TripCsv;
 
-        var names = await GeofileNamesAsync(db, [batch], ct);
+        var names = await GeofileNamesAsync(db, protection, ctx, [batch], ct);
         return TypedResults.Ok(new ImportBatchDetailDto(
             StagedImportEndpoints.ToDto(
                 batch, batch.GeofileId is { } gid ? names.GetValueOrDefault(gid) : null, CanRevert(ctx, batch)),
@@ -226,6 +230,7 @@ public static class ImportBatchEndpoints
         Guid id,
         ImportBatchRevertRequest? request,
         SilexGisDbContext db,
+        FeatureProtection protection,
         ImportCommitService commitService,
         DeviceSyncUndoService syncUndo,
         IAccessContextAccessor accessAccessor,
@@ -308,7 +313,7 @@ public static class ImportBatchEndpoints
             }
         }
 
-        var names = await GeofileNamesAsync(db, [batch], ct);
+        var names = await GeofileNamesAsync(db, protection, ctx, [batch], ct);
         return TypedResults.Ok(new ImportBatchRevertResultDto(
             StagedImportEndpoints.ToDto(
                 batch, batch.GeofileId is { } gid ? names.GetValueOrDefault(gid) : null, CanRevert(ctx, batch)),
@@ -318,6 +323,7 @@ public static class ImportBatchEndpoints
     private static async Task<Results<Ok<ImportProvenanceDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetProvenanceAsync(
         Guid featureId,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
@@ -361,7 +367,7 @@ public static class ImportBatchEndpoints
                 .FirstOrDefaultAsync(ct)
             : null;
 
-        var names = await GeofileNamesAsync(db, [batch], ct);
+        var names = await GeofileNamesAsync(db, protection, ctx, [batch], ct);
         return TypedResults.Ok(new ImportProvenanceDto(
             StagedImportEndpoints.ToDto(
                 batch, batch.GeofileId is { } gid ? names.GetValueOrDefault(gid) : null, CanRevert(ctx, batch)),
@@ -405,18 +411,16 @@ public static class ImportBatchEndpoints
     /// <summary>An undo was asked of a batch held for review.</summary>
     public const string HeldCode = "import_batch.held";
 
+    /// <summary>
+    /// The names of the files the batches were made from — but for a layer since tied to a cave the
+    /// caller may not place, whose name is left out as the layer itself is.
+    /// </summary>
     private static async Task<Dictionary<Guid, string>> GeofileNamesAsync(
-        SilexGisDbContext db, IReadOnlyList<ImportBatch> batches, CancellationToken ct)
+        SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, IReadOnlyList<ImportBatch> batches,
+        CancellationToken ct)
     {
         var ids = batches.Where(b => b.GeofileId is not null).Select(b => b.GeofileId!.Value).Distinct().ToList();
-        if (ids.Count == 0)
-        {
-            return [];
-        }
-
-        return await db.Geofiles.AsNoTracking()
-            .Where(g => ids.Contains(g.Id))
-            .ToDictionaryAsync(g => g.Id, g => g.Name, ct);
+        return (await GeofileReads.FindManyAsync(db, protection, ctx, ids, ct)).ToDictionary(g => g.Id, g => g.Name);
     }
 
     private static JsonElement ParseProperties(string json)

@@ -90,8 +90,12 @@ public sealed class GeofileConfiguration : IEntityTypeConfiguration<Geofile>
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CavingGroup>().WithMany().HasForeignKey(x => x.CavingGroupId).OnDelete(DeleteBehavior.SetNull);
 
+        // The cave a layer is tied to, as a map sheet is: a cave purged for good leaves the layer untied.
+        builder.HasOne<Cave>().WithMany().HasForeignKey(x => x.CaveFeatureId).OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(x => x.OwnerUserId);
         builder.HasIndex(x => x.CavingGroupId);
+        builder.HasIndex(x => x.CaveFeatureId);
     }
 }
 

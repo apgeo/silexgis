@@ -64,14 +64,12 @@ public sealed class GeofileImportHandler(
 
         geofile.ImportStatus = GeofileImportStatus.Importing;
         await db.SaveChangesAsync(ct);
+        var (count, srid, bbox) = (geofile.FeatureCount, geofile.Srid, geofile.Bbox);
 
         try
         {
             var dataset = vectorIO.Read(
                 fileStore.GetAbsolutePath(file.StoragePath), geofile.Format, ReadSourceOptions(geofile));
-
-            await db.GeofileFeatures.Where(f => f.GeofileId == geofile.Id).ExecuteDeleteAsync(ct);
-            await GeodataSql.BulkInsertFeaturesAsync(db, geofile.Id, dataset.Features, ct);
 
             var envelope = new Envelope();
             foreach (var feature in dataset.Features)
@@ -79,15 +77,28 @@ public sealed class GeofileImportHandler(
                 envelope.ExpandToInclude(feature.Geom.EnvelopeInternal);
             }
 
-            geofile.FeatureCount = dataset.Features.Count;
-            geofile.Srid = dataset.SourceSrid ?? geofile.Srid;
-            geofile.Bbox = ToBboxPolygon(envelope);
-            geofile.ImportStatus = GeofileImportStatus.Imported;
-            geofile.ImportError = null;
-            await db.SaveChangesAsync(ct);
+            // The old rows go and the new ones come in one transaction: a file that fails half-way
+            // through — a row the table refuses, a connection lost — leaves the rows the layer had,
+            // rather than a layer that was fine left empty. That matters most for a layer replaced in
+            // place, whose old rows are what its readers were looking at a moment ago.
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            {
+                await db.GeofileFeatures.Where(f => f.GeofileId == geofile.Id).ExecuteDeleteAsync(ct);
+                await GeodataSql.BulkInsertFeaturesAsync(db, geofile.Id, dataset.Features, ct);
+
+                geofile.FeatureCount = dataset.Features.Count;
+                geofile.Srid = dataset.SourceSrid ?? geofile.Srid;
+                geofile.Bbox = ToBboxPolygon(envelope);
+                geofile.ImportStatus = GeofileImportStatus.Imported;
+                geofile.ImportError = null;
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
         }
         catch (Exception e)
         {
+            // What the rolled-back rows were counted and bounded by stays with them.
+            (geofile.FeatureCount, geofile.Srid, geofile.Bbox) = (count, srid, bbox);
             if (!JobRetry.WillBeRetried(job, e, ct))
             {
                 geofile.ImportStatus = GeofileImportStatus.Failed;

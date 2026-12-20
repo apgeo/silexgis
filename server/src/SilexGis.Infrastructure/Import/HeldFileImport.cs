@@ -166,6 +166,9 @@ public abstract class HeldFileImportHandler(SilexGisDbContext db, FeatureProtect
     /// <summary>The request's context, which the source's commit writes through.</summary>
     protected SilexGisDbContext Db { get; } = db;
 
+    /// <summary>The exact-position rule, for a handler that asks it of what it reads.</summary>
+    protected FeatureProtection Protection { get; } = protection;
+
     /// <summary>Decision members that place something; never shown for a protected place-to-be.</summary>
     private static readonly string[] PositionMembers = ["position", "longitude", "latitude"];
 
@@ -226,7 +229,7 @@ public abstract class HeldFileImportHandler(SilexGisDbContext db, FeatureProtect
                 .VisibleTo(viewer, Db.Features, Db.FeatureSetMembers)
                 .Select(f => f.Id)
                 .ToListAsync(ct);
-        return readable.Count == 0 ? new HashSet<Guid>() : await protection.ExactViewIdsAsync(viewer, readable, ct);
+        return readable.Count == 0 ? new HashSet<Guid>() : await Protection.ExactViewIdsAsync(viewer, readable, ct);
     }
 
     /// <summary>

@@ -1020,7 +1020,25 @@ public static partial class SurveyUploadEndpoints
             upload.StartedAt,
             upload.FinishedAt,
             writable ? await ExternalWaitDtoAsync(db, upload, ct) : null,
-            IsRepositoryBuild(upload) ? true : null);
+            IsRepositoryBuild(upload) ? true : null,
+            await ModelTakenOverAsync(db, upload, ct) ? true : null);
+    }
+
+    /// <summary>
+    /// Whether an applied publication took this version's model over. Only a version a Therion build
+    /// made can have been: the publication's result records the version it took the model from, and
+    /// is searched by that record alone.
+    /// </summary>
+    private static async Task<bool> ModelTakenOverAsync(SilexGisDbContext db, SurveyUpload upload, CancellationToken ct)
+    {
+        if (upload.Source != SurveyOrigin.Therion)
+        {
+            return false;
+        }
+
+        var marker = JsonSerializer.Serialize(new { actions = new[] { new { notes = new { adoptedFromVersion = upload.Id } } } });
+        return await db.PipelinePublications.AsNoTracking()
+            .AnyAsync(p => p.Status == PipelinePublicationStatus.Applied && EF.Functions.JsonContains(p.Result, marker), ct);
     }
 
     /// <summary>Whether the upload is a version a repository's build made, which only a build of the repository runs again.</summary>

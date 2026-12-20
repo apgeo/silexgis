@@ -297,6 +297,56 @@ public static class MessageTemplateCatalog
     /// </summary>
     public const string NotifyPipelineProjectStore = "notify.pipeline-project-store";
 
+    /// <summary>
+    /// Somebody else changed where a repository linked to a cave is fetched from, or its settings,
+    /// and could not publish it themselves, so its automatic publishing — which ran in the
+    /// recipient's name — was switched off. Names the link and the cave, never who or what changed.
+    /// </summary>
+    public const string NotifyPipelineAutoPublishSwitchedOff = "notify.pipeline-auto-publish-switched-off";
+
+    /// <summary>
+    /// Somebody else who may publish a repository linked to a cave changed where it is fetched from,
+    /// or its settings, and automatic publishing now runs in their name instead of the recipient's.
+    /// Names the link and the cave, never who or what changed.
+    /// </summary>
+    public const string NotifyPipelineAutoPublishTakenOver = "notify.pipeline-auto-publish-taken-over";
+
+    /// <summary>
+    /// The map of a cave the recipient watches was updated: a publication wrote something to it.
+    /// Names the cave and nothing else — no repository, release, figure, person, or what changed.
+    /// </summary>
+    public const string NotifyCaveMapUpdated = "notify.cave-map-updated";
+
+    /// <summary>
+    /// A build of a repository linked to a cave made a release that waits to be published. To the
+    /// people given Publish on the link; names the link, the cave and the release's number.
+    /// </summary>
+    public const string NotifyPipelineReleaseWaiting = "notify.pipeline-release-waiting";
+
+    /// <summary>
+    /// Automatic publishing of a repository linked to a cave stopped publishing its releases until
+    /// somebody publishes one by hand. Names the link and the cave; the cave's page says why.
+    /// </summary>
+    public const string NotifyPipelinePublishPaused = "notify.pipeline-publish-paused";
+
+    /// <summary>
+    /// The 3D model a publication made the cave's could not be read. To its publisher and the
+    /// people given Publish on the link; names the link, the cave and the release, and the remedy.
+    /// </summary>
+    public const string NotifyPipelineModelUnreadable = "notify.pipeline-model-unreadable";
+
+    /// <summary>
+    /// A publication of a repository linked to a cave failed and changed nothing. To its publisher;
+    /// names the link and the cave; the publication's page says why.
+    /// </summary>
+    public const string NotifyPipelinePublishFailed = "notify.pipeline-publish-failed";
+
+    /// <summary>
+    /// Sent once to the owner of each repository linked before publishing existed: its builds no
+    /// longer reach the cave by themselves, and what to do about it.
+    /// </summary>
+    public const string NotifyPipelinePublishArrived = "notify.pipeline-publish-arrived";
+
     /// <summary>Languages every template ships in. A locale outside this set falls back to English.</summary>
     public static IReadOnlyList<string> Locales { get; } = ["en", "ro"];
 
@@ -2019,6 +2069,301 @@ public static class MessageTemplateCatalog
                     ramura se fac în numele tău, iar contul tău nu poate fi șters cât timp îl deții.
                     Tokenul de acces salvat rămâne în folosință; înlocuiește-l dacă era personal al
                     cuiva. Poți preda depozitul mai departe, sau înapoi, de pe pagina peșterii:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // Automatic publishing writes a cave in one person's name. A change of what is built by
+        // anybody else stops that or moves it to them; the person whose name it ran in learns it
+        // here. Neither who made the change nor what it was is said: the cave's page shows the
+        // repository's settings to whoever may read them.
+        new(
+            NotifyPipelineAutoPublishSwitchedOff,
+            MessageChannel.Email,
+            "Automatic publishing of a repository linked to a cave, in the recipient's name, was switched off because somebody else changed what it builds.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Automatic publishing of {projectName} was switched off",
+                    """
+                    Hello {displayName},
+
+                    The builds of the repository {projectName}, linked to the cave {caveName} on
+                    {appName}, were published automatically in your name. Somebody else changed
+                    where the repository is fetched from, or its settings, so its builds now wait
+                    for somebody to publish them. Look at the change before you switch automatic
+                    publishing on again:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Publicarea automată pentru {projectName} a fost oprită",
+                    """
+                    Bună ziua {displayName},
+
+                    Construirile depozitului {projectName}, legat de peștera {caveName} pe
+                    {appName}, erau publicate automat în numele tău. Altcineva a schimbat de unde
+                    este preluat depozitul, sau setările lui, așa că acum construirile așteaptă să
+                    le publice cineva. Uită-te la schimbare înainte să pornești din nou publicarea
+                    automată:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        new(
+            NotifyPipelineAutoPublishTakenOver,
+            MessageChannel.Email,
+            "Automatic publishing of a repository linked to a cave now runs in somebody else's name than the recipient's, who changed what it builds.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Automatic publishing of {projectName} is no longer in your name",
+                    """
+                    Hello {displayName},
+
+                    The builds of the repository {projectName}, linked to the cave {caveName} on
+                    {appName}, were published automatically in your name. Somebody else who may
+                    publish it changed where it is fetched from, or its settings, and its builds are
+                    now published automatically in their name. The cave's page shows the
+                    repository:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Publicarea automată pentru {projectName} nu mai este în numele tău",
+                    """
+                    Bună ziua {displayName},
+
+                    Construirile depozitului {projectName}, legat de peștera {caveName} pe
+                    {appName}, erau publicate automat în numele tău. Altcineva care îl poate publica
+                    a schimbat de unde este preluat, sau setările lui, iar acum construirile sunt
+                    publicate automat în numele acelei persoane. Pagina peșterii arată depozitul:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // A watcher is told that the cave's map changed and where to look, and nothing else: not
+        // which repository, release, figure or person, nor what changed. The cave is all a watch is
+        // of, and the cave's page shows the rest to whoever may read it.
+        new(
+            NotifyCaveMapUpdated,
+            MessageChannel.Email,
+            "The map of a cave the recipient watches was updated.",
+            [AppName, DisplayName, "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "The map of {caveName} was updated",
+                    """
+                    Hello {displayName},
+
+                    The map of {caveName} was updated on {appName}. You are told because you watch
+                    this cave; the cave's page shows it:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Harta peșterii {caveName} a fost actualizată",
+                    """
+                    Bună ziua {displayName},
+
+                    Harta peșterii {caveName} a fost actualizată pe {appName}. Primești acest mesaj
+                    pentru că urmărești această peșteră; pagina peșterii o arată:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        new(
+            NotifyPipelineReleaseWaiting,
+            MessageChannel.Email,
+            "A release of a repository linked to a cave is built and waits to be published.",
+            [AppName, DisplayName, "projectName", "caveName", "releaseNumber", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Release {releaseNumber} of {projectName} waits to be published",
+                    """
+                    Hello {displayName},
+
+                    Release {releaseNumber} of {projectName} ({caveName}) is built and waits to be
+                    published on {appName}. Nothing of it reaches the cave until somebody who may
+                    publish the repository publishes it, from the cave's page:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Versiunea {releaseNumber} din {projectName} așteaptă publicarea",
+                    """
+                    Bună ziua {displayName},
+
+                    Versiunea {releaseNumber} din {projectName} ({caveName}) este construită și
+                    așteaptă publicarea pe {appName}. Nimic din ea nu ajunge la peșteră până nu o
+                    publică cineva care are dreptul să publice depozitul, de pe pagina peșterii:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // Why it is paused is not said here: the reason is a code whose sentence the cave's page
+        // shows in the reader's own language, and a template cannot choose a sentence per code.
+        new(
+            NotifyPipelinePublishPaused,
+            MessageChannel.Email,
+            "Automatic publishing of a repository linked to a cave is paused until somebody publishes by hand.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Automatic publishing of {projectName} is paused",
+                    """
+                    Hello {displayName},
+
+                    Automatic publishing of {projectName} ({caveName}) on {appName} is paused: its
+                    builds wait for somebody to publish them. The cave's page says why, and
+                    publishing a build by hand there starts it again:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Publicarea automată pentru {projectName} este în pauză",
+                    """
+                    Bună ziua {displayName},
+
+                    Publicarea automată pentru {projectName} ({caveName}) pe {appName} este în pauză:
+                    construcțiile așteaptă să le publice cineva. Pagina peșterii spune de ce, iar
+                    publicarea de mână a unei construcții acolo o pornește din nou:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        new(
+            NotifyPipelineModelUnreadable,
+            MessageChannel.Email,
+            "A release of a repository linked to a cave was published, but its 3D model could not be read.",
+            [AppName, DisplayName, "projectName", "caveName", "releaseNumber", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "The 3D model of {projectName} could not be read",
+                    """
+                    Hello {displayName},
+
+                    Release {releaseNumber} of {projectName} ({caveName}) was published on
+                    {appName}, but its 3D model could not be read. Roll back to the release before
+                    it, from the cave's page:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Modelul 3D din {projectName} nu a putut fi citit",
+                    """
+                    Bună ziua {displayName},
+
+                    Versiunea {releaseNumber} din {projectName} ({caveName}) a fost publicată pe
+                    {appName}, dar modelul ei 3D nu a putut fi citit. Reveniți la versiunea
+                    dinaintea ei, de pe pagina peșterii:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // As the paused notice: the reason is a code, shown in the reader's language on the page.
+        new(
+            NotifyPipelinePublishFailed,
+            MessageChannel.Email,
+            "A publication of a repository linked to a cave failed and changed nothing.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Publishing {projectName} failed",
+                    """
+                    Hello {displayName},
+
+                    Publishing {projectName} ({caveName}) on {appName} failed, and nothing of the
+                    cave was changed. The cave's page says why:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Publicarea pentru {projectName} a eșuat",
+                    """
+                    Bună ziua {displayName},
+
+                    Publicarea pentru {projectName} ({caveName}) pe {appName} a eșuat, iar peștera
+                    nu a fost schimbată. Pagina peșterii spune de ce:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // Sent once per link that existed before publishing did: on those installations builds
+        // used to reach the cave by themselves, and the first sign of the change should not be a
+        // cave that stopped updating.
+        new(
+            NotifyPipelinePublishArrived,
+            MessageChannel.Email,
+            "Builds of a repository linked to a cave no longer reach the cave until somebody publishes them.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Builds of {projectName} now wait for Publish",
+                    """
+                    Hello {displayName},
+
+                    Builds of {projectName} ({caveName}) on {appName} now wait for Publish. Give
+                    somebody the Publish right, then publish a build to update the cave:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Construcțiile din {projectName} așteaptă acum publicarea",
+                    """
+                    Bună ziua {displayName},
+
+                    Construcțiile din {projectName} ({caveName}) pe {appName} așteaptă acum
+                    publicarea. Acordați cuiva dreptul de publicare, apoi publicați o construcție
+                    pentru a actualiza peștera:
 
                     {url}
 

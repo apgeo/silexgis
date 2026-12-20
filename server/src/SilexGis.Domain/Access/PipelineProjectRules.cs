@@ -16,7 +16,7 @@ public enum PipelineRight
     /// <summary>Stop a build.</summary>
     Operate,
 
-    /// <summary>Start a build, or run one again.</summary>
+    /// <summary>Start a build, run one again, keep one, or try one at another scale.</summary>
     Build,
 
     /// <summary>Read a step's log and the tool output a build kept.</summary>
@@ -27,6 +27,12 @@ public enum PipelineRight
 
     /// <summary>Remove the link; the survey it built and its versions stay.</summary>
     Unlink,
+
+    /// <summary>
+    /// Publish a build into the caves it writes, roll one back, and switch automatic publishing on.
+    /// Given by a rule, never held by owning the link (<see cref="PipelineProjectRules.PublishNeedsEntry"/>).
+    /// </summary>
+    Publish,
 }
 
 /// <summary>
@@ -37,20 +43,22 @@ public enum PipelineRight
 /// </summary>
 /// <remarks>
 /// <para>
-/// Two requests need Write on the cave on top of the link's own right. Starting a build, because
-/// its last step writes a survey version of the cave, and that is a change of the cave whoever
-/// holds the link. Changing the source, because the link's address is what its owner vouches for
-/// and its token is the owner's key: somebody who may edit the link but not the cave could
-/// otherwise point it at a repository of their own and have the watch write a survey version of a
-/// cave they may not change, in the owner's name. Editing the settings — which file of the vouched
-/// repository is compiled, at which scale, into what — is no stronger than pushing to that
-/// repository, and stopping a build writes nothing, so neither needs the cave's Write.
+/// One request needs Write on the link's cave on top of the link's own right: changing the source,
+/// because the link's address is what its owner vouches for and its token is the owner's key —
+/// somebody who may edit the link but not the cave could otherwise point it at a repository of
+/// their own. A build changes nothing a reader of the cave sees: it leaves a release, read under
+/// the link's own rights and the floor, and only publishing writes the cave. So building, running
+/// a build again, keeping one and trying one at another scale need the link's Execute alone.
+/// Editing the settings — which file of the vouched repository is compiled, at which scale, into
+/// what — is no stronger than pushing to that repository, and stopping a build writes nothing.
 /// </para>
 /// <para>
-/// Share is taken by the domain and gates nothing yet: it is held back for publishing a build. It
-/// is in no starter set, and only ownership and full administration hold it until a grant names
-/// it. Create and ViewExactLocation are not taken: linking a repository is a change of the cave,
-/// asked of the cave, and a link has no position of its own to show.
+/// Publishing is the link's Share, and needs Write on every cave the publication writes. Share is
+/// asked of the rules alone (<see cref="PublishNeedsEntry"/>): owning the link or administering
+/// the installation lets a person give it, to themselves too, and does not by itself make them
+/// the one who decides what a cave shows. It is in no starter set and in no seeded rule. Create
+/// and ViewExactLocation are not taken: linking a repository is a change of the cave, asked of
+/// the cave, and a link has no position of its own to show.
 /// </para>
 /// </remarks>
 public static class PipelineProjectRules
@@ -66,6 +74,13 @@ public static class PipelineProjectRules
     /// that linked it no longer existed, and nobody who owns it has switched them on since.
     /// </summary>
     public const string OwnerUnconfirmedCode = "pipeline_project.owner_unconfirmed";
+
+    /// <summary>
+    /// Whether publishing is given only by a rule that carries Share on the link — never by owning
+    /// it, never by being a full administrator. Set false, Publish is an ordinary action that
+    /// owners and full administrators hold as they hold every other; nothing else changes.
+    /// </summary>
+    public const bool PublishNeedsEntry = true;
 
     /// <summary>The actions an entry over linked repositories may carry.</summary>
     public const AccessAction GrantableActions =
@@ -96,12 +111,18 @@ public static class PipelineProjectRules
         PipelineRight.Logs => AccessAction.Execute,
         PipelineRight.Manage => AccessAction.ManagePermissions,
         PipelineRight.Unlink => AccessAction.Delete,
+        PipelineRight.Publish => AccessAction.Share,
         _ => throw new ArgumentOutOfRangeException(nameof(right), right, "Not a right over a linked repository."),
     };
 
-    /// <summary>Whether <paramref name="right"/> also needs Write on the link's cave.</summary>
-    public static bool NeedsCaveWrite(PipelineRight right) =>
-        right is PipelineRight.Build or PipelineRight.EditSource;
+    /// <summary>Whether <paramref name="right"/> also needs Write on the link's own cave.</summary>
+    public static bool NeedsCaveWrite(PipelineRight right) => right is PipelineRight.EditSource;
+
+    /// <summary>
+    /// Whether <paramref name="right"/> also needs Write on the cave of every target it writes —
+    /// asked with the targets in hand, by the publisher's fitness, not by the link's gate.
+    /// </summary>
+    public static bool NeedsCaveWriteOnTargets(PipelineRight right) => right is PipelineRight.Publish;
 
     /// <summary>
     /// The audience a link takes from its cave: the cave's own, except that a public cave gives

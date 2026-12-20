@@ -8,10 +8,11 @@ namespace SilexGis.Domain.Pipelines;
 /// <remarks>
 /// <para>
 /// An input is text (a length, or a choice of up to 64 texts), a whole number or a number (a range),
-/// yes or no, or a choice of several texts. Each has a title and may have a description and a
-/// default. Nothing else is accepted — no references, no combinations, no patterns, no formats, no
-/// nested objects, no constants — because the form could not draw them and an author would be left
-/// with an input nobody can fill.
+/// yes or no, a choice of several texts, or a list of records — each record a few named texts, as a
+/// list of files to take is a name, a path and where it goes. Each has a title and may have a
+/// description and a default. Nothing else is accepted — no references, no combinations, no
+/// patterns, no formats, no deeper nesting, no constants — because the form could not draw them and
+/// an author would be left with an input nobody can fill.
 /// </para>
 /// <para>
 /// The schema was written to the shipped template, not the other way round: the shipped template
@@ -123,18 +124,47 @@ public static class PipelineTemplateSchema
               "required": ["items"],
               "propertyNames": { "enum": ["type", "title", "description", "default", "items", "uniqueItems", "minItems", "maxItems"] },
               "properties": {
-                "items": {
-                  "type": "object",
-                  "required": ["enum"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": { "const": "string" },
-                    "enum": { "$ref": "#/$defs/choices" }
-                  }
-                },
+                "items": { "oneOf": [ { "$ref": "#/$defs/choice" }, { "$ref": "#/$defs/record" } ] },
                 "uniqueItems": { "type": "boolean" },
                 "minItems": { "type": "integer", "minimum": 0, "maximum": 64 },
                 "maxItems": { "type": "integer", "minimum": 1, "maximum": 64 }
+              }
+            },
+            "choice": {
+              "type": "object",
+              "required": ["enum"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "string" },
+                "enum": { "$ref": "#/$defs/choices" }
+              }
+            },
+            "record": {
+              "type": "object",
+              "required": ["type", "properties"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "object" },
+                "additionalProperties": { "const": false },
+                "required": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string" } },
+                "properties": {
+                  "type": "object", "minProperties": 1, "maxProperties": 8,
+                  "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]{0,39}(?![\\s\\S])" },
+                  "additionalProperties": { "$ref": "#/$defs/field" }
+                }
+              }
+            },
+            "field": {
+              "type": "object",
+              "required": ["type", "title"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "const": "string" },
+                "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+                "description": { "type": "string", "maxLength": 400 },
+                "minLength": { "type": "integer", "minimum": 0, "maximum": 1000 },
+                "maxLength": { "type": "integer", "minimum": 1, "maximum": 1000 },
+                "enum": { "$ref": "#/$defs/choices" }
               }
             },
             "choices": {

@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SilexGis.Domain;
+using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Persistence;
+
+namespace SilexGis.Infrastructure.Pipelines.Publishing;
+
+/// <summary>
+/// Writes a release's KML into a vector layer of the cave: makes the layer at the first publication, and
+/// reads the same layer from the new file at every later one, through the service the layer's own
+/// upload uses.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A layer's features are coordinates — the cave's outline or its passages — so a layer is only ever
+/// made of a cave whose location is not protected, and only from a target that has a coordinate system
+/// (without one, Therion writes metres where a KML holds degrees). A cave that is protected now has its
+/// output withheld, and a layer made before it was protected is neither replaced nor removed: it stays
+/// tied to the cave, and everything that reads a layer withholds it from whoever may not place the cave.
+/// </para>
+/// <para>
+/// A layer made here belongs to the publisher, takes the cave's audience — a public cave's gives every
+/// signed-in account, never visitors — and the cave's club only where the publisher may bind to it.
+/// The tie to the cave is set by a publication and by nothing else, and set again at every publication;
+/// no route lets a person set or clear it, and this writer does not rely on that staying so.
+/// </para>
+/// </remarks>
+public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources sources) : ISlotWriter
+{
+    /// <summary>What a geofile's name holds; a longer title is cut, as an upload's name is.</summary>
+    private const int MaxNameLength = 200;
+
+    public PipelineSlotRole Role => PipelineSlotRole.VectorLayer;
+
+    /// <summary>Whether a layer may be written of this cave on this server.</summary>
+    public static bool MayWriteOf(Feature cave)
+    {
+        ArgumentNullException.ThrowIfNull(cave);
+        return !cave.IsProtectedEffective || PublishSettings.VectorLayersOfProtectedCaves;
+    }
+
+    public async Task<SlotFacts> FactsAsync(PipelineSlot slot, bool forUpdate, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(slot);
+        var layer = slot.GeofileId is { } id ? await LayerAsync(id, forUpdate, ct) : null;
+        if (layer is null)
+        {
+            return new SlotFacts(slot.Id, slot.TargetId, slot.OutputId, Role, null, null, slot.LastSha256, Busy: false);
+        }
+
+        // The file the layer reads from now, whoever put it there: a file changed by hand is a change
+        // the next publication replaces, never "unchanged".
+        var current = await db.StoredFiles.AsNoTracking()
+            .Where(f => f.Id == layer.FileId).Select(f => f.Sha256).FirstOrDefaultAsync(ct);
+        return new SlotFacts(
+            slot.Id,
+            slot.TargetId,
+            slot.OutputId,
+            Role,
+            layer.Id,
+            current,
+            slot.LastSha256,
+            // Busy is what the replace refuses on — an import of the layer queued or running — so the
+            // facts and the write cannot disagree about a layer whose status was left behind by a
+            // reader that died.
+            Busy: await GeodataSql.HasLiveImportAsync(db, layer.Id, ProcessingJobKinds.GeofileImport, ct));
+    }
+
+    public async Task<SlotWritten> WriteAsync(SlotWrite write, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        if (!MayWriteOf(write.Cave))
+        {
+            throw new SlotRefused(PublishCodes.CaveProtected, "No vector layer is made of a cave whose location is protected.");
+        }
+
+        if (!Georeferenced(write.Release, write.Output.TargetId))
+        {
+            throw new SlotRefused(PublishCodes.NotGeoreferenced, "A vector layer is made only of a survey with a coordinate system.");
+        }
+
+        var content = write.Files.Count > 0
+            ? write.Files[0] with { Kind = FileKind.Vector }
+            : throw new InvalidOperationException("A vector layer is written from one file.");
+        if (sources.FormatOf(content) != GeofileFormat.Kml)
+        {
+            throw new InvalidOperationException($"A vector layer is written from a KML, not '{content.OriginalName}'.");
+        }
+
+        return write.Kind switch
+        {
+            PublishActionKind.Create => await CreateAsync(write, content, ct),
+            PublishActionKind.Update => await UpdateAsync(write, content, ct),
+            _ => throw new InvalidOperationException($"A vector layer is not written for a {write.Kind} action."),
+        };
+    }
+
+    public async Task<SlotNotes> TendAsync(
+        PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(slot);
+        ArgumentNullException.ThrowIfNull(cave);
+        if (slot.GeofileId is not { } id
+            || await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct) is not { } layer
+            || layer.CaveFeatureId == cave.Id)
+        {
+            return new SlotNotes();
+        }
+
+        layer.CaveFeatureId = cave.Id;
+        return new SlotNotes(TieRestored: true);
+    }
+
+    private async Task<SlotWritten> CreateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
+    {
+        var cave = write.Cave;
+        var publisher = write.Publisher;
+        var visibility = PipelineProjectRules.AudienceFromCave(cave.Visibility);
+        var club = cave.CavingGroupId is { } group
+            && CavingGroupBindingRules.MayBind(publisher, AccessDomain.Geofiles, group)
+            && CreateRules.MayCreate(publisher, AccessDomain.Geofiles, group)
+                ? group
+                : (Guid?)null;
+        if (club is null)
+        {
+            if (!CreateRules.MayCreate(publisher, AccessDomain.Geofiles))
+            {
+                throw new SlotRefused(PublishCodes.CreateForbidden);
+            }
+
+            // A club's audience without the club would admit nobody but the owner; say so plainly.
+            if (visibility == Visibility.CavingGroup)
+            {
+                visibility = Visibility.Private;
+            }
+        }
+
+        var layer = await sources.CreateAsync(
+            new NewGeofile(content, NameOf(write.Output), GeofileFormat.Kml, publisher.UserId, cave.Id, club, visibility),
+            ct);
+        return new SlotWritten(layer.Id, layer.FileId, new SlotNotes());
+    }
+
+    private async Task<SlotWritten> UpdateAsync(SlotWrite write, StoredContent content, CancellationToken ct)
+    {
+        if (write.Slot?.GeofileId is not { } id
+            || await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct) is not { } layer)
+        {
+            throw new SlotRefused(PublishCodes.ChangedMeanwhile);
+        }
+
+        try
+        {
+            var file = await sources.ReplaceAsync(layer, content, write.Publisher.UserId, ct);
+            return new SlotWritten(layer.Id, file.Id, new SlotNotes());
+        }
+        catch (GeofileSourceRefused refusal)
+        {
+            throw new SlotRefused(
+                refusal.Code == GeofileSources.ImportInProgressCode ? PublishCodes.EntityBusy : PublishCodes.ChangedMeanwhile,
+                refusal.Message);
+        }
+    }
+
+    /// <summary>The layer, locked for the caller's transaction when asked; null when it is gone.</summary>
+    private async Task<Geofile?> LayerAsync(Guid id, bool forUpdate, CancellationToken ct)
+    {
+        if (forUpdate)
+        {
+            await GeodataSql.LockGeofileAsync(db, id, ct);
+        }
+
+        return await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct);
+    }
+
+    /// <summary>
+    /// Whether the release's figures say the target's survey has a coordinate system. A release that
+    /// does not say is read as not having one: a layer in the wrong units is worse than none.
+    /// </summary>
+    private static bool Georeferenced(PipelineRelease release, string targetId) =>
+        !string.IsNullOrWhiteSpace(release.Figures)
+        && JsonSerializer.Deserialize<Dictionary<string, TargetFigures>>(release.Figures, JsonSerializerOptions.Web) is { } figures
+        && figures.TryGetValue(targetId, out var target)
+        && target.Georeferenced;
+
+    /// <summary>The output's title as the definition resolved it, else its id.</summary>
+    private static string NameOf(PipelineReleaseOutput output)
+    {
+        string? title = null;
+        using (var publish = JsonDocument.Parse(output.Publish))
+        {
+            if (publish.RootElement.TryGetProperty("title", out var member) && member.ValueKind == JsonValueKind.String)
+            {
+                title = member.GetString();
+            }
+        }
+
+        var name = string.IsNullOrWhiteSpace(title) ? output.OutputId : title.Trim();
+        return name.Length <= MaxNameLength ? name : name[..MaxNameLength];
+    }
+}

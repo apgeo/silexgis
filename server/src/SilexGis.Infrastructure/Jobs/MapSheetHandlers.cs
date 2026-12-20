@@ -179,6 +179,11 @@ public sealed class MapSheetRenderHandler(
         limit.CancelAfter(TimeSpan.FromMinutes(options.RenderTimeLimitMinutes));
         try
         {
+            if (upload.MimeType == "application/pdf")
+            {
+                FitToDocument(map, fileStore.GetAbsolutePath(upload.StoragePath));
+            }
+
             var layers = map.RenderLayers is null ? null : JsonSerializer.Deserialize<string[]>(map.RenderLayers);
             SheetRenderResult result;
             try
@@ -210,12 +215,12 @@ public sealed class MapSheetRenderHandler(
             map.MasterFileId = master.Id;
             map.PreviewFileId = preview.Id;
 
-            // The document's own place is used unless somebody has placed the sheet by hand, which
-            // outranks it until they remove their placement.
+            // The document's own place is used unless somebody has placed the sheet by hand, or
+            // whatever made the sheet gave it a place: both outrank the document's own.
             map.EmbeddedPlacement = result.Info.Embedded is { } embedded
                 ? PdfSheetRenderService.EmbeddedPlacement(embedded, result.Info.PointsWide, result.Info.PointsHigh).ToJson()
                 : null;
-            if (map.PlacementSource != PlacementSource.Manual)
+            if (map.PlacementSource is not (PlacementSource.Manual or PlacementSource.Supplied))
             {
                 map.Placement = map.EmbeddedPlacement;
                 map.PlacementSource = map.EmbeddedPlacement is null ? null : PlacementSource.Embedded;
@@ -267,6 +272,37 @@ public sealed class MapSheetRenderHandler(
     }
 
     internal static string Clip(string message) => message.Length <= 2000 ? message : message[..2000];
+
+    /// <summary>
+    /// Holds the page and the layers the map asks for to what the document has. A redraw asks only
+    /// for what the drawn document has; a sheet whose file was replaced may ask for a page or layers
+    /// the new file lacks. Then the first page is drawn, and a placement made on the old page is
+    /// dropped as choosing another page drops it; layers the page does not have are given up for
+    /// all of its layers.
+    /// </summary>
+    private void FitToDocument(GeoreferencedMap map, string sourcePath)
+    {
+        if (map.SourcePage is { } page && page > renderer.PageCount(sourcePath))
+        {
+            map.SourcePage = 1;
+            map.RenderLayers = null;
+            if (map.PlacementSource is PlacementSource.Manual or PlacementSource.Supplied)
+            {
+                map.Placement = null;
+                map.PlacementSource = null;
+            }
+        }
+
+        if (map.RenderLayers is not null)
+        {
+            var chosen = JsonSerializer.Deserialize<string[]>(map.RenderLayers) ?? [];
+            var present = renderer.Probe(sourcePath, map.SourcePage ?? 1).Layers;
+            if (chosen.Any(layer => !present.Contains(layer, StringComparer.Ordinal)))
+            {
+                map.RenderLayers = null;
+            }
+        }
+    }
 }
 
 /// <summary>

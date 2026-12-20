@@ -2,6 +2,7 @@
 using System.Text.Json;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Json;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Domain.Surveys;
 
 namespace SilexGis.Domain.Pipelines;
@@ -21,7 +22,29 @@ public sealed record CompilerState(bool Available, bool Confined, int TimeoutSec
 /// <param name="EveryCommit">Whether the definition asks for every commit to be compiled, even one that changes nothing the build reads.</param>
 public sealed record PlannerTarget(
     string Id, string Thconfig, int? Scale, IReadOnlyList<string>? Outputs, IReadOnlyDictionary<string, string>? OutputIds,
-    bool EveryCommit = false);
+    bool EveryCommit = false)
+{
+    /// <summary>Whether the configuration's own <c>export</c> commands are kept.</summary>
+    public bool OwnExports { get; init; }
+
+    /// <summary>
+    /// The files of the configuration's own exports taken as outputs, each under its id. A target
+    /// whose definition names only taken files gets none of the installation's default outputs: it
+    /// said what it wants.
+    /// </summary>
+    public IReadOnlyList<PlannerTake> Take { get; init; } = [];
+
+    /// <summary>What publishing each output the definition names does, resolved, by the output's id; null when it names none.</summary>
+    public IReadOnlyDictionary<string, Publishing.OutputPublish>? Publish { get; init; }
+
+    /// <summary>Whether publishing writes the survey's figures into the cave's record; null keeps both.</summary>
+    public PipelineCaveRecord? CaveRecord { get; init; }
+}
+
+/// <summary>A file of the configuration's own exports taken as an output.</summary>
+/// <param name="Id">The output's id.</param>
+/// <param name="Path">The file, relative to the repository's root, in normal form.</param>
+public sealed record PlannerTake(string Id, string Path);
 
 /// <summary>Everything a plan is made from.</summary>
 /// <param name="RunId">The run planned.</param>
@@ -30,7 +53,7 @@ public sealed record PlannerTarget(
 /// <param name="Commit">The commit the fetch read.</param>
 /// <param name="CommitTime">The commit's time, when the snapshot told it.</param>
 /// <param name="FetchParameters">The parameters the fetch step was started with.</param>
-/// <param name="Target">The resolved definition's target.</param>
+/// <param name="Targets">The resolved definition's targets, in the file's order: one to sixteen.</param>
 /// <param name="DefinitionHash">The hash of the resolved definition.</param>
 /// <param name="Source">Whether the definition came from the project's settings or the commit's pipeline file.</param>
 /// <param name="Template">The template the definition extends, when it extends one.</param>
@@ -44,6 +67,10 @@ public sealed record PlannerTarget(
 /// Whether the installation compiles every commit, even one that changes nothing a survey reads;
 /// a definition can ask for it too, never against it.
 /// </param>
+/// <param name="TrialScale">
+/// For a trial build, the scale it draws at in place of the definition's, as 1 to this; null for
+/// an ordinary build. A trial compiles and records nothing.
+/// </param>
 public sealed record PlannerInput(
     Guid RunId,
     Guid ProjectId,
@@ -51,7 +78,7 @@ public sealed record PlannerInput(
     string Commit,
     DateTimeOffset? CommitTime,
     JsonElement FetchParameters,
-    PlannerTarget Target,
+    IReadOnlyList<PlannerTarget> Targets,
     string DefinitionHash,
     PipelineDefinitionSource Source,
     string? Template,
@@ -61,14 +88,30 @@ public sealed record PlannerInput(
     CompilerState Compiler,
     Guid? RetryOf,
     string? RetryFrom,
-    bool EveryCommit = false);
+    bool EveryCommit = false,
+    int? TrialScale = null);
 
 /// <summary>
-/// Makes a run's plan from a resolved definition: the fetch the run started with, the reading of
-/// what the target's build reads, a compile of the target keyed on that reading, and the import of
-/// what it made — or, where this installation cannot compile a repository, the fetch and an archive
-/// of the commit, with a warning saying why.
+/// Makes a run's plan from a resolved definition: the fetch the run started with, then for each
+/// target, in the definition's order, the reading of what its build reads and a compile keyed on
+/// that reading; then one step that records the build's release from every compile — or, where this
+/// installation cannot compile a repository, the fetch and a release of the commit's archive, with a
+/// warning saying why.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Each target is read and compiled on its own, so a commit that changes the files of one target
+/// compiles that one again and reuses the others. Nothing a plan holds writes to a cave: a build
+/// ends with its release, and only a publication of that release changes what a cave shows.
+/// </para>
+/// <para>
+/// A trial build (<see cref="PlannerInput.TrialScale"/>) is the same plan with the scale it was
+/// asked for given to every reading and compile as the build's own, and without the step at the
+/// end: it makes the commit's files at that scale and records nothing. Its readings and compiles
+/// are keyed as an ordinary build's with that scale would be, so an ordinary build at that scale
+/// later reuses them.
+/// </para>
+/// </remarks>
 /// <remarks>
 /// Pure: the same input gives the same plan, byte for byte. A plan it makes that does not check is
 /// a defect of the planner, answered as a problem rather than handed to the engine.
@@ -80,7 +123,8 @@ public static class PipelinePlanner
 
     public const string FetchStepId = "fetch";
 
-    public const string IngestStepId = "ingest";
+    /// <summary>The step that records a build's release, after every target's compile.</summary>
+    public const string ReleaseStepId = "release";
 
     /// <summary>The step that reads what a target's build reads: this followed by the target's id.</summary>
     public const string InputsStepPrefix = "inputs.";
@@ -94,9 +138,12 @@ public static class PipelinePlanner
 
     public const string RetryStepGoneWarning = "pipeline.retry_step_gone";
 
+    /// <summary>A trial build was asked of an installation that cannot compile a repository: there is nothing to try.</summary>
+    public const string TrialNeedsCompilerCode = PipelineFailureSentences.TrialNeedsCompiler;
+
     /// <summary>
     /// A build's warning that is not the plan's but a step's: the compiler stopped with an error
-    /// after writing the survey's model, so the build imported the model and what else was written,
+    /// after writing the survey's model, so the build kept the model and what else was written,
     /// and the outputs it did not write are recorded as missing.
     /// </summary>
     public const string OutputsMissingWarning = "pipeline.outputs_missing";
@@ -124,24 +171,40 @@ public static class PipelinePlanner
     public static PlannerResult Plan(PlannerInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var target = input.Target;
-        var thconfig = PipelineDefinition.RelativePath(target.Thconfig);
-        if (thconfig is null)
+        if (input.Targets is not { Count: > 0 and <= PipelineFileLimits.MostTargets } targets)
         {
-            return Refused(PipelineDefinition.InvalidCode, "The Therion configuration is not a path inside the repository.");
+            return Refused(PipelineDefinition.InvalidCode, "The definition names no target, or more than a build takes.");
         }
 
-        var scale = target.Scale ?? input.DefaultScale;
-        var exports = SurveyOutputs.Effective(target.Outputs is { Count: > 0 } named ? [.. named] : null, input.DefaultOutputs, [], input.AlwaysOutputs);
-        var outputIds = exports.ToDictionary(
-            name => name,
-            name => target.OutputIds is not null && target.OutputIds.TryGetValue(name, out var id) ? id : name,
-            StringComparer.Ordinal);
+        var trial = input.TrialScale is not null;
+        var planned = new List<PlannedTarget>();
+        foreach (var target in targets)
+        {
+            var thconfig = PipelineDefinition.RelativePath(target.Thconfig);
+            if (thconfig is null)
+            {
+                return Refused(PipelineDefinition.InvalidCode, "The Therion configuration is not a path inside the repository.");
+            }
+
+            var scale = input.TrialScale ?? target.Scale ?? input.DefaultScale;
+            var scaleGiven = trial || target.Scale is not null;
+
+            // A target that names only files of its own exports said what it wants: the
+            // installation's default outputs are not added to it, the outputs it always takes are.
+            IReadOnlyList<string> exports = target.Outputs is { Count: > 0 } named
+                ? SurveyOutputs.Effective([.. named], input.DefaultOutputs, [], input.AlwaysOutputs)
+                : target.Outputs is not null && target.Take.Count > 0
+                    ? [.. SurveyOutputs.Catalogue.Where(input.AlwaysOutputs.Contains)]
+                    : SurveyOutputs.Effective(null, input.DefaultOutputs, [], input.AlwaysOutputs);
+            var outputIds = exports.ToDictionary(
+                name => name,
+                name => target.OutputIds is not null && target.OutputIds.TryGetValue(name, out var id) ? id : name,
+                StringComparer.Ordinal);
+            planned.Add(new PlannedTarget(target, thconfig, scale, scaleGiven, exports, outputIds));
+        }
 
         var fetchType = Type(PipelineSteps.GitFetch);
         var inputsType = Type(PipelineSteps.TherionInputs);
-        var ingestType = Type(PipelineSteps.IngestUpload);
-        var archiveType = Type(PipelineSteps.IngestArchive);
         var compileType = Type(PipelineSteps.TherionCompile);
         var warnings = new List<PlanWarning>();
         var steps = new List<RunPlanStep>
@@ -152,92 +215,74 @@ public static class PipelinePlanner
         var usable = input.Compiler is { Available: true, Confined: true };
         if (usable)
         {
-            var inputsId = InputsStepPrefix + target.Id;
-            var compileId = CompileStepPrefix + target.Id;
-
-            // What shapes the two configurations a build writes is given to the reader as well, so
-            // that what it lists holds them: two builds that differ only there never share a key.
-            steps.Add(Step(
-                inputsId,
-                inputsType,
-                [FetchStepId],
-                Element(new Dictionary<string, object>
-                {
-                    ["thconfig"] = thconfig,
-                    ["scale"] = scale,
-                    ["scaleGiven"] = target.Scale is not null,
-                    ["exports"] = exports,
-                    ["everyCommit"] = input.EveryCommit || target.EveryCommit,
-                }),
-                [new StepInputRef("source", FetchStepId, "source")],
-                (int)inputsType.DefaultTimeout.TotalSeconds,
-                target.Id));
-            var parameters = Element(new Dictionary<string, object>
+            foreach (var target in planned)
             {
-                ["target"] = target.Id,
-                ["thconfig"] = thconfig,
-                ["scale"] = scale,
-                // Without a scale of its own, the compile draws at the project's own layout's
-                // scale when its configuration has one, and at this one otherwise.
-                ["scaleGiven"] = target.Scale is not null,
-                ["exports"] = exports,
-                ["outputIds"] = outputIds,
-            });
-            steps.Add(Step(
-                compileId,
-                compileType,
-                [FetchStepId, inputsId],
-                parameters,
-                [new StepInputRef("source", FetchStepId, "source"), new StepInputRef("inputs", inputsId, "inputs")],
-                checked(input.Compiler.TimeoutSeconds + (int)CompileAllowance.TotalSeconds),
-                target.Id));
-            // The import records the build's settings on the version it makes, so they are its own
-            // parameters too: an import is reused only by one that would have recorded the same. The
-            // compile's outputs alone do not say them — two sets of output ids give the same files.
-            steps.Add(Step(
-                IngestStepId,
-                ingestType,
-                [FetchStepId, inputsId, compileId],
-                Element(new Dictionary<string, object?>
+                var inputsId = InputsStepPrefix + target.Target.Id;
+                var compileId = CompileStepPrefix + target.Target.Id;
+
+                // What shapes the two configurations a build writes is given to the reader as well, so
+                // that what it lists holds them: two builds that differ only there never share a key.
+                var reading = new Dictionary<string, object>
                 {
-                    ["into"] = "survey-upload",
-                    ["mode"] = CompiledMode,
-                    ["target"] = target.Id,
-                    ["thconfig"] = thconfig,
-                    ["scale"] = scale,
-                    ["exports"] = exports,
-                    ["outputIds"] = outputIds,
-                }),
-                [
-                    new StepInputRef("source", FetchStepId, "source"),
-                    new StepInputRef("inputs", inputsId, "inputs"),
-                    new StepInputRef("config", compileId, "config"),
-                    new StepInputRef("outputs", compileId, "outputs"),
-                    new StepInputRef("log", compileId, "log"),
-                ],
-                (int)ingestType.DefaultTimeout.TotalSeconds,
-                target.Id));
+                    ["thconfig"] = target.Thconfig,
+                    ["scale"] = target.Scale,
+                    ["scaleGiven"] = target.ScaleGiven,
+                    ["exports"] = target.Exports,
+                    ["everyCommit"] = input.EveryCommit || target.Target.EveryCommit,
+                };
+                if (target.Target.OwnExports)
+                {
+                    reading["ownExports"] = true;
+                }
+
+                steps.Add(Step(
+                    inputsId,
+                    inputsType,
+                    [FetchStepId],
+                    Element(reading),
+                    [new StepInputRef("source", FetchStepId, "source")],
+                    (int)inputsType.DefaultTimeout.TotalSeconds,
+                    target.Target.Id));
+                var parameters = Element(new Dictionary<string, object>
+                {
+                    ["target"] = target.Target.Id,
+                    ["thconfig"] = target.Thconfig,
+                    ["scale"] = target.Scale,
+                    // Without a scale of its own, the compile draws at the project's own layout's
+                    // scale when its configuration has one, and at this one otherwise.
+                    ["scaleGiven"] = target.ScaleGiven,
+                    ["exports"] = target.Exports,
+                    ["outputIds"] = target.OutputIds,
+                    ["ownExports"] = target.Target.OwnExports,
+                    ["take"] = target.Target.Take.Select(t => new Dictionary<string, string> { ["id"] = t.Id, ["path"] = t.Path }).ToList(),
+                });
+                steps.Add(Step(
+                    compileId,
+                    compileType,
+                    [FetchStepId, inputsId],
+                    parameters,
+                    [new StepInputRef("source", FetchStepId, "source"), new StepInputRef("inputs", inputsId, "inputs")],
+                    checked(input.Compiler.TimeoutSeconds + (int)CompileAllowance.TotalSeconds),
+                    target.Target.Id));
+            }
+
+            // A trial records nothing: it makes the commit's files at another scale to be looked at,
+            // and what the repository's own settings build is what a release holds.
+            if (!trial)
+            {
+                steps.Add(ReleaseStep(CompiledMode, planned, steps));
+            }
+        }
+        else if (trial)
+        {
+            return Refused(TrialNeedsCompilerCode, PipelineFailureSentences.For(TrialNeedsCompilerCode));
         }
         else
         {
             warnings.Add(input.Compiler.Available
                 ? new PlanWarning(CompilerUnconfinedWarning, "This server's compiler does not run in a sandbox, so the commit is archived and not compiled.")
                 : new PlanWarning(CompilerUnavailableWarning, "This server has no survey compiler, so the commit is archived and not compiled."));
-            steps.Add(Step(
-                IngestStepId,
-                archiveType,
-                [FetchStepId],
-                Element(new Dictionary<string, object?>
-                {
-                    ["into"] = "survey-upload",
-                    ["mode"] = ArchiveMode,
-                    ["target"] = target.Id,
-                    ["thconfig"] = thconfig,
-                    ["scale"] = scale,
-                }),
-                [new StepInputRef("source", FetchStepId, "source")],
-                (int)archiveType.DefaultTimeout.TotalSeconds,
-                target.Id));
+            steps.Add(ReleaseStep(ArchiveMode, planned, steps));
         }
 
         if (input.RetryFrom is { } retryFrom && steps.All(s => s.Id != retryFrom))
@@ -259,13 +304,99 @@ public static class PipelinePlanner
                 input.Source == PipelineDefinitionSource.Repository ? "repository" : "project",
                 input.Template,
                 input.RetryOf,
-                input.RetryFrom),
+                input.RetryFrom,
+                input.TrialScale),
             steps,
             warnings.Count > 0 ? warnings : null);
 
         return RunPlan.Problems(plan, PipelineSteps.Find).Count > 0
             ? Refused(PipelineFailureSentences.PlanInvalid, PipelineFailureSentences.For(PipelineFailureSentences.PlanInvalid))
             : new PlannerResult(plan, []);
+    }
+
+    /// <summary>
+    /// The step that records the build's release: after every compile, given each one's outputs and
+    /// log, with what the definition asks of each target and output; in archive mode, after the
+    /// fetch alone, given the commit's snapshot, which is all an archive is keyed on.
+    /// </summary>
+    private static RunPlanStep ReleaseStep(string mode, IReadOnlyList<PlannedTarget> targets, IReadOnlyList<RunPlanStep> before)
+    {
+        var type = Type(PipelineSteps.ReleaseRecord);
+        var compiled = mode == CompiledMode;
+        var dependsOn = compiled ? before.Select(s => s.Id).ToList() : [FetchStepId];
+        var inputs = compiled
+            ? targets.SelectMany(t => new[]
+            {
+                new StepInputRef("outputs", CompileStepPrefix + t.Target.Id, "outputs"),
+                new StepInputRef("log", CompileStepPrefix + t.Target.Id, "log"),
+            }).ToList()
+            : [new StepInputRef("snapshot", FetchStepId, "source")];
+        var parameters = Element(new Dictionary<string, object?>
+        {
+            ["mode"] = mode,
+            ["targets"] = targets.Select(ReleaseTarget).ToList(),
+        });
+        return Step(ReleaseStepId, type, dependsOn, parameters, inputs, (int)type.DefaultTimeout.TotalSeconds, target: null);
+    }
+
+    /// <summary>One target as the record step takes it: what was built, and what publishing each output does.</summary>
+    private static Dictionary<string, object?> ReleaseTarget(PlannedTarget target)
+    {
+        var outputs = new List<Dictionary<string, object?>>();
+        foreach (var export in target.Exports)
+        {
+            var id = target.OutputIds[export];
+            outputs.Add(ReleaseOutput(id, export, null, target.Target.Publish?.GetValueOrDefault(id) ?? PublishDefaults.For(new PipelineOutput(id, export))));
+        }
+
+        foreach (var take in target.Target.Take)
+        {
+            outputs.Add(ReleaseOutput(
+                take.Id,
+                null,
+                take.Path,
+                target.Target.Publish?.GetValueOrDefault(take.Id) ?? PublishDefaults.For(new PipelineOutput(take.Id, null) { FromThconfig = take.Path })));
+        }
+
+        var record = target.Target.CaveRecord;
+        return new Dictionary<string, object?>
+        {
+            ["id"] = target.Target.Id,
+            ["thconfig"] = target.Thconfig,
+            ["scale"] = target.Scale,
+            ["outputs"] = outputs,
+            ["caveRecord"] = new Dictionary<string, string>
+            {
+                ["length"] = record?.Length ?? PipelineCaveRecord.Keep,
+                ["depth"] = record?.Depth ?? PipelineCaveRecord.Keep,
+            },
+        };
+    }
+
+    private static Dictionary<string, object?> ReleaseOutput(string id, string? export, string? fromThconfig, OutputPublish publish)
+    {
+        var resolved = new Dictionary<string, object?> { ["to"] = publish.To, ["current"] = publish.Current };
+        if (publish.Title is not null)
+        {
+            resolved["title"] = publish.Title;
+        }
+
+        if (publish.Placement is not null)
+        {
+            resolved["placement"] = publish.Placement;
+        }
+
+        var output = new Dictionary<string, object?> { ["id"] = id, ["publish"] = resolved };
+        if (export is not null)
+        {
+            output["export"] = export;
+        }
+        else
+        {
+            output["fromThconfig"] = fromThconfig;
+        }
+
+        return output;
     }
 
     private static RunPlanStep Step(
@@ -294,4 +425,8 @@ public static class PipelinePlanner
     private static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value, Json);
 
     private static PlannerResult Refused(string code, string message) => new(null, [new PipelineProblem(code, message)]);
+
+    /// <summary>A target with what the plan settled for it: its configuration in normal form, its scale, its catalogue exports and their ids.</summary>
+    private sealed record PlannedTarget(
+        PlannerTarget Target, string Thconfig, int Scale, bool ScaleGiven, IReadOnlyList<string> Exports, IReadOnlyDictionary<string, string> OutputIds);
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-namespace SilexGis.Api.Features.Caves;
+namespace SilexGis.Domain.Features;
 
 /// <summary>
 /// The largest values a cave's and an entrance's measured numbers may take, in one place so a

@@ -2,6 +2,7 @@
 using Npgsql;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Releases;
 
 namespace SilexGis.Infrastructure.Pipelines.Store;
 
@@ -112,12 +113,13 @@ public static class PipelineStoreSql
 
     /// <summary>
     /// Ended runs that may be dropped, oldest first: not among the newest <paramref name="keepNewest"/>
-    /// ended runs of their project, and not kept. One project's, or every project's when
-    /// <paramref name="projectId"/> is null.
+    /// ended runs of their project, not kept, and not of a held release. One project's, or every
+    /// project's when <paramref name="projectId"/> is null.
     /// </summary>
     /// <remarks>
     /// A kept build is one of the newest like any other, so keeping an older build does not put a
-    /// newer one within reach of the limits; it is only never itself a build that may go.
+    /// newer one within reach of the limits; it is only never itself a build that may go. A build of a
+    /// held release is the same (<see cref="PipelineReleasesSql.Held"/>).
     /// </remarks>
     public static async Task<IReadOnlyList<Guid>> DroppableRunsAsync(
         SilexGisDbContext db, Guid? projectId, int keepNewest, int take, CancellationToken ct)
@@ -125,11 +127,11 @@ public static class PipelineStoreSql
         await using var command = await PipelineRunsSql.CommandAsync(db, ct);
         command.CommandText = $"""
             SELECT id FROM (
-                SELECT id, created_at, kept_at, row_number() OVER (
+                SELECT id, created_at, kept_at, release_id, row_number() OVER (
                     PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
                 FROM pipeline_runs
                 WHERE status IN {Ended} AND (@project::uuid IS NULL OR pipeline_project_id = @project)) ranked
-            WHERE n > @keep AND kept_at IS NULL
+            WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id")}
             ORDER BY created_at, id
             LIMIT @take
             """;
@@ -147,9 +149,9 @@ public static class PipelineStoreSql
     }
 
     /// <summary>
-    /// The ended runs beyond each project's newest <paramref name="keepNewest"/> that are not kept,
-    /// counted, and the bytes of the stored files only they name — what the storage report offers to
-    /// delete.
+    /// The ended runs beyond each project's newest <paramref name="keepNewest"/> that are not kept and
+    /// not of a held release, counted, and the bytes of the stored files only they name — what the
+    /// storage report offers to delete.
     /// </summary>
     public static async Task<DroppableBuilds> DroppableAsync(SilexGisDbContext db, int keepNewest, CancellationToken ct)
     {
@@ -157,11 +159,11 @@ public static class PipelineStoreSql
         command.CommandText = $"""
             WITH droppable AS (
                 SELECT id FROM (
-                    SELECT id, kept_at, row_number() OVER (
+                    SELECT id, kept_at, release_id, row_number() OVER (
                         PARTITION BY pipeline_project_id ORDER BY created_at DESC, id DESC) AS n
                     FROM pipeline_runs
                     WHERE status IN {Ended}) ranked
-                WHERE n > @keep AND kept_at IS NULL)
+                WHERE n > @keep AND kept_at IS NULL AND NOT {PipelineReleasesSql.Held("ranked.release_id")})
             SELECT (SELECT count(*) FROM droppable)::int,
                    coalesce((SELECT sum(d.size_bytes) FROM (
                        SELECT DISTINCT a.sha256, a.size_bytes FROM pipeline_artefacts a
@@ -177,10 +179,11 @@ public static class PipelineStoreSql
     }
 
     /// <summary>
-    /// Deletes those of <paramref name="runIds"/> that are ended and not kept at the moment of the
-    /// delete, with their steps, attempts, logs and artefact rows (by cascade); answers how many went.
-    /// A run that came back to life meanwhile, or was kept meanwhile, is not dropped. A run a newer one
-    /// retried, or a step another reused, loses only that link.
+    /// Deletes those of <paramref name="runIds"/> that are ended, not kept and not of a held release at
+    /// the moment of the delete, with their steps, attempts, logs and artefact rows (by cascade);
+    /// answers how many went. A run that came back to life meanwhile, was kept meanwhile, or whose
+    /// release was published meanwhile, is not dropped. A run a newer one retried, or a step another
+    /// reused, loses only that link.
     /// </summary>
     public static async Task<int> DeleteRunsAsync(SilexGisDbContext db, IReadOnlyCollection<Guid> runIds, CancellationToken ct)
     {
@@ -190,7 +193,11 @@ public static class PipelineStoreSql
         }
 
         await using var command = await PipelineRunsSql.CommandAsync(db, ct);
-        command.CommandText = $"DELETE FROM pipeline_runs WHERE id = ANY(@ids) AND status IN {Ended} AND kept_at IS NULL";
+        command.CommandText = $"""
+            DELETE FROM pipeline_runs
+            WHERE id = ANY(@ids) AND status IN {Ended} AND kept_at IS NULL
+              AND NOT {PipelineReleasesSql.Held("pipeline_runs.release_id")}
+            """;
         command.Parameters.Add(new NpgsqlParameter("ids", runIds.ToArray()));
         return await command.ExecuteNonQueryAsync(ct);
     }

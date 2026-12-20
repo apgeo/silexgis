@@ -37,13 +37,19 @@ public static class PipelineFileCheck
     /// <summary>The definition extends an installation's own template, which other installations do not have.</summary>
     public const string TemplateLocalCode = "pipeline.template_local";
 
-    /// <summary>Checks <paramref name="root"/> against <paramref name="catalogue"/>.</summary>
+    /// <summary>Checks <paramref name="root"/> against <paramref name="catalogue"/>, with the widest limits a server may set.</summary>
     public static PipelineCheck Check(
-        JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain, TemplateCatalogue catalogue)
+        JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain, TemplateCatalogue catalogue) =>
+        Check(root, positions, plain, catalogue, PipelineFileLimits.Widest);
+
+    /// <summary>Checks <paramref name="root"/> against <paramref name="catalogue"/>, within a server's <paramref name="limits"/>.</summary>
+    public static PipelineCheck Check(
+        JsonObject root, FilePositions? positions, IReadOnlyDictionary<string, string>? plain, TemplateCatalogue catalogue, PipelineFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(catalogue);
-        var result = PipelineFileValidator.Validate(root, positions, plain, catalogue);
+        ArgumentNullException.ThrowIfNull(limits);
+        var result = PipelineFileValidator.Validate(root, positions, plain, catalogue, limits);
         if (result.Definition is not { } definition)
         {
             return Refused(result.Problems);

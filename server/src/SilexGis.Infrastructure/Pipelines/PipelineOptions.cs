@@ -88,6 +88,20 @@ public sealed class PipelineOptions
     /// </summary>
     public TimeSpan CompileQueueWait { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// The most targets one linked repository may have; held to one to sixteen. A definition with
+    /// more is refused when it is saved and when it is read from the repository's file.
+    /// </summary>
+    public int MaxTargets { get; set; } = 8;
+
+    /// <summary>
+    /// Whether a link may be set to publish every successful build with nobody looking. Off: the
+    /// choice is not offered, and a link already set so pauses at its next release until somebody
+    /// publishes by hand or chooses another mode. Off by default, because it publishes commits nobody
+    /// approved.
+    /// </summary>
+    public bool PublishEveryBuildOffered { get; set; }
+
     /// <summary>The shortest <see cref="StoreUrgentGrace"/> honoured.</summary>
     public static readonly TimeSpan MinStoreUrgentGrace = TimeSpan.FromMinutes(10);
 
@@ -96,6 +110,9 @@ public sealed class PipelineOptions
 
     /// <summary><see cref="StepWorkers"/>, held to one to eight.</summary>
     public int EffectiveStepWorkers => Math.Clamp(StepWorkers, 1, 8);
+
+    /// <summary><see cref="MaxTargets"/>, held to one to sixteen.</summary>
+    public int EffectiveMaxTargets => Math.Clamp(MaxTargets, 1, 16);
 
     /// <summary><see cref="CompileQueueWait"/>, never negative.</summary>
     public TimeSpan EffectiveCompileQueueWait => CompileQueueWait < TimeSpan.Zero ? TimeSpan.Zero : CompileQueueWait;

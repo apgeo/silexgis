@@ -106,6 +106,15 @@ public sealed class AccountDataExportHandler(SilexGisDbContext db, IFileStore fi
             .Where(p => p.UserId == userId)
             .ToListAsync(ct);
 
+        // The caves this person asked to be told about. Identifiers and dates only: a watch outlives
+        // the person's right to read its cave, and the archive must not hand back a name they may
+        // no longer be shown.
+        var caveWatches = await db.CaveWatches.AsNoTracking()
+            .Where(w => w.UserId == userId)
+            .OrderBy(w => w.CreatedAt)
+            .Select(w => new { CaveId = w.CaveFeatureId, WatchingSince = w.CreatedAt })
+            .ToListAsync(ct);
+
         // Membership belongs to the person, so it is read through their caver row — which is
         // also the account's own roster entry, and part of what this export owes them.
         var caver = await db.Cavers.AsNoTracking().FirstOrDefaultAsync(c => c.UserId == userId, ct);
@@ -173,6 +182,7 @@ public sealed class AccountDataExportHandler(SilexGisDbContext db, IFileStore fi
                         Choice = p.Choice.ToString(),
                     }),
                 Interface = JsonSerializer.Deserialize<JsonElement>(user.UiPreferences),
+                CaveWatches = caveWatches,
             }, ct);
 
             await WriteEntryAsync(archive, "caving-groups.json", cavingGroups.Select(g => new
@@ -334,7 +344,7 @@ public sealed class AccountDataExportHandler(SilexGisDbContext db, IFileStore fi
               account.json      profile fields and the address you sign in with
               visibility.json   who you chose to show each profile field to
               addresses.json    your saved addresses, with coordinates where you set one
-              preferences.json  notification and interface settings
+              preferences.json  notification and interface settings, and the caves you watch
               caver.json          your entry in the roster of people
               caving-groups.json  the caving groups you belong to
               content.json      what you have authored: identifiers, names and dates, and

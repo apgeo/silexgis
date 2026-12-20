@@ -8,6 +8,7 @@ using SilexGis.Domain.Geo;
 using SilexGis.Domain.Import;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Import;
@@ -96,6 +97,7 @@ public sealed record PhotoCandidateSet(
 /// </summary>
 public sealed class PhotoCandidateService(
     SilexGisDbContext db,
+    FeatureProtection protection,
     VisibleProximitySearch proximity,
     IVectorIO vectorIo,
     IFileStore fileStore)
@@ -119,7 +121,7 @@ public sealed class PhotoCandidateService(
         }
 
         var byId = files.ToDictionary(f => f.Id);
-        var track = await TrackIndexAsync(options, ct);
+        var track = await TrackIndexAsync(options, ctx, ct);
 
         var placed = new List<PhotoFix>();
         var matched = new Dictionary<Guid, TrackMatch>();
@@ -302,14 +304,18 @@ public sealed class PhotoCandidateService(
     /// over an afternoon, and a cache of parsed tracks would be a second thing to invalidate
     /// when somebody re-uploads the file.
     /// </summary>
-    private async Task<TrackFixIndex?> TrackIndexAsync(PhotoImportOptions options, CancellationToken ct)
+    /// <remarks>
+    /// The track is read only when the reviewer is shown it: a track they may not read, or one tied to
+    /// a cave they may not place, would otherwise lend its positions to their pictures.
+    /// </remarks>
+    private async Task<TrackFixIndex?> TrackIndexAsync(PhotoImportOptions options, AccessContext ctx, CancellationToken ct)
     {
         if (options.TrackGeofileId is not { } geofileId)
         {
             return null;
         }
 
-        var geofile = await db.Geofiles.AsNoTracking()
+        var geofile = await (await GeofileReads.ShownAsync(db, protection, ctx, ct))
             .Where(g => g.Id == geofileId)
             .Select(g => new { g.FileId, g.Format })
             .FirstOrDefaultAsync(ct);

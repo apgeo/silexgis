@@ -15,6 +15,7 @@ using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Publishing;
 
 namespace SilexGis.Infrastructure.Surveys;
 
@@ -84,6 +85,7 @@ public sealed class SurveyUploadArtefactStore(
     SilexGisDbContext db,
     IFileStore fileStore,
     DocumentWriteService documents,
+    SurveyModelFiles modelFiles,
     FeatureWriteService features,
     IAppSettingsService settings,
     ILogger<SurveyUploadArtefactStore> logger)
@@ -99,14 +101,6 @@ public sealed class SurveyUploadArtefactStore(
     /// over; the failed store takes back each of these that no stored file names.
     /// </summary>
     private readonly List<string> written = [];
-
-    private const string UnplacedNote =
-        "Not read: the survey is fixed to no position, so its coordinates are local and cannot be placed. "
-        + "Fix a station in the survey and upload it again.";
-
-    private const string CrsUnknownNote =
-        "Not read: the survey's coordinate system is one this server cannot convert, so its model cannot be placed. "
-        + "Give the survey a coordinate system with an EPSG code and upload it again.";
 
     /// <summary>
     /// What a version is compiled from beside the device's own files — the generated configuration
@@ -317,6 +311,15 @@ public sealed class SurveyUploadArtefactStore(
         var removed = 0;
         foreach (var row in rows)
         {
+            // What a repository's publications write stays whatever version once recorded it: the
+            // model and the document a live slot names are the repository's, rewritten by its next
+            // publication, and deleting them would take their centreline, station links and
+            // attachments with them.
+            if (await NamedBySlotAsync(row, ct))
+            {
+                continue;
+            }
+
             var blobs = new List<StoredFile>();
             if (row.SurveyModelId is { } modelId)
             {
@@ -400,6 +403,12 @@ public sealed class SurveyUploadArtefactStore(
 
         return removed;
     }
+
+    private async Task<bool> NamedBySlotAsync(SurveyUploadFile row, CancellationToken ct) =>
+        (row.SurveyModelId is { } modelId
+            && await PipelineSlots.NamesAsync(db, PipelineSlotRole.Model, modelId, ct))
+        || (row.DocumentId is { } documentId
+            && await PipelineSlots.NamesAsync(db, PipelineSlotRole.Document, documentId, ct));
 
     /// <summary>Runs one file's store; a failure is logged, undone and counted, never the run's.</summary>
     private async Task<bool> TryAsync(string what, Func<Task> store, CancellationToken ct)
@@ -509,7 +518,7 @@ public sealed class SurveyUploadArtefactStore(
             ? await db.SurveyModels.FirstOrDefaultAsync(m => m.Id == modelId, ct)
             : null;
 
-        if (model is not null && row!.DocumentId is { } documentId)
+        if (model is not null && row!.DocumentId is not null)
         {
             if (string.Equals(row.Sha256, content.Sha256, StringComparison.OrdinalIgnoreCase))
             {
@@ -518,10 +527,7 @@ public sealed class SurveyUploadArtefactStore(
             }
 
 
-            var revision = await documents.AddVersionAsync(await CurrentVersionIdAsync(documentId, ct), content, upload.RequestedBy, ct);
-            model.FileId = revision.File.Id;
-            model.SourceEpsg = format == SurveyModelFormat.Lox ? sourceEpsg : null;
-            await ReadAsync(model, format, sourceEpsg, coordinateSystemUnknown, againIfReading: true, ct);
+            var revision = await modelFiles.ReplaceAsync(model, content, sourceEpsg, coordinateSystemUnknown, upload.RequestedBy, ct);
             Restamp(row, content, revision.Version.DocumentId);
             row.RefusalCode = note;
             await db.SaveChangesAsync(ct);
@@ -557,7 +563,7 @@ public sealed class SurveyUploadArtefactStore(
             }
         }
 
-        await ReadAsync(model, format, sourceEpsg, coordinateSystemUnknown, againIfReading: false, ct);
+        await modelFiles.QueueReadingAsync(model, sourceEpsg, coordinateSystemUnknown, againIfReading: false, ct);
         Track(row, upload.Id, name, kind.Output, SurveyUploadFileRole.Output, content, stored.Version.DocumentId, null, model.Id)
             .RefusalCode = note;
         await db.SaveChangesAsync(ct);
@@ -577,48 +583,6 @@ public sealed class SurveyUploadArtefactStore(
         && (await settings.GetSurveyUploadsAsync(ct)).FirstModelOfCreatedCave
         && !await db.SurveyModels.AnyAsync(m => m.CaveFeatureId == cave.Id && m.SurveyUploadId != upload.Id, ct)
         && !await db.Centerlines.AnyAsync(c => c.CaveFeatureId == cave.Id, ct);
-
-    /// <summary>
-    /// What happens to a stored model next. The Therion model is read into stations and legs when
-    /// it has a position to be placed at; the Survex model is kept for download and the viewer
-    /// only — one reading per upload, and the Therion model is the line plot of record. A run that
-    /// stored no Therion model reads its Survex one instead, once every output is stored (see
-    /// <see cref="ReadOnlyLinePlotAsync"/>).
-    /// </summary>
-    private async Task ReadAsync(
-        SurveyModel model, SurveyModelFormat format, int? sourceEpsg, bool coordinateSystemUnknown, bool againIfReading, CancellationToken ct)
-    {
-        if (format != SurveyModelFormat.Lox)
-        {
-            model.Status = SurveyModelStatus.Ready;
-            model.ProcessingError = null;
-            return;
-        }
-
-        if (sourceEpsg is null)
-        {
-            model.Status = SurveyModelStatus.Failed;
-            model.ProcessingError = coordinateSystemUnknown ? CrsUnknownNote : UnplacedNote;
-            return;
-        }
-
-        model.SourceEpsg = sourceEpsg;
-
-        // No requester: the upload's own status page and its notice say how the run went.
-        if (!againIfReading)
-        {
-            SurveyModelReading.QueueFirst(db, model, requestedBy: null);
-            return;
-        }
-
-        // A reading already waiting reads the model's file as it is when it runs: the new one. Its
-        // status is left as it is — a model that holds a reading still holds it, and one waiting
-        // or being read for the first time still is.
-        if (!(await SurveyModelReading.OutstandingAsync(db, ct)).Contains(model.Id))
-        {
-            SurveyModelReading.QueueForNewFile(db, model, requestedBy: null);
-        }
-    }
 
     private async Task StoreDocumentAsync(
         SurveyUpload upload,
@@ -716,6 +680,42 @@ public sealed class SurveyUploadArtefactStore(
             return;
         }
 
+        CreateSource(upload, cave, row, content, name, sourceKind, role, compiledModelId);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// An archived source of a version whose bytes are already in the file store, as a survey upload's
+    /// run archives its configuration and its log — a repository publication's compiled configuration
+    /// or compiler's log, under <paramref name="content"/>'s name. Saved in the caller's transaction,
+    /// and nothing is undone here when the save fails: the caller's transaction is what is rolled back.
+    /// </summary>
+    public async Task ArchiveSourceAsync(
+        SurveyUpload upload,
+        Feature cave,
+        StoredContent content,
+        SurveySourceKind sourceKind,
+        SurveyUploadFileRole role,
+        Guid? compiledModelId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(upload);
+        ArgumentNullException.ThrowIfNull(cave);
+        ArgumentNullException.ThrowIfNull(content);
+        CreateSource(upload, cave, row: null, content, content.OriginalName, sourceKind, role, compiledModelId);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private void CreateSource(
+        SurveyUpload upload,
+        Feature cave,
+        SurveyUploadFile? row,
+        StoredContent content,
+        string name,
+        SurveySourceKind sourceKind,
+        SurveyUploadFileRole role,
+        Guid? compiledModelId)
+    {
         var stored = documents.Create(content, Path.GetFileNameWithoutExtension(name), upload.RequestedBy, upload.RequestedBy);
         db.Documents.Local.First(d => d.Id == stored.Version.DocumentId).UploadBatchId = upload.UploadBatchId;
         var created = new SurveySource
@@ -751,7 +751,6 @@ public sealed class SurveyUploadArtefactStore(
         }
 
         Track(row, upload.Id, name, null, role, content, stored.Version.DocumentId, created.Id, null);
-        await db.SaveChangesAsync(ct);
     }
 
     private Task LinkCompilationAsync(Guid sourceId, Guid? modelId, CancellationToken ct) =>

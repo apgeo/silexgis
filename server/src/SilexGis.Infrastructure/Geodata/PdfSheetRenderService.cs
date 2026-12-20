@@ -80,6 +80,9 @@ public sealed class PdfSheetRenderService
 
     private const int MaxWarningLength = 2000;
 
+    /// <summary>How many pages the document has; draws nothing.</summary>
+    public int PageCount(string sourcePath) => CountPages(sourcePath);
+
     /// <summary>Reads what the page says about itself; draws nothing.</summary>
     public PdfSheetInfo Probe(string sourcePath, int page)
     {

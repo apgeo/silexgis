@@ -470,6 +470,11 @@ public sealed record SurveyUploadPublicLinkDto(
 /// running the build again, from the cave's repositories, never on its own. Left out otherwise, so
 /// the answer a field device reads about its own uploads, which are never builds, is unchanged.
 /// </param>
+/// <param name="ModelTakenOver">
+/// True when a publication of a linked repository took this version's 3D model over: the model is
+/// the repository's now and the version no longer lists it. Left out otherwise. Names no repository,
+/// so it says nothing about a link the reader may not see.
+/// </param>
 public sealed record SurveyUploadDto(
     Guid Id,
     SurveyUploadStatus Status,
@@ -498,7 +503,8 @@ public sealed record SurveyUploadDto(
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
     SurveyUploadExternalWaitDto? External = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RepositoryBuild = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RepositoryBuild = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelTakenOver = null);
 
 /// <summary>A scan's step done on another computer, which the run waits for.</summary>
 /// <param name="StepId">The step's registry id, such as <c>hdmapping.odometry</c>.</param>

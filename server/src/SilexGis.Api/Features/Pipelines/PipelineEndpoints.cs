@@ -9,13 +9,16 @@ using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Json;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Planning;
+using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
 
@@ -89,19 +92,19 @@ public static class PipelineEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-            .WithSummary("Changes a linked repository's settings; the token is replaced only when one is given. Changing where it is fetched from needs the right to change the cave as well; changing who it is shown to, or its caving group, needs the right to manage the link. Settings that do not validate are answered 422 pipeline.definition_invalid with their problems.");
+            .WithSummary("Changes a linked repository's settings; the token is replaced only when one is given. Changing where it is fetched from needs the right to change the cave as well; changing who it is shown to, or its caving group, needs the right to manage the link. Settings that do not validate are answered 422 pipeline.definition_invalid with their problems. Under automatic publishing, a change of where it is fetched from or of its settings by anybody but the account it publishes as switches it off, or makes the caller that account when they could publish every target themselves; the answer's autoPublish says which.");
         projects.MapDelete("/{id:guid}", DeleteAsync)
             .WithName("deletePipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave; its builds go, kept ones too. Refused while a build of it has not ended: stop the build first. Refused with pipeline_project.kept_builds (409, carrying count) while builds of it are kept, unless deleteKept is true.");
+            .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave; its builds go, kept ones too. Refused while a build of it has not ended: stop the build first. Refused with pipeline_publish.in_progress while a publication of it is being applied. Refused with pipeline_project.kept_builds (409, carrying count) while builds of it are kept, unless deleteKept is true.");
         projects.MapPost("/{id:guid}/builds", BuildAsync)
             .WithName("buildPipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("Builds the head of the repository's branch now. Needs the right to change the cave as well.");
+            .WithSummary("Builds the head of the repository's branch now. A build writes nothing to the cave, so it needs no right on the cave.");
         projects.MapGet("/{id:guid}/definition/file", DefinitionFileAsync)
             .WithName("getPipelineDefinitionFile")
             .Produces<string>(StatusCodes.Status200OK, "text/yaml")
@@ -113,6 +116,8 @@ public static class PipelineEndpoints
             .WithSummary("The repository's builds, newest first, with their steps; with kept=true, only its kept builds.");
 
         api.MapPipelineRunEndpoints();
+        api.MapPipelinePublishEndpoints();
+        api.MapPipelineTrialEndpoints();
         api.MapPipelineOwnerEndpoints();
         api.MapPipelineTemplateEndpoints();
         api.MapPipelineValidateEndpoints();
@@ -137,7 +142,8 @@ public static class PipelineEndpoints
             settings.Enabled && settings.PollInterval > TimeSpan.Zero ? (int)Math.Ceiling(settings.PollInterval.TotalMinutes) : 0,
             settings.Enabled && settings.AllowLocalRepositories,
             PipelineRunEndpoints.FileSchemaName,
-            PipelineTemplateSchema.Name));
+            PipelineTemplateSchema.Name,
+            settings.Enabled && settings.PublishEveryBuildOffered));
     }
 
     private static async Task<Results<Ok<IReadOnlyList<PipelineProjectDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
@@ -170,14 +176,22 @@ public static class PipelineEndpoints
             .OrderBy(p => p.CreatedAt)
             .ToListAsync(ct);
         var user = await userAccessor.GetAsync(ct);
-        var owners = await ProfileDirectory.ResolveLabelsAsync(db, user, projects.Select(p => p.OwnerUserId), ct);
+        var owners = await ProfileDirectory.ResolveLabelsAsync(
+            db, user, projects.Select(p => p.OwnerUserId).Concat(projects.Select(p => p.AutoPublishBy).OfType<Guid>()).Distinct(), ct);
         var states = await PipelineTemplateStore.StatesAsync(db, projects.Select(p => p.Template).OfType<string>(), ct);
         var limits = await settings.GetRepositoryBuildLimitsAsync(ct);
         var answer = new List<PipelineProjectDto>(projects.Count);
         foreach (var project in projects)
         {
-            var rights = await PipelineAccess.RightsAsync(access, ctx, project, found.Cave!, ct);
-            answer.Add(ToDto(project, found.Cave!, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)));
+            // A link that covers other caves too is listed only to whoever places them all.
+            if (!await PipelineAccess.PlacesCoveredAsync(db, access, protection, ctx, project, caveId, ct))
+            {
+                continue;
+            }
+
+            var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, found.Cave!, ct);
+            answer.Add(await PipelineReleaseMapping.WithReleasesAsync(
+                db, ToDto(project, found.Cave!, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)), found.Cave!, ct));
         }
 
         return TypedResults.Ok<IReadOnlyList<PipelineProjectDto>>(answer);
@@ -302,6 +316,7 @@ public static class PipelineEndpoints
         IPipelineTokenProtector tokens,
         PipelineTemplateStore templates,
         IAppSettingsService settings,
+        PipelineAutoPublish autoPublish,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -412,10 +427,16 @@ public static class PipelineEndpoints
             project.SourceChangedAt = clock.GetUtcNow();
         }
 
+        // What is built changes with the source and with the settings. The settings are compared as
+        // documents: the column is jsonb, which keeps neither the key order nor the spacing of the
+        // canonical text written to it, so the text read back differs from the same settings sent again.
+        var definitionChanged = !SameDocument(project.Definition, settled!.Document)
+            || !string.Equals(project.Template, settled.Template, StringComparison.Ordinal);
+
         project.Name = request.Name.Trim();
         project.RepositoryUrl = url;
         project.Branch = branch;
-        project.Definition = settled!.Document;
+        project.Definition = settled.Document;
         project.Template = settled.Template;
         Apply(project, request, tokens);
 
@@ -429,8 +450,13 @@ public static class PipelineEndpoints
             project.ProtectedToken = null;
         }
 
+        var published = sourceChanged || definitionChanged
+            ? await autoPublish.OnDefinitionChangeAsync(project, ctx.UserId, ct)
+            : AutoPublishChange.Unchanged;
+
         await db.SaveChangesAsync(ct);
-        return TypedResults.Ok(await AnswerAsync(db, access, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct));
+        return TypedResults.Ok(await AnswerAsync(
+            db, access, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct, PipelineAutoPublish.Word(published)));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(
@@ -467,6 +493,13 @@ public static class PipelineEndpoints
         if (await PipelineBuilds.BusyAsync(db, id, ct))
         {
             return ApiProblems.Conflict(BusyCode, "A build of this repository has not finished yet; stop it first.");
+        }
+
+        // A publication under way writes the caves' things in one transaction under this same row
+        // lock; unlinking under it would leave it writing slots of a link that is gone.
+        if (await PipelinePublications.ApplyingAsync(db, id, ct))
+        {
+            return ApiProblems.Conflict(PublishCodes.InProgress, "A publication of this repository is under way.");
         }
 
         // Kept builds go with their repository: somebody chose to keep them, so the one unlinking
@@ -570,7 +603,7 @@ public static class PipelineEndpoints
             .ThenByDescending(r => r.Id)
             .Take(take)
             .ToListAsync(ct);
-        var rights = await PipelineAccess.RightsAsync(access, ctx, found.Value!, found.Cave!, ct);
+        var rights = await PipelineAccess.RightsAsync(db, access, ctx, found.Value!, found.Cave!, ct);
         var may = await PipelineRunMapping.MayActAsync(db, rights, id, ct);
         return TypedResults.Ok(await PipelineRunMapping.ToDtosAsync(db, runs, may, ct));
     }
@@ -605,6 +638,13 @@ public static class PipelineEndpoints
         return TypedResults.Text(PipelineFileWriter.Write(document), "text/yaml", Encoding.UTF8);
     }
 
+    /// <summary>Whether two settings documents say the same, whatever their key order and spacing.</summary>
+    private static bool SameDocument(string stored, string canonical)
+    {
+        using var parsed = JsonDocument.Parse(stored);
+        return string.Equals(Encoding.UTF8.GetString(CanonicalJson.Bytes(parsed.RootElement)), canonical, StringComparison.Ordinal);
+    }
+
     /// <summary>The user name as it is stored: trimmed, and none for an empty one.</summary>
     private static string? NormalisedUsername(string? username) =>
         string.IsNullOrWhiteSpace(username) ? null : username.Trim();
@@ -624,16 +664,21 @@ public static class PipelineEndpoints
         project.Watching = request.Watching;
     }
 
-    /// <summary>One link as the caller may be told of it, with what they may do with it.</summary>
+    /// <summary>
+    /// One link as the caller may be told of it, with what they may do with it — and, on the answer
+    /// of a change of what it builds, what that did to its automatic publishing.
+    /// </summary>
     internal static async Task<PipelineProjectDto> AnswerAsync(
         SilexGisDbContext db, IAccessService access, IAppSettingsService settings, AccessContext ctx, UserContext? user,
-        PipelineProject project, Feature cave, CancellationToken ct)
+        PipelineProject project, Feature cave, CancellationToken ct, string? autoPublish = null)
     {
-        var rights = await PipelineAccess.RightsAsync(access, ctx, project, cave, ct);
-        var owners = await ProfileDirectory.ResolveLabelsAsync(db, user, [project.OwnerUserId], ct);
+        var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, cave, ct);
+        var owners = await ProfileDirectory.ResolveLabelsAsync(
+            db, user, project.AutoPublishBy is { } by && by != project.OwnerUserId ? [project.OwnerUserId, by] : [project.OwnerUserId], ct);
         var states = await PipelineTemplateStore.StatesAsync(db, project.Template is { } template ? [template] : [], ct);
         var store = await StoreOfAsync(db, project, await settings.GetRepositoryBuildLimitsAsync(ct), ctx, ct);
-        return ToDto(project, cave, rights, owners, states, store);
+        return await PipelineReleaseMapping.WithReleasesAsync(
+            db, ToDto(project, cave, rights, owners, states, store) with { AutoPublish = autoPublish }, cave, ct);
     }
 
     /// <summary>What a repository's builds take, how many are kept, and its space limit, as its link shows them.</summary>
@@ -674,7 +719,9 @@ public static class PipelineEndpoints
             PipelineProjectRules.AudienceWiderThanCave(p.Visibility, p.CavingGroupId, cave.Visibility, cave.CavingGroupId),
             p.WatchPausedCode,
             p.WatchPausedSince,
-            new PipelineProjectRightsDto(can.Edit, can.EditSource, can.Operate, can.Build, can.Logs, can.Manage, can.HandOver, can.Unlink),
+            new PipelineProjectRightsDto(
+                can.Edit, can.EditSource, can.Operate, can.Build, can.Logs, can.Manage, can.HandOver, can.Unlink,
+                can.Publish, can.SetAutoPublish),
             stored.RootElement.Clone(),
             p.Template,
             p.Template is { } template ? templateStates.GetValueOrDefault(template, PipelineTemplateStore.Missing) : null,
@@ -683,7 +730,14 @@ public static class PipelineEndpoints
             store.LinkMaxBytes,
             store.LimitBytes,
             store.MaySetLimit,
-            PipelineRunEndpoints.MaxKeptRuns);
+            PipelineRunEndpoints.MaxKeptRuns,
+            new PipelinePublishingDto(
+                p.PublishMode,
+                p.AutoPublishBy is { } by ? new PipelineOwnerDto(by, owners.GetValueOrDefault(by) ?? string.Empty) : null,
+                p.AutoPublishSince,
+                [.. p.AutoPublishPowers],
+                p.PublishPausedCode,
+                p.PublishPausedSince));
     }
 
     /// <summary>

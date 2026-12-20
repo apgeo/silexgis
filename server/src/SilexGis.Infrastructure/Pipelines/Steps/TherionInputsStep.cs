@@ -43,6 +43,12 @@ public sealed class TherionInputsStep(IOptions<PipelineOptions> options, Therion
     /// <summary>The document's name in <c>out/</c>.</summary>
     public const string DocumentFile = "inputs.json";
 
+    /// <summary>The result's member giving the scale the configuration's own layout sets, when it sets one.</summary>
+    public const string LayoutScaleMember = "layoutScale";
+
+    /// <summary>The result's member giving the line of the configuration that sets it.</summary>
+    public const string LayoutScaleLineMember = "layoutScaleLine";
+
     private const int BufferSize = 81920;
 
     public string Type => PipelineSteps.TherionInputs;
@@ -74,7 +80,8 @@ public sealed class TherionInputsStep(IOptions<PipelineOptions> options, Therion
                     stream, tree, settings.MaxRepositoryBytes, settings.MaxRepositoryFiles, token, SandboxedTherionRunner.ScratchDirectoryName);
             }
 
-            preview = RepositoryScaffold.Preview(tree, parameters.Thconfig, parameters.Exports, parameters.Scale, parameters.ScaleGiven);
+            preview = RepositoryScaffold.Preview(
+                tree, parameters.Thconfig, parameters.Exports, parameters.Scale, parameters.ScaleGiven, parameters.OwnExports);
         }
         catch (SurveyPipelineException e) when (e.Code is SurveyPipelineFailures.SourceMissing or SurveyPipelineFailures.SourceInvalid)
         {
@@ -136,6 +143,9 @@ public sealed class TherionInputsStep(IOptions<PipelineOptions> options, Therion
             _ => $"What the build reads could not be told ({reason}), so the whole commit is what it is compiled from.\n",
         });
 
+        // Where the configuration's own layout sets the scale, whether or not this build drew at it:
+        // the line somebody changes in the repository to draw its maps at another scale.
+        var layoutScale = TherionConfigText.LayoutScaleAt(System.Text.Encoding.Latin1.GetString(preview.SourceBytes));
         var data = new Dictionary<string, object?>
         {
             ["complete"] = complete,
@@ -147,6 +157,8 @@ public sealed class TherionInputsStep(IOptions<PipelineOptions> options, Therion
             ["outside"] = reading.Outside,
             ["absolute"] = reading.Absolute,
             ["scratchSkipped"] = unpacked.ScratchSkipped,
+            [LayoutScaleMember] = layoutScale?.Scale,
+            [LayoutScaleLineMember] = layoutScale?.Line,
         };
         return new StepResult(
             StepContract.ResultSchema,
@@ -235,7 +247,9 @@ public sealed class TherionInputsStep(IOptions<PipelineOptions> options, Therion
     /// <param name="ScaleGiven">Whether the scale was given for the build rather than being the installation's default.</param>
     /// <param name="Exports">The outputs the build asks for.</param>
     /// <param name="EveryCommit">Whether the build is set to compile every commit.</param>
-    internal sealed record InputsParameters(string Thconfig, int Scale, bool ScaleGiven, IReadOnlyList<string> Exports, bool EveryCommit)
+    /// <param name="OwnExports">Whether the build keeps the configuration's own exports.</param>
+    internal sealed record InputsParameters(
+        string Thconfig, int Scale, bool ScaleGiven, IReadOnlyList<string> Exports, bool EveryCommit, bool OwnExports = false)
     {
         public static InputsParameters? Read(JsonElement parameters)
         {
@@ -250,8 +264,9 @@ public sealed class TherionInputsStep(IOptions<PipelineOptions> options, Therion
 
             var given = !parameters.TryGetProperty("scaleGiven", out var stated) || stated.ValueKind != JsonValueKind.False;
             var everyCommit = parameters.TryGetProperty("everyCommit", out var every) && every.ValueKind == JsonValueKind.True;
+            var ownExports = parameters.TryGetProperty("ownExports", out var own) && own.ValueKind == JsonValueKind.True;
             return new InputsParameters(
-                thconfig.GetString()!, drawnAt, given, [.. exports.EnumerateArray().Select(e => e.GetString()!)], everyCommit);
+                thconfig.GetString()!, drawnAt, given, [.. exports.EnumerateArray().Select(e => e.GetString()!)], everyCommit, ownExports);
         }
     }
 }

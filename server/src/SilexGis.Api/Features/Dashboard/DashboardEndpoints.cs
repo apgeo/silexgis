@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Dashboard;
@@ -35,6 +37,7 @@ public static class DashboardEndpoints
 
     private static async Task<Results<Ok<DashboardSummaryDto>, UnauthorizedHttpResult>> GetSummaryAsync(
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
@@ -46,7 +49,7 @@ public static class DashboardEndpoints
 
         var features = db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers);
         var trips = db.TripLogs.AsNoTracking().VisibleTo(ctx, AccessDomain.TripLogs);
-        var geofiles = db.Geofiles.AsNoTracking().VisibleTo(ctx, AccessDomain.Geofiles);
+        var geofiles = await GeofileReads.ShownAsync(db, protection, ctx, ct);
         var expeditions = db.Expeditions.AsNoTracking().VisibleTo(ctx, AccessDomain.Expeditions);
 
         // Every feature kind lives in one table, so the per-kind figures are one grouped scan

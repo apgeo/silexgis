@@ -64,6 +64,7 @@ public sealed class SurveyGraphHandler(
     SurveyGraphExtractor extractor,
     FeatureWriteService writes,
     DocumentWriteService documents,
+    IEnumerable<ISurveyModelReadObserver> observers,
     ILogger<SurveyGraphHandler> logger) : IProcessingJobHandler
 {
     /// <summary>What the feature name column holds; a survey file's own name can be longer.</summary>
@@ -90,6 +91,7 @@ public sealed class SurveyGraphHandler(
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.Status, SurveyModelStatus.Failed)
                 .SetProperty(m => m.ProcessingError, AbandonedJob.Reason), ct);
+        await ReadEndedAsync(payload.SurveyModelId, succeeded: false);
     }
 
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
@@ -294,6 +296,8 @@ public sealed class SurveyGraphHandler(
             {
                 await DiscardAsync(walls?.StoragePath, model.Id);
             }
+
+            await ReadEndedAsync(model.Id, succeeded: true);
         }
         catch (Exception e)
         {
@@ -312,9 +316,32 @@ public sealed class SurveyGraphHandler(
                     e is SurveySourceException ? e.Message : "The survey could not be read.",
                     holdsAReading,
                     (e as SurveySourceException)?.Advice);
+
+                // Told even when the model keeps an earlier reading: the file it holds now is the
+                // one that could not be read.
+                await ReadEndedAsync(payload.SurveyModelId, succeeded: false);
             }
 
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Tells whoever put the model's file in place that its reading has ended. Their answer is
+    /// theirs: a failure in it is logged and never turns the reading's own outcome into another.
+    /// </summary>
+    private async Task ReadEndedAsync(Guid modelId, bool succeeded)
+    {
+        foreach (var observer in observers)
+        {
+            try
+            {
+                await observer.ReadEndedAsync(modelId, succeeded, CancellationToken.None);
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "What follows the end of the reading of survey model {SurveyModelId} failed", modelId);
+            }
         }
     }
 

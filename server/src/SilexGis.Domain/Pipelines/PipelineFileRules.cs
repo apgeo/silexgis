@@ -16,9 +16,10 @@ public sealed record PipelineFileResult(
 
 /// <summary>
 /// The checks a schema cannot make, on a definition already valid against its schema and with its
-/// template resolved: ids unique and free of control characters, every path inside the repository
-/// and in normal form, every export one the catalogue has, and no export asked for twice in a
-/// target.
+/// template resolved: no more targets than the server builds, ids unique and free of control
+/// characters, every path inside the repository and in normal form, every export one the catalogue
+/// has, no export asked for twice in a target, every taken file of a kind a build takes and from a
+/// target that keeps its own exports, and every <c>publish</c> one its output can become.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,19 +30,33 @@ public sealed record PipelineFileResult(
 /// An id holding a control character is refused here whatever the schema's patterns say, so the
 /// refusal of <c>"main\n"</c> does not rest on how one regular-expression dialect reads <c>$</c>.
 /// A target's outputs are kept in the catalogue's order, the order Therion is asked for them in, so
-/// two files listing the same outputs differently make one definition and one hash.
+/// two files listing the same outputs differently make one definition and one hash. Taken files
+/// follow, in the file's order: each is copied out under its own id, and the order is the author's.
 /// </para>
 /// </remarks>
 public static class PipelineFileRules
 {
-    public static PipelineFileResult Check(JsonObject resolved, string? template)
+    /// <summary>Checks <paramref name="resolved"/> as no particular server would: every target the format allows, and both placements.</summary>
+    public static PipelineFileResult Check(JsonObject resolved, string? template) => Check(resolved, template, PipelineFileLimits.Widest);
+
+    /// <summary>Checks <paramref name="resolved"/> against what the file's format allows and what <paramref name="limits"/> say this server does.</summary>
+    public static PipelineFileResult Check(JsonObject resolved, string? template, PipelineFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(resolved);
+        ArgumentNullException.ThrowIfNull(limits);
         var problems = new List<PipelineProblem>();
         var targets = new List<PipelineTarget>();
         if (resolved["targets"] is not JsonArray targetNodes || targetNodes.Count == 0)
         {
             return new PipelineFileResult(null, [new PipelineProblem(PipelineFile.Schema, "The definition names nothing to build.", Pointer: "/targets")]);
+        }
+
+        if (targetNodes.Count > limits.MaxTargets)
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.TargetsTooMany,
+                $"This server builds at most {limits.MaxTargets} targets from one repository.",
+                Pointer: JsonPointers.Append("/targets", limits.MaxTargets)));
         }
 
         var targetIds = new HashSet<string>(StringComparer.Ordinal);
@@ -96,6 +111,13 @@ public static class PipelineFileRules
 
             var outputs = Outputs(target["outputs"], id, JsonPointers.Append(at, "outputs"), problems);
             var everyCommit = false;
+            var ownExports = Flag(target, "ownExports", at, $"Whether target '{PipelineFile.Quote(id)}' keeps its own exports is not true or false.", problems);
+            var caveRecord = CaveRecord(target["caveRecord"], id, JsonPointers.Append(at, "caveRecord"), problems);
+            if (outputs is not null)
+            {
+                CheckPublishing(outputs, target["outputs"] as JsonArray, id, ownExports, JsonPointers.Append(at, "outputs"), problems);
+            }
+
             if (target["everyCommit"] is { } everyNode)
             {
                 if (everyNode is JsonValue value && value.TryGetValue<bool>(out var every))
@@ -113,7 +135,7 @@ public static class PipelineFileRules
 
             if (thconfig is not null)
             {
-                targets.Add(new PipelineTarget(id, thconfig, scale, outputs) { EveryCommit = everyCommit });
+                targets.Add(new PipelineTarget(id, thconfig, scale, outputs) { EveryCommit = everyCommit, OwnExports = ownExports, CaveRecord = caveRecord });
             }
         }
 
@@ -136,6 +158,7 @@ public static class PipelineFileRules
         }
 
         var outputs = new List<PipelineOutput>();
+        var takenOutputs = new List<PipelineOutput>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var exports = new HashSet<string>(StringComparer.Ordinal);
         for (var o = 0; o < items.Count; o++)
@@ -143,6 +166,7 @@ public static class PipelineFileRules
             var itemAt = JsonPointers.Append(at, o);
             string? id;
             string? export;
+            PipelineOutputPublish? publish = null;
             if (Text(items[o]) is { } shortName)
             {
                 id = shortName;
@@ -168,6 +192,27 @@ public static class PipelineFileRules
                 }
 
                 id = describedId;
+                if (described.ContainsKey("from-thconfig"))
+                {
+                    if (Taken(described, id, targetId, itemAt, problems) is not { } taken)
+                    {
+                        continue;
+                    }
+
+                    if (!ids.Add(id))
+                    {
+                        problems.Add(new PipelineProblem(
+                            PipelineFile.IdDuplicate,
+                            $"Target '{PipelineFile.Quote(targetId)}' has two outputs with the id '{PipelineFile.Quote(id)}'.",
+                            Pointer: itemAt));
+                        continue;
+                    }
+
+                    takenOutputs.Add(taken with { Publish = Publish(described["publish"], JsonPointers.Append(itemAt, "publish"), problems) });
+                    continue;
+                }
+
+                publish = Publish(described["publish"], JsonPointers.Append(itemAt, "publish"), problems);
                 var spec = described["export"] as JsonObject;
                 export = PipelineFile.ExportName(Text(spec?["type"]), Text(spec?["format"]), Text(spec?["projection"]));
                 if (export is null)
@@ -204,10 +249,185 @@ public static class PipelineFileRules
                 continue;
             }
 
-            outputs.Add(new PipelineOutput(id, export));
+            outputs.Add(new PipelineOutput(id, export) { Publish = publish });
         }
 
-        return [.. outputs.OrderBy(output => CatalogueIndex(output.Export))];
+        // The catalogue's exports in its own order, then the taken files in the file's order.
+        return [.. outputs.OrderBy(output => CatalogueIndex(output.Export!)), .. takenOutputs];
+    }
+
+    /// <summary>A taken file's output: its path in normal form and of a kind a build takes, or null with the problem added.</summary>
+    private static PipelineOutput? Taken(JsonObject described, string id, string targetId, string itemAt, List<PipelineProblem> problems)
+    {
+        var pathAt = JsonPointers.Append(itemAt, "from-thconfig");
+        var path = PipelineDefinition.RelativePath(Text(described["from-thconfig"]));
+        if (path is null)
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.PathRefused,
+                $"The file output '{PipelineFile.Quote(id)}' of target '{PipelineFile.Quote(targetId)}' takes is not a relative path inside the repository.",
+                Pointer: pathAt));
+            return null;
+        }
+
+        if (!PipelineFile.TakeExtensions.Contains(Publishing.PublishDefaults.Extension(path), StringComparer.Ordinal))
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.TakeExtension, "Only a PDF, SVG, model, KML, CSV, SQL or HTML file can be taken.", Pointer: pathAt));
+            return null;
+        }
+
+        return new PipelineOutput(id, null) { FromThconfig = path };
+    }
+
+    /// <summary>An output's <c>publish</c>, as the schema has already shaped it; null when the output gives none.</summary>
+    private static PipelineOutputPublish? Publish(JsonNode? node, string at, List<PipelineProblem> problems)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject publish || Text(publish["to"]) is not { } to)
+        {
+            problems.Add(new PipelineProblem(PipelineFile.Schema, "What publishing an output does is not a mapping with a 'to'.", Pointer: at));
+            return null;
+        }
+
+        bool? current = publish["current"] is JsonValue currentValue && currentValue.TryGetValue<bool>(out var asked) ? asked : null;
+        PipelineOverlay? overlay = null;
+        if (publish["overlay"] is JsonObject overlayNode)
+        {
+            overlay = new PipelineOverlay(Text(overlayNode["kind"]) ?? Publishing.PublishDefaults.MapSheet, Text(overlayNode["placement"]));
+        }
+
+        return new PipelineOutputPublish(to, Text(publish["title"]), current, overlay);
+    }
+
+    /// <summary>A target's <c>caveRecord</c>, as the schema has already shaped it; null when the target gives none.</summary>
+    private static PipelineCaveRecord? CaveRecord(JsonNode? node, string targetId, string at, List<PipelineProblem> problems)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonObject record)
+        {
+            problems.Add(new PipelineProblem(
+                PipelineFile.Schema, $"What target '{PipelineFile.Quote(targetId)}' writes into the cave's record is not a mapping.", Pointer: at));
+            return null;
+        }
+
+        return new PipelineCaveRecord(Text(record["length"]), Text(record["depth"]));
+    }
+
+    private static bool Flag(JsonObject target, string key, string at, string sentence, List<PipelineProblem> problems)
+    {
+        if (target[key] is not { } node)
+        {
+            return false;
+        }
+
+        if (node is JsonValue value && value.TryGetValue<bool>(out var flag))
+        {
+            return flag;
+        }
+
+        problems.Add(new PipelineProblem(PipelineFile.Schema, sentence, Pointer: JsonPointers.Append(at, key)));
+        return false;
+    }
+
+    /// <summary>
+    /// What publishing the outputs of one target asks, checked: a taken file needs the target's own
+    /// exports; each <c>to</c> fits its output; only a plan in PDF is laid on the map, and never
+    /// placed by the survey's extent, which is not built; no two outputs ask for the cave's current mark of one kind of model.
+    /// </summary>
+    private static void CheckPublishing(
+        IReadOnlyList<PipelineOutput> outputs, JsonArray? items, string targetId, bool ownExports, string at,
+        List<PipelineProblem> problems)
+    {
+        var current = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var output in outputs)
+        {
+            var itemAt = JsonPointers.Append(at, IndexOf(items, output.Id));
+            if (output.Taken && !ownExports)
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.OwnExportsRequired,
+                    $"Target {PipelineFile.Quote(targetId)} takes a file its own exports write, so it must keep them: ownExports: true.",
+                    Pointer: JsonPointers.Append(itemAt, "from-thconfig")));
+            }
+
+            if (output.Publish is { } publish)
+            {
+                var publishAt = JsonPointers.Append(itemAt, "publish");
+                if (!Fits(output, publish))
+                {
+                    problems.Add(new PipelineProblem(
+                        PipelineFile.PublishMismatch,
+                        $"Output {PipelineFile.Quote(output.Id)} cannot be published as {PipelineFile.Quote(publish.To)}.",
+                        Pointer: JsonPointers.Append(publishAt, "to")));
+                }
+                else if (publish.Overlay is { } overlay)
+                {
+                    if (output.Export != "plan-pdf")
+                    {
+                        problems.Add(new PipelineProblem(
+                            PipelineFile.OverlayNotPlan, "Only a plan in PDF can be laid on the map.", Pointer: JsonPointers.Append(publishAt, "overlay")));
+                    }
+                    else if (!Geo.GeoreferencedMapPlacementSupport.Accepts(overlay.Placement))
+                    {
+                        problems.Add(new PipelineProblem(
+                            PipelineFile.PlacementUnsupported,
+                            "A map sheet is placed by its own georeferencing or by hand once, not by the survey's extent: placement: manual.",
+                            Pointer: JsonPointers.Append(JsonPointers.Append(publishAt, "overlay"), "placement")));
+                    }
+                }
+            }
+
+            var resolved = Publishing.PublishDefaults.For(output);
+            if (resolved.Current && PipelineFile.ModelKind(output) is { } kind && !current.TryAdd(kind, output.Id))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.CurrentTwice,
+                    "Only one model can be the cave's current one.",
+                    Pointer: output.Publish is null ? itemAt : JsonPointers.Append(JsonPointers.Append(itemAt, "publish"), "current")));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether an output can become what its <c>publish</c> asks: a model only from a model; a vector
+    /// layer only from the catalogue's KML or a taken KML — never a shapefile; <c>current</c> only for
+    /// a model, and an overlay only for a document.
+    /// </summary>
+    private static bool Fits(PipelineOutput output, PipelineOutputPublish publish)
+    {
+        var fits = publish.To switch
+        {
+            Publishing.PublishDefaults.SurveyModel => PipelineFile.ModelKind(output) is not null,
+            Publishing.PublishDefaults.VectorLayer => output.Export == "kml"
+                || (output.Taken && Publishing.PublishDefaults.Extension(output.FromThconfig) == ".kml"),
+            _ => true,
+        };
+        return fits
+            && (publish.Current is null || publish.To == Publishing.PublishDefaults.SurveyModel)
+            && (publish.Overlay is null || publish.To == Publishing.PublishDefaults.Document);
+    }
+
+    /// <summary>The place in the file's list of the output known by <paramref name="id"/>.</summary>
+    private static int IndexOf(JsonArray? items, string id)
+    {
+        for (var i = 0; i < (items?.Count ?? 0); i++)
+        {
+            if (Text(items![i]) == id || (items[i] is JsonObject described && Text(described["id"]) == id))
+            {
+                return i;
+            }
+        }
+
+        return 0;
     }
 
     private static int CatalogueIndex(string export)

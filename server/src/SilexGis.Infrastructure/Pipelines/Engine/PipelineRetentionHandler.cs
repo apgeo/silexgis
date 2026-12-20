@@ -38,7 +38,8 @@ public sealed record UrgentRetention(long JobId, bool Queued);
 /// (<see cref="PipelineStoreSql.LockAsync"/>), as every other place that drops builds does.
 /// </para>
 /// <para>
-/// The survey versions a build made are the cave's and are not touched. A stored file is deleted only
+/// A build whose release is held — Live for a target, or a live slot's — is never dropped (see
+/// <see cref="Releases.PipelineReleasesSql.Held"/>). A stored file is deleted only
 /// once it was last written or touched longer ago than the grace — a day, or for an urgent clean-up
 /// the short grace: a step putting the same content again, or a reuse copying rows that name it, makes
 /// it young first (see <see cref="PipelineArtefactStore.CollectAsync"/>).

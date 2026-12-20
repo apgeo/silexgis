@@ -35,7 +35,8 @@ public static class PipelineSchemas
                 "definitionSource": { "enum": ["project", "repository"] },
                 "template": { "type": ["string", "null"], "maxLength": 140 },
                 "retryOf": { "type": ["string", "null"], "format": "uuid" },
-                "retryFrom": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/stepId" }] }
+                "retryFrom": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/stepId" }] },
+                "trialScale": { "type": ["integer", "null"], "minimum": 50, "maximum": 100000 }
               }
             },
             "warnings": {
@@ -72,7 +73,7 @@ public static class PipelineSchemas
                   }
                 },
                 "inputs": {
-                  "type": "array", "maxItems": 16,
+                  "type": "array", "maxItems": 64,
                   "items": {
                     "type": "object", "required": ["name", "step", "output"], "additionalProperties": false,
                     "properties": {
@@ -349,9 +350,9 @@ public static class PipelineSchemas
               "description": "Values for the template's inputs. Which are allowed is the template's to say."
             },
             "targets": {
-              "type": "array", "minItems": 1, "maxItems": 1,
+              "type": "array", "minItems": 1, "maxItems": 16,
               "items": { "$ref": "#/$defs/target" },
-              "description": "What to build. One target in this version of SilexGIS. Given here, it replaces the template's."
+              "description": "What to build: each target one Therion configuration. A server may build fewer than sixteen from one repository. Given here, it replaces the template's."
             }
           },
           "$defs": {
@@ -373,6 +374,19 @@ public static class PipelineSchemas
                 "everyCommit": {
                   "type": "boolean",
                   "description": "Compile and make a version of every commit, even one that changes nothing this target reads. Left out: only a commit that changes what it reads, unless the installation compiles every commit."
+                },
+                "ownExports": {
+                  "type": "boolean",
+                  "description": "Keep the export commands of the Therion configuration itself. Left out: they are switched off and only SilexGIS's are run."
+                },
+                "caveRecord": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "length": { "enum": ["keep", "update"] },
+                    "depth": { "enum": ["keep", "update"] }
+                  },
+                  "description": "Whether publishing writes the survey's length and depth into the cave's record. Left out: keep."
                 }
               }
             },
@@ -398,10 +412,48 @@ public static class PipelineSchemas
                         "format": { "enum": ["loch", "survex", "kml", "dxf", "esri", "pdf", "svg", "sql", "csv", "html"] },
                         "projection": { "enum": ["plan", "extended"] }
                       }
-                    }
+                    },
+                    "publish": { "$ref": "#/$defs/publish" }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["id", "from-thconfig"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "$ref": "#/$defs/id", "description": "A stable name for the output. Renaming it makes a new output." },
+                    "from-thconfig": {
+                      "$ref": "#/$defs/path",
+                      "description": "A file the configuration's own exports write, relative to the repository's root. Therion writes a relative output path beside the configuration that names it. Needs ownExports."
+                    },
+                    "publish": { "$ref": "#/$defs/publish" }
                   }
                 }
               ]
+            },
+            "publish": {
+              "type": "object",
+              "required": ["to"],
+              "additionalProperties": false,
+              "properties": {
+                "to": { "enum": ["none", "survey-model", "document", "vector-layer"] },
+                "title": {
+                  "type": "string", "minLength": 1, "maxLength": 200,
+                  "description": "The name of what is made. Left out: the repository's name and the output's."
+                },
+                "current": { "type": "boolean", "description": "survey-model only: ask for the cave's current mark." },
+                "overlay": {
+                  "type": "object",
+                  "required": ["kind"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": { "const": "map-sheet" },
+                    "placement": { "enum": ["bbox", "manual"] }
+                  },
+                  "description": "document only, a plan in PDF: also lay it on the map as a sheet."
+                }
+              },
+              "description": "What publishing the output does. Left out: a model goes to the cave's survey model, a drawing becomes a document, anything else is a download only."
             }
           }
         }

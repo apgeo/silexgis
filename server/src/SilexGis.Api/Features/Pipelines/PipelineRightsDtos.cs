@@ -7,13 +7,20 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="Edit">Change its settings: the name, what is built, watching, who sees it.</param>
 /// <param name="EditSource">Change where it is fetched from — the address, the branch, the user name, the token. Needs the right to change the cave as well.</param>
 /// <param name="Operate">Stop a build.</param>
-/// <param name="Build">Build it now, or run a build again. Needs the right to change the cave as well.</param>
+/// <param name="Build">Build it now, run a build again, keep one, or try one at another scale. Writes nothing to the cave, so asks nothing of it.</param>
 /// <param name="Logs">Read a step's log.</param>
 /// <param name="Manage">Give other people rights on it.</param>
 /// <param name="HandOver">Make somebody else its owner: managing it, and holding everything its owner holds.</param>
 /// <param name="Unlink">Remove the link; the survey it built stays.</param>
+/// <param name="Publish">
+/// Publish a build into the cave, or roll one back: Publish was given to the caller on the link by
+/// a rule — owning it or administering the installation does not give it — and the caller may change
+/// the link's cave.
+/// </param>
+/// <param name="SetAutoPublish">Switch automatic publishing on: as <paramref name="Publish"/>, for every cave the link covers. Switching it off needs <paramref name="Edit"/> only.</param>
 public sealed record PipelineProjectRightsDto(
-    bool Edit, bool EditSource, bool Operate, bool Build, bool Logs, bool Manage, bool HandOver, bool Unlink);
+    bool Edit, bool EditSource, bool Operate, bool Build, bool Logs, bool Manage, bool HandOver, bool Unlink,
+    bool Publish, bool SetAutoPublish);
 
 /// <summary>Whose linked repository it is.</summary>
 /// <param name="Name">The name the caller may be shown for that account.</param>

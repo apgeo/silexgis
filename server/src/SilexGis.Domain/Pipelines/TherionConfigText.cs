@@ -3,6 +3,11 @@ using System.Text;
 
 namespace SilexGis.Domain.Pipelines;
 
+/// <summary>The scale a configuration's own layout draws its maps at, and the line that says so.</summary>
+/// <param name="Scale">The scale, as 1 to this.</param>
+/// <param name="Line">The line its <c>scale</c> command starts on, from one.</param>
+public sealed record TherionLayoutScale(int Scale, int Line);
+
 /// <summary>A line of a Therion configuration that a build will not run.</summary>
 /// <param name="Line">Its number, from one.</param>
 /// <param name="Command">The command it gives.</param>
@@ -92,10 +97,16 @@ public static class TherionConfigText
     /// numbers, and <c>scale 1 cm 5 m</c>, two lengths with their units. A layout that only copies
     /// another's scale is not followed.
     /// </remarks>
-    public static int? LayoutScale(string text)
+    public static int? LayoutScale(string text) => LayoutScaleAt(text)?.Scale;
+
+    /// <summary>
+    /// <see cref="LayoutScale"/> with the line its <c>scale</c> command starts on, from one: the line
+    /// a person changes to draw the configuration's own maps at another scale.
+    /// </summary>
+    public static TherionLayoutScale? LayoutScaleAt(string text)
     {
-        var scales = new Dictionary<string, int>(StringComparer.Ordinal);
-        int? first = null;
+        var scales = new Dictionary<string, TherionLayoutScale>(StringComparer.Ordinal);
+        TherionLayoutScale? first = null;
         string? layout = null;
         foreach (var command in Commands(text))
         {
@@ -107,8 +118,9 @@ public static class TherionConfigText
                 }
                 else if (command.Word == "scale" && ScaleOf(command.Rest) is { } scale && !scales.ContainsKey(layout))
                 {
-                    scales[layout] = scale;
-                    first ??= scale;
+                    var found = new TherionLayoutScale(scale, command.FirstLine);
+                    scales[layout] = found;
+                    first ??= found;
                 }
 
                 continue;

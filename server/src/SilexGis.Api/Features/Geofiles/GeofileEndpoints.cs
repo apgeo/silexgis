@@ -13,6 +13,7 @@ using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Filters;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Geofiles;
@@ -51,22 +52,6 @@ public static class GeofileEndpoints
         return api;
     }
 
-    /// <summary>Upload format is inferred from the file extension.</summary>
-    private static readonly Dictionary<string, GeofileFormat> FormatByExtension = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [".gpx"] = GeofileFormat.Gpx,
-        [".kml"] = GeofileFormat.Kml,
-        [".kmz"] = GeofileFormat.Kmz,
-        [".geojson"] = GeofileFormat.GeoJson,
-        [".json"] = GeofileFormat.GeoJson,
-        [".zip"] = GeofileFormat.Shapefile,
-        [".csv"] = GeofileFormat.Csv,
-        [".txt"] = GeofileFormat.Csv,
-        [".tsv"] = GeofileFormat.Csv,
-        [".wkt"] = GeofileFormat.Wkt,
-        [".wkb"] = GeofileFormat.Wkb,
-    };
-
     /// <summary>What the stored-file row holds of the uploaded file's own name.</summary>
     private const int MaxOriginalNameLength = 255;
 
@@ -76,13 +61,9 @@ public static class GeofileEndpoints
     private static string Clipped(string value, int length) =>
         value.Length <= length ? value : value[..(char.IsHighSurrogate(value[length - 1]) ? length - 1 : length)];
 
-    /// <summary>Extensions whose real format is decided by looking inside the archive.</summary>
-    private static readonly string[] ArchiveExtensions = [".zip", ".kmz"];
-
     private static async Task<Results<Created<GeofileDto>, UnauthorizedHttpResult, ProblemHttpResult>> UploadAsync(
         IFormFile file,
-        SilexGisDbContext db,
-        DocumentWriteService documents,
+        GeofileSources sources,
         IFileStore fileStore,
         IUserContextAccessor userAccessor,
         IAccessContextAccessor accessAccessor,
@@ -113,11 +94,11 @@ public static class GeofileEndpoints
         }
 
         var extension = Path.GetExtension(file.FileName);
-        if (!FormatByExtension.TryGetValue(extension, out var format))
+        if (GeofileSources.FormatOfExtension(extension) is null)
         {
             return ApiProblems.BadRequest(
                 "geofile.format_unsupported",
-                $"Unsupported file extension '{extension}'. Supported: {string.Join(", ", FormatByExtension.Keys)}.");
+                $"Unsupported file extension '{extension}'. Supported: {string.Join(", ", GeofileSources.Extensions)}.");
         }
 
         // Checked before the blob is written: a name the stored-file row cannot hold would
@@ -143,50 +124,26 @@ public static class GeofileEndpoints
             sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(saved, ct));
         }
 
-        // Both zipped formats can arrive under either extension, so the archive itself decides.
-        // A name is a hint; what is inside is the fact.
-        if (ArchiveExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
-        {
-            format = ArchiveFormatSniffer.Detect(fileStore.GetAbsolutePath(storagePath)) ?? format;
-        }
+        var stored = new StoredContent(
+            storagePath,
+            Path.GetFileName(file.FileName),
+            string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
+            file.Length,
+            sha256,
+            FileKind.Vector);
 
         // The display name is only a starting point the owner can edit, so a long one is cut to
         // what the column holds rather than refused.
         var name = Clipped(Path.GetFileNameWithoutExtension(file.FileName), MaxNameLength);
-        var storedFile = documents.Create(
-            new StoredContent(
-                storagePath,
-                Path.GetFileName(file.FileName),
-                string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
-                file.Length,
-                sha256,
-                FileKind.Vector),
-            name,
-            user.UserId,
-            user.UserId).File;
-
-        var geofile = new Geofile
-        {
-            Name = name,
-            FileId = storedFile.Id,
-            Format = format,
-            OwnerUserId = user.UserId,
-        };
-
-        db.Geofiles.Add(geofile);
-        db.ProcessingJobs.Add(new ProcessingJob
-        {
-            Kind = ProcessingJobKinds.GeofileImport,
-            Payload = JsonSerializer.Serialize(new GeofileImportPayload(geofile.Id), JsonSerializerOptions.Web),
-            RequestedBy = user.UserId,
-        });
-        await db.SaveChangesAsync(ct);
+        var geofile = await sources.CreateAsync(
+            new NewGeofile(stored, name, sources.FormatOf(stored)!.Value, user.UserId), ct);
 
         return TypedResults.Created($"/api/v1/geofiles/{geofile.Id}", geofile.ToDto());
     }
 
     private static async Task<Results<Ok<PagedResult<GeofileDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
         SilexGisDbContext db,
+        FeatureProtection protection,
         SurfaceFilters surfaceFilters,
         IAccessContextAccessor accessAccessor,
         int? page,
@@ -209,9 +166,9 @@ public static class GeofileEndpoints
             return refusal.ToProblem();
         }
 
-        // The filter only intersects what the walk admits, so the count and the page are taken over
-        // rows this caller may see and nothing else.
-        var query = narrowing.Narrowing!.Apply(db.Geofiles.AsNoTracking().VisibleTo(ctx, AccessDomain.Geofiles));
+        // The filter only intersects what the caller is shown — the walk, less every layer tied to a
+        // cave the caller may not place — so the count and the page are taken over those rows alone.
+        var query = narrowing.Narrowing!.Apply((await GeofileReads.ShownAsync(db, protection, ctx, ct)).AsNoTracking());
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -237,11 +194,12 @@ public static class GeofileEndpoints
         Guid id,
         HttpContext http,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
-        var (geofile, problem) = await LoadReadableAsync(id, db, access, accessAccessor, ct);
+        var (geofile, problem) = await LoadReadableAsync(id, db, protection, access, accessAccessor, ct);
         if (problem is not null)
         {
             return problem;
@@ -256,11 +214,12 @@ public static class GeofileEndpoints
     private static async Task<Results<Ok<GeofileStatusDto>, ProblemHttpResult>> GetStatusAsync(
         Guid id,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
-        var (geofile, problem) = await LoadReadableAsync(id, db, access, accessAccessor, ct);
+        var (geofile, problem) = await LoadReadableAsync(id, db, protection, access, accessAccessor, ct);
         return problem is not null ? problem : TypedResults.Ok(geofile!.ToStatusDto());
     }
 
@@ -269,12 +228,13 @@ public static class GeofileEndpoints
         GeofileUpdateRequest request,
         HttpContext http,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var geofile = await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct);
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, id, tracked: true, ct);
         if (geofile is null)
         {
             return ApiProblems.NotFound("geofile.not_found");
@@ -325,12 +285,13 @@ public static class GeofileEndpoints
     private static async Task<Results<Ok<GeofileColumnsDto>, ProblemHttpResult>> GetColumnsAsync(
         Guid id,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IFileStore fileStore,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
-        var (geofile, problem) = await LoadReadableAsync(id, db, access, accessAccessor, ct);
+        var (geofile, problem) = await LoadReadableAsync(id, db, protection, access, accessAccessor, ct);
         if (problem is not null)
         {
             return problem;
@@ -370,6 +331,7 @@ public static class GeofileEndpoints
         Guid id,
         GeofileReimportRequest? request,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
@@ -377,7 +339,7 @@ public static class GeofileEndpoints
     {
         var ctx = await accessAccessor.GetAsync(ct);
         var user = await userAccessor.GetAsync(ct);
-        var geofile = await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct);
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, id, tracked: true, ct);
         if (geofile is null || user is null)
         {
             return ApiProblems.NotFound("geofile.not_found");
@@ -442,6 +404,7 @@ public static class GeofileEndpoints
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(
         Guid id,
         SilexGisDbContext db,
+        FeatureProtection protection,
         DocumentWriteService documents,
         IFileStore fileStore,
         IAccessService access,
@@ -449,7 +412,7 @@ public static class GeofileEndpoints
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var geofile = await db.Geofiles.FirstOrDefaultAsync(g => g.Id == id, ct);
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, id, tracked: true, ct);
         if (geofile is null)
         {
             return ApiProblems.NotFound("geofile.not_found");
@@ -472,7 +435,7 @@ public static class GeofileEndpoints
         // Imported features cascade with the geofile row; the upload goes explicitly. The
         // geofile owns its upload outright, so the whole document goes — an imported file has
         // no life of its own once the geofile it produced is gone.
-        db.Geofiles.Remove(geofile);
+        db.Remove(geofile);
         var removed = await documents.DeleteDocumentOfFileAsync(geofile.FileId, ct);
 
         await db.SaveChangesAsync(ct);
@@ -486,12 +449,16 @@ public static class GeofileEndpoints
         return TypedResults.NoContent();
     }
 
-    /// <summary>Read-gated fetch; unreadable and missing geofiles are both 404.</summary>
+    /// <summary>
+    /// Read-gated fetch; unreadable, missing and withheld geofiles — tied to a cave the caller may not
+    /// place — are all 404.
+    /// </summary>
     private static async Task<(Geofile? Geofile, ProblemHttpResult? Problem)> LoadReadableAsync(
-        Guid id, SilexGisDbContext db, IAccessService access, IAccessContextAccessor accessAccessor, CancellationToken ct)
+        Guid id, SilexGisDbContext db, FeatureProtection protection, IAccessService access,
+        IAccessContextAccessor accessAccessor, CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var geofile = await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct);
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, id, tracked: false, ct);
         if (geofile is null || !(await access.DecideAsync(ctx, AccessAction.Read, geofile, ct)).Allowed)
         {
             return (null, ApiProblems.NotFound("geofile.not_found"));

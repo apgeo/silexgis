@@ -39,6 +39,67 @@ public static class AccessEvaluator
             return AccessDecision.FullAdministratorAllow;
         }
 
+        if (DecideByLevels(ctx, domain, action, target) is { } byEntries)
+        {
+            return byEntries;
+        }
+
+        // Built-ins — only reachable when NO explicit entry matched: an owner can be
+        // locked out of their own object by a deny (Full Administrators are the
+        // recovery path), and visibility never overrides a deny.
+        if (target?.OwnerUserId is { } owner && owner == ctx.UserId)
+        {
+            return new AccessDecision(true, AccessDecisionSource.Ownership, null, []);
+        }
+
+        if (action == AccessAction.Read && target is not null && VisibilityAdmits(ctx, target))
+        {
+            return new AccessDecision(true, AccessDecisionSource.Visibility, null, []);
+        }
+
+        // Attachment reach, last of the built-ins and the weakest reason of the three: a
+        // document is reachable through any one object it is attached to that the caller
+        // already holds this action on. It sits here, and only here, so that rules written
+        // about the document itself settle the question first — a deny an attachment could
+        // talk past would not be a deny — while a document attached to nothing stays
+        // reachable through its own rules, its owner and its audience alone.
+        if (target?.ReachedByAttachment == true)
+        {
+            return new AccessDecision(true, AccessDecisionSource.Attachment, null, []);
+        }
+
+        return new AccessDecision(false, AccessDecisionSource.DefaultDeny, null, []);
+    }
+
+    /// <summary>
+    /// The decision the entries alone give: <see cref="Decide"/> with neither the full
+    /// administrators' answer before the entries nor the built-ins after them — no ownership,
+    /// no audience, no reach through an attachment. An entry of another domain is skipped,
+    /// deny wins within a level and the most specific level that matched decides, exactly as
+    /// in <see cref="Decide"/>; when no entry matched, the answer is a refusal.
+    /// </summary>
+    /// <remarks>
+    /// For the one right that must be given by somebody rather than held by being someone:
+    /// publishing a linked repository's build into its caves. Owning the link, or administering
+    /// the installation, makes a person able to give it — to themselves too — and does not by
+    /// itself make them the person who decides what a cave shows. Every other question is asked
+    /// of <see cref="Decide"/>; this is not a general rule that actions must be given.
+    /// </remarks>
+    public static AccessDecision DecideByEntries(
+        AccessContext? ctx, AccessDomain domain, AccessAction action, AccessTargetFacts? target) =>
+        ctx is null
+            ? AccessDecision.AnonymousDeny
+            : DecideByLevels(ctx, domain, action, target)
+                ?? new AccessDecision(false, AccessDecisionSource.DefaultDeny, null, []);
+
+    /// <summary>
+    /// The walk over the caller's entries: the first level, object then collection then global,
+    /// holding a matching entry of <paramref name="domain"/> decides, a deny winning within it.
+    /// Null when no entry matched at any level.
+    /// </summary>
+    private static AccessDecision? DecideByLevels(
+        AccessContext ctx, AccessDomain domain, AccessAction action, AccessTargetFacts? target)
+    {
         List<AccessEntrySnapshot>? objectLevel = null, collectionLevel = null, globalLevel = null;
         foreach (var entry in ctx.Entries)
         {
@@ -73,36 +134,7 @@ public static class AccessEvaluator
             return atCollection;
         }
 
-        if (DecideLevel(globalLevel, AccessLevel.Global) is { } atGlobal)
-        {
-            return atGlobal;
-        }
-
-        // Built-ins — only reachable when NO explicit entry matched: an owner can be
-        // locked out of their own object by a deny (Full Administrators are the
-        // recovery path), and visibility never overrides a deny.
-        if (target?.OwnerUserId is { } owner && owner == ctx.UserId)
-        {
-            return new AccessDecision(true, AccessDecisionSource.Ownership, null, []);
-        }
-
-        if (action == AccessAction.Read && target is not null && VisibilityAdmits(ctx, target))
-        {
-            return new AccessDecision(true, AccessDecisionSource.Visibility, null, []);
-        }
-
-        // Attachment reach, last of the built-ins and the weakest reason of the three: a
-        // document is reachable through any one object it is attached to that the caller
-        // already holds this action on. It sits here, and only here, so that rules written
-        // about the document itself settle the question first — a deny an attachment could
-        // talk past would not be a deny — while a document attached to nothing stays
-        // reachable through its own rules, its owner and its audience alone.
-        if (target?.ReachedByAttachment == true)
-        {
-            return new AccessDecision(true, AccessDecisionSource.Attachment, null, []);
-        }
-
-        return new AccessDecision(false, AccessDecisionSource.DefaultDeny, null, []);
+        return DecideLevel(globalLevel, AccessLevel.Global);
     }
 
     /// <summary>

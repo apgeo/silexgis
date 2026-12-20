@@ -42,7 +42,8 @@ public static class PipelineFailureSentences
 
     /// <summary>
     /// A build was not started: its repository's builds are at their space limit, and every build
-    /// that could have been removed to make room is among the newest ones every limit keeps.
+    /// that could have been removed to make room is among the newest ones every limit keeps, kept, or
+    /// a build of a release that is published.
     /// </summary>
     public const string ProjectStoreFull = "pipeline.project_store_full";
 
@@ -53,6 +54,9 @@ public static class PipelineFailureSentences
     public const string StepTypeUnknown = "pipeline.step_type_unknown";
 
     public const string PlanInvalid = "pipeline.plan_invalid";
+
+    /// <summary>A trial build at another scale was asked of an installation that cannot compile a repository.</summary>
+    public const string TrialNeedsCompiler = "pipeline.trial_needs_compiler";
 
     public const string InterruptedByUpgrade = "pipeline.interrupted_by_upgrade";
 
@@ -130,6 +134,13 @@ public static class PipelineFailureSentences
         ["pipeline.file_export_unknown"] = "The pipeline file asks for an output this server does not make.",
         ["pipeline.file_export_duplicate"] = "The pipeline file asks for the same output twice.",
         ["pipeline.file_inputs_without_template"] = "The pipeline file gives inputs but extends no template to give them to.",
+        ["pipeline.file_targets_too_many"] = "The pipeline file names more targets than this server builds from one repository.",
+        ["pipeline.file_own_exports_required"] = "The pipeline file takes a file its configuration's own exports write, but does not keep those exports.",
+        ["pipeline.file_take_extension"] = "The pipeline file takes a file of a kind that cannot be taken.",
+        ["pipeline.file_publish_mismatch"] = "The pipeline file publishes an output as something it cannot be.",
+        ["pipeline.file_overlay_not_plan"] = "The pipeline file lays something other than the plan in PDF on the map.",
+        ["pipeline.file_placement_unsupported"] = "The pipeline file places a map sheet by the survey's extent, which is not done; it is placed by hand.",
+        ["pipeline.file_current_twice"] = "The pipeline file asks two models of one kind to be the cave's current one.",
         ["pipeline.template_unknown"] = "The pipeline file extends a template this server does not have.",
         ["pipeline.template_inputs_invalid"] = "The pipeline file gives its template inputs the template does not accept.",
 
@@ -146,11 +157,12 @@ public static class PipelineFailureSentences
         [InputRefused] = "The step's inputs held a link, so the step was not started.",
         [InputMissing] = "An input of the step is no longer stored, so the step was not started.",
         [StoreFull] = "There is no room left on the server for builds, so the step was not started.",
-        [ProjectStoreFull] = "This repository's builds have used all the space they may, and only its newest and its kept builds are left, so the build was not started. Stop keeping a build, or ask an administrator to raise the limit.",
+        [ProjectStoreFull] = "This repository's builds have used all the space they may, and only its newest builds, its kept builds and the builds of its published releases are left, so the build was not started. Stop keeping a build, publish a newer release, or ask an administrator to raise the limit.",
         [RequirementRefused] = "The step needs a sandbox this server cannot hold it to, so it was not started.",
         [CapabilityMissing] = "Nothing on this server can run this kind of step.",
         [StepTypeUnknown] = "The build names a kind of step this version does not have.",
         [PlanInvalid] = "The build could not be planned because of an error in SilexGIS; the server's log has the details.",
+        [TrialNeedsCompiler] = "A trial build needs a compiler, and this server has none that runs in a sandbox, so nothing was tried.",
         [InterruptedByUpgrade] = "The build was under way when SilexGIS was updated; build again.",
         [RunCancelled] = "The build was stopped before it finished.",
         [StepBusy] = "This step was stopped because another attempt of it may have been running. Run the build again.",

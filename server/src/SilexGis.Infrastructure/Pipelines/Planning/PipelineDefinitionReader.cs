@@ -62,7 +62,7 @@ public sealed class PipelineDefinitionReader(
             byte[] bytes;
             try
             {
-                bytes = await ReadStoredAsync(file.Sha256, file.SizeBytes, ct);
+                bytes = await ReadStoredAsync(store, file.Sha256, file.SizeBytes, ct);
             }
             catch (PipelineStoreException e)
             {
@@ -77,13 +77,13 @@ public sealed class PipelineDefinitionReader(
             }
 
             checkedDefinition = PipelineFileValidator.Validate(
-                read.Root!, read.Positions, read.PlainScalars, await templates.CatalogueForAsync(read.Root!, ct));
+                read.Root!, read.Positions, read.PlainScalars, await templates.CatalogueForAsync(read.Root!, ct), templates.Limits);
         }
         else
         {
             source = PipelineDefinitionSource.Project;
             checkedDefinition = JsonNode.Parse(project.Definition) is JsonObject stored
-                ? PipelineFileValidator.Validate(stored, null, null, await templates.CatalogueForAsync(stored, ct))
+                ? PipelineFileValidator.Validate(stored, null, null, await templates.CatalogueForAsync(stored, ct), templates.Limits)
                 : new PipelineFileResult(null, []);
 
             // The settings are edited through the project's form, not written as a file: whatever
@@ -102,8 +102,6 @@ public sealed class PipelineDefinitionReader(
             return new PlannerResult(null, checkedDefinition.Problems);
         }
 
-        // This version builds one target; the schema and the template allow no more.
-        var target = definition.Targets[0].ToPlannerTarget();
         var uploads = uploadOptions.Value;
         var builds = await settings.GetRepositoryBuildsAsync(ct);
         return PipelinePlanner.Plan(new PlannerInput(
@@ -113,7 +111,7 @@ public sealed class PipelineDefinitionReader(
             run.CommitSha,
             run.CommitTime,
             FetchParameters(run, fetch),
-            target,
+            [.. definition.Targets.Select(t => t.ToPlannerTarget())],
             definition.Hash(),
             source,
             definition.Template,
@@ -123,7 +121,8 @@ public sealed class PipelineDefinitionReader(
             new CompilerState(compiler.IsAvailable, compiler.IsAvailable && compiler.Confined, (int)compilerOptions.Value.Timeout.TotalSeconds),
             run.RetryOfRunId,
             run.RetryFromStep,
-            EveryCommit: builds.CompileEveryCommit));
+            EveryCommit: builds.CompileEveryCommit,
+            TrialScale: run.TrialScale));
     }
 
     /// <summary>
@@ -135,7 +134,7 @@ public sealed class PipelineDefinitionReader(
     /// A blob is not looked for before it is opened: one taken away in between would fail the open
     /// all the same, so the open's failure is the answer, whenever it happens.
     /// </remarks>
-    private async Task<byte[]> ReadStoredAsync(string sha256, long sizeBytes, CancellationToken ct)
+    public static async Task<byte[]> ReadStoredAsync(PipelineArtefactStore store, string sha256, long sizeBytes, CancellationToken ct)
     {
         if (sizeBytes is < 0 or > PipelineFile.MaxBytes)
         {

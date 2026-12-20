@@ -35,15 +35,31 @@ public sealed record PipelineTemplate(
 /// The templates SilexGIS keeps, and how a template's body is filled from a definition's inputs.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A placeholder is an object with exactly one member, <c>$input</c>, naming an input; it is
 /// replaced by the input's value whole and is never part of a string, so a value can never be
 /// spliced into another. An input not given takes the default its schema declares; with none, the
 /// member — or the array element — that held the placeholder is dropped. One level only: a
 /// template names no other template.
+/// </para>
+/// <para>
+/// A shipped template may also hold an expansion: an object with exactly one member,
+/// <c>$expand</c>, naming a function of this class that makes the value from the inputs. It is
+/// how <c>silexgis/default@2</c> turns a list of files to take into outputs, which whole-value
+/// replacement cannot. The language is not grown instead — no loops, no conditions — because a
+/// language to design, test and secure for one shipped template costs more than one function. An
+/// installation's template cannot hold one: its check refuses it, and it is never expanded.
+/// </para>
 /// </remarks>
 public static partial class PipelineTemplates
 {
     public const string PlaceholderKey = "$input";
+
+    /// <summary>The member of an expansion: a function of SilexGIS's own, named by a shipped template.</summary>
+    public const string ExpandKey = "$expand";
+
+    /// <summary>The expansion that makes the outputs of <c>silexgis/default@2</c>.</summary>
+    public const string DefaultV2Outputs = "default-2-outputs";
 
     /// <summary>The value of a template document's <c>schema</c> member.</summary>
     public const string DocumentSchema = "silexgis/pipeline-template@1";
@@ -98,9 +114,78 @@ public static partial class PipelineTemplates
         }
         """;
 
+    /// <summary>
+    /// <c>silexgis/default@2</c>: as version 1, and the configuration's own exports kept, the files
+    /// they write taken where asked, the plan laid on the map when asked, and the cave record's two
+    /// figures written when asked. Its outputs are made by <see cref="DefaultV2Outputs"/>.
+    /// </summary>
+    public const string DefaultV2Document = """
+        {
+          "schema": "silexgis/pipeline-template@1",
+          "name": "silexgis/default",
+          "version": 2,
+          "kind": "therion-project",
+          "title": "Build one Therion configuration, keep its own exports, and publish to the cave",
+          "description": "Compiles the one Therion configuration named, as version 1 does, keeping the configuration's own export commands. Files those exports write can be taken and published; the plan can be laid on the map; the cave record's length and depth can be written when publishing.",
+          "inputs": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "required": ["thconfig"],
+            "additionalProperties": false,
+            "properties": {
+              "thconfig": { "type": "string", "minLength": 1, "maxLength": 260,
+                            "title": "Therion configuration file", "description": "Relative to the repository's root." },
+              "scale": { "type": "integer", "minimum": 50, "maximum": 100000,
+                         "title": "Map scale", "description": "1 : n. Left out: the installation's default." },
+              "outputs": { "type": "array", "minItems": 1, "maxItems": 32,
+                           "items": { "enum": ["lox", "3d", "plan-pdf", "extended-pdf", "plan-svg", "extended-svg", "kml", "dxf",
+                                               "sql", "csv", "survey-list-html", "continuation-list-html", "shp"] },
+                           "title": "Outputs",
+                           "description": "Left out: the installation's default outputs; when the plan is laid on the map, the model, its Survex twin and the two drawings in PDF." },
+              "everyCommit": { "type": "boolean",
+                               "title": "Compile every commit",
+                               "description": "Compile and make a version of every commit, even one that changes nothing the build reads. Left out: only a commit that changes what it reads." },
+              "ownExports": { "type": "boolean", "default": true,
+                              "title": "Keep the project's own exports",
+                              "description": "Run the export commands of the Therion configuration as well as SilexGIS's." },
+              "take": { "type": "array", "maxItems": 16,
+                        "title": "Files of the project's own to take",
+                        "description": "Files the configuration's own exports write, each relative to the repository's root.",
+                        "items": { "type": "object", "required": ["id", "path"], "additionalProperties": false,
+                                   "properties": {
+                                     "id": { "type": "string", "minLength": 1, "maxLength": 40, "title": "Name" },
+                                     "path": { "type": "string", "minLength": 1, "maxLength": 260, "title": "File" },
+                                     "to": { "type": "string", "enum": ["none", "document", "survey-model", "vector-layer"],
+                                             "title": "Publish as" } } } },
+              "mapSheet": { "type": "string", "enum": ["none", "manual"], "default": "none",
+                            "title": "Lay the plan on the map",
+                            "description": "manual: placed by the plan's own georeferencing, or by hand once." },
+              "length": { "type": "string", "enum": ["keep", "update"], "default": "keep", "title": "Cave record: surveyed length" },
+              "depth": { "type": "string", "enum": ["keep", "update"], "default": "keep", "title": "Cave record: depth" }
+            }
+          },
+          "body": {
+            "targets": [
+              { "id": "main", "thconfig": { "$input": "thconfig" }, "scale": { "$input": "scale" },
+                "everyCommit": { "$input": "everyCommit" }, "ownExports": { "$input": "ownExports" },
+                "caveRecord": { "length": { "$input": "length" }, "depth": { "$input": "depth" } },
+                "outputs": { "$expand": "default-2-outputs" } }
+            ]
+          },
+          "example": { "thconfig": "cave/main.thconfig", "scale": 500,
+                       "take": [ { "id": "outline", "path": "cave/outline.kml", "to": "vector-layer" } ],
+                       "mapSheet": "manual" }
+        }
+        """;
+
     public static PipelineTemplate Default { get; } = FromDocument(DefaultDocument) with { BuiltIn = true };
 
-    public static IReadOnlyList<PipelineTemplate> BuiltIn { get; } = [Default];
+    public static PipelineTemplate DefaultV2 { get; } = FromDocument(DefaultV2Document) with { BuiltIn = true };
+
+    public static IReadOnlyList<PipelineTemplate> BuiltIn { get; } = [Default, DefaultV2];
+
+    /// <summary>The expansions shipped templates may name, by name.</summary>
+    public static IReadOnlyCollection<string> Expansions { get; } = [DefaultV2Outputs];
 
     /// <summary>A template from its document; its description and example are read when it has them.</summary>
     public static PipelineTemplate FromDocument(string json)
@@ -197,7 +282,7 @@ public static partial class PipelineTemplates
         ArgumentNullException.ThrowIfNull(inputs);
         var defaults = Defaults(template);
         var body = JsonNode.Parse(template.BodyJson)!.AsObject();
-        Fill(body, "", inputs, defaults, origins);
+        Fill(body, "", inputs, defaults, origins, MayExpand(template));
         return body;
     }
 
@@ -214,6 +299,23 @@ public static partial class PipelineTemplates
         JsonNode.Parse(template.InputsSchemaJson)?["properties"] is JsonObject properties
             ? [.. properties.Select(p => p.Key)]
             : [];
+
+    /// <summary>Whether the template may hold an expansion: only a template of SilexGIS's own namespace, which no installation's row is.</summary>
+    public static bool MayExpand(PipelineTemplate template) =>
+        string.Equals(NamespaceOf(template.Name), BuiltInNamespace, StringComparison.Ordinal);
+
+    /// <summary>The name an expansion object names, when <paramref name="node"/> is one: an object whose one member is <see cref="ExpandKey"/>.</summary>
+    public static bool IsExpansion(JsonNode? node, out string name)
+    {
+        name = "";
+        if (node is JsonObject { Count: 1 } single && single[ExpandKey] is JsonValue value && value.TryGetValue<string>(out var named))
+        {
+            name = named;
+            return true;
+        }
+
+        return false;
+    }
 
     private static Dictionary<string, JsonNode?> Defaults(PipelineTemplate template)
     {
@@ -267,7 +369,8 @@ public static partial class PipelineTemplates
 
     // A template's body is SilexGIS's own and small; recursion over it is bounded by what
     // SilexGIS writes, never by a repository's file.
-    private static void Fill(JsonNode node, string pointer, JsonObject inputs, Dictionary<string, JsonNode?> defaults, IDictionary<string, string>? origins)
+    private static void Fill(
+        JsonNode node, string pointer, JsonObject inputs, Dictionary<string, JsonNode?> defaults, IDictionary<string, string>? origins, bool expand)
     {
         switch (node)
         {
@@ -287,9 +390,20 @@ public static partial class PipelineTemplates
                             members.Remove(key);
                         }
                     }
+                    else if (expand && IsExpansion(child, out var function) && Expansions.Contains(function))
+                    {
+                        if (Expand(function, inputs, defaults, at, origins) is { } made)
+                        {
+                            members[key] = made;
+                        }
+                        else
+                        {
+                            members.Remove(key);
+                        }
+                    }
                     else if (child is not null)
                     {
-                        Fill(child, at, inputs, defaults, origins);
+                        Fill(child, at, inputs, defaults, origins, expand);
                     }
                 }
 
@@ -314,7 +428,7 @@ public static partial class PipelineTemplates
                     }
                     else if (child is not null)
                     {
-                        Fill(child, at, inputs, defaults, origins);
+                        Fill(child, at, inputs, defaults, origins, expand);
                     }
 
                     index++;
@@ -323,6 +437,97 @@ public static partial class PipelineTemplates
                 break;
         }
     }
+
+    /// <summary>The value an expansion makes from the inputs; null when the member holding it is to be dropped.</summary>
+    private static JsonNode? Expand(
+        string function, JsonObject inputs, Dictionary<string, JsonNode?> defaults, string at, IDictionary<string, string>? origins) =>
+        function switch
+        {
+            DefaultV2Outputs => DefaultV2OutputList(inputs, defaults, at, origins),
+            _ => null,
+        };
+
+    /// <summary>
+    /// The outputs of <c>silexgis/default@2</c>: the catalogue's outputs asked for — the plan, when it
+    /// is laid on the map, as an output that says so — then each taken file, published as its
+    /// <c>to</c> says, or as the defaults say when it gives none. Nothing asked: the member is left
+    /// out, and the installation's default outputs are built.
+    /// </summary>
+    /// <remarks>
+    /// The plan laid on the map with no outputs asked for takes the model, its Survex twin and the two
+    /// drawings in PDF: the plan has to be named to say where it goes, and naming it alone would
+    /// leave the model out. Each output made from an input records where in the inputs it came from,
+    /// so a problem with it is shown at the input.
+    /// </remarks>
+    private static JsonArray? DefaultV2OutputList(
+        JsonObject inputs, Dictionary<string, JsonNode?> defaults, string at, IDictionary<string, string>? origins)
+    {
+        var mapSheet = Given("mapSheet", inputs, defaults) is JsonValue sheet && sheet.TryGetValue<string>(out var placement) ? placement : "none";
+        var take = Given("take", inputs, defaults) as JsonArray ?? [];
+        var asked = Given("outputs", inputs, defaults) as JsonArray;
+        var laid = mapSheet != "none";
+        if (asked is null && take.Count == 0 && !laid)
+        {
+            return null;
+        }
+
+        var outputs = new JsonArray();
+        var catalogue = asked?.Select(o => o is JsonValue v && v.TryGetValue<string>(out var name) ? name : null).OfType<string>().ToList()
+            ?? (laid ? [.. Surveys.SurveyOutputs.Defaults] : []);
+        if (laid && !catalogue.Contains("plan-pdf", StringComparer.Ordinal))
+        {
+            catalogue.Add("plan-pdf");
+        }
+
+        for (var i = 0; i < catalogue.Count; i++)
+        {
+            var name = catalogue[i];
+            if (laid && name == "plan-pdf")
+            {
+                outputs.Add(new JsonObject
+                {
+                    ["id"] = name,
+                    ["export"] = new JsonObject { ["type"] = "map", ["format"] = "pdf", ["projection"] = "plan" },
+                    ["publish"] = new JsonObject
+                    {
+                        ["to"] = "document",
+                        ["overlay"] = new JsonObject { ["kind"] = "map-sheet", ["placement"] = mapSheet },
+                    },
+                });
+                origins?.TryAdd(JsonPointers.Append(at, outputs.Count - 1), "/mapSheet");
+            }
+            else
+            {
+                outputs.Add(name);
+                if (asked is not null)
+                {
+                    origins?.TryAdd(JsonPointers.Append(at, outputs.Count - 1), JsonPointers.Append("/outputs", i));
+                }
+            }
+        }
+
+        for (var i = 0; i < take.Count; i++)
+        {
+            if (take[i] is not JsonObject file)
+            {
+                continue;
+            }
+
+            var output = new JsonObject { ["id"] = file["id"]?.DeepClone(), ["from-thconfig"] = file["path"]?.DeepClone() };
+            if (file["to"] is { } to)
+            {
+                output["publish"] = new JsonObject { ["to"] = to.DeepClone() };
+            }
+
+            outputs.Add(output);
+            origins?.TryAdd(JsonPointers.Append(at, outputs.Count - 1), JsonPointers.Append("/take", i));
+        }
+
+        return outputs;
+    }
+
+    private static JsonNode? Given(string name, JsonObject inputs, Dictionary<string, JsonNode?> defaults) =>
+        inputs.TryGetPropertyValue(name, out var given) ? given : defaults.GetValueOrDefault(name);
 
     private static void Collect(JsonNode? node, List<string> names)
     {

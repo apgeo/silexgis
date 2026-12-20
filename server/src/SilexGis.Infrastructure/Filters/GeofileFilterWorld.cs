@@ -5,6 +5,8 @@ using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Filters;
+using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Filters;
@@ -13,11 +15,14 @@ namespace SilexGis.Infrastructure.Filters;
 /// Uploaded geodata files — GPX tracks, KML, GeoJSON, shapefiles — as a filterable world.
 /// </summary>
 /// <remarks>
-/// The geofile list applies the visibility walk and nothing more, so this world is the walk: a
-/// geofile is not tied to a cave, and its list shows every reader of the file its footprint, which
-/// is therefore what a position condition is decided on.
+/// A layer tied to a cave is drawn of that cave, and the geofile list leaves it out entirely for a
+/// reader who may not place that cave exactly — not listed, not counted. This world leaves it out the
+/// same way, from the same rule, before the filter, the count and the page, so the filter is never a
+/// second way to ask the list's question with a more generous answer. Every layer it does return shows
+/// its reader its footprint whole, which is therefore what a position condition is decided on.
 /// </remarks>
-public sealed class GeofileFilterWorld(SilexGisDbContext db, FeatureFilterWorld anchors) : ProtectedFilterWorld<Geofile>
+public sealed class GeofileFilterWorld(SilexGisDbContext db, FeatureProtection protection, FeatureFilterWorld anchors)
+    : ProtectedFilterWorld<Geofile>
 {
     public const string Key = GeofileFilterFields.World;
 
@@ -25,6 +30,7 @@ public sealed class GeofileFilterWorld(SilexGisDbContext db, FeatureFilterWorld 
 
     protected override AccessDomain Domain => AccessDomain.Geofiles;
 
+    // Read only by the base class's own visibility, which this world replaces below.
     protected override IQueryable<Geofile> Rows => db.Geofiles.AsNoTracking();
 
     protected override Expression<Func<Geofile, string?>> NameOf => g => g.Name;
@@ -53,4 +59,8 @@ public sealed class GeofileFilterWorld(SilexGisDbContext db, FeatureFilterWorld 
             GeofileFilterFields.Format => FilterLeaves.EnumField<Geofile, GeofileFormat>(condition, g => g.Format),
             _ => null,
         };
+
+    // The geofile list's own rule, from its one home.
+    protected override async ValueTask<IQueryable<Geofile>> VisibleAsync(AccessContext caller, CancellationToken ct) =>
+        await GeofileReads.ShownAsync(db, protection, caller, ct);
 }

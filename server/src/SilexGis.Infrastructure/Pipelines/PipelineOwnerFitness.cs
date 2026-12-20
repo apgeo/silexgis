@@ -19,11 +19,8 @@ public enum PipelineOwnerVerdict
     /// <summary>The account is gone or locked.</summary>
     Inactive,
 
-    /// <summary>The account cannot place the link's cave exactly, or the cave is gone or in the bin.</summary>
+    /// <summary>The account cannot place one of the caves the link covers exactly, or one of them is gone or in the bin.</summary>
     CannotPlaceCave,
-
-    /// <summary>The account may not change the cave, and a build writes a survey version of it.</summary>
-    CannotChangeCave,
 
     /// <summary>The account would not hold Execute on the link even as its owner: a rule denies it.</summary>
     ExecuteDenied,
@@ -36,9 +33,9 @@ public enum PipelineOwnerVerdict
 /// </summary>
 /// <remarks>
 /// <para>
-/// In order: the account is open; it places the link's cave exactly; it may change the cave,
-/// because a build's last step writes a survey version of it; and it would hold Execute on the
-/// link as its owner. The last is asked with the candidate put in the owner's place, so for the
+/// In order: the account is open; it places every cave the link covers exactly; and it would hold
+/// Execute on the link as its owner. Write on the cave is not asked: a build changes nothing a
+/// reader of the cave sees, and whoever publishes it is asked for that themselves. The last is asked with the candidate put in the owner's place, so for the
 /// present owner it is the plain question, and for somebody a link is being handed to it is "does
 /// any rule deny them Execute" — ownership gives every other reason to hold it.
 /// </para>
@@ -78,16 +75,14 @@ public sealed class PipelineOwnerFitness(
 
         // Read through the ordinary filters: a cave in the bin is placed by nobody, so a link
         // to one builds for nobody.
-        var cave = await db.Features.AsNoTracking()
-            .FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId && f.Kind == FeatureKind.Cave, ct);
-        if (cave is null || !await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct))
+        foreach (var caveId in await PipelineCaves.CoveredAsync(db, project, ct))
         {
-            return PipelineOwnerVerdict.CannotPlaceCave;
-        }
-
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
-        {
-            return PipelineOwnerVerdict.CannotChangeCave;
+            var cave = await db.Features.AsNoTracking()
+                .FirstOrDefaultAsync(f => f.Id == caveId && f.Kind == FeatureKind.Cave, ct);
+            if (cave is null || !await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct))
+            {
+                return PipelineOwnerVerdict.CannotPlaceCave;
+            }
         }
 
         // A copy of the link's access facts with the candidate in the owner's place — never the

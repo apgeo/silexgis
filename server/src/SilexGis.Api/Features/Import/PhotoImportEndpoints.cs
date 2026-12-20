@@ -13,6 +13,7 @@ using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Permissions;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.Import;
@@ -515,6 +516,7 @@ public static class PhotoImportEndpoints
     /// </summary>
     private static async Task<Results<Ok<IReadOnlyList<PhotoTrackOptionDto>>, UnauthorizedHttpResult>> TracksAsync(
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
@@ -524,8 +526,7 @@ public static class PhotoImportEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var rows = await db.Geofiles.AsNoTracking()
-            .VisibleTo(ctx, AccessDomain.Geofiles)
+        var rows = await (await GeofileReads.ShownAsync(db, protection, ctx, ct))
             .Where(g => g.Format == GeofileFormat.Gpx && g.ImportStatus == GeofileImportStatus.Imported)
             .OrderByDescending(g => g.CreatedAt)
             .Take(MaxTrackOptions)

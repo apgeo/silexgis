@@ -432,6 +432,7 @@ public static class ExportEndpoints
         string format,
         string? search,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IVectorIO vectorIO,
         SurfaceFilters surfaceFilters,
         IAccessContextAccessor accessAccessor,
@@ -457,7 +458,7 @@ public static class ExportEndpoints
             return refusal.ToProblem();
         }
 
-        var files = narrowing.Narrowing!.Apply(db.Geofiles.AsNoTracking().VisibleTo(ctx, AccessDomain.Geofiles));
+        var files = narrowing.Narrowing!.Apply((await GeofileReads.ShownAsync(db, protection, ctx, ct)).AsNoTracking());
         if (!string.IsNullOrWhiteSpace(search))
         {
             var pattern = LikePatterns.Containing(search);
@@ -484,8 +485,8 @@ public static class ExportEndpoints
         var features = new List<VectorFeature>();
         foreach (var file in chosen)
         {
-            var rows = await db.GeofileFeatures.AsNoTracking()
-                .Where(f => f.GeofileId == file.Id)
+            var rows = await GeofileReads.FeaturesOf(db, file.Id)
+                .AsNoTracking()
                 .OrderBy(f => f.Id)
                 .ToListAsync(ct);
             foreach (var row in rows)
@@ -525,6 +526,7 @@ public static class ExportEndpoints
         Guid id,
         string format,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IVectorIO vectorIO,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
@@ -542,14 +544,14 @@ public static class ExportEndpoints
             return UnsupportedFormat(format);
         }
 
-        var geofile = await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct);
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, id, tracked: false, ct);
         if (geofile is null || !(await access.DecideAsync(ctx, AccessAction.Read, geofile, ct)).Allowed)
         {
             return ApiProblems.NotFound("geofile.not_found");
         }
 
-        var rows = await db.GeofileFeatures.AsNoTracking()
-            .Where(f => f.GeofileId == id)
+        var rows = await GeofileReads.FeaturesOf(db, geofile.Id)
+            .AsNoTracking()
             .OrderBy(f => f.Id)
             .ToListAsync(ct);
 

@@ -140,8 +140,9 @@ public static class PipelineRunsSql
 
     /// <summary>
     /// Deletes each project's ended runs beyond the newest <paramref name="keep"/>, with their steps,
-    /// attempts, logs and artefact rows (by cascade); answers how many runs went. A kept run is never
-    /// deleted, and counts among the newest like any other. A run a newer run retried loses only that
+    /// attempts, logs and artefact rows (by cascade); answers how many runs went. A kept run, and a run
+    /// of a held release (<see cref="Releases.PipelineReleasesSql.Held"/>), is never deleted, and
+    /// counts among the newest like any other. A run a newer run retried loses only that
     /// link, and a step another run reused loses only its link.
     /// </summary>
     /// <remarks>
@@ -153,9 +154,10 @@ public static class PipelineRunsSql
     public static async Task<int> DeleteRunsBeyondAsync(SilexGisDbContext db, int keep, CancellationToken ct)
     {
         await using var command = await CommandAsync(db, ct);
-        command.CommandText = """
+        command.CommandText = $"""
             DELETE FROM pipeline_runs
             WHERE status IN (2, 3, 5) AND kept_at IS NULL
+              AND NOT {Releases.PipelineReleasesSql.Held("pipeline_runs.release_id")}
               AND id IN (
                 SELECT id FROM (
                     SELECT id, kept_at, row_number() OVER (

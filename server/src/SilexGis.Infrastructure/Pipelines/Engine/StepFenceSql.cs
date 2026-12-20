@@ -15,8 +15,8 @@ namespace SilexGis.Infrastructure.Pipelines.Engine;
 /// <remarks>
 /// <para>
 /// The job's own fence covers the engine's rows only: a late runner's close is refused once its job
-/// is somebody else's. What a step running in this process writes on its own — a survey version an
-/// import makes — is not behind that fence. This lock is: the runner that holds it is the only one
+/// is somebody else's. What a step running in this process writes on its own — the release the
+/// release step records — is not behind that fence. This lock is: the runner that holds it is the only one
 /// working on the step, and a second claimant waits for it rather than opening an attempt beside it.
 /// </para>
 /// <para>

@@ -10,6 +10,7 @@ using SilexGis.Domain.Geo;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Profiles;
 using SilexGis.Domain.ResLinks;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -943,7 +944,12 @@ public sealed class SurveyModelTargetResolver(
 
 }
 
-public sealed class GeofileTargetResolver(SilexGisDbContext db, IAccessService access) : IResLinkTargetResolver
+/// <summary>
+/// Geofiles, through the one rule that decides which a caller is shown: a layer tied to a cave the caller
+/// may not place is neither a target they can write to nor one whose name is resolved for them.
+/// </summary>
+public sealed class GeofileTargetResolver(SilexGisDbContext db, IAccessService access, FeatureProtection protection)
+    : IResLinkTargetResolver
 {
     public AttachedEntityType? TargetType => AttachedEntityType.Geofile;
 
@@ -955,7 +961,7 @@ public sealed class GeofileTargetResolver(SilexGisDbContext db, IAccessService a
             return [];
         }
 
-        var geofiles = await db.Geofiles.AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct);
+        var geofiles = await GeofileReads.FindManyAsync(db, protection, ctx, ids, ct);
         return await ProtectedWrites.WritableAsync(access, ctx, geofiles, ct);
     }
 
@@ -967,16 +973,13 @@ public sealed class GeofileTargetResolver(SilexGisDbContext db, IAccessService a
             return new Dictionary<Guid, ResLinkTargetDisplayDto>();
         }
 
-        var rows = await Readable(ctx).Where(g => ids.Contains(g.Id)).ToListAsync(ct);
+        var rows = await (await GeofileReads.ShownAsync(db, protection, ctx, ct)).AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct);
         return rows.ToDictionary(
             g => g.Id,
             // No picture: a geofile is coordinates. The only thumbnail of one is a map of
             // where it goes, which would place everything in it for anybody holding the URL.
             g => new ResLinkTargetDisplayDto(g.Name, g.Format.ToString(), null, null));
     }
-
-    private IQueryable<Geofile> Readable(AccessContext ctx) =>
-        db.Geofiles.AsNoTracking().VisibleTo(ctx, AccessDomain.Geofiles);
 }
 
 /// <summary>Camps, through their own visibility filter and their own write rule — a camp is

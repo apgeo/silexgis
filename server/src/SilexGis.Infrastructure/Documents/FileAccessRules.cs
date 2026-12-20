@@ -118,7 +118,7 @@ public static class FileAccessRules
         }
 
         var surveyLinks = links.Where(l => surveyFileIds.Contains(l.FileId)).ToList();
-        var placeable = await new Permissions.FeatureProtection(db, new Permissions.AccessService(db))
+        var placeable = await ProtectionOf(db)
             .ExactViewIdsAsync(ctx, [.. surveyLinks.Select(l => l.FeatureId).Distinct()], ct);
         return [.. surveyLinks.Where(l => !placeable.Contains(l.FeatureId))];
     }
@@ -220,10 +220,7 @@ public static class FileAccessRules
             db.TripLogs.AsNoTracking().VisibleTo(ctx, AccessDomain.TripLogs).Select(t => t.Id),
             EntityIdsOf(links, AttachedEntityType.TripLog),
             ct);
-        var readableGeofileIds = await ReadableIdsAsync(
-            db.Geofiles.AsNoTracking().VisibleTo(ctx, AccessDomain.Geofiles).Select(g => g.Id),
-            EntityIdsOf(links, AttachedEntityType.Geofile),
-            ct);
+        var readableGeofileIds = await ReadableGeofileIdsAsync(db, ctx, EntityIdsOf(links, AttachedEntityType.Geofile), ct);
         var readableMapIds = await ReadableIdsAsync(
             db.GeoreferencedMaps.AsNoTracking().VisibleTo(ctx, AccessDomain.GeoreferencedMaps).Select(m => m.Id),
             EntityIdsOf(links, AttachedEntityType.GeoreferencedMap),
@@ -399,7 +396,7 @@ public static class FileAccessRules
                 return CanReadCavingGroupTarget(ctx, entityId);
 
             case AttachedEntityType.Geofile:
-                return await CanEntityAsync(db, access, ctx, db.Geofiles, entityId, AccessAction.Read, ct);
+                return await CanGeofileAsync(db, access, ctx, entityId, AccessAction.Read, ct);
 
             case AttachedEntityType.GeoreferencedMap:
                 return await CanEntityAsync(db, access, ctx, db.GeoreferencedMaps, entityId, AccessAction.Read, ct);
@@ -448,7 +445,7 @@ public static class FileAccessRules
                 return HoldsOnCavingGroupRecord(ctx, entityId, AccessAction.Write);
 
             case AttachedEntityType.Geofile:
-                return await CanEntityAsync(db, access, ctx, db.Geofiles, entityId, AccessAction.Write, ct);
+                return await CanGeofileAsync(db, access, ctx, entityId, AccessAction.Write, ct);
 
             case AttachedEntityType.GeoreferencedMap:
                 return await CanEntityAsync(db, access, ctx, db.GeoreferencedMaps, entityId, AccessAction.Write, ct);
@@ -533,6 +530,42 @@ public static class FileAccessRules
         return recordingId is { } id
             && await CanEntityAsync(db, access, ctx, db.TripRecordings, id, action, ct);
     }
+
+    /// <summary>
+    /// Read or Write through a geofile. A layer tied to a cave is the cave's outline, so it carries
+    /// nothing to a caller who may not see that cave's exact position: not what is attached to it, and
+    /// not the right to change what is attached to it — whatever the caller holds on the layer itself.
+    /// The one rule is the layer's own (<see cref="Geodata.GeofileReads"/>); it is asked here, at every
+    /// read, so a cave protected after a document was hung on its layer withholds that document too.
+    /// </summary>
+    private static async Task<bool> CanGeofileAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, Guid geofileId, AccessAction action,
+        CancellationToken ct)
+    {
+        var geofile = await Geodata.GeofileReads.FindAsync(
+            db, ProtectionOf(db, access), ctx, geofileId, tracked: false, ct);
+        return geofile is not null && (await access.DecideAsync(ctx, action, geofile, ct)).Allowed;
+    }
+
+    /// <summary>
+    /// The batch form of Read through a geofile (<see cref="CanGeofileAsync"/>): of <paramref name="ids"/>,
+    /// the layers the caller is shown — readable by the walk and not tied to a cave they may not place.
+    /// </summary>
+    private static async Task<HashSet<Guid>> ReadableGeofileIdsAsync(
+        SilexGisDbContext db, AccessContext ctx, IReadOnlyList<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0
+            ? []
+            : await Geodata.GeofileReads.ShownIdsAsync(
+                db, ProtectionOf(db), ctx, ids, ct);
+
+    /// <summary>
+    /// Who may place what exactly, as the two reach rules here ask it — a survey upload's drawing hung
+    /// on a feature, and anything hung on a layer tied to a cave. Both ask the same question of the same
+    /// service, so they read it from here; the static rules have no service of their own unless the
+    /// caller hands one in.
+    /// </summary>
+    private static Permissions.FeatureProtection ProtectionOf(SilexGisDbContext db, IAccessService? access = null) =>
+        new(db, access ?? new Permissions.AccessService(db));
 
     /// <summary>Load-and-check for walk-governed non-feature entities.</summary>
     private static async Task<bool> CanEntityAsync<T>(

@@ -376,6 +376,7 @@ public static class MapEndpoints
         IFileAccessTokenService tokens,
         IAccessContextAccessor accessAccessor,
         PhotoPositionDisclosure photos,
+        FeatureProtection protection,
         IOptions<MapOptions> mapOptions,
         CancellationToken ct)
     {
@@ -434,7 +435,7 @@ public static class MapEndpoints
             }
 
             var candidates = await inWindow.Skip(batch * cap).Take(cap).ToListAsync(ct);
-            features.AddRange(await ShownPhotosAsync(db, tokens, ctx, photos, candidates, ct));
+            features.AddRange(await ShownPhotosAsync(db, tokens, ctx, photos, protection, candidates, ct));
             if (features.Count >= cap || candidates.Count < cap)
             {
                 break;
@@ -471,6 +472,7 @@ public static class MapEndpoints
         IFileAccessTokenService tokens,
         AccessContext ctx,
         PhotoPositionDisclosure photos,
+        FeatureProtection protection,
         List<PhotoCandidate> candidates,
         CancellationToken ct)
     {
@@ -508,9 +510,8 @@ public static class MapEndpoints
         var readableTripIds = await ReadableIdsAsync(
             db.TripLogs.AsNoTracking().VisibleTo(ctx, AccessDomain.TripLogs).Select(t => t.Id),
             tripIds, ct);
-        var readableGeofileIds = await ReadableIdsAsync(
-            db.Geofiles.AsNoTracking().VisibleTo(ctx, AccessDomain.Geofiles).Select(g => g.Id),
-            geofileIds, ct);
+        // A layer tied to a cave the caller may not place is no context a photo can hang on for them.
+        var readableGeofileIds = await GeofileReads.ShownIdsAsync(db, protection, ctx, geofileIds, ct);
 
         var linksByFile = links.GroupBy(l => l.FileId).ToDictionary(g => g.Key, g => g.ToList());
         var cabinetReach = await DocumentAccessRules.CabinetReachAsync(
@@ -1151,6 +1152,7 @@ public static class MapEndpoints
         Guid id,
         string bbox,
         SilexGisDbContext db,
+        FeatureProtection protection,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         IOptions<MapOptions> mapOptions,
@@ -1162,8 +1164,9 @@ public static class MapEndpoints
             return TypedResults.Unauthorized();
         }
 
-        // Rows inherit the geofile's access; an unreadable geofile is not disclosed.
-        var geofile = await db.Geofiles.AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct);
+        // Rows inherit the geofile's access; an unreadable geofile, or one tied to a cave the
+        // caller may not place, is not disclosed.
+        var geofile = await GeofileReads.FindAsync(db, protection, ctx, id, tracked: false, ct);
         if (geofile is null || !(await access.DecideAsync(ctx, AccessAction.Read, geofile, ct)).Allowed)
         {
             return ApiProblems.NotFound("geofile.not_found");
@@ -1175,8 +1178,9 @@ public static class MapEndpoints
         }
 
         var polygon = box.ToPolygon();
-        var rows = await db.GeofileFeatures.AsNoTracking()
-            .Where(f => f.GeofileId == id && f.Geom.Intersects(polygon))
+        var rows = await GeofileReads.FeaturesOf(db, geofile.Id)
+            .AsNoTracking()
+            .Where(f => f.Geom.Intersects(polygon))
             .OrderBy(f => f.Id)
             .Take(mapOptions.Value.MaxPoints)
             .ToListAsync(ct);

@@ -4,6 +4,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -18,8 +19,8 @@ namespace SilexGis.Api.Features.Pipelines;
 /// A build's files are the cave's survey in every form it has: its compiled outputs are the cave's
 /// passages drawn over a grid, and its snapshot, configuration, log and list of inputs name fixed
 /// points, stations and people. None of them can be made less exact, so nothing is degraded: a
-/// caller who may not place the cave exactly is told there is no such build, on the list and on
-/// the download alike, through the same decision every survey surface takes.
+/// caller who may not place exactly every cave the build covers — the link's, and those it was
+/// planned for — is told there is no such build, on the list and on the download alike.
 /// </para>
 /// <para>
 /// A caller who sees the build and may not read its logs is given its outputs alone. Everything
@@ -62,5 +63,53 @@ internal static class PipelineArtefactAccess
         return !ForReaders(artefact.Kind) && !await PipelineAccess.HoldsAsync(access, ctx, run.Value!, PipelineRight.Logs, ct)
             ? Found<PipelineArtefact>.Answer(ApiProblems.Forbidden())
             : new Found<PipelineArtefact>(artefact, run.Cave, null);
+    }
+
+    /// <summary>
+    /// The release <paramref name="number"/> of a link the caller may see, when they also place every
+    /// cave written on the release itself; else not found. A release keeps the caves its build covered,
+    /// so a release of an earlier binding stays closed to who may not place that cave.
+    /// </summary>
+    public static async Task<Found<PipelineRelease>> SeeReleaseAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        Guid projectId, int number, CancellationToken ct)
+    {
+        var link = await PipelineAccess.ProjectAsync(db, access, protection, ctx, projectId, PipelineRight.See, ct);
+        if (link.Problem is { } problem)
+        {
+            return Found<PipelineRelease>.Answer(problem);
+        }
+
+        var release = await db.PipelineReleases.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.PipelineProjectId == projectId && r.Number == number, ct);
+        return release is null || !await SeeReleaseOutputAsync(db, access, protection, ctx, link.Value!, release, ct)
+            ? Found<PipelineRelease>.Answer(ApiProblems.NotFound(PublishCodes.ReleaseNotFound))
+            : new Found<PipelineRelease>(release, link.Cave, null);
+    }
+
+    /// <summary>
+    /// Whether the caller, who already passed the floor and See on <paramref name="project"/>, may be
+    /// given the files of <paramref name="release"/>: they place every cave written on the release
+    /// beside the link's own. The one question the release's download and "latest" ask. A cave that is
+    /// no longer there at all closes nothing: its id is only history.
+    /// </summary>
+    public static async Task<bool> SeeReleaseOutputAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        PipelineProject project, PipelineRelease release, CancellationToken ct)
+    {
+        foreach (var caveId in release.CoveredCaves.Where(c => c != project.CaveFeatureId).Distinct())
+        {
+            if (!await db.Features.IgnoreQueryFilters().AnyAsync(f => f.Id == caveId, ct))
+            {
+                continue;
+            }
+
+            if ((await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct)).Problem is not null)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

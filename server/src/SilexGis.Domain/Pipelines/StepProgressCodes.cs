@@ -49,10 +49,6 @@ public static partial class StepProgressCodes
 
     public const string CompileCollecting = "compile.collecting";
 
-    public const string IngestImporting = "ingest.importing";
-
-    public const string IngestArchiving = "ingest.archiving";
-
     private static readonly Dictionary<string, string> Sentences = new(StringComparer.Ordinal)
     {
         [FetchFetching] = "Fetching the commit.",
@@ -67,8 +63,6 @@ public static partial class StepProgressCodes
         [CompileCalculating] = "Compiling with Therion: calculating the survey.",
         [CompileWriting] = "Compiling with Therion: writing the outputs.",
         [CompileCollecting] = "Collecting what Therion wrote.",
-        [IngestImporting] = "Importing the survey version.",
-        [IngestArchiving] = "Archiving the commit.",
     };
 
     /// <summary>Every code, in the order a build passes through them.</summary>

@@ -34,6 +34,12 @@ namespace SilexGis.Infrastructure.Pipelines;
 /// as written, and a build whose inputs export to a folder that does not exist fails as the
 /// repository's own build would.
 /// </para>
+/// <para>
+/// A build that keeps the configuration's own exports copies it byte for byte instead. The copy
+/// still sits beside the original, and that is what keeps its exports writing where the
+/// repository's own build writes them: Therion resolves an export's relative <c>-o</c> from the
+/// directory of the configuration that gives it, not from where the compile was started.
+/// </para>
 /// </remarks>
 /// <summary>The two configurations a build writes, as <see cref="RepositoryScaffold.Preview"/> makes them without writing them.</summary>
 /// <param name="Thconfig">The repository's configuration, as a path of the repository in normal form.</param>
@@ -86,10 +92,18 @@ public static class RepositoryScaffold
     /// <param name="scaleGiven">Whether <paramref name="scale"/> was given for this build rather than being the installation's default.</param>
     /// <param name="drawnAt">The scale the maps are drawn at, as 1 to this.</param>
     public static SurveyScaffold Write(
-        string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven, out int drawnAt)
+        string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven, out int drawnAt) =>
+        Write(projectDirectory, thconfig, outputs, scale, scaleGiven, ownExports: false, out drawnAt);
+
+    /// <summary>
+    /// Writes the build's configuration as <see cref="Write(string, string, IReadOnlyList{string}, int, bool, out int)"/>
+    /// does, keeping the configuration's own <c>export</c> commands when <paramref name="ownExports"/> is set.
+    /// </summary>
+    public static SurveyScaffold Write(
+        string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven, bool ownExports, out int drawnAt)
     {
         var root = Path.GetFullPath(projectDirectory);
-        var preview = Preview(root, thconfig, outputs, scale, scaleGiven);
+        var preview = Preview(root, thconfig, outputs, scale, scaleGiven, ownExports);
         RefuseCommands(root, preview.Thconfig, Utf8.GetString(preview.SourceBytes), depth: 0, visited: new HashSet<string>(StringComparer.Ordinal) { preview.Thconfig });
 
         ClearTheBuildsNames(root, preview.CopyRelative);
@@ -116,7 +130,15 @@ public static class RepositoryScaffold
     /// Every argument but the directory is one of a build's settings, so what a build writes depends
     /// on the repository's configuration and on those settings and on nothing else.
     /// </remarks>
-    public static ScaffoldPreview Preview(string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven)
+    public static ScaffoldPreview Preview(string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven) =>
+        Preview(projectDirectory, thconfig, outputs, scale, scaleGiven, ownExports: false);
+
+    /// <summary>
+    /// The two configurations as <see cref="Preview(string, string, IReadOnlyList{string}, int, bool)"/>
+    /// makes them, the copy keeping the configuration's own exports when <paramref name="ownExports"/> is set.
+    /// </summary>
+    public static ScaffoldPreview Preview(
+        string projectDirectory, string thconfig, IReadOnlyList<string> outputs, int scale, bool scaleGiven, bool ownExports)
     {
         var root = Path.GetFullPath(projectDirectory);
         var relative = PipelineDefinition.RelativePath(thconfig)
@@ -136,7 +158,7 @@ public static class RepositoryScaffold
         var bytewise = Encoding.Latin1.GetString(bytes);
         var directory = relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : "";
         var copyRelative = directory.Length == 0 ? CopyFileName : directory + "/" + CopyFileName;
-        var copy = Encoding.Latin1.GetBytes(TherionConfigText.WithoutExports(bytewise));
+        var copy = ownExports ? bytes : Encoding.Latin1.GetBytes(TherionConfigText.WithoutExports(bytewise));
 
         var drawnAt = scaleGiven ? scale : TherionConfigText.LayoutScale(bytewise) ?? scale;
         var (options, names) = Options(outputs, drawnAt);

@@ -20,8 +20,8 @@ namespace SilexGis.Infrastructure.Pipelines.Engine;
 /// More than one is sound because of three things. The queue's claim is safe between claimants, as
 /// it is for every lane and every process. Every write of a run is made under that run's lock, and
 /// one repository has one active build, so two workers are two repositories building at once. And
-/// what the job's fence does not cover — a step running in the application writing on its own, an
-/// import making a survey version — is covered by the step's own fence: every attempt holds a lock
+/// what the job's fence does not cover — a step running in the application writing on its own, the
+/// release step recording a release — is covered by the step's own fence: every attempt holds a lock
 /// on its step for its whole run, and a second worker handed the same step waits for it.
 /// </para>
 /// <para>

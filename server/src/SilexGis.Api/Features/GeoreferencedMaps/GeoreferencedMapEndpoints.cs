@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Security.Cryptography;
 using System.Text.Json;
 using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -13,7 +12,6 @@ using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Filters;
 using SilexGis.Infrastructure.Geodata;
-using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -113,12 +111,6 @@ public sealed class GeoreferencedMapUpdateRequestValidator : AbstractValidator<G
 
 public static class GeoreferencedMapEndpoints
 {
-    /// <summary>Rasters are big; scanned map sheets regularly exceed the default body limit.</summary>
-    private const long MaxUploadBytes = RasterUploadLimits.MaxRasterBytes;
-
-    /// <summary>What the stored-file row holds of the uploaded file's own name.</summary>
-    private const int MaxOriginalNameLength = 255;
-
     /// <summary>What the map row holds of its display name; the update rule allows the same.</summary>
     private const int MaxNameLength = 200;
 
@@ -157,8 +149,7 @@ public static class GeoreferencedMapEndpoints
 
     private static async Task<Results<Created<GeoreferencedMapDto>, UnauthorizedHttpResult, ProblemHttpResult>> UploadAsync(
         IFormFile file,
-        SilexGisDbContext db,
-        DocumentWriteService documents,
+        GeoreferencedMapSources sources,
         IFileStore fileStore,
         IFileAccessTokenService tokens,
         IUserContextAccessor userAccessor,
@@ -177,99 +168,25 @@ public static class GeoreferencedMapEndpoints
             return ApiProblems.Forbidden(CreateRules.ForbiddenCode);
         }
 
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (extension is not (".tif" or ".tiff" or ".pdf" or ".png" or ".jpg" or ".jpeg"))
+        var (checkedFile, problem) = await GeoreferencedMapUploads.CheckAsync(file, ct);
+        if (problem is not null)
         {
-            return ApiProblems.BadRequest(
-                "georeferenced_map.format_unsupported",
-                "Upload a GeoTIFF (.tif/.tiff), a map sheet as a portable document (.pdf), or a scan to place by hand (.png/.jpg).");
+            return problem;
         }
 
-        // A portable document or a plain picture is a sheet: drawn, then placed. A GeoTIFF goes
-        // straight to conversion, and becomes a sheet only if it turns out to carry no place.
-        var (isSheet, mimeType, kind) = extension switch
-        {
-            ".pdf" => (true, "application/pdf", FileKind.Document),
-            ".png" => (true, "image/png", FileKind.Image),
-            ".jpg" or ".jpeg" => (true, "image/jpeg", FileKind.Image),
-            _ => (false, "image/tiff", FileKind.Raster),
-        };
-        if (isSheet && !await StartsLikeAsync(file, extension, ct))
-        {
-            return ApiProblems.BadRequest(
-                "georeferenced_map.format_unsupported", $"The file is named {extension} but its content is not one.");
-        }
-
-        if (file.Length == 0 || file.Length > MaxUploadBytes)
-        {
-            return ApiProblems.BadRequest("georeferenced_map.size_invalid", "The file is empty or exceeds 512 MB.");
-        }
-
-        // Checked before the blob is written: a name the stored-file row cannot hold would
-        // otherwise fail the save after the bytes are on disk, answering 500 and leaving a file
-        // nothing names.
-        if (Path.GetFileName(file.FileName).Length > MaxOriginalNameLength)
-        {
-            return ApiProblems.BadRequest(
-                "georeferenced_map.file_name_too_long",
-                $"The file name is longer than {MaxOriginalNameLength} characters; rename the file and upload it again.");
-        }
-
-        string storagePath;
-        await using (var content = file.OpenReadStream())
-        {
-            storagePath = await fileStore.SaveAsync(content, extension, ct);
-        }
-
-        string sha256;
-        await using (var saved = await fileStore.OpenReadAsync(storagePath, ct))
-        {
-            sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(saved, ct));
-        }
+        var content = await GeoreferencedMapUploads.StoreAsync(file, checkedFile!, fileStore, ct);
 
         // The display name is only a starting point the owner can edit, so a long one is cut to
-        // what the column holds rather than refused.
-        var name = Clipped(Path.GetFileNameWithoutExtension(file.FileName), MaxNameLength);
-        // A sheet's document is a document like any other — private to its uploader until they
-        // share it — and the map is how everybody else sees it: as a picture placed on the map,
-        // published only to those the map is published to.
-        var stored = documents.Create(
-            new StoredContent(
-                storagePath,
-                Path.GetFileName(file.FileName),
-                mimeType,
-                file.Length,
-                sha256,
-                kind),
-            name,
-            user.UserId,
-            user.UserId).File;
-
-        var map = new GeoreferencedMap
-        {
-            Name = name,
-            FileId = stored.Id,
-            OwnerUserId = user.UserId,
-            MapKind = extension == ".pdf" ? MapKind.CaveMap : MapKind.Other,
-            SourceFileId = isSheet ? stored.Id : null,
-            SourcePage = isSheet ? 1 : null,
-        };
-
-        db.GeoreferencedMaps.Add(map);
-        db.ProcessingJobs.Add(isSheet
-            ? new ProcessingJob
-            {
-                Kind = ProcessingJobKinds.MapSheetRender,
-                Payload = JsonSerializer.Serialize(new MapSheetPayload(map.Id), JsonSerializerOptions.Web),
-                RequestedBy = user.UserId,
-            }
-            : new ProcessingJob
-            {
-                Kind = ProcessingJobKinds.RasterCog,
-                Payload = JsonSerializer.Serialize(new RasterCogPayload(map.Id), JsonSerializerOptions.Web),
-                RequestedBy = user.UserId,
-            });
-        await db.SaveChangesAsync(ct);
+        // what the column holds rather than refused. A sheet's document is a document like any
+        // other — private to its uploader until they share it — and the map is how everybody else
+        // sees it: as a picture placed on the map, published only to those the map is published to.
+        var map = await sources.CreateAsync(
+            new NewMapSource(
+                content,
+                Clipped(Path.GetFileNameWithoutExtension(file.FileName), MaxNameLength),
+                user.UserId,
+                checkedFile!.Extension == ".pdf" ? MapKind.CaveMap : MapKind.Other),
+            ct);
 
         return TypedResults.Created($"/api/v1/georeferenced-maps/{map.Id}", map.ToDto(tokens));
     }
@@ -471,22 +388,6 @@ public static class GeoreferencedMapEndpoints
         var cave = await db.Features.AsNoTracking()
             .FirstOrDefaultAsync(f => f.Id == caveFeatureId && f.Kind == FeatureKind.Cave, ct);
         return cave is not null && (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed;
-    }
-
-    /// <summary>Whether the file starts the way every file of its named format does.</summary>
-    private static async Task<bool> StartsLikeAsync(IFormFile file, string extension, CancellationToken ct)
-    {
-        var head = new byte[1024];
-        await using var stream = file.OpenReadStream();
-        var read = await stream.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
-        var bytes = head.AsSpan(0, read);
-        return extension switch
-        {
-            // A portable document may carry a few bytes of junk before its header.
-            ".pdf" => bytes.IndexOf("%PDF-"u8) >= 0,
-            ".png" => bytes.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
-            _ => bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]),
-        };
     }
 
     internal static GeoreferencedMapDto ToDto(this GeoreferencedMap m, IFileAccessTokenService tokens) => new(

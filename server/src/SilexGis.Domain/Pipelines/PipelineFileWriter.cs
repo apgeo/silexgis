@@ -37,7 +37,8 @@ public static class PipelineFileWriter
     // The order a person writes the file in; members not named here follow, by name.
     private static readonly string[] Order =
     [
-        "version", "kind", "extends", "inputs", "targets", "id", "thconfig", "scale", "outputs", "export", "type", "format", "projection",
+        "version", "kind", "extends", "inputs", "targets", "id", "thconfig", "scale", "everyCommit", "ownExports", "caveRecord", "length", "depth",
+        "outputs", "export", "from-thconfig", "type", "format", "projection", "publish", "to", "title", "current", "overlay", "kind", "placement",
     ];
 
     /// <summary>The settings as a pipeline file, with the schema's public address on top when there is one.</summary>

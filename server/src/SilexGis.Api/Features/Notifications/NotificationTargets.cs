@@ -6,6 +6,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
@@ -146,6 +147,15 @@ public static class NotificationTargets
         {
             var exact = await protection.ExactViewIdsAsync(ctx, placed, ct);
             readable.RemoveWhere(t => t.Kind == NotificationTargetKind.PlacedCave && !exact.Contains(t.Id));
+        }
+
+        // A layer tied to a cave is the cave's position by another name: one whose cave the reader may
+        // not place is answered as gone, whatever Read on the layer says.
+        var layers = readable.Where(t => t.Kind == NotificationTargetKind.Geofile).Select(t => t.Id).ToList();
+        if (layers.Count > 0)
+        {
+            var withheld = await GeofileReads.WithheldIdsAsync(db, protection, ctx, layers, ct);
+            readable.RemoveWhere(t => t.Kind == NotificationTargetKind.Geofile && withheld.Contains(t.Id));
         }
 
         return readable;

@@ -7,16 +7,77 @@ using SilexGis.Domain.Json;
 
 namespace SilexGis.Domain.Pipelines;
 
-/// <summary>One output of a target: the id it is known by, and the export of the catalogue it is.</summary>
+/// <summary>
+/// One output of a target: the id it is known by, and either the export of the catalogue it is or
+/// the file of the configuration's own exports it takes; and what publishing it does, when the
+/// file says.
+/// </summary>
 /// <param name="Id">The output's id: the one the file gave it, else its catalogue name.</param>
-/// <param name="Export">A catalogue name (<see cref="Surveys.SurveyOutputs.Catalogue"/>).</param>
-public sealed record PipelineOutput(string Id, string Export);
+/// <param name="Export">A catalogue name (<see cref="Surveys.SurveyOutputs.Catalogue"/>); null for a taken file.</param>
+/// <remarks>
+/// Each member added after the first form of the file is left out of the definition's hash while it
+/// has its default, so a definition that uses none of them keeps the hash it had.
+/// </remarks>
+public sealed record PipelineOutput(
+    string Id,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Export)
+{
+    /// <summary>
+    /// The file the configuration's own exports write that this output takes, relative to the
+    /// repository's root, in normal form; null for an export of the catalogue.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? FromThconfig { get; init; }
+
+    /// <summary>What publishing the output does, as the file says it; null when the file does not say.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PipelineOutputPublish? Publish { get; init; }
+
+    /// <summary>Whether the output is a file of the configuration's own exports rather than an export of the catalogue.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Taken => FromThconfig is not null;
+}
+
+/// <summary>What publishing one output does, as the file says it: the <c>publish</c> of an output.</summary>
+/// <param name="To">Where it goes: <c>none</c>, <c>survey-model</c>, <c>document</c> or <c>vector-layer</c>.</param>
+/// <param name="Title">The name of what is made; null for the one made from the link's name and the output's.</param>
+/// <param name="Current">For a model: whether it asks for the cave's current mark; null when the file does not say.</param>
+/// <param name="Overlay">For a plan in PDF: how it is also laid on the map as a sheet; null for not.</param>
+public sealed record PipelineOutputPublish(
+    string To,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Title = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Current = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PipelineOverlay? Overlay = null);
+
+/// <summary>A plan also laid on the map: as a map sheet, placed by hand or by the survey's bounding box.</summary>
+/// <param name="Kind">What it becomes: <c>map-sheet</c>.</param>
+/// <param name="Placement"><c>manual</c> or <c>bbox</c>; null when the file does not say, which is by hand.</param>
+public sealed record PipelineOverlay(
+    string Kind,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Placement = null);
+
+/// <summary>Whether publishing writes the survey's length and depth into the cave's record: <c>keep</c> or <c>update</c> each.</summary>
+public sealed record PipelineCaveRecord(
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Length = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Depth = null)
+{
+    public const string Keep = "keep";
+
+    public const string Update = "update";
+}
 
 /// <summary>One target of a resolved definition: one Therion configuration and what is taken from it.</summary>
 /// <param name="Id">The target's id.</param>
 /// <param name="Thconfig">The Therion configuration, relative to the repository's root, in normal form.</param>
 /// <param name="Scale">The drawings' scale as 1 to this; null for the installation's default.</param>
-/// <param name="Outputs">What Therion is asked to export; null for the installation's defaults.</param>
+/// <param name="Outputs">What Therion is asked to export, and what is taken of its own exports; null for the installation's defaults.</param>
 public sealed record PipelineTarget(string Id, string Thconfig, int? Scale, IReadOnlyList<PipelineOutput>? Outputs)
 {
     /// <summary>
@@ -27,14 +88,33 @@ public sealed record PipelineTarget(string Id, string Thconfig, int? Scale, IRea
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool EveryCommit { get; init; }
 
+    /// <summary>
+    /// Whether the configuration's own <c>export</c> commands are kept rather than turned into
+    /// comments. Left out of the definition's hash while false.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OwnExports { get; init; }
+
+    /// <summary>Whether publishing writes the survey's figures into the cave's record; null when the file does not say, which keeps both.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PipelineCaveRecord? CaveRecord { get; init; }
+
     /// <summary>The target as the planner takes it.</summary>
     public PlannerTarget ToPlannerTarget() => new(
         Id,
         Thconfig,
         Scale,
-        Outputs?.Select(o => o.Export).ToList(),
-        Outputs?.ToDictionary(o => o.Export, o => o.Id, StringComparer.Ordinal),
-        EveryCommit);
+        Outputs?.Where(o => o.Export is not null).Select(o => o.Export!).ToList(),
+        Outputs?.Where(o => o.Export is not null).ToDictionary(o => o.Export!, o => o.Id, StringComparer.Ordinal),
+        EveryCommit)
+    {
+        OwnExports = OwnExports,
+        Take = Outputs?.Where(o => o.FromThconfig is not null).Select(o => new PlannerTake(o.Id, o.FromThconfig!)).ToList() is { Count: > 0 } taken
+            ? taken
+            : Array.Empty<PlannerTake>(),
+        Publish = Outputs?.ToDictionary(o => o.Id, Publishing.PublishDefaults.For, StringComparer.Ordinal),
+        CaveRecord = CaveRecord,
+    };
 }
 
 /// <summary>
@@ -164,6 +244,52 @@ public static class PipelineFile
     public const string InputsWithoutTemplate = "pipeline.file_inputs_without_template";
     public const string TemplateUnknown = "pipeline.template_unknown";
     public const string TemplateInputsInvalid = "pipeline.template_inputs_invalid";
+
+    /// <summary>More targets than this server builds from one repository.</summary>
+    public const string TargetsTooMany = "pipeline.file_targets_too_many";
+
+    /// <summary>A target takes a file its own exports write, and does not keep them.</summary>
+    public const string OwnExportsRequired = "pipeline.file_own_exports_required";
+
+    /// <summary>A taken file is not of a kind a build takes.</summary>
+    public const string TakeExtension = "pipeline.file_take_extension";
+
+    /// <summary>An output asked to be published as something it cannot become.</summary>
+    public const string PublishMismatch = "pipeline.file_publish_mismatch";
+
+    /// <summary>Something other than a plan in PDF asked to be laid on the map.</summary>
+    public const string OverlayNotPlan = "pipeline.file_overlay_not_plan";
+
+    /// <summary>A sheet asked to be placed in a way this server does not place sheets.</summary>
+    public const string PlacementUnsupported = Geo.GeoreferencedMapPlacementSupport.UnsupportedCode;
+
+    /// <summary>Two outputs of a target ask to be the cave's current model of one kind.</summary>
+    public const string CurrentTwice = "pipeline.file_current_twice";
+
+    /// <summary>
+    /// The endings of a file a build takes from the configuration's own exports: a drawing, a model,
+    /// a KML, a table, a page. Anything else is refused, so a build never takes a file nothing of
+    /// SilexGIS can show or publish.
+    /// </summary>
+    public static readonly IReadOnlyList<string> TakeExtensions = [".pdf", ".svg", ".lox", ".3d", ".kml", ".csv", ".sql", ".html"];
+
+    /// <summary>The kind of model a catalogue export or a taken file is: <c>lox</c> or <c>3d</c>; null for anything that is not a model.</summary>
+    public static string? ModelKind(PipelineOutput output)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        return output.Export switch
+        {
+            "lox" => "lox",
+            "3d" => "3d",
+            null => Publishing.PublishDefaults.Extension(output.FromThconfig) switch
+            {
+                ".lox" => "lox",
+                ".3d" => "3d",
+                _ => null,
+            },
+            _ => null,
+        };
+    }
 
     /// <summary>The most problems one definition is answered with.</summary>
     public const int MaxProblems = 50;

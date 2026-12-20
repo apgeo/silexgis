@@ -32,6 +32,18 @@ public sealed class AccessService(SilexGisDbContext db) : IAccessService
         return AccessEvaluator.Decide(ctx, AccessDomains.Of(entity), action, facts);
     }
 
+    public async Task<AccessDecision> DecideByEntriesAsync(
+        AccessContext? ctx, AccessAction action, IProtectedEntity entity, CancellationToken ct = default)
+    {
+        if (ctx is null)
+        {
+            return AccessDecision.AnonymousDeny;
+        }
+
+        var facts = await FactsOfAsync(entity, ct);
+        return AccessEvaluator.DecideByEntries(ctx, AccessDomains.Of(entity), action, facts);
+    }
+
     public async Task<AccessAction> EffectiveAsync(
         AccessContext? ctx, IProtectedEntity entity, CancellationToken ct = default)
     {

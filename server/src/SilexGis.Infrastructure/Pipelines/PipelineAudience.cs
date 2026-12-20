@@ -44,6 +44,37 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
         return await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct) ? ctx : null;
     }
 
+    /// <summary>
+    /// The account's access when it may be told about <paramref name="project"/>: it may see the
+    /// surveys of every cave the link covers, its own cave <paramref name="cave"/> first. Null when
+    /// it may not — a person who places one of a link's caves and not another is told nothing of
+    /// the link.
+    /// </summary>
+    public async Task<AccessContext?> MayBeToldAsync(Guid accountId, PipelineProject project, Feature cave, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        if (await MayBeToldAsync(accountId, cave, ct) is not { } ctx)
+        {
+            return null;
+        }
+
+        foreach (var caveId in await PipelineCaves.CoveredAsync(db, project, ct))
+        {
+            if (caveId == cave.Id)
+            {
+                continue;
+            }
+
+            var other = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == caveId, ct);
+            if (other is null || !await SurveyModelVisibility.VisibleAsync(access, protection, ctx, other, ct))
+            {
+                return null;
+            }
+        }
+
+        return ctx;
+    }
+
     /// <summary>Queues one notice about a repository of the cave <paramref name="caveId"/>, pointing at the cave as <see cref="Target"/>.</summary>
     public static void Enqueue(
         SilexGisDbContext db,
@@ -56,9 +87,32 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
 
     /// <summary>
     /// The people who look after a link: its owner, and every account that holds the right to
-    /// manage its rules and to read it — each only while it may be told about the cave
-    /// (<see cref="MayBeToldAsync"/>), and only an account that can sign in. Each once, the owner
-    /// first.
+    /// manage its rules and to read it — each only while it may be told about the link, and only an
+    /// account that can sign in. Each once, the owner first.
+    /// </summary>
+    /// <remarks>
+    /// A right held over every link at once — the administrators' groups' rules, full
+    /// administration, any rule written for the whole domain — is not counted: it would tell every
+    /// administrator about every repository. A repository is its people's to look after: its owner,
+    /// and whoever a rule gives the right on this link, on the links of its club, or on their own. A
+    /// build refused for want of space tells the full administrators by itself, and their page lists
+    /// every repository by the space it takes.
+    /// </remarks>
+    public Task<List<Guid>> ManagersAsync(PipelineProject project, Feature cave, CancellationToken ct) =>
+        HoldersAsync(project, cave, AccessAction.ManagePermissions, byEntriesOnly: false, ct);
+
+    /// <summary>
+    /// The people who may publish a link: every account a rule somebody gave holds Publish through,
+    /// and that reads the link — each only while it may be told about the link, and only an account
+    /// that can sign in. Owning the link or administering the installation is not holding it.
+    /// </summary>
+    public Task<List<Guid>> PublishersAsync(PipelineProject project, Feature cave, CancellationToken ct) =>
+        HoldersAsync(project, cave, PipelineProjectRules.ActionFor(PipelineRight.Publish), PipelineProjectRules.PublishNeedsEntry, ct);
+
+    /// <summary>
+    /// The accounts that hold <paramref name="action"/> on a link and read it, each only while it may
+    /// be told about the link (<see cref="MayBeToldAsync(Guid, PipelineProject, Feature, CancellationToken)"/>)
+    /// and only an account that can sign in. Each once, in a stable order.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -70,22 +124,26 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
     /// gathered is only who might hold the right; whether they do is never decided here.
     /// </para>
     /// <para>
-    /// A right held over every link at once — the administrators' groups' rules, full
-    /// administration, any rule written for the whole domain — is not counted: it would tell
-    /// every administrator about every repository. A repository is its people's to look after:
-    /// its owner, and whoever a rule gives the right on this link, on the links of its club, or on
-    /// their own. A build refused for want of space tells the full administrators by itself, and
-    /// their page lists every repository by the space it takes.
+    /// <paramref name="byEntriesOnly"/> is for a right that only a rule gives (Publish): the owner is
+    /// not counted by owning the link, the evaluator is asked by the rules alone — no full
+    /// administration, ownership or audience standing in for one — and <b>a rule written for the
+    /// whole domain counts</b>. The natural way for a small club to give Publish is one rule for
+    /// every link ("editors may publish repositories"), and every such rule was written by a person:
+    /// no shipped rule of the domain carries it. Leaving those rules out would tell nobody that a
+    /// release waits on exactly the installations where waiting is new. For every other right a
+    /// rule over every link is left out, as <see cref="ManagersAsync"/> says why, and the owner
+    /// counts.
     /// </para>
     /// </remarks>
-    public async Task<List<Guid>> ManagersAsync(PipelineProject project, Feature cave, CancellationToken ct)
+    public async Task<List<Guid>> HoldersAsync(
+        PipelineProject project, Feature cave, AccessAction action, bool byEntriesOnly, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
         var entries = db.AccessEntries.AsNoTracking().Where(e =>
             e.Domain == AccessDomain.PipelineProjects
             && e.Effect == AccessEffect.Allow
-            && e.ScopeKind != AccessScopeKind.All
-            && (e.Actions & AccessAction.ManagePermissions) == AccessAction.ManagePermissions);
+            && (byEntriesOnly || e.ScopeKind != AccessScopeKind.All)
+            && (e.Actions & action) == action);
         var rulesets = entries.Where(e => e.PermissionGroupId != null).Select(e => e.PermissionGroupId!.Value);
         var rulesetMembers = db.PermissionGroupMembers.AsNoTracking().Where(m => rulesets.Contains(m.PermissionGroupId));
         var directUsers = entries
@@ -106,23 +164,27 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
             select caver.UserId!.Value;
 
         var now = clock.GetUtcNow();
-        var owner = project.OwnerUserId;
+        Guid? owner = byEntriesOnly ? null : project.OwnerUserId;
         var candidates = await db.Users.AsNoTracking()
             .Where(u => (u.LockoutEnd == null || u.LockoutEnd <= now)
                 && (u.Id == owner || userIds.Contains(u.Id) || throughCavingGroups.Contains(u.Id)))
             .Select(u => u.Id)
             .ToListAsync(ct);
 
-        const AccessAction Needed = AccessAction.Read | AccessAction.ManagePermissions;
+        var needed = AccessAction.Read | action;
         var recipients = new List<Guid>();
         foreach (var candidate in candidates.OrderBy(id => id != owner).ThenBy(id => id))
         {
-            if (await MayBeToldAsync(candidate, cave, ct) is not { } ctx)
+            if (await MayBeToldAsync(candidate, project, cave, ct) is not { } ctx)
             {
                 continue;
             }
 
-            if (candidate == owner || (await access.EffectiveAsync(ctx, project, ct) & Needed) == Needed)
+            var holds = byEntriesOnly
+                ? (await access.DecideByEntriesAsync(ctx, action, project, ct)).Allowed
+                    && (await access.DecideAsync(ctx, AccessAction.Read, project, ct)).Allowed
+                : candidate == owner || (await access.EffectiveAsync(ctx, project, ct) & needed) == needed;
+            if (holds)
             {
                 recipients.Add(candidate);
             }
