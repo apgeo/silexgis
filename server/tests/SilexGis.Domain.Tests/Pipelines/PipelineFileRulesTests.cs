@@ -297,4 +297,215 @@ public class PipelineFileRulesTests
         planner.Scale.ShouldBe(250);
         new PipelineTarget("main", "a/b", null, null).ToPlannerTarget().ShouldBe(new PlannerTarget("main", "a/b", null, null, null));
     }
+
+    /// <summary>
+    /// Definitions written before the file took several targets, publishing and a configuration's
+    /// own exports, with the hashes they had then: a definition that uses none of what was added
+    /// keeps its hash, so no linked repository builds again because SilexGIS changed.
+    /// </summary>
+    [Fact]
+    public void A_definition_that_uses_nothing_added_later_keeps_the_hash_it_had()
+    {
+        var everything = Target(outputs: new JsonArray("lox", Export("plan", "map", "pdf", "plan"), "survey-list-html"));
+        everything["scale"] = 500;
+        everything["everyCommit"] = true;
+        var plain = PipelineFileRules.Check(Definition(Target()), null).Definition!;
+        var full = PipelineFileRules.Check(Definition(everything), null).Definition!;
+        var templated = PipelineFileRules.Check(
+            PipelineTemplates.Resolve(PipelineTemplates.Default, new JsonObject { ["thconfig"] = "cave/main.thconfig", ["scale"] = 250 }),
+            PipelineDefinition.DefaultTemplate).Definition!;
+
+        new[] { plain.Hash(), full.Hash(), templated.Hash() }.ShouldBe([
+            "672158fbe6f007578bf359560da40b31636b46af6a330979481f5e4214ccfc4f",
+            "72b3af12f2fc095606d6ebd8d12a8aef55108fbac1bf5758133ba739b3e8317a",
+            "073c7b6f8a247282cfe3707012ca3e33f5c4ecf598d018c6f2eba4f923fa06a9",
+        ]);
+    }
+
+    private static JsonObject Taken(string id, string path, JsonObject? publish = null)
+    {
+        var output = new JsonObject { ["id"] = id, ["from-thconfig"] = path };
+        if (publish is not null)
+        {
+            output["publish"] = publish;
+        }
+
+        return output;
+    }
+
+    private static JsonObject Published(JsonObject output, JsonObject publish)
+    {
+        output["publish"] = publish;
+        return output;
+    }
+
+    private static JsonObject Own(JsonObject target)
+    {
+        target["ownExports"] = true;
+        return target;
+    }
+
+    private static IEnumerable<(string Code, string? Pointer)> Problems(JsonObject definition, PipelineFileLimits? limits = null) =>
+        PipelineFileRules.Check(definition, null, limits ?? PipelineFileLimits.Widest).Problems.Select(p => (p.Code, p.Pointer));
+
+    [Fact]
+    public void Several_targets_resolve_each_with_its_own_settings_up_to_the_servers_most()
+    {
+        var targets = Enumerable.Range(0, 3).Select(i => (JsonNode)Target($"t{i}", $"part{i}/main.thconfig")).ToArray();
+
+        var result = PipelineFileRules.Check(Definition(targets), null, PipelineFileLimits.ForServer(3));
+
+        result.Problems.ShouldBeEmpty();
+        result.Definition!.Targets.Select(t => t.Thconfig).ShouldBe(["part0/main.thconfig", "part1/main.thconfig", "part2/main.thconfig"]);
+        Problems(Definition([.. targets.Select(t => t.DeepClone()), Target("t3", "part3/main.thconfig")]), PipelineFileLimits.ForServer(3))
+            .ShouldBe([(PipelineFile.TargetsTooMany, "/targets/3")]);
+    }
+
+    [Fact]
+    public void A_server_takes_from_one_to_sixteen_targets_whatever_it_is_set_to()
+    {
+        PipelineFileLimits.ForServer(0).MaxTargets.ShouldBe(1);
+        PipelineFileLimits.ForServer(40).MaxTargets.ShouldBe(16);
+        PipelineFileLimits.Widest.ShouldBe(new PipelineFileLimits(16));
+    }
+
+    [Fact]
+    public void A_taken_file_becomes_an_output_after_the_catalogues_with_its_path_in_normal_form()
+    {
+        var target = Own(Target(outputs: new JsonArray(Taken("outline", "./cave//outline.kml"), "lox")));
+
+        var definition = PipelineFileRules.Check(Definition(target), null).Definition.ShouldNotBeNull();
+
+        var built = definition.Targets.Single();
+        built.OwnExports.ShouldBeTrue();
+        built.Outputs!.Select(o => (o.Id, o.Export, o.FromThconfig)).ShouldBe([("lox", "lox", null), ("outline", null, "cave/outline.kml")]);
+        built.ToPlannerTarget().Take.ShouldBe([new PlannerTake("outline", "cave/outline.kml")]);
+    }
+
+    [Fact]
+    public void A_taken_file_needs_the_targets_own_exports_kept()
+    {
+        Problems(Definition(Target(outputs: new JsonArray(Taken("outline", "cave/outline.kml")))))
+            .ShouldBe([(PipelineFile.OwnExportsRequired, "/targets/0/outputs/0/from-thconfig")]);
+    }
+
+    [Theory]
+    [InlineData("cave/outline.KML", true)]
+    [InlineData("cave/atlas.pdf", true)]
+    [InlineData("cave/list.html", true)]
+    [InlineData("cave/model.3d", true)]
+    [InlineData("cave/outline.shp", false)]
+    [InlineData("cave/outline.dxf", false)]
+    [InlineData("cave/outline", false)]
+    [InlineData("cave/run.sh", false)]
+    public void Only_files_of_a_few_kinds_can_be_taken(string path, bool taken)
+    {
+        var problems = Problems(Definition(Own(Target(outputs: new JsonArray(Taken("file", path)))))).ToList();
+
+        if (taken)
+        {
+            problems.ShouldBeEmpty();
+        }
+        else
+        {
+            problems.ShouldBe([(PipelineFile.TakeExtension, "/targets/0/outputs/0/from-thconfig")]);
+        }
+    }
+
+    [Theory]
+    [InlineData("/etc/passwd")]
+    [InlineData("../outside.kml")]
+    public void A_taken_path_that_leaves_the_repository_is_refused(string path)
+    {
+        Problems(Definition(Own(Target(outputs: new JsonArray(Taken("file", path))))))
+            .ShouldBe([(PipelineFile.PathRefused, "/targets/0/outputs/0/from-thconfig")]);
+    }
+
+    [Fact]
+    public void A_kml_is_a_vector_layer_whether_the_catalogue_or_the_projects_own_exports_write_it_and_nothing_else_is()
+    {
+        var vector = new JsonObject { ["to"] = "vector-layer" };
+        Problems(Definition(Own(Target(outputs: new JsonArray(
+            Published(Export("model-kml", "model", "kml"), vector.DeepClone().AsObject()),
+            Taken("outline", "cave/outline.kml", vector.DeepClone().AsObject())))))).ShouldBeEmpty();
+
+        Problems(Definition(Own(Target(outputs: new JsonArray(
+            Published(Export("model-shp", "model", "esri"), vector.DeepClone().AsObject()),
+            Taken("atlas", "cave/atlas.pdf", vector.DeepClone().AsObject()))))))
+            .ShouldBe([
+                (PipelineFile.PublishMismatch, "/targets/0/outputs/0/publish/to"),
+                (PipelineFile.PublishMismatch, "/targets/0/outputs/1/publish/to"),
+            ]);
+    }
+
+    [Fact]
+    public void Only_a_model_is_published_as_the_survey_model_and_only_it_asks_for_the_current_mark()
+    {
+        Problems(Definition(Own(Target(outputs: new JsonArray(
+            Published(Export("model", "model", "loch"), new JsonObject { ["to"] = "survey-model", ["current"] = true }),
+            Taken("twin", "cave/twin.3d", new JsonObject { ["to"] = "survey-model" })))))).ShouldBeEmpty();
+
+        Problems(Definition(Target(outputs: new JsonArray(
+            Published(Export("plan", "map", "pdf", "plan"), new JsonObject { ["to"] = "survey-model" }),
+            Published(Export("csv", "database", "csv"), new JsonObject { ["to"] = "document", ["current"] = true })))))
+            .ShouldBe([
+                (PipelineFile.PublishMismatch, "/targets/0/outputs/0/publish/to"),
+                (PipelineFile.PublishMismatch, "/targets/0/outputs/1/publish/to"),
+            ]);
+    }
+
+    [Fact]
+    public void Two_models_of_one_kind_cannot_both_ask_for_the_current_mark()
+    {
+        Problems(Definition(Own(Target(outputs: new JsonArray(
+            "lox",
+            Taken("other", "cave/other.lox", new JsonObject { ["to"] = "survey-model", ["current"] = true }))))))
+            .ShouldBe([(PipelineFile.CurrentTwice, "/targets/0/outputs/1/publish/current")]);
+
+        // A Loch model and its Survex twin are two kinds; each may hold its own.
+        Problems(Definition(Target(outputs: new JsonArray(
+            "lox", Published(Export("twin", "model", "survex"), new JsonObject { ["to"] = "survey-model", ["current"] = true })))))
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Only_the_plan_in_pdf_is_laid_on_the_map_and_by_its_extent_only_where_the_server_can()
+    {
+        JsonObject Sheet(string? placement = null)
+        {
+            var overlay = new JsonObject { ["kind"] = "map-sheet" };
+            if (placement is not null)
+            {
+                overlay["placement"] = placement;
+            }
+
+            return new JsonObject { ["to"] = "document", ["overlay"] = overlay };
+        }
+
+        Problems(Definition(Target(outputs: new JsonArray(Published(Export("plan", "map", "pdf", "plan"), Sheet()))))).ShouldBeEmpty();
+        Problems(Definition(Target(outputs: new JsonArray(Published(Export("plan", "map", "pdf", "plan"), Sheet("bbox"))))), PipelineFileLimits.ForServer(8))
+            .ShouldBe([(PipelineFile.PlacementUnsupported, "/targets/0/outputs/0/publish/overlay/placement")]);
+        Problems(Definition(Target(outputs: new JsonArray(Published(Export("plan", "map", "pdf", "plan"), Sheet("bbox"))))), PipelineFileLimits.Widest)
+            .ShouldBe([(PipelineFile.PlacementUnsupported, "/targets/0/outputs/0/publish/overlay/placement")]);
+        Problems(Definition(Target(outputs: new JsonArray(Published(Export("ext", "map", "pdf", "extended"), Sheet())))))
+            .ShouldBe([(PipelineFile.OverlayNotPlan, "/targets/0/outputs/0/publish/overlay")]);
+        Problems(Definition(Own(Target(outputs: new JsonArray(Taken("atlas", "cave/atlas.pdf", Sheet()))))))
+            .ShouldBe([(PipelineFile.OverlayNotPlan, "/targets/0/outputs/0/publish/overlay")]);
+    }
+
+    [Fact]
+    public void What_the_cave_record_is_given_and_what_publishing_does_are_part_of_the_hash()
+    {
+        var before = PipelineFileRules.Check(Definition(Target(outputs: new JsonArray("lox"))), null).Definition!.Hash();
+        var record = Target(outputs: new JsonArray("lox"));
+        record["caveRecord"] = new JsonObject { ["length"] = "update" };
+        var published = Target(outputs: new JsonArray(Published(Export("lox", "model", "loch"), new JsonObject { ["to"] = "none" })));
+        var own = Own(Target(outputs: new JsonArray("lox")));
+
+        var hashes = new[] { record, published, own }.Select(t => PipelineFileRules.Check(Definition(t.DeepClone()), null).Definition!.Hash()).ToList();
+
+        hashes.ShouldAllBe(h => h != before);
+        hashes.Distinct().Count().ShouldBe(3);
+        PipelineFileRules.Check(Definition(record), null).Definition!.Targets[0].CaveRecord.ShouldBe(new PipelineCaveRecord("update"));
+    }
 }

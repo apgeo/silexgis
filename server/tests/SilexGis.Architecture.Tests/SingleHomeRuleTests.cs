@@ -86,7 +86,7 @@ public class SingleHomeRuleTests
         // then the link's own right, in that order, in one place; a route that asked the access
         // service about a link itself could ask the right and forget the floor, and a grant on a
         // link would then show a hidden cave's survey.
-        var asked = new Regex(@"\b(DecideAsync|EffectiveAsync)\(");
+        var asked = new Regex(@"\b(DecideAsync|DecideByEntriesAsync|EffectiveAsync)\(");
         var routes = TripSoftDeleteGuardTests.Sources()
             .Where(s => s.File.Contains("/Features/Pipelines/", StringComparison.Ordinal)
                 && s.File.EndsWith("Endpoints.cs", StringComparison.Ordinal))

@@ -54,8 +54,13 @@ public class NotificationMatrixTests
         // off however wide the category's ceiling is, and somebody has to choose it.
         var inCeiling = (NotificationCategories.Ceiling(category) & channel) == channel;
         var costsMoney = (NotificationChannelKinds.Paid & channel) == channel;
+
+        // One cell starts in the daily summary instead: the mail of a watched cave's map being
+        // updated, which every build a club pushes may send. Named here rather than read from the
+        // function, so a second category arriving there is a decision this line has to be told of.
+        var summarised = category == NotificationCategory.MapUpdated && channel == NotificationChannelKind.Email;
         var expected = inCeiling && !costsMoney
-            ? NotificationChannelChoice.Immediate
+            ? summarised ? NotificationChannelChoice.Daily : NotificationChannelChoice.Immediate
             : NotificationChannelChoice.Off;
 
         NotificationMatrix.Resolve(category, channel, stored: null, Everything, PaidAllowed).ShouldBe(expected);

@@ -17,28 +17,53 @@ public class PipelineProjectRulesTests
     [InlineData(PipelineRight.Logs, AccessAction.Execute)]
     [InlineData(PipelineRight.Manage, AccessAction.ManagePermissions)]
     [InlineData(PipelineRight.Unlink, AccessAction.Delete)]
+    [InlineData(PipelineRight.Publish, AccessAction.Share)]
     public void Each_right_is_answered_by_one_action_on_the_link(PipelineRight right, AccessAction action) =>
         PipelineProjectRules.ActionFor(right).ShouldBe(action);
 
     [Fact]
-    public void Every_right_has_an_action_and_every_action_but_share_is_asked_by_some_right()
+    public void Every_right_has_an_action_and_every_action_the_domain_takes_is_asked_by_some_right()
     {
         var asked = Enum.GetValues<PipelineRight>()
             .Select(PipelineProjectRules.ActionFor)
             .Aggregate(AccessAction.None, (all, action) => all | action);
 
-        // Share is taken by the domain and held back for publishing a build: no right asks it yet.
-        asked.ShouldBe(PipelineProjectRules.GrantableActions & ~AccessAction.Share);
+        // Share is publishing's: the last action the domain held back is now asked.
+        asked.ShouldBe(PipelineProjectRules.GrantableActions);
     }
 
     [Fact]
-    public void Only_building_and_changing_the_source_need_write_on_the_cave()
+    public void Only_changing_the_source_needs_write_on_the_links_cave()
     {
-        // A build writes a survey version of the cave, and a new source decides what every later
-        // build writes there; settings, stopping, logs, grants and unlinking change nothing of it.
+        // A new source decides what every later build compiles, in the owner's name; a build itself
+        // leaves a release and writes nothing to the cave, so building asks nothing of it.
+        PipelineProjectRules.NeedsCaveWrite(PipelineRight.Build).ShouldBeFalse();
+        PipelineProjectRules.NeedsCaveWrite(PipelineRight.EditSource).ShouldBeTrue();
         Enum.GetValues<PipelineRight>()
             .Where(PipelineProjectRules.NeedsCaveWrite)
-            .ShouldBe([PipelineRight.EditSource, PipelineRight.Build], ignoreOrder: true);
+            .ShouldBe([PipelineRight.EditSource]);
+    }
+
+    [Fact]
+    public void Only_publishing_needs_write_on_the_cave_of_every_target_it_writes()
+    {
+        Enum.GetValues<PipelineRight>()
+            .Where(PipelineProjectRules.NeedsCaveWriteOnTargets)
+            .ShouldBe([PipelineRight.Publish]);
+    }
+
+    [Fact]
+    public void Publishing_is_given_by_a_rule_and_the_constant_decides_whether_owning_the_link_is_enough()
+    {
+        PipelineProjectRules.PublishNeedsEntry.ShouldBeTrue();
+
+        // What the constant chooses between, for an owner of the link with no rule giving Share:
+        // asked of the rules alone they are refused, asked as every other right they are allowed.
+        var owner = Guid.CreateVersion7();
+        var ctx = new AccessContext(owner, false, [], []);
+        var link = AccessTargetFacts.Of(new PipelineProject { Name = "survey", RepositoryUrl = "", Branch = "", OwnerUserId = owner });
+        AccessEvaluator.DecideByEntries(ctx, AccessDomain.PipelineProjects, AccessAction.Share, link).Allowed.ShouldBeFalse();
+        AccessEvaluator.Decide(ctx, AccessDomain.PipelineProjects, AccessAction.Share, link).Allowed.ShouldBeTrue();
     }
 
     [Fact]

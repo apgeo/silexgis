@@ -14,20 +14,20 @@ public class PipelineRunNotesTests
         new() { StepId = id, StepType = type, Position = position, Reused = reused, ResultData = data, Status = status };
 
     private static List<PipelineStepRun> Build(
-        bool compileReused, bool importReused, string? readingData = """{"complete":true,"reason":null}""", string? compileData = null) =>
+        bool compileReused, bool releaseReused, string? readingData = """{"complete":true,"reason":null}""", string? compileData = null) =>
     [
         Step("fetch", PipelineSteps.GitFetch, 0),
         Step("inputs.main", PipelineSteps.TherionInputs, 1, data: readingData),
         Step("compile.main", PipelineSteps.TherionCompile, 2, compileReused, compileData),
-        Step("ingest", PipelineSteps.IngestUpload, 3, importReused),
+        Step("release", PipelineSteps.ReleaseRecord, 3, releaseReused),
     ];
 
     private static IEnumerable<string> Codes(IEnumerable<PipelineStepRun> steps) => PipelineRunNotes.For([.. steps]).Select(n => n.Code);
 
     [Fact]
-    public void A_build_that_reused_its_compile_and_its_import_says_nothing_has_changed()
+    public void A_build_that_reused_its_compile_and_its_release_says_nothing_has_changed()
     {
-        var notes = PipelineRunNotes.For(Build(compileReused: true, importReused: true));
+        var notes = PipelineRunNotes.For(Build(compileReused: true, releaseReused: true));
 
         notes.Select(n => n.Code).ShouldBe([PipelineRunNotes.Unchanged]);
         notes[0].Message.ShouldStartWith("Nothing this survey reads has changed.");
@@ -37,8 +37,8 @@ public class PipelineRunNotesTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(false, false)]
-    public void Nothing_changed_needs_both_the_compile_and_the_import_reused(bool compileReused, bool importReused) =>
-        Codes(Build(compileReused, importReused)).ShouldNotContain(PipelineRunNotes.Unchanged);
+    public void Nothing_changed_needs_both_the_compile_and_the_release_reused(bool compileReused, bool releaseReused) =>
+        Codes(Build(compileReused, releaseReused)).ShouldNotContain(PipelineRunNotes.Unchanged);
 
     [Fact]
     public void A_reading_that_could_not_tell_says_the_whole_commit_is_compiled()

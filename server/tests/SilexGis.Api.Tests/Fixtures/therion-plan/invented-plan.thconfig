@@ -1,0 +1,8 @@
+encoding utf-8
+source invented-plan.th
+layout sheet
+  scale 1 500
+endlayout
+select plan@invented
+export map -proj plan -layout sheet -o invented-plan.pdf
+export map -proj plan -layout sheet -fmt bbox -o invented-plan.bbox

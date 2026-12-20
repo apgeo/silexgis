@@ -128,7 +128,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         var plan = RunPlan.Parse(run.Plan!).ShouldNotBeNull();
         plan.Run.DefinitionSource.ShouldBe("repository");
         plan.Run.Template.ShouldBeNull();
-        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.survey", "compile.survey", "ingest"]);
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.survey", "compile.survey", "release"]);
 
         // What the compiler was asked for is what the file says.
         var compile = plan.Steps.Single(s => s.Id == "compile.survey").Parameters;
@@ -139,14 +139,17 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-        var upload = await db.SurveyUploads.AsNoTracking().SingleAsync(u => u.Id == run.SurveyUploadId);
-        var options = RepositoryBuildOptions.Read(upload.Options).ShouldNotBeNull();
-        options.Thconfig.ShouldBe("therion/main.thconfig");
-        options.MapScale.ShouldBe(250);
-        options.TargetId.ShouldBe("survey");
-        options.DefinitionHash.ShouldBe(run.DefinitionHash);
-        options.OutputIds.ShouldNotBeNull()["plan-pdf"].ShouldBe("plan");
-        options.OutputIds["3d"].ShouldBe("3d");
+        // The release records the file's definition and holds each output under the id the file gave it.
+        var release = await db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == run.ReleaseId);
+        release.DefinitionHash.ShouldBe(run.DefinitionHash);
+        release.DefinitionSource.ShouldBe(PipelineDefinitionSource.Repository);
+        release.CommitSha.ShouldBe(commit);
+        var manifest = await db.PipelineReleaseOutputs.AsNoTracking().Where(o => o.PipelineReleaseId == release.Id)
+            .Select(o => new { o.TargetId, o.OutputId, o.Export }).ToListAsync();
+        manifest.ShouldAllBe(o => o.TargetId == "survey");
+        manifest.Single(o => o.Export == "plan-pdf").OutputId.ShouldBe("plan");
+        manifest.Single(o => o.Export == "3d").OutputId.ShouldBe("3d");
+        (await db.SurveyUploads.AsNoTracking().CountAsync(u => u.CaveFeatureId == release.CoveredCaves[0])).ShouldBe(0);
 
         // The compile's outputs are stored under the ids the file gave them.
         var compileStep = await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.PipelineRunId == runId && s.StepId == "compile.survey");
@@ -229,7 +232,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         run.Status.ShouldBe(PipelineStatus.Failed, name);
         run.ErrorCode.ShouldBe(code, name);
         run.ErrorMessage.ShouldBe(PipelineFailureSentences.For(code));
-        run.SurveyUploadId.ShouldBeNull();
+        run.ReleaseId.ShouldBeNull();
         run.Plan.ShouldBeNull();
         compiler.Calls.ShouldBe(calls);
 
@@ -260,7 +263,7 @@ public sealed class PipelineFileBuildTests : IAsyncLifetime, IDisposable, IClass
         var built = await RunAsync(await BuildAndRunAsync(projectId));
 
         built.Status.ShouldBe(PipelineStatus.Succeeded, built.ErrorCode);
-        built.SurveyUploadId.ShouldNotBeNull();
+        built.ReleaseId.ShouldNotBeNull();
         built.DefinitionSource.ShouldBe(PipelineDefinitionSource.Repository);
     }
 

@@ -203,15 +203,26 @@ public sealed class PipelineSchemasTests
         var parameters = new JsonObject
         {
             ["target"] = "main", ["thconfig"] = "a", ["scale"] = 500, ["exports"] = new JsonArray("lox", "3d"),
-            ["outputIds"] = new JsonObject { ["lox"] = "model", ["3d"] = "3d" },
+            ["outputIds"] = new JsonObject { ["lox"] = "model", ["3d"] = "3d" }, ["ownExports"] = true,
+            ["take"] = new JsonArray(new JsonObject { ["id"] = "outline", ["path"] = "cave/outline.kml" }),
         };
         Problems(compile, parameters).ShouldBeEmpty("the compile's parameters");
+        Problems(compile, Changed(parameters, p => p["take"]![0]!["id"] = name)).ShouldNotBeEmpty("the id of a taken file");
         Problems(compile, Changed(parameters, p => p["target"] = name)).ShouldNotBeEmpty("the compile's target");
         Problems(compile, Changed(parameters, p => p["outputIds"]!["lox"] = name)).ShouldNotBeEmpty("the compile's output id");
 
-        var ingest = PipelineSteps.Find(PipelineSteps.IngestArchive)!.ParameterSchemaJson;
-        Problems(ingest, new JsonObject { ["into"] = "survey-upload", ["mode"] = "archive", ["target"] = "main" }).ShouldBeEmpty("the import's parameters");
-        Problems(ingest, new JsonObject { ["into"] = "survey-upload", ["mode"] = "archive", ["target"] = name }).ShouldNotBeEmpty("the import's target");
+        var release = PipelineSteps.Find(PipelineSteps.ReleaseRecord)!.ParameterSchemaJson;
+        JsonObject ReleaseOf(string target) => new()
+        {
+            ["mode"] = "archive",
+            ["targets"] = new JsonArray(new JsonObject
+            {
+                ["id"] = target, ["thconfig"] = "a", ["scale"] = 500, ["outputs"] = new JsonArray(),
+                ["caveRecord"] = new JsonObject { ["length"] = "keep", ["depth"] = "keep" },
+            }),
+        };
+        Problems(release, ReleaseOf("main")).ShouldBeEmpty("the release's parameters");
+        Problems(release, ReleaseOf(name)).ShouldNotBeEmpty("the release's target");
 
         var output = new JsonObject { ["port"] = "outputs", ["path"] = "a.lox", ["sha256"] = new string('a', 64), ["sizeBytes"] = 1, ["outputId"] = "model" };
         var stepResult = new JsonObject
@@ -226,6 +237,46 @@ public sealed class PipelineSchemasTests
 
         RunPlan.IsStepId(name).ShouldBeFalse();
         RunPlan.IsStepId("compile." + name).ShouldBeFalse();
+    }
+
+    // A build of several targets that keeps its own exports, takes files and records a release plans
+    // whole, each step's parameters against its type's schema, with a compiler and without one.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_plan_of_several_targets_with_taken_files_and_a_release_checks_whole(bool compiler)
+    {
+        var read = Infrastructure.Pipelines.Planning.PipelineYamlReader.Read(System.Text.Encoding.UTF8.GetBytes("""
+            version: 1
+            kind: therion-project
+            targets:
+              - id: north
+                thconfig: north/main.thconfig
+                ownExports: true
+                caveRecord: { length: update }
+                outputs:
+                  - lox
+                  - id: plan
+                    export: { type: map, format: pdf, projection: plan }
+                    publish: { to: document, title: North plan, overlay: { kind: map-sheet } }
+                  - id: outline
+                    from-thconfig: north/outline.kml
+                    publish: { to: vector-layer }
+              - id: south
+                thconfig: south/main.thconfig
+            """));
+        var result = Infrastructure.Pipelines.Planning.PipelineFileValidator.Validate(read.Root!, read.Positions, read.PlainScalars);
+        var definition = result.Definition.ShouldNotBeNull(string.Join("; ", result.Problems.Select(p => p.Message)));
+
+        var planned = PipelinePlanner.Plan(new PlannerInput(
+            Guid.NewGuid(), Guid.NewGuid(), "refs/heads/main", new string('c', 40), null,
+            JsonSerializer.SerializeToElement(new Dictionary<string, string?> { ["ref"] = "refs/heads/main", ["commit"] = null }),
+            [.. definition.Targets.Select(t => t.ToPlannerTarget())], definition.Hash(), PipelineDefinitionSource.Repository, null, 500, ["lox"], [],
+            new CompilerState(Available: compiler, Confined: compiler, TimeoutSeconds: 600), null, null));
+
+        var plan = planned.Plan.ShouldNotBeNull(string.Join("; ", planned.Problems.Select(p => p.Message)));
+        plan.Steps[^1].Type.ShouldBe(PipelineSteps.ReleaseRecord);
+        PipelineSchemaValidation.PlanProblems(plan, new PipelineStepCatalogue()).ShouldBeEmpty();
     }
 
     // Whatever the plan would refuse the file refuses first: every id the file's grammar takes makes
@@ -258,7 +309,7 @@ public sealed class PipelineSchemasTests
         var planned = PipelinePlanner.Plan(new PlannerInput(
             Guid.NewGuid(), Guid.NewGuid(), "refs/heads/main", new string('c', 40), null,
             JsonSerializer.SerializeToElement(new Dictionary<string, string?> { ["ref"] = "refs/heads/main", ["commit"] = null }),
-            definition.Targets[0].ToPlannerTarget(), definition.Hash(), PipelineDefinitionSource.Repository, null, 500, ["lox"], [],
+            [definition.Targets[0].ToPlannerTarget()], definition.Hash(), PipelineDefinitionSource.Repository, null, 500, ["lox"], [],
             new CompilerState(Available: true, Confined: true, TimeoutSeconds: 600), null, null));
 
         var plan = planned.Plan.ShouldNotBeNull(string.Join("; ", planned.Problems.Select(p => p.Message)));
@@ -266,7 +317,7 @@ public sealed class PipelineSchemasTests
     }
 
     // Every plan the planner makes passes the engine's own check, each step's parameters against its
-    // type's schema: the four steps with a compiler, the fetch and the archive without one, and a
+    // type's schema: the four steps with a compiler, the fetch and the archive's release without one, and a
     // target that asks to compile every commit.
     [Theory]
     [InlineData(true, false)]
@@ -284,13 +335,13 @@ public sealed class PipelineSchemasTests
         var planned = PipelinePlanner.Plan(new PlannerInput(
             Guid.NewGuid(), Guid.NewGuid(), "refs/heads/main", new string('c', 40), null,
             JsonSerializer.SerializeToElement(new Dictionary<string, string?> { ["ref"] = "refs/heads/main", ["commit"] = null }),
-            definition.Targets[0].ToPlannerTarget(), definition.Hash(), PipelineDefinitionSource.Repository, null, 500, ["lox", "plan-pdf"], [],
+            [definition.Targets[0].ToPlannerTarget()], definition.Hash(), PipelineDefinitionSource.Repository, null, 500, ["lox", "plan-pdf"], [],
             new CompilerState(Available: compiler, Confined: compiler, TimeoutSeconds: 600), null, null));
 
         var plan = planned.Plan.ShouldNotBeNull(string.Join("; ", planned.Problems.Select(p => p.Message)));
         plan.Steps.Select(s => s.Type).ShouldBe(compiler
-            ? [PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.IngestUpload]
-            : [PipelineSteps.GitFetch, PipelineSteps.IngestArchive]);
+            ? [PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.ReleaseRecord]
+            : [PipelineSteps.GitFetch, PipelineSteps.ReleaseRecord]);
         PipelineSchemaValidation.PlanProblems(plan, new PipelineStepCatalogue()).ShouldBeEmpty();
         if (compiler)
         {

@@ -90,12 +90,12 @@ public sealed class PipelineRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Every_entry_of_a_commits_archive_carries_the_commits_committer_time()
+    public async Task Every_entry_of_a_snapshot_carries_the_commits_committer_time_and_no_header_names_the_commit()
     {
         // A build reads the commit's time off the snapshot's entries rather than asking git again:
-        // archiving a commit (not a tree) stamps every entry, directories included, with the
-        // committer's time — not the author's, which is set apart here to tell the two apart —
-        // and a global header names the commit.
+        // the fetch archives the commit's tree and stamps every entry, directories included, with
+        // the committer's time — not the author's, which is set apart here to tell the two apart.
+        // An archive of a tree carries no global header naming a commit.
         var repository = TestGitRepository.Create(root);
         System.IO.File.WriteAllText(Path.Combine(repository.Path, "thconfig"), "source cave.th\n");
         Directory.CreateDirectory(Path.Combine(repository.Path, "data"));
@@ -128,7 +128,7 @@ public sealed class PipelineRepositoryTests : IDisposable
             }
         }
 
-        named.ShouldBe(head);
+        named.ShouldBeNull();
         times.Count.ShouldBe(3);
         times.ShouldAllBe(t => t == committed);
     }

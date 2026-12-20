@@ -22,7 +22,7 @@ public class PipelinePlannerTests
             "0123456789abcdef0123456789abcdef01234567",
             null,
             JsonSerializer.SerializeToElement(new Dictionary<string, string?> { ["ref"] = "refs/heads/main", ["commit"] = null }),
-            target.ToPlannerTarget(),
+            [target.ToPlannerTarget()],
             definition.Hash(),
             PipelineDefinitionSource.Repository,
             template,
@@ -44,7 +44,7 @@ public class PipelinePlannerTests
 
         var plan = PipelinePlanner.Plan(Input(target)).Plan.ShouldNotBeNull();
 
-        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.survey", "compile.survey", "ingest"]);
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.survey", "compile.survey", "release"]);
         plan.Run.DefinitionSource.ShouldBe("repository");
         plan.Run.Template.ShouldBeNull();
         var compile = Parameters(plan, "compile.survey");
@@ -59,7 +59,9 @@ public class PipelinePlannerTests
         ids.GetProperty("lox").GetString().ShouldBe("model");
         ids.GetProperty("plan-pdf").GetString().ShouldBe("plan");
         ids.GetProperty("3d").GetString().ShouldBe("3d");
-        Parameters(plan, "ingest").GetProperty("outputIds").GetRawText().ShouldBe(ids.GetRawText());
+        Parameters(plan, "release").GetProperty("targets")[0].GetProperty("outputs").EnumerateArray()
+            .Select(o => (o.GetProperty("id").GetString(), o.GetProperty("export").GetString()))
+            .ShouldBe([("model", "lox"), ("3d", "3d"), ("plan", "plan-pdf")]);
         RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
     }
 
@@ -123,7 +125,7 @@ public class PipelinePlannerTests
     }
 
     [Fact]
-    public void With_a_compiler_the_reading_feeds_the_compile_and_the_import_and_both_still_get_the_snapshot()
+    public void With_a_compiler_the_reading_feeds_the_compile_and_the_release_follows_it_given_the_compiles_files_and_log()
     {
         var plan = PipelinePlanner.Plan(Input(new PipelineTarget("main", "cave/thconfig", null, null))).Plan.ShouldNotBeNull();
 
@@ -131,7 +133,7 @@ public class PipelinePlannerTests
             ("fetch", PipelineSteps.GitFetch),
             ("inputs.main", PipelineSteps.TherionInputs),
             ("compile.main", PipelineSteps.TherionCompile),
-            ("ingest", PipelineSteps.IngestUpload),
+            ("release", PipelineSteps.ReleaseRecord),
         ]);
         var inputs = plan.Steps.Single(s => s.Id == "inputs.main");
         inputs.DependsOn.ShouldBe(["fetch"]);
@@ -142,13 +144,11 @@ public class PipelinePlannerTests
         compile.DependsOn.ShouldBe(["fetch", "inputs.main"]);
         compile.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([("source", "fetch", "source"), ("inputs", "inputs.main", "inputs")]);
 
-        var ingest = plan.Steps.Single(s => s.Id == "ingest");
-        ingest.DependsOn.ShouldBe(["fetch", "inputs.main", "compile.main"]);
-        ingest.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([
-            ("source", "fetch", "source"), ("inputs", "inputs.main", "inputs"), ("config", "compile.main", "config"),
-            ("outputs", "compile.main", "outputs"), ("log", "compile.main", "log"),
-        ]);
-        Parameters(plan, "ingest").GetProperty("mode").GetString().ShouldBe("compiled");
+        var release = plan.Steps.Single(s => s.Id == "release");
+        release.DependsOn.ShouldBe(["fetch", "inputs.main", "compile.main"]);
+        release.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([("outputs", "compile.main", "outputs"), ("log", "compile.main", "log")]);
+        release.Target.ShouldBeNull();
+        Parameters(plan, "release").GetProperty("mode").GetString().ShouldBe("compiled");
         RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
     }
 
@@ -188,19 +188,178 @@ public class PipelinePlannerTests
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public void Without_a_usable_compiler_the_commit_is_archived_in_two_steps_keyed_on_its_snapshot(bool available, bool confined)
+    public void Without_a_usable_compiler_a_release_of_the_archive_is_recorded_in_two_steps_keyed_on_its_snapshot(bool available, bool confined)
     {
         var plan = PipelinePlanner.Plan(Input(
                 new PipelineTarget("main", "thconfig", null, null), compiler: new CompilerState(available, confined, 600)))
             .Plan.ShouldNotBeNull();
 
-        plan.Steps.Select(s => (s.Id, s.Type)).ShouldBe([("fetch", PipelineSteps.GitFetch), ("ingest", PipelineSteps.IngestArchive)]);
-        var archive = plan.Steps.Single(s => s.Id == "ingest");
+        plan.Steps.Select(s => (s.Id, s.Type)).ShouldBe([("fetch", PipelineSteps.GitFetch), ("release", PipelineSteps.ReleaseRecord)]);
+        var archive = plan.Steps.Single(s => s.Id == "release");
         archive.DependsOn.ShouldBe(["fetch"]);
-        archive.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([("source", "fetch", "source")]);
-        Parameters(plan, "ingest").GetProperty("into").GetString().ShouldBe("survey-upload");
-        Parameters(plan, "ingest").GetProperty("mode").GetString().ShouldBe("archive");
+        archive.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([("snapshot", "fetch", "source")]);
+        Parameters(plan, "release").GetProperty("mode").GetString().ShouldBe("archive");
         plan.Warnings.ShouldNotBeNull().ShouldHaveSingleItem();
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+    }
+
+    private static PlannerInput Several(int? trialScale = null, CompilerState? compiler = null, params PipelineTarget[] targets) =>
+        Input(targets[0], compiler: compiler) with
+        {
+            Targets = [.. targets.Select(t => t.ToPlannerTarget())],
+            TrialScale = trialScale,
+        };
+
+    [Fact]
+    public void Several_targets_are_each_read_and_compiled_and_one_release_follows_them_all()
+    {
+        var plan = PipelinePlanner.Plan(Several(
+            targets: [new PipelineTarget("north", "north/main.thconfig", null, null), new PipelineTarget("south", "south/main.thconfig", 1000, null)]))
+            .Plan.ShouldNotBeNull();
+
+        plan.Steps.Select(s => (s.Id, s.Type, s.Target)).ShouldBe([
+            ("fetch", PipelineSteps.GitFetch, (string?)null),
+            ("inputs.north", PipelineSteps.TherionInputs, "north"),
+            ("compile.north", PipelineSteps.TherionCompile, "north"),
+            ("inputs.south", PipelineSteps.TherionInputs, "south"),
+            ("compile.south", PipelineSteps.TherionCompile, "south"),
+            ("release", PipelineSteps.ReleaseRecord, null),
+        ]);
+        var release = plan.Steps.Single(s => s.Id == "release");
+        release.DependsOn.ShouldBe(["fetch", "inputs.north", "compile.north", "inputs.south", "compile.south"]);
+        release.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([
+            ("outputs", "compile.north", "outputs"), ("log", "compile.north", "log"),
+            ("outputs", "compile.south", "outputs"), ("log", "compile.south", "log"),
+        ]);
+        var parameters = Parameters(plan, "release");
+        parameters.GetProperty("mode").GetString().ShouldBe("compiled");
+        parameters.GetProperty("targets").EnumerateArray().Select(t => (t.GetProperty("id").GetString(), t.GetProperty("scale").GetInt32()))
+            .ShouldBe([("north", 500), ("south", 1000)]);
+        Parameters(plan, "compile.south").GetProperty("thconfig").GetString().ShouldBe("south/main.thconfig");
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_trial_of_several_targets_compiles_each_and_records_nothing()
+    {
+        var plan = PipelinePlanner.Plan(Several(
+            trialScale: 2000, targets: [new PipelineTarget("north", "north.thconfig", null, null), new PipelineTarget("south", "south.thconfig", null, null)]))
+            .Plan.ShouldNotBeNull();
+
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "inputs.north", "compile.north", "inputs.south", "compile.south"]);
+        Parameters(plan, "compile.south").GetProperty("scale").GetInt32().ShouldBe(2000);
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void No_plan_a_build_makes_imports_into_the_cave_and_every_build_but_a_trial_ends_with_its_release()
+    {
+        var one = PipelinePlanner.Plan(Several(targets: [new PipelineTarget("main", "main.thconfig", null, null)])).Plan.ShouldNotBeNull();
+        var archive = PipelinePlanner.Plan(Several(
+            compiler: new CompilerState(false, false, 600), targets: [new PipelineTarget("main", "main.thconfig", null, null)])).Plan.ShouldNotBeNull();
+        var trial = PipelinePlanner.Plan(Several(trialScale: 2000, targets: [new PipelineTarget("main", "main.thconfig", null, null)])).Plan.ShouldNotBeNull();
+
+        foreach (var plan in new[] { one, archive, trial })
+        {
+            plan.Steps.ShouldAllBe(s => !s.Type.StartsWith("ingest.", StringComparison.Ordinal));
+        }
+
+        one.Steps[^1].Type.ShouldBe(PipelineSteps.ReleaseRecord);
+        archive.Steps[^1].Type.ShouldBe(PipelineSteps.ReleaseRecord);
+        trial.Steps[^1].Type.ShouldBe(PipelineSteps.TherionCompile);
+    }
+
+    [Fact]
+    public void Without_a_usable_compiler_a_release_of_the_archive_is_recorded_from_the_snapshot()
+    {
+        var plan = PipelinePlanner.Plan(Several(
+                compiler: new CompilerState(false, false, 600),
+                targets: [new PipelineTarget("north", "north.thconfig", null, null), new PipelineTarget("south", "south.thconfig", null, null)]))
+            .Plan.ShouldNotBeNull();
+
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "release"]);
+        var release = plan.Steps.Single(s => s.Id == "release");
+        release.DependsOn.ShouldBe(["fetch"]);
+        release.Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe([("snapshot", "fetch", "source")]);
+        Parameters(plan, "release").GetProperty("mode").GetString().ShouldBe("archive");
+        RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_plan_of_no_target_or_more_than_sixteen_is_refused()
+    {
+        PipelinePlanner.Plan(Several(targets: [new PipelineTarget("main", "main.thconfig", null, null)]) with { Targets = [] })
+            .Plan.ShouldBeNull();
+        var many = Enumerable.Range(0, 17).Select(i => new PipelineTarget($"t{i}", $"t{i}.thconfig", null, null)).ToArray();
+        PipelinePlanner.Plan(Several(targets: many)).Plan.ShouldBeNull();
+        PipelinePlanner.Plan(Several(targets: many[..16])).Plan.ShouldNotBeNull().Steps.Count.ShouldBe(1 + (16 * 2) + 1);
+    }
+
+    [Fact]
+    public void Own_exports_and_taken_files_reach_the_compile_and_the_reading_hears_only_of_kept_exports()
+    {
+        var own = new PipelineTarget("main", "cave/main.thconfig", null, [
+            new PipelineOutput("model", "lox"),
+            new PipelineOutput("outline", null) { FromThconfig = "cave/outline.kml", Publish = new PipelineOutputPublish("vector-layer") },
+        ]) { OwnExports = true };
+        var plain = new PipelineTarget("main", "cave/main.thconfig", null, [new PipelineOutput("model", "lox")]);
+
+        var plan = PipelinePlanner.Plan(Several(targets: [own])).Plan.ShouldNotBeNull();
+        var compile = Parameters(plan, "compile.main");
+        compile.GetProperty("ownExports").GetBoolean().ShouldBeTrue();
+        compile.GetProperty("take").EnumerateArray().Select(t => (t.GetProperty("id").GetString(), t.GetProperty("path").GetString()))
+            .ShouldBe([("outline", "cave/outline.kml")]);
+        compile.GetProperty("exports").EnumerateArray().Select(e => e.GetString()).ShouldBe(["lox"]);
+        Parameters(plan, "inputs.main").GetProperty("ownExports").GetBoolean().ShouldBeTrue();
+
+        // A build that keeps no exports of its own reads as it always read, so its reading is reused as before.
+        var before = PipelinePlanner.Plan(Several(targets: [plain])).Plan.ShouldNotBeNull();
+        Parameters(before, "inputs.main").TryGetProperty("ownExports", out _).ShouldBeFalse();
+        var compileBefore = Parameters(before, "compile.main");
+        compileBefore.GetProperty("ownExports").GetBoolean().ShouldBeFalse();
+        compileBefore.GetProperty("take").GetArrayLength().ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_target_that_names_only_taken_files_gets_the_outputs_always_built_and_not_the_defaults()
+    {
+        var target = new PipelineTarget("main", "main.thconfig", null, [new PipelineOutput("outline", null) { FromThconfig = "outline.kml" }])
+        {
+            OwnExports = true,
+        };
+
+        var plan = PipelinePlanner.Plan(Input(target, always: ["lox"])).Plan.ShouldNotBeNull();
+
+        Parameters(plan, "compile.main").GetProperty("exports").EnumerateArray().Select(e => e.GetString()).ShouldBe(["lox"]);
+    }
+
+    [Fact]
+    public void The_release_says_what_publishing_each_output_does_its_own_word_or_the_default()
+    {
+        var target = new PipelineTarget("main", "cave/main.thconfig", null, [
+            new PipelineOutput("model", "lox"),
+            new PipelineOutput("plan", "plan-pdf") { Publish = new PipelineOutputPublish("document", "Plan", null, new PipelineOverlay("map-sheet")) },
+            new PipelineOutput("csv", "csv"),
+            new PipelineOutput("outline", null) { FromThconfig = "cave/outline.kml", Publish = new PipelineOutputPublish("vector-layer") },
+            new PipelineOutput("atlas", null) { FromThconfig = "cave/atlas.pdf" },
+        ]) { OwnExports = true, CaveRecord = new PipelineCaveRecord(Length: "update") };
+
+        var plan = PipelinePlanner.Plan(Several(targets: [target])).Plan.ShouldNotBeNull();
+
+        var released = Parameters(plan, "release").GetProperty("targets")[0];
+        var outputs = released.GetProperty("outputs").EnumerateArray().ToDictionary(o => o.GetProperty("id").GetString()!);
+        outputs.Keys.ShouldBe(["model", "plan", "csv", "outline", "atlas"]);
+        (outputs["model"].GetProperty("export").GetString(), outputs["model"].GetProperty("publish").GetProperty("to").GetString(),
+            outputs["model"].GetProperty("publish").GetProperty("current").GetBoolean()).ShouldBe(("lox", "model", true));
+        var plan_ = outputs["plan"].GetProperty("publish");
+        (plan_.GetProperty("to").GetString(), plan_.GetProperty("title").GetString(), plan_.GetProperty("placement").GetString())
+            .ShouldBe(("document", "Plan", "manual"));
+        outputs["csv"].GetProperty("publish").GetProperty("to").GetString().ShouldBe("none");
+        (outputs["outline"].GetProperty("fromThconfig").GetString(), outputs["outline"].GetProperty("publish").GetProperty("to").GetString())
+            .ShouldBe(("cave/outline.kml", "vector-layer"));
+        outputs["atlas"].GetProperty("publish").GetProperty("to").GetString().ShouldBe("document");
+        released.GetProperty("caveRecord").GetProperty("length").GetString().ShouldBe("update");
+        released.GetProperty("caveRecord").GetProperty("depth").GetString().ShouldBe("keep");
         RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
     }
 }

@@ -1,0 +1,28 @@
+encoding utf-8
+survey invented -title "Invented cave for a test"
+
+  centreline
+    cs EPSG:3844
+    fix A 550000 480000 1000
+    fix B 550100 480000 1000
+    fix C 550100 480060 1000
+    fix D 550000 480060 1000
+  endcentreline
+
+  scrap s1 -projection plan -scale [0 0 100 0 0 0 100 0 m]
+    point 0 0 station -name A
+    point 100 0 station -name B
+    point 100 60 station -name C
+    point 0 60 station -name D
+    line wall -close on
+      0 0
+      100 0
+      100 60
+      0 60
+    endline
+  endscrap
+
+  map plan -projection plan
+    s1
+  endmap
+endsurvey

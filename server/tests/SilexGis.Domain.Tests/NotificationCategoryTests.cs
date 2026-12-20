@@ -54,6 +54,29 @@ public class NotificationCategoryTests
                     == NotificationChannelChoice.Off));
 
     [Fact]
+    public void A_watched_caves_map_update_reaches_the_inbox_at_once_and_mail_in_the_daily_summary()
+    {
+        // In-app and e-mail, never a text; the watcher's own choice. A club that pushes often
+        // updates the map often, so the mail starts gathered into the day's summary while the inbox
+        // shows each update as it happens; a watcher may change either.
+        NotificationCategories.Ceiling(NotificationCategory.MapUpdated)
+            .ShouldBe(NotificationChannelKind.InApp | NotificationChannelKind.Email);
+        NotificationCategories.IsUserConfigurable(NotificationCategory.MapUpdated).ShouldBeTrue();
+        NotificationCategories.IsAlwaysImmediate(NotificationCategory.MapUpdated).ShouldBeFalse();
+        NotificationCategories.Default(NotificationCategory.MapUpdated, NotificationChannelKind.InApp)
+            .ShouldBe(NotificationChannelChoice.Immediate);
+        NotificationCategories.Default(NotificationCategory.MapUpdated, NotificationChannelKind.Email)
+            .ShouldBe(NotificationChannelChoice.Daily);
+        NotificationCategories.Default(NotificationCategory.MapUpdated, NotificationChannelKind.Sms)
+            .ShouldBe(NotificationChannelChoice.Off);
+
+        // The only category whose mail starts in the summary: any other is a decision to name here.
+        NotificationCategories.All
+            .Where(c => NotificationCategories.Default(c, NotificationChannelKind.Email) == NotificationChannelChoice.Daily)
+            .ShouldBe([NotificationCategory.MapUpdated]);
+    }
+
+    [Fact]
     public void Only_a_message_worth_paying_for_may_ever_cost_money() =>
         // Most categories are a side effect of something that happened, and none of those is worth
         // a charge per recipient. Two are, and they are here for different reasons rather than by

@@ -28,8 +28,8 @@ namespace SilexGis.Api.Tests;
 
 /// <summary>
 /// A repository's build on the step engine as the application wires it: what is reused when
-/// nothing changed and what is not, the one notice a failed build sends, the sweep of the work
-/// folder, and a version a build made, which only a build runs again.
+/// nothing changed and what is not, the release a build records, the one notice a failed build
+/// sends, the sweep of the work folder, and a version an earlier build made, which only a build runs again.
 /// </summary>
 /// <remarks>
 /// Every repository is made by the test, on disk, of an invented Therion project, read through a
@@ -118,13 +118,13 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         engine.RunnerFor(StepPlacements.Api).ShouldBeOfType<InProcessStepRunner>();
         engine.RunnerFor(StepPlacements.TherionWorker).ShouldBeOfType<TherionCompileStepRunner>();
         scope.ServiceProvider.GetServices<IApiStep>().Select(s => s.Type).Order(StringComparer.Ordinal)
-            .ShouldBe(new[] { PipelineSteps.GitFetch, PipelineSteps.IngestUpload, PipelineSteps.IngestArchive, PipelineSteps.TherionInputs }.Order(StringComparer.Ordinal));
+            .ShouldBe(new[] { PipelineSteps.GitFetch, PipelineSteps.ReleaseRecord, PipelineSteps.TherionInputs }.Order(StringComparer.Ordinal));
         scope.ServiceProvider.GetServices<SilexGis.Infrastructure.Jobs.IProcessingJobHandler>()
             .ShouldNotContain(h => h.Kind == "pipeline-run");
     }
 
     [Fact]
-    public async Task Building_an_unchanged_commit_again_reuses_the_compile_and_the_import_and_makes_no_second_version()
+    public async Task Building_an_unchanged_commit_again_reuses_the_compile_and_the_release_step_and_records_no_second_release()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
@@ -137,17 +137,16 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         compiler.Calls.ShouldBe(calls);
         var runs = await RunsAsync(projectId);
         runs.ShouldAllBe(r => r.Status == PipelineStatus.Succeeded);
-        runs.Select(r => r.SurveyUploadId).Distinct().ShouldHaveSingleItem().ShouldNotBeNull();
+        runs.Select(r => r.ReleaseId).Distinct().ShouldHaveSingleItem().ShouldNotBeNull();
         var steps = await StepsAsync(second);
         steps["compile.main"].ReusedFromStepRunId.ShouldBe((await StepsAsync(first))["compile.main"].Id);
-        steps["ingest"].ReusedFromStepRunId.ShouldNotBeNull();
+        steps["release"].ReusedFromStepRunId.ShouldNotBeNull();
 
         // The fetch named the stored snapshot rather than fetching the commit again.
         using var data = JsonDocument.Parse(steps["fetch"].ResultData!);
         data.RootElement.GetProperty("shortCut").GetBoolean().ShouldBeTrue();
-        await using var scope = factory.Services.CreateAsyncScope();
-        (await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().SurveyUploads.AsNoTracking()
-            .CountAsync(u => u.CaveFeatureId == runs[0].CaveId)).ShouldBe(1);
+        (await ReleasesAsync(projectId)).ShouldBe(1);
+        (await VersionsAsync(runs[0].CaveId)).ShouldBe(0);
     }
 
     [Fact]
@@ -167,31 +166,37 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task An_import_whose_version_no_longer_stands_is_run_again_and_makes_a_new_version()
+    public async Task A_release_step_whose_release_is_no_longer_the_newest_is_run_again_and_records_a_new_release()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
         var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
         var first = await BuildAndRunAsync(projectId);
-        var firstUpload = (await RunsAsync(projectId)).Single().SurveyUploadId!.Value;
+        var firstRelease = (await RunsAsync(projectId)).Single().ReleaseId!.Value;
+
+        // A release of the link newer than the build's, as another build of other content leaves one.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().SurveyUploads.Where(u => u.Id == firstUpload)
-                .ExecuteUpdateAsync(x => x.SetProperty(u => u.Status, SurveyUploadStatus.Failed));
+            await PublishingTestData.ReleaseAsync(
+                scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(),
+                scope.ServiceProvider.GetRequiredService<SilexGis.Infrastructure.Pipelines.Store.PipelineArtefactStore>(),
+                projectId,
+                [new MadeUpOutput("main", "model", "model", "invented other model"u8.ToArray())]);
         }
 
         var second = await BuildAndRunAsync(projectId);
 
         var steps = await StepsAsync(second);
         steps["compile.main"].ReusedFromStepRunId.ShouldNotBeNull();
-        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
+        steps["release"].ReusedFromStepRunId.ShouldBeNull();
         var runs = await RunsAsync(projectId);
-        runs.Single(r => r.Id == second).SurveyUploadId.ShouldNotBe(firstUpload);
-        runs.Single(r => r.Id == first).SurveyUploadId.ShouldBe(firstUpload);
+        runs.Single(r => r.Id == second).ReleaseId.ShouldNotBe(firstRelease);
+        runs.Single(r => r.Id == first).ReleaseId.ShouldBe(firstRelease);
+        (await ReleasesAsync(projectId)).ShouldBe(3);
     }
 
     // What a build reads decides what is compiled again. Each case below is a commit, or a change of the
-    // build, and whether the compiler is called for it, whether a new version is made, and the note the
+    // build, and whether the compiler is called for it, whether a new release is recorded, and the note the
     // build's card shows.
 
     private const string MentioningSurvey =
@@ -210,11 +215,13 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         return await LinkAsync(await CreateCaveAsync(), repository.Url);
     }
 
-    private async Task<int> VersionsAsync(Guid projectId)
-    {
-        var caveId = (await RunsAsync(projectId))[0].CaveId;
-        return await WithDbAsync(db => db.SurveyUploads.AsNoTracking().CountAsync(u => u.CaveFeatureId == caveId));
-    }
+    /// <summary>How many releases the link's builds recorded.</summary>
+    private Task<int> ReleasesAsync(Guid projectId) =>
+        WithDbAsync(db => db.PipelineReleases.AsNoTracking().CountAsync(r => r.PipelineProjectId == projectId));
+
+    /// <summary>How many survey versions the cave has: a build writes none.</summary>
+    private Task<int> VersionsAsync(Guid caveId) =>
+        WithDbAsync(db => db.SurveyUploads.AsNoTracking().CountAsync(u => u.CaveFeatureId == caveId));
 
     private async Task<List<string>> NotesAsync(Guid runId)
     {
@@ -223,7 +230,7 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task Reuse_1_a_commit_that_changes_only_an_unread_file_is_not_compiled_and_makes_no_version()
+    public async Task Reuse_1_a_commit_that_changes_only_an_unread_file_is_not_compiled_and_records_no_release()
     {
         var repository = TestGitRepository.Create(filesRoot);
         var projectId = await ReadingProjectAsync(repository);
@@ -238,8 +245,8 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         steps["inputs.main"].Status.ShouldBe(PipelineStatus.Succeeded);
         steps["inputs.main"].ReusedFromStepRunId.ShouldBeNull();
         steps["compile.main"].ReusedFromStepRunId.ShouldNotBeNull();
-        steps["ingest"].ReusedFromStepRunId.ShouldNotBeNull();
-        (await VersionsAsync(projectId)).ShouldBe(1);
+        steps["release"].ReusedFromStepRunId.ShouldNotBeNull();
+        (await ReleasesAsync(projectId)).ShouldBe(1);
         (await NotesAsync(second)).ShouldBe([PipelineRunNotes.Unchanged]);
     }
 
@@ -247,7 +254,7 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     [InlineData("cave.th")]
     [InlineData("parts/deep/b.th")]
     [InlineData("sketches/one.txt")]
-    public async Task Reuse_2_3_4_a_commit_that_changes_a_read_file_is_compiled_and_makes_a_version(string changed)
+    public async Task Reuse_2_3_4_a_commit_that_changes_a_read_file_is_compiled_and_records_a_release(string changed)
     {
         // cave.th is named by the configuration; parts/deep/b.th only from a nested file, by its path
         // from the root; sketches/one.txt only as a file under a directory a file names.
@@ -256,14 +263,16 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         await BuildAndRunAsync(projectId);
         var calls = compiler.Calls;
 
+        // The compile of the change writes other bytes, as Therion's of other sources would.
         repository.Commit((changed, "# an invented change\n" + (changed == "cave.th" ? MentioningSurvey : string.Empty)));
+        compiler.WritesOtherBytes = true;
         var second = await BuildAndRunAsync(projectId);
 
         compiler.Calls.ShouldBe(calls + 1);
         var steps = await StepsAsync(second);
         steps["compile.main"].ReusedFromStepRunId.ShouldBeNull();
-        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
-        (await VersionsAsync(projectId)).ShouldBe(2);
+        steps["release"].ReusedFromStepRunId.ShouldBeNull();
+        (await ReleasesAsync(projectId)).ShouldBe(2);
         (await NotesAsync(second)).ShouldBeEmpty();
     }
 
@@ -331,21 +340,23 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task Reuse_8_without_a_compiler_a_second_commit_is_archived_as_a_new_version()
+    public async Task Reuse_8_without_a_compiler_a_second_commit_is_recorded_as_a_new_archive_release()
     {
         compiler.AvailableNow = false;
         var repository = TestGitRepository.Create(filesRoot);
         var projectId = await ReadingProjectAsync(repository);
         var first = await BuildAndRunAsync(projectId);
-        (await StepsAsync(first)).Keys.Order(StringComparer.Ordinal).ShouldBe(["fetch", "ingest"]);
+        (await StepsAsync(first)).Keys.Order(StringComparer.Ordinal).ShouldBe(["fetch", "release"]);
 
         repository.Commit(("README.md", "Still nothing a build reads, said otherwise.\n"));
         var second = await BuildAndRunAsync(projectId);
 
         var steps = await StepsAsync(second);
-        steps["ingest"].Status.ShouldBe(PipelineStatus.Succeeded);
-        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
-        (await VersionsAsync(projectId)).ShouldBe(2);
+        steps["release"].Status.ShouldBe(PipelineStatus.Succeeded);
+        steps["release"].ReusedFromStepRunId.ShouldBeNull();
+        (await ReleasesAsync(projectId)).ShouldBe(2);
+        (await WithDbAsync(db => db.PipelineReleases.AsNoTracking().Where(r => r.PipelineProjectId == projectId).AllAsync(r => r.ArchiveOnly)))
+            .ShouldBeTrue();
         compiler.Calls.ShouldBe(0);
     }
 
@@ -365,19 +376,21 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         steps["inputs.main"].ReusedFromStepRunId.ShouldBeNull();
         steps["inputs.main"].Status.ShouldBe(PipelineStatus.Succeeded);
         steps["compile.main"].ReusedFromStepRunId.ShouldBe(earlier["compile.main"].Id);
-        steps["ingest"].ReusedFromStepRunId.ShouldBe(earlier["ingest"].Id);
-        (await VersionsAsync(projectId)).ShouldBe(1);
+        steps["release"].ReusedFromStepRunId.ShouldBe(earlier["release"].Id);
+        (await ReleasesAsync(projectId)).ShouldBe(1);
         (await NotesAsync(second)).ShouldBe([PipelineRunNotes.Unchanged]);
     }
 
     [Fact]
-    public async Task Reuse_10_going_back_to_earlier_content_reuses_its_compile_and_makes_a_new_newest_version()
+    public async Task Reuse_10_going_back_to_earlier_content_reuses_its_compile_and_records_a_new_newest_release()
     {
         var repository = TestGitRepository.Create(filesRoot);
         var projectId = await ReadingProjectAsync(repository);
         var a = await BuildAndRunAsync(projectId);
         repository.Commit(("cave.th", "# an invented change\n" + MentioningSurvey));
+        compiler.WritesOtherBytes = true;
         var b = await BuildAndRunAsync(projectId);
+        compiler.WritesOtherBytes = false;
         var calls = compiler.Calls;
 
         repository.Commit(("cave.th", MentioningSurvey));
@@ -386,15 +399,15 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         compiler.Calls.ShouldBe(calls);
         var steps = await StepsAsync(back);
         steps["compile.main"].ReusedFromStepRunId.ShouldBe((await StepsAsync(a))["compile.main"].Id);
-        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
-        steps["ingest"].Status.ShouldBe(PipelineStatus.Succeeded);
-        (await VersionsAsync(projectId)).ShouldBe(3);
+        steps["release"].ReusedFromStepRunId.ShouldBeNull();
+        steps["release"].Status.ShouldBe(PipelineStatus.Succeeded);
+        (await ReleasesAsync(projectId)).ShouldBe(3);
         (await NotesAsync(back)).ShouldBeEmpty();
 
         var runs = await RunsAsync(projectId);
-        var made = runs.Single(r => r.Id == back).SurveyUploadId.ShouldNotBeNull();
-        var newest = await WithDbAsync(db => db.SurveyUploads.AsNoTracking()
-            .Where(u => u.CaveFeatureId == runs[0].CaveId).OrderByDescending(u => u.VersionAt).Select(u => u.Id).FirstAsync());
+        var made = runs.Single(r => r.Id == back).ReleaseId.ShouldNotBeNull();
+        var newest = await WithDbAsync(db => db.PipelineReleases.AsNoTracking()
+            .Where(r => r.PipelineProjectId == projectId).OrderByDescending(r => r.Number).Select(r => r.Id).FirstAsync());
         newest.ShouldBe(made);
         var outputs = await WithDbAsync(db => db.PipelineArtefacts.AsNoTracking()
             .Where(x => x.Port == "outputs" && (x.PipelineRunId == a || x.PipelineRunId == back))
@@ -406,22 +419,35 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task Reuse_11_another_upload_of_the_survey_between_two_builds_of_one_content_is_imported_again()
+    public async Task Reuse_11_another_upload_of_the_survey_between_two_builds_of_one_content_leaves_the_release_standing()
     {
         var repository = TestGitRepository.Create(filesRoot);
         var projectId = await ReadingProjectAsync(repository);
         var first = await BuildAndRunAsync(projectId);
-        var built = (await RunsAsync(projectId)).Single().SurveyUploadId!.Value;
+        var built = (await RunsAsync(projectId)).Single().ReleaseId!.Value;
+        var caveId = (await RunsAsync(projectId)).Single().CaveId;
 
-        // A device's upload of the same survey, made after the build's: the build's version no longer stands newest.
+        // A device's upload of the survey, made after the build: a survey version of the cave, which
+        // is no release of the link and leaves the link's newest release the newest.
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-            var upload = await db.SurveyUploads.AsNoTracking().SingleAsync(u => u.Id == built);
-            upload.Id = Guid.CreateVersion7();
-            upload.VersionAt = upload.VersionAt.AddMinutes(1);
-            upload.Source = SurveyOrigin.TopoDroid;
-            db.SurveyUploads.Add(upload);
+            var survey = new CaveSurvey { CaveFeatureId = caveId, Title = "Invented survey", Source = SurveyOrigin.TopoDroid };
+            db.CaveSurveys.Add(survey);
+            var batch = new UploadBatch { StartedByUserId = ownerId, Source = UploadSource.Interactive, Label = "invented upload" };
+            db.UploadBatches.Add(batch);
+            db.SurveyUploads.Add(new SurveyUpload
+            {
+                CaveFeatureId = caveId,
+                CaveSurveyId = survey.Id,
+                UploadBatchId = batch.Id,
+                Source = SurveyOrigin.TopoDroid,
+                SurveyTitle = "Invented survey",
+                VersionAt = DateTimeOffset.UtcNow.AddMinutes(1),
+                RequestedBy = ownerId,
+                ExpiresAt = DateTimeOffset.UtcNow.AddHours(24),
+                Status = SurveyUploadStatus.Succeeded,
+            });
             await db.SaveChangesAsync();
         }
 
@@ -429,9 +455,9 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
 
         var steps = await StepsAsync(second);
         steps["compile.main"].ReusedFromStepRunId.ShouldBe((await StepsAsync(first))["compile.main"].Id);
-        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
-        (await RunsAsync(projectId)).Single(r => r.Id == second).SurveyUploadId.ShouldNotBe(built);
-        (await NotesAsync(second)).ShouldBeEmpty();
+        steps["release"].ReusedFromStepRunId.ShouldBe((await StepsAsync(first))["release"].Id);
+        (await RunsAsync(projectId)).Single(r => r.Id == second).ReleaseId.ShouldBe(built);
+        (await NotesAsync(second)).ShouldBe([PipelineRunNotes.Unchanged]);
     }
 
     [Fact]
@@ -598,7 +624,11 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
 
             compiler.Calls.ShouldBe(calls + 1);
             (await StepsAsync(compiled))["compile.main"].ReusedFromStepRunId.ShouldBeNull();
-            (await VersionsAsync(projectId)).ShouldBe(2);
+
+            // The compile ran again and made the same files with the same compiler: the release
+            // that stands still describes them, and no second one is recorded.
+            (await StepsAsync(compiled))["release"].ReusedFromStepRunId.ShouldNotBeNull();
+            (await ReleasesAsync(projectId)).ShouldBe(1);
             (await NotesAsync(compiled)).ShouldBe([PipelineRunNotes.EveryCommit]);
         }
         finally
@@ -612,20 +642,19 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
             (await admin.SendAsync(off)).StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
-        // Switched off again, the next unread change reuses the first compile but imports once more:
-        // the newest version came of the every-commit build, whose reading held its commit, and an
-        // import stands in only while its version is the newest. The change after that is reused whole.
+        // Switched off again, the next unread change reuses the first compile and the release that
+        // stands: nothing it reads changed, and the release is still the newest. So does the one after.
         repository.Commit(("README.md", "Said a third way.\n"));
         var back = await BuildAndRunAsync(projectId);
         compiler.Calls.ShouldBe(calls + 1);
         (await StepsAsync(back))["compile.main"].ReusedFromStepRunId.ShouldNotBeNull();
-        (await VersionsAsync(projectId)).ShouldBe(3);
-        (await NotesAsync(back)).ShouldBeEmpty();
+        (await ReleasesAsync(projectId)).ShouldBe(1);
+        (await NotesAsync(back)).ShouldBe([PipelineRunNotes.Unchanged]);
 
         repository.Commit(("README.md", "Said a fourth way.\n"));
         var reused = await BuildAndRunAsync(projectId);
         compiler.Calls.ShouldBe(calls + 1);
-        (await VersionsAsync(projectId)).ShouldBe(3);
+        (await ReleasesAsync(projectId)).ShouldBe(1);
         (await NotesAsync(reused)).ShouldBe([PipelineRunNotes.Unchanged]);
     }
 
@@ -750,13 +779,63 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task A_version_a_build_made_is_not_run_again_on_its_own_and_an_old_upload_run_of_one_ends_as_interrupted()
+    public async Task A_version_an_earlier_build_made_is_not_run_again_on_its_own_and_an_old_upload_run_of_one_ends_as_interrupted()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
-        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
+        var caveId = await CreateCaveAsync();
+        var projectId = await LinkAsync(caveId, repository.Url);
         await BuildAndRunAsync(projectId);
-        var uploadId = (await RunsAsync(projectId)).Single().SurveyUploadId!.Value;
+        var runId = (await RunsAsync(projectId)).Single().Id;
+
+        // A survey version as builds made them before builds recorded releases: the build's options
+        // on a Therion version of the cave, with the archive of the commit it was made of.
+        Guid uploadId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var bytes = System.Text.Encoding.UTF8.GetBytes("an invented archive of a commit");
+            string path;
+            await using (var stream = new MemoryStream(bytes))
+            {
+                path = await scope.ServiceProvider.GetRequiredService<IFileStore>().SaveAsync(stream, ".zip");
+            }
+
+            var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+            var archive = scope.ServiceProvider.GetRequiredService<SilexGis.Infrastructure.Documents.DocumentWriteService>().Create(
+                new SilexGis.Infrastructure.Documents.StoredContent(path, "commit.zip", "application/zip", bytes.Length, sha, FileKind.Survey),
+                "Invented commit", ownerId, ownerId);
+            var survey = new CaveSurvey { CaveFeatureId = caveId, Title = "Invented survey", Source = SurveyOrigin.Therion };
+            db.CaveSurveys.Add(survey);
+            var batch = new UploadBatch { StartedByUserId = ownerId, Source = UploadSource.Interactive, Label = "invented build" };
+            db.UploadBatches.Add(batch);
+            var upload = new SurveyUpload
+            {
+                CaveFeatureId = caveId,
+                CaveSurveyId = survey.Id,
+                UploadBatchId = batch.Id,
+                Source = SurveyOrigin.Therion,
+                SurveyTitle = "Invented survey",
+                VersionAt = DateTimeOffset.UtcNow,
+                RequestedBy = ownerId,
+                ExpiresAt = DateTimeOffset.UtcNow.AddHours(24),
+                Status = SurveyUploadStatus.Succeeded,
+                Options = new RepositoryBuildOptions(true, ["lox"], 500, runId, new string('c', 40), "thconfig").ToJson(),
+            };
+            db.SurveyUploads.Add(upload);
+            db.SurveyUploadFiles.Add(new SurveyUploadFile
+            {
+                SurveyUploadId = upload.Id,
+                Name = "commit.zip",
+                Role = SurveyUploadFileRole.Archive,
+                Status = SurveyUploadFileStatus.Stored,
+                DeclaredSize = bytes.Length,
+                DocumentId = archive.Version.DocumentId,
+                Sha256 = sha,
+            });
+            await db.SaveChangesAsync();
+            uploadId = upload.Id;
+        }
 
         var rerun = await owner.PostAsJsonAsync($"/api/v1/survey-uploads/{uploadId}/rerun", new { });
         rerun.StatusCode.ShouldBe(HttpStatusCode.Conflict);
@@ -858,15 +937,15 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         (await StepsAsync(first))["compile.main"].ToolVersion.ShouldBe(FakeSurveyCompiler.FakeVersion);
 
         // The new compiler wrote the same files and the same log, so only the compiler's version
-        // tells the import apart: the new version records the compiler that made it.
-        var imported = (await StepsAsync(second))["ingest"];
-        imported.Status.ShouldBe(PipelineStatus.Succeeded);
-        imported.ReusedFromStepRunId.ShouldBeNull();
+        // tells the release step apart: the new release records the compiler that made it.
+        var recorded = (await StepsAsync(second))["release"];
+        recorded.Status.ShouldBe(PipelineStatus.Succeeded);
+        recorded.ReusedFromStepRunId.ShouldBeNull();
         var runs = await RunsAsync(projectId);
-        var made = runs.Single(r => r.Id == second).SurveyUploadId.ShouldNotBeNull();
-        made.ShouldNotBe(runs.Single(r => r.Id == first).SurveyUploadId!.Value);
-        (await WithDbAsync(db => db.SurveyUploads.AsNoTracking().Where(u => u.Id == made).Select(u => u.CompilerVersion).SingleAsync()))
-            .ShouldBe("fake-compiler 2.0");
+        var made = runs.Single(r => r.Id == second).ReleaseId.ShouldNotBeNull();
+        made.ShouldNotBe(runs.Single(r => r.Id == first).ReleaseId!.Value);
+        var tools = await WithDbAsync(db => db.PipelineReleases.AsNoTracking().Where(r => r.Id == made).Select(r => r.Tools).SingleAsync());
+        JsonDocument.Parse(tools).RootElement.GetProperty("main").GetProperty("toolVersion").GetString().ShouldBe("fake-compiler 2.0");
     }
 
     [Fact]
@@ -968,7 +1047,7 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task A_compile_that_failed_after_writing_the_model_imports_it_lists_the_drawings_missing_and_ends_with_a_warning()
+    public async Task A_compile_that_failed_after_writing_the_model_records_it_lists_the_drawings_missing_and_ends_with_a_warning()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
@@ -988,20 +1067,21 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         var steps = await StepsAsync(runId);
         steps["compile.main"].Status.ShouldBe(PipelineStatus.Succeeded);
         steps["compile.main"].ErrorCode.ShouldBeNull();
-        steps["ingest"].Status.ShouldBe(PipelineStatus.Succeeded);
+        steps["release"].Status.ShouldBe(PipelineStatus.Succeeded);
 
-        var uploadId = run.SurveyUploadId.ShouldNotBeNull();
-        var upload = await WithDbAsync(db => db.SurveyUploads.AsNoTracking().SingleAsync(u => u.Id == uploadId));
-        upload.Status.ShouldBe(SurveyUploadStatus.Succeeded);
-        var files = await WithDbAsync(db => db.SurveyUploadFiles.AsNoTracking()
-            .Where(f => f.SurveyUploadId == uploadId && f.Role == SurveyUploadFileRole.Output)
-            .Select(f => new { f.Output, f.Status, f.RefusalCode })
-            .ToListAsync());
-        files.ShouldContain(f => f.Output == "lox" && f.Status == SurveyUploadFileStatus.Stored);
-        files.Where(f => f.Output == "plan-pdf" || f.Output == "extended-pdf").ShouldNotBeEmpty();
-        files.Where(f => f.Output == "plan-pdf" || f.Output == "extended-pdf")
-            .ShouldAllBe(f => f.Status == SurveyUploadFileStatus.Refused && f.RefusalCode == SurveyPipelineFailures.MapTooLarge);
-        (await WithDbAsync(db => db.SurveyModels.AsNoTracking().CountAsync(m => m.SurveyUploadId == uploadId))).ShouldBeGreaterThan(0);
+        // The release holds the model the compile wrote and names the drawings it did not.
+        var releaseId = run.ReleaseId.ShouldNotBeNull();
+        var release = await WithDbAsync(db => db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == releaseId));
+        var outputs = await WithDbAsync(db => db.PipelineReleaseOutputs.AsNoTracking()
+            .Where(o => o.PipelineReleaseId == releaseId).Select(o => o.Export).ToListAsync());
+        outputs.ShouldContain("lox");
+        outputs.ShouldNotContain("plan-pdf");
+        outputs.ShouldNotContain("extended-pdf");
+        var missing = JsonDocument.Parse(release.Missing).RootElement.EnumerateArray()
+            .Select(m => m.GetProperty("output").GetString()).ToList();
+        missing.ShouldContain("plan-pdf");
+        missing.ShouldContain("extended-pdf");
+        (await VersionsAsync(run.CaveId)).ShouldBe(0);
 
         // The build's card carries the warning by its code, once.
         var dto = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
@@ -1010,7 +1090,7 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task Other_output_ids_for_the_same_files_make_a_new_version_rather_than_reuse_the_import()
+    public async Task Other_output_ids_for_the_same_files_record_a_new_release_rather_than_reuse_the_release_step()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
@@ -1029,9 +1109,9 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         runs.ShouldAllBe(r => r.Status == PipelineStatus.Succeeded);
         var steps = await StepsAsync(second);
         steps["compile.main"].ReusedFromStepRunId.ShouldBeNull();
-        steps["ingest"].ReusedFromStepRunId.ShouldBeNull();
+        steps["release"].ReusedFromStepRunId.ShouldBeNull();
 
-        // The compile wrote the same files under the new ids, so only the import's own key told them apart.
+        // The compile wrote the same files under the new ids: the release step's key told them apart.
         var outputs = await WithDbAsync(db => db.PipelineArtefacts.AsNoTracking()
             .Where(a => a.Port == "outputs" && (a.PipelineRunId == first || a.PipelineRunId == second))
             .Select(a => new { a.PipelineRunId, a.Sha256, a.OutputId })
@@ -1040,94 +1120,97 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
             .ShouldBe(outputs.Where(o => o.PipelineRunId == second).Select(o => o.Sha256).Order(StringComparer.Ordinal));
         outputs.ShouldContain(o => o.PipelineRunId == second && o.OutputId == "plan-sheet");
 
-        var made = runs.Single(r => r.Id == second).SurveyUploadId.ShouldNotBeNull();
-        made.ShouldNotBe(runs.Single(r => r.Id == first).SurveyUploadId!.Value);
-        var options = await WithDbAsync(db => db.SurveyUploads.AsNoTracking().Where(u => u.Id == made).Select(u => u.Options).SingleAsync());
-        options.ShouldContain("plan-sheet");
+        var made = runs.Single(r => r.Id == second).ReleaseId.ShouldNotBeNull();
+        made.ShouldNotBe(runs.Single(r => r.Id == first).ReleaseId!.Value);
+        (await WithDbAsync(db => db.PipelineReleaseOutputs.AsNoTracking().Where(o => o.PipelineReleaseId == made).Select(o => o.OutputId).ToListAsync()))
+            .ShouldContain("plan-sheet");
     }
 
     [Fact]
-    public async Task An_import_attempt_ended_by_a_failure_in_passing_after_the_version_succeeded_is_not_imported_or_told_twice()
+    public async Task A_release_attempt_ended_by_a_failure_in_passing_after_the_release_was_recorded_records_it_once()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
         var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
-        await FailFirstCloseOfIngestAsync(null);
+        await FailFirstCloseOfReleaseAsync(null);
 
         var runId = await BuildAndRunAsync(projectId);
 
-        await ShouldHaveImportedOnceAsync(projectId, runId);
+        await ShouldHaveRecordedOnceAsync(projectId, runId);
     }
 
     [Fact]
-    public async Task An_import_attempt_lost_after_the_version_was_started_is_imported_again_by_the_next()
+    public async Task A_release_attempt_lost_before_its_release_was_committed_is_recorded_by_the_next()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
         var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
 
-        // As if the first attempt had stopped after it started the version and before it ended it:
-        // the version is put back to running and the notice of its end, never sent, taken away.
-        await FailFirstCloseOfIngestAsync(async db =>
+        // As if the first attempt had stopped before its transaction committed: the release it made
+        // is taken away and the run names none.
+        await FailFirstCloseOfReleaseAsync(async db =>
         {
-            var uploadId = await db.PipelineRuns.Where(r => r.PipelineProjectId == projectId).Select(r => r.SurveyUploadId!.Value).SingleAsync();
-            await db.SurveyUploads.Where(u => u.Id == uploadId)
-                .ExecuteUpdateAsync(x => x.SetProperty(u => u.Status, SurveyUploadStatus.Running).SetProperty(u => u.FinishedAt, (DateTimeOffset?)null));
-            await db.Notifications.Where(n => n.TemplateKey == MessageTemplateCatalog.NotifySurveyUploadSucceeded && n.RecipientUserId == ownerId)
-                .ExecuteDeleteAsync();
+            var run = await db.PipelineRuns.Where(r => r.PipelineProjectId == projectId).Select(r => new { r.Id, r.ReleaseId }).SingleAsync();
+            await db.PipelineRuns.Where(r => r.Id == run.Id).ExecuteUpdateAsync(x => x.SetProperty(r => r.ReleaseId, (Guid?)null));
+            await db.PipelineReleases.Where(r => r.Id == run.ReleaseId).ExecuteDeleteAsync();
         });
 
         var runId = await BuildAndRunAsync(projectId);
 
-        await ShouldHaveImportedOnceAsync(projectId, runId);
+        await ShouldHaveRecordedOnceAsync(projectId, runId);
     }
 
     [Fact]
-    public async Task An_import_that_fails_after_a_good_compile_leaves_its_version_failed_and_fails_the_build()
+    public async Task A_release_step_that_finds_nothing_of_a_good_compile_records_nothing_and_fails_the_build()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
         var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
 
-        // The compile's outputs vanish from under the import once they have been handed to it.
-        observer.AfterInputs = (stepId, folders) =>
+        // The compile's rows vanish from under the release step once it has been handed them.
+        observer.AfterRead = async stepRunId =>
         {
-            if (stepId == PipelineEngine.IngestStepId)
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var step = await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.Id == stepRunId);
+            if (step.StepId != PipelineEngine.ReleaseStepId)
             {
-                Directory.Delete(Path.Combine(folders.Input, "outputs"), recursive: true);
+                return;
             }
+
+            var compile = await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.PipelineRunId == step.PipelineRunId && s.StepId == "compile.main");
+            await db.PipelineArtefacts.Where(a => a.PipelineStepRunId == compile.Id).ExecuteDeleteAsync();
         };
 
         var runId = await BuildAndRunAsync(projectId);
 
         var run = (await RunsAsync(projectId)).Single();
         run.Status.ShouldBe(PipelineStatus.Failed);
+        run.ReleaseId.ShouldBeNull();
         var steps = await StepsAsync(runId);
         steps["compile.main"].Status.ShouldBe(PipelineStatus.Succeeded);
-        steps["ingest"].Status.ShouldBe(PipelineStatus.Failed);
-        var upload = await WithDbAsync(db => db.SurveyUploads.AsNoTracking().SingleAsync(u => u.Id == run.SurveyUploadId));
-        upload.Status.ShouldBe(SurveyUploadStatus.Failed);
-        upload.ErrorCode.ShouldBe(steps["ingest"].ErrorCode);
-        (await NoticesAsync(MessageTemplateCatalog.NotifyPipelineRunFailed)).ShouldHaveSingleItem().Placeholders.ShouldContain("ingest");
+        steps["release"].Status.ShouldBe(PipelineStatus.Failed);
+        steps["release"].ErrorCode.ShouldBe(PipelineFailureSentences.StepRefusedInput);
+        (await ReleasesAsync(projectId)).ShouldBe(0);
+        (await NoticesAsync(MessageTemplateCatalog.NotifyPipelineRunFailed)).ShouldHaveSingleItem().Placeholders.ShouldContain("release");
         (await NoticesAsync(MessageTemplateCatalog.NotifySurveyUploadSucceeded)).ShouldBeEmpty();
         (await NoticesAsync(MessageTemplateCatalog.NotifySurveyUploadFailed)).ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task An_import_refused_after_its_version_was_started_leaves_the_version_failed_with_the_steps_code()
+    public async Task A_release_step_handed_an_output_outside_the_compiles_outputs_is_refused_and_records_nothing()
     {
         var repository = TestGitRepository.Create(filesRoot);
         repository.Commit(("thconfig", InventedConfig), ("cave.th", InventedSurvey));
         var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
 
-        // The compile's outputs are handed to the import under a path a compile never writes, which
-        // the import refuses once it has started the version.
+        // The compile's outputs are handed to the release step under a path a compile never writes.
         observer.AfterRead = async stepRunId =>
         {
             await using var scope = factory.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             var step = await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.Id == stepRunId);
-            if (step.StepId != PipelineEngine.IngestStepId)
+            if (step.StepId != PipelineEngine.ReleaseStepId)
             {
                 return;
             }
@@ -1141,12 +1224,10 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
 
         var run = (await RunsAsync(projectId)).Single();
         run.Status.ShouldBe(PipelineStatus.Failed);
-        var ingest = (await StepsAsync(runId))["ingest"];
-        ingest.Status.ShouldBe(PipelineStatus.Failed);
-        ingest.ErrorCode.ShouldBe(PipelineFailureSentences.InputRefused);
-        var upload = await WithDbAsync(db => db.SurveyUploads.AsNoTracking().SingleAsync(u => u.CaveFeatureId == run.CaveId));
-        upload.Status.ShouldBe(SurveyUploadStatus.Failed);
-        upload.ErrorCode.ShouldBe(PipelineFailureSentences.InputRefused);
+        var release = (await StepsAsync(runId))["release"];
+        release.Status.ShouldBe(PipelineStatus.Failed);
+        release.ErrorCode.ShouldBe(PipelineFailureSentences.InputRefused);
+        (await ReleasesAsync(projectId)).ShouldBe(0);
     }
 
     [Fact]
@@ -1171,11 +1252,11 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
             compiler.SawCancel.ShouldBeTrue();
             var run = (await RunsAsync(projectId)).Single();
             run.Status.ShouldBe(PipelineStatus.Cancelled);
-            run.SurveyUploadId.ShouldBeNull();
+            run.ReleaseId.ShouldBeNull();
             var steps = await StepsAsync(runId);
             steps["compile.main"].Status.ShouldBe(PipelineStatus.Cancelled);
             steps["compile.main"].ErrorCode.ShouldBeNull();
-            steps["ingest"].Status.ShouldBe(PipelineStatus.Cancelled);
+            steps["release"].Status.ShouldBe(PipelineStatus.Cancelled);
             (await WithDbAsync(db => db.PipelineStepAttempts.AsNoTracking().Where(a => a.PipelineStepRunId == steps["compile.main"].Id).Select(a => a.Status).ToListAsync()))
                 .ShouldBe([PipelineAttemptStatus.Cancelled]);
             (await NoticesAsync(MessageTemplateCatalog.NotifyPipelineRunFailed)).ShouldBeEmpty();
@@ -1235,8 +1316,8 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         factory.Services.GetRequiredService<CompileTurns>().OneAtATime.ShouldBeTrue();
     }
 
-    /// <summary>The ingest's first close fails in passing, after <paramref name="before"/> has run on the database.</summary>
-    private Task FailFirstCloseOfIngestAsync(Func<SilexGisDbContext, Task>? before)
+    /// <summary>The release step's first close fails in passing, after <paramref name="before"/> has run on the database.</summary>
+    private Task FailFirstCloseOfReleaseAsync(Func<SilexGisDbContext, Task>? before)
     {
         var failed = 0;
         observer.BeforeClose = async stepRunId =>
@@ -1244,7 +1325,7 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
             await using var scope = factory.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
             var stepId = await db.PipelineStepRuns.AsNoTracking().Where(s => s.Id == stepRunId).Select(s => s.StepId).SingleAsync();
-            if (stepId == PipelineEngine.IngestStepId && Interlocked.Increment(ref failed) == 1)
+            if (stepId == PipelineEngine.ReleaseStepId && Interlocked.Increment(ref failed) == 1)
             {
                 if (before is not null)
                 {
@@ -1257,22 +1338,23 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         return Task.CompletedTask;
     }
 
-    /// <summary>The build succeeded on the import's second attempt, with one version, ended once and told once.</summary>
-    private async Task ShouldHaveImportedOnceAsync(Guid projectId, Guid runId)
+    /// <summary>The build succeeded on the release step's second attempt, with one release, which the run names, and no survey version.</summary>
+    private async Task ShouldHaveRecordedOnceAsync(Guid projectId, Guid runId)
     {
         var run = (await RunsAsync(projectId)).Single();
         run.Status.ShouldBe(PipelineStatus.Succeeded);
-        var ingest = (await StepsAsync(runId))["ingest"];
-        (await WithDbAsync(db => db.PipelineStepAttempts.AsNoTracking().Where(a => a.PipelineStepRunId == ingest.Id).OrderBy(a => a.Attempt).Select(a => a.Status).ToListAsync()))
+        var release = (await StepsAsync(runId))["release"];
+        (await WithDbAsync(db => db.PipelineStepAttempts.AsNoTracking().Where(a => a.PipelineStepRunId == release.Id).OrderBy(a => a.Attempt).Select(a => a.Status).ToListAsync()))
             .ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Succeeded]);
-        var uploads = await WithDbAsync(db => db.SurveyUploads.AsNoTracking().Where(u => u.CaveFeatureId == run.CaveId).ToListAsync());
-        uploads.ShouldHaveSingleItem().Id.ShouldBe(run.SurveyUploadId!.Value);
-        uploads[0].Status.ShouldBe(SurveyUploadStatus.Succeeded);
-        (await NoticesAsync(MessageTemplateCatalog.NotifySurveyUploadSucceeded)).ShouldHaveSingleItem();
+        var releases = await WithDbAsync(db => db.PipelineReleases.AsNoTracking().Where(r => r.PipelineProjectId == projectId).ToListAsync());
+        releases.ShouldHaveSingleItem().Id.ShouldBe(run.ReleaseId!.Value);
+        releases[0].Number.ShouldBe(1);
+        (await VersionsAsync(run.CaveId)).ShouldBe(0);
+        (await NoticesAsync(MessageTemplateCatalog.NotifySurveyUploadSucceeded)).ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Two_step_workers_compile_two_repositories_of_one_cave_at_the_same_moment_and_each_build_makes_one_version()
+    public async Task Two_step_workers_compile_two_repositories_of_one_cave_at_the_same_moment_and_each_build_records_one_release()
     {
         var caveId = await CreateCaveAsync();
         var one = TestGitRepository.Create(filesRoot);
@@ -1336,13 +1418,10 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
 
         gated.MostAtOnce.ShouldBe(2);
         runs.ShouldAllBe(r => r.Status == PipelineStatus.Succeeded);
-        runs.Select(r => r.SurveyUploadId).ShouldAllBe(id => id != null);
-        runs.Select(r => r.SurveyUploadId).Distinct().Count().ShouldBe(2);
-        var versions = await WithDbAsync(db => db.SurveyUploads.AsNoTracking()
-            .Where(u => runs.Select(r => r.SurveyUploadId).Contains(u.Id))
-            .Select(u => u.Status)
-            .ToListAsync());
-        versions.ShouldBe([SurveyUploadStatus.Succeeded, SurveyUploadStatus.Succeeded]);
+        runs.Select(r => r.ReleaseId).ShouldAllBe(id => id != null);
+        runs.Select(r => r.ReleaseId).Distinct().Count().ShouldBe(2);
+        (await ReleasesAsync(first)).ShouldBe(1);
+        (await ReleasesAsync(second)).ShouldBe(1);
     }
 
     /// <summary>A compiler that honours two compiles at once and holds each at a gate, counting how many it holds.</summary>
@@ -1400,7 +1479,7 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
         return await read(scope.ServiceProvider.GetRequiredService<SilexGisDbContext>());
     }
 
-    private sealed record RunRow(Guid Id, PipelineStatus Status, Guid? SurveyUploadId, Guid CaveId);
+    private sealed record RunRow(Guid Id, PipelineStatus Status, Guid? ReleaseId, Guid CaveId);
 
     /// <summary>
     /// The stand-in compiler, with a version that can change between builds and a gate a compile
@@ -1482,16 +1561,34 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
                 return planned;
             }
 
+            // The compile's ids and the release step's, as the planner gives both from one list.
             var steps = plan.Steps.Select(step =>
             {
-                if (JsonNode.Parse(step.Parameters.GetRawText()) is not JsonObject parameters || parameters["outputIds"] is not JsonObject named)
+                if (JsonNode.Parse(step.Parameters.GetRawText()) is not JsonObject parameters)
                 {
                     return step;
                 }
 
-                foreach (var (output, id) in renamed)
+                if (parameters["outputIds"] is JsonObject named)
                 {
-                    named[output] = id;
+                    foreach (var (output, id) in renamed)
+                    {
+                        named[output] = id;
+                    }
+                }
+                else if (parameters["targets"] is JsonArray targets)
+                {
+                    foreach (var output in targets.OfType<JsonObject>().SelectMany(t => t["outputs"]?.AsArray().OfType<JsonObject>() ?? []))
+                    {
+                        if (output["export"]?.GetValue<string>() is { } export && renamed.TryGetValue(export, out var id))
+                        {
+                            output["id"] = id;
+                        }
+                    }
+                }
+                else
+                {
+                    return step;
                 }
 
                 var element = JsonSerializer.SerializeToElement(parameters);
@@ -1553,7 +1650,7 @@ public sealed partial class PipelineTherionBuildTests : IAsyncLifetime, IDisposa
             join project in db.PipelineProjects.AsNoTracking() on run.PipelineProjectId equals project.Id
             where project.Id == projectId
             orderby run.CreatedAt
-            select new RunRow(run.Id, run.Status, run.SurveyUploadId, project.CaveFeatureId))
+            select new RunRow(run.Id, run.Status, run.ReleaseId, project.CaveFeatureId))
             .ToListAsync();
     }
 

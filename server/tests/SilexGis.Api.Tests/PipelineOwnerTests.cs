@@ -46,7 +46,7 @@ public sealed class PipelineOwnerTests(PostgresFixture postgres) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task An_owner_whose_link_built_automatically_is_still_held_by_its_versions_and_the_next_build_acts_as_the_heir()
+    public async Task An_owner_whose_link_built_automatically_is_held_by_none_of_its_builds_once_handed_over_and_the_next_build_runs_for_the_heir()
     {
         await world.AddAsync("leaver", GlobalRoles.Viewer);
         await world.AddAsync("heir", GlobalRoles.Editor);
@@ -59,25 +59,31 @@ public sealed class PipelineOwnerTests(PostgresFixture postgres) : IAsyncLifetim
 
         await HandOverAsync("admin", linkId, "heir", HttpStatusCode.NoContent);
 
-        // The link no longer holds the account; the versions its builds made do, and handing over
-        // does not move them.
-        var refused = await world["admin"].Client.DeleteAsync($"/api/v1/users/{world["leaver"].Id}");
-        refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        var kinds = (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("blocking").EnumerateArray()
-            .Select(b => b.GetProperty("kind").GetString()).ToList();
-        kinds.ShouldContain("survey_uploads");
-        kinds.ShouldContain("upload_batches");
-        kinds.ShouldNotContain("pipeline_projects");
-
-        // The heir is told, and the next automatic build acts as the heir.
+        // The heir is told.
         (await world.DbAsync(db => db.Notifications.CountAsync(n => n.RecipientUserId == world["heir"].Id
             && n.TemplateKey == MessageTemplateCatalog.NotifyPipelineProjectHandedOver))).ShouldBe(1);
+
+        // A build records a release of the link and writes no survey version under anybody's name:
+        // once the link is handed over, nothing its builds left holds the account, which can go.
+        (await world.DbAsync(db => db.SurveyUploads.CountAsync(u => u.RequestedBy == world["leaver"].Id))).ShouldBe(0);
+        (await world["admin"].Client.DeleteAsync($"/api/v1/users/{world["leaver"].Id}")).IsSuccessStatusCode.ShouldBeTrue();
+
+        // With the leaver gone, the watch still builds the next commit: it is the heir whose fitness
+        // it asks, the changed sources are compiled again, and the build ends with the link's
+        // release. The stand-in compiler writes the same bytes whatever it reads, so that release is
+        // the one the first build recorded, standing in for itself.
         repository.Commit(("cave.th", PipelineRightsWorld.InventedSurvey + "# moved\n"));
         await world.ForgetLastPollAsync(linkId);
         await world.PollAsync();
         var nextRun = await SingleNewRunAsync(linkId, [firstRun]);
-        var upload = (await world.RunBuildAsync(nextRun)).ShouldNotBeNull();
-        (await world.DbAsync(db => db.SurveyUploads.AsNoTracking().Where(u => u.Id == upload).Select(u => u.RequestedBy).SingleAsync()))
+        var release = (await world.RunBuildAsync(nextRun)).ShouldNotBeNull();
+        (await world.DbAsync(db => db.PipelineRuns.AsNoTracking().Where(r => r.Id == nextRun).Select(r => r.Status).SingleAsync()))
+            .ShouldBe(PipelineStatus.Succeeded);
+        (await world.DbAsync(db => db.PipelineStepRuns.AsNoTracking().CountAsync(s => s.PipelineRunId == nextRun
+            && s.StepId.StartsWith("compile.") && s.ReusedFromStepRunId == null && s.Status == PipelineStatus.Succeeded))).ShouldBeGreaterThan(0);
+        (await world.DbAsync(db => db.PipelineReleases.AsNoTracking().Where(r => r.Id == release).Select(r => r.PipelineProjectId).SingleAsync()))
+            .ShouldBe(linkId);
+        (await world.DbAsync(db => db.PipelineProjects.AsNoTracking().Where(p => p.Id == linkId).Select(p => p.OwnerUserId).SingleAsync()))
             .ShouldBe(world["heir"].Id);
     }
 
@@ -91,7 +97,8 @@ public sealed class PipelineOwnerTests(PostgresFixture postgres) : IAsyncLifetim
         var caveId = await world.CreateCaveAsync();
         var linkId = (await world.LinkAsync(caveId, repository.Url)).GetProperty("id").GetGuid();
 
-        // Sees the cave and the link, may not change the cave.
+        // Sees the link, and may not read the cave.
+        await world.GrantOnCaveAsync(caveId, (world["reader"].Id, "read", "deny"));
         var unfit = await HandOverAsync("owner", linkId, "reader", HttpStatusCode.UnprocessableEntity);
         (await PipelineRightsWorld.CodeAsync(unfit)).ShouldBe(PipelineProjectRules.OwnerUnfitCode);
 
@@ -101,7 +108,8 @@ public sealed class PipelineOwnerTests(PostgresFixture postgres) : IAsyncLifetim
         await HandOverAsync("owner", linkId, "locked", HttpStatusCode.UnprocessableEntity);
 
         // Holding nothing on the link is no bar: ownership gives Execute. A deny naming them is.
-        await world.GrantOnCaveAsync(caveId, (world["caveWriter"].Id, "read, write", "allow"));
+        // Write on the cave is not asked: a build writes nothing to it.
+        await world.GrantOnCaveAsync(caveId, (world["caveWriter"].Id, "read", "allow"));
         (await world.GrantAsync("owner", "pipelineProject", linkId, (world["caveWriter"].Id, "execute", "deny")))
             .StatusCode.ShouldBe(HttpStatusCode.OK);
         await HandOverAsync("owner", linkId, "caveWriter", HttpStatusCode.UnprocessableEntity);
@@ -153,21 +161,21 @@ public sealed class PipelineOwnerTests(PostgresFixture postgres) : IAsyncLifetim
     }
 
     [Fact]
-    public async Task An_owner_who_may_no_longer_change_the_cave_pauses_the_watch_without_the_repository_being_asked()
+    public async Task An_owner_who_may_no_longer_place_the_cave_pauses_the_watch_without_the_repository_being_asked()
     {
         await world.AddAsync("heir", GlobalRoles.Viewer);
         var repository = world.Repository();
         var caveId = await world.CreateCaveAsync();
-        await world.GrantOnCaveAsync(caveId, (world["heir"].Id, "read, write", "allow"));
+        await world.GrantOnCaveAsync(caveId, (world["heir"].Id, "read", "allow"));
         var linkId = (await world.LinkAsync(caveId, repository.Url, watching: true)).GetProperty("id").GetGuid();
         await HandOverAsync("owner", linkId, "heir", HttpStatusCode.NoContent);
         await world.PollAsync();
         var firstRun = await SingleNewRunAsync(linkId, []);
         await world.RunBuildAsync(firstRun);
 
-        // The owner loses Write on the cave, and a commit arrives meanwhile. The repository is
+        // The owner may no longer read the cave, and a commit arrives meanwhile. The repository is
         // moved out of reach: had the watch asked it, the link would record that it could not.
-        await world.GrantOnCaveAsync(caveId, (world["heir"].Id, "read", "allow"));
+        await world.GrantOnCaveAsync(caveId, (world["heir"].Id, "read", "deny"));
         var waiting = repository.Commit(("cave.th", PipelineRightsWorld.InventedSurvey + "# waiting\n"));
         var aside = repository.Path.TrimEnd(Path.DirectorySeparatorChar) + "-aside";
         Directory.Move(repository.Path, aside);
@@ -185,7 +193,7 @@ public sealed class PipelineOwnerTests(PostgresFixture postgres) : IAsyncLifetim
 
         // The right comes back: the commit that waited is built, and both marks are gone.
         Directory.Move(aside, repository.Path);
-        await world.GrantOnCaveAsync(caveId, (world["heir"].Id, "read, write", "allow"));
+        await world.GrantOnCaveAsync(caveId, (world["heir"].Id, "read", "allow"));
         await world.ForgetLastPollAsync(linkId);
         await world.PollAsync();
         var resumed = await world.DbAsync(db => db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == linkId));
@@ -213,7 +221,7 @@ public sealed class PipelineOwnerTests(PostgresFixture postgres) : IAsyncLifetim
         (await world.GrantAsync("admin", "feature", hiddenCave,
             (world["leaver"].Id, "read, viewExactLocation", "allow"),
             (world["administrators"].Id, "viewExactLocation", "deny"))).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await world.GrantAsync("admin", "feature", heirlessCave, (world["heir"].Id, "write", "deny")))
+        (await world.GrantAsync("admin", "feature", heirlessCave, (world["heir"].Id, "read", "deny")))
             .StatusCode.ShouldBe(HttpStatusCode.OK);
         var open = (await world.LinkAsync(openCave, repository.Url, by: "leaver")).GetProperty("id").GetGuid();
         var hidden = (await world.LinkAsync(hiddenCave, repository.Url, by: "leaver")).GetProperty("id").GetGuid();

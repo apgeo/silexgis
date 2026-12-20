@@ -14,8 +14,9 @@ public class PipelineStepsTests
         var names = PipelineSteps.All.Select(StepTypeName.Of).ToList();
         names.ShouldBeUnique();
         names.ShouldBe([
-            "git.fetch@2", "therion.inputs@1", "therion.compile@3", "ingest.upload@3", "ingest.archive@1",
-            "git.fetch@1", "therion.compile@1", "ingest.upload@1", "therion.compile@2", "ingest.upload@2",
+            "git.fetch@2", "therion.inputs@1", "therion.compile@4", "release.record@1",
+            "git.fetch@1", "therion.compile@1", "ingest.upload@1", "therion.compile@2", "ingest.upload@2", "therion.compile@3",
+            "ingest.upload@3", "ingest.archive@1",
         ]);
         names.Where(n => !StepTypeName.TryParse(n, out _, out _)).ShouldBeEmpty();
         foreach (var type in PipelineSteps.All)
@@ -42,30 +43,30 @@ public class PipelineStepsTests
     public void Retired_types_are_the_earlier_versions_and_only_they_are_retired()
     {
         PipelineSteps.All.Where(t => t.Retired).Select(StepTypeName.Of)
-            .ShouldBe(["git.fetch@1", "therion.compile@1", "ingest.upload@1", "therion.compile@2", "ingest.upload@2"]);
+            .ShouldBe([
+                "git.fetch@1", "therion.compile@1", "ingest.upload@1", "therion.compile@2", "ingest.upload@2", "therion.compile@3",
+                "ingest.upload@3", "ingest.archive@1",
+            ]);
         PipelineSteps.All.Where(t => !t.Retired).Select(StepTypeName.Of)
-            .ShouldBe([PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.IngestUpload, PipelineSteps.IngestArchive]);
+            .ShouldBe([PipelineSteps.GitFetch, PipelineSteps.TherionInputs, PipelineSteps.TherionCompile, PipelineSteps.ReleaseRecord]);
         PipelineSteps.All.Where(t => t.Retired).ShouldAllBe(t => t.Inputs.Count == 0 && t.Outputs.Count == 0 && !t.Reusable);
     }
 
     [Fact]
-    public void The_compile_and_the_import_are_keyed_on_what_the_build_reads_and_the_archive_on_the_snapshot()
+    public void The_compile_is_keyed_on_what_the_build_reads_and_the_release_on_the_compiles_files_and_their_compiler()
     {
         var compile = PipelineSteps.Find(PipelineSteps.TherionCompile)!;
         compile.Inputs.Select(p => (p.Name, p.Kind, p.InKey))
             .ShouldBe([("source", ArtefactKinds.GitSnapshot, false), ("inputs", ArtefactKinds.TherionInputs, true)]);
         compile.CanaryPorts.ShouldBe(["outputs"]);
 
-        var import = PipelineSteps.Find(PipelineSteps.IngestUpload)!;
-        import.Inputs.Single(p => p.Name == "source").InKey.ShouldBeFalse();
-        import.Inputs.Where(p => p.Name != "source").ShouldAllBe(p => p.InKey);
-        import.Inputs.Single(p => p.Name == "inputs").Optional.ShouldBeFalse();
-        import.ReuseIncludesInputToolVersions.ShouldBeTrue();
-
-        var archive = PipelineSteps.Find(PipelineSteps.IngestArchive)!;
-        archive.Inputs.Select(p => (p.Name, p.InKey, p.Optional)).ShouldBe([("source", true, false)]);
-        (archive.Placement, archive.Reusable, archive.Cancellable).ShouldBe((StepPlacements.Api, true, false));
-        archive.CanaryPorts.ShouldBeEmpty();
+        var release = PipelineSteps.Find(PipelineSteps.ReleaseRecord)!;
+        release.Inputs.Select(p => (p.Name, p.Kind, p.Optional))
+            .ShouldBe([("snapshot", ArtefactKinds.GitSnapshot, true), ("outputs", ArtefactKinds.TherionOutput, true), ("log", ArtefactKinds.TherionLog, true)]);
+        release.Inputs.ShouldAllBe(p => p.InKey);
+        release.Outputs.ShouldBeEmpty();
+        (release.ReuseIncludesToolVersion, release.ReuseIncludesInputToolVersions, release.InputsByReference).ShouldBe((false, true, true));
+        release.CanaryPorts.ShouldBeEmpty();
     }
 
     [Fact]
@@ -92,9 +93,9 @@ public class PipelineStepsTests
         var fetch = PipelineSteps.Find(PipelineSteps.GitFetch)!;
         (fetch.Placement, fetch.Reusable, fetch.Cancellable, fetch.Sandbox).ShouldBe((StepPlacements.Api, false, true, (StepSandbox?)null));
 
-        var ingest = PipelineSteps.Find(PipelineSteps.IngestUpload)!;
-        (ingest.Placement, ingest.Reusable, ingest.Cancellable).ShouldBe((StepPlacements.Api, true, false));
-        ingest.Inputs.Where(p => !p.Optional).Select(p => p.Name).ShouldBe(["source", "inputs"]);
+        var release = PipelineSteps.Find(PipelineSteps.ReleaseRecord)!;
+        (release.Placement, release.Reusable, release.Cancellable, release.Sandbox).ShouldBe((StepPlacements.Api, true, false, (StepSandbox?)null));
+        compile.InputsByReference.ShouldBeFalse();
     }
 
     [Theory]

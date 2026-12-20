@@ -26,9 +26,18 @@ namespace SilexGis.Api.Tests;
 [Collection(RasterScratchCollection.Name)]
 public sealed class GeoreferencedMapSheetTests : IAsyncLifetime, IDisposable
 {
+    /// <summary>
+    /// One file store for the whole class, made before any application is built on it. Every test
+    /// names the same existing directory, so in fast mode, where the tests of the class take turns
+    /// on one application, each one reads the files the application wrote under the root it
+    /// names — never under a directory of its own that a test before it removed. It is under the
+    /// test output, and goes with it.
+    /// </summary>
+    private static readonly string FilesRoot = Directory.CreateDirectory(
+        Path.Combine(TestScratch.Root, $"silexgis-test-files-sheets-{Guid.NewGuid():N}")).FullName;
+
     private readonly SilexGisApiFactory factory;
-    private readonly string filesRoot;
-    private PreviewsThatWaitForTheirCaller previews = null!;
+    private readonly string filesRoot = FilesRoot;
 
     private HttpClient owner = null!;
     private HttpClient outsider = null!;
@@ -36,7 +45,6 @@ public sealed class GeoreferencedMapSheetTests : IAsyncLifetime, IDisposable
 
     public GeoreferencedMapSheetTests(PostgresFixture postgres)
     {
-        filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-files-{Guid.NewGuid():N}");
         factory = new SilexGisApiFactory(
             postgres.ConnectionString,
             new Dictionary<string, string?>
@@ -52,7 +60,7 @@ public sealed class GeoreferencedMapSheetTests : IAsyncLifetime, IDisposable
             {
                 services.RemoveAll<MapWarpService>();
                 services.AddSingleton<MapWarpService>(provider =>
-                    previews = new PreviewsThatWaitForTheirCaller(provider.GetRequiredService<ICrsRegistry>()));
+                    new PreviewsThatWaitForTheirCaller(provider.GetRequiredService<ICrsRegistry>()));
             });
     }
 
@@ -276,8 +284,9 @@ public sealed class GeoreferencedMapSheetTests : IAsyncLifetime, IDisposable
         var url = $"/api/v1/georeferenced-maps/{id}/placement/preview";
         var corners = Corners("affine", 24.000, 45.502, 24.004, 45.500);
 
-        _ = factory.Services.GetRequiredService<MapWarpService>();
-        var drawing = previews.HoldNext();
+        // Asked of the application, not kept from when it was built: in fast mode it may have been
+        // built for an earlier test of the class.
+        var drawing = ((PreviewsThatWaitForTheirCaller)factory.Services.GetRequiredService<MapWarpService>()).HoldNext();
         using var editor = new CancellationTokenSource();
         var abandoned = owner.PostAsJsonAsync(url, corners, editor.Token);
         await drawing.Started.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
@@ -652,19 +661,5 @@ public sealed class GeoreferencedMapSheetTests : IAsyncLifetime, IDisposable
         return ValueTask.CompletedTask;
     }
 
-    public void Dispose()
-    {
-        factory.Dispose();
-        try
-        {
-            if (Directory.Exists(filesRoot))
-            {
-                Directory.Delete(filesRoot, recursive: true);
-            }
-        }
-        catch (IOException)
-        {
-            // Temp files; best effort.
-        }
-    }
+    public void Dispose() => factory.Dispose();
 }

@@ -686,4 +686,33 @@ public class MessageTemplateTests
             }
         }
     }
+
+    [Theory]
+    [InlineData(MessageTemplateCatalog.NotifyCaveMapUpdated, "caveName")]
+    [InlineData(MessageTemplateCatalog.NotifyPipelineReleaseWaiting, "projectName,caveName,releaseNumber")]
+    [InlineData(MessageTemplateCatalog.NotifyPipelinePublishPaused, "projectName,caveName")]
+    [InlineData(MessageTemplateCatalog.NotifyPipelineModelUnreadable, "projectName,caveName,releaseNumber")]
+    [InlineData(MessageTemplateCatalog.NotifyPipelinePublishFailed, "projectName,caveName")]
+    [InlineData(MessageTemplateCatalog.NotifyPipelinePublishArrived, "projectName,caveName")]
+    public void A_publishing_notice_declares_the_names_it_is_about_and_nothing_else_of_the_publication(string key, string about)
+    {
+        // A watcher told that a cave's map changed learns the cave and nothing of the repository,
+        // its people or its files: the map-updated notice declares the cave's name alone. The
+        // others go to people who may publish the repository and name it, the cave and at most a
+        // release number. A reason is not among them: a stable code cannot be put into a sentence
+        // in the reader's language, so the page the notice opens says why.
+        var definition = MessageTemplateCatalog.Find(key).ShouldNotBeNull();
+        string[] delivery = ["appName", "displayName", "url", "unsubscribeUrl"];
+        definition.Placeholders.Except(delivery, StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .ShouldBe(about.Split(',').Order(StringComparer.Ordinal));
+
+        foreach (var locale in MessageTemplateCatalog.Locales)
+        {
+            var text = MessageTemplateCatalog.Default(definition, locale);
+            MessageTemplateRenderer.PlaceholdersIn(text.Subject).Concat(MessageTemplateRenderer.PlaceholdersIn(text.Body))
+                .ShouldAllBe(p => definition.Placeholders.Contains(p), $"{key} in {locale}");
+            MessageTemplateRenderer.PlaceholdersIn(text.Subject).Concat(MessageTemplateRenderer.PlaceholdersIn(text.Body))
+                .ShouldContain("caveName", $"{key} in {locale} names its cave");
+        }
+    }
 }

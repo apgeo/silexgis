@@ -131,7 +131,6 @@ public sealed class PipelineEngineMigrationTests(PostgresFixture postgres) : IAs
     }
 
     private const string BeforeKept = "20261218114556_PipelineSandboxAndStore";
-    private const string Kept = "20261219104219_PipelineKeptBuildsAndRepositoryLimits";
 
     [Fact]
     public async Task Kept_builds_and_repository_limits_add_to_a_database_with_builds_and_change_none_of_its_rows()
@@ -160,9 +159,11 @@ public sealed class PipelineEngineMigrationTests(PostgresFixture postgres) : IAs
             INSERT INTO storage_alert_states (limit_kind, level, changed_at) VALUES (0, 1, now()), (4, 2, now());
             """);
 
+        // Through every later migration too: the rows are read through today's model, which has the
+        // columns the later migrations add.
         await using (var db = Context(connectionString))
         {
-            await db.GetService<IMigrator>().MigrateAsync(Kept);
+            await db.GetService<IMigrator>().MigrateAsync();
         }
 
         await using (var db = Context(connectionString))
@@ -193,6 +194,55 @@ public sealed class PipelineEngineMigrationTests(PostgresFixture postgres) : IAs
         {
             (await db.PipelineProjectStoreStates.CountAsync()).ShouldBe(0);
         }
+    }
+
+    private const string BeforeTrial = "20261219104219_PipelineKeptBuildsAndRepositoryLimits";
+
+    [Fact]
+    public async Task Trial_builds_add_to_a_database_with_builds_and_change_none_of_its_rows()
+    {
+        var connectionString = await DatabaseAtAsync(BeforeTrial);
+        var owner = Guid.CreateVersion7();
+        var cave = Guid.CreateVersion7();
+        var project = Guid.CreateVersion7();
+        var ended = Guid.CreateVersion7();
+        var finishedAt = new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
+
+        await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
+            {MigrationFixtureSql.User(owner, "migration-trial-owner")}
+            INSERT INTO features (id, kind, category, name, owner_user_id, visibility, location_protected,
+                is_protected_effective, ancestor_ids, created_at, updated_at)
+            VALUES ('{cave}', {(short)FeatureKind.Cave}, 0, 'pestera 4', '{owner}', 0, false, false, '{"{}"}', now(), now());
+            INSERT INTO cave_types (code, name, sort_order, created_at, updated_at)
+            VALUES ('invented_trial_class', 'Invented class', 993, now(), now());
+            INSERT INTO caves (id, cave_type_id, exploration_status, is_show_cave, entrance_count)
+            SELECT '{cave}', t.id, 0, false, 0 FROM cave_types t WHERE t.code = 'invented_trial_class';
+            INSERT INTO pipeline_projects (id, kind, cave_feature_id, name, repository_url, branch, definition, watching,
+                created_by, owner_user_id, visibility, created_at, updated_at)
+            VALUES ('{project}', 0, '{cave}', 'invented', 'https://git.invalid/trial.git', 'main', '{"{}"}', true, '{owner}',
+                '{owner}', 0, now(), now());
+            INSERT INTO pipeline_runs (id, pipeline_project_id, trigger, ref, status, commit_sha, created_at, updated_at, finished_at)
+            VALUES ('{ended}', '{project}', 1, 'refs/heads/main', 2, '{new string('c', 40)}', now(), now(), '{finishedAt:O}');
+            """);
+
+        await using (var db = Context(connectionString))
+        {
+            await db.GetService<IMigrator>().MigrateAsync();
+        }
+
+        await using (var db = Context(connectionString))
+        {
+            var run = await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == ended);
+            run.TrialScale.ShouldBeNull("every build before trials is an ordinary build");
+            run.Status.ShouldBe(PipelineStatus.Succeeded);
+            run.FinishedAt.ShouldBe(finishedAt);
+            run.CommitSha.ShouldBe(new string('c', 40));
+        }
+
+        // The scale a trial is given stays in the range a build draws at.
+        await MigrationFixtureSql.ExecuteAsync(connectionString, $"UPDATE pipeline_runs SET trial_scale = 2000 WHERE id = '{ended}';");
+        await Should.ThrowAsync<PostgresException>(() => MigrationFixtureSql.ExecuteAsync(
+            connectionString, $"UPDATE pipeline_runs SET trial_scale = 10 WHERE id = '{ended}';"));
     }
 
     private async Task<string> DatabaseAtAsync(string target)

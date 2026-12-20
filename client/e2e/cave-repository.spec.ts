@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
+import { asPerson } from './arrange.ts';
 import { login, pickCaveType } from './helpers.ts';
 
 async function createCave(page: Page, name: string) {
@@ -31,6 +32,19 @@ function commitFile(directory: string, name: string, text: string) {
   gitIn(directory, 'commit', '--quiet', '-m', `invented change to ${name}`);
 }
 
+/**
+ * Chooses the template that publishes a build's archive as a version of the cave's survey. A new
+ * link is offered first the template that publishes the project's own exports, which only a
+ * compiler makes; the installation the suite runs against has none, so on that template a release
+ * has nothing to publish.
+ */
+async function chooseArchiveTemplate(page: Page) {
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('#pipeline-template').click();
+  await page.locator('.ant-select-item-option').filter({ hasText: 'silexgis/default@1' }).click();
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+}
+
 /** A git repository of an invented Therion project, made on this machine for the spec. */
 function inventedRepository(directory: string): string {
   mkdirSync(directory, { recursive: true });
@@ -47,13 +61,16 @@ function inventedRepository(directory: string): string {
 }
 
 /**
- * A repository linked to a cave and built, through the whole server: the link saved, a build
- * asked for, git reading the branch, the snapshot archived as a version of a survey of the cave,
- * and the version reachable from the build. The installation the suite runs against has no
- * Therion compiler, so the build is archived and says it was not compiled — which is the path a
- * club without a compiler takes, and the one a unit test with a hand-written answer cannot show.
+ * A repository linked to a cave, built and published, through the whole server: the link saved, a
+ * build asked for, git reading the branch, the snapshot recorded as a release of the link, and the
+ * release published into a version of a survey of the cave. A build alone writes nothing to the
+ * cave; publishing is what does. The publication is asked for through the API, as the card's own
+ * publish dialog asks (the dialog itself is driven in the publishing spec), so what is proven here
+ * is the server's path end to end and the cave page showing its outcome. The installation the suite runs against has no Therion compiler, so the
+ * build is archived and says it was not compiled — which is the path a club without a compiler
+ * takes, and the one a unit test with a hand-written answer cannot show.
  */
-test('a linked repository is built into a version of a survey of the cave', async ({ page }, testInfo) => {
+test('a linked repository is built into a release, and publishing it makes a version of a survey of the cave', async ({ page }, testInfo) => {
   const url = inventedRepository(testInfo.outputPath('repository'));
   const caveName = `E2E Repository Cave ${Date.now()}`;
   await login(page);
@@ -65,9 +82,11 @@ test('a linked repository is built into a version of a survey of the cave', asyn
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill('Invented repository');
   await dialog.getByLabel('Repository address').fill(url);
+  await chooseArchiveTemplate(page);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
   await expect(card.getByText('Invented repository')).toBeVisible();
+  const projectId = (await card.locator('[data-testid^="pipeline-build-"]').first().getAttribute('data-testid'))!.replace('pipeline-build-', '');
 
   await card.getByRole('button', { name: 'Build now' }).click();
   await card.getByRole('button', { name: /expand row/i }).click();
@@ -75,14 +94,41 @@ test('a linked repository is built into a version of a survey of the cave', asyn
   await expect(runs.getByText('Built')).toBeVisible({ timeout: 90_000 });
   await expect(runs.getByText('By hand')).toBeVisible();
 
-  // The version the build became joins the cave's surveys, from Therion.
+  // Built, and nothing of it in the cave yet: a build only records a release.
+  await expect(page.getByTestId('cave-surveys')).toHaveCount(0);
+
+  // Publishing is given on the link by a rule carrying Share, never by owning the link or
+  // administering the installation, so the administrator who made it gives it to themselves first.
+  const project = `/api/v1/pipeline-projects/${projectId}`;
+  const me = await asPerson<{ id: string }>(page, 'GET', '/api/v1/me');
+  await asPerson(page, 'PUT', `/api/v1/objects/pipelineProject/${projectId}/access`, {
+    entries: [{ subjectKind: 'user', subjectId: me.id, effect: 'allow', actions: 'read, share', scopeKind: 'object' }],
+  });
+
+  // Published: the powers the preview asks are agreed to, each once, and the job applies it.
+  const preview = await asPerson<{ refusal: string | null; powersAsked: { name: string }[] }>(page, 'GET', `${project}/releases/1/publish-preview`);
+  expect(preview.refusal).toBeNull();
+  const publication = await asPerson<{ number: number }>(page, 'POST', `${project}/publications`, {
+    release: 1,
+    acknowledge: [...new Set(preview.powersAsked.map((power) => power.name))],
+  });
+  await expect
+    .poll(async () => (await asPerson<{ status: string }>(page, 'GET', `${project}/publications/${publication.number}`)).status, {
+      timeout: 60_000,
+    })
+    .toBe('applied');
+
+  // The version the publication made joins the cave's surveys, from Therion, and holds the snapshot;
+  // the card says what is published.
+  await page.reload();
+  await expect(card.getByTestId(`pipeline-live-${projectId}`)).toContainText('Published: release 1', { timeout: 15_000 });
   const surveys = page.getByTestId('cave-surveys');
   await expect(surveys).toBeVisible({ timeout: 30_000 });
   await expect(surveys.getByText('Therion')).toBeVisible();
-
-  await runs.getByRole('link', { name: 'Open the version' }).click();
+  await surveys.getByRole('button', { name: /expand row/i }).first().click();
+  await surveys.getByRole('link', { name: 'Status page' }).first().click();
   await expect(page).toHaveURL(/\/caves\/[^/]+\/surveys\/[^/]+\/uploads\/[^/]+$/);
-  await expect(page.getByText('repository.tar')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('cell', { name: 'repository.tar', exact: true })).toBeVisible({ timeout: 15_000 });
 });
 
 /** Links the repository at `url` to a new cave and answers the cave's repositories card. */
@@ -142,11 +188,11 @@ test('a build shows its steps and their logs, a pipeline file describes it or is
   const buildNow = async () => card.getByRole('button', { name: 'Build now' }).click();
   await card.getByRole('button', { name: /expand row/i }).first().click();
 
-  // 1. Fetched and stored, and said to be archived rather than compiled.
+  // 1. Fetched and recorded as a release, and said to be archived rather than compiled.
   const first = await buildAndWait(card, [], 'Built', buildNow);
   const firstSteps = await openRun(card, first);
   await expect(firstSteps.getByTestId(`pipeline-step-status-${first}-fetch`)).toContainText('Built');
-  await expect(firstSteps.getByTestId(`pipeline-step-status-${first}-ingest`)).toContainText('Built');
+  await expect(firstSteps.getByTestId(`pipeline-step-status-${first}-release`)).toContainText('Built');
   await expect(card.getByTestId(`pipeline-run-warning-${first}`)).toContainText('Archived, not compiled');
 
   // 2. The fetch's log says which commit it read.
@@ -169,19 +215,19 @@ test('a build shows its steps and their logs, a pipeline file describes it or is
   const described = await buildAndWait(card, [first, refused], 'Built', buildNow);
   await expect(card.getByTestId(`pipeline-from-file-${projectId}`)).toContainText('silexgis.pipeline.yaml');
 
-  // 5. The same commit built again takes the earlier import instead of making it again.
+  // 5. The same commit built again takes the earlier release's record instead of making it again.
   const again = await buildAndWait(card, [first, refused, described], 'Built', buildNow);
   const againDetail = await openRun(card, again);
-  await expect(againDetail.getByTestId(`pipeline-step-status-${again}-ingest`)).toContainText('Reused');
+  await expect(againDetail.getByTestId(`pipeline-step-status-${again}-release`)).toContainText('Reused');
 
-  // 6. Run again from the import: a new build, whose import is run rather than reused.
+  // 6. Run again from the release: a new build, whose release step is run rather than reused.
   const retried = await buildAndWait(card, [first, refused, described, again], 'Built', async () => {
-    await againDetail.getByTestId(`pipeline-retry-from-${again}-ingest`).click();
+    await againDetail.getByTestId(`pipeline-retry-from-${again}-release`).click();
   });
   await expect(card.locator(`tr[data-row-key="${retried}"]`)).toContainText('Run again');
   const retriedDetail = await openRun(card, retried);
   await expect(retriedDetail.getByTestId(`pipeline-step-status-${retried}-fetch`)).toContainText('Built');
-  await expect(retriedDetail.getByTestId(`pipeline-step-status-${retried}-ingest`)).toHaveText('Built');
+  await expect(retriedDetail.getByTestId(`pipeline-step-status-${retried}-release`)).toHaveText('Built');
 });
 
 /**

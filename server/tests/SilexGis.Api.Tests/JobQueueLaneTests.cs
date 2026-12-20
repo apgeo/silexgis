@@ -168,6 +168,48 @@ public sealed class JobQueueLaneTests : IDisposable, IClassFixture<PostgresFixtu
     }
 
     [Fact]
+    public async Task The_publish_worker_takes_publications_and_release_follow_ups_and_no_other_lane_takes_them()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AloneInTheQueueAsync(db);
+
+        // The two are the oldest rows, so every other lane meets them first and has to pass them.
+        var publish = Queued(ProcessingJobKinds.PipelinePublish);
+        var followUp = Queued(ProcessingJobKinds.PipelineReleaseFollowUp);
+        db.ProcessingJobs.AddRange(publish, followUp);
+        await db.SaveChangesAsync();
+        var ordinary = Queued(ProcessingJobKinds.TextExtraction);
+        var step = Queued(ProcessingJobKinds.PipelineStep);
+        db.ProcessingJobs.AddRange(ordinary, step);
+        await db.SaveChangesAsync();
+
+        var configured = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["GeoreferencedMaps:SheetJobsOnHeavyLane"] = "true" })
+            .Build();
+        JobLane.GeneralFor(configured).Kinds.ShouldContain(ProcessingJobKinds.PipelinePublish);
+        JobLane.GeneralFor(configured).Kinds.ShouldContain(ProcessingJobKinds.PipelineReleaseFollowUp);
+        JobLane.TerrainFor(configured).Kinds.ShouldNotContain(ProcessingJobKinds.PipelinePublish);
+
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBe(ordinary.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBeNull();
+        (await JobsSql.ClaimNextAsync(db, JobLane.Terrain, Lease, CancellationToken.None)).ShouldBeNull();
+        (await JobsSql.ClaimNextAsync(db, JobLane.RenderNode, Lease, CancellationToken.None)).ShouldBeNull();
+        (await JobsSql.ClaimNextAsync(db, JobLane.Pipeline, Lease, CancellationToken.None)).ShouldBe(step.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.Pipeline, Lease, CancellationToken.None)).ShouldBeNull();
+
+        // Both are claimable — by the publish lane, which takes them and nothing else.
+        var claimed = new[]
+        {
+            await JobsSql.ClaimNextAsync(db, JobLane.Publish, Lease, CancellationToken.None),
+            await JobsSql.ClaimNextAsync(db, JobLane.Publish, Lease, CancellationToken.None),
+        };
+        claimed.ShouldBe([publish.Id, followUp.Id], ignoreOrder: true);
+        (await JobsSql.ClaimNextAsync(db, JobLane.Publish, Lease, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Restarting_one_worker_leaves_the_other_lanes_running_job_alone()
     {
         await using var scope = factory.Services.CreateAsyncScope();

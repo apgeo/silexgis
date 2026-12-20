@@ -32,6 +32,7 @@ public sealed class PipelineTemplateSchemaTests
     [InlineData("""{ "type": "boolean", "title": "Yes or no", "default": false }""")]
     [InlineData("""{ "type": "array", "title": "Several", "items": { "enum": ["a", "b"] } }""")]
     [InlineData("""{ "type": "array", "title": "Several", "items": { "type": "string", "enum": ["a", "b"] }, "uniqueItems": true, "minItems": 1, "maxItems": 2 }""")]
+    [InlineData("""{ "type": "array", "title": "Records", "maxItems": 16, "items": { "type": "object", "required": ["id"], "additionalProperties": false, "properties": { "id": { "type": "string", "title": "Name", "maxLength": 40 }, "to": { "type": "string", "title": "To", "enum": ["a", "b"] } } } }""")]
     public void Each_shape_the_form_draws_is_allowed(string input) => WithInput(input).ShouldBeEmpty();
 
     [Theory]
@@ -49,6 +50,10 @@ public sealed class PipelineTemplateSchemaTests
     [InlineData("""{ "type": "array", "title": "T" }""")]
     [InlineData("""{ "type": "integer", "title": "T", "multipleOf": 5 }""")]
     [InlineData("""{ "title": "T", "enum": ["a"] }""")]
+    [InlineData("""{ "type": "array", "title": "T", "items": { "type": "object", "properties": { "n": { "type": "integer", "title": "N" } } } }""")]
+    [InlineData("""{ "type": "array", "title": "T", "items": { "type": "object", "properties": { "n": { "type": "string" } } } }""")]
+    [InlineData("""{ "type": "array", "title": "T", "items": { "type": "object", "additionalProperties": true, "properties": { "n": { "type": "string", "title": "N" } } } }""")]
+    [InlineData("""{ "type": "array", "title": "T", "items": { "type": "object", "properties": { "n": { "type": "string", "title": "N", "pattern": "a" } } } }""")]
     public void Everything_the_form_could_not_draw_is_refused(string input)
     {
         var problems = WithInput(input);

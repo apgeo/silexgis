@@ -37,7 +37,8 @@ function inventedRepository(directory: string): string {
  * A repository link has rights of its own, apart from its cave's. The owner links a repository to
  * a cave somebody else may change; that person sees the link and cannot build it, because changing
  * the cave is not the right to build. The owner grants them the right to run it on the link
- * itself, through the permissions dialog the link's row opens, and they build it.
+ * itself, through the permissions dialog the link's row opens, and they build it. Building is not
+ * publishing: what they built waits for somebody who has Publish, and the card says so.
  *
  * The administrator is the owner here: linking needs the right to change the cave and to create a
  * link, and a self-registered account holds neither. The second account is the one whose screen
@@ -115,6 +116,10 @@ test('a repository link is built by somebody else only once its owner grants it 
     await permissions.getByRole('button', { name: 'Add rule' }).click();
     // A repository has no position of its own to withhold, so the dialog offers no such right.
     await expect(permissions.getByRole('checkbox', { name: `Exact location for ${builder.displayName}` })).toHaveCount(0);
+    // Share on a repository is what publishes it, so the dialog says Publish, and says what it gives.
+    await expect(permissions.getByTestId('permissions-publish-help')).toBeVisible();
+    await expect(permissions.getByRole('checkbox', { name: `Publish for ${builder.displayName}` })).toBeVisible();
+    await expect(permissions.getByRole('checkbox', { name: `Share for ${builder.displayName}` })).toHaveCount(0);
     await permissions.getByRole('checkbox', { name: `Run for ${builder.displayName}` }).check();
     const written = page.waitForResponse(
       (response) => response.request().method() === 'PUT' && response.url().endsWith(`/api/v1/objects/pipelineProject/${projectId}/access`),
@@ -134,6 +139,13 @@ test('a repository link is built by somebody else only once its owner grants it 
     const runs = theirCard.locator('[data-testid^="pipeline-runs-"]');
     await expect(runs.getByText('Built')).toBeVisible({ timeout: 90_000 });
     await expect(runs.getByText('By hand')).toBeVisible();
+
+    // Their build waits to be published, and building it gave them no way to publish it or to
+    // give that right: the card tells them to ask somebody who has it.
+    await expect(theirCard.getByTestId(`pipeline-waiting-${projectId}`)).toBeVisible({ timeout: 15_000 });
+    await expect(theirCard.getByTestId(`pipeline-ask-publish-${projectId}`)).toHaveText('Ask somebody who has Publish on this repository');
+    await expect(theirCard.getByTestId(`pipeline-publish-${projectId}`)).toHaveCount(0);
+    await expect(theirCard.getByTestId(`pipeline-give-publish-${projectId}`)).toHaveCount(0);
   } finally {
     await theirs.context.close();
   }

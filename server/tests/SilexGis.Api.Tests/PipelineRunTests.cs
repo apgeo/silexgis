@@ -49,7 +49,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
     private readonly string filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-piperun-{Guid.NewGuid():N}");
     private readonly string suffix = Guid.NewGuid().ToString("N")[..8];
     private readonly StandInCompiler compiler = new();
-    private readonly IngestCut cut = new();
+    private readonly ReleaseCut cut = new();
     private readonly SilexGisApiFactory factory;
     private readonly List<string> answers = [];
 
@@ -83,11 +83,11 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
 
             s.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(compiler));
 
-            // Ahead of the real import, which the engine and the runner take as the first of its type.
+            // Ahead of the real release step, which the engine and the runner take as the first of its type.
             s.AddSingleton(cut);
-            s.Insert(0, ServiceDescriptor.Scoped<IApiStep, CutShortIngest>());
+            s.Insert(0, ServiceDescriptor.Scoped<IApiStep, CutShortRelease>());
 
-            // A step taken over after a failure in passing is opened at once: the import fails in
+            // A step taken over after a failure in passing is opened at once: the release step fails in
             // passing on purpose here, and the fence's own wait after a take-over is tens of seconds.
             s.AddSingleton(new PipelineStepObserver { FenceSettle = TimeSpan.Zero, FencePoll = TimeSpan.FromMilliseconds(100) });
             more?.Invoke(s);
@@ -127,7 +127,9 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         run.GetProperty("status").GetString().ShouldBe("succeeded");
         run.GetProperty("definitionSource").GetString().ShouldBe("project");
         run.GetProperty("template").GetString().ShouldBe(PipelineDefinition.DefaultTemplate);
-        run.GetProperty("surveyUploadId").ValueKind.ShouldBe(JsonValueKind.String);
+        run.GetProperty("surveyUploadId").ValueKind.ShouldBe(JsonValueKind.Null);
+        run.GetProperty("releaseNumber").GetInt32().ShouldBe(1);
+        run.GetProperty("releaseUnchanged").GetBoolean().ShouldBeFalse();
         run.GetProperty("canCancel").GetBoolean().ShouldBeFalse();
         run.GetProperty("canRetry").GetBoolean().ShouldBeTrue();
         run.GetProperty("cancelRequested").GetBoolean().ShouldBeFalse();
@@ -136,7 +138,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         run.TryGetProperty("plan", out _).ShouldBeFalse();
 
         var steps = run.GetProperty("steps").EnumerateArray().ToList();
-        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "inputs.main", "compile.main", "ingest"]);
+        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "inputs.main", "compile.main", "release"]);
         steps.ShouldAllBe(s => s.GetProperty("status").GetString() == "succeeded");
         steps.ShouldAllBe(s => s.GetProperty("attempt").GetInt32() == 1);
         steps.ShouldAllBe(s => !s.GetProperty("reused").GetBoolean());
@@ -152,12 +154,10 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         listed.GetProperty("canRetry").GetBoolean().ShouldBeTrue();
         listed.GetProperty("steps").GetArrayLength().ShouldBe(4);
 
-        // The version it made says so, and is run again only by running the build again.
-        var uploadId = run.GetProperty("surveyUploadId").GetGuid();
-        (await owner.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{uploadId}")).GetProperty("repositoryBuild").GetBoolean().ShouldBeTrue();
-        var rerun = await owner.PostAsJsonAsync($"/api/v1/survey-uploads/{uploadId}/rerun", new { });
-        rerun.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await CodeAsync(rerun)).ShouldBe("survey_upload.rerun_not_offered");
+        // It recorded a release of the link and wrote nothing to the cave: no survey version.
+        var caveId = await WithDbAsync(db => db.PipelineProjects.Where(p => p.Id == projectId).Select(p => p.CaveFeatureId).SingleAsync());
+        (await WithDbAsync(db => db.SurveyUploads.CountAsync(u => u.CaveFeatureId == caveId))).ShouldBe(0);
+        (await WithDbAsync(db => db.PipelineRuns.Where(r => r.Id == runId).Select(r => r.ReleaseId).SingleAsync())).ShouldNotBeNull();
 
         // The compiler's words are in the compile's log, and nowhere else.
         (await WholeLogAsync(runId, "compile.main")).ShouldContain(Marker);
@@ -319,7 +319,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         foreach (var response in new[]
         {
             await viewer.GetAsync($"/api/v1/pipeline-runs/{runId}/steps/compile.main/log"),
-            await viewer.PostAsJsonAsync($"/api/v1/pipeline-runs/{runId}/retry", new { fromStep = "ingest" }),
+            await viewer.PostAsJsonAsync($"/api/v1/pipeline-runs/{runId}/retry", new { fromStep = "release" }),
             await viewer.PostAsync($"/api/v1/pipeline-runs/{runId}/cancel", null),
         })
         {
@@ -446,14 +446,14 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         var firstId = await BuildAndRunAsync(projectId);
         var calls = compiler.Calls;
 
-        var retryId = await RetryAsync(firstId, "ingest");
+        var retryId = await RetryAsync(firstId, "release");
         await DrainAsync();
 
         var run = await GetRunAsync(owner, retryId);
         run.GetProperty("status").GetString().ShouldBe("succeeded");
         var steps = run.GetProperty("steps").EnumerateArray().ToDictionary(s => s.GetProperty("stepId").GetString()!);
         steps["compile.main"].GetProperty("reused").GetBoolean().ShouldBeTrue();
-        steps["ingest"].GetProperty("reused").GetBoolean().ShouldBeFalse();
+        steps["release"].GetProperty("reused").GetBoolean().ShouldBeFalse();
         compiler.Calls.ShouldBe(calls);
     }
 
@@ -462,7 +462,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
     {
         var (projectId, _) = await LinkedRepositoryAsync();
         var firstId = await BuildAndRunAsync(projectId);
-        var retryId = await RetryAsync(firstId, "ingest");
+        var retryId = await RetryAsync(firstId, "release");
         await DrainAsync();
 
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -476,7 +476,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         var steps = (await GetRunAsync(owner, retryId)).GetProperty("steps").EnumerateArray()
             .ToDictionary(s => s.GetProperty("stepId").GetString()!);
         steps["compile.main"].GetProperty("reused").GetBoolean().ShouldBeTrue();
-        steps["ingest"].GetProperty("reused").GetBoolean().ShouldBeFalse();
+        steps["release"].GetProperty("reused").GetBoolean().ShouldBeFalse();
     }
 
     [Fact]
@@ -508,7 +508,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         var unfinished = await owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{queuedId}/retry", new { fromStep = "fetch" });
         unfinished.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeAsync(unfinished)).ShouldBe("pipeline_run.not_finished");
-        var superseded = await owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{builtId}/retry", new { fromStep = "ingest" });
+        var superseded = await owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{builtId}/retry", new { fromStep = "release" });
         superseded.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeAsync(superseded)).ShouldBe("pipeline_run.superseded");
         await DrainAsync();
@@ -518,7 +518,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         // A build of the first plan format is listed, never run again.
         await WithDbAsync(db => db.PipelineRuns.Where(r => r.Id == queuedId)
             .ExecuteUpdateAsync(x => x.SetProperty(r => r.PlanSchema, RunPlan.SchemaV1)));
-        var old = await owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{queuedId}/retry", new { fromStep = "ingest" });
+        var old = await owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{queuedId}/retry", new { fromStep = "release" });
         old.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await CodeAsync(old)).ShouldBe("pipeline_run.not_retryable");
         (await GetRunAsync(owner, queuedId)).GetProperty("canRetry").GetBoolean().ShouldBeFalse();
@@ -652,7 +652,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         var builtId = await BuildAndRunAsync(projectId);
 
         var answered = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
-            owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{builtId}/retry", new { fromStep = "ingest" })));
+            owner.PostAsJsonAsync($"/api/v1/pipeline-runs/{builtId}/retry", new { fromStep = "release" })));
 
         answered.Count(r => r.StatusCode == HttpStatusCode.Accepted).ShouldBe(1);
         foreach (var refused in answered.Where(r => r.StatusCode != HttpStatusCode.Accepted))
@@ -814,7 +814,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
             await client.GetAsync($"/api/v1/pipeline-runs/{runId}"),
             await client.GetAsync($"/api/v1/pipeline-runs/{runId}/steps/fetch/log"),
             await client.PostAsync($"/api/v1/pipeline-runs/{runId}/cancel", null),
-            await client.PostAsJsonAsync($"/api/v1/pipeline-runs/{runId}/retry", new { fromStep = "ingest" }),
+            await client.PostAsJsonAsync($"/api/v1/pipeline-runs/{runId}/retry", new { fromStep = "release" }),
             await client.GetAsync("/api/v1/pipelines/schema/therion-1.json"),
             await client.DeleteAsync($"/api/v1/pipeline-projects/{projectId}"),
         })
@@ -857,33 +857,33 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
     }
 
     [Fact]
-    public async Task An_import_cut_short_by_its_timeout_leaves_its_version_failed_with_the_steps_code()
+    public async Task A_release_step_cut_short_by_its_timeout_records_no_release_and_fails_with_the_steps_code()
     {
         var (projectId, _) = await LinkedRepositoryAsync();
-        cut.Mode = IngestCutMode.Hang;
+        cut.Mode = ReleaseCutMode.Hang;
         Guid runId;
         try
         {
             runId = await BuildAsync(projectId);
 
-            // The import's timeout is made short once it is planned, before its job is claimed.
+            // The step's timeout is made short once it is planned, before its job is claimed.
             await DrainAsync(() => WithDbAsync(db => db.PipelineStepRuns
-                .Where(s => s.PipelineRunId == runId && s.StepId == "ingest")
+                .Where(s => s.PipelineRunId == runId && s.StepId == "release")
                 .ExecuteUpdateAsync(x => x.SetProperty(s => s.TimeoutSeconds, 2))));
         }
         finally
         {
-            cut.Mode = IngestCutMode.None;
+            cut.Mode = ReleaseCutMode.None;
         }
 
-        await TheVersionEndedWithTheRunAsync(runId, PipelineFailureSentences.StepTimeout);
+        await NoReleaseAndTheRunFailedAsync(projectId, runId, PipelineFailureSentences.StepTimeout);
     }
 
     [Fact]
-    public async Task An_import_cut_short_by_a_failure_in_passing_on_its_last_attempt_leaves_its_version_failed()
+    public async Task A_release_step_cut_short_by_a_failure_in_passing_on_its_last_attempt_records_no_release()
     {
         var (projectId, _) = await LinkedRepositoryAsync();
-        cut.Mode = IngestCutMode.Passing;
+        cut.Mode = ReleaseCutMode.Passing;
         Guid runId;
         try
         {
@@ -891,23 +891,23 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         }
         finally
         {
-            cut.Mode = IngestCutMode.None;
+            cut.Mode = ReleaseCutMode.None;
         }
 
-        await TheVersionEndedWithTheRunAsync(runId, PipelineFailureSentences.Unexpected);
+        await NoReleaseAndTheRunFailedAsync(projectId, runId, PipelineFailureSentences.Unexpected);
     }
 
     [Fact]
-    public async Task An_import_given_up_as_lost_leaves_its_version_failed()
+    public async Task A_release_step_given_up_as_lost_records_no_release()
     {
         var (projectId, _) = await LinkedRepositoryAsync();
-        cut.Mode = IngestCutMode.Passing;
+        cut.Mode = ReleaseCutMode.Passing;
         Guid runId;
         try
         {
             runId = await BuildAsync(projectId);
 
-            // The import's job, put back after its first attempt, is gone before it runs again: the
+            // The step's job, put back after its first attempt, is gone before it runs again: the
             // step is left open with nothing that will close it but the sweep.
             await DrainAsync(() => WithDbAsync(db => db.ProcessingJobs
                 .Where(j => j.Kind == ProcessingJobKinds.PipelineStep && j.Status == ProcessingJobStatus.Queued && j.Attempts >= 1)
@@ -915,7 +915,7 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
         }
         finally
         {
-            cut.Mode = IngestCutMode.None;
+            cut.Mode = ReleaseCutMode.None;
         }
 
         (await GetRunAsync(owner, runId)).GetProperty("status").GetString().ShouldBe("running");
@@ -924,32 +924,51 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
             (await scope.ServiceProvider.GetRequiredService<PipelineEngine>().SweepOrphansAsync(CancellationToken.None)).ShouldBe(1);
         }
 
-        await TheVersionEndedWithTheRunAsync(runId, PipelineFailureSentences.StepLost);
+        await NoReleaseAndTheRunFailedAsync(projectId, runId, PipelineFailureSentences.StepLost);
+    }
+
+    [Fact]
+    public async Task A_release_step_that_recorded_its_release_and_then_failed_in_passing_answers_the_same_release_on_its_next_attempt()
+    {
+        var (projectId, _) = await LinkedRepositoryAsync();
+        cut.Mode = ReleaseCutMode.RecordedThenPassing;
+        Guid runId;
+        try
+        {
+            runId = await BuildAndRunAsync(projectId);
+        }
+        finally
+        {
+            cut.Mode = ReleaseCutMode.None;
+        }
+
+        var run = await GetRunAsync(owner, runId);
+        run.GetProperty("status").GetString().ShouldBe("succeeded");
+        run.GetProperty("releaseNumber").GetInt32().ShouldBe(1);
+        run.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "release")
+            .GetProperty("attempt").GetInt32().ShouldBe(2);
+        (await WithDbAsync(db => db.PipelineReleases.CountAsync(r => r.PipelineProjectId == projectId))).ShouldBe(1);
     }
 
     /// <summary>
-    /// The run failed at its import with <paramref name="code"/>, and the version it names ended
-    /// failed with the same code rather than staying started; running the build again then makes a
-    /// version that succeeds beside it.
+    /// The run failed at its release step with <paramref name="code"/> and the link has no release;
+    /// running the build again then records the link's first.
     /// </summary>
-    private async Task TheVersionEndedWithTheRunAsync(Guid runId, string code)
+    private async Task NoReleaseAndTheRunFailedAsync(Guid projectId, Guid runId, string code)
     {
         var run = await GetRunAsync(owner, runId);
         run.GetProperty("status").GetString().ShouldBe("failed");
-        var ingest = run.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "ingest");
-        ingest.GetProperty("status").GetString().ShouldBe("failed");
-        ingest.GetProperty("errorCode").GetString().ShouldBe(code);
-        var uploadId = run.GetProperty("surveyUploadId").GetGuid();
-        var version = await WithDbAsync(db => db.SurveyUploads.AsNoTracking().Where(u => u.Id == uploadId)
-            .Select(u => new { u.Status, u.ErrorCode, u.FinishedAt }).SingleAsync());
-        version.Status.ShouldBe(SurveyUploadStatus.Failed);
-        version.ErrorCode.ShouldBe(code);
-        version.FinishedAt.ShouldNotBeNull();
+        var release = run.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "release");
+        release.GetProperty("status").GetString().ShouldBe("failed");
+        release.GetProperty("errorCode").GetString().ShouldBe(code);
+        run.GetProperty("releaseNumber").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await WithDbAsync(db => db.PipelineReleases.CountAsync(r => r.PipelineProjectId == projectId))).ShouldBe(0);
 
         var retried = await GetRunAsync(owner, await RetryAsync(runId, fromStep: null));
         await DrainAsync();
         retried = await GetRunAsync(owner, retried.GetProperty("id").GetGuid());
         retried.GetProperty("status").GetString().ShouldBe("succeeded");
+        retried.GetProperty("releaseNumber").GetInt32().ShouldBe(1);
     }
 
     private async Task<(Guid ProjectId, TestGitRepository Repository)> LinkedRepositoryAsync(bool locationProtected = false)
@@ -1105,65 +1124,58 @@ public sealed class PipelineRunTests : IAsyncLifetime, IDisposable, IClassFixtur
     private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var code) ? code.GetString() : null;
 
-    /// <summary>How the import stand-in cuts the real import short; none lets it run as it is.</summary>
-    private enum IngestCutMode
+    /// <summary>How the release step's stand-in cuts the real step short; none lets it run as it is.</summary>
+    private enum ReleaseCutMode
     {
         None,
 
-        /// <summary>Waits, after the version is started, until the step's own timeout stops it.</summary>
+        /// <summary>Waits, before anything is recorded, until the step's own timeout stops it.</summary>
         Hang,
 
-        /// <summary>Fails in passing, after the version is started, on every attempt.</summary>
+        /// <summary>Fails in passing, before anything is recorded, on every attempt.</summary>
         Passing,
+
+        /// <summary>The first attempt records the release and then fails in passing; later attempts run as they are.</summary>
+        RecordedThenPassing,
     }
 
-    private sealed class IngestCut
+    private sealed class ReleaseCut
     {
-        public volatile IngestCutMode Mode;
+        public volatile ReleaseCutMode Mode;
     }
 
     /// <summary>
-    /// The import, cut short where the real one lets the cut through: the first attempt has the real
-    /// import make and start the version, which is then put back to running — as an attempt stopped
-    /// between starting the version and ending it leaves it — and the attempt ends as
-    /// <see cref="IngestCut.Mode"/> says. A later attempt is cut at once.
+    /// The release step, cut short as <see cref="ReleaseCut.Mode"/> says: before the real step
+    /// records anything, or — once — just after it recorded the release and before its attempt ended.
     /// </summary>
-    private sealed class CutShortIngest(IServiceProvider services, IngestCut cut, SilexGisDbContext db) : IApiStep
+    private sealed class CutShortRelease(IServiceProvider services, ReleaseCut cut, SilexGisDbContext db) : IApiStep
     {
-        public string Type => PipelineSteps.IngestUpload;
+        public string Type => PipelineSteps.ReleaseRecord;
 
         public Task<bool> StillHoldsAsync(JsonElement resultData, CancellationToken ct) => Real().StillHoldsAsync(resultData, ct);
 
         public async Task<StepResult> ExecuteAsync(ApiStepContext context, CancellationToken ct)
         {
-            var mode = cut.Mode;
-            if (mode == IngestCutMode.None)
+            switch (cut.Mode)
             {
-                return await Real().ExecuteAsync(context, ct);
+                case ReleaseCutMode.Hang:
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                    break;
+                case ReleaseCutMode.Passing:
+                    throw new TimeoutException("An invented failure in passing.");
+                case ReleaseCutMode.RecordedThenPassing when await ReleaseOfAsync(context.Request.RunId) is null:
+                    await Real().ExecuteAsync(context, CancellationToken.None);
+                    (await ReleaseOfAsync(context.Request.RunId)).ShouldNotBeNull();
+                    throw new TimeoutException("An invented failure in passing.");
             }
 
-            if (await UploadOfAsync(context.Request.RunId) is null)
-            {
-                // Not on the step's own token: the cut is made below, once the version is there.
-                await Real().ExecuteAsync(context, CancellationToken.None);
-                var made = await UploadOfAsync(context.Request.RunId) ?? throw new InvalidOperationException("The real import made no version.");
-                await db.SurveyUploads.Where(u => u.Id == made).ExecuteUpdateAsync(
-                    x => x.SetProperty(u => u.Status, SurveyUploadStatus.Running).SetProperty(u => u.FinishedAt, (DateTimeOffset?)null),
-                    CancellationToken.None);
-            }
-
-            if (mode == IngestCutMode.Hang)
-            {
-                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
-            }
-
-            throw new TimeoutException("An invented failure in passing.");
+            return await Real().ExecuteAsync(context, ct);
         }
 
-        private IngestUploadStep Real() => ActivatorUtilities.CreateInstance<IngestUploadStep>(services);
+        private ReleaseRecordStep Real() => ActivatorUtilities.CreateInstance<ReleaseRecordStep>(services);
 
-        private Task<Guid?> UploadOfAsync(Guid runId) =>
-            db.PipelineRuns.AsNoTracking().Where(r => r.Id == runId).Select(r => r.SurveyUploadId).SingleAsync(CancellationToken.None);
+        private Task<Guid?> ReleaseOfAsync(Guid runId) =>
+            db.PipelineRuns.AsNoTracking().Where(r => r.Id == runId).Select(r => r.ReleaseId).SingleAsync(CancellationToken.None);
     }
 
     /// <summary>

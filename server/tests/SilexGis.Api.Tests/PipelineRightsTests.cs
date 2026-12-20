@@ -47,8 +47,9 @@ public sealed class PipelineRightsTests(PostgresFixture postgres) : IAsyncLifeti
         ["editor"] = ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "403", "ok", "403", "403"],
         // Write on the cave links a repository of one's own and does not work anybody else's.
         ["caveWriter"] = ["ok", "ok", "ok", "ok", "ok", "403", "403", "403", "403", "403", "403", "403", "ok", "403", "403"],
-        // Write and Execute on the link alone: everything that does not change the cave.
-        ["linkOnly"] = ["ok", "ok", "cave", "ok", "ok", "ok", "cave", "cave", "ok", "cave", "ok", "403", "ok", "403", "403"],
+        // Write and Execute on the link alone: everything but changing the source, which the cave's
+        // Write vouches for. Building writes nothing to the cave and asks nothing of it.
+        ["linkOnly"] = ["ok", "ok", "cave", "ok", "ok", "ok", "cave", "ok", "ok", "ok", "ok", "403", "ok", "403", "403"],
         // ManagePermissions alone: the rules, and not the ownership.
         ["manager"] = ["ok", "ok", "cave", "ok", "ok", "403", "403", "403", "403", "403", "403", "ok", "ok", "exceeds", "403"],
         // The Administrators group holds every action over links but Share, so it may not give one.
@@ -174,7 +175,7 @@ public sealed class PipelineRightsTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Write_and_execute_on_the_link_alone_stop_a_build_and_change_its_name_but_not_what_it_builds()
+    public async Task Write_and_execute_on_the_link_alone_build_stop_and_change_the_settings_but_not_the_source()
     {
         await world.AddAsync("linkOnly", GlobalRoles.Viewer);
         await world.AddAsync("member", GlobalRoles.Viewer);
@@ -186,18 +187,19 @@ public sealed class PipelineRightsTests(PostgresFixture postgres) : IAsyncLifeti
         var linkOnly = world["linkOnly"].Client;
         var runId = await world.BuildAsync(linkId);
 
-        // The build is offered to be stopped and not to be run again.
+        // The build is offered to be stopped, and a build writes nothing to the cave, so it is
+        // built and run again without the cave's Write.
         var run = await linkOnly.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
         run.GetProperty("canCancel").GetBoolean().ShouldBeTrue();
-        run.GetProperty("canRetry").GetBoolean().ShouldBeFalse();
-
+        await world.RunBuildAsync(runId);
+        (await linkOnly.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}")).GetProperty("canRetry").GetBoolean().ShouldBeTrue();
+        var retry = await linkOnly.PostAsJsonAsync($"/api/v1/pipeline-runs/{runId}/retry", new { fromStep = PipelinePlanner.FetchStepId });
+        retry.StatusCode.ShouldBe(HttpStatusCode.Accepted, await retry.Content.ReadAsStringAsync());
+        var retryId = (await retry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await linkOnly.PostAsync($"/api/v1/pipeline-runs/{retryId}/cancel", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await world.RunBuildAsync(retryId);
         var build = await linkOnly.PostAsync($"/api/v1/pipeline-projects/{linkId}/builds", null);
-        build.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await PipelineRightsWorld.CodeAsync(build)).ShouldBe("pipeline_project.cave_write_required");
-        var retry = await linkOnly.PostAsJsonAsync($"/api/v1/pipeline-runs/{runId}/retry", new { fromStep = (string?)null });
-        retry.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await PipelineRightsWorld.CodeAsync(retry)).ShouldBe("pipeline_project.cave_write_required");
-        (await linkOnly.PostAsync($"/api/v1/pipeline-runs/{runId}/cancel", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await PipelineRightsWorld.VerdictAsync(build)).ShouldBe("ok", await build.Content.ReadAsStringAsync());
 
         // The settings that decide nothing about what is built: the name.
         var renamed = await linkOnly.PutAsJsonAsync($"/api/v1/pipeline-projects/{linkId}",
@@ -231,9 +233,10 @@ public sealed class PipelineRightsTests(PostgresFixture postgres) : IAsyncLifeti
                 PipelineRightsWorld.LinkBody(repository.Url))).StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
-        // And with Write on the cave given, the same account builds.
+        // And with Write on the cave given, the same account changes the source.
         await world.GrantOnCaveAsync(caveId, (world["linkOnly"].Id, "read, write", "allow"));
-        (await linkOnly.PostAsync($"/api/v1/pipeline-projects/{linkId}/builds", null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await linkOnly.PutAsJsonAsync($"/api/v1/pipeline-projects/{linkId}", PipelineRightsWorld.LinkBody(repository.Url, branch: "other")))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -724,7 +727,7 @@ public sealed class PipelineRightsTests(PostgresFixture postgres) : IAsyncLifeti
             var client = world[name].Client;
             string Of(string route) => routes[Array.IndexOf(Routes, route)];
 
-            // Keeping a build is building's right — on the link, and Write on the cave with it.
+            // Keeping a build is building's right, on the link alone: a kept build writes nothing to the cave.
             var canKeep = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}")).GetProperty("canKeep").GetBoolean();
             Expect(name, "canKeep", Of("build") == "ok" ? "True" : "False", canKeep.ToString());
             Expect(name, "keep", Of("build"),

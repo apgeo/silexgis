@@ -146,8 +146,8 @@ public class PipelineDomainTests
         [
             ("fetch", "git.fetch@2", "", "api"),
             ("inputs.main", "therion.inputs@1", "fetch", "api"),
-            ("compile.main", "therion.compile@3", "fetch,inputs.main", "worker:therion"),
-            ("ingest", "ingest.upload@3", "fetch,inputs.main,compile.main", "api"),
+            ("compile.main", "therion.compile@4", "fetch,inputs.main", "worker:therion"),
+            ("release", "release.record@1", "fetch,inputs.main,compile.main", "api"),
         ]);
 
         // Only the step that runs over the repository's content is sandboxed, with no network.
@@ -168,9 +168,6 @@ public class PipelineDomainTests
             [("source", "fetch", "source"), ("inputs", "inputs.main", "inputs")]);
         plan.Steps[3].Inputs!.Select(i => (i.Name, i.Step, i.Output)).ShouldBe(
         [
-            ("source", "fetch", "source"),
-            ("inputs", "inputs.main", "inputs"),
-            ("config", "compile.main", "config"),
             ("outputs", "compile.main", "outputs"),
             ("log", "compile.main", "log"),
         ]);
@@ -190,9 +187,9 @@ public class PipelineDomainTests
     {
         var plan = PipelinePlanner.Plan(PlannerInputFor(new CompilerState(available, Confined: false, TimeoutSeconds: 600))).Plan.ShouldNotBeNull();
 
-        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "ingest"]);
+        plan.Steps.Select(s => s.Id).ShouldBe(["fetch", "release"]);
         plan.Steps[1].Parameters.GetProperty("mode").GetString().ShouldBe("archive");
-        plan.Steps[1].Inputs!.Select(i => i.Name).ShouldBe(["source"]);
+        plan.Steps[1].Inputs!.Select(i => i.Name).ShouldBe(["snapshot"]);
         plan.Warnings.ShouldNotBeNull().Select(w => w.Code).ShouldBe([warning]);
     }
 
@@ -200,7 +197,7 @@ public class PipelineDomainTests
     public void A_configuration_outside_the_repository_is_a_problem_not_a_plan()
     {
         var input = PlannerInputFor(new CompilerState(true, true, 600));
-        var planned = PipelinePlanner.Plan(input with { Target = input.Target with { Thconfig = "../elsewhere/thconfig" } });
+        var planned = PipelinePlanner.Plan(input with { Targets = [input.Targets[0] with { Thconfig = "../elsewhere/thconfig" }] });
 
         planned.Plan.ShouldBeNull();
         planned.Problems.Select(p => p.Code).ShouldBe(["pipeline.definition_invalid"]);
@@ -218,28 +215,28 @@ public class PipelineDomainTests
     }
 
     [Fact]
-    public void The_import_carries_the_builds_settings_so_other_output_ids_are_another_reuse_key()
+    public void The_release_carries_the_builds_settings_so_other_output_ids_are_another_reuse_key()
     {
         var input = PlannerInputFor(new CompilerState(true, true, 600));
         var plan = PipelinePlanner.Plan(input).Plan.ShouldNotBeNull();
-        var ingest = plan.Steps.Single(s => s.Id == "ingest");
-        ingest.Parameters.GetProperty("thconfig").GetString().ShouldBe("cave/thconfig");
-        ingest.Parameters.GetProperty("scale").GetInt32().ShouldBe(500);
-        ingest.Parameters.GetProperty("exports").EnumerateArray().Select(e => e.GetString()).ShouldBe(["lox", "plan-pdf"]);
-        ingest.Parameters.GetProperty("outputIds").GetProperty("plan-pdf").GetString().ShouldBe("plan-pdf");
+        var release = plan.Steps.Single(s => s.Id == "release");
+        var target = release.Parameters.GetProperty("targets")[0];
+        target.GetProperty("thconfig").GetString().ShouldBe("cave/thconfig");
+        target.GetProperty("scale").GetInt32().ShouldBe(500);
+        target.GetProperty("outputs").EnumerateArray().Select(o => (o.GetProperty("id").GetString(), o.GetProperty("export").GetString()))
+            .ShouldBe([("lox", "lox"), ("plan-pdf", "plan-pdf")]);
         RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
 
         // The same files under other ids: the compile's outputs could be byte for byte the same,
-        // so only the import's own parameters can tell the two apart.
-        var renamed = input with { Target = input.Target with { OutputIds = new Dictionary<string, string> { ["plan-pdf"] = "plan" } } };
+        // so only the release step's own parameters can tell the two apart.
+        var renamed = input with { Targets = [input.Targets[0] with { OutputIds = new Dictionary<string, string> { ["plan-pdf"] = "plan" } }] };
         var other = PipelinePlanner.Plan(renamed).Plan.ShouldNotBeNull();
-        other.Steps.Single(s => s.Id == "ingest").ParamsHash.ShouldNotBe(ingest.ParamsHash);
+        other.Steps.Single(s => s.Id == "release").ParamsHash.ShouldNotBe(release.ParamsHash);
 
         var archived = PipelinePlanner.Plan(PlannerInputFor(new CompilerState(false, false, 600))).Plan.ShouldNotBeNull();
-        var archive = archived.Steps.Single(s => s.Id == "ingest").Parameters;
-        archive.GetProperty("thconfig").GetString().ShouldBe("cave/thconfig");
-        archive.GetProperty("scale").GetInt32().ShouldBe(500);
-        archive.TryGetProperty("outputIds", out _).ShouldBeFalse();
+        var archive = archived.Steps.Single(s => s.Id == "release").Parameters;
+        archive.GetProperty("mode").GetString().ShouldBe("archive");
+        archive.GetProperty("targets")[0].GetProperty("thconfig").GetString().ShouldBe("cave/thconfig");
         RunPlan.Problems(archived, PipelineSteps.Find).ShouldBeEmpty();
     }
 
@@ -253,7 +250,7 @@ public class PipelineDomainTests
             "0123456789abcdef0123456789abcdef01234567",
             null,
             JsonSerializer.SerializeToElement(new Dictionary<string, string?> { ["ref"] = "refs/heads/main", ["commit"] = null }),
-            target,
+            [target],
             new PipelineFileDefinition(1, "therion-project", PipelineDefinition.DefaultTemplate, [new PipelineTarget("main", "cave/thconfig", null, null)]).Hash(),
             PipelineDefinitionSource.Project,
             PipelineDefinition.DefaultTemplate,

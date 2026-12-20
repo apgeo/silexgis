@@ -70,7 +70,8 @@ public sealed class PipelineSettingsTests(PostgresFixture postgres) : IAsyncLife
         // The simple form: a template and its inputs.
         var simple = await SaveAsync("owner", linkId, url, definition: Simple);
         simple.GetProperty("template").GetString().ShouldBe(PipelineDefinition.DefaultTemplate);
-        simple.GetProperty("templateState").GetString().ShouldBe("current");
+        // default@1 is kept as it is, and default@2 is shipped beside it: the link is told a newer one exists.
+        simple.GetProperty("templateState").GetString().ShouldBe("newer");
 
         // The text: read as a file is, a configuration written as a number kept as the text it is.
         var text = await SaveAsync("owner", linkId, url, text: Text.Replace("thconfig: thconfig", "thconfig: 2024", StringComparison.Ordinal));

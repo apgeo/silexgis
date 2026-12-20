@@ -410,8 +410,9 @@ public sealed class PipelineArtefactRouteTests : IAsyncLifetime, IDisposable, IC
             JsonDocument.Parse(body).RootElement.GetProperty("code").GetString().ShouldBe("auth.access_key_not_accepted");
         }
 
-        // The public link of the version the build made opens that version's page, and nothing here.
-        var uploadId = (await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}")).GetProperty("surveyUploadId").GetGuid();
+        // The public link of a survey version of the cave — as a publication of the build's release
+        // makes one — opens that version's page, and nothing here.
+        var uploadId = await VersionOfTheCaveAsync(runId);
         var minted = await owner.PostAsync($"/api/v1/survey-uploads/{uploadId}/public-link", null);
         minted.StatusCode.ShouldBe(HttpStatusCode.Created, await minted.Content.ReadAsStringAsync());
         var page = (await minted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
@@ -457,6 +458,35 @@ public sealed class PipelineArtefactRouteTests : IAsyncLifetime, IDisposable, IC
     }
 
     /// <summary>A repository linked to a new cave, built once to the end; the build's id.</summary>
+    /// <summary>A succeeded survey version of the build's cave, with its survey and the batch it came in, made by the cave's owner.</summary>
+    private async Task<Guid> VersionOfTheCaveAsync(Guid runId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var link = await db.PipelineRuns.AsNoTracking().Where(r => r.Id == runId)
+            .Join(db.PipelineProjects.AsNoTracking(), r => r.PipelineProjectId, p => p.Id, (_, p) => new { p.CaveFeatureId, p.OwnerUserId })
+            .SingleAsync();
+        var survey = new CaveSurvey { CaveFeatureId = link.CaveFeatureId, Title = "Invented survey", Source = SurveyOrigin.Therion };
+        db.CaveSurveys.Add(survey);
+        var batch = new UploadBatch { StartedByUserId = link.OwnerUserId, Source = UploadSource.Interactive, Label = "invented publication" };
+        db.UploadBatches.Add(batch);
+        var upload = new SurveyUpload
+        {
+            CaveFeatureId = link.CaveFeatureId,
+            CaveSurveyId = survey.Id,
+            UploadBatchId = batch.Id,
+            Source = SurveyOrigin.Therion,
+            SurveyTitle = "Invented survey",
+            VersionAt = DateTimeOffset.UtcNow,
+            RequestedBy = link.OwnerUserId,
+            ExpiresAt = DateTimeOffset.UtcNow.AddHours(24),
+            Status = SurveyUploadStatus.Succeeded,
+        };
+        db.SurveyUploads.Add(upload);
+        await db.SaveChangesAsync();
+        return upload.Id;
+    }
+
     private async Task<Guid> BuiltAsync(CaveAudience audience, bool locationProtected = false, string? pipelineFile = null)
     {
         var repository = TestGitRepository.Create(filesRoot);

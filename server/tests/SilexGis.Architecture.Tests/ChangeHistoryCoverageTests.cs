@@ -35,6 +35,7 @@ public class ChangeHistoryCoverageTests
         ["AppSetting"] = "recorded by the settings service itself, member by member, with a credential only as set or cleared",
         ["AuditEntry"] = "the change history itself",
         ["AuditGeometryValue"] = "the change history itself: the shapes an entry replaced",
+        ["CaveWatch"] = "a person's own wish to be told when a cave's map changes, as a notification preference is",
         ["CavingGroupAnnouncement"] = "is itself the record of a message sent, frozen at sending and never edited",
         ["DocumentPage"] = Derived + ": the pages read out of a stored file",
         ["DuplicateUploadRecord"] = Machinery + ": a note that two uploads carried the same bytes",
@@ -69,6 +70,16 @@ public class ChangeHistoryCoverageTests
         ["PipelineStepLog"] = Machinery + ": what a step of a build of a linked repository wrote while it ran",
         ["PipelineArtefact"] = Machinery + ": a file a step of a build made, kept by its hash in the store",
         ["PipelineProjectStoreState"] = Machinery + ": whether a linked repository's people were told its builds fill their space",
+        ["PipelineRelease"] = Machinery + ": what a build of a linked repository made, kept as its result; "
+            + "what publishing it changes in a cave is in the history",
+        ["PipelineReleaseOutput"] = Machinery + ": a file of a release of a linked repository",
+        ["PipelinePublication"] = Machinery + ": the record of one publication of a release; the things it wrote "
+            + "and where the cave's published release moved are in the history",
+        ["PipelinePublicationOutput"] = Machinery + ": what a publication did with one file of a release",
+        ["PipelineSlot"] = Machinery + ": which thing of a cave a linked repository's publications write; "
+            + "the thing itself is in the history",
+        ["PipelineProjectTarget"] = "a binding of a linked repository's target to a cave, kept beside the link, "
+            + "whose own row is kept out of the history for its stored token",
         ["ProcessingJob"] = Machinery + ": the job queue",
         ["ScanArtifact"] = Derived + ": what processing a scan produced",
         ["ScanProfileChoice"] = "a person's own preference: the profile offered to them next time",

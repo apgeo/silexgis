@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Files;
+using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Publishing;
+using SilexGis.Infrastructure.Pipelines.Store;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// A repository's KML written into a vector layer of the cave, through the layer's writer called as a
+/// publication calls it: the layer made at the first publication — tied to the cave, the publisher's,
+/// never shown to visitors — and read again in place from the next file; the tie set again when it was
+/// cleared; a file put there by hand seen as a change; and no layer written of a cave whose location is
+/// protected, of a survey with no coordinate system, by a publisher who may not make one, or while the
+/// layer is still being read.
+/// </summary>
+public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
+{
+    private const string Target = "main";
+    private const string Output = "outline";
+
+    private static readonly byte[] FirstKml = Kml(("Invented entrance", 25.641, 45.818));
+    private static readonly byte[] SecondKml = Kml(("Invented entrance", 25.641, 45.818), ("Invented shaft", 25.642, 45.819));
+    private static readonly byte[] HandKml = Kml(("Drawn by hand", 25.643, 45.817));
+
+    private readonly SilexGisApiFactory factory;
+    private readonly string filesRoot;
+
+    private HttpClient publisher = null!;
+    private HttpClient reader = null!;
+    private Guid publisherId;
+    private Guid viewerId;
+    private long caveTypeId;
+
+    public PipelineSlotLayerTests(PostgresFixture postgres)
+    {
+        filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-files-{Guid.NewGuid():N}");
+        factory = new SilexGisApiFactory(postgres.ConnectionString, new Dictionary<string, string?>
+        {
+            ["Files:Root"] = filesRoot,
+            ["Keys:Path"] = Path.Combine(filesRoot, "keys"),
+        });
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        publisherId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, $"slotlayer-pub-{suffix}@t.local");
+        viewerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"slotlayer-read-{suffix}@t.local");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            caveTypeId = await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().CaveTypes.Select(t => t.Id).FirstAsync();
+        }
+
+        publisher = await AuthHelper.BearerClientAsync(factory, $"slotlayer-pub-{suffix}@t.local");
+        reader = await AuthHelper.BearerClientAsync(factory, $"slotlayer-read-{suffix}@t.local");
+    }
+
+    /// <summary>
+    /// The model as KML from the export catalogue, or a <c>.kml</c> the project's own configuration
+    /// exports and the file takes: the writer is handed a KML either way, and makes the same layer.
+    /// </summary>
+    [Theory]
+    [InlineData("model.kml")]
+    [InlineData("exports/outline.kml")]
+    public async Task The_first_publication_makes_a_layer_tied_to_the_cave_owned_by_the_publisher_and_never_public(string path)
+    {
+        var (caveId, projectId) = await LinkAsync("public");
+
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml, path), caveId, publisherId, slot: null, PublishActionKind.Create);
+        made.Refused.ShouldBeNull();
+        made.Notes!.TieRestored.ShouldBeFalse("a layer made tied to its cave needs no restoring");
+        var id = made.Written!.EntityId;
+        made.Slot!.GeofileId.ShouldBe(id);
+
+        var layer = await LayerAsync(id);
+        layer.CaveFeatureId.ShouldBe(caveId);
+        layer.OwnerUserId.ShouldBe(publisherId);
+        layer.Visibility.ShouldBe(Visibility.Authenticated, "a public cave's layer is for every signed-in account, never for visitors");
+        layer.CavingGroupId.ShouldBeNull();
+        layer.Format.ShouldBe(GeofileFormat.Kml);
+        layer.Name.ShouldBe(Output);
+        made.Written.StoredFileId.ShouldBe(layer.FileId);
+        (await ShaOfAsync(layer.FileId)).ShouldBe(Sha(FirstKml));
+
+        (await WaitAsync(id)).FeatureCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_next_publication_reads_the_same_layer_from_the_new_file()
+    {
+        var (caveId, projectId) = await LinkAsync("private");
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        await WaitAsync(id);
+
+        var replaced = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        replaced.Refused.ShouldBeNull();
+        replaced.Before!.CurrentSha256.ShouldBe(Sha(FirstKml));
+        replaced.Before.Busy.ShouldBeFalse();
+        replaced.Written!.EntityId.ShouldBe(id, "the layer is read again in place");
+
+        var layer = await WaitAsync(id);
+        (await ShaOfAsync(layer.FileId)).ShouldBe(Sha(SecondKml));
+        layer.FeatureCount.ShouldBe(2);
+        layer.Visibility.ShouldBe(Visibility.Private);
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(1);
+    }
+
+    /// <summary>
+    /// The tie is cleared behind the writer's back; the next publication ties the layer again and says
+    /// so. Without that, a layer of a cave protected later would reach everyone its audience admits.
+    /// </summary>
+    [Fact]
+    public async Task A_tie_cleared_is_set_again_and_the_result_says_so()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        await WaitAsync(id);
+        await DbAsync(db => db.Geofiles.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.CaveFeatureId, (Guid?)null)));
+
+        var tended = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        tended.Notes!.TieRestored.ShouldBeTrue();
+        (await LayerAsync(id)).CaveFeatureId.ShouldBe(caveId);
+        await WaitAsync(id);
+    }
+
+    /// <summary>
+    /// A file put into the layer by hand is what the layer holds now: its facts report that file, not
+    /// the one the pipeline last wrote, so the next publication sees a change and replaces it — even
+    /// with the release it published before.
+    /// </summary>
+    [Fact]
+    public async Task A_file_put_there_by_hand_is_seen_as_a_change_and_replaced_again()
+    {
+        var (caveId, projectId) = await LinkAsync("private");
+        var release = await ReleaseAsync(projectId, caveId, FirstKml);
+        var made = await PublishAsync(release, caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        await WaitAsync(id);
+        made.Slot!.LastSha256.ShouldBe(Sha(FirstKml));
+
+        await ReplaceByHandAsync(id, HandKml);
+        await WaitAsync(id);
+
+        var again = await PublishAsync(release, caveId, publisherId, made.Slot, PublishActionKind.Update);
+        again.Before!.CurrentSha256.ShouldBe(Sha(HandKml), "the layer holds the file put there by hand");
+        again.Before.CurrentSha256.ShouldNotBe(again.Before.LastSha256);
+        again.Refused.ShouldBeNull();
+        (await ShaOfAsync((await LayerAsync(id)).FileId)).ShouldBe(Sha(FirstKml));
+        await WaitAsync(id);
+    }
+
+    [Fact]
+    public async Task No_layer_is_made_of_a_cave_whose_location_is_protected()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated", locationProtected: true);
+
+        var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
+        refused.Written.ShouldBeNull();
+        refused.Slot.ShouldBeNull();
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+    }
+
+    /// <summary>
+    /// A layer made while the cave was open is neither replaced nor removed once the cave is protected:
+    /// it stays as it was, tied to the cave, and from then on is withheld from whoever may not place it.
+    /// </summary>
+    [Fact]
+    public async Task A_layer_of_a_cave_protected_since_is_left_as_it_was_and_withheld()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        var before = await WaitAsync(id);
+        (await reader.GetAsync($"/api/v1/geofiles/{id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await DbAsync(db => db.Features.Where(f => f.Id == caveId)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, true)));
+
+        var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
+        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
+        var after = await LayerAsync(id);
+        after.FileId.ShouldBe(before.FileId);
+        after.CaveFeatureId.ShouldBe(caveId);
+        (await reader.GetAsync($"/api/v1/geofiles/{id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await publisher.GetAsync($"/api/v1/geofiles/{id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    /// <summary>Without a coordinate system Therion writes metres where a KML holds degrees: no layer is made of that.</summary>
+    [Fact]
+    public async Task No_layer_is_made_of_a_survey_without_a_coordinate_system()
+    {
+        var (caveId, projectId) = await LinkAsync("private");
+        var release = await ReleaseAsync(projectId, caveId, FirstKml);
+        var figures = JsonSerializer.Serialize(
+            new Dictionary<string, object> { [Target] = new { lengthM = 12.5, depthM = 3.0, georeferenced = false } },
+            JsonSerializerOptions.Web);
+        await DbAsync(db => db.PipelineReleases.Where(r => r.Id == release.Release.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Figures, figures)));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            release = (await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().PipelineReleases.AsNoTracking()
+                .SingleAsync(r => r.Id == release.Release.Id), release.Output);
+        }
+
+        var refused = await PublishAsync(release, caveId, publisherId, slot: null, PublishActionKind.Create);
+        refused.Refused.ShouldBe(PublishCodes.NotGeoreferenced);
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_publisher_who_may_not_make_layers_is_withheld_the_create()
+    {
+        var (caveId, projectId) = await LinkAsync("private");
+        var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, viewerId, slot: null, PublishActionKind.Create);
+        refused.Refused.ShouldBe(PublishCodes.CreateForbidden);
+        refused.Slot.ShouldBeNull();
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+    }
+
+    /// <summary>A layer with an import still to come is withheld — the publication goes on — and left as it was.</summary>
+    [Fact]
+    public async Task A_layer_being_read_is_withheld_not_failed()
+    {
+        var (caveId, projectId) = await LinkAsync("private");
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        var id = made.Written!.EntityId;
+        var before = await WaitAsync(id);
+
+        long pending = 0;
+        await DbAsync(async db =>
+        {
+            var job = new ProcessingJob
+            {
+                Kind = ProcessingJobKinds.GeofileImport,
+                Payload = JsonSerializer.Serialize(new GeofileImportPayload(id), JsonSerializerOptions.Web),
+                RequestedBy = publisherId,
+                NotBefore = DateTimeOffset.UtcNow.AddHours(1),
+            };
+            db.ProcessingJobs.Add(job);
+            await db.SaveChangesAsync();
+            pending = job.Id;
+            return 1;
+        });
+
+        try
+        {
+            var busy = await PublishAsync(await ReleaseAsync(projectId, caveId, SecondKml), caveId, publisherId, made.Slot, PublishActionKind.Update);
+            busy.Before!.Busy.ShouldBeTrue();
+            busy.Refused.ShouldBe(PublishCodes.EntityBusy);
+            busy.Written.ShouldBeNull();
+            (await LayerAsync(id)).FileId.ShouldBe(before.FileId);
+        }
+        finally
+        {
+            await DbAsync(db => db.ProcessingJobs.Where(j => j.Id == pending).ExecuteDeleteAsync());
+        }
+    }
+
+    // ---- set-up -----------------------------------------------------------------------------------
+
+    /// <summary>An invented KML of named points.</summary>
+    private static byte[] Kml(params (string Name, double Lon, double Lat)[] points)
+    {
+        var placemarks = string.Concat(points.Select(p =>
+            $"<Placemark><name>{p.Name}</name><Point><coordinates>{p.Lon.ToString(System.Globalization.CultureInfo.InvariantCulture)},{p.Lat.ToString(System.Globalization.CultureInfo.InvariantCulture)},0</coordinates></Point></Placemark>"));
+        return Encoding.UTF8.GetBytes(
+            $"""<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>{placemarks}</Document></kml>""");
+    }
+
+    /// <summary>A cave made by the publisher through the route, and a link of it.</summary>
+    private async Task<(Guid CaveId, Guid ProjectId)> LinkAsync(string visibility, bool locationProtected = false)
+    {
+        var response = await publisher.PostAsJsonAsync("/api/v1/caves", new
+        {
+            name = $"Invented layer cave {Guid.NewGuid():N}"[..36],
+            caveTypeId,
+            visibility,
+            locationProtected,
+            explorationStatus = "Unknown",
+            isShowCave = false,
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        var caveId = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var project = new PipelineProject
+        {
+            CaveFeatureId = caveId,
+            Name = $"invented-layers-{tag}",
+            RepositoryUrl = $"https://git.invalid/layers-{tag}.git",
+            Branch = "main",
+            Watching = false,
+            CreatedBy = publisherId,
+            OwnerUserId = publisherId,
+            Visibility = Visibility.Private,
+        };
+        db.PipelineProjects.Add(project);
+        await db.SaveChangesAsync();
+        return (caveId, project.Id);
+    }
+
+    private async Task<(PipelineRelease Release, PipelineReleaseOutput Output)> ReleaseAsync(
+        Guid projectId, Guid caveId, byte[] kml, string path = "outline.kml")
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var release = await PublishingTestData.ReleaseAsync(
+            db,
+            scope.ServiceProvider.GetRequiredService<PipelineArtefactStore>(),
+            projectId,
+            [new MadeUpOutput(Target, Output, "vector-layer", kml, path)],
+            coveredCaves: [caveId]);
+        var output = await db.PipelineReleaseOutputs.AsNoTracking().SingleAsync(o => o.PipelineReleaseId == release.Id);
+        return (release, output);
+    }
+
+    private Task<SlotHarnessResult> PublishAsync(
+        (PipelineRelease Release, PipelineReleaseOutput Output) release,
+        Guid caveId,
+        Guid by,
+        PipelineSlot? slot,
+        PublishActionKind kind) =>
+        new SlotWriterHarness(factory.Services).RunAsync(release.Release, release.Output, caveId, by, slot, kind);
+
+    /// <summary>Another file put into the layer through the layer's own service, as a person's replace would.</summary>
+    private async Task ReplaceByHandAsync(Guid id, byte[] kml)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var provider = scope.ServiceProvider;
+        StoredContent content;
+        await using (var stream = new MemoryStream(kml))
+        {
+            content = await provider.GetRequiredService<ContentIntake>().FromStreamAsync(stream, "by-hand.kml", null, CancellationToken.None);
+        }
+
+        var layer = await provider.GetRequiredService<SilexGisDbContext>().Geofiles.SingleAsync(g => g.Id == id);
+        await provider.GetRequiredService<GeofileSources>().ReplaceAsync(layer, content with { Kind = FileKind.Vector }, publisherId, CancellationToken.None);
+    }
+
+    /// <summary>The layer once its import has settled, which it must do as imported.</summary>
+    private async Task<Geofile> WaitAsync(Guid id)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            var layer = await LayerAsync(id);
+            layer.ImportStatus.ShouldNotBe(GeofileImportStatus.Failed, layer.ImportError);
+            if (layer.ImportStatus == GeofileImportStatus.Imported)
+            {
+                return layer;
+            }
+
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the import did not settle");
+            await Task.Delay(150);
+        }
+    }
+
+    private async Task<Geofile> LayerAsync(Guid id)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Geofiles.AsNoTracking().SingleAsync(g => g.Id == id);
+    }
+
+    private async Task<string> ShaOfAsync(Guid fileId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().StoredFiles.AsNoTracking()
+            .Where(f => f.Id == fileId).Select(f => f.Sha256).SingleAsync();
+    }
+
+    private async Task<int> CountAsync<T>(System.Linq.Expressions.Expression<Func<T, bool>> where)
+        where T : class
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Set<T>().CountAsync(where);
+    }
+
+    private async Task DbAsync(Func<SilexGisDbContext, Task<int>> act)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        await act(scope.ServiceProvider.GetRequiredService<SilexGisDbContext>());
+    }
+
+    private static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        factory.Dispose();
+        try
+        {
+            if (Directory.Exists(filesRoot))
+            {
+                Directory.Delete(filesRoot, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // Temp files; best effort.
+        }
+    }
+}

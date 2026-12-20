@@ -742,6 +742,10 @@ public sealed class TripCalloutSweepTests : IAsyncLifetime, IDisposable, IClassF
             AccessContext? ctx, AccessAction action, IProtectedEntity entity, CancellationToken ct = default) =>
             throw Refuse();
 
+        public Task<AccessDecision> DecideByEntriesAsync(
+            AccessContext? ctx, AccessAction action, IProtectedEntity entity, CancellationToken ct = default) =>
+            throw Refuse();
+
         public Task<AccessAction> EffectiveAsync(
             AccessContext? ctx, IProtectedEntity entity, CancellationToken ct = default) =>
             throw Refuse();
@@ -780,6 +784,13 @@ public sealed class TripCalloutSweepTests : IAsyncLifetime, IDisposable, IClassF
         {
             await InterruptAsync();
             return await inner.DecideAsync(ctx, action, entity, ct);
+        }
+
+        public async Task<AccessDecision> DecideByEntriesAsync(
+            AccessContext? ctx, AccessAction action, IProtectedEntity entity, CancellationToken ct = default)
+        {
+            await InterruptAsync();
+            return await inner.DecideByEntriesAsync(ctx, action, entity, ct);
         }
 
         public async Task<AccessAction> EffectiveAsync(

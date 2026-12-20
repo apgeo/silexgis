@@ -150,13 +150,13 @@ public sealed class PipelineRightsMigrationTests(PostgresFixture postgres) : IAs
 
             // Whoever linked owns the link whatever they hold on the cave today — here nothing but
             // what its audience gives. Not narrowed, on purpose: they hold every action on it, and
-            // the actions that change the cave still ask the cave's Write on every route; the
-            // automatic builds pause at the next look, not here.
+            // changing where it is fetched from still asks the cave's Write on every route, while a
+            // build, which writes nothing to the cave, asks nothing of it.
             var demoted = links[f.LinkByDemoted];
             demoted.OwnerUserId.ShouldBe(f.Demoted);
             demoted.Watching.ShouldBeTrue();
             demoted.WatchPausedCode.ShouldBeNull();
-            PipelineProjectRules.NeedsCaveWrite(PipelineRight.Build).ShouldBeTrue();
+            PipelineProjectRules.NeedsCaveWrite(PipelineRight.Build).ShouldBeFalse();
             PipelineProjectRules.NeedsCaveWrite(PipelineRight.EditSource).ShouldBeTrue();
         }
 

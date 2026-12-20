@@ -449,4 +449,23 @@ public class AccessEvaluatorTests
         AccessFilterSet.Build([tripEntry], AccessDomain.TripLogs, AccessAction.Read)
             .AllowObjectIds.ShouldBe([RowId]);
     }
+
+    [Fact]
+    public void An_entry_that_gives_share_on_a_cave_gives_nothing_on_a_link()
+    {
+        var onCave = Entry(AccessEffect.Allow, AccessAction.Share, AccessScopeKind.Object, scopeFeatureId: RowId);
+        var overCaves = Entry(AccessEffect.Allow, AccessAction.Share, AccessScopeKind.All);
+        var link = new AccessTargetFacts
+        {
+            ObjectId = Guid.CreateVersion7(),
+            OwnerUserId = OtherId,
+            AncestorIds = [RowId, AreaId],
+            VisibilityChain = [new VisibilityFact(Visibility.Private, null)],
+        };
+
+        AccessEvaluator.Decide(Context(onCave, overCaves), AccessDomain.PipelineProjects, AccessAction.Share, link)
+            .Allowed.ShouldBeFalse();
+        // The same entries decide on the cave itself.
+        Decide(Context(onCave, overCaves), Row(), AccessAction.Share).Allowed.ShouldBeTrue();
+    }
 }

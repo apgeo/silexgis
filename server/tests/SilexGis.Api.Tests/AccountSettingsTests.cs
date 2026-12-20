@@ -769,12 +769,19 @@ public sealed class AccountSettingsTests : IAsyncLifetime, IDisposable, IClassFi
         MailLocked("tripPlanning").ShouldBeFalse();
 
         // An account that has never opened this page reads back as the documented defaults, on
-        // every channel of every category — not as silence, and not as everything off.
+        // every channel of every category — not as silence, and not as everything off. Every cell
+        // starts immediate but one: a watched cave's map updates by mail start in the daily
+        // summary, because a build a club pushes every evening would otherwise mail each watcher
+        // every evening. The inbox still shows each one as it happens.
         foreach (var category in categories)
         {
+            var name = category.GetProperty("category").GetString();
             foreach (var channel in category.GetProperty("channels").EnumerateArray())
             {
-                channel.GetProperty("choice").GetString().ShouldBe("immediate");
+                var expected = name == "mapUpdated" && channel.GetProperty("channel").GetString() == "email"
+                    ? "daily"
+                    : "immediate";
+                channel.GetProperty("choice").GetString().ShouldBe(expected, $"{name} by {channel.GetProperty("channel").GetString()}");
             }
 
             category.GetProperty("reachesNobody").GetBoolean().ShouldBeFalse();

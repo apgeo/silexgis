@@ -75,7 +75,8 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
     /// <summary>An account of the world: its id and a signed-in client.</summary>
     public sealed record Account(string Name, Guid Id, HttpClient Client);
 
-    public static SilexGisApiFactory Host(string connectionString, string filesRoot, FakeSurveyCompiler compiler, bool enabled = true) => new(
+    public static SilexGisApiFactory Host(
+        string connectionString, string filesRoot, FakeSurveyCompiler compiler, bool enabled = true, Action<IServiceCollection>? configure = null) => new(
         connectionString,
         new Dictionary<string, string?>
         {
@@ -95,17 +96,21 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
             }
 
             services.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(compiler));
+            configure?.Invoke(services);
         });
 
     /// <summary>
     /// The world with its owner (an Editor, on the club's roster) and a full administrator; the
     /// other accounts are added by name as a test needs them.
     /// </summary>
-    public static async Task<PipelineRightsWorld> CreateAsync(string connectionString, bool enabled = true)
+    /// <param name="compiler">The stand-in compiler builds use; one that writes every output unless given.</param>
+    /// <param name="configure">Changes to the host's services after the world's own: stand-ins a test needs.</param>
+    public static async Task<PipelineRightsWorld> CreateAsync(
+        string connectionString, bool enabled = true, FakeSurveyCompiler? compiler = null, Action<IServiceCollection>? configure = null)
     {
         var filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-pipeline-rights-{Guid.NewGuid():N}");
-        var compiler = new FakeSurveyCompiler();
-        var world = new PipelineRightsWorld(Host(connectionString, filesRoot, compiler, enabled), filesRoot, compiler);
+        compiler ??= new FakeSurveyCompiler();
+        var world = new PipelineRightsWorld(Host(connectionString, filesRoot, compiler, enabled, configure), filesRoot, compiler);
         await world.AddAsync("admin", GlobalRoles.Admin);
         await world.AddAsync("owner", GlobalRoles.Editor);
         await using (var scope = world.Factory.Services.CreateAsyncScope())
@@ -278,7 +283,7 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
 
     /// <summary>
     /// Turns the pipeline lane until no step is ready — the fetch, the plan, the compile and the
-    /// import, each a job of its own — and answers the survey version the build became, if any.
+    /// release, each a job of its own — and answers the release the build ended with, if any.
     /// </summary>
     public async Task<Guid?> RunBuildAsync(Guid runId)
     {
@@ -296,7 +301,7 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
         }
 
         return await DbAsync(db => db.PipelineRuns.AsNoTracking().Where(r => r.Id == runId)
-            .Select(r => r.SurveyUploadId).SingleAsync());
+            .Select(r => r.ReleaseId).SingleAsync());
     }
 
     /// <summary>Makes a link due a look again, as the passing of the interval would.</summary>

@@ -63,7 +63,7 @@ public class StepReuseTests
 
     [Fact]
     public void The_tool_is_left_out_by_the_caller_for_a_type_whose_result_does_not_depend_on_it() =>
-        StepReuse.Key("ingest.upload@2", Params, Inputs(), null).ShouldBe(StepReuse.Key("ingest.upload@2", Params, Inputs(), null));
+        StepReuse.Key("release.record@1", Params, Inputs(), null).ShouldBe(StepReuse.Key("release.record@1", Params, Inputs(), null));
 
     [Fact]
     public void The_tool_entry_is_the_version_and_its_environment_when_there_is_one()

@@ -256,6 +256,42 @@ public sealed class PipelineLintTests : IDisposable
     }
 
     [Fact]
+    public void Max_targets_says_what_the_server_allows_and_a_sheet_placed_by_the_surveys_extent_is_refused_everywhere()
+    {
+        var three = "version: 1\nkind: therion-project\ntargets:\n"
+            + string.Concat(Enumerable.Range(0, 3).Select(i => $"  - id: t{i}\n    thconfig: part{i}/main.thconfig\n"));
+        const string Sheet = """
+            version: 1
+            kind: therion-project
+            targets:
+              - id: main
+                thconfig: main.thconfig
+                outputs:
+                  - id: plan
+                    export: { type: map, format: pdf, projection: plan }
+                    publish: { to: document, overlay: { kind: map-sheet, placement: bbox } }
+            """;
+        Write("three.yaml", three);
+        Write("sheet.yaml", Sheet);
+
+        Lint("three.yaml").Exit.ShouldBe(LintProgram.ExitClean);
+        Lint("--max-targets", "3", "three.yaml").Exit.ShouldBe(LintProgram.ExitClean);
+        var two = Lint("--max-targets=2", "three.yaml");
+        two.Exit.ShouldBe(LintProgram.ExitProblems);
+        two.Output.ShouldContain(PipelineFile.TargetsTooMany);
+
+        var sheet = Lint("sheet.yaml");
+        sheet.Exit.ShouldBe(LintProgram.ExitProblems);
+        sheet.Output.ShouldContain(PipelineFile.PlacementUnsupported);
+        Lint("--placement", "bbox", "sheet.yaml").Exit.ShouldBe(LintProgram.ExitUsage);
+
+        Lint("--max-targets", "0", "three.yaml").Exit.ShouldBe(LintProgram.ExitUsage);
+        Lint("--max-targets", "17", "three.yaml").Exit.ShouldBe(LintProgram.ExitUsage);
+        Lint("--max-targets", "two", "three.yaml").Exit.ShouldBe(LintProgram.ExitUsage);
+        Lint("--print-schema", "therion-1.json", "--max-targets", "2").Exit.ShouldBe(LintProgram.ExitUsage);
+    }
+
+    [Fact]
     public void Version_names_the_program()
     {
         var result = Lint("--version");

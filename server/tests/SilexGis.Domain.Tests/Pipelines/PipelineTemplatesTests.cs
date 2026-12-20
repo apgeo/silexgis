@@ -37,7 +37,8 @@ public class PipelineTemplatesTests
         TemplateCatalogue.BuiltInOnly.Find("silexgis/default@1", Therion).ShouldBeSameAs(PipelineTemplates.Default);
         PipelineTemplates.Default.Reference.ShouldBe(PipelineDefinition.DefaultTemplate);
         PipelineTemplates.Default.Kind.ShouldBe(Therion);
-        TemplateCatalogue.BuiltInOnly.Find("silexgis/default@2", Therion).ShouldBeNull();
+        TemplateCatalogue.BuiltInOnly.Find("silexgis/default@2", Therion).ShouldBeSameAs(PipelineTemplates.DefaultV2);
+        TemplateCatalogue.BuiltInOnly.Find("silexgis/default@3", Therion).ShouldBeNull();
         TemplateCatalogue.BuiltInOnly.Find("silexgis/Default@1", Therion).ShouldBeNull();
 
         // A template is found only for the kind of project it builds.
@@ -136,5 +137,92 @@ public class PipelineTemplatesTests
 
         inputs.ToJsonString().ShouldBe(before);
         PipelineTemplates.Resolve(PipelineTemplates.Default, inputs)["targets"]![0]!["outputs"]!.AsArray().Count.ShouldBe(1);
+    }
+
+    private static JsonObject V2Target(JsonObject inputs, IDictionary<string, string>? origins = null) =>
+        PipelineTemplates.Resolve(PipelineTemplates.DefaultV2, inputs, origins)["targets"]![0]!.AsObject();
+
+    [Fact]
+    public void The_first_default_is_the_text_it_was()
+    {
+        // The shipped version 1 is a constant: a definition that names it resolves as it always did.
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(PipelineTemplates.DefaultDocument)))
+            .ShouldBe("dcc4b80e83dd1a4e413d83a5d5573a4c7435ff4a44942d0a29fc4157c28d2685");
+        PipelineTemplates.MayExpand(PipelineTemplates.Default).ShouldBeTrue();
+        PipelineTemplates.Default.BodyJson.ShouldNotContain(PipelineTemplates.ExpandKey);
+    }
+
+    [Fact]
+    public void The_second_default_with_its_example_takes_the_file_lays_the_plan_by_hand_and_keeps_the_record()
+    {
+        var example = JsonNode.Parse(JsonNode.Parse(PipelineTemplates.DefaultV2Document)!["example"]!.ToJsonString())!.AsObject();
+        var origins = new Dictionary<string, string>();
+
+        var target = V2Target(example, origins);
+
+        target["thconfig"]!.GetValue<string>().ShouldBe("cave/main.thconfig");
+        target["ownExports"]!.GetValue<bool>().ShouldBeTrue();
+        target["caveRecord"]!.ToJsonString().ShouldBe("""{"length":"keep","depth":"keep"}""");
+        var outputs = target["outputs"]!.AsArray();
+        outputs.Select(o => o is JsonValue v ? v.GetValue<string>() : o!["id"]!.GetValue<string>())
+            .ShouldBe(["lox", "3d", "plan-pdf", "extended-pdf", "outline"]);
+        outputs[2]!.ToJsonString().ShouldBe(
+            """{"id":"plan-pdf","export":{"type":"map","format":"pdf","projection":"plan"},"publish":{"to":"document","overlay":{"kind":"map-sheet","placement":"manual"}}}""");
+        outputs[4]!.ToJsonString().ShouldBe("""{"id":"outline","from-thconfig":"cave/outline.kml","publish":{"to":"vector-layer"}}""");
+
+        // A problem with an output made from an input is shown at the input it came from.
+        origins["/targets/0/outputs/4"].ShouldBe("/take/0");
+        origins["/targets/0/outputs/2"].ShouldBe("/mapSheet");
+    }
+
+    [Fact]
+    public void The_second_default_with_only_its_configuration_keeps_the_projects_exports_and_takes_the_installations_outputs()
+    {
+        var target = V2Target(new JsonObject { ["thconfig"] = "main.thconfig" });
+
+        target.Select(m => m.Key).ShouldBe(["id", "thconfig", "ownExports", "caveRecord"]);
+        target["ownExports"]!.GetValue<bool>().ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_taken_file_without_a_destination_is_published_by_the_default_and_with_one_as_it_says()
+    {
+        var target = V2Target(new JsonObject
+        {
+            ["thconfig"] = "main.thconfig",
+            ["ownExports"] = false,
+            ["outputs"] = new JsonArray("lox"),
+            ["take"] = new JsonArray(
+                new JsonObject { ["id"] = "atlas", ["path"] = "out/atlas.pdf" },
+                new JsonObject { ["id"] = "outline", ["path"] = "out/outline.kml", ["to"] = "vector-layer" }),
+        });
+
+        target["ownExports"]!.GetValue<bool>().ShouldBeFalse();
+        target["outputs"]!.ToJsonString().ShouldBe(
+            """["lox",{"id":"atlas","from-thconfig":"out/atlas.pdf"},{"id":"outline","from-thconfig":"out/outline.kml","publish":{"to":"vector-layer"}}]""");
+    }
+
+    [Fact]
+    public void The_plan_laid_on_the_map_is_added_to_outputs_that_do_not_name_it()
+    {
+        var target = V2Target(new JsonObject { ["thconfig"] = "main.thconfig", ["outputs"] = new JsonArray("lox", "csv"), ["mapSheet"] = "manual" });
+
+        var outputs = target["outputs"]!.AsArray();
+        outputs.Count.ShouldBe(3);
+        outputs[2]!["publish"]!["overlay"]!["placement"]!.GetValue<string>().ShouldBe("manual");
+    }
+
+    [Fact]
+    public void An_expansion_in_a_template_not_shipped_with_silexgis_is_never_run()
+    {
+        var template = new PipelineTemplate(
+            "local/expanding", 1, "therion-project", "An invented template",
+            """{"type":"object","properties":{"thconfig":{"type":"string"}}}""",
+            """{"targets":[{"id":"main","thconfig":{"$input":"thconfig"},"outputs":{"$expand":"default-2-outputs"}}]}""");
+
+        PipelineTemplates.MayExpand(template).ShouldBeFalse();
+        var resolved = PipelineTemplates.Resolve(template, new JsonObject { ["thconfig"] = "t", ["mapSheet"] = "manual" });
+
+        resolved["targets"]![0]!["outputs"]!.ToJsonString().ShouldBe("""{"$expand":"default-2-outputs"}""");
     }
 }

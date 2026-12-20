@@ -141,7 +141,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         again.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await Code(again)).ShouldBe("pipeline_project.busy");
 
-        var uploadId = (await RunBuildAsync(runId)).ShouldNotBeNull();
+        var releaseId = (await RunBuildAsync(runId)).ShouldNotBeNull();
 
         var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
         run.GetProperty("status").GetString().ShouldBe("succeeded", run.ToString());
@@ -149,9 +149,10 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         run.GetProperty("ref").GetString().ShouldBe("refs/heads/main");
         run.GetProperty("trigger").GetString().ShouldBe("manual");
         run.GetProperty("planSchema").GetString().ShouldBe(RunPlan.CurrentSchema);
-        run.GetProperty("surveyUploadId").GetGuid().ShouldBe(uploadId);
+        run.GetProperty("surveyUploadId").ValueKind.ShouldBe(JsonValueKind.Null);
+        run.GetProperty("releaseNumber").GetInt32().ShouldBe(1);
         var steps = run.GetProperty("steps").EnumerateArray().ToList();
-        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "inputs.main", "compile.main", "ingest"]);
+        steps.Select(s => s.GetProperty("stepId").GetString()).ShouldBe(["fetch", "inputs.main", "compile.main", "release"]);
         steps.ShouldAllBe(s => s.GetProperty("status").GetString() == "succeeded");
         steps[2].GetProperty("toolVersion").GetString().ShouldBe(FakeSurveyCompiler.FakeVersion);
 
@@ -163,40 +164,40 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
         copy.ShouldContain("# export map -o cave.pdf");
         compiler.LastProject["cave.th"].ShouldBe(InventedSurvey);
 
-        var upload = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{uploadId}");
-        upload.GetProperty("status").GetString().ShouldBe("succeeded", upload.ToString());
-        upload.GetProperty("artefacts").GetArrayLength().ShouldBeGreaterThan(0);
+        // The build recorded the link's first release and wrote nothing to the cave.
+        var release = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/releases/1");
+        release.GetProperty("summary").GetProperty("commitSha").GetString().ShouldBe(commit);
+        release.GetProperty("summary").GetProperty("filesAvailable").GetBoolean().ShouldBeTrue();
+        release.GetProperty("outputs").GetArrayLength().ShouldBeGreaterThan(0);
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-            var row = await db.SurveyUploads.AsNoTracking().SingleAsync(u => u.Id == uploadId);
-            row.Source.ShouldBe(SurveyOrigin.Therion);
-            row.CaveFeatureId.ShouldBe(caveId);
+            (await db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == releaseId)).CoveredCaves.ShouldBe([caveId]);
+            (await db.SurveyUploads.AsNoTracking().CountAsync(u => u.CaveFeatureId == caveId)).ShouldBe(0);
             var linked = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == projectId);
-            linked.CaveSurveyId.ShouldBe(row.CaveSurveyId);
             linked.LastSeenCommit.ShouldBe(commit);
 
-            // The snapshot is the version's archive, kept as a protected source of the survey.
             var plan = RunPlan.Parse((await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == runId)).Plan!);
             plan!.Run.Commit.ShouldBe(commit);
-            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@2", "therion.inputs@1", "therion.compile@3", "ingest.upload@3"]);
-            (await db.SurveySources.AsNoTracking().CountAsync(s => s.Kind == SurveySourceKind.RepositorySnapshot && s.CaveSurveyId == row.CaveSurveyId))
-                .ShouldBe(1);
+            plan.Steps.Select(s => s.Type).ShouldBe(["git.fetch@2", "therion.inputs@1", "therion.compile@4", "release.record@1"]);
         }
 
-        // A second build of the same branch is a second version of the same survey.
+        // A second build of a change of the branch compiles again; the stand-in compiler writes the
+        // same bytes, so the release that stands is the build's too, and no second one is recorded.
         repository.Commit(("cave.th", InventedSurvey + "# an invented change\n"));
         var second = await owner.PostAsync($"/api/v1/pipeline-projects/{projectId}/builds", null);
         second.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         var secondRun = (await second.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        var secondUpload = (await RunBuildAsync(secondRun)).ShouldNotBeNull();
+        var secondRelease = (await RunBuildAsync(secondRun)).ShouldNotBeNull();
+        secondRelease.ShouldBe(releaseId);
+        var secondDto = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{secondRun}");
+        (secondDto.GetProperty("releaseNumber").GetInt32(), secondDto.GetProperty("releaseUnchanged").GetBoolean()).ShouldBe((1, true));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-            var surveys = await db.SurveyUploads.AsNoTracking()
-                .Where(u => u.Id == uploadId || u.Id == secondUpload).Select(u => u.CaveSurveyId).Distinct().ToListAsync();
-            surveys.ShouldHaveSingleItem();
+            (await db.PipelineReleases.AsNoTracking().CountAsync(r => r.PipelineProjectId == projectId)).ShouldBe(1);
+            (await db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.PipelineRunId == secondRun && s.StepId == "compile.main")).Reused.ShouldBeFalse();
         }
 
         (await RunsAsync(owner, projectId)).Count.ShouldBe(2);
@@ -491,14 +492,17 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
 
         (await client.GetFromJsonAsync<JsonElement>("/api/v1/pipelines/status")).GetProperty("compilerAvailable").GetBoolean().ShouldBeFalse();
         var runId = await BuildAsync(projectId);
-        var uploadId = (await RunBuildAsync(runId, host)).ShouldNotBeNull();
+        (await RunBuildAsync(runId, host)).ShouldNotBeNull();
 
         unconfined.Calls.ShouldBe(0);
         var run = (await RunsAsync(owner, projectId)).ShouldHaveSingleItem();
         run.GetProperty("status").GetString().ShouldBe("succeeded");
         run.GetProperty("steps").EnumerateArray().Select(st => st.GetProperty("status").GetString()).ShouldBe(["succeeded", "succeeded"]);
-        (await owner.GetFromJsonAsync<JsonElement>($"/api/v1/survey-uploads/{uploadId}"))
-            .GetProperty("message").GetString().ShouldBe(SurveyPipelineNotes.CompilerUnconfined);
+        run.GetProperty("warnings").EnumerateArray().Select(w => w.GetProperty("code").GetString())
+            .ShouldContain(PipelinePlanner.CompilerUnconfinedWarning);
+        var release = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{projectId}/releases/1");
+        release.GetProperty("summary").GetProperty("archiveOnly").GetBoolean().ShouldBeTrue();
+        release.GetProperty("outputs").GetArrayLength().ShouldBe(0);
     }
 
     [Fact]
@@ -580,7 +584,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
 
     /// <summary>
     /// Turns the pipeline lane until no step is ready — the fetch, the plan, the compile and the
-    /// import, each a job of its own — and answers the survey version the build became, if any.
+    /// release, each a job of its own — and answers the release the build ended with, if any.
     /// </summary>
     private async Task<Guid?> RunBuildAsync(Guid runId, SilexGisApiFactory? host = null)
     {
@@ -604,7 +608,7 @@ public sealed class PipelineProjectTests : IAsyncLifetime, IDisposable, IClassFi
 
         await using var read = host.Services.CreateAsyncScope();
         return (await read.ServiceProvider.GetRequiredService<SilexGisDbContext>().PipelineRuns.AsNoTracking()
-            .SingleAsync(r => r.Id == runId)).SurveyUploadId;
+            .SingleAsync(r => r.Id == runId)).ReleaseId;
     }
 
     /// <summary>The whole log of a step of a run, as text.</summary>

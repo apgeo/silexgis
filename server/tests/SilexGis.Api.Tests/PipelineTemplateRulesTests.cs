@@ -169,4 +169,48 @@ public sealed class PipelineTemplateRulesTests
 
         problems.ShouldAllBe(p => p.Code == PipelineTemplateRules.InputsSchemaCode);
     }
+
+    [Fact]
+    public void Group_three_an_expansion_in_an_installations_template()
+    {
+        var problems = Check(d => d["body"]!["targets"]![0]!["outputs"] = new JsonObject { ["$expand"] = "default-2-outputs" });
+
+        problems.ShouldHaveSingleItem().Code.ShouldBe(PipelineTemplateRules.BodyCode);
+        problems[0].Pointer.ShouldBe("/body/targets/0/outputs");
+    }
+
+    [Fact]
+    public void Group_three_an_expansion_named_in_a_text_or_one_silexgis_does_not_have()
+    {
+        Check(d => d["body"]!["targets"]![0]!["thconfig"] = "{\"$expand\": \"default-2-outputs\"}")
+            .ShouldHaveSingleItem().Code.ShouldBe(PipelineTemplateRules.BodyCode);
+
+        var shipped = PipelineTemplates.ToDocument(PipelineTemplates.DefaultV2);
+        shipped["body"]!["targets"]![0]!["outputs"] = new JsonObject { ["$expand"] = "everything" };
+        PipelineTemplateRules.Check(shipped).ShouldHaveSingleItem().Pointer.ShouldBe("/body/targets/0/outputs");
+    }
+
+    [Fact]
+    public void A_list_of_records_of_text_is_an_input_the_form_can_draw_and_anything_deeper_is_not()
+    {
+        static JsonObject Records(JsonObject field) => new()
+        {
+            ["type"] = "array",
+            ["title"] = "Files",
+            ["items"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["required"] = new JsonArray("path"),
+                ["additionalProperties"] = false,
+                ["properties"] = new JsonObject { ["path"] = field },
+            },
+        };
+
+        Check(d => d["inputs"]!["properties"]!["files"] = Records(new JsonObject { ["type"] = "string", ["title"] = "File", ["maxLength"] = 260 }))
+            .ShouldBeEmpty();
+        Check(d => d["inputs"]!["properties"]!["files"] = Records(new JsonObject { ["type"] = "integer", ["title"] = "Number" }))
+            .ShouldHaveSingleItem().Code.ShouldBe(PipelineTemplateRules.InputsSchemaCode);
+        Check(d => d["inputs"]!["properties"]!["files"] = Records(new JsonObject { ["type"] = "array", ["title"] = "Deeper", ["items"] = new JsonObject { ["enum"] = new JsonArray("a") } }))
+            .ShouldHaveSingleItem().Code.ShouldBe(PipelineTemplateRules.InputsSchemaCode);
+    }
 }

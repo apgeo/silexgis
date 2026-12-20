@@ -86,6 +86,38 @@ public sealed class PipelineFileWriterRoundTripTests
     }
 
     [Fact]
+    public void A_definition_using_every_member_added_for_several_targets_and_publishing_reads_back_to_the_same_definition()
+    {
+        RoundTrips(JsonNode.Parse("""
+            {
+              "version": 1, "kind": "therion-project",
+              "targets": [
+                { "id": "north", "thconfig": "north/main.thconfig", "scale": 500, "everyCommit": true, "ownExports": true,
+                  "caveRecord": { "length": "update", "depth": "keep" },
+                  "outputs": [
+                    { "id": "model", "export": { "type": "model", "format": "loch" }, "publish": { "to": "survey-model", "current": true, "title": "North model" } },
+                    { "id": "plan", "export": { "type": "map", "format": "pdf", "projection": "plan" },
+                      "publish": { "to": "document", "overlay": { "kind": "map-sheet", "placement": "manual" } } },
+                    { "id": "outline", "from-thconfig": "north/outline.kml", "publish": { "to": "vector-layer" } },
+                    { "id": "atlas", "from-thconfig": "north/atlas.pdf" } ] },
+                { "id": "south", "thconfig": "south/main.thconfig", "outputs": ["lox", "csv"] }
+              ]
+            }
+            """)!.AsObject());
+
+        RoundTrips(new JsonObject
+        {
+            ["version"] = 1,
+            ["kind"] = PipelineDefinition.TherionProjectKind,
+            ["extends"] = "silexgis/default@2",
+            ["inputs"] = JsonNode.Parse("""
+                { "thconfig": "cave/main.thconfig", "ownExports": true, "mapSheet": "manual", "length": "update",
+                  "take": [ { "id": "outline", "path": "cave/outline.kml", "to": "vector-layer" }, { "id": "atlas", "path": "cave/atlas.pdf" } ] }
+                """),
+        });
+    }
+
+    [Fact]
     public void Generated_definitions_read_back_to_the_same_definition()
     {
         var outputs = new[] { "lox", "3d", "plan-pdf", "extended-svg", "kml", "csv" };

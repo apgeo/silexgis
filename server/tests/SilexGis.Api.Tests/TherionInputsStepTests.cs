@@ -241,14 +241,22 @@ public sealed class TherionInputsStepTests : IDisposable
             ["outputs"] = "exports",
             ["scale"] = "scale",
             ["scaleGiven"] = "scaleGiven",
+            ["ownExports"] = "ownExports",
         };
-        var preview = typeof(RepositoryScaffold).GetMethod(nameof(RepositoryScaffold.Preview), BindingFlags.Public | BindingFlags.Static)!;
+        // The overload with every setting: the shorter one passes the same with its own exports off.
+        var preview = typeof(RepositoryScaffold).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name == nameof(RepositoryScaffold.Preview))
+            .MaxBy(m => m.GetParameters().Length)!;
         var named = preview.GetParameters().Select(p => p.Name!).Where(n => n != "projectDirectory").ToList();
         named.ShouldBe(sources.Keys.ToList(), ignoreOrder: true);
 
         using var schema = JsonDocument.Parse(PipelineSteps.Find(PipelineSteps.TherionInputs)!.ParameterSchemaJson);
         var required = schema.RootElement.GetProperty("required").EnumerateArray().Select(r => r.GetString()!).ToList();
-        required.ShouldBeSubsetOf(schema.RootElement.GetProperty("properties").EnumerateObject().Select(p => p.Name));
-        sources.Values.ShouldBeSubsetOf(required);
+        var properties = schema.RootElement.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList();
+        required.ShouldBeSubsetOf(properties);
+        sources.Values.ShouldBeSubsetOf(properties);
+        // Keeping the configuration's own exports may be left out of the reading, and absent reads as
+        // false, which is what the scaffold is given then; every other setting must be there.
+        sources.Values.Where(v => v != "ownExports").ShouldBeSubsetOf(required);
     }
 }

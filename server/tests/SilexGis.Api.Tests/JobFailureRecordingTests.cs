@@ -171,6 +171,9 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             // A pipeline step: every write of an attempt is fenced on it, and the next attempt
             // closes the one left open as lost and starts from clean folders.
             ProcessingJobKinds.PipelineStep,
+            // A publication: its row names what was staged, the apply plans again under the link's
+            // lock in one transaction, and a publication that has ended is left as it is.
+            ProcessingJobKinds.PipelinePublish,
         ];
         retrying.ShouldBe(expected.Order(StringComparer.Ordinal).ToArray());
     }

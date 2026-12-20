@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Formats.Tar;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Shouldly;
+using SilexGis.Api.Tests.Support;
+using SilexGis.Domain.Pipelines;
+using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Runners;
+using SilexGis.Infrastructure.Surveys;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// A compile that keeps the configuration's own exports and takes files they write: the copy built
+/// keeps the export lines, a taken file becomes an output under its id, a path that leaves the
+/// project or a file that is a link is refused, and a file not written is a missing output.
+/// </summary>
+/// <remarks>
+/// The compiler is the tests' stand-in, which writes a configuration's exports as Therion does —
+/// relative to the folder of the configuration that gives them — and the project is invented.
+/// </remarks>
+public sealed class PipelineOwnExportsTests : IDisposable
+{
+    private const string Thconfig = "cave/main.thconfig";
+
+    // The project's own exports: a KML outline and a PDF atlas, each written beside the configuration.
+    private const string Config = """
+        source cave.th
+        export map -proj plan -fmt kml -o outline.kml
+        export map -proj plan -o atlas/atlas.pdf
+        """;
+
+    private readonly string root = Directory.CreateDirectory(Path.Combine(TestScratch.Root, $"silexgis-test-ownexports-{Guid.NewGuid():N}")).FullName;
+
+    public void Dispose()
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_compile_that_keeps_its_own_exports_builds_them_and_a_taken_file_becomes_an_output_under_its_id()
+    {
+        var compiler = new FakeSurveyCompiler();
+
+        var (outcome, folders) = await RunAsync(compiler, ownExports: true, take: [("outline", "cave/outline.kml"), ("atlas", "cave/atlas/atlas.pdf")]);
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldBe(StepContract.StatusOk);
+        compiler.LastProject["cave/" + RepositoryScaffold.CopyFileName].ShouldBe(Config);
+        var taken = result.Outputs.Where(o => o.OutputId is "outline" or "atlas").Select(o => (o.Port, o.Path, o.OutputId)).ToList();
+        taken.ShouldBe([("outputs", "files/outline/outline.kml", "outline"), ("outputs", "files/atlas/atlas.pdf", "atlas")]);
+        File.ReadAllText(Path.Combine(folders.Output, "files", "outline", "outline.kml")).ShouldBe("invented cave/outline.kml");
+        using var data = JsonDocument.Parse(result.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("taken").EnumerateArray().Select(e => e.GetString()).ShouldBe(["outline", "atlas"]);
+        data.RootElement.GetProperty("takenMissing").GetArrayLength().ShouldBe(0);
+        data.RootElement.TryGetProperty("warning", out _).ShouldBeFalse();
+
+        // What the engine checks the result against is what the runner wrote.
+        var stored = await StepFolders.CheckAndStoreAsync(
+            folders.Output, result, PipelineSteps.Find(PipelineSteps.TherionCompile)!.Outputs, Limits(), new(Path.Combine(root, "store")), CancellationToken.None);
+        stored.Check.Problem.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_compile_that_does_not_keep_them_turns_them_into_comments_and_what_they_would_write_is_missing()
+    {
+        var compiler = new FakeSurveyCompiler();
+
+        var (outcome, _) = await RunAsync(compiler, ownExports: false, take: [("outline", "cave/outline.kml")]);
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldBe(StepContract.StatusOk);
+        compiler.LastProject["cave/" + RepositoryScaffold.CopyFileName].ShouldNotContain("\nexport map -proj plan -fmt kml");
+        result.Outputs.ShouldNotContain(o => o.OutputId == "outline");
+        Missing(result).ShouldBe(["outline"]);
+    }
+
+    [Fact]
+    public async Task A_taken_file_that_the_compile_did_not_write_is_missing_even_when_the_repository_holds_one()
+    {
+        var (outcome, _) = await RunAsync(
+            new FakeSurveyCompiler(),
+            ownExports: true,
+            take: [("old", "cave/old.kml")],
+            extra: [("cave/old.kml", "a file committed to the repository")]);
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldBe(StepContract.StatusOk);
+        result.Outputs.ShouldNotContain(o => o.OutputId == "old");
+        Missing(result).ShouldBe(["old"]);
+    }
+
+    [Theory]
+    [InlineData("../outside.kml")]
+    [InlineData("/etc/hostname")]
+    [InlineData("cave/../../outside.kml")]
+    public async Task A_path_to_take_that_leaves_the_project_is_refused_before_anything_is_compiled(string path)
+    {
+        var compiler = new FakeSurveyCompiler();
+
+        var (outcome, _) = await RunAsync(compiler, ownExports: true, take: [("outline", path)]);
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldNotBe(StepContract.StatusOk);
+        result.ErrorCode.ShouldBe(PipelineFailureSentences.StepRefusedInput);
+        compiler.Calls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_taken_file_that_is_a_link_is_refused_and_nothing_is_kept()
+    {
+        var secret = Path.Combine(root, "secret.txt");
+        File.WriteAllText(secret, "an invented secret of this host");
+        var compiler = new FakeSurveyCompiler();
+        compiler.Settle = (_, _) =>
+        {
+            // After the compile wrote it, the file is swapped for a link out of the project.
+            var written = Directory.EnumerateFiles(Path.Combine(root, "work"), "outline.kml", SearchOption.AllDirectories)
+                .Single(f => f.Contains($"{Path.DirectorySeparatorChar}cave{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+            File.Delete(written);
+            try
+            {
+                File.CreateSymbolicLink(written, secret);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Assert.Skip($"Links were not exercised: this host refuses to create a symbolic link. ({e.GetType().Name})");
+            }
+
+            return Task.CompletedTask;
+        };
+
+        var (outcome, folders) = await RunAsync(compiler, ownExports: true, take: [("outline", "cave/outline.kml")]);
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldNotBe(StepContract.StatusOk);
+        result.ErrorCode.ShouldBe(PipelineFailureSentences.OutputRefused);
+        Directory.EnumerateFiles(folders.Output, "*", SearchOption.AllDirectories)
+            .ShouldAllBe(f => !File.ReadAllText(f).Contains("invented secret", StringComparison.Ordinal));
+    }
+
+    private static List<string?> Missing(StepResult result)
+    {
+        using var data = JsonDocument.Parse(result.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("warning").GetString().ShouldBe(PipelinePlanner.OutputsMissingWarning);
+        return [.. data.RootElement.GetProperty("takenMissing").EnumerateArray().Select(e => e.GetString())];
+    }
+
+    private static StepLimits Limits() => new(64L * 1024 * 1024, 64L * 1024 * 1024, StepContract.MaxOutputFiles);
+
+    private async Task<(StepLaunchOutcome Outcome, StepFolderPaths Folders)> RunAsync(
+        ISurveyCompiler compiler,
+        bool ownExports,
+        IReadOnlyList<(string Id, string Path)> take,
+        IReadOnlyList<(string Name, string Text)>? extra = null)
+    {
+        var attempt = Guid.NewGuid();
+        var folders = StepFolders.Create(Path.Combine(root, "work"), attempt);
+        var snapshot = Path.Combine(folders.Input, "source", "source.tar");
+        Directory.CreateDirectory(Path.GetDirectoryName(snapshot)!);
+        await using (var file = File.Create(snapshot))
+        await using (var writer = new TarWriter(file, TarEntryFormat.Pax))
+        {
+            foreach (var (name, text) in new[] { (Thconfig, Config), ("cave/cave.th", "survey invented\nendsurvey\n") }.Concat(extra ?? []))
+            {
+                await writer.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Encoding.UTF8.GetBytes(text)) });
+            }
+        }
+
+        var parameters = JsonSerializer.SerializeToElement(new Dictionary<string, object>
+        {
+            ["target"] = "main",
+            ["thconfig"] = Thconfig,
+            ["scale"] = 500,
+            ["scaleGiven"] = true,
+            ["exports"] = new[] { "lox" },
+            ["outputIds"] = new Dictionary<string, string>(),
+            ["ownExports"] = ownExports,
+            ["take"] = take.Select(t => new Dictionary<string, string> { ["id"] = t.Id, ["path"] = t.Path }).ToList(),
+        });
+        var request = new StepRequest(
+            StepContract.RequestSchema,
+            attempt,
+            Guid.NewGuid(),
+            "compile.main",
+            PipelineSteps.TherionCompile,
+            1,
+            parameters,
+            [new StepRequestInput("source", ArtefactKinds.GitSnapshot, "source.tar", "0", new FileInfo(snapshot).Length)],
+            [],
+            600,
+            null,
+            Limits(),
+            null);
+        var runner = new TherionCompileStepRunner(
+            compiler,
+            new CompileTurns(Options.Create(new SurveyCompilerOptions()), compiler),
+            Options.Create(new PipelineOptions()),
+            Options.Create(new SurveyCompilerOptions { TimeoutSeconds = 60 }),
+            TimeProvider.System,
+            NullLogger<TherionCompileStepRunner>.Instance);
+        var execution = await runner.DispatchAsync(
+            new StepInvocation(request, folders, new Discarded(), new Progress<StepProgress>()), CancellationToken.None);
+        return (await execution.Completion, folders);
+    }
+
+    private sealed class Discarded : IStepLogSink
+    {
+        public void Write(int stream, string text)
+        {
+        }
+    }
+}

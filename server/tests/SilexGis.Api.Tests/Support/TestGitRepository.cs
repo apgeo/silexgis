@@ -39,7 +39,10 @@ internal sealed class TestGitRepository
         return Git("rev-parse", "HEAD").Trim();
     }
 
-    public string Git(params string[] arguments)
+    public string Git(params string[] arguments) => GitWith(null, arguments);
+
+    /// <summary>Runs git with extra environment variables — a committer's name or date, say.</summary>
+    public string GitWith(IReadOnlyDictionary<string, string>? environment, params string[] arguments)
     {
         var info = new ProcessStartInfo("git")
         {
@@ -61,6 +64,11 @@ internal sealed class TestGitRepository
 
         info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         info.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            info.Environment[name] = value;
+        }
+
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEnd();
         var error = process.StandardError.ReadToEnd();

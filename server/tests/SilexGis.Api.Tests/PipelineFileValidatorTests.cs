@@ -336,7 +336,7 @@ public sealed class PipelineFileValidatorTests
                 outputs:
                   - id: model
                     export: { type: model, format: loch, encoding: utf-8 }
-                    publish: { visibility: members }
+                    publish: { to: survey-model, visibility: members }
             checks:
               - loops
             after-publish:
@@ -350,7 +350,7 @@ public sealed class PipelineFileValidatorTests
         [
             (PipelineFile.FeatureUnsupported, 6, 5),
             (PipelineFile.FeatureUnsupported, 9, 46),
-            (PipelineFile.FeatureUnsupported, 10, 9),
+            (PipelineFile.FeatureUnsupported, 10, 38),
             (PipelineFile.FeatureUnsupported, 11, 1),
             (PipelineFile.FeatureUnsupported, 13, 1),
         ]);
@@ -367,11 +367,123 @@ public sealed class PipelineFileValidatorTests
         SingleProblem(Example.Replace("    scale: 250\n", "    from-thconfig: true\n", StringComparison.Ordinal), PipelineFile.FeatureUnsupported, 7, 5);
 
     [Fact]
-    public void A_second_target_is_not_in_this_version()
+    public void A_second_target_is_built_beside_the_first()
     {
-        var problem = SingleProblem(Example + "  - id: second\n    thconfig: other.thconfig\n", PipelineFile.FeatureUnsupported, 12, 5);
+        var result = Validate(Example + "  - id: second\n    thconfig: other.thconfig\n");
 
-        problem.Pointer.ShouldBe("/targets/1");
+        result.Problems.ShouldBeEmpty();
+        result.Definition!.Targets.Select(t => t.Id).ShouldBe(["main", "second"]);
+    }
+
+    private static PipelineFileResult Validate(string text, PipelineFileLimits limits)
+    {
+        var read = PipelineYamlReader.Read(Encoding.UTF8.GetBytes(text));
+        read.Problem.ShouldBeNull(read.Problem?.Message);
+        return PipelineFileValidator.Validate(read.Root!, read.Positions, read.PlainScalars, TemplateCatalogue.BuiltInOnly, limits);
+    }
+
+    private static string Targets(int count) =>
+        "version: 1\nkind: therion-project\ntargets:\n"
+        + string.Concat(Enumerable.Range(0, count).Select(i => $"  - id: t{i}\n    thconfig: part{i}/main.thconfig\n"));
+
+    [Fact]
+    public void A_target_past_the_most_a_server_builds_is_refused_at_the_first_too_many()
+    {
+        Validate(Targets(3), PipelineFileLimits.ForServer(3)).Problems.ShouldBeEmpty();
+
+        var problem = Validate(Targets(4), PipelineFileLimits.ForServer(3)).Problems.ShouldHaveSingleItem();
+        (problem.Code, problem.Pointer, problem.Line, problem.Column).ShouldBe((PipelineFile.TargetsTooMany, "/targets/3", 10, 5));
+
+        // Past sixteen, no server builds it: the schema refuses it under the same code.
+        var past = Validate(Targets(17), PipelineFileLimits.Widest).Problems.ShouldHaveSingleItem();
+        (past.Code, past.Pointer).ShouldBe((PipelineFile.TargetsTooMany, "/targets/16"));
+        PipelineFailureSentences.Codes.ShouldContain(PipelineFile.TargetsTooMany);
+    }
+
+    private const string OwnExports = """
+        version: 1
+        kind: therion-project
+        targets:
+          - id: main
+            thconfig: cave/main.thconfig
+            ownExports: true
+            caveRecord: { length: update }
+            outputs:
+              - lox
+              - id: plan
+                export: { type: map, format: pdf, projection: plan }
+                publish: { to: document, title: Plan, overlay: { kind: map-sheet } }
+              - id: outline
+                from-thconfig: cave/outline.kml
+                publish: { to: vector-layer }
+
+        """;
+
+    [Fact]
+    public void A_file_that_keeps_its_own_exports_takes_one_and_lays_the_plan_on_the_map_resolves_to_what_it_says()
+    {
+        var result = Validate(OwnExports);
+
+        result.Problems.ShouldBeEmpty();
+        var target = result.Definition.ShouldNotBeNull().Targets.ShouldHaveSingleItem();
+        target.OwnExports.ShouldBeTrue();
+        target.CaveRecord.ShouldBe(new PipelineCaveRecord("update"));
+        target.Outputs!.Select(o => (o.Id, o.Export, o.FromThconfig, o.Publish?.To)).ShouldBe([
+            ("lox", "lox", null, null),
+            ("plan", "plan-pdf", null, "document"),
+            ("outline", null, "cave/outline.kml", "vector-layer"),
+        ]);
+        target.Outputs![1].Publish!.Overlay.ShouldBe(new PipelineOverlay("map-sheet"));
+    }
+
+    [Fact]
+    public void A_map_sheet_placed_by_the_surveys_extent_is_refused_by_name_at_its_placement() =>
+        Validate(OwnExports.Replace("{ kind: map-sheet }", "{ kind: map-sheet, placement: bbox }", StringComparison.Ordinal), PipelineFileLimits.Widest)
+            .Problems.Select(p => (p.Code, p.Line, p.Column)).ShouldBe([(PipelineFile.PlacementUnsupported, 12, 86)]);
+
+    [Fact]
+    public void A_taken_file_of_a_target_that_does_not_keep_its_own_exports_is_refused_at_its_path() =>
+        SingleProblem(OwnExports.Replace("    ownExports: true\n", "", StringComparison.Ordinal), PipelineFile.OwnExportsRequired, 13, 24);
+
+    [Fact]
+    public void A_shapefile_is_not_a_vector_layer() =>
+        SingleProblem(
+            OwnExports.Replace("from-thconfig: cave/outline.kml", "export: { type: model, format: esri }", StringComparison.Ordinal),
+            PipelineFile.PublishMismatch,
+            15,
+            24);
+
+    [Fact]
+    public void Publishing_as_data_is_not_in_this_version() =>
+        SingleProblem(OwnExports.Replace("{ to: vector-layer }", "{ to: data }", StringComparison.Ordinal), PipelineFile.FeatureUnsupported, 15, 24);
+
+    [Fact]
+    public void A_wrong_key_in_a_taken_output_is_one_problem_at_the_key_by_the_branch_its_keys_name() =>
+        SingleProblem(OwnExports.Replace("publish: { to: vector-layer }", "colour: red", StringComparison.Ordinal), PipelineFile.Schema, 15, 9);
+
+    [Fact]
+    public void The_second_default_puts_a_problem_with_a_taken_file_at_the_input_that_named_it()
+    {
+        var problem = SingleProblem(
+            "version: 1\nkind: therion-project\nextends: silexgis/default@2\ninputs:\n  thconfig: cave/main.thconfig\n  take:\n    - { id: outline, path: cave/outline.shp }\n",
+            PipelineFile.TakeExtension,
+            7,
+            7);
+
+        problem.Pointer.ShouldBe("/inputs/take/0");
+    }
+
+    [Fact]
+    public void The_second_default_with_a_taken_kml_as_a_layer_and_the_plan_on_the_map_is_valid()
+    {
+        var result = Validate(
+            "version: 1\nkind: therion-project\nextends: silexgis/default@2\ninputs:\n  thconfig: cave/main.thconfig\n  mapSheet: manual\n  take:\n    - { id: outline, path: cave/outline.kml, to: vector-layer }\n");
+
+        result.Problems.ShouldBeEmpty();
+        var target = result.Definition.ShouldNotBeNull().Targets.ShouldHaveSingleItem();
+        result.Definition!.Template.ShouldBe("silexgis/default@2");
+        target.Outputs!.Single(o => o.Id == "outline").Publish!.To.ShouldBe("vector-layer");
+        target.Outputs!.Single(o => o.Id == "plan-pdf").Publish!.Overlay!.Placement.ShouldBe("manual");
     }
 
     [Fact]

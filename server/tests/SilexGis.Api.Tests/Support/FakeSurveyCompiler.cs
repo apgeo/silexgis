@@ -10,6 +10,11 @@ namespace SilexGis.Api.Tests.Support;
 /// the project's configuration names (except those it is told to leave out) with invented content,
 /// and a log shaped as Therion writes one, saying so.
 /// </summary>
+/// <remarks>
+/// It follows the configuration's <c>input</c> lines, as Therion does, and writes the exports of
+/// each file it reaches that are not comments, each relative to the folder of the file that gives
+/// it — where Therion writes a relative output — logging it by its path from the project's root.
+/// </remarks>
 /// <param name="logSaysFailed">Whether the log it writes reports an error, as a survey Therion cannot compile gets.</param>
 /// <param name="leaveOut">Output paths, as the configuration names them, it does not write.</param>
 internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, params string[] leaveOut) : ISurveyCompiler
@@ -73,6 +78,14 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
     /// </summary>
     public CompileSettling? Settle { get; set; }
 
+    /// <summary>
+    /// The smallest scale, as 1 to this, at which its maps fit a page; null when they always fit.
+    /// A configuration that draws at a larger scale — a smaller number — gets every drawing left out,
+    /// the model written, and Therion's own words that the map is too large for a PDF page, as a
+    /// cave too long for its page does.
+    /// </summary>
+    public int? MapsFitFrom { get; init; }
+
     /// <summary>Run while it compiles, with the request, before anything is written.</summary>
     public Action<SurveyCompileRequest>? WhileCompiling { get; init; }
 
@@ -101,11 +114,18 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
             log.Append("output coordinate system: ").Append(cs).Append('\n');
         }
 
+        var tooLarge = MapsFitFrom is { } fits
+            && LayoutScale().Match(config) is { Success: true } drawn
+            && int.Parse(drawn.Groups["scale"].Value, System.Globalization.CultureInfo.InvariantCulture) < fits;
+        var failed = logSaysFailed || tooLarge;
         var written = new List<string>();
-        foreach (Match output in OutputOption().Matches(config))
+        var asked = OutputOption().Matches(config).Select(m => m.Groups["path"].Value)
+            .Concat(InputsExports(request.ProjectDirectory, config, "", depth: 0))
+            .ToList();
+        foreach (var relative in asked)
         {
-            var relative = output.Groups["path"].Value;
-            if (leaveOut.Contains(relative, StringComparer.Ordinal))
+            if (leaveOut.Contains(relative, StringComparer.Ordinal)
+                || (tooLarge && relative.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
@@ -122,6 +142,11 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
             log.Append("error: invented failure -- an invented reason\n");
         }
 
+        if (tooLarge)
+        {
+            log.Append("making map ... therion: error -- Map is too large for PDF format. Try smaller scale!\n");
+        }
+
         if (StatisticsBlock is { } statistics)
         {
             log.Append(statistics.ReplaceLineEndings("\n").TrimEnd('\n')).Append('\n');
@@ -134,9 +159,59 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
             await settle(null, CancellationToken.None);
         }
 
-        return new SurveyCompileResult(!logSaysFailed, logSaysFailed ? 1 : 0, log.ToString(), written, "invented tail", IniLinesDropped, Resources);
+        return new SurveyCompileResult(!failed, failed ? 1 : 0, log.ToString(), written, "invented tail", IniLinesDropped, Resources);
+    }
+
+    /// <summary>
+    /// The outputs the exports of the files <paramref name="text"/> inputs ask for, each by its path
+    /// from the project's root: a file's relative <c>-o</c> is taken from that file's folder.
+    /// </summary>
+    private static IEnumerable<string> InputsExports(string project, string text, string folder, int depth)
+    {
+        if (depth > 4)
+        {
+            yield break;
+        }
+
+        foreach (var line in text.Split('\n'))
+        {
+            if (InputLine().Match(line) is not { Success: true } input)
+            {
+                continue;
+            }
+
+            var named = input.Groups["path"].Value;
+            var relative = folder.Length == 0 ? named : folder + "/" + named;
+            var path = Path.Combine([project, .. relative.Split('/')]);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            var inner = File.ReadAllText(path);
+            var innerFolder = relative.Contains('/') ? relative[..relative.LastIndexOf('/')] : "";
+            foreach (var exportLine in inner.Split('\n').Where(l => !l.TrimStart().StartsWith('#') && l.TrimStart().StartsWith("export", StringComparison.Ordinal)))
+            {
+                foreach (Match output in OutputOption().Matches(exportLine))
+                {
+                    var written = output.Groups["path"].Value;
+                    yield return innerFolder.Length == 0 ? written : innerFolder + "/" + written;
+                }
+            }
+
+            foreach (var deeper in InputsExports(project, inner, innerFolder, depth + 1))
+            {
+                yield return deeper;
+            }
+        }
     }
 
     [GeneratedRegex("""-o\s+"(?<path>[^"]+)"|-o\s+(?<path>\S+)""")]
     private static partial Regex OutputOption();
+
+    [GeneratedRegex("""^\s*input\s+"?(?<path>[^"\s]+)"?\s*$""")]
+    private static partial Regex InputLine();
+
+    [GeneratedRegex("""^\s*scale\s+1\s+(?<scale>[0-9]+)\s*$""", RegexOptions.Multiline)]
+    private static partial Regex LayoutScale();
 }
