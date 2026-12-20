@@ -511,6 +511,72 @@ public sealed class PdfSheetRenderService
             }
         }
 
+        if (dataset.GetMetadataItem("CREATOR", "") is { } creator
+            && creator.StartsWith("Therion", StringComparison.Ordinal))
+        {
+            (gt, neatline) = TherionPointsAsWgs84(gt, wkt, neatline, dataset.RasterXSize, dataset.RasterYSize);
+        }
+
         return new EmbeddedGeoreference(gt, wkt, neatline);
+    }
+
+    /// <summary>
+    /// Moves a Therion page's georeferencing to where Therion meant it. The document format gives a
+    /// page's points as latitudes and longitudes in the datum of the page's coordinate system, and the
+    /// drawing library reads them so; Therion writes them in WGS 84 whatever the survey's system. On a
+    /// system with another datum — Stereo 70 is one — the page then lands well over a hundred metres
+    /// off. Each point is taken back to the latitude and longitude the library read, which are WGS 84,
+    /// and projected again from there; on a system in WGS 84 that changes nothing.
+    /// </summary>
+    internal static (double[] GeoTransform, Geometry? Neatline) TherionPointsAsWgs84(
+        double[] gt, string wkt, Geometry? neatline, int width, int height)
+    {
+        using var projected = new SpatialReference(wkt);
+        projected.SetAxisMappingStrategy(AxisMappingStrategy.OAMS_TRADITIONAL_GIS_ORDER);
+        if (projected.IsProjected() != 1)
+        {
+            return (gt, neatline);
+        }
+
+        using var asRead = projected.CloneGeogCS();
+        asRead.SetAxisMappingStrategy(AxisMappingStrategy.OAMS_TRADITIONAL_GIS_ORDER);
+        using var wgs84 = new SpatialReference("");
+        wgs84.ImportFromEPSG(4326);
+        wgs84.SetAxisMappingStrategy(AxisMappingStrategy.OAMS_TRADITIONAL_GIS_ORDER);
+        using var toDegrees = new CoordinateTransformation(projected, asRead);
+        using var fromWgs84 = new CoordinateTransformation(wgs84, projected);
+
+        var point = new double[3];
+        (double X, double Y) Moved(double x, double y)
+        {
+            toDegrees.TransformPoint(point, x, y, 0);
+            fromWgs84.TransformPoint(point, point[0], point[1], 0);
+            return (point[0], point[1]);
+        }
+
+        (double X, double Y) At(double px, double py) =>
+            Moved(gt[0] + (px * gt[1]) + (py * gt[2]), gt[3] + (px * gt[4]) + (py * gt[5]));
+
+        var origin = At(0, 0);
+        var across = At(width, 0);
+        var down = At(0, height);
+        double[] moved =
+        [
+            origin.X, (across.X - origin.X) / width, (down.X - origin.X) / height,
+            origin.Y, (across.Y - origin.Y) / width, (down.Y - origin.Y) / height,
+        ];
+
+        var frame = neatline?.Copy();
+        if (frame is not null)
+        {
+            foreach (var c in frame.Coordinates)
+            {
+                (c.X, c.Y) = Moved(c.X, c.Y);
+            }
+
+            frame.GeometryChanged();
+        }
+
+        return (moved, frame);
     }
 }
