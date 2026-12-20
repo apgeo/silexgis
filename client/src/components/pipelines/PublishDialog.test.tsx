@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { App } from 'antd';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../../i18n';
+import { ApiError } from '../../api/client.ts';
+import type { PipelineProject, PipelinePublication, PublishAction, PublishPreview } from '../../api/hooks.ts';
+
+/**
+ * Publishing a release: the server's preview, each power the release needs asked once and unticked,
+ * Publish held back until every one is ticked, and the publication followed to its end.
+ */
+
+let preview: { data?: PublishPreview; isPending: boolean; isError: boolean; error?: unknown };
+const previewAsked = vi.fn();
+const publish = vi.fn();
+let publication: PipelinePublication | undefined;
+
+vi.mock('../../api/hooks.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../api/hooks.ts')>('../../api/hooks.ts');
+  return {
+    ...actual,
+    usePublishPreview: (projectId: string, release: number, options: { targets: readonly string[] | null; rollback: boolean }) => {
+      previewAsked(projectId, release, options);
+      return preview;
+    },
+    usePublishPipelineRelease: () => ({ mutateAsync: publish, isPending: false }),
+    usePipelinePublication: (_projectId: string, number: number | null) => ({ data: number != null ? publication : undefined }),
+  };
+});
+
+const { default: PublishDialog } = await import('./PublishDialog.tsx');
+
+const project = { id: 'p1', name: 'Invented repository' } as PipelineProject;
+
+function action(over: Partial<PublishAction> = {}): PublishAction {
+  return {
+    targetId: 'main',
+    caveId: 'c1',
+    caveName: null,
+    outputId: 'lox',
+    role: 'model',
+    outcome: 'update',
+    code: null,
+    entityId: 'm1',
+    changedByHand: false,
+    changedSinceRelease: null,
+    notes: null,
+    stationLinksLost: null,
+    readingFailed: null,
+    notOnCaveDocuments: false,
+    ...over,
+  };
+}
+
+function answer(over: Partial<PublishPreview> = {}): PublishPreview {
+  return {
+    releaseNumber: 5,
+    live: [{ targetId: 'main', releaseNumber: 3 }],
+    rollback: false,
+    refusal: null,
+    actions: [action()],
+    caveRecord: [],
+    powersAsked: [],
+    ...over,
+  } as PublishPreview;
+}
+
+function show(rollback = false, onClose = vi.fn()) {
+  return render(
+    <MemoryRouter>
+      <App>
+        <PublishDialog caveId="c1" project={project} release={5} rollback={rollback} onClose={onClose} />
+      </App>
+    </MemoryRouter>,
+  );
+}
+
+const confirm = () => screen.getByTestId('publish-confirm') as HTMLButtonElement;
+
+/** Ticks a checkbox by its test id, wherever antd put the id: on the input or around it. */
+function tick(testId: string) {
+  const element = screen.getByTestId(testId);
+  fireEvent.click(element.tagName === 'INPUT' ? element : within(element).getByRole('checkbox'));
+}
+
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  preview = { data: answer(), isPending: false, isError: false };
+  previewAsked.mockReset();
+  publish.mockReset().mockResolvedValue({ number: 9 });
+  publication = undefined;
+});
+afterEach(cleanup);
+
+describe('the publish dialog', () => {
+  it('asks each power once, however many outputs ask it, and holds Publish back until every one is ticked', async () => {
+    preview.data = answer({
+      actions: [action(), action({ outputId: '3d' }), action({ outputId: 'plan-pdf', role: 'map-sheet', outcome: 'create' })],
+      powersAsked: [
+        { name: 'current-model', takenFrom: null, repositoryName: null, caveProtected: false },
+        { name: 'current-model', takenFrom: 'person', repositoryName: null, caveProtected: false },
+        { name: 'new-map-sheet', takenFrom: null, repositoryName: null, caveProtected: false },
+      ],
+    });
+    show();
+    const powers = screen.getByTestId('publish-powers');
+    expect(within(powers).getAllByTestId('publish-power-current-model')).toHaveLength(1);
+    // Of the repeats, the one that takes from a person is the one shown.
+    expect(screen.getByTestId('publish-power-note-current-model').textContent).toBe(i18n.t('pipelines.publish.power.currentModelFromPerson'));
+    expect(confirm().disabled).toBe(true);
+    tick('publish-power-current-model');
+    expect(confirm().disabled).toBe(true);
+    tick('publish-power-new-map-sheet');
+    expect(confirm().disabled).toBe(false);
+    fireEvent.click(confirm());
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+    expect(publish.mock.lastCall![0]).toEqual({ release: 5, targets: null, rollback: false, acknowledge: ['current-model', 'new-map-sheet'] });
+  });
+
+  it("says, under writing the cave record, that a protected cave's readers who are not shown where it is will see the figures", () => {
+    preview.data = answer({ powersAsked: [{ name: 'cave-record', takenFrom: null, repositoryName: null, caveProtected: true }] });
+    show();
+    expect(screen.getByTestId('publish-power-note-cave-record').textContent).toBe(i18n.t('pipelines.publish.power.caveRecordProtected'));
+  });
+
+  it('says why an output is withheld, in the reader\'s words', () => {
+    preview.data = answer({ actions: [action({ outcome: 'withheld', code: 'pipeline_publish.cave_protected', role: 'document', outputId: 'plan-pdf' })] });
+    show();
+    const row = screen.getByTestId('publish-action-main-plan-pdf');
+    expect(row.textContent).toContain(i18n.t('pipelines.publish.outcome.withheld'));
+    expect(row.textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.cave_protected'));
+  });
+
+  it("says a protected cave's plan is not added to the cave's documents, and where those who may place the cave find it", () => {
+    preview.data = answer({ actions: [action({ outputId: 'plan-pdf', role: 'document', outcome: 'create', notOnCaveDocuments: true })] });
+    show();
+    expect(screen.getByTestId('publish-action-main-plan-pdf').textContent).toContain(
+      "Not added to the cave's documents, because the cave's location is protected. People allowed to see where the cave is get it from the repository's card.",
+    );
+    cleanup();
+    preview.data = answer({ actions: [action({ outputId: 'plan-pdf', role: 'document', outcome: 'create' })] });
+    show();
+    expect(screen.getByTestId('publish-action-main-plan-pdf').textContent).not.toContain("Not added to the cave's documents");
+  });
+
+  it('shows a refusal and offers no Publish', () => {
+    preview.data = answer({ refusal: 'pipeline_publish.in_progress' });
+    show();
+    expect(screen.getByTestId('publish-refusal').textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.in_progress'));
+    expect(confirm().disabled).toBe(true);
+  });
+
+  it('says why the preview could not be read', () => {
+    preview = { data: undefined, isPending: false, isError: true, error: new ApiError(409, 'pipeline_publish.definition_changed') };
+    show();
+    expect(screen.getByTestId('publish-preview-error').textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.definition_changed'));
+  });
+
+  it('lets fewer targets be chosen, asks again for those, and asks the powers again', async () => {
+    preview.data = answer({
+      live: [
+        { targetId: 'main', releaseNumber: 3 },
+        { targetId: 'annex', releaseNumber: null },
+      ] as PublishPreview['live'],
+      actions: [action(), action({ targetId: 'annex', outputId: 'lox' })],
+      powersAsked: [{ name: 'current-model', takenFrom: null, repositoryName: null, caveProtected: false }],
+    });
+    show();
+    expect(screen.getByTestId('publish-actions-main')).toBeTruthy();
+    expect(screen.getByTestId('publish-actions-annex')).toBeTruthy();
+    tick('publish-power-current-model');
+    expect(confirm().disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('publish-target-annex'));
+    await waitFor(() => expect(previewAsked).toHaveBeenLastCalledWith('p1', 5, { targets: ['main'], rollback: false }));
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('publish-target-main'));
+    expect(await screen.findByText(i18n.t('pipelines.publish.nothingChosen'))).toBeTruthy();
+  });
+
+  it('publishes a release of sources alone, which has no target to choose', async () => {
+    preview.data = answer({ live: [], actions: [], powersAsked: [] });
+    show();
+    expect(screen.queryByTestId('publish-targets')).toBeNull();
+    expect(confirm()).not.toBeDisabled();
+    fireEvent.click(confirm());
+    await waitFor(() => expect(publish).toHaveBeenCalledWith(expect.objectContaining({ release: 5, targets: null })));
+  });
+
+  it('follows the publication from queued to what it did', async () => {
+    const { rerender } = show();
+    fireEvent.click(confirm());
+    expect((await screen.findByTestId('publish-progress')).textContent).toContain('Release 5 is queued for publishing');
+    publication = { number: 9, releaseNumber: 5, status: 'applying', queued: false, targets: ['main'], actions: [], caveRecord: [] } as unknown as PipelinePublication;
+    rerender(
+      <MemoryRouter>
+        <App>
+          <PublishDialog caveId="c1" project={project} release={5} onClose={vi.fn()} />
+        </App>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('publish-progress').textContent).toContain('Publishing release 5');
+    publication = { ...publication, status: 'applied', actions: [action({ outcome: 'update' })] } as PipelinePublication;
+    rerender(
+      <MemoryRouter>
+        <App>
+          <PublishDialog caveId="c1" project={project} release={5} onClose={vi.fn()} />
+        </App>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('publish-result').textContent).toContain(i18n.t('pipelines.publish.done', { number: 5 }));
+  });
+
+  it('says why a publication failed', async () => {
+    publication = { number: 9, releaseNumber: 5, status: 'failed', errorCode: 'pipeline_publish.file_store_full', queued: false, targets: ['main'] } as unknown as PipelinePublication;
+    show();
+    fireEvent.click(confirm());
+    expect((await screen.findByTestId('publish-failed')).textContent).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.file_store_full'));
+  });
+
+  it('says a refused publication\'s reason and stays open', async () => {
+    publish.mockRejectedValue(new ApiError(409, 'pipeline_publish.changed_meanwhile'));
+    show();
+    fireEvent.click(confirm());
+    expect(await screen.findByText(i18n.t('pipelines.publishCodes.pipeline_publish.changed_meanwhile'))).toBeTruthy();
+    expect(screen.getByTestId('publish-confirm')).toBeTruthy();
+  });
+
+  it('marks a rollback as one, says it switches automatic publishing off, and sends it as one', async () => {
+    show(true);
+    expect(screen.getByTestId('publish-dialog-title').textContent).toBe('Roll back to release 5');
+    expect(screen.getByTestId('publish-rollback-warning')).toBeTruthy();
+    expect(previewAsked).toHaveBeenLastCalledWith('p1', 5, { targets: null, rollback: true });
+    fireEvent.click(confirm());
+    await waitFor(() => expect(publish.mock.lastCall![0]).toMatchObject({ rollback: true }));
+  });
+});

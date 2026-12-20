@@ -93,11 +93,15 @@ const failedAnswer = () => ({ data: undefined, isError: true, isFetching: false,
 /** Undefined while the summary request is still in the air, which is a state of its own. */
 let summary: CaveSummary | undefined = summaryWith(true);
 
+// Which repository writes a thing, by `kind/id`, as the slot question answers it.
+const writtenBy: Record<string, { projectName: string; lastRelease: number | null }> = {};
+
 vi.mock('../../api/hooks.ts', async () => {
   const actual = await vi.importActual<typeof import('../../api/hooks.ts')>('../../api/hooks.ts');
   return {
     // The polling rule itself is the real one: it is what the assertions below are about.
     surveyModelPollInterval: actual.surveyModelPollInterval,
+    usePipelineSlotByEntity: (kind: string, id: string) => ({ data: writtenBy[`${kind}/${id}`] ?? null }),
     surveyModelUnsettled: actual.surveyModelUnsettled,
     surveyModelWorkOutstanding: actual.surveyModelWorkOutstanding,
     surveyModelReadableByViewer: actual.surveyModelReadableByViewer,
@@ -289,6 +293,20 @@ describe('the survey model list', () => {
     await waitFor(() =>
       expect(makeCurrentMutate).toHaveBeenCalledWith({ id: 'old', caveId: 'c1' }),
     );
+  });
+
+  it('says under a model which repository writes it', async () => {
+    models = [model({ id: 'mesh', isCurrent: true }), model({ id: 'old', name: 'Older walls' })];
+    writtenBy['survey-model/old'] = { projectName: 'Survey repository', lastRelease: 7 };
+    try {
+      show(false);
+      await screen.findByText('Older walls');
+      const lines = screen.getAllByTestId('written-by-repository');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.textContent).toContain('Written by the repository Survey repository · release 7');
+    } finally {
+      delete writtenBy['survey-model/old'];
+    }
   });
 
   it('shows everybody which model is current, and offers the choice only to a writer', async () => {

@@ -23,6 +23,13 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_run.not_retryable': 'pipelines.refusals.notRetryable',
   'pipeline_run.superseded': 'pipelines.refusals.superseded',
   'pipeline_run.keep_limit': 'pipelines.refusals.keepLimit',
+  'pipeline_run.map_not_too_large': 'pipelines.refusals.mapNotTooLarge',
+  'pipeline_run.trial_unavailable': 'pipelines.refusals.trialUnavailable',
+  'pipeline_run.trial_scale_not_smaller': 'pipelines.refusals.trialScaleNotSmaller',
+  'pipeline_run.not_a_trial': 'pipelines.refusals.notATrial',
+  'pipeline_run.trial_not_drawn': 'pipelines.refusals.trialNotDrawn',
+  'pipeline_run.scale_in_repository': 'pipelines.refusals.scaleInRepository',
+  'pipeline_run.scale_not_in_settings': 'pipelines.refusals.scaleNotInSettings',
   'pipeline_project.kept_builds': 'pipelines.refusals.keptBuilds',
   'pipeline_project.busy': 'pipelines.busy',
   'pipeline_project.not_found': 'pipelines.refusals.projectNotFound',
@@ -43,9 +50,10 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
  * refusal carries, so it says what the server counted, whatever this client was built with.
  */
 export function pipelineRequestErrorText(error: unknown, t: Translate): string {
-  const key = error instanceof ApiError && error.code ? PIPELINE_REQUEST_ERROR_KEYS[error.code] : undefined;
+  const code = error instanceof ApiError ? error.code : undefined;
+  const key = code ? PIPELINE_REQUEST_ERROR_KEYS[code] : undefined;
   if (!key) {
-    return t('common.saveFailed');
+    return code && i18n.exists(publishCodeKey(code)) ? t(publishCodeKey(code)) : t('common.saveFailed');
   }
   const limit = error instanceof ApiError ? error.problem?.['limit'] : undefined;
   return t(key, { max: typeof limit === 'number' ? limit : 10 });
@@ -81,3 +89,20 @@ export const stepNameKey = (stepId: string) => {
   const dot = stepId.indexOf('.');
   return dot < 0 ? stepId : stepId.slice(0, dot);
 };
+
+/**
+ * The key of the sentence for a code a publication, a release or "latest" answers — refused, paused
+ * or withheld: the code's area and its name, nested (`pipeline_publish.entity_busy` →
+ * `pipelines.publishCodes.pipeline_publish.entity_busy`), so the two locale files list them as the
+ * server declares them.
+ */
+export const publishCodeKey = (code: string) => `pipelines.publishCodes.${code}`;
+
+/**
+ * The sentence for a code a publication answers — why an output was withheld, why automatic
+ * publishing paused, why a request was refused — in the reader's language; the code itself where
+ * this client has no sentence, which a reader can still quote to an administrator.
+ */
+export function publishCodeText(code: string, t: Translate): string {
+  return byCode(publishCodeKey(code), code, t);
+}

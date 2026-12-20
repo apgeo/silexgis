@@ -105,7 +105,11 @@ const links = [
   },
 ];
 
+// Which repository writes the document, as the slot question answers it.
+let slotByEntity: { projectName: string; lastRelease: number | null } | null = null;
+
 vi.mock('../../api/hooks.ts', () => ({
+  usePipelineSlotByEntity: () => ({ data: slotByEntity }),
   useDocument: () =>
     documentFailed
       ? { data: undefined, isPending: false, isError: true }
@@ -233,6 +237,21 @@ afterEach(() => {
 });
 
 describe('DocumentDetailPage', () => {
+  it('says which repository writes the document, and nothing where none does', async () => {
+    slotByEntity = { projectName: 'Survey repository', lastRelease: null };
+    try {
+      renderPage();
+      expect((await screen.findByTestId('written-by-repository')).textContent).toContain('Written by the repository Survey repository');
+      expect(screen.getByTestId('written-by-repository').textContent).not.toContain('release');
+    } finally {
+      slotByEntity = null;
+    }
+    cleanup();
+    renderPage();
+    await screen.findByRole('navigation');
+    expect(screen.queryByTestId('written-by-repository')).toBeNull();
+  });
+
   it('leads back through the cabinet it is filed in, not only to the top of the tree', async () => {
     renderPage();
     const crumbs = (await screen.findByRole('navigation')).closest('.ant-breadcrumb') as HTMLElement;

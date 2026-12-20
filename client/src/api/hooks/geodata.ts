@@ -216,6 +216,22 @@ export function useRenderRasterMap() {
   });
 }
 
+/**
+ * Replaces a sheet's file in place — a PDF with a PDF, a picture with a picture. The sheet keeps its
+ * name, its cave and, on the same page, its hand placement; the server draws it again in the background.
+ */
+export function useReplaceRasterSource() {
+  const invalidate = useInvalidateRasterMaps();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }): Promise<RasterMapInfo> => {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      return uploadWithProgress<RasterMapInfo>(`/api/v1/georeferenced-maps/${encodeURIComponent(id)}/source`, form);
+    },
+    onSuccess: () => invalidate(),
+  });
+}
+
 /** Sets where a drawn sheet lies; the server then publishes it in the background. */
 export function useSaveRasterPlacement() {
   const invalidate = useInvalidateRasterMaps();

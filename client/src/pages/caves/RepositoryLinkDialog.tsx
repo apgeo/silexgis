@@ -19,10 +19,12 @@ import {
 } from '../../api/hooks.ts';
 import Button from '../../components/Button.tsx';
 import DefinitionTextEditor from '../../components/pipelines/DefinitionTextEditor.tsx';
-import TargetsForm, { type TargetField } from '../../components/pipelines/TargetsForm.tsx';
+import { useAuth } from '../../auth/auth.tsx';
+import TargetsForm, { type TargetErrors, type TargetField } from '../../components/pipelines/TargetsForm.tsx';
 import TemplateInputsForm from '../../components/pipelines/TemplateInputsForm.tsx';
 import {
   DEFAULT_TEMPLATE,
+  NEW_LINK_TEMPLATE,
   audienceFromCave,
   audienceOf,
   audienceRequest,
@@ -34,7 +36,7 @@ import {
   problemsIn,
   simpleDocument,
   targetFieldOfPointer,
-  targetFieldsOf,
+  targetsFieldsOf,
   targetOfFields,
   targetsDocument,
   type AudienceChoice,
@@ -86,11 +88,14 @@ export default function RepositoryLinkDialog({
   project,
   localRepositories,
   onClose,
+  onSaved,
 }: {
   caveId: string;
   project: PipelineProject | null;
   localRepositories: boolean;
   onClose: () => void;
+  /** The link as the server answered the save: what it said of automatic publishing is in it. */
+  onSaved?: (answer: PipelineProject) => void;
 }) {
   const { t } = useTranslation();
   const { message, modal } = App.useApp();
@@ -100,6 +105,7 @@ export default function RepositoryLinkDialog({
   const { data: cave } = useCave(caveId);
   const { data: linkOptions } = usePipelineLinkOptions(caveId, true);
   const { data: templates } = usePipelineTemplates();
+  const { user } = useAuth();
   // While the repository's commits carry a pipeline file, the file says what is built; the
   // settings stay editable, because they apply again if the file is taken away.
   const { data: runs } = usePipelineRuns(project?.id ?? '', project !== null);
@@ -111,10 +117,14 @@ export default function RepositoryLinkDialog({
 
   const stored = useMemo(() => documentOf(project?.definition), [project]);
   const [level, setLevel] = useState<DefinitionLevel>(() => levelFor(stored));
-  const [templateRef, setTemplateRef] = useState<string>(() => stored.extends ?? DEFAULT_TEMPLATE);
+  // A new link is offered the template that keeps the project's own exports, where the server has
+  // it; a link that names one keeps it.
+  const [chosenTemplate, setTemplateRef] = useState<string | null>(() => (project ? (stored.extends ?? DEFAULT_TEMPLATE) : null));
+  const templateRef =
+    chosenTemplate ?? (templates?.some((option) => option.reference === NEW_LINK_TEMPLATE && option.state === 'published') ? NEW_LINK_TEMPLATE : DEFAULT_TEMPLATE);
   const [inputs, setInputs] = useState<Record<string, unknown>>(() => ({ ...(stored.inputs ?? {}) }));
-  const [target, setTarget] = useState<TargetFields>(() =>
-    targetFieldsOf(stored.targets?.[0], typeof stored.inputs?.thconfig === 'string' ? stored.inputs.thconfig : 'thconfig'),
+  const [targets, setTargets] = useState<TargetFields[]>(() =>
+    targetsFieldsOf(stored.targets, typeof stored.inputs?.thconfig === 'string' ? stored.inputs.thconfig : 'thconfig'),
   );
   // Members of the stored document that neither form shows are carried as they are. A document
   // that names a template and gives its own targets as well opens on the full settings, which do
@@ -142,7 +152,7 @@ export default function RepositoryLinkDialog({
 
   /** The document the two forms describe as they stand. */
   const formDocument = (): PipelineDocument => {
-    if (level === 'all') return { ...rest, ...targetsDocument(targetOfFields(target)) };
+    if (level === 'all') return { ...rest, ...targetsDocument(targets.map(targetOfFields)) };
     // Inputs the chosen template does not declare — carried over from another template — are left out.
     const kept = declared ? Object.fromEntries(Object.entries(inputs).filter(([name]) => declared.has(name))) : inputs;
     const { extends: _template, inputs: _inputs, ...others } = rest;
@@ -177,15 +187,31 @@ export default function RepositoryLinkDialog({
           // settings start; the server resolves them, since only it holds every template.
           try {
             const answer = await validate.mutateAsync({ document: formDocument() });
-            const first = answer.targets[0];
-            if (first) {
-              setTarget(
-                targetFieldsOf({
-                  id: first.id,
-                  thconfig: first.thconfig,
-                  ...(first.scale != null ? { scale: first.scale } : {}),
-                  ...(first.outputs ? { outputs: first.outputs.map((output) => outputEntry(output)) } : {}),
-                }),
+            if (answer.targets.length > 0) {
+              setTargets(
+                targetsFieldsOf(
+                  answer.targets.map((resolved) => {
+                    const taken = resolved.outputs?.some((output) => output.fromThconfig != null) ?? false;
+                    return {
+                      id: resolved.id,
+                      thconfig: resolved.thconfig,
+                      ...(resolved.scale != null ? { scale: resolved.scale } : {}),
+                      // A file of the project's own is written only by its own exports.
+                      ...(taken ? { ownExports: true } : {}),
+                      ...(resolved.outputs
+                        ? {
+                            outputs: resolved.outputs.flatMap((output) =>
+                              output.export != null
+                                ? [outputEntry({ id: output.id, export: output.export })]
+                                : output.fromThconfig != null
+                                  ? [{ id: output.id, 'from-thconfig': output.fromThconfig }]
+                                  : [],
+                            ),
+                          }
+                        : {}),
+                    };
+                  }),
+                ),
               );
             }
           } catch {
@@ -203,9 +229,10 @@ export default function RepositoryLinkDialog({
         onOk: () => {
           // Carried over under the names the shipped template's inputs have; the template chosen
           // keeps those it declares.
-          const carried: Record<string, unknown> = { ...inputs, thconfig: target.thconfig };
-          if (target.scale !== null) carried.scale = target.scale;
-          const outputs = target.outputs.filter((row) => row.export !== '' && row.id === row.export).map((row) => row.export);
+          const first = targets[0]!;
+          const carried: Record<string, unknown> = { ...inputs, thconfig: first.thconfig };
+          if (first.scale !== null) carried.scale = first.scale;
+          const outputs = first.outputs.filter((row) => row.export !== '' && row.id === row.export).map((row) => row.export);
           if (outputs.length > 0) carried.outputs = outputs;
           setInputs(carried);
           setLevel('simple');
@@ -231,9 +258,14 @@ export default function RepositoryLinkDialog({
       ...(audience ? audienceRequest(audience.choice, audience.club) : {}),
     };
     try {
-      await save.mutateAsync({ id: project?.id, body });
+      const answer = await save.mutateAsync({ id: project?.id, body });
       message.success(t('common.saved'));
+      // What the change did to automatic publishing is said in the answer: switched off, or now
+      // running in the caller's name — which then asks what it may do.
+      if (answer.autoPublish === 'switchedOff') message.warning(t('pipelines.mode.switchedOff'));
+      else if (answer.autoPublish === 'takenOver') message.info(t('pipelines.mode.takenOver'));
       onClose();
+      onSaved?.(answer);
     } catch (error) {
       if (error instanceof ApiError && error.status === 400) {
         // The server names each field it refused; the same fields carry the sentence here.
@@ -257,14 +289,14 @@ export default function RepositoryLinkDialog({
   // Each problem goes to the field its pointer names, on the level that shows that field; the
   // rest are listed above the buttons. The text level lists its own, by line.
   const inputErrors: Record<string, string> = {};
-  const targetErrors: Partial<Record<TargetField, string>> = {};
+  const targetErrors: Record<number, Partial<Record<TargetField, string>>> = {};
   const unplaced: DefinitionProblem[] = [];
   for (const problem of problems) {
     const input = level === 'simple' ? inputOfPointer(problem.pointer) : null;
     const member = level === 'all' ? targetFieldOfPointer(problem.pointer) : null;
     const sentence = pipelineErrorText(problem.code, problem.message, t);
     if (input) inputErrors[input] = sentence;
-    else if (member) targetErrors[member] = sentence;
+    else if (member) targetErrors[member.index] = { ...targetErrors[member.index], [member.member]: sentence };
     else if (level !== 'text') unplaced.push(problem);
   }
 
@@ -276,8 +308,19 @@ export default function RepositoryLinkDialog({
       : []),
   ];
 
+  // Under automatic publishing, a change made by somebody other than the account it runs as either
+  // switches it off or moves it to the caller; which is the server's to decide (whether the caller
+  // could publish every target), and the caller's own Publish right is the nearest the page knows.
+  const automatic = project !== null && project.publishing.mode !== 'manual' && project.publishing.by != null;
+  const autoWarning =
+    automatic && project.publishing.by!.id !== user?.profile.sub
+      ? t(project.can.publish ? 'pipelines.mode.willTakeOver' : 'pipelines.mode.willSwitchOff', { name: project.publishing.by!.name })
+      : null;
+
   const templateOptions = (templates ?? [])
     .filter((option) => option.state === 'published' || (option.state === 'retired' && option.reference === project?.template))
+    // A new link sees first the template it is offered.
+    .toSorted((a, b) => (project === null ? Number(b.reference === NEW_LINK_TEMPLATE) - Number(a.reference === NEW_LINK_TEMPLATE) : 0))
     .map((option) => ({
       value: option.reference,
       title: option.title,
@@ -475,7 +518,7 @@ export default function RepositoryLinkDialog({
             )}
           </Flex>
         )}
-        {level === 'all' && <TargetsForm target={target} onChange={setTarget} errors={targetErrors} />}
+        {level === 'all' && <TargetsForm targets={targets} onChange={setTargets} errors={targetErrors as TargetErrors} />}
         {level === 'text' && (
           <DefinitionTextEditor
             value={text}
@@ -486,6 +529,7 @@ export default function RepositoryLinkDialog({
             problems={problems}
           />
         )}
+        {autoWarning && <Alert type="warning" showIcon title={autoWarning} data-testid="pipeline-auto-publish-warning" />}
         {unplaced.length > 0 && (
           <Alert
             type="error"

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   AimOutlined,
   DeleteOutlined,
   EditOutlined,
   EnvironmentOutlined,
   ReloadOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
@@ -21,10 +22,12 @@ import {
   Table,
   Tag,
   Tooltip,
+  Upload,
 } from 'antd';
 import Button from '../../components/Button.tsx';
 import UploadDropzone from '../../components/geodata/UploadDropzone.tsx';
 import { rasterUploadLine } from '../../components/geodata/uploadFollowUp.ts';
+import { uploadErrorText } from '../../components/geodata/uploadErrorText.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
@@ -32,9 +35,11 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   useCan,
+  usePipelineSlotByEntity,
   useDeleteRasterMap,
   useRasterMapForEdit,
   useRasterMaps,
+  useReplaceRasterSource,
   useUpdateRasterMap,
   useUploadRasterMap,
   type RasterMapInfo,
@@ -49,6 +54,7 @@ import type { SelectorScope } from '../../filters/selection.ts';
 import { fitGeoJsonGeometry } from '../../map/mapContext.ts';
 import { useWorkspaceStore } from '../../stores/workspaceStore.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
 const statusColor: Record<string, string> = {
   uploaded: 'default',
@@ -69,6 +75,12 @@ function statusTooltip(raster: RasterMapInfo): string | undefined {
 /** A sheet drawn from a document, which can be drawn again and placed by hand. */
 const isSheet = (raster: RasterMapInfo) => raster.sourceFileId != null;
 const isBusy = (raster: RasterMapInfo) => raster.status === 'uploaded' || raster.status === 'processing';
+
+/**
+ * What a sheet's file may be replaced with. The server takes a PDF for a PDF and a picture for a
+ * picture and says so when the kinds differ; the list does not know which kind a sheet was drawn from.
+ */
+const SHEET_FILES = '.pdf,.png,.jpg,.jpeg,.tif,.tiff';
 
 /** The filter world this list is about. */
 const RASTER_WORLD = 'georeferencedMap';
@@ -110,6 +122,7 @@ export default function RasterMapsTab() {
   const upload = useUploadRasterMap();
   const update = useUpdateRasterMap();
   const remove = useDeleteRasterMap();
+  const replace = useReplaceRasterSource();
   const setRasterVisible = useWorkspaceStore((s) => s.setRasterVisible);
   const [editing, setEditing] = useState<RasterMapInfo | null>(null);
   const [placing, setPlacing] = useState<RasterMapInfo | null>(null);
@@ -205,6 +218,15 @@ export default function RasterMapsTab() {
     }
   };
 
+  const onReplace = async (raster: RasterMapInfo, file: File) => {
+    try {
+      await replace.mutateAsync({ id: raster.id, file });
+      message.success(t('geodata.replaceQueued'));
+    } catch (error) {
+      message.error(uploadErrorText(error, t));
+    }
+  };
+
   const onDelete = async (id: string) => {
     try {
       await remove.mutateAsync(id);
@@ -258,7 +280,16 @@ export default function RasterMapsTab() {
           showSizeChanger: true,
         }}
         columns={[
-          { title: t('geodata.name'), dataIndex: 'name' },
+          {
+            title: t('geodata.name'),
+            dataIndex: 'name',
+            render: (name: string, record) => (
+              <Flex vertical gap={0}>
+                <span>{name}</span>
+                {isSheet(record) && <EntityWrittenBy kind="map-sheet" id={record.id} />}
+              </Flex>
+            ),
+          },
           {
             title: t('geodata.mapKind'),
             dataIndex: 'mapKind',
@@ -290,7 +321,7 @@ export default function RasterMapsTab() {
           {
             title: <HiddenTitle>{t('a11y.actionsColumn')}</HiddenTitle>,
             key: 'actions',
-            width: 200,
+            width: 232,
             render: (_, record) => (
               <Flex gap={4}>
                 <Tooltip title={t('geodata.showOnMap')}>
@@ -318,6 +349,27 @@ export default function RasterMapsTab() {
                           onClick={() => setPlacing(record)}
                         />
                       </Tooltip>
+                    )}
+                    {isSheet(record) && (
+                      <ReplaceTooltip id={record.id}>
+                        <Upload
+                          accept={SHEET_FILES}
+                          showUploadList={false}
+                          disabled={isBusy(record)}
+                          beforeUpload={(file) => {
+                            void onReplace(record, file);
+                            return false;
+                          }}
+                        >
+                          <Button
+                            size="small"
+                            icon={<SwapOutlined />}
+                            aria-label={t('geodata.replaceFile')}
+                            disabled={isBusy(record)}
+                            data-testid="raster-replace-file"
+                          />
+                        </Upload>
+                      </ReplaceTooltip>
                     )}
                     {isSheet(record) && (
                       <Tooltip title={t('geodata.redraw.action')}>
@@ -435,5 +487,29 @@ export default function RasterMapsTab() {
         </Spin>
       </Modal>
     </>
+  );
+}
+
+/**
+ * The replace button's hint: of a sheet a repository writes, also that the next publication puts
+ * the repository's file back — the change made here lasts only until then.
+ */
+function ReplaceTooltip({ id, children }: { id: string; children: ReactNode }) {
+  const { t } = useTranslation();
+  const { data: writtenBy } = usePipelineSlotByEntity('map-sheet', id);
+  return (
+    <Tooltip
+      title={
+        writtenBy ? (
+          <span data-testid="raster-replaced-by-repository">
+            {t('geodata.replaceFile')} — {t('geodata.replacedByRepository')}
+          </span>
+        ) : (
+          t('geodata.replaceFile')
+        )
+      }
+    >
+      {children}
+    </Tooltip>
   );
 }

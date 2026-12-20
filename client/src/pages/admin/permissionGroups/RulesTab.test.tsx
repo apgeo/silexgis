@@ -11,7 +11,7 @@ const t = i18n.getFixedT('en');
 type Entry = {
   id: number;
   effect: 'allow' | 'deny';
-  domain: 'features' | 'tripLogs';
+  domain: 'features' | 'tripLogs' | 'pipelineProjects';
   actions: string;
   scopeKind: 'all' | 'own';
   scopeId: null;
@@ -53,6 +53,12 @@ const catalog = {
       name: 'tripLogs',
       supportsKindNarrowing: false,
       scopes: [{ scopeKind: 'all', requiresAnchor: false, actions: ['read', 'delete'] }],
+    },
+    {
+      domain: 'pipelineProjects',
+      name: 'pipelineProjects',
+      supportsKindNarrowing: false,
+      scopes: [{ scopeKind: 'all', requiresAnchor: false, actions: ['read', 'share'] }],
     },
   ],
   featureSets: [],
@@ -318,5 +324,24 @@ describe('RulesTab when the save is refused', () => {
     });
     expect(replace).toHaveBeenCalledTimes(2);
     expect((replace.mock.calls[1][0] as { entries: unknown[] }).entries).toHaveLength(2);
+  });
+});
+
+describe('RulesTab on linked repositories', () => {
+  it('calls Share Publish on a rule about linked repositories, with what it means and who can give it', () => {
+    entriesQuery = {
+      data: [{ ...stored[0]!, id: 2, domain: 'pipelineProjects', actions: 'read, share' }],
+      isPending: false,
+      isError: false,
+    };
+    render(tab());
+    expect(screen.getByRole('checkbox', { name: 'Publish' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Share' })).toBeNull();
+    expect(screen.getByTestId('rule-publish-help')).toHaveTextContent('Owning the repository does not publish.');
+  });
+
+  it('keeps Share its own name, and says nothing of publishing, on a rule about anything else', () => {
+    render(tab());
+    expect(screen.queryByTestId('rule-publish-help')).toBeNull();
   });
 });

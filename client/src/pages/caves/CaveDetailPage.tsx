@@ -76,6 +76,7 @@ import CaveTripsSection from './CaveTripsSection.tsx';
 import CenterlineSection from './CenterlineSection.tsx';
 import EntranceEditorModal from '../../components/caves/EntranceEditorModal.tsx';
 import PageHeader from '../../components/PageHeader.tsx';
+import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
 import { entranceWriteProblem } from '../../components/caves/entranceWriteProblems.ts';
 import { featureProblemMessage } from '../../components/features/featureProblems.ts';
 import ReadFailedResult from '../../components/ReadFailedResult.tsx';
@@ -298,6 +299,7 @@ export default function CaveDetailPage() {
         }
         actions={
           <>
+            <CaveWatchButton caveId={cave.id} />
             <Tooltip title={nothingIn3d ? t('caves.nothingIn3d') : undefined}>
               <Button icon={<CodeSandboxOutlined />} onClick={openIn3d} disabled={nothingIn3d}>
                 {t('caves.openIn3d')}
@@ -564,7 +566,7 @@ export default function CaveDetailPage() {
 
       {/* Where the cave's survey is kept in a git repository, the repository its versions are built
           from; directly under the surveys those versions join. */}
-      {id && <CaveRepositoriesSection caveId={id} />}
+      {id && <CaveRepositoriesSection caveId={id} caveProtected={cave?.locationProtected === true} />}
 
       {id && <SurveyModelSection caveId={id} caveName={cave.name} canEdit={canEdit} />}
 

@@ -12,6 +12,8 @@
 
 export const PIPELINE_KIND = 'therion-project';
 export const DEFAULT_TEMPLATE = 'silexgis/default@1';
+/** The template a new link is offered first: as the first, keeping the project's own exports. */
+export const NEW_LINK_TEMPLATE = 'silexgis/default@2';
 
 /** An export written in the object form: what Therion is asked for, and the stable id it is kept under. */
 export interface ExportSpec {
@@ -20,13 +22,33 @@ export interface ExportSpec {
   projection?: string;
 }
 
-export type PipelineOutputEntry = string | { id: string; export: ExportSpec };
+/** Where publishing puts an output: nowhere (download only), the cave's models, its documents, its layers. */
+export type PublishTo = 'none' | 'survey-model' | 'document' | 'vector-layer';
+
+/** An output's `publish` member as the file writes it. */
+export interface PublishSpec {
+  to: PublishTo;
+  title?: string;
+  current?: boolean;
+  overlay?: { kind: 'map-sheet'; placement?: 'bbox' | 'manual' };
+}
+
+export type PipelineOutputEntry =
+  | string
+  | { id: string; export: ExportSpec; publish?: PublishSpec }
+  | { id: string; 'from-thconfig': string; publish?: PublishSpec };
+
+/** Whether publishing writes a figure of the survey into the cave's record. */
+export type RecordChoice = 'keep' | 'update';
 
 export interface PipelineTarget {
   id: string;
   thconfig: string;
   scale?: number;
+  ownExports?: boolean;
+  caveRecord?: { length?: RecordChoice; depth?: RecordChoice };
   outputs?: PipelineOutputEntry[];
+  [member: string]: unknown;
 }
 
 export interface PipelineDocument {
@@ -99,9 +121,9 @@ export function simpleDocument(template: string, inputs: Record<string, unknown>
   };
 }
 
-/** The document for the full settings: its own target and no template. */
-export function targetsDocument(target: PipelineTarget): PipelineDocument {
-  return { version: 1, kind: PIPELINE_KIND, targets: [target] };
+/** The document for the full settings: its own targets and no template. */
+export function targetsDocument(targets: readonly PipelineTarget[]): PipelineDocument {
+  return { version: 1, kind: PIPELINE_KIND, targets: [...targets] };
 }
 
 /**
@@ -128,10 +150,38 @@ export const EXPORTS: Readonly<Record<string, ExportSpec>> = {
 
 export const EXPORT_NAMES = Object.keys(EXPORTS);
 
-/** One output as the form's row shows it: its id and the export's short name. */
+/**
+ * One output as the form's row shows it: its id, and either the export's short name or the path of
+ * a file the configuration's own exports write; where it is published — empty for the output's
+ * default — and, for a plan in PDF published as a document, whether it is also laid on the map.
+ * Members of `publish` the form does not edit (a title, the current mark, the placement) are
+ * carried as they were.
+ */
 export interface OutputRow {
   id: string;
   export: string;
+  fromThconfig?: string;
+  publishTo?: PublishTo | '';
+  mapSheet?: boolean;
+  publishRest?: Omit<PublishSpec, 'to'>;
+}
+
+/** Whether a row takes a file of the project's own rather than an export of the catalogue. */
+export function isTakenRow(row: OutputRow): boolean {
+  return row.fromThconfig !== undefined;
+}
+
+/** Where an output may be published: what the server's check allows for it, so the select offers nothing it refuses. */
+export function publishChoicesFor(row: OutputRow): PublishTo[] {
+  const extension = (row.fromThconfig ?? '').toLowerCase().split('.').pop() ?? '';
+  const model = isTakenRow(row) ? extension === 'lox' || extension === '3d' : row.export === 'lox' || row.export === '3d';
+  const layer = isTakenRow(row) ? extension === 'kml' : row.export === 'kml';
+  return ['none', ...(model ? (['survey-model'] as const) : []), 'document', ...(layer ? (['vector-layer'] as const) : [])];
+}
+
+/** Whether a row is a plan in PDF, the one output a map sheet can be laid from. */
+export function isPlanPdf(row: OutputRow): boolean {
+  return !isTakenRow(row) && row.export === 'plan-pdf';
 }
 
 /** The short name of an export given as an object, or null for a combination SilexGIS does not make. */
@@ -143,17 +193,42 @@ export function exportNameOf(spec: ExportSpec | undefined): string | null {
   return found ? found[0] : null;
 }
 
+function publishFields(publish: PublishSpec | undefined): Pick<OutputRow, 'publishTo' | 'mapSheet' | 'publishRest'> {
+  if (!publish) return {};
+  const { to, overlay, ...rest } = publish;
+  const restWithPlacement = overlay?.placement ? { ...rest, overlay } : rest;
+  return {
+    publishTo: to,
+    ...(overlay ? { mapSheet: true } : {}),
+    ...(Object.keys(restWithPlacement).length > 0 ? { publishRest: restWithPlacement } : {}),
+  };
+}
+
 /** An output entry of a document as a row of the form. */
 export function outputRow(entry: PipelineOutputEntry): OutputRow {
   if (typeof entry === 'string') return { id: entry, export: entry };
-  return { id: entry.id, export: exportNameOf(entry.export) ?? '' };
+  if ('from-thconfig' in entry) return { id: entry.id, export: '', fromThconfig: entry['from-thconfig'], ...publishFields(entry.publish) };
+  return { id: entry.id, export: exportNameOf(entry.export) ?? '', ...publishFields(entry.publish) };
 }
 
-/** A row of the form as an output entry: the short name when the id is the name, the object otherwise. */
+/** The `publish` a row gives, or nothing when it leaves the output to its default. */
+function publishOf(row: OutputRow): PublishSpec | undefined {
+  if (!row.publishTo) return undefined;
+  const { overlay: keptOverlay, ...rest } = row.publishRest ?? {};
+  const overlay = row.publishTo === 'document' && row.mapSheet ? { kind: 'map-sheet' as const, ...(keptOverlay?.placement ? { placement: keptOverlay.placement } : {}) } : undefined;
+  return { to: row.publishTo, ...rest, ...(overlay ? { overlay } : {}) };
+}
+
+/**
+ * A row of the form as an output entry: the short name when the id is the name and nothing is said
+ * about publishing, the object otherwise.
+ */
 export function outputEntry(row: OutputRow): PipelineOutputEntry {
   const id = row.id.trim();
-  if (id === '' || id === row.export) return row.export;
-  return { id, export: { ...EXPORTS[row.export]! } };
+  const publish = publishOf(row);
+  if (isTakenRow(row)) return { id, 'from-thconfig': row.fromThconfig!.trim(), ...(publish ? { publish } : {}) };
+  if ((id === '' || id === row.export) && !publish) return row.export;
+  return { id: id === '' ? row.export : id, export: { ...EXPORTS[row.export]! }, ...(publish ? { publish } : {}) };
 }
 
 /** The input a problem's pointer names (`/inputs/scale` → `scale`), or null when it names none. */
@@ -162,10 +237,12 @@ export function inputOfPointer(pointer: string | null | undefined): string | nul
   return match ? decodePointerToken(match[1]!) : null;
 }
 
-/** The member of the one target a problem's pointer names (`/targets/0/scale` → `scale`), or null. */
-export function targetFieldOfPointer(pointer: string | null | undefined): 'id' | 'thconfig' | 'scale' | 'outputs' | null {
-  const match = /^\/targets\/0\/(id|thconfig|scale|outputs)(?:\/|$)/.exec(pointer ?? '');
-  return match ? (match[1] as 'id' | 'thconfig' | 'scale' | 'outputs') : null;
+export type TargetMember = 'id' | 'thconfig' | 'scale' | 'outputs' | 'ownExports' | 'caveRecord';
+
+/** The target and the member of it a problem's pointer names (`/targets/1/scale` → 1, `scale`), or null. */
+export function targetFieldOfPointer(pointer: string | null | undefined): { index: number; member: TargetMember } | null {
+  const match = /^\/targets\/(\d+)\/(id|thconfig|scale|outputs|ownExports|caveRecord)(?:\/|$)/.exec(pointer ?? '');
+  return match ? { index: Number(match[1]), member: match[2] as TargetMember } : null;
 }
 
 function decodePointerToken(token: string): string {
@@ -271,31 +348,67 @@ export function audienceFromCave(caveVisibility: LinkVisibility): Exclude<LinkVi
   return caveVisibility === 'public' ? 'authenticated' : caveVisibility;
 }
 
-/** The one target as the full settings' form edits it. */
+/**
+ * A target as the full settings' form edits it. Members the form does not show (`everyCommit`, and
+ * whatever a later version adds) are carried in `rest` as they were.
+ */
 export interface TargetFields {
   id: string;
   thconfig: string;
   scale: number | null;
+  ownExports: boolean;
+  caveRecord: { length: RecordChoice; depth: RecordChoice };
   outputs: OutputRow[];
+  rest?: Record<string, unknown>;
 }
 
-/** A document's first target as the form's fields; a document without one starts from its configuration. */
+const SHOWN_TARGET_MEMBERS = new Set(['id', 'thconfig', 'scale', 'ownExports', 'caveRecord', 'outputs']);
+
+/** A document's target as the form's fields; a document without one starts from its configuration. */
 export function targetFieldsOf(target: PipelineTarget | undefined, thconfig = 'thconfig'): TargetFields {
+  const rest = Object.fromEntries(Object.entries(target ?? {}).filter(([member]) => !SHOWN_TARGET_MEMBERS.has(member)));
   return {
     id: target?.id ?? 'main',
     thconfig: target?.thconfig ?? thconfig,
     scale: typeof target?.scale === 'number' ? target.scale : null,
+    ownExports: target?.ownExports === true,
+    caveRecord: { length: target?.caveRecord?.length ?? 'keep', depth: target?.caveRecord?.depth ?? 'keep' },
     outputs: (target?.outputs ?? []).map(outputRow),
+    ...(Object.keys(rest).length > 0 ? { rest } : {}),
   };
 }
 
-/** The form's fields as the target a document gives; a row with no export chosen is left out. */
+/** A document's targets as the form's fields: at least one, made from the configuration when it gives none. */
+export function targetsFieldsOf(targets: readonly PipelineTarget[] | undefined, thconfig = 'thconfig'): TargetFields[] {
+  return targets && targets.length > 0 ? targets.map((target) => targetFieldsOf(target, thconfig)) : [targetFieldsOf(undefined, thconfig)];
+}
+
+/** A new target for the form: an id the others do not use, and the first target's configuration. */
+export function newTarget(existing: readonly TargetFields[]): TargetFields {
+  const ids = new Set(existing.map((target) => target.id));
+  let n = existing.length + 1;
+  while (ids.has(`target${n}`)) n += 1;
+  return targetFieldsOf({ id: `target${n}`, thconfig: existing[0]?.thconfig ?? 'thconfig' });
+}
+
+/**
+ * The form's fields as the target a document gives. A row with neither an export nor a file is left
+ * out; `ownExports` and `caveRecord` are written only when they differ from what leaving them out
+ * means, so a target that uses neither reads, and hashes, as before.
+ */
 export function targetOfFields(fields: TargetFields): PipelineTarget {
-  const outputs = fields.outputs.filter((row) => row.export !== '').map(outputEntry);
+  const outputs = fields.outputs.filter((row) => (isTakenRow(row) ? row.fromThconfig!.trim() !== '' : row.export !== '')).map(outputEntry);
+  const record = {
+    ...(fields.caveRecord.length === 'update' ? { length: 'update' as const } : {}),
+    ...(fields.caveRecord.depth === 'update' ? { depth: 'update' as const } : {}),
+  };
   return {
     id: fields.id.trim(),
     thconfig: fields.thconfig.trim(),
     ...(fields.scale !== null ? { scale: fields.scale } : {}),
+    ...(fields.rest ?? {}),
+    ...(fields.ownExports ? { ownExports: true } : {}),
+    ...(Object.keys(record).length > 0 ? { caveRecord: record } : {}),
     ...(outputs.length > 0 ? { outputs } : {}),
   };
 }

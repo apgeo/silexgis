@@ -10,7 +10,9 @@ import { ApiError } from '../../api/client.ts';
 import type {
   PipelineArtefact,
   PipelineProject,
+  PipelinePublication,
   PipelineRun,
+  PipelineSlot,
   PipelineStatus,
   PipelineStep,
   PipelineStepLog,
@@ -41,10 +43,20 @@ const linkOptionsAsked = vi.fn();
 let artefacts: PipelineArtefact[] | undefined;
 const artefactsAsked = vi.fn();
 const downloadFile = vi.fn();
+let slots: PipelineSlot[] = [];
+let livePublication: PipelinePublication | undefined;
+let watch: { watching: boolean } | undefined = { watching: false };
 
 vi.mock('../../api/download.ts', async () => {
   const actual = await vi.importActual<typeof import('../../api/download.ts')>('../../api/download.ts');
   return { ...actual, downloadFile: (url: string) => downloadFile(url) };
+});
+
+// The account signed in: automatic publishing is said to run as somebody else unless it is this one.
+let signedIn = 'u-me';
+vi.mock('../../auth/auth.tsx', async () => {
+  const actual = await vi.importActual<typeof import('../../auth/auth.tsx')>('../../auth/auth.tsx');
+  return { ...actual, useAuth: () => ({ user: { profile: { sub: signedIn } }, loading: false }) };
 });
 
 vi.mock('../../api/hooks.ts', async () => {
@@ -84,6 +96,15 @@ vi.mock('../../api/hooks.ts', async () => {
     useHandOverPipelineProject: () => ({ mutateAsync: handOver, isPending: false }),
     useCavingGroups: () => ({ data: [] }),
     useUserSearch: (query: string) => ({ data: query ? [{ id: 'u2', label: 'Invented Receiver', email: null }] : [] }),
+    useCaveWatch: () => ({ data: watch, isError: false }),
+    useSetCaveWatch: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    usePipelinePublication: (_projectId: string, number: number | null | undefined) => ({ data: number != null ? livePublication : undefined }),
+    usePipelineSlots: () => ({ data: slots }),
+    usePipelineReleases: () => ({ data: [], isError: false, isPending: false }),
+    usePipelinePublications: () => ({ data: [], isError: false, isPending: false }),
+    usePublishPreview: () => ({ data: undefined, isError: false, isPending: true }),
+    usePublishPipelineRelease: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useSetPipelinePublishMode: () => ({ mutateAsync: vi.fn(), isPending: false }),
   };
 });
 
@@ -101,6 +122,8 @@ function allRights(value: boolean): PipelineProject['can'] {
     manage: value,
     handOver: value,
     unlink: value,
+    publish: value,
+    setAutoPublish: value,
   };
 }
 
@@ -133,6 +156,12 @@ function project(over: Partial<PipelineProject> = {}): PipelineProject {
     storeLimitBytes: 5 * 1024 * 1024 * 1024,
     canSetStoreLimit: false,
     maxKeptRuns: 10,
+    publishing: { mode: 'manual', by: null, since: null, powers: [], pausedCode: null, pausedSince: null },
+    live: null,
+    newestRelease: null,
+    applying: null,
+    targets: [],
+    slotsNeedProtecting: 0,
     ...over,
   } as PipelineProject;
 }
@@ -195,17 +224,21 @@ function run(over: Partial<PipelineRun> = {}): PipelineRun {
     keptAt: null,
     keptNote: null,
     canKeep: false,
+    trialScale: null,
+    mapTooLarge: null,
+    canTryScale: false,
+    canUseScale: false,
     ...over,
   };
 }
 
-function show(mayLink = true) {
+function show(mayLink = true, caveProtected = false) {
   canLink = mayLink;
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <App>
         <MemoryRouter>
-          <CaveRepositoriesSection caveId="c1" />
+          <CaveRepositoriesSection caveId="c1" caveProtected={caveProtected} />
         </MemoryRouter>
       </App>
     </QueryClientProvider>,
@@ -214,7 +247,7 @@ function show(mayLink = true) {
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
-  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json' };
+  status = { enabled: true, compilerAvailable: true, pollMinutes: 10, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false };
   projects = [project()];
   runs = [run()];
   stepLog = undefined;
@@ -233,6 +266,10 @@ beforeEach(async () => {
   artefacts = [];
   artefactsAsked.mockReset();
   downloadFile.mockReset().mockResolvedValue(undefined);
+  slots = [];
+  livePublication = undefined;
+  watch = { watching: false };
+  signedIn = 'u-me';
 });
 
 /** Opens the repository's builds, and the first build's steps. */
@@ -247,7 +284,7 @@ afterEach(cleanup);
 
 describe('the cave repositories section', () => {
   it('draws nothing where the installation does not build repositories', () => {
-    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json' };
+    status = { enabled: false, compilerAvailable: false, pollMinutes: 0, localRepositories: false, fileSchema: 'therion-1.json', templateSchema: 'pipeline-template-1.json', publishEveryBuildOffered: false };
     show();
     expect(screen.queryByTestId('cave-repositories')).toBeNull();
   });
@@ -441,6 +478,47 @@ describe('the cave repositories section', () => {
     }
   });
 
+  it('says a map was too large for its page, offers a smaller scale where the server says, and marks a trial with its scale', async () => {
+    const tooLarge = { drawnAt: 500, pageLongestM: 6.6, maximalScale: null, proposals: [{ scale: 1000, widthM: 3.3, heightM: 1.3 }] };
+    runs = [
+      run({ id: 'r1', status: 'succeeded', errorCode: null, mapTooLarge: tooLarge, canTryScale: true }),
+      run({ id: 'r2', status: 'succeeded', errorCode: null, trialScale: 2000 }),
+      run({ id: 'r3', status: 'succeeded', errorCode: null, trialScale: 1000, mapTooLarge: { ...tooLarge, drawnAt: 1000 } }),
+      run({ id: 'r4', status: 'succeeded', errorCode: null, mapTooLarge: tooLarge, canTryScale: false }),
+    ];
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    const list = await screen.findByTestId('pipeline-runs-p1');
+
+    expect(within(list).getByTestId('pipeline-run-too-large-r1').textContent).toContain('too large for a page at 1:500');
+    expect(within(list).getByTestId('pipeline-try-scale-r1').textContent).toBe('Try a smaller scale…');
+    expect(within(list).queryByTestId('pipeline-run-trial-r1')).toBeNull();
+    // Without the right to build, the reason is still said and nothing is offered.
+    expect(within(list).getByTestId('pipeline-run-too-large-r4')).toBeTruthy();
+    expect(within(list).queryByTestId('pipeline-try-scale-r4')).toBeNull();
+
+    expect(within(list).getByTestId('pipeline-run-trial-r2').textContent).toBe('Trial 1:2000');
+    expect(within(list).getByTestId('pipeline-use-scale-r2').textContent).toBe('Use 1:2000 from now on…');
+    // A trial still too large has no scale to take.
+    expect(within(list).getByTestId('pipeline-run-trial-r3')).toBeTruthy();
+    expect(within(list).queryByTestId('pipeline-use-scale-r3')).toBeNull();
+
+    fireEvent.click(within(list).getByTestId('pipeline-try-scale-r1'));
+    expect(await screen.findByText('Try a smaller scale')).toBeTruthy();
+  });
+
+  it('lists the other builds when one is listed without its steps or warnings', async () => {
+    const bare = run({ id: 'r2' }) as Partial<PipelineRun>;
+    delete bare.steps;
+    delete bare.warnings;
+    runs = [bare as PipelineRun, run()];
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: /expand row/i })[0]);
+    const list = await screen.findByTestId('pipeline-runs-p1');
+    expect(within(list).getByTestId('pipeline-run-status-r2')).toBeTruthy();
+    expect(within(list).getByTestId('pipeline-run-status-r1')).toBeTruthy();
+  });
+
   it('runs a build again from the step chosen', async () => {
     runs = [run({ canRetry: true })];
     show();
@@ -514,7 +592,8 @@ describe('the cave repositories section', () => {
 
   it("marks a repository whose template is newer, retired or missing, and not one whose template is current", () => {
     for (const [state, words] of [
-      ['newer', 'Newer template'],
+      // A newer shipped template is an offer, not a fault of the link.
+      ['newer', 'Newer template offered'],
       ['retired', 'Template retired'],
       ['missing', 'Template missing'],
     ] as const) {
@@ -810,5 +889,229 @@ describe('kept builds and the space a repository uses', () => {
     fireEvent.change(input, { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('common.save') }));
     await waitFor(() => expect(setLimit).toHaveBeenCalledWith({ id: 'p1', storeMaxBytes: 8 * 1024 ** 3 }));
+  });
+});
+
+function publication(over: Partial<PipelinePublication> = {}): PipelinePublication {
+  return {
+    number: 4,
+    releaseNumber: 3,
+    previousReleaseNumber: 2,
+    kind: 'publish',
+    mode: 'manual',
+    status: 'applied',
+    queued: false,
+    errorCode: null,
+    publishedBy: { id: 'u5', name: 'Invented Publisher' },
+    startedAt: '2026-12-03T10:00:00Z',
+    finishedAt: '2026-12-03T10:00:05Z',
+    targets: ['main'],
+    acknowledged: [],
+    actions: [],
+    caveRecord: [],
+    ...over,
+  };
+}
+
+function slot(over: Partial<PipelineSlot> = {}): PipelineSlot {
+  return {
+    targetId: 'main',
+    outputId: 'plan-pdf',
+    role: 'document',
+    caveId: 'c1',
+    entityKind: 'document',
+    entityId: 'd1',
+    entityThere: true,
+    lastReleaseNumber: 3,
+    lastPublicationNumber: 4,
+    changedByHand: false,
+    needsProtecting: false,
+    retired: false,
+    ...over,
+  };
+}
+
+const live = { releaseNumber: 3, publicationNumber: 4, publishedAt: '2026-12-03T10:00:05Z', uniform: true };
+const newest = (number: number, waiting: boolean) => ({ number, commitSha: 'c'.repeat(40), createdAt: '2026-12-04T10:00:00Z', waiting });
+
+describe("the cave repositories section's publishing", () => {
+  it('says what is published, by whom, and opens the releases', async () => {
+    projects = [project({ live, newestRelease: newest(3, false) })];
+    livePublication = publication();
+    show();
+    const line = screen.getByTestId('pipeline-live-p1').textContent;
+    expect(line).toContain('Published: release 3');
+    expect(line).toContain('by Invented Publisher');
+    expect(screen.queryByTestId('pipeline-waiting-p1')).toBeNull();
+    fireEvent.click(screen.getByTestId('pipeline-releases-p1'));
+    expect(await screen.findByTestId('releases-drawer')).toBeTruthy();
+  });
+
+  it('says nothing is published yet', () => {
+    projects = [project({ live: null, newestRelease: null, lastSeenCommit: 'a'.repeat(40) })];
+    runs = [run({ status: 'succeeded', errorCode: null, releaseNumber: null })];
+    show();
+    expect(screen.getByTestId('pipeline-live-p1').textContent).toContain('Nothing published yet');
+  });
+
+  it('offers a newer release to whoever may publish it, and opens the publish dialog on it', async () => {
+    projects = [project({ live, newestRelease: newest(5, true) })];
+    show();
+    expect(screen.getByTestId('pipeline-waiting-p1').textContent).toContain('Release 5 is built and waits to be published');
+    fireEvent.click(screen.getByTestId('pipeline-publish-p1'));
+    expect((await screen.findByTestId('publish-dialog-title')).textContent).toContain('Publish release 5');
+  });
+
+  it('tells somebody who may not publish whom to ask, and offers the right to whoever manages the link', () => {
+    projects = [project({ live, newestRelease: newest(5, true), can: { ...allRights(false), manage: true } })];
+    show();
+    expect(screen.queryByTestId('pipeline-publish-p1')).toBeNull();
+    expect(screen.getByTestId('pipeline-ask-publish-p1').textContent).toContain('Ask somebody who has Publish');
+    expect(screen.getByTestId('pipeline-give-publish-p1')).toBeTruthy();
+
+    cleanup();
+    projects = [project({ live, newestRelease: newest(5, true), can: allRights(false) })];
+    show();
+    expect(screen.getByTestId('pipeline-ask-publish-p1')).toBeTruthy();
+    expect(screen.queryByTestId('pipeline-give-publish-p1')).toBeNull();
+  });
+
+  it('says a publication is queued, then under way, in place of the release waiting', () => {
+    projects = [project({ live, newestRelease: newest(5, false), applying: { number: 6, releaseNumber: 5, queued: true } })];
+    show();
+    expect(screen.getByTestId('pipeline-applying-p1').textContent).toContain('Release 5 is queued for publishing');
+    cleanup();
+    projects = [project({ live, newestRelease: newest(5, false), applying: { number: 6, releaseNumber: 5, queued: false } })];
+    show();
+    expect(screen.getByTestId('pipeline-applying-p1').textContent).toContain('Publishing release 5');
+    expect(screen.queryByTestId('pipeline-waiting-p1')).toBeNull();
+  });
+
+  it('shows one line per target when the targets do not show the same release', () => {
+    projects = [
+      project({
+        live: { ...live, uniform: false },
+        targets: [
+          { targetId: 'main', inDefinition: true, caveId: 'c1', caveName: null, bound: false, boundCaveGone: false, liveReleaseNumber: 3, livePublicationNumber: 4 },
+          { targetId: 'annex', inDefinition: true, caveId: 'c1', caveName: null, bound: false, boundCaveGone: false, liveReleaseNumber: null, livePublicationNumber: null },
+        ],
+      }),
+    ];
+    show();
+    const lines = screen.getByTestId('pipeline-live-p1').textContent;
+    expect(lines).toContain('main: release 3');
+    expect(lines).toContain('annex: nothing published');
+  });
+
+  it('says how publishing runs and opens the mode dialog, offering every build only where the installation does', async () => {
+    projects = [project({ publishing: { mode: 'afterApproval', by: { id: 'u5', name: 'Invented Publisher' }, since: null, powers: [], pausedCode: null, pausedSince: null } })];
+    show();
+    expect(screen.getByTestId('pipeline-mode-p1').textContent).toBe('Publishing: after an approved change, as Invented Publisher');
+    fireEvent.click(screen.getByTestId('pipeline-mode-change-p1'));
+    expect(await screen.findByTestId('publish-mode-dialog')).toBeTruthy();
+    expect(screen.getByTestId('publish-mode-afterApproval')).toBeTruthy();
+    expect(screen.queryByTestId('publish-mode-everyBuild')).toBeNull();
+  });
+
+  it('says why automatic publishing is paused, in the reader\'s words', () => {
+    projects = [
+      project({
+        newestRelease: newest(5, true),
+        publishing: { mode: 'everyBuild', by: { id: 'u5', name: 'Invented Publisher' }, since: null, powers: [], pausedCode: 'pipeline_publish.new_power', pausedSince: null },
+      }),
+    ];
+    show();
+    const paused = screen.getByTestId('pipeline-publish-paused-p1').textContent ?? '';
+    expect(paused).toContain('Automatic publishing is paused:');
+    expect(paused).toContain(i18n.t('pipelines.publishCodes.pipeline_publish.new_power'));
+    expect(paused).not.toContain('pipeline_publish');
+  });
+
+  it('says the new model could not be read and offers to roll back to the release before it', async () => {
+    projects = [project({ live, newestRelease: newest(3, false) })];
+    livePublication = publication({
+      actions: [
+        { targetId: 'main', caveId: 'c1', caveName: null, outputId: 'lox', role: 'model', outcome: 'update', code: null, entityId: 'm1', changedByHand: false, changedSinceRelease: null, notes: null, stationLinksLost: null, readingFailed: true, notOnCaveDocuments: false },
+      ],
+    });
+    show();
+    expect(screen.getByTestId('pipeline-model-unreadable-p1').textContent).toContain('The new 3D model could not be read');
+    fireEvent.click(screen.getByTestId('pipeline-rollback-p1'));
+    expect((await screen.findByTestId('publish-dialog-title')).textContent).toContain('Roll back to release 2');
+  });
+
+  it('lists what the repository writes, with the two warnings, and offers a protected cave\'s document as a download', async () => {
+    slots = [
+      slot({ changedByHand: true }),
+      slot({ outputId: 'lox', role: 'model', entityKind: 'survey-model', entityId: 'm1' }),
+      slot({ outputId: 'extended-pdf', entityId: 'd2', needsProtecting: true }),
+    ];
+    show(true, true);
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    const table = await screen.findByTestId('pipeline-slots-p1');
+    expect(within(table).getByTestId('pipeline-slot-hand-plan-pdf').textContent).toContain('Changed by hand');
+    expect(within(table).getByTestId('pipeline-slot-protect-extended-pdf')).toBeTruthy();
+    // The model is opened where it is; a document of a protected cave is downloaded as published.
+    expect(within(table).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/caves/c1');
+    fireEvent.click(within(table).getByTestId('pipeline-slot-download-plan-pdf'));
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledWith('/api/v1/pipeline-projects/p1/latest/plan-pdf?target=main'));
+  });
+
+  it('links a document a repository writes on a cave that is not protected', async () => {
+    slots = [slot()];
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    const table = await screen.findByTestId('pipeline-slots-p1');
+    expect(within(table).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/documents/d1');
+    expect(within(table).queryByTestId('pipeline-slot-download-plan-pdf')).toBeNull();
+  });
+
+  it('names the release a build made, or that it changed nothing, in place of a survey version', async () => {
+    runs = [run({ status: 'succeeded', errorCode: null, releaseNumber: 4, releaseUnchanged: false })];
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    expect((await screen.findByTestId('pipeline-run-release-r1')).textContent).toBe('Release 4');
+    expect(screen.queryByText('Open the version')).toBeNull();
+    cleanup();
+    runs = [run({ status: 'succeeded', errorCode: null, releaseNumber: 4, releaseUnchanged: true })];
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /expand row/i }));
+    expect((await screen.findByTestId('pipeline-run-release-r1')).textContent).toBe('Unchanged (release 4)');
+  });
+
+  it('offers to follow the cave from the card header', () => {
+    show();
+    expect(screen.getByTestId('cave-repositories-watch')).toBeTruthy();
+  });
+
+  it('warns before saving settings that automatic publishing run in another name will be switched off, and says so after', async () => {
+    projects = [project({ can: { ...allRights(true), publish: false }, publishing: { mode: 'afterApproval', by: { id: 'u5', name: 'Invented Publisher' }, since: null, powers: [], pausedCode: null, pausedSince: null } })];
+    save.mockResolvedValue({ ...project(), autoPublish: 'switchedOff' });
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-edit-p1'));
+    expect((await screen.findByTestId('pipeline-auto-publish-warning')).textContent).toContain(
+      'Automatic publishing runs as Invented Publisher. Saving this change will switch it off.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Automatic publishing was switched off.')).toBeTruthy();
+  });
+
+  it('opens the mode dialog after a save that made the caller the account automatic publishing runs as', async () => {
+    projects = [project({ publishing: { mode: 'afterApproval', by: { id: 'u5', name: 'Invented Publisher' }, since: null, powers: [], pausedCode: null, pausedSince: null } })];
+    save.mockResolvedValue({ ...projects[0], autoPublish: 'takenOver' });
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-edit-p1'));
+    expect((await screen.findByTestId('pipeline-auto-publish-warning')).textContent).toContain('will make you the account it runs as');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByTestId('publish-mode-dialog')).toBeTruthy();
+  });
+
+  it('gives no warning to the account automatic publishing runs as', async () => {
+    signedIn = 'u5';
+    projects = [project({ publishing: { mode: 'afterApproval', by: { id: 'u5', name: 'Invented Publisher' }, since: null, powers: [], pausedCode: null, pausedSince: null } })];
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-edit-p1'));
+    await screen.findByTestId('pipeline-form');
+    expect(screen.queryByTestId('pipeline-auto-publish-warning')).toBeNull();
   });
 });

@@ -53,6 +53,13 @@ const summaries: PipelineTemplateSummary[] = [
   { reference: 'local/invented@2', name: 'local/invented', version: 2, kind: 'therion-project', title: 'Invented draft', description: null, state: 'draft', builtIn: false, copiedFrom: null, usedByLinks: null, usedByOthers: null },
 ];
 
+// The account signed in: automatic publishing is said to run as somebody else unless it is this one.
+let signedIn = 'u-me';
+vi.mock('../../auth/auth.tsx', async () => {
+  const actual = await vi.importActual<typeof import('../../auth/auth.tsx')>('../../auth/auth.tsx');
+  return { ...actual, useAuth: () => ({ user: { profile: { sub: signedIn } }, loading: false }) };
+});
+
 vi.mock('../../api/hooks.ts', async () => {
   const actual = await vi.importActual<typeof import('../../api/hooks.ts')>('../../api/hooks.ts');
   return {
@@ -78,6 +85,8 @@ const rights = (editSource: boolean): PipelineProject['can'] => ({
   manage: true,
   handOver: true,
   unlink: true,
+  publish: true,
+  setAutoPublish: true,
 });
 
 const simpleDefinition = {
@@ -119,6 +128,7 @@ function project(over: Partial<PipelineProject> = {}): PipelineProject {
     storeLimitBytes: null,
     canSetStoreLimit: false,
     maxKeptRuns: 10,
+    publishing: { mode: 'manual', by: null, since: null, powers: [], pausedCode: null, pausedSince: null },
     ...over,
   };
 }
@@ -301,6 +311,27 @@ describe('the repository dialog', () => {
     // The configuration a repository is most often built from is filled in, as it always was.
     expect(body.definition).toEqual({ version: 1, kind: 'therion-project', extends: 'silexgis/default@1', inputs: { thconfig: 'thconfig' } });
     expect(body).not.toHaveProperty('thconfig');
+  });
+
+  it('offers a new link the template that keeps the project\'s own exports first, and leaves a link on the template it names', async () => {
+    summaries.push({ reference: 'silexgis/default@2', name: 'silexgis/default', version: 2, kind: 'therion-project', title: 'Keep its own exports', description: null, state: 'published', builtIn: true, copiedFrom: null, usedByLinks: null, usedByOthers: null });
+    try {
+      open(null);
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }));
+      const listed = Array.from(document.querySelectorAll('.ant-select-item-option'), (option) => option.getAttribute('title'));
+      expect(listed[0]).toBe('Keep its own exports');
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New one' } });
+      fireEvent.change(screen.getByLabelText('Repository address'), { target: { value: 'https://git.example.invalid/x.git' } });
+      const { body } = await saveAndRead();
+      expect(body.definition).toMatchObject({ extends: 'silexgis/default@2' });
+      cleanup();
+      save.mockClear();
+      open();
+      const sent = await saveAndRead();
+      expect(sent.body.definition).toMatchObject({ extends: 'silexgis/default@1' });
+    } finally {
+      summaries.pop();
+    }
   });
 
   it('lists published templates and the link own retired one, marked, never a draft', () => {

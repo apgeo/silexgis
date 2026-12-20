@@ -28,6 +28,7 @@ import TextState from '../../components/documents/TextState.tsx';
 import LinksSection from '../../components/reslinks/LinksSection.tsx';
 import { formatDays } from '../../components/trips/tripRestoreWindow.ts';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
+import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
 /**
  * A document's own page: what it is, which of its versions is current, where it is filed,
@@ -250,6 +251,7 @@ export default function DocumentDetailPage() {
       </Flex>
 
       <Card size="small" style={{ marginTop: 16 }}>
+        <EntityWrittenBy kind="document" id={document.id} />
         <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small">
           <Descriptions.Item label={t('documents.type')}>
             {type?.name ?? t('documents.noType')}

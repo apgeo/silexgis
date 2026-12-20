@@ -38,6 +38,7 @@ const everyCategory: Record<NotificationCategoryName, true> = {
   groupAnnouncement: true,
   expeditionUpdate: true,
   storageAlert: true,
+  mapUpdated: true,
 };
 const filterableCategories = Object.keys(everyCategory) as NotificationCategoryName[];
 

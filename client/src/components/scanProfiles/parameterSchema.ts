@@ -25,7 +25,9 @@ export type ParameterKind =
   | 'numberList'
   | 'textList'
   /** A choice of several: an array whose items are one of a fixed set of texts. */
-  | 'choiceList';
+  | 'choiceList'
+  /** A list of records: an array whose items are objects, each edited as a row of `itemFields`. */
+  | 'objectList';
 
 export interface ParameterField {
   /** Where the value sits in the parameter object, outermost key first. */
@@ -47,6 +49,10 @@ export interface ParameterField {
   options?: readonly string[];
   /** What the step runs with when a profile says nothing; undefined when the schema has none. */
   defaultValue: unknown;
+  /** The members of an `objectList`'s items, each with a path of its own key alone. */
+  itemFields?: readonly ParameterField[];
+  /** The most items an `objectList` may hold, when the schema bounds it. */
+  maxItems?: number;
 }
 
 export interface ParameterGroup {
@@ -153,6 +159,14 @@ function fieldOf(node: SchemaNode, path: readonly string[], defaults: unknown, r
       const itemEnum = isRecord(node.items) ? node.items.enum : undefined;
       if (Array.isArray(itemEnum) && itemEnum.length > 0 && itemEnum.every((v) => typeof v === 'string')) {
         return { ...field, kind: 'choiceList', options: itemEnum as string[] };
+      }
+      if (isRecord(node.items) && isRecord(node.items.properties)) {
+        const item = node.items;
+        const itemRequired = new Set(Array.isArray(item.required) ? item.required.filter((k) => typeof k === 'string') : []);
+        const itemFields = Object.entries(node.items.properties as Record<string, unknown>)
+          .filter((entry): entry is [string, SchemaNode] => isRecord(entry[1]))
+          .map(([member, child]) => fieldOf(child, [member], undefined, itemRequired.has(member)));
+        return { ...field, kind: 'objectList', itemFields, ...(numberOr(node.maxItems) !== undefined ? { maxItems: numberOr(node.maxItems) } : {}) };
       }
       const items = isRecord(node.items) ? typeOf(node.items) : undefined;
       return { ...field, kind: items === 'string' ? 'textList' : 'numberList' };

@@ -13,6 +13,8 @@ const BY_CODE: Record<string, string> = {
   'georeferenced_map.file_name_too_long': 'geodata.upload.errors.nameTooLong',
   'geofile.unreadable': 'geodata.upload.errors.unreadable',
   'geofile.not_delimited': 'geodata.upload.errors.notDelimited',
+  'georeferenced_map.busy': 'geodata.refusals.busy',
+  'georeferenced_map.source_kind_changed': 'geodata.sourceKindChanged',
 };
 
 /**

@@ -22,6 +22,9 @@ export type PipelineQueue = components['schemas']['PipelineQueueDto'];
 export type PipelineAdminBuilds = components['schemas']['PipelineAdminBuildsDto'];
 export type PipelineAdminBuild = components['schemas']['PipelineAdminBuildDto'];
 export type PipelineAdminProject = components['schemas']['PipelineAdminProjectDto'];
+export type PipelineMapTooLarge = components['schemas']['PipelineMapTooLargeDto'];
+export type PipelineScaleProposal = components['schemas']['PipelineScaleProposalDto'];
+export type PipelineScaleChange = components['schemas']['PipelineScaleChangeDto'];
 
 /** How often a repository's builds are asked about while one of them has not ended, in milliseconds. */
 export const PIPELINE_RUN_POLL_MS = 3000;
@@ -73,6 +76,8 @@ export function usePipelineProjects(caveId: string, enabled: boolean) {
       }
     },
     enabled,
+    // Asked again while a publication is queued or under way, so the card sees it end.
+    refetchInterval: (query) => (query.state.data?.some((project) => project.applying != null) ? PIPELINE_PUBLICATION_POLL_MS : false),
   });
 }
 
@@ -463,3 +468,252 @@ export function useRunPipelineRetention() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineQueue }),
   });
 }
+
+/**
+ * Tries an ended build whose map was too large again at a smaller scale: a trial build of the same
+ * commit, listed with the repository's builds, that makes no version of the survey.
+ */
+export function useTryPipelineScale(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, scale }: { runId: string; scale: number }) =>
+      unwrap(api.POST('/api/v1/pipeline-runs/{runId}/trial', { params: { path: { runId } }, body: { scale } })),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineRuns(projectId) }),
+  });
+}
+
+/** What taking a trial build's scale for good would change: the link's settings, or a line of the repository. */
+export function usePipelineScaleChange(runId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.pipelineScaleChange(runId),
+    queryFn: () => unwrap(api.GET('/api/v1/pipeline-runs/{runId}/scale-change', { params: { path: { runId } } })),
+    enabled,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** Takes a trial build's scale into the link's settings; the repository's row is answered as it now stands. */
+export function useUsePipelineScale(caveId: string, projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) =>
+      unwrap(api.POST('/api/v1/pipeline-runs/{runId}/scale-change', { params: { path: { runId } } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineRuns(projectId) });
+    },
+  });
+}
+
+export type PipelineRelease = components['schemas']['PipelineReleaseSummaryDto'];
+export type PipelineReleaseDetail = components['schemas']['PipelineReleaseDto'];
+export type PipelineReleaseOutput = components['schemas']['ReleaseOutputDto'];
+export type PipelineReleaseComparison = components['schemas']['PipelineReleaseComparisonDto'];
+export type PipelineSlot = components['schemas']['PipelineSlotDto'];
+export type PipelineSlotProvenance = components['schemas']['PipelineSlotProvenanceSlotDto'];
+export type PipelineTarget = components['schemas']['PipelineTargetDto'];
+export type PipelinePublication = components['schemas']['PipelinePublicationDto'];
+export type PublishPreview = components['schemas']['PublishPreviewDto'];
+export type PublishAction = components['schemas']['PublishActionDto'];
+export type PublishPowerAsked = components['schemas']['PowerAskedDto'];
+export type CaveRecordChange = components['schemas']['CaveRecordChangeDto'];
+export type PipelinePublishMode = components['schemas']['PipelinePublishMode'];
+
+/** The kinds of thing a repository's publications write, as "which link writes this?" names them. */
+export type PipelineSlotEntityKind = 'survey-model' | 'document' | 'map-sheet' | 'vector-layer';
+
+/** How often a publication under way is asked about, in milliseconds. */
+export const PIPELINE_PUBLICATION_POLL_MS = 2000;
+
+/** At most how many releases the drawer lists, newest first. */
+export const RELEASES_LISTED = 50;
+
+/** A link's releases, newest first: the drawer's list. */
+export function usePipelineReleases(projectId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.pipelineReleases(projectId),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{projectId}/releases', {
+          params: { path: { projectId }, query: { page: 1, pageSize: RELEASES_LISTED } },
+        }),
+      ),
+    enabled,
+  });
+}
+
+/** One release, with its manifest: what the drawer offers to download. */
+export function usePipelineRelease(projectId: string, number: number | null) {
+  return useQuery({
+    queryKey: queryKeys.pipelineRelease(projectId, number ?? 0),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{projectId}/releases/{number}', {
+          params: { path: { projectId, number: number! } },
+        }),
+      ),
+    enabled: number != null,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** Two releases side by side, output by output and target by target. */
+export function usePipelineReleaseComparison(projectId: string, number: number, other: number | null) {
+  return useQuery({
+    queryKey: queryKeys.pipelineReleaseCompare(projectId, number, other ?? 0),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{projectId}/releases/{number}/compare', {
+          params: { path: { projectId, number }, query: { with: other! } },
+        }),
+      ),
+    enabled: other != null,
+    retry: retryUnlessRefused,
+  });
+}
+
+/** What a link's publications write into its caves: the card's rows. */
+export function usePipelineSlots(projectId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.pipelineSlots(projectId),
+    queryFn: () => unwrap(api.GET('/api/v1/pipeline-projects/{projectId}/slots', { params: { path: { projectId } } })),
+    enabled,
+  });
+}
+
+/** A link's publications, newest first, without what each did. */
+export function usePipelinePublications(projectId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.pipelinePublications(projectId),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/publications', {
+          params: { path: { id: projectId }, query: { page: 1, pageSize: RELEASES_LISTED } },
+        }),
+      ),
+    enabled,
+  });
+}
+
+/**
+ * One publication with what it did, asked again while it applies — as a running build is — and
+ * not after a refusal.
+ */
+export function usePipelinePublication(projectId: string, number: number | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.pipelinePublication(projectId, number ?? 0),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/publications/{number}', {
+          params: { path: { id: projectId, number: number! } },
+        }),
+      ),
+    enabled: number != null,
+    retry: retryUnlessRefused,
+    refetchInterval: (query) =>
+      !refused(query) && query.state.data?.status === 'applying' ? PIPELINE_PUBLICATION_POLL_MS : false,
+  });
+}
+
+/**
+ * What publishing a release would do for the caller: per target and output, the cave record's
+ * changes and the powers to agree to. Changes nothing; asked afresh each time the dialog opens.
+ */
+export function usePublishPreview(
+  projectId: string,
+  release: number,
+  { targets, rollback }: { targets: readonly string[] | null; rollback: boolean },
+) {
+  return useQuery({
+    queryKey: queryKeys.pipelinePublishPreview(projectId, release, targets, rollback),
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/releases/{number}/publish-preview', {
+          params: {
+            path: { id: projectId, number: release },
+            query: { ...(targets ? { targets: [...targets] } : {}), ...(rollback ? { rollback: true } : {}) },
+          },
+        }),
+      ),
+    gcTime: 0,
+    retry: retryUnlessRefused,
+  });
+}
+
+/**
+ * Publishes a release. The powers agreed to are sent once each, whatever the preview listed: it
+ * names a power once per output that asks it, and the server refuses more agreements than powers.
+ */
+export function usePublishPipelineRelease(caveId: string, projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      release,
+      targets,
+      rollback,
+      acknowledge,
+    }: {
+      release: number;
+      targets: readonly string[] | null;
+      rollback: boolean;
+      acknowledge: readonly string[];
+    }) =>
+      unwrap(
+        api.POST('/api/v1/pipeline-projects/{id}/publications', {
+          params: { path: { id: projectId } },
+          body: {
+            release,
+            ...(targets ? { targets: [...targets] } : {}),
+            rollback,
+            acknowledge: [...new Set(acknowledge)],
+          },
+        }),
+      ),
+    onSuccess: (publication) => {
+      queryClient.setQueryData(queryKeys.pipelinePublication(projectId, publication.number), publication);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.pipelinePublications(projectId) });
+    },
+  });
+}
+
+/**
+ * Sets how a link's releases reach its caves: by hand, or automatically with the powers agreed
+ * to. The link's answer, which says the mode, is asked again.
+ */
+export function useSetPipelinePublishMode(caveId: string, projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mode, acknowledge }: { mode: PipelinePublishMode; acknowledge: readonly string[] }) =>
+      unwrap(
+        api.PUT('/api/v1/pipeline-projects/{id}/publish-mode', {
+          params: { path: { id: projectId } },
+          body: { mode, acknowledge: [...new Set(acknowledge)] },
+        }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) }),
+  });
+}
+
+/**
+ * Which repository's publications write a thing the caller already reads; null when none does —
+ * which is also the answer for a repository the caller may not know of.
+ */
+export function usePipelineSlotByEntity(kind: PipelineSlotEntityKind, id: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.pipelineSlotByEntity(kind, id ?? ''),
+    queryFn: async () =>
+      (await unwrap(api.GET('/api/v1/pipeline-slots/by-entity', { params: { query: { kind, id: id! } } }))).slot,
+    enabled: Boolean(id),
+    retry: retryUnlessRefused,
+    staleTime: 60_000,
+  });
+}
+
+/** The address of one output of a release, for an authenticated download. */
+export const pipelineReleaseOutputUrl = (projectId: string, number: number, outputId: string, targetId: string) =>
+  `/api/v1/pipeline-projects/${encodeURIComponent(projectId)}/releases/${number}/outputs/${encodeURIComponent(outputId)}?target=${encodeURIComponent(targetId)}`;
+
+/** The address of what is published of one output of one target, for an authenticated download. */
+export const pipelineLatestUrl = (projectId: string, outputId: string, targetId: string) =>
+  `/api/v1/pipeline-projects/${encodeURIComponent(projectId)}/latest/${encodeURIComponent(outputId)}?target=${encodeURIComponent(targetId)}`;

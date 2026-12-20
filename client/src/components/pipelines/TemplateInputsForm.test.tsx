@@ -103,4 +103,50 @@ describe('the form a template inputs give', () => {
     expect((screen.getByLabelText('Path') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('edits a list of records row by row, leaving an emptied member out of its item', () => {
+    const listTemplate = {
+      reference: 'local/invented@2',
+      builtIn: false,
+      inputs: {
+        type: 'object',
+        properties: {
+          take: {
+            type: 'array',
+            maxItems: 2,
+            title: 'Files',
+            items: { type: 'object', required: ['id', 'path'], properties: { id: { type: 'string', title: 'Name' }, path: { type: 'string', title: 'File' } } },
+          },
+        },
+      },
+    };
+    const onChange = vi.fn();
+    const { rerender } = render(<TemplateInputsForm template={listTemplate} values={{}} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('template-input-take-add'));
+    expect(onChange).toHaveBeenLastCalledWith({ take: [{}] });
+    rerender(<TemplateInputsForm template={listTemplate} values={{ take: [{ id: 'outline' }] }} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('File'), { target: { value: 'cave/outline.kml' } });
+    expect(onChange).toHaveBeenLastCalledWith({ take: [{ id: 'outline', path: 'cave/outline.kml' }] });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '' } });
+    expect(onChange).toHaveBeenLastCalledWith({ take: [{}] });
+    rerender(<TemplateInputsForm template={listTemplate} values={{ take: [{ id: 'a' }, { id: 'b' }] }} onChange={onChange} />);
+    expect((screen.getByTestId('template-input-take-add') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(screen.getAllByTestId('template-input-take-item')[0]!).getByRole('button', { name: 'Remove' }));
+    expect(onChange).toHaveBeenLastCalledWith({ take: [{ id: 'b' }] });
+  });
+
+  it("names a shipped template's list members in the reader's language", async () => {
+    await i18n.changeLanguage('ro');
+    render(
+      <TemplateInputsForm
+        template={{
+          reference: 'silexgis/default@2',
+          builtIn: true,
+          inputs: { type: 'object', properties: { take: { type: 'array', title: 'Files', items: { type: 'object', properties: { path: { type: 'string', title: 'File' } } } } } },
+        }}
+        values={{ take: [{}] }}
+      />,
+    );
+    expect(screen.getByLabelText('Fișier')).toBeTruthy();
+  });
 });

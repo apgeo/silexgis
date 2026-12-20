@@ -214,6 +214,9 @@ function FieldControl({
     case 'textList':
       return <ListInput id={id} kind={field.kind} value={value} readOnly={readOnly} onSet={onSet} />;
     case 'fixed':
+    // No processing step takes a list of records; were one to, it is shown rather than mangled
+    // by a text field.
+    case 'objectList':
       return <Typography.Text id={id}>{shownValue(value)}</Typography.Text>;
     default:
       return (

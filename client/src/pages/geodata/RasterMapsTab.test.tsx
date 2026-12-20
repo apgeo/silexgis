@@ -9,10 +9,11 @@ import type { RasterMapInfo } from '../../api/hooks.ts';
 import { worldToken } from '../../filters/worldList.ts';
 import type { FilterNode } from '../../filters/types.ts';
 
-const { queryCalls, updateSpy, deleteSpy, listCalls, can } = vi.hoisted(() => ({
+const { queryCalls, updateSpy, deleteSpy, replaceSpy, listCalls, can } = vi.hoisted(() => ({
   queryCalls: [] as { body: unknown; enabled: boolean }[],
   updateSpy: vi.fn(),
   deleteSpy: vi.fn(),
+  replaceSpy: vi.fn(),
   listCalls: [] as Record<string, unknown>[],
   can: { value: true },
 }));
@@ -45,7 +46,11 @@ const raster = (caveFeatureId: string | null): RasterMapInfo => ({
 
 let rows: RasterMapInfo[] = [];
 
+// Which repository writes a thing, by `kind/id`, as the slot question answers it.
+const writtenBy: Record<string, { projectName: string; lastRelease: number | null }> = {};
+
 vi.mock('../../api/hooks.ts', () => ({
+  usePipelineSlotByEntity: (kind: string, id: string) => ({ data: writtenBy[`${kind}/${id}`] ?? null }),
   useCan: () => can.value,
   useRasterMaps: (params: Record<string, unknown>) => (listCalls.push(params), { data: { items: rows, page: 1, pageSize: 20, totalItems: rows.length }, isFetching: false, isError: false }),
   useUploadRasterMap: () => ({ mutateAsync: vi.fn() }),
@@ -57,6 +62,7 @@ vi.mock('../../api/hooks.ts', () => ({
     return value ? { data: { value, version: '"3"' }, isLoading: false, isError: false } : { isLoading: false, isError: false };
   },
   useRenderRasterMap: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useReplaceRasterSource: () => ({ mutateAsync: replaceSpy, isPending: false }),
   useFilterVocabulary: () => ({ data: { worlds: [{ world: 'feature', labelKey: 'x', fields: [], sorts: [] }] } }),
   useFilterQuery: (body: unknown, enabled: boolean) => {
     queryCalls.push({ body, enabled });
@@ -362,5 +368,59 @@ describe('RasterMapsTab — map sheets drawn from a document', () => {
     mount([raster(null)]);
     expect(screen.queryByRole('button', { name: 'Place on map…' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Redraw…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replace file…' })).toBeNull();
+  });
+
+  /** The file input behind a sheet row's Replace file… button. */
+  const replaceInput = () =>
+    screen.getByRole('button', { name: 'Replace file…' }).closest('.ant-upload')!.querySelector('input[type=file]')!;
+
+  it("replaces a sheet's file with the one chosen and says it is being drawn again", async () => {
+    replaceSpy.mockReset();
+    replaceSpy.mockResolvedValue(sheet('processing'));
+    mount([sheet('ready')]);
+    expect(replaceInput().getAttribute('accept')).toBe('.pdf,.png,.jpg,.jpeg,.tif,.tiff');
+    const file = new File(['%PDF-1.4'], 'newer-plan.pdf', { type: 'application/pdf' });
+    fireEvent.change(replaceInput(), { target: { files: [file] } });
+    await waitFor(() => expect(replaceSpy).toHaveBeenCalledTimes(1));
+    const [request] = replaceSpy.mock.lastCall as [{ id: string; file: File }];
+    expect(request.id).toBe('sheet-1');
+    expect(request.file.name).toBe('newer-plan.pdf');
+    expect(await screen.findByText('The sheet is being drawn from the new file.')).toBeTruthy();
+  });
+
+  it('says why a replacement was refused', async () => {
+    replaceSpy.mockReset();
+    replaceSpy.mockRejectedValue(new ApiError(400, 'georeferenced_map.source_kind_changed'));
+    mount([sheet('unplaced')]);
+    fireEvent.change(replaceInput(), { target: { files: [new File(['x'], 'scan.png', { type: 'image/png' })] } });
+    expect(await screen.findByText('Replace a PDF with a PDF, and a picture with a picture.')).toBeTruthy();
+  });
+
+  it('holds the replacement back while the sheet is being processed', () => {
+    mount([sheet('processing')]);
+    expect(screen.getByRole('button', { name: 'Replace file…' })).toBeDisabled();
+  });
+
+  it('says which repository writes a sheet, and warns on its replace button that the next publication puts the file back', async () => {
+    writtenBy['map-sheet/sheet-1'] = { projectName: 'Survey repository', lastRelease: 3 };
+    try {
+      mount([sheet('ready')]);
+      expect(screen.getByTestId('written-by-repository').textContent).toContain('Written by the repository Survey repository · release 3');
+      fireEvent.mouseEnter(screen.getByRole('button', { name: 'Replace file…' }));
+      expect((await screen.findByTestId('raster-replaced-by-repository')).textContent).toContain(
+        'A repository writes this. The next publication will replace it again.',
+      );
+    } finally {
+      delete writtenBy['map-sheet/sheet-1'];
+    }
+  });
+
+  it('names no repository for a sheet none writes, and its replace button warns of nothing', async () => {
+    mount([sheet('ready')]);
+    expect(screen.queryByTestId('written-by-repository')).toBeNull();
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Replace file…' }));
+    await waitFor(() => expect(screen.getAllByText('Replace file…').length).toBeGreaterThan(0));
+    expect(screen.queryByTestId('raster-replaced-by-repository')).toBeNull();
   });
 });

@@ -91,6 +91,18 @@ import {
   SERVICE_STATES,
   STEP_TYPES,
 } from '../components/pipelines/pipelineResources.ts';
+import {
+  COMPARE_STATES,
+  PUBLICATION_MODES,
+  PUBLICATION_STATUSES,
+  PUBLISH_MODES,
+  PUBLISH_OUTCOMES,
+  PUBLISH_POWERS,
+  PUBLISH_TO_CHOICES,
+  RECORD_AGREEMENTS,
+  RECORD_FIGURES,
+  SLOT_ROLES,
+} from '../components/pipelines/publishing.ts';
 import { SETTINGS_SECTIONS } from '../pages/settings/sections.ts';
 import { RECORD_GROUPINGS } from '../pages/calendar/recordGrouping.ts';
 import type { TerrainDepthBand } from '../pages/admin/terrain/terrainDepth.ts';
@@ -194,6 +206,7 @@ const notificationCategories: Record<NotificationCategoryName, true> = {
   groupAnnouncement: true,
   expeditionUpdate: true,
   storageAlert: true,
+  mapUpdated: true,
 };
 
 /**
@@ -991,6 +1004,30 @@ describe('i18n locales', () => {
         [SERVICE_STATES, locale.admin.pipelines.serviceState],
       ] as const) {
         expect(leaves(branch).sort()).toEqual([...values].sort());
+      }
+    }
+  });
+
+  /**
+   * Publishing prints an action's outcome, a slot's role, a figure's agreement, a compared
+   * output's state, a publication's mode and status, the link's mode, a standing power, where an
+   * output is published and a record figure through keys built from the value.
+   */
+  it('every publishing outcome, role, agreement, comparison, mode, status, power and choice is named in both locales, and nothing else', () => {
+    for (const locale of [en, ro]) {
+      for (const [values, branch] of [
+        [PUBLISH_OUTCOMES, locale.pipelines.publish.outcome],
+        [SLOT_ROLES, locale.pipelines.publish.role],
+        [RECORD_AGREEMENTS, locale.pipelines.publish.agreement],
+        [COMPARE_STATES, locale.pipelines.releases.compareState],
+        [PUBLICATION_MODES, locale.pipelines.releases.howValues],
+        [PUBLICATION_STATUSES, locale.pipelines.releases.statusValues],
+        [PUBLISH_MODES, locale.pipelines.mode.line],
+        [PUBLISH_POWERS, locale.pipelines.powers],
+        [PUBLISH_TO_CHOICES, locale.pipelines.definition.publishTo],
+        [RECORD_FIGURES, locale.pipelines.definition.caveRecordFigure],
+      ] as const) {
+        expect(Object.keys(branch).sort()).toEqual([...values].sort());
       }
     }
   });

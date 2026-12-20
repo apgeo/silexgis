@@ -41,6 +41,7 @@ import { formatKm, formatPassageLength, hasPlacementSuggestion } from './surveyP
 import { surveyModelProblemMessage } from './surveyModelProblems.ts';
 import { FONT_SIZE } from '../../theme.ts';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
 /**
  * What each format is called in the list. The two line-plot names are product names and read the
@@ -335,6 +336,7 @@ export default function SurveyModelSection({
                     by which of two plots the figures came from needs the answer as much as a
                     writer does. */}
                 {model.isCurrent && <Tag color="blue">{t('surveyModels.current')}</Tag>}
+                <EntityWrittenBy kind="survey-model" id={model.id} />
               </Flex>
             ),
           },

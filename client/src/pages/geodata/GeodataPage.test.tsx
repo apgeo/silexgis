@@ -35,6 +35,7 @@ const row = (n: number): GeofileInfo =>
   }) as unknown as GeofileInfo;
 
 vi.mock('../../api/hooks.ts', () => ({
+  usePipelineSlotByEntity: () => ({ data: null }),
   useCan: () => true,
   useGeofiles: (params: { page?: number; pageSize?: number; search?: string }) => {
     listCalls.push(params);

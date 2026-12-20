@@ -5,7 +5,7 @@ import '../../i18n';
 import i18next from 'i18next';
 import { parseAccessActions } from '../../api/hooks.ts';
 import AccessExplanationList from './AccessExplanationList.tsx';
-import { actionSetLabels, explanationReason, joinActions } from './accessDisplay.ts';
+import { actionLabel, actionSetLabels, explanationReason, joinActions } from './accessDisplay.ts';
 
 const t = i18next.t.bind(i18next);
 
@@ -70,5 +70,15 @@ describe('AccessExplanationList', () => {
     expect(screen.getByText('Allowed')).toBeInTheDocument();
     expect(screen.getByText('Denied')).toBeInTheDocument();
     expect(screen.getByText('Decided at the global level by a rule you cannot see.')).toBeInTheDocument();
+  });
+});
+
+describe('actionLabel', () => {
+  it('calls Share Publish on a linked repository, and leaves every other action and domain alone', () => {
+    expect(actionLabel(t, 'share', 'pipelineProject')).toBe('Publish');
+    expect(actionLabel(t, 'share', 'pipelineProjects')).toBe('Publish');
+    expect(actionLabel(t, 'share', 'features')).toBe('Share');
+    expect(actionLabel(t, 'share')).toBe('Share');
+    expect(actionLabel(t, 'read', 'pipelineProjects')).toBe('Read');
   });
 });

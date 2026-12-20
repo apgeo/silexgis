@@ -53,6 +53,7 @@ import GeofileEncodingDialog from './GeofileEncodingDialog.tsx';
 import ImportBatchesTab from './ImportBatchesTab.tsx';
 import RasterMapsTab from './RasterMapsTab.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
+import { EntityWrittenBy } from '../../components/pipelines/WrittenByRepository.tsx';
 
 /** The filter world the vector list is about. */
 const GEOFILE_WORLD = 'geofile';
@@ -284,7 +285,16 @@ export default function GeodataPage() {
           showSizeChanger: true,
         }}
         columns={[
-          { title: t('geodata.name'), dataIndex: 'name' },
+          {
+            title: t('geodata.name'),
+            dataIndex: 'name',
+            render: (name: string, record) => (
+              <Flex vertical gap={0}>
+                <span>{name}</span>
+                <EntityWrittenBy kind="vector-layer" id={record.id} />
+              </Flex>
+            ),
+          },
           {
             title: t('geodata.format'),
             dataIndex: 'format',

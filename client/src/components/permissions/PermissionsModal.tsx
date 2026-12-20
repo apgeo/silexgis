@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DeleteOutlined, PlusOutlined, QuestionCircleOutlined } from '@ant-design/icons';
-import { App, Alert, Checkbox, Collapse, Flex, Modal, Select, Table, Tag, theme } from 'antd';
+import { App, Alert, Checkbox, Collapse, Flex, Modal, Select, Table, Tag, Typography, theme } from 'antd';
 import Button from '../Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { ApiError, isConcurrencyConflict } from '../../api/client.ts';
@@ -20,7 +20,7 @@ import { accessRuleProblem } from './accessRuleProblem.ts';
 import AccessExplanationList from './AccessExplanationList.tsx';
 import ViaExpeditionTag from './ViaExpeditionTag.tsx';
 import SubjectPicker from './SubjectPicker.tsx';
-import { ACTION_ORDER, joinActions } from './accessDisplay.ts';
+import { ACTION_ORDER, actionLabel, joinActions } from './accessDisplay.ts';
 import HiddenTitle from '../a11y/HiddenTitle.tsx';
 
 // Create is rejected at object scope (nothing is created "into" one row) and valid at
@@ -463,6 +463,13 @@ export default function PermissionsModal({
             />
           )}
 
+          {entityType === 'pipelineProject' && (
+            <Flex vertical gap={2} style={{ marginBottom: 12 }} data-testid="permissions-publish-help">
+              <Typography.Text type="secondary">{t('pipelines.rights.publishHelp')}</Typography.Text>
+              <Typography.Text type="secondary">{t('pipelines.rights.publishWhoGives')}</Typography.Text>
+            </Flex>
+          )}
+
           {hasDeny && (
             <Alert
               type="warning"
@@ -540,14 +547,14 @@ export default function PermissionsModal({
                 : []),
               // Create only ever applies to subtree reach, which only features offer.
               ...(scopedToFeature ? subtreeActions : entityType === 'pipelineProject' ? repositoryActions : objectActions).map((flag) => ({
-                title: t(`access.actions.${flag}`),
+                title: actionLabel(t, flag, entityType),
                 key: flag,
                 width: 84,
                 align: 'center' as const,
                 render: (_: unknown, entry: DraftRule, index: number) => (
                   <Checkbox
                     aria-label={t('permissions.actionFor', {
-                      action: t(`access.actions.${flag}`),
+                      action: actionLabel(t, flag, entityType),
                       subject: entry.subjectName ?? entry.subjectId,
                     })}
                     checked={entry.actions.has(flag)}

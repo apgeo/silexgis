@@ -49,6 +49,8 @@ export const queryKeys = {
   caveDistribution: (params: Record<string, unknown>) => ['caves', 'distribution', params] as const,
   cave: (id: string) => ['caves', 'detail', id] as const,
   caveSummary: (id: string) => ['caves', 'summary', id] as const,
+  // The caller's own watch of one cave: a person's wish, answered for them alone.
+  caveWatch: (id: string) => ['caves', 'watch', id] as const,
   entrances: (caveId: string) => ['entrances', caveId] as const,
   surveyModels: (caveId: string) => ['survey-models', caveId] as const,
   surveyModel: (id: string) => ['survey-model', id] as const,
@@ -407,6 +409,17 @@ export const queryKeys = {
   pipelineTemplates: ['pipelines', 'templates'] as const,
   pipelineTemplate: (reference: string) => ['pipelines', 'templates', reference] as const,
   pipelineArtefacts: (runId: string) => ['pipelines', 'artefacts', runId] as const,
+  pipelineScaleChange: (runId: string) => ['pipelines', 'run', runId, 'scale-change'] as const,
+  pipelineReleases: (projectId: string) => ['pipelines', 'releases', projectId] as const,
+  pipelineRelease: (projectId: string, number: number) => ['pipelines', 'releases', projectId, number] as const,
+  pipelineReleaseCompare: (projectId: string, number: number, other: number) =>
+    ['pipelines', 'releases', projectId, number, 'compare', other] as const,
+  pipelineSlots: (projectId: string) => ['pipelines', 'slots', projectId] as const,
+  pipelinePublications: (projectId: string) => ['pipelines', 'publications', projectId] as const,
+  pipelinePublication: (projectId: string, number: number) => ['pipelines', 'publications', projectId, number] as const,
+  pipelinePublishPreview: (projectId: string, release: number, targets: readonly string[] | null, rollback: boolean) =>
+    ['pipelines', 'preview', projectId, release, targets?.join(',') ?? '*', rollback] as const,
+  pipelineSlotByEntity: (kind: string, id: string) => ['pipelines', 'by-entity', kind, id] as const,
   pipelineQueue: ['pipelines', 'admin', 'queue'] as const,
   pipelineAdminBuilds: ['pipelines', 'admin', 'builds'] as const,
   publicSurveyUpload: (token: string) => ['public-survey-uploads', token] as const,

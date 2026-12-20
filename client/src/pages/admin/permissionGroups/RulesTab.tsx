@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState } from 'react';
 import { DeleteOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
-import { App, Alert, Checkbox, Flex, Select, Table, Tag, theme } from 'antd';
+import { App, Alert, Checkbox, Flex, Select, Table, Tag, Typography, theme } from 'antd';
 import Button from '../../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { isConcurrencyConflict } from '../../../api/client.ts';
@@ -21,7 +21,7 @@ import {
   type PermissionGroup,
   useGenericFeatureTypes,
 } from '../../../api/hooks.ts';
-import { joinActions } from '../../../components/permissions/accessDisplay.ts';
+import { actionLabel, joinActions } from '../../../components/permissions/accessDisplay.ts';
 import ReviewRightWarning from '../../../components/permissions/ReviewRightWarning.tsx';
 import { grantsUploadReview } from '../../../components/permissions/reviewRight.ts';
 import RuleAnchorPicker from './RuleAnchorPicker.tsx';
@@ -379,9 +379,14 @@ export default function RulesTab({
                       patch(draft.key, { actions: next });
                     }}
                   >
-                    {t(`access.actions.${flag}`)}
+                    {actionLabel(t, flag, draft.domain)}
                   </Checkbox>
                 ))}
+                {draft.domain === 'pipelineProjects' && (
+                  <Typography.Text type="secondary" style={{ flexBasis: '100%' }} data-testid="rule-publish-help">
+                    {t('pipelines.rights.publishHelp')} {t('pipelines.rights.publishWhoGives')}
+                  </Typography.Text>
+                )}
               </Flex>
             ),
           },

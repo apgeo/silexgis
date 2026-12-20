@@ -13,6 +13,18 @@ export function actionSetLabels(t: TFunction, actions: string | null | undefined
   return ACTION_ORDER.filter((flag) => held.has(flag)).map((flag) => t(`access.actions.${flag}`));
 }
 
+/**
+ * An action's name where it is offered: on a linked repository, Share is what lets a person publish
+ * its releases into the cave, and is called Publish there. Every other action, and Share on every
+ * other kind of thing, keeps its one name.
+ */
+export function actionLabel(t: TFunction, flag: AccessActionFlag, domain?: string | null): string {
+  if (flag === 'share' && (domain === 'pipelineProject' || domain === 'pipelineProjects')) {
+    return t('pipelines.rights.publish');
+  }
+  return t(`access.actions.${flag}`);
+}
+
 /** Sorts a set of flags into display order and joins them into the wire format. */
 export function joinActions(flags: ReadonlySet<AccessActionFlag>): string {
   return ACTION_ORDER.filter((flag) => flags.has(flag)).join(', ');

@@ -27,7 +27,7 @@ export const ARTEFACT_KINDS = [
 ] as const;
 
 /** The queue's lanes the administrators' page names. */
-export const JOB_LANES = ['general', 'heavy', 'render-node', 'pipeline'] as const;
+export const JOB_LANES = ['general', 'heavy', 'render-node', 'pipeline', 'publish'] as const;
 
 /** How the installation compiles: not at all, on this machine, or through the compiler service. */
 export const COMPILER_MODES = ['none', 'local', 'service'] as const;
@@ -42,7 +42,7 @@ export const CONFINEMENTS = ['landlock', 'bwrap', 'none'] as const;
 export const CONFINEMENT_SCOPES = ['signal', 'abstract-unix-socket', 'tcp'] as const;
 
 /** The step types a build is made of, by id without their version. */
-export const STEP_TYPES = ['git.fetch', 'therion.inputs', 'therion.compile', 'ingest.upload', 'ingest.archive'] as const;
+export const STEP_TYPES = ['git.fetch', 'therion.inputs', 'therion.compile', 'release.record', 'ingest.upload', 'ingest.archive'] as const;
 
 /** Processor time, from milliseconds: under a minute in seconds with one decimal, else minutes and seconds. */
 export function formatCpuTime(ms: number, language: string = i18n.language || 'en'): string {

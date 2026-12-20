@@ -53,4 +53,5 @@ export * from './hooks/surveyUploadViewer.ts';
 export * from './hooks/pipelines.ts';
 export * from './hooks/storage.ts';
 export * from './hooks/flybyBundle.ts';
+export * from './hooks/caveWatch.ts';
 export { useInvalidateHistory } from './hooks/shared.ts';

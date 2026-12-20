@@ -47,4 +47,33 @@ describe('reading a template inputs schema', () => {
     expect(field).not.toHaveProperty('title');
     expect(field).not.toHaveProperty('required');
   });
+
+  it("reads an array of objects as a list of records, each member a field of its own", () => {
+    const [take] = parameterGroups(
+      {
+        type: 'object',
+        properties: {
+          take: {
+            type: 'array',
+            maxItems: 16,
+            title: 'Files',
+            items: {
+              type: 'object',
+              required: ['id', 'path'],
+              properties: { id: { type: 'string', title: 'Name' }, path: { type: 'string', title: 'File' }, to: { type: 'string', enum: ['none', 'document'] } },
+            },
+          },
+        },
+      },
+      {},
+    )[0]!.fields;
+    expect(take!.kind).toBe('objectList');
+    expect(take!.maxItems).toBe(16);
+    expect(take!.itemFields!.map((member) => [member.key, member.kind, member.required ?? false])).toEqual([
+      ['id', 'text', true],
+      ['path', 'text', true],
+      ['to', 'choice', false],
+    ]);
+    expect(take!.itemFields![0]!.path).toEqual(['id']);
+  });
 });

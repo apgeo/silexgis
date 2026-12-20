@@ -212,6 +212,11 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
       </Flex>
 
       <Flex vertical gap={16}>
+        {upload.modelTakenOver && (
+          // The model this version made is now a repository's, written by its publications; the
+          // version keeps its sources and its log, and no longer lists the model.
+          <Alert type="info" showIcon title={t('pipelines.publish.adoptedOnVersion')} data-testid="survey-upload-model-taken-over" />
+        )}
         <Card size="small" title={t('surveyUploads.page.progressTitle')}>
           <SurveyUploadProgressPanel view={view} logShown={logShown} />
         </Card>

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { ApiError } from '../../api/client.ts';
-import type { EntityType } from '../../api/hooks.ts';
+import type { AccessTargetType } from '../../api/hooks.ts';
 import { ACTION_ORDER } from './accessDisplay.ts';
 
 const replace = vi.fn();
@@ -54,7 +54,7 @@ vi.mock('../../api/hooks.ts', async (importOriginal) => {
 
 const { default: PermissionsModal } = await import('./PermissionsModal.tsx');
 
-function dialog(entityType: EntityType, grantTo?: string) {
+function dialog(entityType: AccessTargetType, grantTo?: string) {
   return (
     <App>
       <MemoryRouter>
@@ -70,7 +70,7 @@ function dialog(entityType: EntityType, grantTo?: string) {
   );
 }
 
-function show(entityType: EntityType = 'tripLog', grantTo?: string) {
+function show(entityType: AccessTargetType = 'tripLog', grantTo?: string) {
   return render(dialog(entityType, grantTo));
 }
 
@@ -91,6 +91,23 @@ beforeEach(() => {
   campRead = { data: undefined };
 });
 afterEach(cleanup);
+
+describe('PermissionsModal on a linked repository', () => {
+  it('calls Share Publish there, and says that owning the repository does not publish', () => {
+    rules = [{ subjectKind: 'user', subjectId: 'u1', subjectName: 'Invented Member', effect: 'allow', scopeKind: 'object', actions: 'read, share', grantedViaExpeditionId: null }];
+    show('pipelineProject');
+    expect(screen.getAllByText('Publish').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Share')).not.toBeInTheDocument();
+    const help = screen.getByTestId('permissions-publish-help');
+    expect(help).toHaveTextContent('Owning the repository does not publish.');
+    expect(help).toHaveTextContent('Only the repository\'s owner and a full administrator can give Publish');
+  });
+
+  it('keeps Share its own name everywhere else', () => {
+    show('tripLog');
+    expect(screen.queryByTestId('permissions-publish-help')).not.toBeInTheDocument();
+  });
+});
 
 describe('PermissionsModal on a trip', () => {
 

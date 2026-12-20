@@ -258,6 +258,19 @@ describe('the upload status page', () => {
     expect(screen.queryByTestId('survey-upload-rerun-repository')).toBeNull();
   });
 
+  it("says a version's model was taken over by a repository's publications, to every reader, and nothing otherwise", () => {
+    upload = made({ repositoryBuild: true, modelTakenOver: true });
+    canWrite = false;
+    show();
+    expect(screen.getByTestId('survey-upload-model-taken-over').textContent).toContain(
+      "The 3D model of this version was taken over by the repository's publications",
+    );
+    cleanup();
+    upload = made({ repositoryBuild: true });
+    show();
+    expect(screen.queryByTestId('survey-upload-model-taken-over')).toBeNull();
+  });
+
   it('runs the upload again', async () => {
     show();
     fireEvent.click(screen.getByTestId('survey-upload-rerun'));

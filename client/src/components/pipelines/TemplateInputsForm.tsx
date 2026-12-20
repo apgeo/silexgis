@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { Checkbox, Empty, Flex, Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import { parameterGroups, type ParameterField } from '../scanProfiles/parameterSchema.ts';
+import Button from '../Button.tsx';
 import { isGiven } from './pipelineDefinition.ts';
 
 /** What the form needs of a template: where its inputs' words come from, and the inputs themselves. */
@@ -104,6 +106,10 @@ export default function TemplateInputsForm({
                 placeholder={exampleText(template.example, field.key)}
                 readOnly={readOnly}
                 onSet={(value) => set(field.key, value)}
+                memberLabel={(member) => {
+                  const key = `pipelines.templates.builtIn.${shortName(template.reference)}.${field.key}.member.${member.key}`;
+                  return template.builtIn && i18n.exists(key) ? t(key) : (member.title ?? member.key);
+                }}
               />
             </Form.Item>
           );
@@ -120,6 +126,8 @@ function InputControl({
   placeholder,
   readOnly,
   onSet,
+  ariaLabel,
+  memberLabel,
 }: {
   id: string;
   field: ParameterField;
@@ -127,6 +135,10 @@ function InputControl({
   placeholder: string | undefined;
   readOnly: boolean;
   onSet: (value: unknown) => void;
+  /** The control's name where no label is drawn for it: a member of a list's row. */
+  ariaLabel?: string;
+  /** What a list's member is called, in the reader's language where the template is shipped. */
+  memberLabel?: (member: ParameterField) => string;
 }) {
   switch (field.kind) {
     case 'boolean':
@@ -157,6 +169,7 @@ function InputControl({
       return (
         <Select
           id={id}
+          aria-label={ariaLabel}
           allowClear
           value={typeof value === 'string' ? value : undefined}
           placeholder={placeholder}
@@ -166,6 +179,8 @@ function InputControl({
           onChange={(next) => onSet(next)}
         />
       );
+    case 'objectList':
+      return <ObjectListInput id={id} field={field} value={value} readOnly={readOnly} onSet={onSet} memberLabel={memberLabel} />;
     case 'choiceList':
       return (
         <div id={id} role="group">
@@ -181,6 +196,7 @@ function InputControl({
       return (
         <Input
           id={id}
+          aria-label={ariaLabel}
           value={typeof value === 'string' ? value : ''}
           placeholder={placeholder}
           disabled={readOnly}
@@ -188,4 +204,82 @@ function InputControl({
         />
       );
   }
+}
+
+/**
+ * A list of records, one row per item and one control per member — the files of a project's own a
+ * template takes, each an id, a path and where it goes. A member left empty is left out of its
+ * item, so the template's rule for it applies; the server checks the items as it checks a file.
+ */
+function ObjectListInput({
+  id,
+  field,
+  value,
+  readOnly,
+  onSet,
+  memberLabel = (member) => member.title ?? member.key,
+}: {
+  id: string;
+  field: ParameterField;
+  value: unknown;
+  readOnly: boolean;
+  onSet: (value: unknown) => void;
+  memberLabel?: (member: ParameterField) => string;
+}) {
+  const { t } = useTranslation();
+  const items = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+  const members = field.itemFields ?? [];
+  const setMember = (index: number, member: string, next: unknown) =>
+    onSet(
+      items.map((item, i) => {
+        if (i !== index) return item;
+        const copy = { ...item };
+        if (isGiven(next)) copy[member] = next;
+        else delete copy[member];
+        return copy;
+      }),
+    );
+  const full = field.maxItems !== undefined && items.length >= field.maxItems;
+  return (
+    <Flex vertical gap={6} id={id} role="group" data-testid={`${id}-list`}>
+      {items.map((item, index) => (
+        <Flex key={index} gap={8} align="center" wrap data-testid={`${id}-item`}>
+          {members.map((member) => (
+            <div key={member.key} style={{ minWidth: 140 }}>
+              <InputControl
+                id={`${id}-${index}-${member.key}`}
+                field={member}
+                value={item[member.key]}
+                placeholder={memberLabel(member)}
+                ariaLabel={memberLabel(member)}
+                readOnly={readOnly}
+                onSet={(next) => setMember(index, member.key, next)}
+              />
+            </div>
+          ))}
+          {!readOnly && (
+            <Button
+              size="small"
+              type="text"
+              icon={<DeleteOutlined />}
+              aria-label={t('pipelines.templates.removeItem')}
+              onClick={() => onSet(items.filter((_, i) => i !== index))}
+            />
+          )}
+        </Flex>
+      ))}
+      {!readOnly && (
+        <Button
+          size="small"
+          icon={<PlusOutlined />}
+          style={{ alignSelf: 'flex-start' }}
+          disabled={full}
+          onClick={() => onSet([...items, {}])}
+          data-testid={`${id}-add`}
+        >
+          {t('pipelines.templates.addItem')}
+        </Button>
+      )}
+    </Flex>
+  );
 }

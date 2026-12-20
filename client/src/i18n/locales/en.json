@@ -1056,7 +1056,13 @@
       "withdrawNamedConfirm": "Withdraw the name “{{label}}” for station {{station}}? No reported depth is placed by it; it only leaves the cave's list of places.",
       "unnamed": "Unnamed"
     },
-    "nothingIn3d": "Nothing to show in 3D yet: this cave has no entrance and no survey model."
+    "nothingIn3d": "Nothing to show in 3D yet: this cave has no entrance and no survey model.",
+    "watch": {
+      "off": "Watch",
+      "on": "Watching",
+      "help": "Be told when this cave's map is updated",
+      "failed": "The watch could not be changed. Try again."
+    }
   },
   "entrances": {
     "loadFailed": "This cave's entrances could not be read just now. This says nothing about whether it has any.",
@@ -2073,7 +2079,11 @@
       "submit": "Redraw",
       "queued": "The sheet is being drawn again."
     },
-    "tabImports": "Imports"
+    "tabImports": "Imports",
+    "replaceFile": "Replace file…",
+    "replaceQueued": "The sheet is being drawn from the new file.",
+    "sourceKindChanged": "Replace a PDF with a PDF, and a picture with a picture.",
+    "replacedByRepository": "A repository writes this. The next publication will replace it again."
   },
   "mapEdit": {
     "phoneStart": "Edit",
@@ -5432,6 +5442,7 @@
         "uploadReviewed": "A reviewer decided about something I uploaded",
         "expeditionUpdate": "An expedition I am on the roster of is changed or called off",
         "storageAlert": "Storage is filling up: a cap or a disk crossed a warning threshold (administrators)",
+        "mapUpdated": "The map of a cave I watch was updated",
         "tripPlanning": "I am invited to a trip or a club event, a trip I am on changes, a trip needs access I can grant, or a trip or club event I answered about is coming up",
         "commentReply": "Someone replies to a comment I wrote",
         "commentOnMine": "Someone comments on something of mine",
@@ -6166,6 +6177,14 @@
       "name_notify_pipeline_project_handed_over": "A repository linked to a cave was handed to me",
       "name_notify_pipeline_run_store_full": "A build of a repository linked to a cave was not started for want of space",
       "name_notify_pipeline_project_store": "The builds of a repository linked to a cave are filling its space limit",
+      "name_notify_pipeline_auto_publish_switched_off": "Automatic publishing of a repository linked to a cave was switched off by somebody else's change",
+      "name_notify_pipeline_auto_publish_taken_over": "Automatic publishing of a repository linked to a cave was taken over by somebody else",
+      "name_notify_cave_map_updated": "The map of a cave I watch was updated",
+      "name_notify_pipeline_release_waiting": "A release of a repository linked to a cave waits to be published",
+      "name_notify_pipeline_publish_paused": "Automatic publishing of a repository linked to a cave is paused",
+      "name_notify_pipeline_model_unreadable": "A published 3D model of a repository linked to a cave could not be read",
+      "name_notify_pipeline_publish_failed": "Publishing a repository linked to a cave failed",
+      "name_notify_pipeline_publish_arrived": "Builds of a repository linked to a cave now wait for Publish",
       "name_notify_survey_upload_failed": "A survey you sent could not be processed",
       "name_notify_security_password_changed": "Password changed",
       "name_notify_security_email_changed": "Email address changed",
@@ -6188,7 +6207,8 @@
         "general": "General",
         "heavy": "Heavy",
         "render-node": "Render nodes",
-        "pipeline": "Repository builds"
+        "pipeline": "Repository builds",
+        "publish": "Publications"
       },
       "queued": "Waiting",
       "running": "Running",
@@ -8496,7 +8516,8 @@
       "fetch": "Fetch",
       "inputs": "Read",
       "compile": "Compile",
-      "ingest": "Store"
+      "ingest": "Store",
+      "release": "Release"
     },
     "errors": {
       "git_auth": "The repository refused the user name or token.",
@@ -8536,6 +8557,13 @@
       "file_export_unknown": "The pipeline file asks for an output this server does not make.",
       "file_export_duplicate": "The pipeline file asks for the same output twice.",
       "file_inputs_without_template": "The pipeline file gives inputs but extends no template to give them to.",
+      "file_targets_too_many": "The pipeline file names more targets than this server builds from one repository.",
+      "file_own_exports_required": "The pipeline file takes a file its configuration's own exports write, but does not keep those exports (ownExports: true).",
+      "file_take_extension": "The pipeline file takes a file of a kind that cannot be taken: only PDF, SVG, model, KML, CSV, SQL or HTML files can.",
+      "file_publish_mismatch": "The pipeline file publishes an output as something it cannot be.",
+      "file_overlay_not_plan": "The pipeline file lays something other than the plan in PDF on the map.",
+      "file_placement_unsupported": "The pipeline file places a map sheet by the survey's extent, which is not done: a sheet is placed by its own georeferencing or by hand; use placement: manual.",
+      "file_current_twice": "The pipeline file asks two models of one kind to be the cave's current model.",
       "template_unknown": "The pipeline file extends a template this server does not have.",
       "template_inputs_invalid": "The pipeline file gives its template inputs the template does not accept.",
       "step_failed": "The step ended with an error.",
@@ -8549,7 +8577,7 @@
       "input_refused": "The step's inputs held a link, so the step was not started.",
       "input_missing": "An input of the step is no longer stored, so the step was not started.",
       "store_full": "There is no room left on the server for builds, so the step was not started.",
-      "project_store_full": "This repository's builds have used all the space they may, and only its newest and its kept builds are left, so the build was not started. Stop keeping a build, or ask an administrator to raise the limit.",
+      "project_store_full": "This repository's builds have used all the space they may, and only its newest builds, its kept builds and the builds of its published releases are left, so the build was not started. Stop keeping a build, publish a newer release, or ask an administrator to raise the limit.",
       "requirement_refused": "The step needs a sandbox this server cannot hold it to, so it was not started.",
       "capability_missing": "Nothing on this server can run this kind of step.",
       "step_type_unknown": "The build names a kind of step this version does not have.",
@@ -8569,7 +8597,8 @@
       "archive_invalid": "The commit's snapshot could not be read as an archive.",
       "archive_too_large": "The commit's snapshot is larger than this server accepts.",
       "compiler_unavailable": "The Therion compiler could not be reached.",
-      "template_retired": "The template this names is retired."
+      "template_retired": "The template this names is retired.",
+      "trial_needs_compiler": "A trial build needs a compiler that runs in a sandbox, and this server has none, so nothing was tried."
     },
     "reused": "Reused",
     "stopping": "Stopping",
@@ -8599,7 +8628,7 @@
       "template_retired": "The template this names is retired; it still builds.",
       "template_local": "This names a template of this installation; only installations that have it can build this file.",
       "validate_repository_unchecked": "Whether the Therion configuration is in the repository, and whether it compiles, is known only when it is built.",
-      "unchanged": "Nothing this survey reads has changed. The version an earlier build made stands; no new one was made.",
+      "unchanged": "Nothing this survey reads has changed. The release an earlier build recorded stands; no new one was made.",
       "cache_whole_commit": "SilexGIS could not tell which files this build reads, so it compiles again on every commit.",
       "every_commit": "This build is set to compile every commit, so it was compiled whatever changed.",
       "outputs_not_repeatable": "Compiling the same files again gave different outputs. The build is kept; tell the administrator.",
@@ -8618,10 +8647,17 @@
       "superseded": "A later build of this repository has been made; only the latest build can be run again.",
       "projectNotFound": "That repository is not linked any more, or you may not see it.",
       "disabled": "This installation no longer builds repositories.",
-      "forbidden": "You may not do that with this repository. Ask its owner, or somebody who manages it."
+      "forbidden": "You may not do that with this repository. Ask its owner, or somebody who manages it.",
+      "mapNotTooLarge": "Every map of this build was drawn; there is no smaller scale to try.",
+      "trialUnavailable": "This build was of another repository or branch than the link builds now; build the repository again instead.",
+      "trialScaleNotSmaller": "Give a larger scale number than the build drew at: a larger number draws smaller.",
+      "notATrial": "This build is not a trial of another scale.",
+      "trialNotDrawn": "This trial did not draw every map; try a smaller scale first.",
+      "scaleInRepository": "The repository's own files give the scale; change the line shown in the repository.",
+      "scaleNotInSettings": "This link's template sets the scale itself; give the scale under all settings instead."
     },
     "rights": {
-      "caveWriteRequired": "Building this repository, or changing where it is fetched from, also needs the right to change the cave.",
+      "caveWriteRequired": "Changing where this repository is fetched from, or publishing into the cave, also needs the right to change the cave.",
       "ownerUnconfirmed": "Only the repository's owner may switch automatic builds back on.",
       "handOverExceeds": "Only the repository's owner, a full administrator or somebody who holds every right on it may hand it over.",
       "ownerUnfit": "That account could not build this repository, so it cannot own it.",
@@ -8639,7 +8675,10 @@
       "handedOver": "Handed over.",
       "sourceLocked": "Changing where a repository is fetched from — its address, branch, user name or token — needs the right to change the cave.",
       "audienceLocked": "Changing who sees this repository, or its caving group, needs the right to manage it.",
-      "addressNeedsToken": "Changing the address needs the token typed again."
+      "addressNeedsToken": "Changing the address needs the token typed again.",
+      "publish": "Publish",
+      "publishWhoGives": "Only the repository's owner and a full administrator can give Publish until somebody else has been given it.",
+      "publishHelp": "Owning the repository does not publish. Give Publish to the people who decide what the cave shows — yourself included."
     },
     "audience": {
       "title": "Who sees it",
@@ -8684,7 +8723,32 @@
       "outputId": "Output name",
       "removeOutput": "Remove this output",
       "addOutput": "Add an output",
-      "outputIdHint": "An output keeps its name from build to build; renaming it makes a new output."
+      "outputIdHint": "An output keeps its name from build to build; renaming it makes a new output.",
+      "addTarget": "Add a target",
+      "removeTarget": "Remove this target",
+      "targetTitle": "Target {{id}}",
+      "ownExports": "Keep the configuration's own exports",
+      "ownExportsHint": "Off: the configuration's export commands are switched off and only SilexGIS's are run.",
+      "ownExportsNeeded": "A file of the project's own is written only by its own exports: keep them.",
+      "caveRecord": "The cave's record",
+      "caveRecordHint": "Whether publishing writes the survey's figures into the cave's record. Each publication that writes one asks for it to be acknowledged.",
+      "caveRecordFigure": {
+        "length": "Surveyed length",
+        "depth": "Depth"
+      },
+      "caveRecordKeep": "Leave as it is",
+      "caveRecordUpdate": "Write from the survey",
+      "addTaken": "Take a file of the project's own",
+      "takenPath": "File, relative to the repository's root",
+      "outputPublish": "Published as",
+      "publishTo": {
+        "default": "The output's default",
+        "none": "Download only",
+        "survey-model": "3D model",
+        "document": "Document",
+        "vector-layer": "Vector layer"
+      },
+      "alsoMapSheet": "Also a map sheet"
     },
     "templates": {
       "intro": "Templates say what a linked repository builds: a form of inputs and the settings they fill. The shipped ones are copied, never changed; your own go from draft to published, and a published version never changes again.",
@@ -8701,8 +8765,8 @@
         "retired": "Retired"
       },
       "linkStates": {
-        "newer": "Newer template",
-        "newerHint": "A newer version of {{template}} is published. Open the settings to move to it.",
+        "newer": "Newer template offered",
+        "newerHint": "A newer version of {{template}} is published, and can publish to the cave. Moving to it is up to you: open the settings when you want it.",
         "retired": "Template retired",
         "retiredHint": "{{template}} is retired. It still builds; it is no longer offered for other repositories.",
         "missing": "Template missing",
@@ -8765,9 +8829,34 @@
           "everyCommit": {
             "title": "Compile every commit",
             "help": "Off: a commit that changes nothing the survey reads keeps the version an earlier commit made. On: every commit is compiled and becomes a new version."
+          },
+          "ownExports": {
+            "title": "Keep the project's own exports",
+            "help": "Run the export commands of the Therion configuration as well as SilexGIS's."
+          },
+          "take": {
+            "title": "Files of the project's own to take",
+            "help": "Files the configuration's own exports write, each relative to the repository's root.",
+            "member": {
+              "id": "Name",
+              "path": "File",
+              "to": "Publish as"
+            }
+          },
+          "mapSheet": {
+            "title": "Lay the plan on the map",
+            "help": "manual: placed by the plan's own georeferencing, or by hand once."
+          },
+          "length": {
+            "title": "Cave record: surveyed length"
+          },
+          "depth": {
+            "title": "Cave record: depth"
           }
         }
-      }
+      },
+      "addItem": "Add",
+      "removeItem": "Remove"
     },
     "templateErrors": {
       "not_found": "That template is not there any more.",
@@ -8860,8 +8949,289 @@
       "ingest": {
         "upload": "Import as a survey version",
         "archive": "Archive the commit"
+      },
+      "release": {
+        "record": "Record the release"
       }
-    }
+    },
+    "trial": {
+      "tag": "Trial {{scale}}",
+      "tagHint": "A trial build at a scale the repository does not give. It made no version of the survey and changed nothing.",
+      "tooLarge": "The map is too large for a page at {{scale}} (about {{size}} m). The 3D model and the other drawings were made.",
+      "tooLargeNoSize": "The map is too large for a page at {{scale}}. The 3D model and the other drawings were made.",
+      "try": "Try a smaller scale…",
+      "title": "Try a smaller scale",
+      "explanation": "This makes a trial build of the same commit. It does not change the repository or the survey; you decide afterwards.",
+      "proposal": "{{scale}} — about {{width}} × {{height}} m",
+      "ownScale": "Another scale",
+      "ownScaleInvalid": "Give a whole number above {{drawnAt}} and at most {{max}}.",
+      "start": "Start the trial",
+      "queued": "The trial build is queued.",
+      "use": "Use {{scale}} from now on…",
+      "showChange": "Show the change to make…",
+      "useTitle": "Use {{scale}} from now on",
+      "settingsExplanation": "The link's settings will draw at {{scale}}. The next build reuses this trial's compile and makes a new version of the survey.",
+      "settingsExplanationBuild": "The link's settings will draw at {{scale}}, and the repository is built again: the build reuses this trial's compile and makes a new version of the survey.",
+      "useInSettings": "Use {{scale}}",
+      "used": "The link now draws at {{scale}}.",
+      "usedAndBuilding": "The link now draws at {{scale}}; the build is queued.",
+      "repositoryChangeLine": "The repository sets the scale itself. Change line {{line}} of {{file}} to:",
+      "repositoryAddAfter": "The repository decides the build itself. Add after line {{line}} of {{file}}:",
+      "repositoryChangeFile": "The repository sets the scale itself, in {{file}}. Give it:",
+      "repositoryFileHint": "SilexGIS does not write to the repository: commit the change, and the next build draws at the new scale.",
+      "repositoryLayoutHint": "This is the scale of the project's own layout in its Therion configuration. Commit the change, and the next build draws at the new scale.",
+      "orInSettings": "Or set {{scale}} in this link's settings instead: the repository's layout is then not used for the scale.",
+      "editRequired": "Only somebody who may change this link's settings can take the scale into them."
+    },
+    "writtenBy": "Written by the repository {{name}} · release {{number}}",
+    "publish": {
+      "action": "Publish…",
+      "title": "Publish release {{number}}",
+      "rollbackTitle": "Roll back to release {{number}}",
+      "confirm": "Publish",
+      "live": "Published: release {{number}} · {{date}} · by {{name}}",
+      "liveNoName": "Published: release {{number}} · {{date}}",
+      "nothingYet": "Nothing published yet",
+      "waiting": "Release {{number}} is built and waits to be published",
+      "askSomebody": "Ask somebody who has Publish on this repository",
+      "givePublish": "Give Publish…",
+      "applying": "Publishing release {{number}}…",
+      "queued": "Release {{number}} is queued for publishing…",
+      "livePerTarget": "{{target}}: release {{number}}",
+      "nothingForTarget": "{{target}}: nothing published",
+      "changedByHand": "Changed by hand since release {{number}} — will be replaced",
+      "changedByHandRow": "Changed by hand — the next publication replaces it",
+      "changedMeanwhile": "It changed while the publication was being prepared. Publish again.",
+      "detached": "Removed from the cave's documents: the cave's location is protected",
+      "attachedElsewhere_one": "Also attached to {{count}} other thing; its readers can open it",
+      "attachedElsewhere": "Also attached to {{count}} other things; their readers can open it",
+      "tieRestored": "Tied to the cave again",
+      "needsProtecting": "This cave's location is now protected. Its published plan is still shared as before — publish again to make it private.",
+      "modelUnreadable": "The new 3D model could not be read",
+      "adopts": "The model of survey version {{version}} becomes this repository's; that version's page will no longer list it.",
+      "adoptsUnnamed": "The model of an earlier survey version becomes this repository's; that version's page will no longer list it.",
+      "adoptedOnVersion": "The 3D model of this version was taken over by the repository's publications",
+      "openModel": "Open the model",
+      "previewIsAdvice": "What is listed here is checked again when the files have been copied.",
+      "outcome": {
+        "create": "New",
+        "update": "Replaced",
+        "unchanged": "Unchanged",
+        "withheld": "Withheld",
+        "download": "Download only"
+      },
+      "narrowed": "Made private: the cave's location is protected",
+      "stationLinksLater": "Links to stations are checked after publishing",
+      "stationLinksLost_one": "{{count}} link points at a station the new model no longer has",
+      "stationLinksLost": "{{count}} links point at stations the new model no longer has",
+      "power": {
+        "currentModel": "Make this the cave's current 3D model. The map's centreline follows it.",
+        "currentModelFromRepository": "The current model is now the one of the repository {{name}}.",
+        "currentModelFromOtherRepository": "The current model is now one of another repository.",
+        "currentModelFromPerson": "The current model is now one that somebody chose by hand.",
+        "caveRecord": "Write to the cave's record",
+        "caveRecordProtected": "Everybody who can see this cave's record will see these figures, including people who are not shown where the cave is.",
+        "recordWrittenByRepository": "The value now there was written by the repository {{name}}.",
+        "recordWrittenByOtherRepository": "The value now there was written by another repository.",
+        "recordWrittenByPerson": "The value now there was typed by a person.",
+        "newMapSheet": "Add a map sheet of the plan to the map",
+        "newVectorLayer": "Add a vector layer to the map"
+      },
+      "powersTitle": "This publication needs your agreement to:",
+      "record": {
+        "length": "Surveyed length",
+        "depth": "Depth"
+      },
+      "recordTitle": "The cave's record",
+      "recordChange": "{{old}} → {{new}}",
+      "metres": "{{value}} m",
+      "empty": "empty",
+      "agreement": {
+        "notDeclared": "nothing typed in to compare with",
+        "notComputed": "the survey gives no such figure",
+        "agrees": "agrees with the survey",
+        "disagrees": "differs from the survey"
+      },
+      "sheetCost": "A map sheet stores the plan a second time and is redrawn at every publication.",
+      "accountHeld": "What you publish is recorded under your name; your account cannot be deleted while it is the publisher of a survey version.",
+      "rollbackStopsAuto": "Automatic publishing will be switched off.",
+      "targetsChoice": "Publish these targets",
+      "targetLive": "now: release {{number}}",
+      "targetNothing": "now: nothing published",
+      "target": "Target {{target}}",
+      "output": "Output",
+      "what": "What it becomes",
+      "happens": "What happens",
+      "role": {
+        "model": "3D model",
+        "document": "Document",
+        "map-sheet": "Map sheet",
+        "vector-layer": "Vector layer",
+        "download": "Download"
+      },
+      "loading": "Working out what publishing would do…",
+      "loadFailed": "What publishing would do could not be worked out.",
+      "nothingChosen": "Choose at least one target.",
+      "done": "Release {{number}} is published.",
+      "failed": "Publishing release {{number}} did not finish: {{reason}}",
+      "resultTitle": "What the publication did",
+      "resultAdvice": "A row may be withheld here although the preview offered it: it changed while the files were copied.",
+      "open": "Open",
+      "close": "Close",
+      "readingFailed": "The model could not be read",
+      "rollbackAction": "Roll back…",
+      "column": "Published",
+      "notOnCaveDocuments": "Not added to the cave's documents, because the cave's location is protected. People allowed to see where the cave is get it from the repository's card."
+    },
+    "mode": {
+      "title": "Publishing",
+      "manual": "By hand",
+      "manualHint": "Somebody who has Publish publishes each release.",
+      "afterApproval": "After an approved change",
+      "afterApprovalNote": "No change can be approved in SilexGIS yet, so nothing is published automatically until that arrives.",
+      "everyBuild": "Every successful build",
+      "everyBuildWarning": "Whatever is pushed to the branch reaches the cave without anybody looking. Choose this only for a repository whose branch you trust.",
+      "everyBuildAgree": "I understand",
+      "paused": "Automatic publishing is paused: {{reason}}",
+      "standingLimits": "After its first publication, automatic publishing adds nothing new and takes nothing that somebody else set — those wait for a person.",
+      "willSwitchOff": "Automatic publishing runs as {{name}}. Saving this change will switch it off.",
+      "willTakeOver": "Automatic publishing runs as {{name}}. Saving this change will make you the account it runs as.",
+      "switchedOff": "Automatic publishing was switched off.",
+      "takenOver": "Automatic publishing now runs in your name. Say what it may do.",
+      "powersTitle": "Automatic publishing may also:",
+      "line": {
+        "manual": "Publishing: by hand",
+        "afterApproval": "Publishing: after an approved change, as {{name}}",
+        "everyBuild": "Publishing: every successful build, as {{name}}"
+      },
+      "change": "Change…",
+      "save": "Save",
+      "saved": "Publishing is set."
+    },
+    "powers": {
+      "current-model": "make a model current",
+      "cave-record": "write the cave record",
+      "new-map-sheet": "add a map sheet",
+      "new-vector-layer": "add a vector layer"
+    },
+    "releases": {
+      "title": "Releases",
+      "open": "Releases…",
+      "live": "Live",
+      "liveFor": "Live: {{targets}}",
+      "newest": "Newest",
+      "filesGone": "Files removed",
+      "unchanged": "Unchanged (release {{number}})",
+      "ofRun": "Release {{number}}",
+      "compare": "Compare with…",
+      "rollback": "Roll back…",
+      "publications": "Publications",
+      "number": "Release",
+      "commit": "Commit",
+      "date": "Recorded",
+      "figures": "Figures",
+      "figure": "{{target}}: {{length}} long, {{depth}} deep",
+      "archiveOnly": "Archive only",
+      "missing": "Missing: {{outputs}}",
+      "files": "Files",
+      "filesTitle": "Files of release {{number}}",
+      "empty": "No release yet. Every build records one.",
+      "loadFailed": "The releases could not be loaded.",
+      "publicationsEmpty": "Nothing published yet.",
+      "publicationNumber": "Publication",
+      "publicationRelease": "Release",
+      "publishedBy": "By",
+      "publishedAt": "When",
+      "how": "How",
+      "howValues": {
+        "manual": "By hand",
+        "automatic": "Automatic"
+      },
+      "kinds": {
+        "publish": "Publication",
+        "rollback": "Rollback"
+      },
+      "statusValues": {
+        "applying": "Under way",
+        "applied": "Applied",
+        "failed": "Failed"
+      },
+      "compareTitle": "Release {{number}} and release {{with}}",
+      "compareChoose": "Compare release {{number}} with",
+      "compareState": {
+        "onlyHere": "Only in release {{number}}",
+        "onlyThere": "Only in release {{number}}",
+        "equal": "The same",
+        "different": "Different"
+      },
+      "compareFigures": "Figures",
+      "compareDifference": "Difference",
+      "compareFailed": "The two releases could not be compared.",
+      "download": "Download",
+      "size": "{{size}}",
+      "target": "Target"
+    },
+    "targetsTitle": "Targets",
+    "targetsLive": "Published",
+    "slots": {
+      "title": "What this repository writes",
+      "download": "Download",
+      "output": "Output",
+      "what": "What it is",
+      "release": "Release",
+      "open": "Open",
+      "gone": "Gone — the next publication makes it again",
+      "retired": "No longer published: the output was renamed or removed",
+      "downloadFailed": "The file could not be downloaded."
+    },
+    "publishCodes": {
+      "pipeline_project": {
+        "publish_right_required": "You have not been given Publish on this repository.",
+        "cave_write_required": "Publishing into the cave also needs the right to change the cave."
+      },
+      "pipeline_publish": {
+        "publisher_unfit": "Publishing is not possible for this account right now.",
+        "publisher_gone": "The account that published automatically is gone.",
+        "acknowledgement_required": "This release does things that need your agreement first.",
+        "acknowledge_unknown": "Unknown acknowledgement.",
+        "new_power": "This release asks for something the automatic publishing was not allowed to do.",
+        "model_unreadable": "The 3D model of the last publication could not be read. Roll back, or publish a build that fixes it.",
+        "definition_changed": "It was switched off because the repository's source or settings were changed by somebody else.",
+        "changed_meanwhile": "It changed while the publication was being prepared. Publish again.",
+        "in_progress": "A publication of this repository is under way.",
+        "older_than_live": "This release is older than what is published. Roll back to it instead.",
+        "mode_not_offered": "This server does not publish every build automatically.",
+        "target_unknown": "The release has no such target.",
+        "current_twice": "Two targets ask for the same thing of one cave.",
+        "cave_record_twice": "Two targets ask for the same thing of one cave.",
+        "file_store_full": "The server's file store is full.",
+        "abandoned": "Publishing did not finish. Nothing was changed.",
+        "target_unbound": "The cave this target was bound to no longer exists, or is in the bin.",
+        "output_missing": "The build did not make this file. What was published before stays.",
+        "create_forbidden": "You may not create this kind of thing.",
+        "entity_busy": "It is being processed. Publish again when it has finished.",
+        "cave_protected": "This server makes no vector layer of a cave whose location is protected.",
+        "not_georeferenced": "The survey has no coordinate system, so it cannot be placed on the map.",
+        "figure_missing": "The build's log gives no such figure.",
+        "figure_out_of_range": "The figure is outside what a cave record takes."
+      },
+      "pipeline_release": {
+        "not_found": "Not found.",
+        "files_gone": "This release's files were removed with its build."
+      },
+      "pipeline_publication": {
+        "not_found": "Not found."
+      },
+      "pipeline_target": {
+        "not_found": "Not found."
+      },
+      "pipeline_latest": {
+        "not_published": "Nothing of this output is published yet.",
+        "output_unknown": "No release ever had this output.",
+        "target_required": "Several targets have this output: say which."
+      }
+    },
+    "writtenByNoRelease": "Written by the repository {{name}}"
   },
   "surveySources": {
     "loadFailed": "This cave's survey sources could not be read just now. This says nothing about whether any have been archived.",

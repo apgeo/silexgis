@@ -50,6 +50,11 @@ import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import { FONT_SIZE } from '../../theme.ts';
 import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepNameKey } from '../../components/pipelines/pipelineProblems.ts';
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
+import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
+import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
+import PublishModeDialog from '../../components/pipelines/PublishModeDialog.tsx';
+import ReleasesDrawer from '../../components/pipelines/ReleasesDrawer.tsx';
+import { RepositoryPublishing, RepositorySlots, RepositoryTargets } from '../../components/pipelines/RepositoryPublishing.tsx';
 import HandOverDialog from './HandOverDialog.tsx';
 import RepositoryLinkDialog from './RepositoryLinkDialog.tsx';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
@@ -63,6 +68,8 @@ import {
   stageText,
 } from '../../components/pipelines/pipelineResources.ts';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
+import { MapTooLargeLine, TrialScaleDialog, UseScaleDialog } from './PipelineScaleDialogs.tsx';
+import { scaleText } from './pipelineScale.ts';
 
 const STATUS_COLOURS: Record<PipelineRunStatus, string> = {
   queued: 'default',
@@ -91,7 +98,7 @@ const GIB = 1024 * 1024 * 1024;
  * its own rights — a repository has an owner, a club and rules of its own — and for linking a new
  * one, from whether the caller may change the cave. The page holds no copy of the rule.
  */
-export default function CaveRepositoriesSection({ caveId }: { caveId: string }) {
+export default function CaveRepositoriesSection({ caveId, caveProtected = false }: { caveId: string; caveProtected?: boolean }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const { data: status } = usePipelineStatus();
@@ -109,6 +116,9 @@ export default function CaveRepositoriesSection({ caveId }: { caveId: string }) 
   const [granting, setGranting] = useState<PipelineProject | null>(null);
   const [handingOver, setHandingOver] = useState<PipelineProject | null>(null);
   const [limiting, setLimiting] = useState<PipelineProject | null>(null);
+  const [publishing, setPublishing] = useState<{ project: PipelineProject; release: number; rollback: boolean } | null>(null);
+  const [moding, setModing] = useState<PipelineProject | null>(null);
+  const [releasing, setReleasing] = useState<PipelineProject | null>(null);
   // Which repositories are open: only an open one asks for its builds, so a card with many
   // repositories does not ask for, and poll, the builds of every one of them.
   const [expanded, setExpanded] = useState<readonly Key[]>([]);
@@ -138,11 +148,15 @@ export default function CaveRepositoriesSection({ caveId }: { caveId: string }) 
         </Flex>
       }
       extra={
-        canLink && (
-          <Button size="small" onClick={() => setEditing('new')} data-testid="pipeline-add">
-            {t('pipelines.add')}
-          </Button>
-        )
+        <Flex gap={4}>
+          {/* Whoever follows the cave hears of its publications too. */}
+          <CaveWatchButton caveId={caveId} size="small" testId="cave-repositories-watch" />
+          {canLink && (
+            <Button size="small" onClick={() => setEditing('new')} data-testid="pipeline-add">
+              {t('pipelines.add')}
+            </Button>
+          )}
+        </Flex>
       }
       style={{ marginTop: 16 }}
       id="repositories"
@@ -163,7 +177,13 @@ export default function CaveRepositoriesSection({ caveId }: { caveId: string }) 
         locale={{ emptyText: t('pipelines.none') }}
         expandable={{
           columnTitle: <HiddenTitle>{t('a11y.expandColumn')}</HiddenTitle>,
-          expandedRowRender: (project) => <RunList caveId={caveId} project={project} />,
+          expandedRowRender: (project) => (
+            <Flex vertical gap={12}>
+              <RepositoryTargets project={project} />
+              <RepositorySlots project={project} caveProtected={caveProtected} />
+              <RunList caveId={caveId} project={project} />
+            </Flex>
+          ),
           expandedRowKeys: expanded,
           onExpandedRowsChange: setExpanded,
         }}
@@ -235,6 +255,21 @@ export default function CaveRepositoriesSection({ caveId }: { caveId: string }) 
                   </Tooltip>
                 )}
               </Flex>
+            ),
+          },
+          {
+            title: t('pipelines.publish.column'),
+            render: (_, project) => (
+              <RepositoryPublishing
+                caveId={caveId}
+                project={project}
+                actions={{
+                  onPublish: (p, release, rollback) => setPublishing({ project: p, release, rollback }),
+                  onMode: setModing,
+                  onGrant: setGranting,
+                  onReleases: setReleasing,
+                }}
+              />
             ),
           },
           {
@@ -319,6 +354,11 @@ export default function CaveRepositoriesSection({ caveId }: { caveId: string }) 
           project={editing === 'new' ? null : editing}
           localRepositories={status.localRepositories}
           onClose={() => setEditing(null)}
+          onSaved={(answer) => {
+            // Automatic publishing now runs in the caller's name and has acknowledged nothing: the
+            // mode dialog opens so they can say what it may do.
+            if (answer.autoPublish === 'takenOver') setModing(answer);
+          }}
         />
       )}
       {granting && (
@@ -326,6 +366,30 @@ export default function CaveRepositoriesSection({ caveId }: { caveId: string }) 
       )}
       {handingOver && <HandOverDialog caveId={caveId} project={handingOver} onClose={() => setHandingOver(null)} />}
       {limiting && <StoreLimitModal caveId={caveId} project={limiting} onClose={() => setLimiting(null)} />}
+      {publishing && (
+        <PublishDialog
+          caveId={caveId}
+          project={projects.find((p) => p.id === publishing.project.id) ?? publishing.project}
+          release={publishing.release}
+          rollback={publishing.rollback}
+          onClose={() => setPublishing(null)}
+        />
+      )}
+      {moding && (
+        <PublishModeDialog
+          caveId={caveId}
+          project={projects.find((p) => p.id === moding.id) ?? moding}
+          everyBuildOffered={status.publishEveryBuildOffered}
+          onClose={() => setModing(null)}
+        />
+      )}
+      {releasing && (
+        <ReleasesDrawer
+          project={projects.find((p) => p.id === releasing.id) ?? releasing}
+          onPublish={(release, rollback) => setPublishing({ project: releasing, release, rollback })}
+          onClose={() => setReleasing(null)}
+        />
+      )}
     </Card>
   );
 }
@@ -435,6 +499,8 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
   const keep = useKeepPipelineRun(caveId, project.id);
   const [log, setLog] = useState<{ runId: string; step: PipelineStep } | null>(null);
   const [keeping, setKeeping] = useState<PipelineRun | null>(null);
+  const [trying, setTrying] = useState<PipelineRun | null>(null);
+  const [usingScale, setUsingScale] = useState<PipelineRun | null>(null);
 
   // A build that ends has added or finished a version of the cave's survey: the surveys card
   // above, which stops asking once its own versions have ended, is told to ask again, and so is
@@ -522,6 +588,13 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
                   {t(`pipelines.statuses.${run.status}`)}
                 </Tag>
                 {run.cancelRequested && unfinished(run.status) && <Tag>{t('pipelines.stopping')}</Tag>}
+                {run.trialScale != null && (
+                  <Tooltip title={t('pipelines.trial.tagHint')}>
+                    <Tag color="cyan" data-testid={`pipeline-run-trial-${run.id}`}>
+                      {t('pipelines.trial.tag', { scale: scaleText(run.trialScale) })}
+                    </Tag>
+                  </Tooltip>
+                )}
                 {run.keptAt && (
                   <Tooltip title={t('pipelines.keptHint', { date: new Date(run.keptAt).toLocaleDateString(i18n.language) })}>
                     <Tag color="gold" data-testid={`pipeline-run-kept-${run.id}`}>
@@ -534,9 +607,11 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
           },
           {
             title: t('pipelines.steps'),
+            // Drawn even for a build listed without its steps or warnings, so one ill-formed entry
+            // in the list leaves the rest of the card standing.
             render: (_, run) => (
               <Flex gap={4} wrap>
-                {run.steps.map((step) => (
+                {(run.steps ?? []).map((step) => (
                   <Tag key={step.stepId} color={STATUS_COLOURS[step.status]}>
                     {t(`pipelines.stepNames.${stepNameKey(step.stepId)}`, { defaultValue: step.stepId })}
                   </Tag>
@@ -551,17 +626,31 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
                 {run.errorCode && (
                   <Typography.Text type="danger">{pipelineErrorText(run.errorCode, run.errorMessage, t)}</Typography.Text>
                 )}
+                {run.mapTooLarge && (
+                  <span data-testid={`pipeline-run-too-large-${run.id}`}>
+                    <MapTooLargeLine tooLarge={run.mapTooLarge} />
+                  </span>
+                )}
                 {run.keptNote && (
                   <Typography.Text italic data-testid={`pipeline-run-kept-note-${run.id}`}>
                     {run.keptNote}
                   </Typography.Text>
                 )}
-                {run.warnings.map((warning) => (
+                {(run.warnings ?? []).map((warning) => (
                   <Typography.Text key={warning.code} type="secondary" data-testid={`pipeline-run-warning-${run.id}`}>
                     {pipelineWarningText(warning.code, warning.message, t)}
                   </Typography.Text>
                 ))}
-                {run.surveyUploadId && project.caveSurveyId && (
+                {run.releaseNumber != null && (
+                  <Typography.Text data-testid={`pipeline-run-release-${run.id}`}>
+                    {run.releaseUnchanged
+                      ? t('pipelines.releases.unchanged', { number: run.releaseNumber })
+                      : t('pipelines.releases.ofRun', { number: run.releaseNumber })}
+                  </Typography.Text>
+                )}
+                {/* A build from before releases wrote a survey version itself; later builds make a
+                    release, and only publishing it writes the cave. */}
+                {run.releaseNumber == null && run.surveyUploadId && project.caveSurveyId && (
                   <Link to={`/caves/${caveId}/surveys/${project.caveSurveyId}/uploads/${run.surveyUploadId}`}>
                     {t('pipelines.openVersion')}
                   </Link>
@@ -607,6 +696,18 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
                     </Button>
                   </Popconfirm>
                 )}
+                {run.canTryScale && (
+                  <Button size="small" onClick={() => setTrying(run)} data-testid={`pipeline-try-scale-${run.id}`}>
+                    {t('pipelines.trial.try')}
+                  </Button>
+                )}
+                {run.trialScale != null && run.status === 'succeeded' && !run.mapTooLarge && (
+                  <Button size="small" onClick={() => setUsingScale(run)} data-testid={`pipeline-use-scale-${run.id}`}>
+                    {run.definitionSource === 'repository'
+                      ? t('pipelines.trial.showChange')
+                      : t('pipelines.trial.use', { scale: scaleText(run.trialScale) })}
+                  </Button>
+                )}
                 {run.canRetry && run.status !== 'succeeded' && (
                   <Button
                     size="small"
@@ -629,6 +730,16 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
         ]}
       />
       {log && <StepLogDrawer runId={log.runId} step={log.step} onClose={() => setLog(null)} />}
+      {trying && <TrialScaleDialog run={trying} projectId={project.id} onClose={() => setTrying(null)} />}
+      {usingScale && (
+        <UseScaleDialog
+          run={usingScale}
+          caveId={caveId}
+          projectId={project.id}
+          canBuild={project.can.build}
+          onClose={() => setUsingScale(null)}
+        />
+      )}
       {keeping && (
         <KeepModal
           run={keeping}

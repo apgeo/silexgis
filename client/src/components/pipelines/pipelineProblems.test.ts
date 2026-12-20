@@ -5,7 +5,17 @@ import { describe, expect, it } from 'vitest';
 import i18n from '../../i18n';
 import en from '../../i18n/locales/en.json';
 import ro from '../../i18n/locales/ro.json';
-import { PIPELINE_REQUEST_ERROR_KEYS, codeTail, pipelineErrorText, pipelineWarningText, stepNameKey } from './pipelineProblems.ts';
+import {
+  PIPELINE_REQUEST_ERROR_KEYS,
+  codeTail,
+  pipelineErrorText,
+  pipelineRequestErrorText,
+  pipelineWarningText,
+  publishCodeKey,
+  publishCodeText,
+  stepNameKey,
+} from './pipelineProblems.ts';
+import { ApiError } from '../../api/client.ts';
 
 /**
  * Every code a build, a step or a refused request about a build can carry is declared once, on the
@@ -18,6 +28,28 @@ const lookup = (tree: unknown, key: string) =>
   key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], tree);
 
 describe("the wording for a build's problems", () => {
+  it('has an English and a Romanian sentence for every code publishing can refuse, withhold or pause with, and none for a code that is gone', () => {
+    const codes = [...server('SilexGis.Domain/Pipelines/Publishing/PublishCodes.cs').matchAll(/const string \w+ = "([a-z_]+\.[a-z_]+)"/g)].map(
+      (match) => match[1]!,
+    );
+    expect(codes.length).toBeGreaterThan(30);
+    for (const code of codes) {
+      expect(typeof lookup(en, publishCodeKey(code)), `en ${code}`).toBe('string');
+      expect(typeof lookup(ro, publishCodeKey(code)), `ro ${code}`).toBe('string');
+    }
+    for (const locale of [en, ro]) {
+      const kept = Object.entries(locale.pipelines.publishCodes).flatMap(([area, tails]) => Object.keys(tails).map((tail) => `${area}.${tail}`));
+      expect(kept.sort()).toEqual([...codes].sort());
+    }
+  });
+
+  it("says a refused publication's reason in the reader's words, and the server's for a code it does not know", () => {
+    expect(publishCodeText('pipeline_publish.in_progress', i18n.t)).toBe(i18n.t('pipelines.publishCodes.pipeline_publish.in_progress'));
+    expect(publishCodeText('pipeline_publish.in_progress', i18n.t)).not.toContain('pipelines.');
+    const refused = new ApiError(409, 'pipeline_publish.in_progress');
+    expect(pipelineRequestErrorText(refused, i18n.t)).toBe(i18n.t('pipelines.publishCodes.pipeline_publish.in_progress'));
+  });
+
   it('has an English and a Romanian sentence for every code a build or a step can end with', () => {
     const declared = server('SilexGis.Domain/Pipelines/PipelineFailureSentences.cs');
     const constants = new Map(
@@ -54,6 +86,13 @@ describe("the wording for a build's problems", () => {
       expect(typeof lookup(en, key), `en ${key}`).toBe('string');
       expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
     }
+  });
+
+  it('has wording for every refusal of a trial at a smaller scale and of taking its scale, in both languages', () => {
+    const declared = server('SilexGis.Api/Features/Pipelines/PipelineTrialEndpoints.cs');
+    const codes = [...declared.matchAll(/"(pipeline_run\.[a-z_]+)"/g)].map((match) => match[1]);
+    expect(codes.length).toBe(7);
+    expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
   });
 
   // The server always sends its own English sentence beside the code; a page that showed that first

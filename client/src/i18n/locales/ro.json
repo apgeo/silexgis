@@ -1056,7 +1056,13 @@
       "withdrawNamedConfirm": "Retragi numele „{{label}}” pentru stația {{station}}? Nicio adâncime raportată nu este plasată după el; doar iese din lista locurilor peșterii.",
       "unnamed": "Fără nume"
     },
-    "nothingIn3d": "Nimic de arătat în 3D încă: peștera nu are nicio intrare și niciun model topografic."
+    "nothingIn3d": "Nimic de arătat în 3D încă: peștera nu are nicio intrare și niciun model topografic.",
+    "watch": {
+      "off": "Urmărește",
+      "on": "Urmărită",
+      "help": "Primește o înștiințare când harta acestei peșteri este actualizată",
+      "failed": "Urmărirea nu a putut fi schimbată. Încearcă din nou."
+    }
   },
   "entrances": {
     "loadFailed": "Intrările acestei peșteri nu au putut fi citite acum. Asta nu spune nimic despre dacă are vreuna.",
@@ -2073,7 +2079,11 @@
       "submit": "Redesenează",
       "queued": "Planșa se desenează din nou."
     },
-    "tabImports": "Importuri"
+    "tabImports": "Importuri",
+    "replaceFile": "Înlocuiește fișierul…",
+    "replaceQueued": "Planșa se desenează din noul fișier.",
+    "sourceKindChanged": "Înlocuiți un PDF cu un PDF și o imagine cu o imagine.",
+    "replacedByRepository": "Acesta este scris de un depozit. Următoarea publicare îl va înlocui din nou."
   },
   "mapEdit": {
     "phoneStart": "Editează",
@@ -5432,6 +5442,7 @@
         "uploadReviewed": "Un verificator a decis asupra a ceva ce am încărcat",
         "expeditionUpdate": "O expediție pe lista căreia mă aflu este modificată sau anulată",
         "storageAlert": "Spațiul de stocare se umple: o limită sau un disc a trecut un prag de avertizare (administratori)",
+        "mapUpdated": "Harta unei peșteri pe care o urmăresc a fost actualizată",
         "tripPlanning": "Sunt invitat la o tură sau la un eveniment de club, se schimbă o tură la care particip, o tură are nevoie de un acces pe care îl pot acorda sau se apropie o tură ori un eveniment de club la care am răspuns",
         "commentReply": "Cineva răspunde la un comentariu scris de mine",
         "commentOnMine": "Cineva comentează la ceva ce îmi aparține",
@@ -6166,6 +6177,14 @@
       "name_notify_pipeline_project_handed_over": "Mi-a fost predat un depozit legat de o peșteră",
       "name_notify_pipeline_run_store_full": "Construirea unui depozit legat de o peșteră nu a pornit din lipsă de spațiu",
       "name_notify_pipeline_project_store": "Construirile unui depozit legat de o peșteră își umplu limita de spațiu",
+      "name_notify_pipeline_auto_publish_switched_off": "Publicarea automată a unui depozit legat de o peșteră a fost oprită de schimbarea altcuiva",
+      "name_notify_pipeline_auto_publish_taken_over": "Publicarea automată a unui depozit legat de o peșteră a fost preluată de altcineva",
+      "name_notify_cave_map_updated": "Harta unei peșteri pe care o urmăresc a fost actualizată",
+      "name_notify_pipeline_release_waiting": "O versiune a unui depozit legat de o peșteră așteaptă publicarea",
+      "name_notify_pipeline_publish_paused": "Publicarea automată a unui depozit legat de o peșteră este în pauză",
+      "name_notify_pipeline_model_unreadable": "Un model 3D publicat dintr-un depozit legat de o peșteră nu a putut fi citit",
+      "name_notify_pipeline_publish_failed": "Publicarea unui depozit legat de o peșteră a eșuat",
+      "name_notify_pipeline_publish_arrived": "Construcțiile unui depozit legat de o peșteră așteaptă acum publicarea",
       "name_notify_survey_upload_failed": "O topografie trimisă de tine nu a putut fi procesată",
       "name_notify_security_password_changed": "Parola a fost schimbată",
       "name_notify_security_email_changed": "Adresa de e-mail a fost schimbată",
@@ -6188,7 +6207,8 @@
         "general": "General",
         "heavy": "Lucrări grele",
         "render-node": "Noduri de randare",
-        "pipeline": "Construiri de depozite"
+        "pipeline": "Construiri de depozite",
+        "publish": "Publicări"
       },
       "queued": "În așteptare",
       "running": "În curs",
@@ -8496,7 +8516,8 @@
       "fetch": "Preluare",
       "inputs": "Citire",
       "compile": "Compilare",
-      "ingest": "Stocare"
+      "ingest": "Stocare",
+      "release": "Ediție"
     },
     "errors": {
       "git_auth": "Depozitul a refuzat numele de utilizator sau tokenul.",
@@ -8536,6 +8557,13 @@
       "file_export_unknown": "Fișierul de pipeline cere un rezultat pe care acest server nu îl produce.",
       "file_export_duplicate": "Fișierul de pipeline cere același rezultat de două ori.",
       "file_inputs_without_template": "Fișierul de pipeline dă valori de intrare, dar nu extinde niciun șablon căruia să i le dea.",
+      "file_targets_too_many": "Fișierul de pipeline numește mai multe ținte decât construiește acest server dintr-un depozit.",
+      "file_own_exports_required": "Fișierul de pipeline preia un fișier scris de exporturile proprii ale configurației, dar nu păstrează acele exporturi (ownExports: true).",
+      "file_take_extension": "Fișierul de pipeline preia un fișier de un tip care nu poate fi preluat: doar fișierele PDF, SVG, model, KML, CSV, SQL sau HTML pot fi preluate.",
+      "file_publish_mismatch": "Fișierul de pipeline publică un rezultat ca ceva ce acesta nu poate fi.",
+      "file_overlay_not_plan": "Fișierul de pipeline așază pe hartă altceva decât planul în PDF.",
+      "file_placement_unsupported": "Fișierul de pipeline așază o foaie de hartă după întinderea topografiei, ceea ce nu se face: o foaie se așază după propria georeferențiere sau de mână; folosiți placement: manual.",
+      "file_current_twice": "Fișierul de pipeline cere ca două modele de același fel să fie modelul curent al peșterii.",
       "template_unknown": "Fișierul de pipeline extinde un șablon pe care acest server nu îl are.",
       "template_inputs_invalid": "Fișierul de pipeline dă șablonului valori de intrare pe care acesta nu le acceptă.",
       "step_failed": "Pasul s-a încheiat cu o eroare.",
@@ -8549,7 +8577,7 @@
       "input_refused": "Datele de intrare ale pasului conțineau o legătură, așa că pasul nu a fost pornit.",
       "input_missing": "O dată de intrare a pasului nu mai este stocată, așa că pasul nu a fost pornit.",
       "store_full": "Pe server nu mai este loc pentru construiri, așa că pasul nu a fost pornit.",
-      "project_store_full": "Construirile acestui depozit au folosit tot spațiul permis și au rămas doar cele mai noi și cele păstrate, așa că această construire nu a fost pornită. Renunță la păstrarea unei construiri sau cere unui administrator să mărească limita.",
+      "project_store_full": "Construirile acestui depozit au folosit tot spațiul permis și au rămas doar cele mai noi, cele păstrate și cele ale edițiilor publicate, așa că această construire nu a fost pornită. Renunță la păstrarea unei construiri, publică o ediție mai nouă sau cere unui administrator să mărească limita.",
       "requirement_refused": "Pasul cere un mediu izolat pe care acest server nu i-l poate asigura, așa că nu a fost pornit.",
       "capability_missing": "Nimic de pe acest server nu poate rula acest fel de pas.",
       "step_type_unknown": "Construirea numește un fel de pas pe care această versiune nu îl are.",
@@ -8569,7 +8597,8 @@
       "archive_invalid": "Instantaneul commit-ului nu a putut fi citit ca arhivă.",
       "archive_too_large": "Instantaneul commit-ului este mai mare decât acceptă acest server.",
       "compiler_unavailable": "Compilatorul Therion nu a putut fi contactat.",
-      "template_retired": "Șablonul numit este retras."
+      "template_retired": "Șablonul numit este retras.",
+      "trial_needs_compiler": "O construire de probă are nevoie de un compilator care rulează izolat, iar acest server nu are niciunul, așa că nu s-a încercat nimic."
     },
     "reused": "Refolosită",
     "stopping": "Se oprește",
@@ -8599,7 +8628,7 @@
       "template_retired": "Șablonul numit este retras; construiește în continuare.",
       "template_local": "Acesta numește un șablon al acestei instalări; doar instalările care îl au pot construi acest fișier.",
       "validate_repository_unchecked": "Dacă configurația Therion este în depozit și dacă se compilează se află doar la construire.",
-      "unchanged": "Nu s-a schimbat nimic din ce citește această topografie. Rămâne versiunea făcută de o construire anterioară; nu s-a făcut alta nouă.",
+      "unchanged": "Nu s-a schimbat nimic din ce citește această topografie. Rămâne ediția înregistrată de o construire anterioară; nu s-a făcut alta nouă.",
       "cache_whole_commit": "SilexGIS nu a putut afla ce fișiere citește această construire, așa că o compilează din nou la fiecare commit.",
       "every_commit": "Această construire este setată să compileze fiecare commit, așa că a fost compilată orice s-ar fi schimbat.",
       "outputs_not_repeatable": "Compilarea acelorași fișiere a dat din nou alte rezultate. Construirea este păstrată; spuneți-i administratorului.",
@@ -8618,10 +8647,17 @@
       "superseded": "De atunci s-a făcut o construire mai nouă a acestui depozit; doar ultima construire poate fi rulată din nou.",
       "projectNotFound": "Depozitul nu mai este legat sau nu ai voie să îl vezi.",
       "disabled": "Această instalare nu mai construiește depozite.",
-      "forbidden": "Nu ai voie să faci asta cu acest depozit. Cere-i proprietarului său sau cuiva care îl administrează."
+      "forbidden": "Nu ai voie să faci asta cu acest depozit. Cere-i proprietarului său sau cuiva care îl administrează.",
+      "mapNotTooLarge": "Toate hărțile acestei construiri au fost desenate; nu este nevoie de o scară mai mică.",
+      "trialUnavailable": "Această construire a fost a altui depozit sau a altei ramuri decât cea pe care o construiește acum; construiește din nou depozitul.",
+      "trialScaleNotSmaller": "Dă un număr de scară mai mare decât cel la care s-a desenat: un număr mai mare desenează mai mic.",
+      "notATrial": "Această construire nu este o probă la altă scară.",
+      "trialNotDrawn": "Această probă nu a desenat toate hărțile; încearcă întâi o scară mai mică.",
+      "scaleInRepository": "Fișierele depozitului stabilesc scara; schimbă rândul arătat, în depozit.",
+      "scaleNotInSettings": "Șablonul acestui depozit stabilește singur scara; dă scara la toate setările."
     },
     "rights": {
-      "caveWriteRequired": "Construirea acestui depozit, sau schimbarea locului de unde este adus, cere și dreptul de a modifica peștera.",
+      "caveWriteRequired": "Schimbarea locului de unde este adus acest depozit, sau publicarea în peșteră, cere și dreptul de a modifica peștera.",
       "ownerUnconfirmed": "Doar proprietarul depozitului poate porni din nou construirile automate.",
       "handOverExceeds": "Doar proprietarul depozitului, un administrator deplin sau cineva care are toate drepturile asupra lui îl poate preda.",
       "ownerUnfit": "Acel cont nu ar putea construi acest depozit, deci nu îl poate deține.",
@@ -8639,7 +8675,10 @@
       "handedOver": "Predat.",
       "sourceLocked": "Schimbarea locului de unde este adus un depozit — adresa, ramura, numele de utilizator sau tokenul — cere dreptul de a modifica peștera.",
       "audienceLocked": "Schimbarea celor care văd acest depozit, sau a grupului său de speologie, cere dreptul de a-l administra.",
-      "addressNeedsToken": "Schimbarea adresei cere ca tokenul să fie scris din nou."
+      "addressNeedsToken": "Schimbarea adresei cere ca tokenul să fie scris din nou.",
+      "publish": "Publicare",
+      "publishWhoGives": "Doar proprietarul depozitului și un administrator deplin pot acorda dreptul de publicare, până când este acordat și altcuiva.",
+      "publishHelp": "Deținerea depozitului nu dă dreptul de publicare. Acordă-l celor care decid ce arată peștera — inclusiv ție."
     },
     "audience": {
       "title": "Cine îl vede",
@@ -8684,7 +8723,32 @@
       "outputId": "Numele rezultatului",
       "removeOutput": "Elimină acest rezultat",
       "addOutput": "Adaugă un rezultat",
-      "outputIdHint": "Un rezultat își păstrează numele de la o construire la alta; redenumirea lui face un rezultat nou."
+      "outputIdHint": "Un rezultat își păstrează numele de la o construire la alta; redenumirea lui face un rezultat nou.",
+      "addTarget": "Adaugă o țintă",
+      "removeTarget": "Elimină această țintă",
+      "targetTitle": "Ținta {{id}}",
+      "ownExports": "Păstrează exporturile proprii ale configurației",
+      "ownExportsHint": "Oprit: comenzile de export ale configurației sunt dezactivate și rulează doar cele ale SilexGIS.",
+      "ownExportsNeeded": "Un fișier propriu al proiectului este scris doar de exporturile proprii: păstrează-le.",
+      "caveRecord": "Fișa peșterii",
+      "caveRecordHint": "Dacă publicarea scrie valorile topografiei în fișa peșterii. Fiecare publicare care scrie una cere confirmarea ei.",
+      "caveRecordFigure": {
+        "length": "Lungimea topografiată",
+        "depth": "Adâncimea"
+      },
+      "caveRecordKeep": "Las-o cum este",
+      "caveRecordUpdate": "Scrie din topografie",
+      "addTaken": "Preia un fișier propriu al proiectului",
+      "takenPath": "Fișier, relativ la rădăcina depozitului",
+      "outputPublish": "Publicat ca",
+      "publishTo": {
+        "default": "Implicit pentru acest rezultat",
+        "none": "Doar descărcare",
+        "survey-model": "Model 3D",
+        "document": "Document",
+        "vector-layer": "Strat vectorial"
+      },
+      "alsoMapSheet": "Și foaie de hartă"
     },
     "templates": {
       "intro": "Șabloanele spun ce construiește un depozit legat: un formular de intrări și setările pe care le completează. Cele livrate se copiază, nu se modifică; cele proprii trec de la ciornă la publicat, iar o versiune publicată nu se mai schimbă.",
@@ -8701,8 +8765,8 @@
         "retired": "Retras"
       },
       "linkStates": {
-        "newer": "Șablon mai nou",
-        "newerHint": "Este publicată o versiune mai nouă a {{template}}. Deschide setările ca să treci la ea.",
+        "newer": "Șablon mai nou disponibil",
+        "newerHint": "Este publicată o versiune mai nouă a {{template}}, care poate publica în peșteră. Trecerea la ea e alegerea ta: deschide setările când o vrei.",
         "retired": "Șablon retras",
         "retiredHint": "{{template}} este retras. Construiește în continuare; nu mai este oferit altor depozite.",
         "missing": "Șablon lipsă",
@@ -8765,9 +8829,34 @@
           "everyCommit": {
             "title": "Compilează fiecare commit",
             "help": "Oprit: un commit care nu schimbă nimic din ce citește topografia păstrează versiunea făcută de un commit anterior. Pornit: fiecare commit este compilat și devine o versiune nouă."
+          },
+          "ownExports": {
+            "title": "Păstrează exporturile proprii ale proiectului",
+            "help": "Rulează și comenzile de export din configurația Therion, pe lângă cele ale SilexGIS."
+          },
+          "take": {
+            "title": "Fișiere proprii ale proiectului de preluat",
+            "help": "Fișiere scrise de exporturile proprii ale configurației, fiecare relativ la rădăcina depozitului.",
+            "member": {
+              "id": "Nume",
+              "path": "Fișier",
+              "to": "Publică ca"
+            }
+          },
+          "mapSheet": {
+            "title": "Așază planul pe hartă",
+            "help": "manual: așezat după georeferențierea proprie a planului, sau de mână o dată."
+          },
+          "length": {
+            "title": "Fișa peșterii: lungimea topografiată"
+          },
+          "depth": {
+            "title": "Fișa peșterii: adâncimea"
           }
         }
-      }
+      },
+      "addItem": "Adaugă",
+      "removeItem": "Elimină"
     },
     "templateErrors": {
       "not_found": "Acel șablon nu mai există.",
@@ -8860,8 +8949,289 @@
       "ingest": {
         "upload": "Importul ca versiune a topografiei",
         "archive": "Arhivarea commitului"
+      },
+      "release": {
+        "record": "Înregistrează ediția"
       }
-    }
+    },
+    "trial": {
+      "tag": "Probă {{scale}}",
+      "tagHint": "O construire de probă la o scară pe care depozitul nu o dă. Nu a făcut nicio versiune a topografiei și nu a schimbat nimic.",
+      "tooLarge": "Harta este prea mare pentru o pagină la {{scale}} (circa {{size}} m). Modelul 3D și celelalte desene au fost create.",
+      "tooLargeNoSize": "Harta este prea mare pentru o pagină la {{scale}}. Modelul 3D și celelalte desene au fost create.",
+      "try": "Încearcă o scară mai mică…",
+      "title": "Încearcă o scară mai mică",
+      "explanation": "Se face o construire de probă a aceluiași commit. Nu schimbă nici depozitul, nici topografia; decizi după aceea.",
+      "proposal": "{{scale}} — circa {{width}} × {{height}} m",
+      "ownScale": "Altă scară",
+      "ownScaleInvalid": "Dă un număr întreg mai mare decât {{drawnAt}} și cel mult {{max}}.",
+      "start": "Pornește proba",
+      "queued": "Construirea de probă a fost pusă în așteptare.",
+      "use": "Folosește {{scale}} de acum înainte…",
+      "showChange": "Arată modificarea de făcut…",
+      "useTitle": "Folosește {{scale}} de acum înainte",
+      "settingsExplanation": "Setările depozitului vor desena la {{scale}}. Următoarea construire refolosește compilarea acestei probe și face o versiune nouă a topografiei.",
+      "settingsExplanationBuild": "Setările depozitului vor desena la {{scale}}, iar depozitul este construit din nou: construirea refolosește compilarea acestei probe și face o versiune nouă a topografiei.",
+      "useInSettings": "Folosește {{scale}}",
+      "used": "Depozitul desenează acum la {{scale}}.",
+      "usedAndBuilding": "Depozitul desenează acum la {{scale}}; construirea a fost pusă în așteptare.",
+      "repositoryChangeLine": "Depozitul stabilește singur scara. Schimbă rândul {{line}} din {{file}} în:",
+      "repositoryAddAfter": "Depozitul decide singur construirea. Adaugă după rândul {{line}} din {{file}}:",
+      "repositoryChangeFile": "Depozitul stabilește singur scara, în {{file}}. Dă-i:",
+      "repositoryFileHint": "SilexGIS nu scrie în depozit: fă commit cu modificarea, iar următoarea construire desenează la noua scară.",
+      "repositoryLayoutHint": "Aceasta este scara layoutului propriu al proiectului, din configurația sa Therion. Fă commit cu modificarea, iar următoarea construire desenează la noua scară.",
+      "orInSettings": "Sau stabilește {{scale}} în setările acestui depozit: layoutul depozitului nu mai este folosit atunci pentru scară.",
+      "editRequired": "Doar cineva care poate schimba setările acestui depozit poate prelua scara în ele."
+    },
+    "writtenBy": "Scris de depozitul {{name}} · ediția {{number}}",
+    "publish": {
+      "action": "Publică…",
+      "title": "Publică ediția {{number}}",
+      "rollbackTitle": "Revino la ediția {{number}}",
+      "confirm": "Publică",
+      "live": "Publicat: ediția {{number}} · {{date}} · de {{name}}",
+      "liveNoName": "Publicat: ediția {{number}} · {{date}}",
+      "nothingYet": "Nimic publicat încă",
+      "waiting": "Ediția {{number}} este construită și așteaptă publicarea",
+      "askSomebody": "Cere cuiva care are dreptul de publicare pe acest depozit",
+      "givePublish": "Acordă dreptul de publicare…",
+      "applying": "Se publică ediția {{number}}…",
+      "queued": "Ediția {{number}} așteaptă la rând pentru publicare…",
+      "livePerTarget": "{{target}}: ediția {{number}}",
+      "nothingForTarget": "{{target}}: nimic publicat",
+      "changedByHand": "Modificat manual după ediția {{number}} — va fi înlocuit",
+      "changedByHandRow": "Modificat manual — următoarea publicare îl înlocuiește",
+      "changedMeanwhile": "S-a modificat în timp ce se pregătea publicarea. Publică din nou.",
+      "detached": "Scos din documentele peșterii: localizarea peșterii este protejată",
+      "attachedElsewhere_one": "Atașat și la încă un element; cititorii lui îl pot deschide",
+      "attachedElsewhere": "Atașat și la alte {{count}} elemente; cititorii lor îl pot deschide",
+      "tieRestored": "Legat din nou de peșteră",
+      "needsProtecting": "Localizarea acestei peșteri este acum protejată. Planul publicat este încă partajat ca înainte — publică din nou ca să-l faci privat.",
+      "modelUnreadable": "Noul model 3D nu a putut fi citit",
+      "adopts": "Modelul versiunii de topografie {{version}} trece la acest depozit; pagina acelei versiuni nu îl va mai afișa.",
+      "adoptsUnnamed": "Modelul unei versiuni anterioare de topografie trece la acest depozit; pagina acelei versiuni nu îl va mai afișa.",
+      "adoptedOnVersion": "Modelul 3D al acestei versiuni a fost preluat de publicările depozitului",
+      "openModel": "Deschide modelul",
+      "previewIsAdvice": "Ceea ce apare aici este verificat din nou după copierea fișierelor.",
+      "outcome": {
+        "create": "Nou",
+        "update": "Înlocuit",
+        "unchanged": "Neschimbat",
+        "withheld": "Reținut",
+        "download": "Doar descărcare"
+      },
+      "narrowed": "Făcut privat: localizarea peșterii este protejată",
+      "stationLinksLater": "Legăturile către stații sunt verificate după publicare",
+      "stationLinksLost_one": "O legătură indică o stație care nu mai există în noul model",
+      "stationLinksLost": "{{count}} legături indică stații care nu mai există în noul model",
+      "power": {
+        "currentModel": "Fă din acesta modelul 3D curent al peșterii. Axa de pe hartă îl urmează.",
+        "currentModelFromRepository": "Modelul curent este acum cel al depozitului {{name}}.",
+        "currentModelFromOtherRepository": "Modelul curent este acum al altui depozit.",
+        "currentModelFromPerson": "Modelul curent este acum unul ales manual de cineva.",
+        "caveRecord": "Scrie în fișa peșterii",
+        "caveRecordProtected": "Toți cei care pot vedea fișa acestei peșteri vor vedea aceste valori, inclusiv cei cărora nu li se arată unde se află peștera.",
+        "recordWrittenByRepository": "Valoarea existentă a fost scrisă de depozitul {{name}}.",
+        "recordWrittenByOtherRepository": "Valoarea existentă a fost scrisă de alt depozit.",
+        "recordWrittenByPerson": "Valoarea existentă a fost introdusă de o persoană.",
+        "newMapSheet": "Adaugă pe hartă o planșă a planului",
+        "newVectorLayer": "Adaugă pe hartă un strat vectorial"
+      },
+      "powersTitle": "Această publicare are nevoie de acordul tău pentru:",
+      "record": {
+        "length": "Lungime topografiată",
+        "depth": "Denivelare"
+      },
+      "recordTitle": "Fișa peșterii",
+      "recordChange": "{{old}} → {{new}}",
+      "metres": "{{value}} m",
+      "empty": "gol",
+      "agreement": {
+        "notDeclared": "nimic introdus cu care să se compare",
+        "notComputed": "topografia nu dă această valoare",
+        "agrees": "se potrivește cu topografia",
+        "disagrees": "diferă de topografie"
+      },
+      "sheetCost": "O planșă păstrează planul a doua oară și este redesenată la fiecare publicare.",
+      "accountHeld": "Ce publici este înregistrat pe numele tău; contul tău nu poate fi șters cât timp este publicatorul unei versiuni de topografie.",
+      "rollbackStopsAuto": "Publicarea automată va fi oprită.",
+      "targetsChoice": "Publică aceste ținte",
+      "targetLive": "acum: ediția {{number}}",
+      "targetNothing": "acum: nimic publicat",
+      "target": "Ținta {{target}}",
+      "output": "Rezultat",
+      "what": "Ce devine",
+      "happens": "Ce se întâmplă",
+      "role": {
+        "model": "Model 3D",
+        "document": "Document",
+        "map-sheet": "Planșă",
+        "vector-layer": "Strat vectorial",
+        "download": "Descărcare"
+      },
+      "loading": "Se calculează ce ar face publicarea…",
+      "loadFailed": "Nu s-a putut calcula ce ar face publicarea.",
+      "nothingChosen": "Alege cel puțin o țintă.",
+      "done": "Ediția {{number}} este publicată.",
+      "failed": "Publicarea ediției {{number}} nu s-a încheiat: {{reason}}",
+      "resultTitle": "Ce a făcut publicarea",
+      "resultAdvice": "Un rând poate apărea aici ca reținut deși previzualizarea îl oferea: s-a modificat în timp ce se copiau fișierele.",
+      "open": "Deschide",
+      "close": "Închide",
+      "readingFailed": "Modelul nu a putut fi citit",
+      "rollbackAction": "Revino…",
+      "column": "Publicat",
+      "notOnCaveDocuments": "Nu a fost adăugat la documentele peșterii, pentru că locația peșterii este protejată. Cei care au voie să vadă unde se află peștera îl iau de pe cardul depozitului."
+    },
+    "mode": {
+      "title": "Publicare",
+      "manual": "Manual",
+      "manualHint": "Fiecare ediție este publicată de cineva care are dreptul de publicare.",
+      "afterApproval": "După o modificare aprobată",
+      "afterApprovalNote": "În SilexGIS nu se poate încă aproba o modificare, deci nimic nu se publică automat până atunci.",
+      "everyBuild": "Fiecare construire reușită",
+      "everyBuildWarning": "Tot ce ajunge pe ramură ajunge la peșteră fără să se uite cineva. Alege asta doar pentru un depozit în a cărui ramură ai încredere.",
+      "everyBuildAgree": "Am înțeles",
+      "paused": "Publicarea automată este în pauză: {{reason}}",
+      "standingLimits": "După prima publicare, publicarea automată nu adaugă nimic nou și nu preia nimic stabilit de altcineva — acestea așteaptă o persoană.",
+      "willSwitchOff": "Publicarea automată rulează cu contul {{name}}. Salvarea acestei modificări o va opri.",
+      "willTakeOver": "Publicarea automată rulează cu contul {{name}}. Salvarea acestei modificări va face ca ea să ruleze cu contul tău.",
+      "switchedOff": "Publicarea automată a fost oprită.",
+      "takenOver": "Publicarea automată rulează acum în numele tău. Spune ce are voie să facă.",
+      "powersTitle": "Publicarea automată are voie și să:",
+      "line": {
+        "manual": "Publicare: manuală",
+        "afterApproval": "Publicare: după o modificare aprobată, cu contul {{name}}",
+        "everyBuild": "Publicare: la fiecare construire reușită, cu contul {{name}}"
+      },
+      "change": "Schimbă…",
+      "save": "Salvează",
+      "saved": "Publicarea este setată."
+    },
+    "powers": {
+      "current-model": "facă un model curent",
+      "cave-record": "scrie în fișa peșterii",
+      "new-map-sheet": "adauge o planșă",
+      "new-vector-layer": "adauge un strat vectorial"
+    },
+    "releases": {
+      "title": "Ediții",
+      "open": "Ediții…",
+      "live": "Publicată",
+      "liveFor": "Publicată: {{targets}}",
+      "newest": "Cea mai nouă",
+      "filesGone": "Fișiere șterse",
+      "unchanged": "Neschimbat (ediția {{number}})",
+      "ofRun": "Ediția {{number}}",
+      "compare": "Compară cu…",
+      "rollback": "Revino…",
+      "publications": "Publicări",
+      "number": "Ediție",
+      "commit": "Commit",
+      "date": "Înregistrată",
+      "figures": "Valori",
+      "figure": "{{target}}: lungime {{length}}, denivelare {{depth}}",
+      "archiveOnly": "Doar arhivă",
+      "missing": "Lipsesc: {{outputs}}",
+      "files": "Fișiere",
+      "filesTitle": "Fișierele ediției {{number}}",
+      "empty": "Nicio ediție încă. Fiecare construire înregistrează una.",
+      "loadFailed": "Edițiile nu au putut fi încărcate.",
+      "publicationsEmpty": "Nimic publicat încă.",
+      "publicationNumber": "Publicare",
+      "publicationRelease": "Ediție",
+      "publishedBy": "De",
+      "publishedAt": "Când",
+      "how": "Cum",
+      "howValues": {
+        "manual": "Manual",
+        "automatic": "Automat"
+      },
+      "kinds": {
+        "publish": "Publicare",
+        "rollback": "Revenire"
+      },
+      "statusValues": {
+        "applying": "În curs",
+        "applied": "Aplicată",
+        "failed": "Eșuată"
+      },
+      "compareTitle": "Ediția {{number}} și ediția {{with}}",
+      "compareChoose": "Compară ediția {{number}} cu",
+      "compareState": {
+        "onlyHere": "Doar în ediția {{number}}",
+        "onlyThere": "Doar în ediția {{number}}",
+        "equal": "La fel",
+        "different": "Diferit"
+      },
+      "compareFigures": "Valori",
+      "compareDifference": "Diferență",
+      "compareFailed": "Cele două ediții nu au putut fi comparate.",
+      "download": "Descarcă",
+      "size": "{{size}}",
+      "target": "Țintă"
+    },
+    "targetsTitle": "Ținte",
+    "targetsLive": "Publicat",
+    "slots": {
+      "title": "Ce scrie acest depozit",
+      "download": "Descarcă",
+      "output": "Rezultat",
+      "what": "Ce este",
+      "release": "Ediție",
+      "open": "Deschide",
+      "gone": "Dispărut — următoarea publicare îl face din nou",
+      "retired": "Nu se mai publică: rezultatul a fost redenumit sau scos",
+      "downloadFailed": "Fișierul nu a putut fi descărcat."
+    },
+    "publishCodes": {
+      "pipeline_project": {
+        "publish_right_required": "Nu ți s-a acordat dreptul de publicare pe acest depozit.",
+        "cave_write_required": "Publicarea în peșteră cere și dreptul de a modifica peștera."
+      },
+      "pipeline_publish": {
+        "publisher_unfit": "Publicarea nu este posibilă acum pentru acest cont.",
+        "publisher_gone": "Contul care publica automat nu mai există.",
+        "acknowledgement_required": "Această ediție face lucruri care au nevoie mai întâi de acordul tău.",
+        "acknowledge_unknown": "Acord necunoscut.",
+        "new_power": "Această ediție cere ceva ce publicarea automată nu are voie să facă.",
+        "model_unreadable": "Modelul 3D al ultimei publicări nu a putut fi citit. Revino la o ediție anterioară sau publică o construire care îl repară.",
+        "definition_changed": "A fost oprită pentru că sursa sau setările depozitului au fost schimbate de altcineva.",
+        "changed_meanwhile": "S-a modificat în timp ce se pregătea publicarea. Publică din nou.",
+        "in_progress": "O publicare a acestui depozit este în curs.",
+        "older_than_live": "Această ediție este mai veche decât ce este publicat. Revino la ea în schimb.",
+        "mode_not_offered": "Acest server nu publică automat fiecare construire.",
+        "target_unknown": "Ediția nu are o astfel de țintă.",
+        "current_twice": "Două ținte cer același lucru de la o peșteră.",
+        "cave_record_twice": "Două ținte cer același lucru de la o peșteră.",
+        "file_store_full": "Spațiul de fișiere al serverului este plin.",
+        "abandoned": "Publicarea nu s-a încheiat. Nu s-a schimbat nimic.",
+        "target_unbound": "Peștera de care era legată această țintă nu mai există sau este în coș.",
+        "output_missing": "Construirea nu a făcut acest fișier. Rămâne ce s-a publicat înainte.",
+        "create_forbidden": "Nu ai voie să creezi acest fel de element.",
+        "entity_busy": "Este în prelucrare. Publică din nou după ce se termină.",
+        "cave_protected": "Acest server nu face strat vectorial pentru o peșteră cu localizarea protejată.",
+        "not_georeferenced": "Topografia nu are sistem de coordonate, deci nu poate fi așezată pe hartă.",
+        "figure_missing": "Jurnalul construirii nu dă această valoare.",
+        "figure_out_of_range": "Valoarea este în afara celor acceptate de fișa peșterii."
+      },
+      "pipeline_release": {
+        "not_found": "Negăsit.",
+        "files_gone": "Fișierele acestei ediții au fost șterse odată cu construirea ei."
+      },
+      "pipeline_publication": {
+        "not_found": "Negăsit."
+      },
+      "pipeline_target": {
+        "not_found": "Negăsit."
+      },
+      "pipeline_latest": {
+        "not_published": "Nimic din acest rezultat nu este publicat încă.",
+        "output_unknown": "Nicio ediție nu a avut acest rezultat.",
+        "target_required": "Mai multe ținte au acest rezultat: spune care."
+      }
+    },
+    "writtenByNoRelease": "Scris de depozitul {{name}}"
   },
   "surveySources": {
     "loadFailed": "Sursele arhivate ale acestei peșteri nu au putut fi citite acum. Asta nu spune nimic despre dacă a fost arhivată vreuna.",

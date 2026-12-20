@@ -88,6 +88,7 @@ vi.mock('../../api/hooks.ts', () => ({
 // (each factory is written out because vi.mock calls are hoisted above any const they would share)
 vi.mock('../../components/attachments/AttachmentSection.tsx', () => ({ default: () => null }));
 vi.mock('../../components/history/HistoryPanel.tsx', () => ({ default: () => null }));
+vi.mock('../../components/caves/CaveWatchButton.tsx', () => ({ default: () => null }));
 vi.mock('../../components/permissions/PermissionsModal.tsx', () => ({
   default: (props: PermissionsDialogProps) => {
     permissionsModal(props);
