@@ -316,6 +316,19 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
 - Un depozit își poate descrie singur construirea într-un fișier `silexgis.pipeline.yaml` aflat
   la rădăcina lui: ce configurație, ce scară, ce rezultate. Un commit care are acest fișier este
   construit după fișier, nu după card — vezi [Fișierul de pipeline](pipeline-file.md).
+- Când o hartă este **prea mare pentru o pagină** la scara construirii, Therion face totuși modelul
+  3D și celelalte desene, iar construirea spune asta, cu cât de mare ar fi fost pagina, aproximativ.
+  **Încearcă o scară mai mică…** oferă până la trei scări care, după mărimea măsurată a peșterii,
+  ar încăpea, cu mărimea planului la fiecare, sau o scară aleasă de tine. Pornește o **construire
+  de probă**: același commit la acea scară, marcat *Probă 1:2000* în listă. O probă nu face nicio
+  versiune a topografiei și nu schimbă nici depozitul, nici setările cardului; fișierele ei sunt
+  păstrate și se descarcă la fel ca ale oricărei construiri. Proba cere aceleași drepturi ca
+  o construire.
+- O probă care a desenat toate hărțile oferă **Folosește 1:2000 de acum înainte…**. Unde scara vine
+  din setările cardului, acestea se schimbă — e nevoie de dreptul de a modifica setările depozitului
+  —, iar următoarea construire refolosește compilarea probei și face noua versiune. Unde scara vine
+  din fișierele depozitului (`silexgis.pipeline.yaml` sau layout-ul configurației Therion),
+  SilexGIS nu scrie în depozit: arată fișierul, rândul și textul de pus în commit.
 
 Un depozit nu poate fi dezlegat cât timp o construire a lui este în curs — oprește întâi
 construirea. Dezlegarea unui depozit lasă la peșteră topografia construită și toate versiunile ei. O

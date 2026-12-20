@@ -307,6 +307,18 @@ of a survey of the cave, exactly as if somebody had uploaded it.
 - A repository can describe its own build in a `silexgis.pipeline.yaml` file at its root: which
   configuration, which scale, which outputs. A commit with that file is built from the file and
   not from the card — see [The pipeline file](pipeline-file.md).
+- When a map is **too large for a page** at the build's scale, Therion still makes the 3D model
+  and the other drawings, and the build says so with about how large the page would have been.
+  **Try a smaller scale…** offers up to three scales reckoned from the cave's measured size to fit,
+  with the plan's size at each, or a scale of your own. It starts a **trial build**: the same commit
+  at that scale, marked *Trial 1:2000* in the list. A trial makes no version of the survey and
+  changes neither the repository nor the card's settings; its files are kept and downloaded like
+  any build's. Trying needs what building needs.
+- A trial that drew every map offers **Use 1:2000 from now on…**. Where the card's settings give the
+  scale, this changes them — it needs the right to edit the repository's settings — and the next
+  build reuses the trial's compile and makes the new version. Where the repository's own files give
+  the scale (its `silexgis.pipeline.yaml`, or the layout of its Therion configuration), SilexGIS does
+  not write to the repository: it shows the file, the line and the text to commit instead.
 
 A repository cannot be unlinked while a build of it is under way — stop the build first. Unlinking
 a repository leaves the survey it built, and every version of it, with the cave. A version a build
