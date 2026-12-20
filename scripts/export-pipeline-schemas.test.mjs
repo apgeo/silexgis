@@ -21,6 +21,18 @@ describe('the pipeline schema export', () => {
     }
   });
 
+  it('publishes the keys a file uses for several targets, its own exports and publishing', () => {
+    const file = JSON.parse(readFileSync(join(defaultOut, 'therion-1.json'), 'utf8'));
+    const target = file.$defs.target.properties;
+    assert.ok(target.ownExports && target.caveRecord, 'a target keeps its own exports and writes the cave record');
+    assert.equal(file.properties.targets.maxItems, 16);
+    const branches = file.$defs.output.oneOf;
+    assert.ok(branches.some((b) => b.properties?.['from-thconfig']), 'an output can take a file of the own exports');
+    assert.deepEqual(file.$defs.publish.properties.to.enum, ['none', 'survey-model', 'document', 'vector-layer']);
+    const template = JSON.parse(readFileSync(join(defaultOut, 'pipeline-template-1.json'), 'utf8'));
+    assert.ok(template.$defs.record, 'a template input can be a list of records');
+  });
+
   it('asks the checker for each schema by name, never another way', () => {
     const [command, args] = printCommand('therion-1.json', null);
     assert.equal(command, 'dotnet');

@@ -23,6 +23,8 @@ import {
   launcherArgs,
   notOrdinary,
   outputHashes,
+  ownExportsTar,
+  ownExportsVerdict,
   parseArgs,
   parseHashes,
   parseLauncherReport,
@@ -85,9 +87,9 @@ describe('the compiler container check', () => {
       parseArgs(['--no-build', '--keep', '--image', 'x:y']), { build: false, keep: true, image: 'x:y', only: null, injectSecret: false });
     assert.equal(parseArgs(['--inject-secret']).injectSecret, true);
     assert.deepEqual([...parseArgs(['--only', '7,1']).only], [7, 1]);
-    assert.deepEqual([...parseArgs(['--only', '17']).only], [17]);
-    assert.equal(LAST_CHECK, 17);
-    assert.throws(() => parseArgs(['--only', '18']));
+    assert.deepEqual([...parseArgs(['--only', '18']).only], [18]);
+    assert.equal(LAST_CHECK, 18);
+    assert.throws(() => parseArgs(['--only', '19']));
     assert.throws(() => parseArgs(['--only', '0']));
     assert.throws(() => parseArgs(['--only', 'a']));
     assert.throws(() => parseArgs(['--only']));
@@ -245,6 +247,19 @@ describe('the compile launcher checks', () => {
     ];
     assert.deepEqual(descendants(tree, [40]).map((p) => p.pid), [40, 41, 42]);
     assert.deepEqual(descendants(tree, []).map((p) => p.pid), []);
+  });
+
+  it('lays the own-exports project out as a build does and reads where its files were written', () => {
+    const files = readTar(ownExportsTar([['spike.th', 'survey invented\nendsurvey\n'], ['spike.thconfig', 'source spike.th\n']]));
+    assert.deepEqual([...files.keys()].sort(), ['cave/silexgis-source.thconfig', 'cave/spike.th', 'silexgis-build.thconfig']);
+    assert.match(files.get('silexgis-build.thconfig').toString(), /^input "cave\/silexgis-source\.thconfig"$/m);
+    assert.match(files.get('cave/silexgis-source.thconfig').toString(), /-o outline\.kml$/m);
+
+    const answer = ['cave/outline.kml', 'cave/sub/own.lox', 'silexgis-out/build.3d'];
+    const log = answer.map((n) => `writing ${n} ... done`).join('\n');
+    assert.deepEqual(ownExportsVerdict(answer, log), []);
+    assert.equal(ownExportsVerdict(['outline.kml', 'cave/sub/own.lox', 'silexgis-out/build.3d'], log).length, 2);
+    assert.equal(ownExportsVerdict(answer, 'writing cave/outline.kml ... done').length, 2);
   });
 
   it('sends the secret in the header the service reads it from', () => {

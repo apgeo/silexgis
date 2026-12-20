@@ -63,6 +63,8 @@ export const specs = {
     'point-clouds.spec.ts',
     // The cave page's point-cloud dialog in its recording-folder form.
     'scan-recordings.spec.ts',
+    // The watch switch on a cave's page.
+    'cave-watch.spec.ts',
     // The list pages measured at a phone's width.
     'list-pages-phone.spec.ts',
   ],
@@ -129,6 +131,8 @@ export const specs = {
     'geodata-filters.spec.ts',
     // A map sheet drawn from a PDF, placed by its corners, and one that carries its own place.
     'georeferenced-sheet.spec.ts',
+    // A sheet's file replaced in place, its hand placement kept.
+    'map-sheet-replace.spec.ts',
   ],
   history: ['panel.spec.ts', 'map-editing.spec.ts'],
   imports: [
@@ -165,6 +169,8 @@ export const specs = {
   notifications: [
     'notifications.spec.ts', 'notification-health.spec.ts', 'announcements.spec.ts',
     'account-pages-phone.spec.ts',
+    // A cave watched from its page, and the settings row of the notice it asks for.
+    'cave-watch.spec.ts',
   ],
   photoLibraries: [
     'photo-library-smoke.spec.ts', 'photo-library-browse.spec.ts',
@@ -232,8 +238,11 @@ export const specs = {
   ],
   // Repositories linked to a cave and built into survey versions: the cave's repository tab, the
   // templates page, and the administrators' page of the builds' queue, compiler and file store.
+  // Publishing a release, the releases drawer, what publishing wrote, and the card's watch switch.
   pipelines: [
     'cave-repository.spec.ts', 'cave-repository-rights.spec.ts', 'pipeline-templates.spec.ts', 'admin-pipelines.spec.ts',
+    'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
+    'cave-repository-slots.spec.ts', 'cave-watch.spec.ts',
   ],
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.
@@ -388,9 +397,12 @@ export const clientAreas = {
   'client/src/pages/caves/CaveSurveysSection': 'surveyUploads',
   'client/src/pages/caves/CaveRepositoriesSection': 'pipelines',
   'client/src/api/hooks/pipelines': 'pipelines',
+  'client/src/api/hooks/caveWatch': 'caves',
   'client/src/pages/caves/RepositoryLinkDialog': 'pipelines',
   'client/src/pages/caves/pipelineFile': 'pipelines',
   'client/src/pages/caves/HandOverDialog': 'pipelines',
+  'client/src/pages/caves/PipelineScaleDialogs': 'pipelines',
+  'client/src/pages/caves/pipelineScale': 'pipelines',
   'client/src/components/pipelines/': 'pipelines',
   'client/src/pages/admin/PipelineQueuePage': 'pipelines',
   'client/src/api/aStepLogIsReadOnwardsAndStopsWhenWhole': 'pipelines',

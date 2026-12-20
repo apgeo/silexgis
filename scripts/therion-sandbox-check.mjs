@@ -73,6 +73,12 @@
 //      --confine none; and the container's process 1, whose environment also holds it, cannot be
 //      read under the launcher, which with --confine none it can (control). With --inject-secret the
 //      value is put into the compile's project on purpose, and this check must fail
+//  18  a configuration's own exports: a project laid out as a build lays one out — the build's
+//      configuration at the root inputting a copy of the project's own beside it — whose copy keeps
+//      its export lines writes each relative -o beside that copy (cave/outline.kml, cave/sub/own.lox),
+//      not at the root where the compile starts; the log names each from the project's root, and the
+//      answer carries them under those names. The build's own export at the root lands at the root
+//      (control)
 //
 // Usage:
 //   node scripts/therion-sandbox-check.mjs [--no-build] [--keep] [--image <tag>]
@@ -104,7 +110,7 @@ const heavyLock = '/srv/data/silexgis/heavy.lock';
 const scratchRoot = '/srv/data/silexgis/scratch/therion-sandbox-check';
 
 /** The number of the last check. */
-export const LAST_CHECK = 17;
+export const LAST_CHECK = 18;
 
 /** The header the service reads the shared secret from. */
 export const SECRET_HEADER = 'X-SilexGIS-Service-Secret';
@@ -480,6 +486,57 @@ async function compile(base, tar, epoch, config = 'spike.thconfig') {
   const files = readTar(body);
   const manifest = JSON.parse(files.get('result.json')?.toString('utf8') ?? 'null');
   return { manifest, hashes: outputHashes(files), log: files.get('therion.log')?.toString('utf8') ?? '' };
+}
+
+/**
+ * The invented fixture laid out as a build lays a repository out when it keeps the configuration's
+ * own exports: the fixture's sources in cave/, a copy of a configuration of the project's own beside
+ * them that exports with relative paths, and the build's configuration at the root that inputs it.
+ */
+export function ownExportsTar(fixtureFiles) {
+  const entries = [{ name: 'cave', directory: true }, { name: 'cave/sub', directory: true }, { name: 'silexgis-out', directory: true }];
+  for (const [name, data] of fixtureFiles) {
+    if (!name.endsWith('.thconfig')) entries.push({ name: `cave/${name}`, data });
+  }
+  entries.push({
+    name: 'cave/silexgis-source.thconfig',
+    data: 'encoding utf-8\nsource spike.th\nexport model -fmt kml -o outline.kml\nexport model -fmt loch -o sub/own.lox\n',
+  });
+  entries.push({ name: 'silexgis-build.thconfig', data: 'encoding utf-8\ninput "cave/silexgis-source.thconfig"\nexport model -fmt survex -o silexgis-out/build.3d\n' });
+  return writeTar(entries);
+}
+
+/** Where each expected output of check 18 was found: in the answer, and in the log's "writing" lines. */
+export function ownExportsVerdict(answerNames, log) {
+  const expected = ['cave/outline.kml', 'cave/sub/own.lox', 'silexgis-out/build.3d'];
+  const problems = [];
+  for (const name of expected) {
+    if (!answerNames.includes(name)) problems.push(`${name} is not in the answer`);
+    // A model's line is finished by its "done" a few lines later; the line that names it is what is read.
+    if (!new RegExp(`^writing ${name.replace(/[.]/g, '\\.')} \\.+`, 'm').test(log)) problems.push(`the log does not say it wrote ${name}`);
+  }
+  for (const wrong of ['outline.kml', 'sub/own.lox']) {
+    if (answerNames.includes(wrong)) problems.push(`${wrong} was written at the root, where the compile starts`);
+  }
+  return problems;
+}
+
+/** Check 18: where a configuration's own relative exports are written. Answers a PASS or FAIL line. */
+async function checkOwnExports(base) {
+  const fixture = readdirSync(fixtureDir).sort().map((name) => [name, readFileSync(join(fixtureDir, name))]);
+  const url = `${base}/compile?config=${encodeURIComponent('silexgis-build.thconfig')}&timeoutSeconds=600&sourceDateEpoch=${EPOCH}`;
+  const response = await call(url, { method: 'POST', headers: { 'content-type': 'application/x-tar' }, body: ownExportsTar(fixture) });
+  const body = Buffer.from(await response.arrayBuffer());
+  if (response.status !== 200) return `FAIL 18 own exports: the service answered ${response.status}: ${body.toString('utf8').slice(0, 300)}`;
+  const files = readTar(body);
+  const manifest = JSON.parse(files.get('result.json')?.toString('utf8') ?? 'null');
+  const log = files.get('therion.log')?.toString('utf8') ?? '';
+  if (!manifest?.succeeded) return `FAIL 18 own exports: the project did not compile (exit ${manifest?.exitCode})`;
+  const names = [...files.keys()];
+  const problems = ownExportsVerdict(names, log);
+  return problems.length === 0
+    ? 'PASS 18 own exports: an inputted configuration\'s relative -o is written beside it (cave/outline.kml, cave/sub/own.lox), named so in the log and the answer; the root\'s own export lands at the root (control)'
+    : `FAIL 18 own exports: ${problems.join('; ')} — the answer holds ${JSON.stringify(names)}; the log says ${JSON.stringify(log.split('\n').filter((l) => /writ/.test(l)))}`;
 }
 
 /** Runs a shell line inside the container as its own account; the line is the check's own, never input. */
@@ -1740,7 +1797,7 @@ async function main() {
       console.log(`FAIL 1 tar mode: ${e.message}`);
     }
 
-    // Checks 2 to 17; 16 restarts the service, so it comes last.
+    // Checks 2 to 18; 16 restarts the service, so it comes last.
     for (const [number, check] of [
       [2, () => checkConfinement(base, status, container)],
       [3, () => checkHardening(container)],
@@ -1757,6 +1814,7 @@ async function main() {
       [14, () => checkTcp(container)],
       [15, () => checkLimits(container)],
       [17, () => checkSecret(base, container, options.injectSecret)],
+      [18, () => checkOwnExports(base)],
       [16, () => checkFailClosed(base, container, compose, env)],
     ]) {
       if (options.only && !options.only.has(number)) continue;
