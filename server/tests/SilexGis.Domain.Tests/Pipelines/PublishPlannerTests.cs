@@ -49,8 +49,9 @@ public class PublishPlannerTests
         new(SlotId, target, output, role, current is null ? null : Entity, current, last, busy, georeferenced);
 
     private static PublishFacts Facts(IEnumerable<TargetFacts> targets, IEnumerable<SlotFacts>? slots = null,
-        PublisherPowers? powers = null, PublishSettings? settings = null) =>
-        new([.. targets], powers ?? new PublisherPowers(true, true, true), [.. slots ?? []], settings ?? new PublishSettings(false, false, false));
+        PublisherPowers? powers = null, PublishSettings? settings = null, IReadOnlyCollection<Guid>? protectedCovered = null) =>
+        new([.. targets], powers ?? new PublisherPowers(true, true, true), [.. slots ?? []], settings ?? new PublishSettings(false, false, false),
+            ProtectedCoveredCaves: protectedCovered);
 
     private static PublishAsk Ask(IReadOnlyList<string>? targets = null, bool rollback = false, IReadOnlySet<string>? agreed = null,
         Dictionary<string, CaveRecordAsk>? record = null, IReadOnlySet<StagedFor>? staged = null) =>
@@ -95,6 +96,19 @@ public class PublishPlannerTests
     }
 
     [Fact]
+    public void A_release_of_sources_alone_is_refused_unless_the_publisher_may_write_the_links_own_cave()
+    {
+        var sources = new ReleaseManifest(4, [], [], [], new Dictionary<string, TargetFigures>(), ArchiveOnly: true);
+
+        PublishPlanner.Plan(sources, Facts([]), Ask()).Refusal.ShouldBe(PublishCodes.CaveWriteRequired);
+        PublishPlanner.Plan(sources, Facts([]), Ask(targets: [])).Refusal.ShouldBe(PublishCodes.CaveWriteRequired);
+        var writable = Facts([]) with { ArchiveCaveWritable = true };
+        var plan = PublishPlanner.Plan(sources, writable, Ask());
+        plan.Refusal.ShouldBeNull();
+        plan.Actions.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Two_targets_of_one_cave_asking_the_current_mark_of_one_kind_are_refused()
     {
         var release = Release(1,
@@ -129,6 +143,21 @@ public class PublishPlannerTests
         plan.Refusal.ShouldBeNull();
         plan.Actions.Count.ShouldBe(2);
         plan.Actions.ShouldAllBe(a => a.Kind == PublishActionKind.Withheld && a.Code == PublishCodes.TargetUnbound);
+    }
+
+    [Fact]
+    public void A_slot_of_another_cave_than_its_targets_is_withheld()
+    {
+        var release = Release(1, Output("main", "plan", "document"));
+        var elsewhere = Slot("plan", PipelineSlotRole.Document, OldHash, OldHash) with { CaveId = OtherCave };
+
+        var withheld = Single(PublishPlanner.Plan(release, Facts([Target()], [elsewhere]), Ask()));
+
+        withheld.Kind.ShouldBe(PublishActionKind.Withheld);
+        withheld.Code.ShouldBe(PublishCodes.SlotOfAnotherCave);
+        // The slot of the target's own cave is written as ever.
+        Single(PublishPlanner.Plan(release, Facts([Target()], [elsewhere with { CaveId = Cave }]), Ask()))
+            .Kind.ShouldBe(PublishActionKind.Update);
     }
 
     [Fact]
@@ -194,6 +223,26 @@ public class PublishPlannerTests
     }
 
     [Fact]
+    public void What_may_be_created_is_read_per_target_from_its_own_caves_powers_whatever_the_order()
+    {
+        var release = Release(4, Output("a", "plan", "document"), Output("b", "plan", "document"));
+        TargetFacts Fed(string id, Guid cave, bool mayCreate) => Target(id, cave) with
+        {
+            Powers = new PublisherPowers(mayCreate, mayCreate, mayCreate),
+        };
+
+        foreach (var targets in new[] { new[] { Fed("a", Cave, true), Fed("b", OtherCave, false) }, new[] { Fed("b", OtherCave, false), Fed("a", Cave, true) } })
+        {
+            var plan = PublishPlanner.Plan(release, Facts(targets, powers: new PublisherPowers(false, false, false)), Ask());
+            plan.Refusal.ShouldBeNull();
+            plan.Actions.Single(x => x.TargetId == "a").Kind.ShouldBe(PublishActionKind.Create);
+            var b = plan.Actions.Single(x => x.TargetId == "b");
+            b.Kind.ShouldBe(PublishActionKind.Withheld);
+            b.Code.ShouldBe(PublishCodes.CreateForbidden);
+        }
+    }
+
+    [Fact]
     public void A_thing_being_processed_is_withheld_as_busy()
     {
         var release = Release(2, Output("main", "plan", "document", placement: "manual"));
@@ -225,6 +274,42 @@ public class PublishPlannerTests
     {
         var withheld = Single(PublishPlanner.Plan(
             Release(1, Output("main", "outline", "vector-layer", path: "outline.kml")), Facts([Target(isProtected: true)]), Ask()));
+
+        withheld.Kind.ShouldBe(PublishActionKind.Withheld);
+        withheld.Code.ShouldBe(PublishCodes.CaveProtected);
+    }
+
+    /// <summary>
+    /// A target's configuration may draw every cave the repository covers into its own file, so a
+    /// layer is not made of an open cave while the release or the publication also covers a protected
+    /// one — said by the plan, so the preview names it, and not only by the layer writer at the end.
+    /// </summary>
+    [Fact]
+    public void No_vector_layer_is_made_while_the_repository_also_covers_a_protected_cave()
+    {
+        var release = Release(1, Output("main", "outline", "vector-layer", path: "outline.kml"), Output("main", "notes", "document"));
+
+        var plan = PublishPlanner.Plan(release, Facts([Target()], protectedCovered: [OtherCave]), Ask());
+
+        var layer = plan.Actions.Single(a => a.Role == PipelineSlotRole.VectorLayer);
+        layer.Kind.ShouldBe(PublishActionKind.Withheld);
+        layer.Code.ShouldBe(PublishCodes.CoveredCaveProtected);
+        // Only the layer: the target's document is made as ever.
+        plan.Actions.Single(a => a.Role == PipelineSlotRole.Document).Kind.ShouldBe(PublishActionKind.Create);
+        // The fixture: with no protected cave covered, the same layer is made.
+        Single(PublishPlanner.Plan(Release(1, Output("main", "outline", "vector-layer", path: "outline.kml")), Facts([Target()]), Ask()))
+            .Kind.ShouldBe(PublishActionKind.Create);
+    }
+
+    /// <summary>
+    /// The target's own cave among the protected caves covered is the target's cave protected, as the
+    /// layer writer reads it: by the cave's own mark and its ancestry, whatever the derived flag says.
+    /// </summary>
+    [Fact]
+    public void A_target_whose_own_cave_is_among_the_protected_caves_covered_makes_no_vector_layer_of_it()
+    {
+        var withheld = Single(PublishPlanner.Plan(
+            Release(1, Output("main", "outline", "vector-layer", path: "outline.kml")), Facts([Target()], protectedCovered: [Cave]), Ask()));
 
         withheld.Kind.ShouldBe(PublishActionKind.Withheld);
         withheld.Code.ShouldBe(PublishCodes.CaveProtected);
@@ -306,8 +391,18 @@ public class PublishPlannerTests
         fromRepository.StandingMayGive.ShouldBeFalse();
 
         // The slot's own model holds it already: nothing moves, nothing is asked.
-        PublishPlanner.Plan(release, Facts([Target(mark: new HeldBy(Holder.ThisLink))], [Slot("lox", PipelineSlotRole.Model, OldHash, OldHash)]), Ask())
+        PublishPlanner.Plan(release, Facts([Target(mark: new HeldBy(Holder.ThisLink, SlotId: SlotId))], [Slot("lox", PipelineSlotRole.Model, OldHash, OldHash)]), Ask())
             .PowersAsked.ShouldBeEmpty();
+
+        // Another model of this link holds it: the mark moves, so it is asked — and may be given standing.
+        var fromOwnOther = PublishPlanner.Plan(
+                release,
+                Facts([Target(mark: new HeldBy(Holder.ThisLink, SlotId: Guid.Parse("00000000-0000-7000-8000-00000000510b")))],
+                    [Slot("lox", PipelineSlotRole.Model, OldHash, OldHash)]),
+                Ask())
+            .PowersAsked.ShouldHaveSingleItem();
+        fromOwnOther.Name.ShouldBe(PublishPowers.CurrentModel);
+        fromOwnOther.StandingMayGive.ShouldBeTrue();
     }
 
     [Fact]

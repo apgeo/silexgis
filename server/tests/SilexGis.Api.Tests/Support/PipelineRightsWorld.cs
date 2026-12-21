@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -200,7 +201,8 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
         bool clearToken = false,
         bool watching = false,
         string? visibility = null,
-        Guid? cavingGroupId = null) => new
+        Guid? cavingGroupId = null,
+        JsonObject? definition = null) => new
         {
             name,
             repositoryUrl = url,
@@ -208,18 +210,18 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
             username,
             token,
             clearToken,
-            definition = DefaultSettings.Document(),
+            definition = definition ?? DefaultSettings.Document(),
             watching,
             visibility,
             cavingGroupId,
         };
 
     public async Task<JsonElement> LinkAsync(Guid caveId, string url, string by = "owner", string? token = null,
-        bool watching = false, string? visibility = null, Guid? cavingGroupId = null)
+        bool watching = false, string? visibility = null, Guid? cavingGroupId = null, JsonObject? definition = null)
     {
         var response = await this[by].Client.PostAsJsonAsync(
             $"/api/v1/caves/{caveId}/pipeline-projects",
-            LinkBody(url, token: token, watching: watching, visibility: visibility, cavingGroupId: cavingGroupId));
+            LinkBody(url, token: token, watching: watching, visibility: visibility, cavingGroupId: cavingGroupId, definition: definition));
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }

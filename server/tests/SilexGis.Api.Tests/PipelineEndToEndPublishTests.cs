@@ -185,6 +185,23 @@ public sealed class PipelineEndToEndPublishTests(PostgresFixture postgres) : IAs
         var protect = await world["owner"].Client.PutWithIfMatchAsync($"/api/v1/caves/{caveId}", CaveBody(locationProtected: true));
         protect.StatusCode.ShouldBe(HttpStatusCode.OK, await protect.Content.ReadAsStringAsync());
         (await reader.Client.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        // Protecting the cave narrowed the drawing in the same save, before any publication tends it:
+        // private, and not listed to the reader on the cave it still hangs on.
+        (await world.DbAsync(db => db.Documents.AsNoTracking().Where(d => d.Id == documentId).Select(d => d.Visibility).SingleAsync()))
+            .ShouldBe(Visibility.Private);
+        var hung = await reader.Client.GetAsync($"/api/v1/attachments?entityType=feature&entityId={caveId}");
+        hung.StatusCode.ShouldBe(HttpStatusCode.OK, await hung.Content.ReadAsStringAsync());
+        var listed = await hung.Content.ReadAsStringAsync();
+        var fileIds = await world.DbAsync(db => (
+                from version in db.DocumentVersions.AsNoTracking()
+                where version.DocumentId == documentId
+                join file in db.StoredFiles.AsNoTracking() on version.Id equals file.DocumentVersionId
+                select file.Id)
+            .ToListAsync());
+        fileIds.ShouldNotBeEmpty();
+        fileIds.ShouldAllBe(id => !listed.Contains(id.ToString()));
+        listed.ShouldNotContain(documentId.ToString());
         (await placer.Client.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await publisher.Client.GetAsync($"/api/v1/documents/{documentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }

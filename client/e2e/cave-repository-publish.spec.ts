@@ -83,7 +83,7 @@ test('a built release is published from the repository card, and the card says w
   await card.getByRole('button', { name: 'Build now' }).click();
   await card.getByRole('button', { name: /expand row/i }).first().click();
   const runs = card.locator('[data-testid^="pipeline-runs-"]');
-  await expect(runs.getByText('Built')).toBeVisible({ timeout: 90_000 });
+  await expect(runs.locator('[data-testid^="pipeline-run-status-"]').first()).toHaveText('Built', { timeout: 90_000 });
   // The build's row names the release it recorded.
   await expect(runs.getByText('Release 1')).toBeVisible();
 

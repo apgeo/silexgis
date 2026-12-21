@@ -693,7 +693,6 @@ public class MessageTemplateTests
     [InlineData(MessageTemplateCatalog.NotifyPipelinePublishPaused, "projectName,caveName")]
     [InlineData(MessageTemplateCatalog.NotifyPipelineModelUnreadable, "projectName,caveName,releaseNumber")]
     [InlineData(MessageTemplateCatalog.NotifyPipelinePublishFailed, "projectName,caveName")]
-    [InlineData(MessageTemplateCatalog.NotifyPipelinePublishArrived, "projectName,caveName")]
     public void A_publishing_notice_declares_the_names_it_is_about_and_nothing_else_of_the_publication(string key, string about)
     {
         // A watcher told that a cave's map changed learns the cave and nothing of the repository,

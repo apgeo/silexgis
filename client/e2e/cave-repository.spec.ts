@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import { asPerson } from './arrange.ts';
-import { login, pickCaveType } from './helpers.ts';
+import { gotoRoute, login, pickCaveType } from './helpers.ts';
 
 async function createCave(page: Page, name: string) {
   await page.goto('/caves/new');
@@ -91,7 +91,9 @@ test('a linked repository is built into a release, and publishing it makes a ver
   await card.getByRole('button', { name: 'Build now' }).click();
   await card.getByRole('button', { name: /expand row/i }).click();
   const runs = card.locator('[data-testid^="pipeline-runs-"]');
-  await expect(runs.getByText('Built')).toBeVisible({ timeout: 90_000 });
+  // The build's own status: the same word is the label of each step that succeeded, which the first
+  // step to end would satisfy while the build still runs.
+  await expect(runs.locator('[data-testid^="pipeline-run-status-"]').first()).toHaveText('Built', { timeout: 90_000 });
   await expect(runs.getByText('By hand')).toBeVisible();
 
   // Built, and nothing of it in the cave yet: a build only records a release.
@@ -104,6 +106,9 @@ test('a linked repository is built into a release, and publishing it makes a ver
   await asPerson(page, 'PUT', `/api/v1/objects/pipelineProject/${projectId}/access`, {
     entries: [{ subjectKind: 'user', subjectId: me.id, effect: 'allow', actions: 'read, share', scopeKind: 'object' }],
   });
+
+  // A build that ended as built has committed its release already.
+  expect((await asPerson<{ items: unknown[] }>(page, 'GET', `${project}/releases`)).items).toHaveLength(1);
 
   // Published: the powers the preview asks are agreed to, each once, and the job applies it.
   const preview = await asPerson<{ refusal: string | null; powersAsked: { name: string }[] }>(page, 'GET', `${project}/releases/1/publish-preview`);
@@ -270,4 +275,78 @@ test("an ended build lists its files and the commit's archive is downloaded from
     await expect(runs.locator(`tr[data-row-key="${built}"]`)).toBeVisible();
     await expect(runs.getByText('No build of this repository is kept.')).toHaveCount(0);
   });
+});
+
+/**
+ * A repository whose definition builds two targets feeds a second cave once its second target is
+ * bound there: bound through the card's dialog on the first cave's page, the repository is then
+ * listed on the second cave's page too, naming the cave it hangs from. The caves and the link are
+ * made through the API, as the card's link dialog would make them (that dialog is driven above);
+ * nothing is built, because the targets a link's stored settings name are listed before any build.
+ */
+test("binding a repository's second target to a second cave lists the repository on that cave's page", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await login(page);
+  const caveTypes = await asPerson<{ id: number }[]>(page, 'GET', '/api/v1/cave-types');
+  const stamp = Date.now();
+  const newCave = (name: string) =>
+    asPerson<{ id: string }>(page, 'POST', '/api/v1/caves', {
+      name,
+      caveTypeId: caveTypes[0].id,
+      visibility: 'authenticated',
+      locationProtected: false,
+      explorationStatus: 'unknown',
+      isShowCave: false,
+    });
+  const firstName = `E2E Bound First ${stamp}`;
+  const secondName = `E2E Bound Second ${stamp}`;
+  const first = await newCave(firstName);
+  const second = await newCave(secondName);
+  const link = await asPerson<{ id: string }>(page, 'POST', `/api/v1/caves/${first.id}/pipeline-projects`, {
+    name: 'Invented repository of two targets',
+    repositoryUrl: inventedRepository(testInfo.outputPath('repository')),
+    branch: 'main',
+    clearToken: false,
+    watching: false,
+    definition: {
+      version: 1,
+      kind: 'therion-project',
+      targets: [
+        { id: 'main', thconfig: 'thconfig', outputs: ['lox'] },
+        { id: 'annex', thconfig: 'thconfig', outputs: ['plan-pdf'] },
+      ],
+    },
+  });
+
+  await gotoRoute(page, `/caves/${first.id}`);
+  const card = page.getByTestId('cave-repositories');
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.getByRole('button', { name: /expand row/i }).first().click();
+  const targets = card.getByTestId(`pipeline-targets-${link.id}`);
+  await expect(targets.getByTestId('target-cave-main')).toContainText(firstName, { timeout: 15_000 });
+  await expect(targets.getByTestId('target-cave-annex')).toContainText(firstName);
+
+  await targets.getByTestId('target-cave-annex').getByTestId('target-cave-bind-open').click();
+  const dialog = page.getByTestId('target-cave-dialog');
+  await expect(dialog.getByTestId('target-cave-warning')).toBeVisible();
+  await dialog.getByTestId('target-cave-select').click();
+  await page.getByTestId('target-cave-select-input').fill(secondName);
+  const row = page.getByTestId('target-cave-select-row').filter({ hasText: secondName });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await row.click();
+  await expect(dialog.getByTestId('target-cave-picked')).toHaveText(secondName);
+  await dialog.getByRole('button', { name: 'Bind' }).click();
+  await expect(dialog).toBeHidden();
+
+  const annex = targets.getByTestId('target-cave-annex');
+  await expect(annex).toContainText(secondName);
+  await expect(annex.getByTestId('target-cave-bound')).toBeVisible();
+  await expect(targets.getByTestId('target-cave-main')).toContainText(firstName);
+
+  // On the second cave's page the repository is listed too, saying which cave it hangs from.
+  await gotoRoute(page, `/caves/${second.id}`);
+  const there = page.getByTestId('cave-repositories');
+  await expect(there).toBeVisible({ timeout: 30_000 });
+  await expect(there.getByText('Invented repository of two targets')).toBeVisible();
+  await expect(there.getByTestId('pipeline-linked-on')).toHaveText(`Linked on ${firstName}`);
 });

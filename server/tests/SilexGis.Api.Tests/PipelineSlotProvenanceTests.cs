@@ -92,6 +92,36 @@ public sealed class PipelineSlotProvenanceTests(PostgresFixture postgres) : IAsy
     }
 
     [Fact]
+    public async Task A_slots_publications_leave_out_one_made_over_a_cave_the_caller_does_not_place()
+    {
+        var (_, _, pass) = await PublishedPlanAsync(locationProtected: false);
+        var slotId = pass.Slot!.Id;
+        var release = await kit.DbAsync(db => db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == pass.Publication.PipelineReleaseId));
+
+        // A publication over a second cave, which is now in the bin and placed by nobody.
+        var elsewhere = await kit.CaveAsync(locationProtected: false);
+        var (shown, hidden) = await kit.DbAsync(async db =>
+        {
+            var before = await PublishingTestData.PublicationAsync(
+                db, release, kit.OwnerId, outcome: PipelinePublishOutcome.Updated,
+                slots: new Dictionary<(string, string), Guid> { [("main", "plan")] = slotId });
+            var publication = await PublishingTestData.PublicationAsync(
+                db, release, kit.OwnerId, outcome: PipelinePublishOutcome.Updated,
+                slots: new Dictionary<(string, string), Guid> { [("main", "plan")] = slotId });
+            Guid[] covered = [.. publication.CoveredCaves, elsewhere];
+            await db.PipelinePublications.Where(p => p.Id == publication.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.CoveredCaves, covered));
+            return (before.Number, publication.Number);
+        });
+        (await kit.Owner.DeleteAsync($"/api/v1/caves/{elsewhere}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var slot = await SlotOfAsync(kit.Owner, "document", pass.Written!.EntityId);
+        var listed = slot.GetProperty("publications").EnumerateArray().Select(p => p.GetProperty("number").GetInt32()).ToList();
+        listed.ShouldNotContain(hidden);
+        listed.ShouldBe([shown]);
+    }
+
+    [Fact]
     public async Task The_slots_route_says_what_was_changed_by_hand_and_what_needs_protecting()
     {
         var (caveId, projectId, pass) = await PublishedPlanAsync(locationProtected: false);

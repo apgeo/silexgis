@@ -16,8 +16,7 @@ namespace SilexGis.Api.Tests;
 /// Who is told about a repository's releases: the people who may publish it — Publish held by a rule
 /// on the link or by a rule over every link that somebody gave, and the caves' surveys visible — and
 /// nobody else, not the full administrator nor the owner nor whoever may only build it. What they
-/// are told holds only the values its template declares, in both languages. And the notice that
-/// builds no longer reach the cave by themselves is sent once, however often the server starts.
+/// are told holds only the values its template declares, in both languages.
 /// </summary>
 /// <remarks>Every account, cave and repository is invented.</remarks>
 public sealed class PipelineReleaseNoticeTests(PostgresFixture postgres) : IAsyncLifetime, IClassFixture<PostgresFixture>
@@ -64,6 +63,41 @@ public sealed class PipelineReleaseNoticeTests(PostgresFixture postgres) : IAsyn
     }
 
     [Fact]
+    public async Task Publish_given_to_every_account_through_the_all_users_ruleset_is_told_too()
+    {
+        // The All Users ruleset has no member rows; a rule written there reaches every account.
+        var anyone = await world.World.AddAsync("anyone", GlobalRoles.Viewer);
+        var rule = await world.World.DbAsync(async db =>
+        {
+            var allUsers = await db.PermissionGroups.Where(g => g.Slug == SeededPermissionGroups.AllUsersSlug).Select(g => g.Id).SingleAsync();
+            var entry = new AccessEntry
+            {
+                PermissionGroupId = allUsers,
+                Effect = AccessEffect.Allow,
+                Domain = AccessDomain.PipelineProjects,
+                Actions = AccessAction.Read | AccessAction.Share,
+                ScopeKind = AccessScopeKind.Object,
+                ScopeId = world.LinkId,
+            };
+            db.AccessEntries.Add(entry);
+            await db.SaveChangesAsync();
+            return entry.Id;
+        });
+        try
+        {
+            await world.SetModeOkAsync("afterApproval");
+            var release = await world.ReleaseAsync(Atlas("a1"));
+            (await world.FollowUpAsync(release)).ShouldBe(ReleaseFollowUpOutcome.Waits);
+
+            (await world.ToldAsync(MessageTemplateCatalog.NotifyPipelineReleaseWaiting)).ShouldContain(anyone.Id);
+        }
+        finally
+        {
+            await world.World.DbAsync(db => db.AccessEntries.Where(e => e.Id == rule).ExecuteDeleteAsync());
+        }
+    }
+
+    [Fact]
     public async Task A_pause_is_told_to_the_account_automatic_publishing_runs_as_and_those_who_may_publish()
     {
         var everywhere = await world.World.AddAsync("everywhere", GlobalRoles.Viewer);
@@ -99,67 +133,5 @@ public sealed class PipelineReleaseNoticeTests(PostgresFixture postgres) : IAsyn
             text.ShouldNotContain(link.RepositoryUrl, customMessage: locale);
             text.ShouldNotContain(release.CommitSha, customMessage: locale);
         }
-    }
-
-    [Fact]
-    public async Task The_notice_that_builds_wait_for_publish_is_sent_once_across_two_starts()
-    {
-        await world.World.DbAsync(async db =>
-        {
-            db.PipelineRuns.Add(new PipelineRun
-            {
-                PipelineProjectId = world.LinkId,
-                Trigger = PipelineTrigger.Manual,
-                Ref = "refs/heads/main",
-                CommitSha = Commit,
-                Status = PipelineStatus.Succeeded,
-                RequestedBy = world.World["owner"].Id,
-                FinishedAt = DateTimeOffset.UtcNow,
-            });
-            await db.SaveChangesAsync();
-        });
-
-        await StartAsync();
-        await StartAsync();
-
-        var notice = (await world.NoticesAsync(MessageTemplateCatalog.NotifyPipelinePublishArrived)).ShouldHaveSingleItem();
-        notice.RecipientUserId.ShouldBe(world.World["owner"].Id);
-        notice.TargetId.ShouldBe(world.CaveId);
-        (await world.LinkRowAsync()).PublishArrivalNotifiedAt.ShouldNotBeNull();
-        foreach (var (locale, text) in NoticeText.Rendered(notice))
-        {
-            text.ShouldContain((await world.LinkRowAsync()).Name, customMessage: locale);
-        }
-
-        // A link that has recorded a release has met publishing already: it is not told.
-        await using var other = await PublishingWorld.CreateAsync(postgres.ConnectionString);
-        await other.ReleaseAsync(Atlas("a1"));
-        await other.World.DbAsync(async db =>
-        {
-            db.PipelineRuns.Add(new PipelineRun
-            {
-                PipelineProjectId = other.LinkId,
-                Trigger = PipelineTrigger.Manual,
-                Ref = "refs/heads/main",
-                CommitSha = Commit,
-                Status = PipelineStatus.Succeeded,
-                RequestedBy = other.World["owner"].Id,
-                FinishedAt = DateTimeOffset.UtcNow,
-            });
-            await db.SaveChangesAsync();
-        });
-        await using (var scope = other.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<PublishArrivalNotices>().SendAsync(CancellationToken.None);
-        }
-
-        (await other.NoticesAsync(MessageTemplateCatalog.NotifyPipelinePublishArrived)).ShouldAllBe(n => n.TargetId != other.CaveId);
-    }
-
-    /// <summary>What a start of the server does for these notices, in a scope of its own.</summary>
-    private async Task StartAsync()
-    {
-        await using var scope = world.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<PublishArrivalNotices>().SendAsync(CancellationToken.None);
     }
 }

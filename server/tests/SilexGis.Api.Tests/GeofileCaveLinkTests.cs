@@ -12,6 +12,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Filters;
 using SilexGis.Domain.Messaging;
+using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Filters;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
@@ -299,6 +300,75 @@ public sealed class GeofileCaveLinkTests : IAsyncLifetime, IDisposable, IClassFi
 
         (await DashboardCountAsync(reader)).ShouldBe(before + 1);
         (await DashboardCountAsync(owner)).ShouldBe(ownerBefore);
+    }
+
+    /// <summary>
+    /// A cave purged for good does not untie its layers. A layer a repository wrote for the cave goes with
+    /// it; any other stays tied to the cave that is gone — placed by nobody, so shown to full
+    /// administrators alone, who may delete it — rather than shown whole to its audience.
+    /// </summary>
+    [Fact]
+    public async Task A_cave_purged_for_good_takes_its_repository_layer_and_leaves_the_others_to_administrators()
+    {
+        var cave = await CreateCaveAsync("authenticated", locationProtected: false);
+        var byHand = await UploadAsync($"By hand {tag}");
+        var written = await UploadAsync($"Written {tag}");
+        await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, $"gcl-admin-{tag}@t.local");
+        var admin = await AuthHelper.BearerClientAsync(factory, $"gcl-admin-{tag}@t.local");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.Geofiles.Where(g => g.Id == byHand || g.Id == written).ExecuteUpdateAsync(s => s
+                .SetProperty(g => g.Visibility, Visibility.Authenticated)
+                .SetProperty(g => g.CaveFeatureId, cave));
+            var ownerId = await db.Geofiles.Where(g => g.Id == written).Select(g => g.OwnerUserId).SingleAsync();
+            var project = new PipelineProject
+            {
+                CaveFeatureId = cave,
+                Name = $"invented-layers-{tag}",
+                RepositoryUrl = $"https://git.invalid/layers-{tag}.git",
+                Branch = "main",
+                Watching = false,
+                CreatedBy = ownerId,
+                OwnerUserId = ownerId,
+                Visibility = Visibility.Private,
+            };
+            db.PipelineProjects.Add(project);
+            db.PipelineSlots.Add(new PipelineSlot
+            {
+                PipelineProjectId = project.Id,
+                TargetId = "main",
+                OutputId = "outline",
+                Role = PipelineSlotRole.VectorLayer,
+                CaveFeatureId = cave,
+                GeofileId = written,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        (await reader.GetAsync($"/api/v1/geofiles/{byHand}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await scope.ServiceProvider.GetRequiredService<FeatureWriteService>().PurgeAsync(cave);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.Geofiles.AnyAsync(g => g.Id == written)).ShouldBeFalse("a layer a repository wrote for the cave goes with it");
+            (await db.Geofiles.AsNoTracking().SingleAsync(g => g.Id == byHand)).CaveFeatureId.ShouldBe(cave);
+        }
+
+        (await reader.GetAsync($"/api/v1/geofiles/{byHand}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await owner.GetAsync($"/api/v1/geofiles/{byHand}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ListedAsync(reader)).ShouldNotContain(byHand);
+        (await admin.GetAsync($"/api/v1/geofiles/{byHand}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ListedAsync(admin)).ShouldContain(byHand);
     }
 
     // ---- set-up and reading -----------------------------------------------------------------------

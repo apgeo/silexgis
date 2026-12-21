@@ -142,7 +142,7 @@ public sealed class PipelinePublishRightsTests(PostgresFixture postgres) : IAsyn
         var repository = world.Repository();
         var caveId = await world.CreateCaveAsync();
         var secondCaveId = await world.CreateCaveAsync();
-        var linkId = (await world.LinkAsync(caveId, repository.Url)).GetProperty("id").GetGuid();
+        var linkId = (await world.LinkAsync(caveId, repository.Url, definition: PipelineSeveralCavesTests.TwoTargets())).GetProperty("id").GetGuid();
         (await world.GrantAsync("owner", "pipelineProject", linkId,
             (world["placesBoth"].Id, PipelineRightsWorld.AllLinkActions, "allow"),
             (world["placesOne"].Id, PipelineRightsWorld.AllLinkActions, "allow"))).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -154,7 +154,10 @@ public sealed class PipelinePublishRightsTests(PostgresFixture postgres) : IAsyn
         (await AskAsync(world["placesOne"].Client, caveId, linkId)).ShouldBe(["yes", "yes", "yes", "ok", "ok"]);
         (await AskPublishingAsync(world["placesOne"].Client, linkId, ask: false)).ShouldBe(["ok", "ok", "ok"]);
 
-        await world.DbAsync(db => PublishingTestData.BindAsync(db, linkId, "second", secondCaveId, world["owner"].Id));
+        // The definition's second target bound to the second cave, through the route that binds.
+        var bound = await world["owner"].Client.PutAsJsonAsync(
+            $"/api/v1/pipeline-projects/{linkId}/targets/second/cave", new { caveId = secondCaveId });
+        bound.StatusCode.ShouldBe(HttpStatusCode.OK, await bound.Content.ReadAsStringAsync());
 
         // The link, its builds and their files are closed to whoever cannot place the second cave,
         // whatever they hold on the link and on the first cave.
@@ -195,11 +198,49 @@ public sealed class PipelinePublishRightsTests(PostgresFixture postgres) : IAsyn
         // The link itself covers one cave and stays open.
         (await PipelineRightsWorld.VerdictAsync(await client.GetAsync($"/api/v1/pipeline-projects/{linkId}/runs"))).ShouldBe("ok");
 
-        // A cave gone for good is passed over: nobody could place it.
+        // A cave gone for good still holds the build: its position is still its position, and only a
+        // full administrator is let past an id that names no cave.
         var goneId = Guid.CreateVersion7();
         await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == runId)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.CoveredCaves, new[] { caveId, goneId })));
-        (await PipelineRightsWorld.VerdictAsync(await client.GetAsync($"/api/v1/pipeline-runs/{runId}"))).ShouldBe("ok");
+        (await PipelineRightsWorld.VerdictAsync(await client.GetAsync($"/api/v1/pipeline-runs/{runId}"))).ShouldBe("404");
+        (await PipelineRightsWorld.VerdictAsync(await world["admin"].Client.GetAsync($"/api/v1/pipeline-runs/{runId}"))).ShouldBe("ok");
+    }
+
+    [Fact]
+    public async Task A_release_of_sources_alone_needs_the_write_of_the_links_own_cave_it_is_filed_under()
+    {
+        await world.AddAsync("publishNoCaveWrite", GlobalRoles.Viewer);
+        await world.AddAsync("publisher", GlobalRoles.Editor);
+        var caveId = await world.CreateCaveAsync();
+        var linkId = (await world.LinkAsync(caveId, world.Repository().Url)).GetProperty("id").GetGuid();
+        (await world.GrantAsync("owner", "pipelineProject", linkId,
+            (world["publishNoCaveWrite"].Id, "read, share", "allow"),
+            (world["publisher"].Id, "read, share", "allow"))).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // All a server without a compiler records: no output, no figure, no target.
+        await world.DbAsync(async db =>
+        {
+            var release = await PublishingTestData.ReleaseAsync(
+                db, world.Factory.Services.GetRequiredService<PipelineArtefactStore>(), linkId, [], [caveId]);
+            release.ArchiveOnly = true;
+            await db.SaveChangesAsync();
+        });
+
+        var refused = world["publishNoCaveWrite"].Client;
+        (await PipelineRightsWorld.VerdictAsync(
+            await refused.GetAsync($"/api/v1/pipeline-projects/{linkId}/releases/1/publish-preview"))).ShouldBe("cave");
+        (await PipelineRightsWorld.VerdictAsync(
+            await refused.PostAsJsonAsync($"/api/v1/pipeline-projects/{linkId}/publications", new { release = 1 }))).ShouldBe("cave");
+        (await world.DbAsync(db => db.PipelinePublications.AnyAsync(p => p.PipelineProjectId == linkId))).ShouldBeFalse();
+        (await world.DbAsync(db => db.SurveyUploads.AnyAsync(u => u.CaveFeatureId == caveId))).ShouldBeFalse();
+
+        // The fixture: an account that may change the cave is let through by the same calls.
+        var publisher = world["publisher"].Client;
+        (await PipelineRightsWorld.VerdictAsync(
+            await publisher.GetAsync($"/api/v1/pipeline-projects/{linkId}/releases/1/publish-preview"))).ShouldBe("ok");
+        (await PipelineRightsWorld.VerdictAsync(
+            await publisher.PostAsJsonAsync($"/api/v1/pipeline-projects/{linkId}/publications", new { release = 1 }))).ShouldBe("ok");
     }
 
     [Fact]

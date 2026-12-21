@@ -190,6 +190,30 @@ public sealed class PipelinePublishTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
+    public async Task A_figure_this_link_wrote_is_still_known_as_its_own_after_many_publications_that_wrote_none()
+    {
+        var release = await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas 1")));
+        await AskForLengthAsync(release, 1234.5);
+        await world.PublishAsync(1, acknowledge: [PublishPowers.CaveRecord]);
+
+        // More publications over the cave than any window would read, none of which wrote a figure.
+        await world.World.DbAsync(async db =>
+        {
+            var tracked = await db.PipelineReleases.AsNoTracking().SingleAsync(r => r.Id == release.Id);
+            for (var i = 0; i < 25; i++)
+            {
+                await PublishingTestData.PublicationAsync(db, tracked, world.PublisherId, outcome: PipelinePublishOutcome.Unchanged);
+            }
+        });
+
+        var next = await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas 2")));
+        await AskForLengthAsync(next, 1300);
+        var published = await world.PublishAsync(2, acknowledge: [PublishPowers.CaveRecord]);
+
+        published.GetProperty("caveRecord").EnumerateArray().Single().GetProperty("lastWrittenBy").GetString().ShouldBe("this");
+    }
+
+    [Fact]
     public async Task A_failure_inside_the_apply_leaves_live_the_slots_and_the_file_store_as_they_were()
     {
         await world.ReleaseAsync(
@@ -223,6 +247,32 @@ public sealed class PipelinePublishTests(PostgresFixture postgres) : IAsyncLifet
         (await world.World.DbAsync(db => db.CaveSurveys.CountAsync(s => s.CaveFeatureId == world.CaveId))).ShouldBe(surveysBefore);
         (await world.World.DbAsync(db => db.PipelinePublicationOutputs.CountAsync(o => o.PipelinePublicationId == failed.Id))).ShouldBe(0);
         world.StoredFiles.ShouldBe(filesBefore);
+    }
+
+    [Fact]
+    public async Task A_failure_after_the_figures_were_written_leaves_the_caves_figures_as_they_were()
+    {
+        var release = await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas 1")));
+        await AskForLengthAsync(release, 1234.5);
+        await world.PublishAsync(1, acknowledge: [PublishPowers.CaveRecord]);
+
+        var next = await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas 2")));
+        await AskForLengthAsync(next, 1300);
+        world.Fakes.OnTend = () => throw new InvalidOperationException("An invented failure after the writes.");
+
+        var number = await world.AskAcceptedAsync(2, acknowledge: [PublishPowers.CaveRecord]);
+        var (end, _) = await world.RunAsync(number);
+
+        // The queue records the failure on the context the apply ran on; nothing the apply changed
+        // on it may be written with that record.
+        end.ShouldBe(PublishRunEnd.Failed);
+        var failed = await world.PublicationAsync(number);
+        failed.Status.ShouldBe(PipelinePublicationStatus.Failed);
+        failed.ErrorCode.ShouldBe(PublishCodes.Abandoned);
+        failed.Staged.ShouldBe("[]");
+        (await world.World.DbAsync(db => db.Caves.AsNoTracking().Where(c => c.Id == world.CaveId).Select(c => c.SurveyedLength).SingleAsync()))
+            .ShouldBe(1234.5m);
+        (await world.LiveAsync()).ShouldBe(new Dictionary<string, int> { ["main"] = 1 });
     }
 
     [Fact]

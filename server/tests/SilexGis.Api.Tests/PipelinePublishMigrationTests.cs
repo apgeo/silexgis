@@ -164,7 +164,6 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             link.AutoPublishPowers.ShouldBeEmpty();
             link.PublishPausedCode.ShouldBeNull();
             link.PublishPausedSince.ShouldBeNull();
-            link.PublishArrivalNotifiedAt.ShouldBeNull("the one notice of the change is still to be sent");
 
             var runs = await db.PipelineRuns.AsNoTracking().Where(r => r.PipelineProjectId == project).ToListAsync();
             runs.Count.ShouldBe(3);
@@ -252,7 +251,7 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
         (await MigrationFixtureSql.CountAsync(connectionString, $"SELECT count(*) FROM pipeline_projects WHERE id = '{linkB}'")).ShouldBe(0L);
         (await MigrationFixtureSql.CountAsync(connectionString, $"SELECT count(*) FROM cave_watches WHERE cave_feature_id = '{caveB}'")).ShouldBe(0L);
         (await MigrationFixtureSql.TextAsync(connectionString, $"SELECT coalesce(cave_feature_id::text, 'untied') FROM geofiles WHERE id = '{layer}'"))
-            .ShouldBe("untied", "a purged cave's layer stays, untied, as a sheet does");
+            .ShouldBe(caveB.ToString(), "a purged cave's layer keeps its tie to the cave that is gone, so it is withheld for it");
         (await MigrationFixtureSql.TextAsync(connectionString,
                 $"SELECT coalesce(cave_feature_id::text, 'unbound') FROM pipeline_project_targets WHERE pipeline_project_id = '{linkA}'"))
             .ShouldBe("unbound", "another link's target bound to the purged cave keeps its row and loses the cave");

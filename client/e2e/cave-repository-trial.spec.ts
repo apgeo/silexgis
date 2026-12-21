@@ -69,7 +69,7 @@ test('a map too large for its page is tried at a smaller scale, and a trial says
   await card.getByRole('button', { name: 'Build now' }).click();
   await card.getByRole('button', { name: /expand row/i }).click();
   const runs = card.locator('[data-testid^="pipeline-runs-"]');
-  await expect(runs.getByText('Built')).toBeVisible({ timeout: 90_000 });
+  await expect(runs.locator('[data-testid^="pipeline-run-status-"]').first()).toHaveText('Built', { timeout: 90_000 });
 
   const trialId = randomUUID();
   const tooLarge = {

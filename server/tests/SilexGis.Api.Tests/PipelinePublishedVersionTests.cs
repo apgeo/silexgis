@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Permissions;
@@ -80,6 +81,43 @@ public sealed class PipelinePublishedVersionTests(PostgresFixture postgres) : IA
     }
 
     [Fact]
+    public async Task A_version_is_filed_with_what_the_publication_staged_and_copies_nothing_itself()
+    {
+        var (caveId, projectId) = await CaveAndLinkAsync();
+        var release = await ReleaseWithBuildFilesAsync(projectId, caveId, ["main"], Plan("main"));
+
+        await using var scope = kit.Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var publication = await PublishingTestData.PublicationAsync(db, release, kit.OwnerId, status: PipelinePublicationStatus.Applying);
+        var sources = await PublishedSurveyVersion.SourcesToStageAsync(db, release, CancellationToken.None);
+        var staged = await scope.ServiceProvider.GetRequiredService<PublishStaging>().StageAsync(
+            publication, new PublishPlan(null, [], [], []), [], sources, kit.OwnerId, CancellationToken.None);
+
+        // The snapshot, the configuration and the log are on the row before the apply begins.
+        var listed = await kit.DbAsync(d => d.PipelinePublications.AsNoTracking().Where(p => p.Id == publication.Id).Select(p => p.Staged).SingleAsync());
+        var entries = PublicationStaged.Read(listed);
+        entries.Select(e => e.Source).Order(StringComparer.Ordinal)
+            .ShouldBe([ArtefactKinds.GitSnapshot, ArtefactKinds.TherionConfig, ArtefactKinds.TherionLog]);
+        var before = FakePublishing.StoredFiles(kit.FilesRoot);
+
+        await using (var transaction = await db.Database.BeginTransactionAsync())
+        {
+            var link = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == projectId);
+            var cave = await db.Features.AsNoTracking().SingleAsync(f => f.Id == caveId);
+            var publisher = await AccessContextResolver.ResolveAsync(db, kit.OwnerId);
+            await scope.ServiceProvider.GetRequiredService<PublishedSurveyVersion>()
+                .MakeAsync(link, release, publication, null, cave, publisher, staged.Sources, CancellationToken.None);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        // Nothing was copied under the lock, and every file the version holds is one the row listed.
+        FakePublishing.StoredFiles(kit.FilesRoot).ShouldBe(before);
+        var paths = entries.Select(e => e.Path).ToList();
+        (await kit.DbAsync(d => d.StoredFiles.CountAsync(f => paths.Contains(f.StoragePath)))).ShouldBe(3);
+    }
+
+    [Fact]
     public async Task A_build_nobody_published_files_no_version()
     {
         var (caveId, projectId) = await CaveAndLinkAsync();
@@ -136,7 +174,7 @@ public sealed class PipelinePublishedVersionTests(PostgresFixture postgres) : IA
         var writer = scope.ServiceProvider.GetRequiredService<PublishedSurveyVersion>();
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
-            var made = await MakeInAsync(db, writer, projectId, release, caveId);
+            var made = await MakeInAsync(scope.ServiceProvider, projectId, release, caveId);
             var documents = await db.SurveySources.AsNoTracking().Where(s => s.SurveyUploadId == made.Version.Id).Select(s => s.DocumentId).ToListAsync();
             documents.Count.ShouldBe(3);
 
@@ -222,21 +260,26 @@ public sealed class PipelinePublishedVersionTests(PostgresFixture postgres) : IA
     {
         await using var scope = kit.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-        var writer = scope.ServiceProvider.GetRequiredService<PublishedSurveyVersion>();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var made = await MakeInAsync(db, writer, projectId, release, caveId);
+        var made = await MakeInAsync(scope.ServiceProvider, projectId, release, caveId);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return made;
     }
 
-    private async Task<PublishedVersion> MakeInAsync(
-        SilexGisDbContext db, PublishedSurveyVersion writer, Guid projectId, PipelineRelease release, Guid caveId)
+    private async Task<PublishedVersion> MakeInAsync(IServiceProvider services, Guid projectId, PipelineRelease release, Guid caveId)
     {
+        var db = services.GetRequiredService<SilexGisDbContext>();
+        var writer = services.GetRequiredService<PublishedSurveyVersion>();
         var publication = await PublishingTestData.PublicationAsync(db, release, kit.OwnerId);
         var link = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == projectId);
         var cave = await db.Features.AsNoTracking().SingleAsync(f => f.Id == caveId);
         var publisher = await AccessContextResolver.ResolveAsync(db, kit.OwnerId);
-        return await writer.MakeAsync(link, release, publication, null, cave, publisher, CancellationToken.None);
+
+        // The snapshot, configurations and logs are staged first, as a publication stages them.
+        var sources = await PublishedSurveyVersion.SourcesToStageAsync(db, release, CancellationToken.None);
+        var staged = await services.GetRequiredService<PublishStaging>().StageAsync(
+            publication, new PublishPlan(null, [], [], []), [], sources, kit.OwnerId, CancellationToken.None);
+        return await writer.MakeAsync(link, release, publication, null, cave, publisher, staged.Sources, CancellationToken.None);
     }
 }

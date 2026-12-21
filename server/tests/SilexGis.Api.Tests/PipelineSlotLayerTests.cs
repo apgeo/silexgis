@@ -180,6 +180,45 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
     }
 
     /// <summary>
+    /// A repository that covers a protected cave besides the target's own may draw that cave into the
+    /// target's file — a configuration's own export of the whole system does — and the writer cannot
+    /// tell from the file. So no layer is written from it, whichever cave the target is bound to.
+    /// </summary>
+    [Fact]
+    public async Task No_layer_is_made_from_a_repository_that_also_covers_a_protected_cave()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+        var neighbour = await CaveAsync("authenticated", locationProtected: true);
+
+        var refused = await PublishAsync(
+            await ReleaseAsync(projectId, caveId, FirstKml, covered: [caveId, neighbour]), caveId, publisherId, slot: null, PublishActionKind.Create);
+        refused.Refused.ShouldBe(PublishCodes.CoveredCaveProtected);
+        refused.Written.ShouldBeNull();
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+
+        // The same repository without the protected cave makes the layer.
+        var made = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        made.Refused.ShouldBeNull();
+        await WaitAsync(made.Written!.EntityId);
+    }
+
+    /// <summary>
+    /// The writer's own check reads the cave's protection and its ancestry, not the derived column alone:
+    /// a cave marked protected whose derived flag has not caught up is still a protected cave.
+    /// </summary>
+    [Fact]
+    public async Task No_layer_is_made_of_a_protected_cave_whose_derived_flag_is_stale()
+    {
+        var (caveId, projectId) = await LinkAsync("authenticated");
+        await DbAsync(db => db.Features.Where(f => f.Id == caveId)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, false)));
+
+        var refused = await PublishAsync(await ReleaseAsync(projectId, caveId, FirstKml), caveId, publisherId, slot: null, PublishActionKind.Create);
+        refused.Refused.ShouldBe(PublishCodes.CaveProtected);
+        (await CountAsync<Geofile>(g => g.CaveFeatureId == caveId)).ShouldBe(0);
+    }
+
+    /// <summary>
     /// A layer made while the cave was open is neither replaced nor removed once the cave is protected:
     /// it stays as it was, tied to the cave, and from then on is withheld from whoever may not place it.
     /// </summary>
@@ -289,17 +328,7 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
     /// <summary>A cave made by the publisher through the route, and a link of it.</summary>
     private async Task<(Guid CaveId, Guid ProjectId)> LinkAsync(string visibility, bool locationProtected = false)
     {
-        var response = await publisher.PostAsJsonAsync("/api/v1/caves", new
-        {
-            name = $"Invented layer cave {Guid.NewGuid():N}"[..36],
-            caveTypeId,
-            visibility,
-            locationProtected,
-            explorationStatus = "Unknown",
-            isShowCave = false,
-        });
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
-        var caveId = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var caveId = await CaveAsync(visibility, locationProtected);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
@@ -320,8 +349,24 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
         return (caveId, project.Id);
     }
 
+    /// <summary>A cave made by the publisher through the route.</summary>
+    private async Task<Guid> CaveAsync(string visibility, bool locationProtected)
+    {
+        var response = await publisher.PostAsJsonAsync("/api/v1/caves", new
+        {
+            name = $"Invented layer cave {Guid.NewGuid():N}"[..36],
+            caveTypeId,
+            visibility,
+            locationProtected,
+            explorationStatus = "Unknown",
+            isShowCave = false,
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
     private async Task<(PipelineRelease Release, PipelineReleaseOutput Output)> ReleaseAsync(
-        Guid projectId, Guid caveId, byte[] kml, string path = "outline.kml")
+        Guid projectId, Guid caveId, byte[] kml, string path = "outline.kml", Guid[]? covered = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
@@ -330,7 +375,7 @@ public sealed class PipelineSlotLayerTests : IAsyncLifetime, IDisposable, IClass
             scope.ServiceProvider.GetRequiredService<PipelineArtefactStore>(),
             projectId,
             [new MadeUpOutput(Target, Output, "vector-layer", kml, path)],
-            coveredCaves: [caveId]);
+            coveredCaves: covered ?? [caveId]);
         var output = await db.PipelineReleaseOutputs.AsNoTracking().SingleAsync(o => o.PipelineReleaseId == release.Id);
         return (release, output);
     }

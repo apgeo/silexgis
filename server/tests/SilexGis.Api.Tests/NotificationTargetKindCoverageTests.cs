@@ -50,10 +50,13 @@ public sealed class NotificationTargetKindCoverageTests(PostgresFixture postgres
         using var factory = new SilexGisApiFactory(postgres.ConnectionString);
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var protection = scope.ServiceProvider.GetRequiredService<FeatureProtection>();
+        var reader = await AccessContextResolver.ResolveAsync(
+            db, await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"cover-load-{Guid.NewGuid().ToString("N")[..8]}@t.local"));
 
         foreach (var kind in Every.Except(OwnWalk))
         {
-            (await NotificationTargets.LoadAsync(db, kind, [Guid.NewGuid()], CancellationToken.None))
+            (await NotificationTargets.LoadAsync(db, protection, reader, kind, [Guid.NewGuid()], CancellationToken.None))
                 .ShouldNotBeNull($"{kind} has no readability arm in NotificationTargets.LoadAsync");
         }
     }

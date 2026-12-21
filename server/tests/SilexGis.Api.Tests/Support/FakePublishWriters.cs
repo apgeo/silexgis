@@ -79,6 +79,9 @@ internal sealed class FakePublishing
 
     public int Tended;
 
+    /// <summary>What tending a slot does first: throw, failing the apply past its writes, or nothing.</summary>
+    public Action? OnTend { get; set; }
+
     public int WriteCalls => writeCalls;
 
     public FakeThing Add(Guid id, PipelineSlotRole role, string? sha256)
@@ -241,6 +244,7 @@ internal sealed class FakeSlotWriter(PipelineSlotRole role, FakePublishing state
     public Task<SlotNotes> TendAsync(PipelineSlot slot, Feature cave, SurveyUpload? version, AccessContext publisher, CancellationToken ct)
     {
         Interlocked.Increment(ref state.Tended);
+        state.OnTend?.Invoke();
         return Task.FromResult(new SlotNotes());
     }
 
@@ -259,7 +263,7 @@ internal sealed class FakeVersionWriter(FakePublishing state, SilexGisDbContext 
 {
     public Task<PublishedVersion> MakeAsync(
         PipelineProject link, PipelineRelease release, PipelinePublication publication, string? targetId, Feature cave,
-        AccessContext publisher, CancellationToken ct)
+        AccessContext publisher, PublishSources sources, CancellationToken ct)
     {
         state.OnVersion?.Invoke();
         Interlocked.Increment(ref state.VersionsMade);
@@ -412,6 +416,17 @@ internal static class PublishJob
         }
         catch (Exception e)
         {
+            // As the queue records a failure it will not retry: on the handler's own context, saving
+            // whatever else it holds, unless the attempt left rows added.
+            if (!db.ChangeTracker.Entries().Any(x => x.State == EntityState.Added))
+            {
+                job.Status = ProcessingJobStatus.Failed;
+                job.CompletedAt = DateTimeOffset.UtcNow;
+                job.LeaseExpiresAt = null;
+                await db.SaveChangesAsync(CancellationToken.None);
+                return (PublishRunEnd.Failed, e);
+            }
+
             await SetAsync(hostServices, jobId, ProcessingJobStatus.Failed);
             return (PublishRunEnd.Failed, e);
         }

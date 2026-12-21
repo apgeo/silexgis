@@ -137,7 +137,7 @@ test('a repository link is built by somebody else only once its owner grants it 
     await build.click();
     await theirCard.getByRole('button', { name: /expand row/i }).first().click();
     const runs = theirCard.locator('[data-testid^="pipeline-runs-"]');
-    await expect(runs.getByText('Built')).toBeVisible({ timeout: 90_000 });
+    await expect(runs.locator('[data-testid^="pipeline-run-status-"]').first()).toHaveText('Built', { timeout: 90_000 });
     await expect(runs.getByText('By hand')).toBeVisible();
 
     // Their build waits to be published, and building it gave them no way to publish it or to

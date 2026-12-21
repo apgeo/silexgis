@@ -69,4 +69,27 @@ public class AutoPublishRulesTests
         AutoPublishRules.StandingRefusal(Plan(PublishActionKind.Create), Agreed, publishedSinceSwitch: true).ShouldBe(PublishCodes.NewPower);
         AutoPublishRules.StandingRefusal(Plan(PublishActionKind.Create), Agreed, publishedSinceSwitch: false).ShouldBeNull();
     }
+
+    [Fact]
+    public void A_thing_changed_by_hand_stops_the_plan_whatever_was_agreed()
+    {
+        var replaced = new PublishPlan(
+            null, [new PublishAction("main", Cave, "atlas", PipelineSlotRole.Document, PublishActionKind.Update, ChangedByHand: true)], [], []);
+
+        AutoPublishRules.StandingRefusal(replaced, Agreed, publishedSinceSwitch: false).ShouldBe(PublishCodes.ChangedByHand);
+    }
+
+    [Fact]
+    public void A_publication_decided_automatic_is_applied_only_while_the_link_still_publishes_so_as_its_account()
+    {
+        var by = Guid.Parse("00000000-0000-7000-8000-0000000000b1");
+        var other = Guid.Parse("00000000-0000-7000-8000-0000000000b2");
+        string[] agreed = [PublishPowers.CurrentModel, PublishPowers.CaveRecord];
+
+        AutoPublishRules.StillAutomaticAs(PipelinePublishMode.EveryBuild, by, agreed, by, [PublishPowers.CurrentModel]).ShouldBeTrue();
+        AutoPublishRules.StillAutomaticAs(PipelinePublishMode.Manual, by, agreed, by, [PublishPowers.CurrentModel]).ShouldBeFalse();
+        AutoPublishRules.StillAutomaticAs(PipelinePublishMode.EveryBuild, other, agreed, by, [PublishPowers.CurrentModel]).ShouldBeFalse();
+        // An agreement narrowed since no longer covers what was decided on it.
+        AutoPublishRules.StillAutomaticAs(PipelinePublishMode.EveryBuild, by, [PublishPowers.CaveRecord], by, [PublishPowers.CurrentModel]).ShouldBeFalse();
+    }
 }

@@ -122,6 +122,144 @@ public sealed class PipelineAutoPublishTests(PostgresFixture postgres) : IAsyncL
         link.AutoPublishSince.ShouldBeNull();
         link.AutoPublishPowers.ShouldBeEmpty();
         link.PublishPausedCode.ShouldBeNull();
+
+        // The account it ran as is told that somebody else switched it off.
+        (await world.ToldAsync(MessageTemplateCatalog.NotifyPipelineAutoPublishSwitchedOff)).ShouldBe([world.PublisherId]);
+    }
+
+    [Fact]
+    public async Task Taking_automatic_publishing_over_tells_the_account_it_ran_as()
+    {
+        await world.SetModeOkAsync("everyBuild");
+        var other = await world.World.AddAsync("other", GlobalRoles.Editor);
+        await world.AllowOnLinkAsync(other.Id, AccessAction.Read | AccessAction.Share);
+
+        var taken = await world.SetModeAsync("everyBuild", client: other.Client);
+        taken.StatusCode.ShouldBe(HttpStatusCode.OK, await taken.Content.ReadAsStringAsync());
+
+        (await world.LinkRowAsync()).AutoPublishBy.ShouldBe(other.Id);
+        (await world.ToldAsync(MessageTemplateCatalog.NotifyPipelineAutoPublishTakenOver)).ShouldBe([world.PublisherId]);
+    }
+
+    [Fact]
+    public async Task The_mode_route_refuses_a_change_made_over_a_version_it_no_longer_holds()
+    {
+        var first = await world.SetModeAsync("afterApproval");
+        first.StatusCode.ShouldBe(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
+        var seen = first.Headers.ETag.ShouldNotBeNull();
+
+        // Somebody else's change moves the link on.
+        (await world.SetModeAsync("everyBuild")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var stale = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/pipeline-projects/{world.LinkId}/publish-mode")
+        {
+            Content = JsonContent.Create(new { mode = "manual" }),
+        };
+        stale.Headers.IfMatch.Add(seen);
+        var refused = await world.Publisher.SendAsync(stale);
+        refused.StatusCode.ShouldBe(HttpStatusCode.PreconditionFailed);
+        (await world.LinkRowAsync()).PublishMode.ShouldBe(PipelinePublishMode.EveryBuild);
+    }
+
+    [Fact]
+    public async Task A_release_of_sources_alone_is_published_automatically_like_any_other_and_then_is_live()
+    {
+        await world.SetModeOkAsync("everyBuild");
+        var release = await SourcesAsync();
+
+        (await world.FollowUpAsync(release)).ShouldBe(ReleaseFollowUpOutcome.Published);
+        var (end, failure) = await world.RunAsync((await world.AutomaticPublicationsAsync()).Single().Number);
+        end.ShouldBe(PublishRunEnd.Succeeded, failure?.ToString());
+        (await world.PublicationAsync(1)).Status.ShouldBe(PipelinePublicationStatus.Applied);
+
+        // Live now: nothing newer to publish.
+        (await world.FollowUpAsync(release)).ShouldBe(ReleaseFollowUpOutcome.NothingNewer);
+        (await world.AutomaticPublicationsAsync()).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_release_of_sources_alone_that_waits_is_told_to_those_who_may_publish()
+    {
+        await world.SetModeOkAsync("afterApproval");
+        var release = await SourcesAsync();
+
+        (await world.FollowUpAsync(release)).ShouldBe(ReleaseFollowUpOutcome.Waits);
+        (await world.ToldAsync(MessageTemplateCatalog.NotifyPipelineReleaseWaiting)).ShouldContain(world.PublisherId);
+    }
+
+    [Fact]
+    public async Task A_model_a_person_made_current_after_the_release_was_decided_is_not_taken_from_and_pauses()
+    {
+        await world.SetModeOkAsync("everyBuild", PublishPowers.CurrentModel);
+        var release = await world.ReleaseAsync(Model("m1"));
+        (await world.FollowUpAsync(release)).ShouldBe(ReleaseFollowUpOutcome.Published);
+
+        // Between the decision and the run, somebody uploads a model and makes it current.
+        var chosen = await world.World.DbAsync(async db =>
+        {
+            var id = FakePublishing.AddRows(db, PipelineSlotRole.Model, world.CaveId, world.World["owner"].Id, null);
+            db.SurveyModels.Local.Single(m => m.Id == id).IsCurrent = true;
+            await db.SaveChangesAsync();
+            return id;
+        });
+
+        var publication = (await world.AutomaticPublicationsAsync()).Single();
+        await world.RunAsync(publication.Number);
+
+        var ended = await world.PublicationAsync(publication.Number);
+        ended.Status.ShouldBe(PipelinePublicationStatus.Failed);
+        ended.ErrorCode.ShouldBe(PublishCodes.NewPower);
+        (await world.LinkRowAsync()).PublishPausedCode.ShouldBe(PublishCodes.NewPower);
+        (await world.World.DbAsync(db => db.SurveyModels.AsNoTracking().Where(m => m.Id == chosen).Select(m => m.IsCurrent).SingleAsync()))
+            .ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task An_automatic_publication_decided_before_automatic_publishing_was_switched_off_is_not_applied()
+    {
+        await world.SetModeOkAsync("everyBuild");
+        var release = await world.ReleaseAsync(Atlas("a1"));
+        (await world.FollowUpAsync(release)).ShouldBe(ReleaseFollowUpOutcome.Published);
+        var publication = (await world.AutomaticPublicationsAsync()).Single();
+
+        (await world.SetModeAsync("manual", client: world.World["owner"].Client)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await world.RunAsync(publication.Number);
+
+        var ended = await world.PublicationAsync(publication.Number);
+        ended.Status.ShouldBe(PipelinePublicationStatus.Failed);
+        ended.ErrorCode.ShouldBe(PublishCodes.DefinitionChanged);
+        (await world.LiveAsync()).ShouldBeEmpty();
+        world.Fakes.Things.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_thing_changed_by_hand_is_not_replaced_automatically_and_the_pause_says_why()
+    {
+        await world.SetModeOkAsync("everyBuild");
+        var first = await world.ReleaseAsync(Atlas("a1"));
+        (await world.FollowUpAsync(first)).ShouldBe(ReleaseFollowUpOutcome.Published);
+        await world.RunAsync((await world.AutomaticPublicationsAsync()).Single().Number);
+
+        // Somebody uploads another revision of the document by hand.
+        var thing = world.Fakes.Things.Values.Single();
+        thing.Sha256 = new string('f', 64);
+
+        var next = await world.ReleaseAsync(Atlas("a2"));
+        (await world.FollowUpAsync(next)).ShouldBe(ReleaseFollowUpOutcome.Waits);
+
+        (await world.LinkRowAsync()).PublishPausedCode.ShouldBe(PublishCodes.ChangedByHand);
+        thing.Sha256.ShouldBe(new string('f', 64));
+        (await world.AutomaticPublicationsAsync()).Count.ShouldBe(1);
+    }
+
+    /// <summary>A release of sources alone, as a server without a compiler records one.</summary>
+    private async Task<PipelineRelease> SourcesAsync()
+    {
+        var release = await world.ReleaseAsync();
+        await world.World.DbAsync(db => db.PipelineReleases.Where(r => r.Id == release.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ArchiveOnly, true)));
+        release.ArchiveOnly = true;
+        return release;
     }
 
     [Fact]
