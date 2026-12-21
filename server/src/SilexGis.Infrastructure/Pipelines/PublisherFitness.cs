@@ -144,8 +144,15 @@ public sealed class PublisherFitness(
 
         // The caves written: those of the targets named, or every cave the link covers. A target
         // whose bound cave is gone writes nothing and is withheld by the plan, not refused here.
+        // No target at all is a release of sources alone, all a server without a compiler records:
+        // it has no target to name a cave, and its publication files the sources as a version of
+        // the link's own cave — which is therefore the cave whose Write it needs.
         IEnumerable<Guid> written = covered;
-        if (targets is not null)
+        if (targets is { Count: 0 })
+        {
+            written = [project.CaveFeatureId];
+        }
+        else if (targets is not null)
         {
             var ofTargets = new List<Guid>();
             foreach (var target in targets)

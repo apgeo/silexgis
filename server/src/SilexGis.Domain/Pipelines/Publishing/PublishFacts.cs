@@ -9,14 +9,30 @@ namespace SilexGis.Domain.Pipelines.Publishing;
 /// the moment of asking. The planner reads nothing else.
 /// </summary>
 /// <param name="Targets">The targets the publication covers, each with its cave as it is now.</param>
-/// <param name="Powers">What the publisher may create.</param>
+/// <param name="Powers">
+/// What the publisher may create where no target says otherwise: a target's own
+/// <see cref="TargetFacts.Powers"/>, decided by its cave, comes first.
+/// </param>
 /// <param name="Slots">The live slots of those targets, each with its thing as it is now.</param>
 /// <param name="Settings">What this server allows, and how the publication was started.</param>
+/// <param name="ArchiveCaveWritable">
+/// For a release of sources alone, which has no target: whether the publisher may write the link's
+/// own cave, where its publication files the sources. False when not asked, so a plan that was not
+/// told refuses rather than writes.
+/// </param>
+/// <param name="ProtectedCoveredCaves">
+/// Of the caves the release or the publication covers, those whose location is protected — by the
+/// cave's own mark or its ancestry. A target's configuration may draw every one of them into its own
+/// file, so no vector layer is made while any cave but its own is here, and none of its own cave
+/// when that is here. Null for none.
+/// </param>
 public sealed record PublishFacts(
     IReadOnlyList<TargetFacts> Targets,
     PublisherPowers Powers,
     IReadOnlyList<SlotFacts> Slots,
-    PublishSettings Settings);
+    PublishSettings Settings,
+    bool ArchiveCaveWritable = false,
+    IReadOnlyCollection<Guid>? ProtectedCoveredCaves = null);
 
 /// <summary>One target of a publication and the cave it feeds.</summary>
 /// <param name="TargetId">The target.</param>
@@ -30,6 +46,11 @@ public sealed record PublishFacts(
 /// <param name="DepthM">The cave record's depth now.</param>
 /// <param name="DepthWrittenBy">Who wrote it.</param>
 /// <param name="CurrentMarks">Who holds the cave's current mark of each kind of model.</param>
+/// <param name="Powers">
+/// What the publisher may create in this target's cave — through the cave's club or across the
+/// installation; null to take <see cref="PublishFacts.Powers"/>. Two targets of one publication can
+/// feed caves of two clubs, and a right to create through one club is no right in the other.
+/// </param>
 public sealed record TargetFacts(
     string TargetId,
     Guid? CaveId,
@@ -41,7 +62,8 @@ public sealed record TargetFacts(
     HeldBy LengthWrittenBy,
     double? DepthM,
     HeldBy DepthWrittenBy,
-    IReadOnlyDictionary<SurveyModelKind, HeldBy> CurrentMarks);
+    IReadOnlyDictionary<SurveyModelKind, HeldBy> CurrentMarks,
+    PublisherPowers? Powers = null);
 
 /// <summary>What the publisher may create, in each domain a publication creates in.</summary>
 public sealed record PublisherPowers(bool MayCreateDocument, bool MayCreateMapSheet, bool MayCreateVectorLayer);
@@ -76,6 +98,7 @@ public sealed record PublishSettings(bool PlacementByBboxBuilt, bool Automatic, 
 /// <param name="LastSha256">The hash of the file the pipeline last wrote there.</param>
 /// <param name="Busy">Whether the thing is being processed (a sheet drawn, a layer imported).</param>
 /// <param name="HasCoordinateSystem">For a model: whether the file it holds has a coordinate system.</param>
+/// <param name="CaveId">The cave the slot and its thing belong to; null where not read.</param>
 public sealed record SlotFacts(
     Guid SlotId,
     string TargetId,
@@ -85,7 +108,8 @@ public sealed record SlotFacts(
     string? CurrentSha256,
     string? LastSha256,
     bool Busy,
-    bool? HasCoordinateSystem = null)
+    bool? HasCoordinateSystem = null,
+    Guid? CaveId = null)
 {
     /// <summary>Whether the slot's thing is still there to be written.</summary>
     public bool EntityThere => EntityId is not null;

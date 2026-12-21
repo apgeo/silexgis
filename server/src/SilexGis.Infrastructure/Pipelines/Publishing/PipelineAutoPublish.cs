@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
@@ -18,6 +19,12 @@ public enum AutoPublishChange
 
     /// <summary>It now runs as the account that made the change, which could publish every target itself.</summary>
     TakenOver,
+
+    /// <summary>
+    /// It runs as before, in the name of the account that bound a target to another cave, but what
+    /// that account had agreed to it creating is cleared: it was agreed for the caves the link fed then.
+    /// </summary>
+    PowersCleared,
 }
 
 /// <summary>
@@ -54,6 +61,7 @@ public sealed class PipelineAutoPublish(
     {
         AutoPublishChange.SwitchedOff => "switchedOff",
         AutoPublishChange.TakenOver => "takenOver",
+        AutoPublishChange.PowersCleared => "powersCleared",
         _ => "unchanged",
     };
 
@@ -112,14 +120,53 @@ public sealed class PipelineAutoPublish(
     }
 
     /// <summary>
+    /// <see cref="OnDefinitionChangeAsync"/> for a binding of one of the link's targets, which also
+    /// changes which caves automatic publishing writes. Bound to another cave by the very account
+    /// it runs as, the name stays, but the powers that account agreed to — creating documents, sheets
+    /// and layers, writing the cave record — were agreed for the caves the link fed then, and are
+    /// cleared, so the first release that needs one in the new cave waits for the account to agree
+    /// again. The caller saves.
+    /// </summary>
+    /// <param name="toAnotherCave">Whether the target is bound to a cave other than the link's own, not unbound back to it.</param>
+    public async Task<AutoPublishChange> OnBindingAsync(PipelineProject project, Guid callerId, bool toAnotherCave, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var change = await OnDefinitionChangeAsync(project, callerId, ct);
+        if (change != AutoPublishChange.Unchanged
+            || !toAnotherCave
+            || project.PublishMode == PipelinePublishMode.Manual
+            || project.AutoPublishPowers.Length == 0)
+        {
+            return change;
+        }
+
+        var before = project.AutoPublishPowers;
+        project.AutoPublishPowers = [];
+        db.AuditEntries.Add(new AuditEntry
+        {
+            UserId = callerId,
+            Action = AuditActions.PermissionChanged,
+            EntityType = AuditEntityType,
+            EntityId = project.Id.ToString(),
+            Changes = JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, string?>>
+            {
+                ["autoPublishPowers"] = new() { ["old"] = string.Join(",", before), ["new"] = string.Empty },
+            }),
+        });
+        return AutoPublishChange.PowersCleared;
+    }
+
+    /// <summary>
     /// Sets how <paramref name="project"/> (tracked) publishes, as <paramref name="callerId"/> asked
     /// through the mode route, whose rights the route has decided: by hand clears the name, the time
     /// and the powers; either automatic mode puts them in the caller's name from now, with the
     /// powers they agreed to. Either way a pause is cleared — choosing again is the decision a pause
-    /// waits for. An audit row records a change of the mode or of its name; the caller saves.
+    /// waits for. An audit row records a change of the mode or of its name, and the account it ran as
+    /// is told when somebody else switched it off or took it over; the caller saves.
     /// Answers whether anything changed.
     /// </summary>
-    public bool SetMode(PipelineProject project, PipelinePublishMode mode, Guid callerId, IReadOnlyCollection<string> powers)
+    public async Task<bool> SetModeAsync(
+        PipelineProject project, PipelinePublishMode mode, Guid callerId, IReadOnlyCollection<string> powers, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(powers);
@@ -163,6 +210,13 @@ public sealed class PipelineAutoPublish(
                     ["autoPublishPowers"] = new() { ["old"] = string.Join(',', beforePowers), ["new"] = string.Join(',', project.AutoPublishPowers) },
                 }),
             });
+        }
+
+        // Somebody else ended what ran in this account's name: told, as a change of the settings or
+        // a rollback tells it. Choosing a mode again oneself tells nobody.
+        if (beforeBy is { } told && told != callerId && AutoPublishRules.IsAutomatic(beforeMode))
+        {
+            await TellAsync(told, project, mode == PipelinePublishMode.Manual ? AutoPublishChange.SwitchedOff : AutoPublishChange.TakenOver, ct);
         }
 
         return changed || wasPaused;

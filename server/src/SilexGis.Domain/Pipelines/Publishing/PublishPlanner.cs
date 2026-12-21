@@ -125,6 +125,13 @@ public static class PublishPlanner
             return PublishPlan.Refused(PublishCodes.CaveWriteRequired);
         }
 
+        // A release of sources alone has no target to ask about, and still writes a cave: its
+        // sources are filed as a version of the link's own.
+        if (release.ArchiveOnly && targets.Count == 0 && !facts.ArchiveCaveWritable)
+        {
+            return PublishPlan.Refused(PublishCodes.CaveWriteRequired);
+        }
+
         if (CurrentAskedTwice(release, targets))
         {
             return PublishPlan.Refused(PublishCodes.CurrentTwice);
@@ -254,9 +261,29 @@ public static class PublishPlanner
             return Withheld(PublishCodes.TargetUnbound);
         }
 
-        if (role == PipelineSlotRole.VectorLayer && target.Protected && !PublishSettings.VectorLayersOfProtectedCaves)
+        // A slot belongs to the cave its thing was made in. A target bound to another cave since
+        // would have this output written into a thing of the old cave, under the new one's rights.
+        // Binding a target retires its slots, so no live slot should differ from its target's cave;
+        // this is the check that holds should any other path change a target's cave without that.
+        if (slot?.CaveId is { } slotCave && slotCave != target.CaveId)
         {
-            return Withheld(PublishCodes.CaveProtected);
+            return Withheld(PublishCodes.SlotOfAnotherCave);
+        }
+
+        // A layer's features are coordinates, and a target's configuration may draw every cave the
+        // repository covers into its file. Asked in the order the layer writer asks it, with its codes.
+        if (role == PipelineSlotRole.VectorLayer && !PublishSettings.VectorLayersOfProtectedCaves)
+        {
+            var protectedCovered = facts.ProtectedCoveredCaves ?? [];
+            if (target.Protected || protectedCovered.Contains(target.CaveId.Value))
+            {
+                return Withheld(PublishCodes.CaveProtected);
+            }
+
+            if (protectedCovered.Any(c => c != target.CaveId))
+            {
+                return Withheld(PublishCodes.CoveredCaveProtected);
+            }
         }
 
         var placedByBox = role == PipelineSlotRole.MapSheet && output.Publish.Placement == "bbox";
@@ -296,11 +323,12 @@ public static class PublishPlanner
                 Sha256: output.Sha256);
         }
 
+        var powers = target.Powers ?? facts.Powers;
         var mayCreate = role switch
         {
-            PipelineSlotRole.Document => facts.Powers.MayCreateDocument,
-            PipelineSlotRole.MapSheet => facts.Powers.MayCreateMapSheet,
-            PipelineSlotRole.VectorLayer => facts.Powers.MayCreateVectorLayer,
+            PipelineSlotRole.Document => powers.MayCreateDocument,
+            PipelineSlotRole.MapSheet => powers.MayCreateMapSheet,
+            PipelineSlotRole.VectorLayer => powers.MayCreateVectorLayer,
             _ => true,
         };
         return mayCreate
@@ -322,10 +350,14 @@ public static class PublishPlanner
         switch (action.Role)
         {
             case PipelineSlotRole.Model when output.Publish.Current && ModelKindOf(output) is { } kind:
+                // Nothing moves only when this very slot's model holds the mark. Another model of this
+                // link holding it is a move all the same, asked like any other — and, being the link's
+                // own, one a standing agreement may give as it may take a mark nobody holds.
                 var holder = target.CurrentMarks.TryGetValue(kind, out var held) ? held : HeldBy.Nobody;
-                return holder.Kind == Holder.ThisLink && action.Kind == PublishActionKind.Update
+                return holder.Kind == Holder.ThisLink && action.Kind == PublishActionKind.Update && holder.SlotId == action.SlotId
                     ? (action, null)
-                    : (action, new PowerAsked(PublishPowers.CurrentModel, holder, holder.Kind == Holder.Nobody && createAllowed, action.TargetId));
+                    : (action, new PowerAsked(
+                        PublishPowers.CurrentModel, holder, (holder.Kind is Holder.Nobody or Holder.ThisLink) && createAllowed, action.TargetId));
             case PipelineSlotRole.MapSheet when action.Kind == PublishActionKind.Create:
                 return (action, new PowerAsked(PublishPowers.NewMapSheet, HeldBy.Nobody, createAllowed, action.TargetId));
             case PipelineSlotRole.VectorLayer when action.Kind == PublishActionKind.Create:

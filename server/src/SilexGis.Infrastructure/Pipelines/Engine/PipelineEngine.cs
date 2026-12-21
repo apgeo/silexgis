@@ -782,8 +782,9 @@ public sealed partial class PipelineEngine(
         };
 
         // The caves the build is held to for good, whatever the link covers later: its own cave and
-        // every cave a target is bound to when the build is planned. A release copies them.
-        run.CoveredCaves = [.. await PipelineCaves.CoveredAsync(db, project, ct)];
+        // every cave a binding names when it is planned, in the bin or not, whatever targets the plan
+        // builds — the build keeps the repository's snapshot, which holds them all. A release copies them.
+        run.CoveredCaves = [.. await PipelineCaves.HeldByBuildAsync(db, project, ct)];
 
         // The project's row is written under the run's lock, so this takes the run's row and then
         // the project's; a delete of the project or its cave takes them the other way. The two
@@ -900,7 +901,7 @@ public sealed partial class PipelineEngine(
         var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId, ct);
         var recipientTold = cave is not null
             && await db.Users.AsNoTracking().AnyAsync(u => u.Id == recipient, ct)
-            && await audience.MayBeToldAsync(recipient, project, cave, ct) is not null;
+            && await audience.MayBeToldAsync(recipient, project, cave, run.CoveredCaves, ct) is not null;
         var refused = run.ErrorCode is PipelineFailureSentences.ProjectStoreFull or PipelineFailureSentences.StoreFull;
         if (!recipientTold && !refused)
         {

@@ -71,6 +71,8 @@ public static class UserDeleteBlockers
             (db, id, ct) => db.ImportBatches.IgnoreQueryFilters().CountAsync(x => x.ConfirmedByUserId == id, ct)),
         new("pipeline_projects", typeof(PipelineProject), ["OwnerUserId"],
             (db, id, ct) => db.PipelineProjects.CountAsync(x => x.OwnerUserId == id, ct)),
+        new("pipeline_auto_publishing", typeof(PipelineProject), ["AutoPublishBy"],
+            (db, id, ct) => db.PipelineProjects.CountAsync(x => x.AutoPublishBy == id, ct)),
         new("processing_profiles", typeof(ProcessingProfile), ["OwnerUserId"],
             (db, id, ct) => db.ProcessingProfiles.CountAsync(x => x.OwnerUserId == id, ct)),
         new("raster_maps", typeof(RasterMap), ["OwnerUserId"],

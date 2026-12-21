@@ -5914,10 +5914,6 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("protected_token");
 
-                    b.Property<DateTimeOffset?>("PublishArrivalNotifiedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("publish_arrival_notified_at");
-
                     b.Property<short>("PublishMode")
                         .HasColumnType("smallint")
                         .HasColumnName("publish_mode");
@@ -13059,12 +13055,6 @@ namespace SilexGis.Infrastructure.Migrations
 
             modelBuilder.Entity("SilexGis.Domain.Entities.Geofile", b =>
                 {
-                    b.HasOne("SilexGis.Domain.Entities.Cave", null)
-                        .WithMany()
-                        .HasForeignKey("CaveFeatureId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_geofiles_caves_cave_feature_id");
-
                     b.HasOne("SilexGis.Domain.Entities.CavingGroup", null)
                         .WithMany()
                         .HasForeignKey("CavingGroupId")
@@ -13115,12 +13105,6 @@ namespace SilexGis.Infrastructure.Migrations
 
             modelBuilder.Entity("SilexGis.Domain.Entities.GeoreferencedMap", b =>
                 {
-                    b.HasOne("SilexGis.Domain.Entities.Cave", null)
-                        .WithMany()
-                        .HasForeignKey("CaveFeatureId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_georeferenced_maps_caves_cave_feature_id");
-
                     b.HasOne("SilexGis.Domain.Entities.CavingGroup", null)
                         .WithMany()
                         .HasForeignKey("CavingGroupId")
@@ -13405,7 +13389,7 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
                         .WithMany()
                         .HasForeignKey("AutoPublishBy")
-                        .OnDelete(DeleteBehavior.SetNull)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_pipeline_projects_users_auto_publish_by");
 
                     b.HasOne("SilexGis.Domain.Entities.Cave", null)

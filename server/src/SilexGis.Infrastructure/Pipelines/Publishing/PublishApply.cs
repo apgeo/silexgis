@@ -50,9 +50,11 @@ public sealed class PublishApply(
 
     public async Task<ApplyOutcome> ApplyAsync(
         PipelinePublication publication,
-        IReadOnlyDictionary<StagedFor, StoredContent> files,
+        StagedRelease staging,
         CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(staging);
+        var files = staging.Outputs;
         ArgumentNullException.ThrowIfNull(publication);
         ArgumentNullException.ThrowIfNull(files);
 
@@ -62,7 +64,13 @@ public sealed class PublishApply(
         var project = await db.PipelineProjects.FirstOrDefaultAsync(p => p.Id == publication.PipelineProjectId, ct);
         if (project is null || publication.Status != PipelinePublicationStatus.Applying)
         {
-            return new ApplyOutcome(publication.Status == PipelinePublicationStatus.Applied, publication.ErrorCode, []);
+            // Ended by another runner meanwhile: what its row still lists is no row's, applied or
+            // failed alike, and is handed back to be deleted — the caller clears the list after.
+            var ended = publication.Status is PipelinePublicationStatus.Applied or PipelinePublicationStatus.Failed;
+            return new ApplyOutcome(
+                publication.Status == PipelinePublicationStatus.Applied,
+                publication.ErrorCode,
+                ended ? PublicationStaged.Read(publication) : []);
         }
 
         var release = await db.PipelineReleases.AsNoTracking().FirstAsync(r => r.Id == publication.PipelineReleaseId, ct);
@@ -80,6 +88,15 @@ public sealed class PublishApply(
         // the button or it runs automatically in their name.
         changes.ActFor(publisherId);
 
+        // Under the lock the mode route and the settings route take too: an automatic publication
+        // whose mode was switched off or changed hands since it was decided is not applied.
+        var automatic = publication.Mode == PipelinePublicationMode.Automatic;
+        if (automatic && !AutoPublishRules.StillAutomaticAs(
+                project.PublishMode, project.AutoPublishBy, project.AutoPublishPowers, publication.PublishedBy, publication.Acknowledged))
+        {
+            return await FailAsync(transaction, publication, PublishCodes.DefinitionChanged, staged, ct);
+        }
+
         var verdict = await fitness.CheckAsync(publisherId, project, release, publication.Targets, ct);
         if (PublisherFitness.CodeOf(verdict) is { } unfit)
         {
@@ -88,7 +105,7 @@ public sealed class PublishApply(
 
         var publisher = await AccessContextResolver.ResolveAsync(db, publisherId, ct);
         var facts = await factsReader.ReadAsync(
-            project, read.Manifest, publication.Targets, publisher, publication.Mode == PipelinePublicationMode.Automatic, forUpdate: true, ct);
+            project, read.Manifest, publication.Targets, [.. release.CoveredCaves.Union(publication.CoveredCaves)], publisher, automatic, forUpdate: true, ct);
         var ask = new PublishAsk(
             publication.Targets,
             publication.Kind == PipelinePublicationKind.Rollback,
@@ -99,6 +116,18 @@ public sealed class PublishApply(
         if (plan.Refusal is { } refusal)
         {
             return await FailAsync(transaction, publication, refusal, staged, ct);
+        }
+
+        // The standing agreement's limits, on the plan that is applied: what a person did since the
+        // job's own look is not applied over by an agreement that could not have given it.
+        if (automatic && AutoPublishRules.StandingRefusal(plan, ask.Acknowledged, facts.Settings.PublishedAutomaticallySinceSwitch) is { } standing)
+        {
+            if (await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId, ct) is { } linkCave)
+            {
+                await followUps.PauseAsync(project, standing, linkCave, ct);
+            }
+
+            return await FailAsync(transaction, publication, standing, staged, ct);
         }
 
         // One survey version per cave the publication writes to, made before the writers that file under it.
@@ -129,7 +158,7 @@ public sealed class PublishApply(
                 ? null
                 : plan.Actions.Where(a => a.CaveId == caveId).Select(a => a.TargetId)
                     .Concat(plan.CaveRecord.Where(c => c.CaveId == caveId).Select(c => c.TargetId)).First();
-            made[caveId] = await versions.MakeAsync(project, release, publication, targetId, caves[caveId], publisher, ct);
+            made[caveId] = await versions.MakeAsync(project, release, publication, targetId, caves[caveId], publisher, staging.Sources, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -259,7 +288,18 @@ public sealed class PublishApply(
             .Where(a => a.Action.Kind is PublishActionKind.Create or PublishActionKind.Update)
             .Select(a => new StagedFor(a.Action.TargetId, a.Action.OutputId, a.Action.Role, a.Action.Kind, a.Action.Sha256!))
             .ToHashSet();
-        var unused = staged.Where(s => !taken.Contains(s.Key)).ToList();
+        // A source is taken when a row of this transaction names its file: a version taken back, or one
+        // found already made, leaves it to be deleted with the rest.
+        var sourcePaths = staged.Where(s => s.Source is not null).Select(s => s.Path).ToList();
+        if (sourcePaths.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        var filed = sourcePaths.Count == 0
+            ? []
+            : (await db.StoredFiles.Where(f => sourcePaths.Contains(f.StoragePath)).Select(f => f.StoragePath).ToListAsync(ct)).ToHashSet();
+        var unused = staged.Where(s => s.Source is null ? !taken.Contains(s.Key) : !filed.Contains(s.Path)).ToList();
         publication.Status = PipelinePublicationStatus.Applied;
         publication.FinishedAt = clock.GetUtcNow();
         publication.Staged = PublicationStaged.Write(unused);
@@ -341,7 +381,7 @@ public sealed class PublishApply(
         return new ApplyOutcome(false, code, staged);
     }
 
-    /// <summary>Whether a publication of this release already filed its sources under a cave.</summary>
+    /// <summary>A new slot of the link for <paramref name="action"/>'s output, in its cave, added and listed with the others.</summary>
     private PipelineSlot NewSlot(PipelineProject project, PublishAction action, List<PipelineSlot> slots)
     {
         var slot = new PipelineSlot

@@ -90,8 +90,10 @@ public sealed class GeofileConfiguration : IEntityTypeConfiguration<Geofile>
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CavingGroup>().WithMany().HasForeignKey(x => x.CavingGroupId).OnDelete(DeleteBehavior.SetNull);
 
-        // The cave a layer is tied to, as a map sheet is: a cave purged for good leaves the layer untied.
-        builder.HasOne<Cave>().WithMany().HasForeignKey(x => x.CaveFeatureId).OnDelete(DeleteBehavior.SetNull);
+        // The cave a layer is tied to, as a map sheet is — a plain column with no foreign key, on
+        // purpose. A key would have to clear the tie, or refuse, when the cave is purged for good, and a
+        // cleared tie shows the cave's outline whole to the layer's audience. Left in place, it names a
+        // cave nobody places, and the layer is withheld from all but full administrators.
 
         builder.HasIndex(x => x.OwnerUserId);
         builder.HasIndex(x => x.CavingGroupId);

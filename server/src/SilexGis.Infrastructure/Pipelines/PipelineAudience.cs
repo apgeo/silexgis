@@ -50,7 +50,18 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
     /// it may not — a person who places one of a link's caves and not another is told nothing of
     /// the link.
     /// </summary>
-    public async Task<AccessContext?> MayBeToldAsync(Guid accountId, PipelineProject project, Feature cave, CancellationToken ct)
+    public Task<AccessContext?> MayBeToldAsync(Guid accountId, PipelineProject project, Feature cave, CancellationToken ct) =>
+        MayBeToldAsync(accountId, project, cave, held: null, ct);
+
+    /// <summary>
+    /// <see cref="MayBeToldAsync(Guid, PipelineProject, Feature, CancellationToken)"/> for a notice
+    /// about one build or one release: the account must also see the surveys of every cave on the
+    /// row's own list, <paramref name="held"/> — a build made while a target was bound to a cave the
+    /// account cannot place is not told of after the target is unbound. An id on it that names no
+    /// cave any more tells nobody.
+    /// </summary>
+    public async Task<AccessContext?> MayBeToldAsync(
+        Guid accountId, PipelineProject project, Feature cave, IReadOnlyCollection<Guid>? held, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
         if (await MayBeToldAsync(accountId, cave, ct) is not { } ctx)
@@ -58,7 +69,7 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
             return null;
         }
 
-        foreach (var caveId in await PipelineCaves.CoveredAsync(db, project, ct))
+        foreach (var caveId in await PipelineCaves.CoveredAsync(db, project, held, ct))
         {
             if (caveId == cave.Id)
             {
@@ -99,7 +110,7 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
     /// every repository by the space it takes.
     /// </remarks>
     public Task<List<Guid>> ManagersAsync(PipelineProject project, Feature cave, CancellationToken ct) =>
-        HoldersAsync(project, cave, AccessAction.ManagePermissions, byEntriesOnly: false, ct);
+        HoldersAsync(project, cave, AccessAction.ManagePermissions, byEntriesOnly: false, held: null, ct);
 
     /// <summary>
     /// The people who may publish a link: every account a rule somebody gave holds Publish through,
@@ -107,7 +118,14 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
     /// that can sign in. Owning the link or administering the installation is not holding it.
     /// </summary>
     public Task<List<Guid>> PublishersAsync(PipelineProject project, Feature cave, CancellationToken ct) =>
-        HoldersAsync(project, cave, PipelineProjectRules.ActionFor(PipelineRight.Publish), PipelineProjectRules.PublishNeedsEntry, ct);
+        PublishersAsync(project, cave, held: null, ct);
+
+    /// <summary>
+    /// <see cref="PublishersAsync(PipelineProject, Feature, CancellationToken)"/> for a notice about
+    /// one release, each publisher also seeing the surveys of every cave on its own list, <paramref name="held"/>.
+    /// </summary>
+    public Task<List<Guid>> PublishersAsync(PipelineProject project, Feature cave, IReadOnlyCollection<Guid>? held, CancellationToken ct) =>
+        HoldersAsync(project, cave, PipelineProjectRules.ActionFor(PipelineRight.Publish), PipelineProjectRules.PublishNeedsEntry, held, ct);
 
     /// <summary>
     /// The accounts that hold <paramref name="action"/> on a link and read it, each only while it may
@@ -136,7 +154,7 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
     /// </para>
     /// </remarks>
     public async Task<List<Guid>> HoldersAsync(
-        PipelineProject project, Feature cave, AccessAction action, bool byEntriesOnly, CancellationToken ct)
+        PipelineProject project, Feature cave, AccessAction action, bool byEntriesOnly, IReadOnlyCollection<Guid>? held, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
         var entries = db.AccessEntries.AsNoTracking().Where(e =>
@@ -163,11 +181,17 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
             where caver.UserId != null
             select caver.UserId!.Value;
 
+        // The All Users ruleset has no member rows: every account belongs to it. A rule written there
+        // makes every account that can sign in a candidate, each then asked as any other is. The
+        // asking is per account, which an installation run by a club affords for a notice per release.
+        var allUsers = db.PermissionGroups.AsNoTracking().Where(g => g.Slug == SeededPermissionGroups.AllUsersSlug).Select(g => g.Id);
+        var everybody = await entries.AnyAsync(e => e.PermissionGroupId != null && allUsers.Contains(e.PermissionGroupId.Value), ct);
+
         var now = clock.GetUtcNow();
         Guid? owner = byEntriesOnly ? null : project.OwnerUserId;
         var candidates = await db.Users.AsNoTracking()
             .Where(u => (u.LockoutEnd == null || u.LockoutEnd <= now)
-                && (u.Id == owner || userIds.Contains(u.Id) || throughCavingGroups.Contains(u.Id)))
+                && (everybody || u.Id == owner || userIds.Contains(u.Id) || throughCavingGroups.Contains(u.Id)))
             .Select(u => u.Id)
             .ToListAsync(ct);
 
@@ -175,7 +199,7 @@ public sealed class PipelineAudience(SilexGisDbContext db, IAccessService access
         var recipients = new List<Guid>();
         foreach (var candidate in candidates.OrderBy(id => id != owner).ThenBy(id => id))
         {
-            if (await MayBeToldAsync(candidate, project, cave, ct) is not { } ctx)
+            if (await MayBeToldAsync(candidate, project, cave, held, ct) is not { } ctx)
             {
                 continue;
             }

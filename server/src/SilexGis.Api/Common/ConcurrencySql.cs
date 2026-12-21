@@ -25,6 +25,7 @@ public enum VersionedTable
     Events,
     Checklists,
     Documents,
+    PipelineProjects,
 }
 
 /// <summary>
@@ -47,6 +48,7 @@ public static class ConcurrencySql
             [VersionedTable.Events] = "events",
             [VersionedTable.Checklists] = "checklists",
             [VersionedTable.Documents] = "documents",
+            [VersionedTable.PipelineProjects] = "pipeline_projects",
         };
 
     /// <summary>

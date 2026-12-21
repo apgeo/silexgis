@@ -60,6 +60,53 @@ public static class PipelineReleases
     }
 
     /// <summary>
+    /// Whether release <paramref name="releaseNumber"/> of the link is newer than what is published
+    /// of it — the one rule the card, the follow-up of a release and its retry all ask. A release
+    /// with targets is newer when one of them has no Live release or an older one. A release of
+    /// sources alone has no target to be Live for: it is newer when no target's Live release is as
+    /// new and no applied publication has filed the sources of it or of a later release.
+    /// </summary>
+    /// <param name="db">The database.</param>
+    /// <param name="projectId">The link.</param>
+    /// <param name="releaseNumber">The release asked about.</param>
+    /// <param name="targets">Its targets; empty for a release of sources alone.</param>
+    /// <param name="live">Per target, the number of the release Live holds.</param>
+    /// <param name="sourcesPublishedNow">
+    /// The number of a release of sources alone whose publication the caller is applying in its own
+    /// transaction, not yet committed: counted as published.
+    /// </param>
+    /// <param name="ct">Stops the read.</param>
+    public static async Task<bool> BehindAsync(
+        SilexGisDbContext db,
+        Guid projectId,
+        int releaseNumber,
+        IReadOnlyCollection<string> targets,
+        IReadOnlyDictionary<string, int> live,
+        int? sourcesPublishedNow,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(live);
+        if (targets.Count > 0)
+        {
+            return targets.Any(t => !live.TryGetValue(t, out var held) || held < releaseNumber);
+        }
+
+        if (live.Values.Any(n => n >= releaseNumber) || sourcesPublishedNow >= releaseNumber)
+        {
+            return false;
+        }
+
+        return !await (
+                from p in db.PipelinePublications.AsNoTracking()
+                where p.PipelineProjectId == projectId && p.Stage == PipelineStageNames.Live && p.Status == PipelinePublicationStatus.Applied
+                join r in db.PipelineReleases.AsNoTracking() on p.PipelineReleaseId equals r.Id
+                where r.ArchiveOnly && r.Number >= releaseNumber
+                select p.Id)
+            .AnyAsync(ct);
+    }
+
+    /// <summary>
     /// The targets of the link's releases that have an output of <paramref name="outputId"/>, in
     /// order; empty when no release ever had it.
     /// </summary>

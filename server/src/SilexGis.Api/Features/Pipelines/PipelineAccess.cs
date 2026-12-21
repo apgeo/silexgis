@@ -196,6 +196,33 @@ internal static class PipelineAccess
     }
 
     /// <summary>
+    /// Whether the caller, who already passed the floor of <paramref name="project"/>, also places
+    /// every cave on a build's, a release's or a publication's own row that the link no longer
+    /// covers — the row is held to the caves it was made over, for good. For one row; a list asks
+    /// <see cref="PipelineRowFloor"/>, which computes the link's caves once.
+    /// </summary>
+    public static async Task<bool> PlacesHeldAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
+        PipelineProject project, IReadOnlyCollection<Guid>? held, CancellationToken ct) =>
+        await (await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct)).OpensAsync(held, ct);
+
+    /// <summary>
+    /// Whether the caller places the cave <paramref name="caveId"/> named on a row's own list: exactly,
+    /// as the floor asks — or, for an id that names no cave any more, only as a full administrator.
+    /// </summary>
+    /// <remarks>
+    /// A cave purged for good leaves its id on the builds, releases and publications made over it,
+    /// and the real cave and its protected position are still where they were. Passing such an id
+    /// over would open what was made over it to everybody who places the others, so it is placed by
+    /// nobody but a full administrator, who places every cave and is the one left to delete what was
+    /// made over it. A cave in the bin is placed by nobody: the thing stays closed until it is restored.
+    /// </remarks>
+    public static async Task<bool> PlacesAsync(
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, Guid caveId, CancellationToken ct) =>
+        await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, caveId, ct) is not null
+        || (ctx.IsFullAdmin && (await PipelineCaves.GoneAsync(db, [caveId], ct)).Count == 1);
+
+    /// <summary>
     /// What the caller, who already sees <paramref name="project"/> and places <paramref name="cave"/>
     /// and every other cave it covers, may do with it: the link's actions asked once, Publish by the
     /// rules once, the cave's Write once per covered cave. A few decisions per link — right for the
@@ -309,6 +336,11 @@ internal static class PipelineAccess
             var placed = await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, caveId, ct);
             if (placed is null)
             {
+                if (cave is not null && await PlacesAsync(db, access, protection, ctx, caveId, ct))
+                {
+                    continue;
+                }
+
                 return (null, ApiProblems.NotFound(notFoundCode));
             }
 

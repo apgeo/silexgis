@@ -17,7 +17,6 @@ public static class PipelinePublishingRegistration
         services.AddScoped<PipelineAutoPublish>();
         services.AddScoped<IProcessingJobHandler, ReleaseFollowUpHandler>();
         services.AddScoped<PublicationFollowUps>();
-        services.AddScoped<PublishArrivalNotices>();
         services.AddScoped<PublishFactsReader>();
         services.AddScoped<PublishStaging>();
         services.AddScoped<PublishApply>();

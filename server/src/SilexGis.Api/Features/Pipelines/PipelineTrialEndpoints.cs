@@ -301,7 +301,7 @@ public static class PipelineTrialEndpoints
         var published = await autoPublish.OnDefinitionChangeAsync(project, ctx.UserId, ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(await PipelineEndpoints.AnswerAsync(
-            db, access, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, ct, PipelineAutoPublish.Word(published)));
+            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, ct, PipelineAutoPublish.Word(published)));
     }
 
     /// <summary>

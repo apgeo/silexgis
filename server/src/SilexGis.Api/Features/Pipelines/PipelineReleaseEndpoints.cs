@@ -86,7 +86,7 @@ internal static class PipelineReleaseEndpoints
             .WithName("listPipelineTargets")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("A linked repository's targets, each with the cave it publishes to and the release and publication that are Live for it.");
-        return api.MapPipelineSlotEndpoints();
+        return api.MapPipelineSlotEndpoints().MapPipelineTargetEndpoints();
     }
 
     private static async Task<Results<Ok<PagedResult<PipelineReleaseSummaryDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
@@ -115,19 +115,13 @@ internal static class PipelineReleaseEndpoints
             .Where(r => r.PipelineProjectId == projectId)
             .OrderByDescending(r => r.Number)
             .ToListAsync(ct);
-        var open = new List<PipelineRelease>(all.Count);
-        foreach (var release in all)
-        {
-            if (await PipelineArtefactAccess.SeeReleaseOutputAsync(db, access, protection, ctx, link.Value!, release, ct))
-            {
-                open.Add(release);
-            }
-        }
+        var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, link.Value!, ct);
+        var open = await floor.OpenAsync(all, release => release.CoveredCaves, ct);
 
         var (page, pageSize) = Paging.Normalize(query.Page, query.PageSize);
         var shown = open.Skip(Paging.Offset(page, pageSize)).Take(pageSize).ToList();
         return TypedResults.Ok(new PagedResult<PipelineReleaseSummaryDto>(
-            await PipelineReleaseMapping.SummariesAsync(db, projectId, shown, ct), page, pageSize, open.Count));
+            await PipelineReleaseMapping.SummariesAsync(db, projectId, shown, floor, ct), page, pageSize, open.Count));
     }
 
     private static async Task<Results<Ok<PipelineReleaseDto>, UnauthorizedHttpResult, ProblemHttpResult>> ReleaseAsync(
@@ -146,7 +140,14 @@ internal static class PipelineReleaseEndpoints
         }
 
         var found = await PipelineArtefactAccess.SeeReleaseAsync(db, access, protection, ctx, projectId, number, ct);
-        return found.Problem is { } problem ? problem : TypedResults.Ok(await PipelineReleaseMapping.ToDtoAsync(db, found.Value!, ct));
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        var project = await db.PipelineProjects.AsNoTracking().SingleAsync(p => p.Id == projectId, ct);
+        var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
+        return TypedResults.Ok(await PipelineReleaseMapping.ToDtoAsync(db, found.Value!, floor, ct));
     }
 
     private static async Task<Results<FileStreamHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> ReleaseFileAsync(
@@ -282,7 +283,8 @@ internal static class PipelineReleaseEndpoints
             return problem;
         }
 
-        var live = await PipelineReleases.LiveAsync(db, projectId, ct);
+        var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, link.Value!, ct);
+        var live = await floor.LiveAsync(projectId, ct);
         return TypedResults.Ok(await PipelineReleaseMapping.TargetsAsync(db, projectId, link.Cave!, live, ct));
     }
 

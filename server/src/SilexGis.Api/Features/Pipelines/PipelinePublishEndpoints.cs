@@ -178,10 +178,14 @@ internal static class PipelinePublishEndpoints
 
         var project = decision.Project;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // The link's lock first: a binding is changed under it, so the caves the publication is held
+        // to are read as they stand when it is queued, and the apply reads the same binding.
+        await PipelineStoreSql.LockProjectAsync(db, id, ct);
         var change = decision.OlderThanLive
             ? await autoPublish.OnRollbackAsync(project, ctx.UserId, ct)
             : AutoPublishChange.Unchanged;
-        var covered = await PipelineCaves.CoveredAsync(db, project, decision.Release.CoveredCaves, ct);
+        var covered = await PipelineCaves.OfPublicationAsync(db, project, decision.Release, decision.Targets, ct);
         var (publication, job) = await PipelinePublications.AddAsync(
             db,
             project,
@@ -237,11 +241,23 @@ internal static class PipelinePublishEndpoints
             return problem;
         }
 
+        // A publication is held to the caves on its own row: one made over a cave the caller may not
+        // place is left out, as its page would be not found, and the count leaves it out too.
         var (p, size) = Paging.Normalize(page, pageSize);
-        var query = db.PipelinePublications.AsNoTracking()
-            .Where(x => x.PipelineProjectId == id && x.Stage == PipelineStageNames.Live);
-        var total = await query.CountAsync(ct);
-        var publications = await query.OrderByDescending(x => x.Number).Skip(Paging.Offset(p, size)).Take(size).ToListAsync(ct);
+        var all = await db.PipelinePublications.AsNoTracking()
+            .Where(x => x.PipelineProjectId == id && x.Stage == PipelineStageNames.Live)
+            .OrderByDescending(x => x.Number)
+            .Select(x => new { x.Id, x.CoveredCaves })
+            .ToListAsync(ct);
+        var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, found.Value!, ct);
+        var open = (await floor.OpenAsync(all, row => row.CoveredCaves, ct)).Select(row => row.Id).ToList();
+
+        var total = open.Count;
+        var shownIds = open.Skip(Paging.Offset(p, size)).Take(size).ToList();
+        var publications = await db.PipelinePublications.AsNoTracking()
+            .Where(x => shownIds.Contains(x.Id))
+            .OrderByDescending(x => x.Number)
+            .ToListAsync(ct);
         var releases = await ReleaseNumbersAsync(db, publications, ct);
         var labels = await ProfileDirectory.ResolveLabelsAsync(
             db, await userAccessor.GetAsync(ct), publications.Select(x => x.PublishedBy).OfType<Guid>().Distinct(), ct);
@@ -301,6 +317,7 @@ internal static class PipelinePublishEndpoints
     private static async Task<Results<Ok<PipelineProjectDto>, UnauthorizedHttpResult, ProblemHttpResult>> SetModeAsync(
         Guid id,
         PipelinePublishModeRequest request,
+        HttpContext http,
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
@@ -319,11 +336,26 @@ internal static class PipelinePublishEndpoints
         }
 
         var automatic = AutoPublishRules.IsAutomatic(request.Mode);
-        var found = await PipelineAccess.ProjectAsync(
-            db, access, protection, ctx, id, automatic ? PipelineRight.Publish : PipelineRight.Edit, ct);
+        var right = automatic ? PipelineRight.Publish : PipelineRight.Edit;
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, right, ct);
         if (found.Problem is { } problem)
         {
             return problem;
+        }
+
+        // The link's row is held to the end of the change, as a publication's apply and the settings
+        // route hold it: two changes that cross are made one after the other, the second on what the
+        // first left, and a publication being applied finishes on the mode it began under.
+        await using var hold = await Concurrency.HoldIfMatchAsync(http, db, VersionedTable.PipelineProjects, id, ct);
+        if (hold.Refusal is { } stale)
+        {
+            return stale;
+        }
+
+        found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, right, ct);
+        if (found.Problem is { } changed)
+        {
+            return changed;
         }
 
         var project = found.Value!;
@@ -337,10 +369,11 @@ internal static class PipelinePublishEndpoints
             return ApiProblems.Forbidden(unfit);
         }
 
-        autoPublish.SetMode(project, request.Mode, ctx.UserId, automatic ? request.Acknowledge ?? [] : []);
+        await autoPublish.SetModeAsync(project, request.Mode, ctx.UserId, automatic ? request.Acknowledge ?? [] : [], ct);
         await db.SaveChangesAsync(ct);
+        await hold.AnswerAsync(ct);
         return TypedResults.Ok(await PipelineEndpoints.AnswerAsync(
-            db, access, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, ct));
+            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, ct));
     }
 
     /// <summary>
@@ -373,6 +406,13 @@ internal static class PipelinePublishEndpoints
 
         var release = await db.PipelineReleases.AsNoTracking()
             .FirstOrDefaultAsync(r => r.PipelineProjectId == id && r.Number == number, ct);
+        // A release made over a cave the link no longer covers is held to it: not found to whoever
+        // cannot place that cave, before anything is said of their fitness.
+        if (release is not null && !await PipelineAccess.PlacesHeldAsync(db, access, protection, ctx, project, release.CoveredCaves, ct))
+        {
+            return (null, ApiProblems.NotFound(PublishCodes.ReleaseNotFound));
+        }
+
         var read = release is null ? null : await ReleaseManifests.LoadAsync(db, release, ct);
         var wanted = targets ?? (read is null ? null : PublishPlanner.TargetsOf(read.Manifest));
 
@@ -390,7 +430,9 @@ internal static class PipelinePublishEndpoints
         }
 
         var live = await PipelinePublications.LiveAsync(db, id, ct);
-        var facts = await factsReader.ReadAsync(project, read.Manifest, wanted, ctx, automatic: false, forUpdate: false, ct);
+        // The caves the publication would be held to, as the publish route records them on its row.
+        var covered = await PipelineCaves.OfPublicationAsync(db, project, release, wanted, ct);
+        var facts = await factsReader.ReadAsync(project, read.Manifest, wanted, covered, ctx, automatic: false, forUpdate: false, ct);
         var plan = PublishPlanner.Plan(read.Manifest, facts, new PublishAsk(targets, rollback, acknowledged, read.CaveRecord));
 
         // A file the plan writes must still be in the build store: a build no longer kept takes its

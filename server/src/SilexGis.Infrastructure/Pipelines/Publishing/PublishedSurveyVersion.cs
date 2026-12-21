@@ -38,7 +38,6 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 public sealed class PublishedSurveyVersion(
     SilexGisDbContext db,
     DocumentWriteService documents,
-    ContentIntake intake,
     PipelineArtefactStore store,
     SurveyUploadArtefactStore artefacts,
     TimeProvider clock) : IPublishedVersionWriter
@@ -68,6 +67,7 @@ public sealed class PublishedSurveyVersion(
         string? targetId,
         Feature cave,
         AccessContext publisher,
+        PublishSources sources,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(link);
@@ -75,6 +75,7 @@ public sealed class PublishedSurveyVersion(
         ArgumentNullException.ThrowIfNull(publication);
         ArgumentNullException.ThrowIfNull(cave);
         ArgumentNullException.ThrowIfNull(publisher);
+        ArgumentNullException.ThrowIfNull(sources);
 
         var archiveOnly = !await db.PipelineReleaseOutputs.AsNoTracking().AnyAsync(o => o.PipelineReleaseId == release.Id, ct);
         var survey = await SurveyOfAsync(link, targetId, cave, ct);
@@ -85,7 +86,7 @@ public sealed class PublishedSurveyVersion(
             return new PublishedVersion(survey, made);
         }
 
-        var run = await RunOfAsync(release, ct);
+        var run = await RunOfAsync(db, release, ct);
         var plan = run?.Plan is { } json ? RunPlan.Parse(json) : null;
         var targets = await TargetsOfAsync(link, release, run, targetId, ct);
         var now = clock.GetUtcNow();
@@ -127,14 +128,19 @@ public sealed class PublishedSurveyVersion(
         db.SurveyUploads.Add(version);
         await db.SaveChangesAsync(ct);
 
-        if (run is not null && release.CoveredCaves.Length <= 1)
+        // A snapshot of the source would hand every cave's readers the fixed points of the others:
+        // it is archived under the cave only while the link feeds that cave alone, and a link of
+        // several caves keeps its source in the build store, whose builds are then held. The cave
+        // must be the link's own as well: a version under any other cave is of a bound target, so
+        // the repository covers two caves whatever the two rows were given.
+        if (run is not null && cave.Id == link.CaveFeatureId && PipelineCaves.OneCave(link, release, publication))
         {
-            await ArchiveSnapshotAsync(link, release, run, cave, survey, version, batch, publisher, ct);
+            await ArchiveSnapshotAsync(link, release, run, cave, survey, version, batch, publisher, sources, ct);
         }
 
         if (run is not null)
         {
-            await ArchiveCompilesAsync(release, run, cave, version, targets, ct);
+            await ArchiveCompilesAsync(release, run, cave, version, targets, sources, ct);
         }
 
         return new PublishedVersion(survey, version);
@@ -146,9 +152,10 @@ public sealed class PublishedSurveyVersion(
     /// changed nothing of a cave leaves no version of it. The survey goes too when the version made it.
     /// </summary>
     /// <remarks>
-    /// Everything is removed through the change tracker, inside the caller's transaction. The bytes the
-    /// version's sources were copied into stay in the file store until its sweep of files nothing
-    /// names: deleting them here, before the transaction commits, would leave a rolled-back
+    /// Everything is removed through the change tracker, inside the caller's transaction. The files the
+    /// version's sources were filed from stay in the file store, as the publication staged them: no row
+    /// names them once this commits, so the publication deletes them after the commit with its other
+    /// unused files. Deleting them here, before the transaction commits, would leave a rolled-back
     /// publication's rows naming files that are gone.
     /// </remarks>
     public async Task WithdrawAsync(PublishedVersion made, CancellationToken ct)
@@ -271,8 +278,41 @@ public sealed class PublishedSurveyVersion(
         }
     }
 
+    /// <summary>
+    /// The build artefacts a version of <paramref name="release"/> may be filed with, for staging before
+    /// the apply: the commit's snapshot where the release covers at most one cave, and the first
+    /// configuration and log of each compiled target. Which of them a version files is decided when it
+    /// is made; the rest are deleted unused.
+    /// </summary>
+    public static async Task<IReadOnlyList<PipelineArtefact>> SourcesToStageAsync(
+        SilexGisDbContext db, PipelineRelease release, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(release);
+        if (await RunOfAsync(db, release, ct) is not { } run)
+        {
+            return [];
+        }
+
+        var artefacts = await db.PipelineArtefacts.AsNoTracking()
+            .Where(a => a.PipelineRunId == run.Id
+                && (a.Kind == ArtefactKinds.GitSnapshot
+                    || ((a.Kind == ArtefactKinds.TherionConfig || a.Kind == ArtefactKinds.TherionLog) && a.TargetId != null)))
+            .OrderBy(a => a.CreatedAt)
+            .ToListAsync(ct);
+        var snapshot = release.CoveredCaves.Length <= 1
+            ? artefacts.FirstOrDefault(a => a.Kind == ArtefactKinds.GitSnapshot)
+            : null;
+        var compiled = artefacts
+            .Where(a => a.Kind != ArtefactKinds.GitSnapshot)
+            .OrderBy(a => a.TargetId, StringComparer.Ordinal).ThenBy(a => a.CreatedAt)
+            .GroupBy(a => (a.TargetId, a.Kind))
+            .Select(g => g.First());
+        return [.. (snapshot is null ? [] : new[] { snapshot }).Concat(compiled)];
+    }
+
     /// <summary>The build that made the release: the one that recorded it, else any that reused it.</summary>
-    private async Task<PipelineRun?> RunOfAsync(PipelineRelease release, CancellationToken ct) =>
+    private static async Task<PipelineRun?> RunOfAsync(SilexGisDbContext db, PipelineRelease release, CancellationToken ct) =>
         release.RunId is { } id && await db.PipelineRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is { } recorded
             ? recorded
             : await db.PipelineRuns.AsNoTracking()
@@ -282,7 +322,8 @@ public sealed class PublishedSurveyVersion(
 
     /// <summary>
     /// The targets whose compiles feed the cave: the bound one, or every compiled target of the release
-    /// not bound to another cave.
+    /// that has no binding — a bound target never feeds the link's own cave, also once the cave it was
+    /// bound to is purged and its binding names no cave.
     /// </summary>
     private async Task<IReadOnlyList<string>> TargetsOfAsync(
         PipelineProject link, PipelineRelease release, PipelineRun? run, string? targetId, CancellationToken ct)
@@ -303,7 +344,7 @@ public sealed class PublishedSurveyVersion(
             .Select(o => o.TargetId)
             .ToListAsync(ct);
         var bound = await db.PipelineProjectTargets.AsNoTracking()
-            .Where(t => t.PipelineProjectId == link.Id && t.CaveFeatureId != null)
+            .Where(t => t.PipelineProjectId == link.Id)
             .Select(t => t.TargetId)
             .ToListAsync(ct);
         return [.. compiled.Concat(produced).Distinct(StringComparer.Ordinal).Except(bound, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
@@ -368,21 +409,16 @@ public sealed class PublishedSurveyVersion(
         SurveyUpload version,
         UploadBatch batch,
         AccessContext publisher,
+        PublishSources sources,
         CancellationToken ct)
     {
         var snapshot = await db.PipelineArtefacts.AsNoTracking()
             .Where(a => a.PipelineRunId == run.Id && a.Kind == ArtefactKinds.GitSnapshot)
             .OrderBy(a => a.CreatedAt)
             .FirstOrDefaultAsync(ct);
-        if (snapshot is null || !store.Exists(snapshot.Sha256))
+        if (snapshot is null || sources.Of(snapshot) is not { } content)
         {
             return;
-        }
-
-        StoredContent content;
-        await using (var stream = store.OpenRead(snapshot.Sha256))
-        {
-            content = await intake.FromStreamAsync(stream, SurveySourceFormats.RepositorySnapshotName, SurveySourceFormats.TarMediaType, ct);
         }
 
         var commit = release.CommitSha.Length <= 12 ? release.CommitSha : release.CommitSha[..12];
@@ -424,7 +460,13 @@ public sealed class PublishedSurveyVersion(
     /// target when the cave is fed by more than one, so two targets' files do not take one name.
     /// </summary>
     private async Task ArchiveCompilesAsync(
-        PipelineRelease release, PipelineRun run, Feature cave, SurveyUpload version, IReadOnlyList<string> targets, CancellationToken ct)
+        PipelineRelease release,
+        PipelineRun run,
+        Feature cave,
+        SurveyUpload version,
+        IReadOnlyList<string> targets,
+        PublishSources sources,
+        CancellationToken ct)
     {
         var surveyName = string.IsNullOrWhiteSpace(version.SurveyName) ? version.SurveyTitle : version.SurveyName;
         var compiled = await db.PipelineArtefacts.AsNoTracking()
@@ -438,7 +480,7 @@ public sealed class PublishedSurveyVersion(
             .GroupBy(a => (a.TargetId, a.Kind))
             .Select(g => g.First()))
         {
-            if (!store.Exists(artefact.Sha256))
+            if (sources.Of(artefact) is not { } staged)
             {
                 continue;
             }
@@ -449,16 +491,12 @@ public sealed class PublishedSurveyVersion(
                 ? SurveyUploadArtefacts.LogFileName(surveyName, version.VersionAt)
                 : SurveyUploadArtefacts.ConfigFileName(surveyName, version.VersionAt));
             var kind = isLog ? SurveySourceKind.TherionLog : SurveySourceKind.TherionConfig;
-            StoredContent content;
-            await using (var stream = store.OpenRead(artefact.Sha256))
-            {
-                content = await intake.FromStreamAsync(stream, name, SurveySourceFormats.MediaTypeFor(kind), ct);
-            }
+            var content = staged with { OriginalName = name };
 
             await artefacts.ArchiveSourceAsync(
                 version, cave, content with { Kind = FileKind.Survey }, kind,
                 isLog ? SurveyUploadFileRole.Log : SurveyUploadFileRole.GeneratedConfig, compiledModelId: null, ct);
-            if (isLog && firstLog is null)
+            if (isLog && firstLog is null && store.Exists(artefact.Sha256))
             {
                 await using var text = store.OpenRead(artefact.Sha256);
                 using var reader = new StreamReader(text);

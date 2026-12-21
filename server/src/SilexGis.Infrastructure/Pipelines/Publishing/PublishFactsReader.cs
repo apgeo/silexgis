@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
@@ -35,13 +36,16 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
 
     /// <summary>
     /// The facts for a publication of <paramref name="release"/> covering <paramref name="targets"/>
-    /// by <paramref name="publisher"/>. With <paramref name="forUpdate"/> each slot's thing is locked
-    /// for the rest of the caller's transaction as it is read.
+    /// by <paramref name="publisher"/>, held to the caves <paramref name="covered"/> — the release's
+    /// and the publication's lists, or, before there is a publication, what its list would be. With
+    /// <paramref name="forUpdate"/> each slot's thing is locked for the rest of the caller's
+    /// transaction as it is read.
     /// </summary>
     public async Task<PublishFacts> ReadAsync(
         PipelineProject project,
         ReleaseManifest release,
         IReadOnlyList<string> targets,
+        IReadOnlyCollection<Guid> covered,
         AccessContext publisher,
         bool automatic,
         bool forUpdate,
@@ -49,6 +53,7 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(release);
+        ArgumentNullException.ThrowIfNull(covered);
 
         var live = await PipelinePublications.LiveAsync(db, project.Id, ct);
         var liveSlots = await db.PipelineSlots.AsNoTracking()
@@ -57,7 +62,6 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
             .ToListAsync(ct);
 
         var targetFacts = new List<TargetFacts>();
-        var caves = new Dictionary<Guid, Feature>();
         foreach (var targetId in targets)
         {
             var caveId = await PipelineCaves.CaveOfTargetAsync(db, project, targetId, ct);
@@ -74,7 +78,6 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
                 continue;
             }
 
-            caves[cave.Id] = cave;
             var record = await db.Caves.AsNoTracking().Where(c => c.Id == cave.Id)
                 .Select(c => new { c.SurveyedLength, c.Depth })
                 .FirstOrDefaultAsync(ct);
@@ -95,22 +98,22 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
                 new Dictionary<SurveyModelKind, HeldBy>
                 {
                     [SurveyModelKind.LinePlot] = await MarkHeldByAsync(project, cave.Id, liveSlots, publisher, ct),
-                }));
+                },
+                PowersIn(publisher, cave)));
         }
 
         var slots = new List<SlotFacts>();
         foreach (var slot in liveSlots.Where(s => targets.Contains(s.TargetId, StringComparer.Ordinal)))
         {
-            slots.Add(WriterOf(slot.Role) is { } writer
+            var read = WriterOf(slot.Role) is { } writer
                 ? await writer.FactsAsync(slot, forUpdate, ct)
-                : new SlotFacts(slot.Id, slot.TargetId, slot.OutputId, slot.Role, null, null, slot.LastSha256, false));
+                : new SlotFacts(slot.Id, slot.TargetId, slot.OutputId, slot.Role, null, null, slot.LastSha256, false);
+            slots.Add(read with { CaveId = slot.CaveFeatureId });
         }
 
-        var anyCave = caves.Values.FirstOrDefault();
-        var powers = new PublisherPowers(
-            MayCreate(publisher, AccessDomain.Documents, anyCave) && WriterOf(PipelineSlotRole.Document) is not null,
-            MayCreate(publisher, AccessDomain.GeoreferencedMaps, anyCave) && WriterOf(PipelineSlotRole.MapSheet) is not null,
-            MayCreate(publisher, AccessDomain.Geofiles, anyCave) && WriterOf(PipelineSlotRole.VectorLayer) is not null);
+        // Each target's cave decides what may be created in it; where none does, only a right across
+        // the installation counts, never one through whichever club came first.
+        var powers = PowersIn(publisher, cave: null);
 
         var publishedAutomatically = automatic && project.AutoPublishSince is { } since
             && await db.PipelinePublications.AnyAsync(
@@ -119,8 +122,27 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
                     && p.Status == PipelinePublicationStatus.Applied
                     && p.CreatedAt >= since,
                 ct);
-        return new PublishFacts(targetFacts, powers, slots, new PublishSettings(PlacementByBboxBuilt, automatic, publishedAutomatically));
+        // A release of sources alone writes the link's own cave whatever targets it has, which is none.
+        var archiveCaveWritable = release.ArchiveOnly
+            && await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId && f.Kind == FeatureKind.Cave, ct) is { } linkCave
+            && (await access.DecideAsync(publisher, AccessAction.Write, linkCave, ct)).Allowed;
+
+        // Read as the layer writer reads it, so the plan withholds what the writer would refuse.
+        var protectedCovered = await VectorLayerSlotWriter.ProtectedAsync(db, protection, covered, ct);
+        return new PublishFacts(
+            targetFacts,
+            powers,
+            slots,
+            new PublishSettings(PlacementByBboxBuilt, automatic, publishedAutomatically),
+            archiveCaveWritable,
+            protectedCovered);
     }
+
+    /// <summary>What the publisher may create in <paramref name="cave"/>, or across the installation when it is null, with a writer for it here.</summary>
+    private PublisherPowers PowersIn(AccessContext publisher, Feature? cave) => new(
+        MayCreate(publisher, AccessDomain.Documents, cave) && WriterOf(PipelineSlotRole.Document) is not null,
+        MayCreate(publisher, AccessDomain.GeoreferencedMaps, cave) && WriterOf(PipelineSlotRole.MapSheet) is not null,
+        MayCreate(publisher, AccessDomain.Geofiles, cave) && WriterOf(PipelineSlotRole.VectorLayer) is not null);
 
     private static bool MayCreate(AccessContext publisher, AccessDomain domain, Feature? cave) =>
         CreateRules.MayCreate(publisher, domain)
@@ -139,9 +161,9 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
             return HeldBy.Nobody;
         }
 
-        if (ownSlots.Any(s => s.SurveyModelId == holder))
+        if (ownSlots.FirstOrDefault(s => s.SurveyModelId == holder) is { } own)
         {
-            return new HeldBy(Holder.ThisLink);
+            return new HeldBy(Holder.ThisLink, SlotId: own.Id);
         }
 
         var other = await db.PipelineSlots.AsNoTracking()
@@ -163,32 +185,47 @@ public sealed class PublishFactsReader(SilexGisDbContext db, IAccessService acce
             return HeldBy.Nobody;
         }
 
-        var recent = await db.PipelinePublications.AsNoTracking()
-            .Where(p => p.Status == PipelinePublicationStatus.Applied && p.CoveredCaves.Contains(caveId))
-            .OrderByDescending(p => p.FinishedAt)
-            .Select(p => new { p.PipelineProjectId, p.Result })
-            .Take(20)
-            .ToListAsync(ct);
-        foreach (var publication in recent)
+        // Only the publications whose result names this field of this cave, newest first, however many
+        // others came between: one that drew only writes no entry, and a window over all of them would
+        // take a figure a repository wrote long ago for a person's. A withheld entry names the field
+        // too, so they are read a page at a time until one that wrote it.
+        var marker = JsonSerializer.Serialize(new { caveRecord = new[] { new { cave = caveId, field } } });
+        const int Page = 20;
+        for (var skip = 0; ; skip += Page)
         {
-            var wrote = PublicationResult.Parse(publication.Result).CaveRecord
-                .FirstOrDefault(c => c.Cave == caveId && c.Field == field && c.Code is null);
-            if (wrote is null)
+            var naming = await db.PipelinePublications.AsNoTracking()
+                .Where(p => p.Status == PipelinePublicationStatus.Applied
+                    && p.CoveredCaves.Contains(caveId)
+                    && EF.Functions.JsonContains(p.Result, marker))
+                .OrderByDescending(p => p.FinishedAt).ThenByDescending(p => p.Id)
+                .Select(p => new { p.PipelineProjectId, p.Result })
+                .Skip(skip)
+                .Take(Page)
+                .ToListAsync(ct);
+            foreach (var publication in naming)
             {
-                continue;
+                var wrote = PublicationResult.Parse(publication.Result).CaveRecord
+                    .FirstOrDefault(c => c.Cave == caveId && c.Field == field && c.Code is null);
+                if (wrote is null)
+                {
+                    continue;
+                }
+
+                if (wrote.New is not { } written || Math.Abs(written - held) > 0.005)
+                {
+                    return new HeldBy(Holder.Person);
+                }
+
+                return publication.PipelineProjectId == project.Id
+                    ? new HeldBy(Holder.ThisLink)
+                    : new HeldBy(Holder.OtherRepository, await NameIfSeenAsync(publication.PipelineProjectId, publisher, ct));
             }
 
-            if (wrote.New is not { } written || Math.Abs(written - held) > 0.005)
+            if (naming.Count < Page)
             {
                 return new HeldBy(Holder.Person);
             }
-
-            return publication.PipelineProjectId == project.Id
-                ? new HeldBy(Holder.ThisLink)
-                : new HeldBy(Holder.OtherRepository, await NameIfSeenAsync(publication.PipelineProjectId, publisher, ct));
         }
-
-        return new HeldBy(Holder.Person);
     }
 
     /// <summary>Another link's name, when the publisher places its caves and may see it; else null.</summary>

@@ -249,10 +249,13 @@ internal static class PipelineSlotEndpoints
             return none;
         }
 
-        var lastRelease = slot.LastReleaseId is { } releaseId
-            ? await db.PipelineReleases.AsNoTracking().Where(r => r.Id == releaseId).Select(r => (int?)r.Number).FirstOrDefaultAsync(ct)
+        // Only the release and the publications the caller may open: each is held to the caves on its own row.
+        var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, link.Value!, ct);
+        var last = slot.LastReleaseId is { } releaseId
+            ? await db.PipelineReleases.AsNoTracking().Where(r => r.Id == releaseId).Select(r => new { r.Number, r.CoveredCaves }).FirstOrDefaultAsync(ct)
             : null;
-        var publications = await (
+        int? lastRelease = last is not null && await floor.OpensAsync(last.CoveredCaves, ct) ? last.Number : null;
+        var written = await (
                 from row in db.PipelinePublicationOutputs.AsNoTracking()
                 where row.PipelineSlotId == slot.Id
                     && (row.Outcome == PipelinePublishOutcome.Created || row.Outcome == PipelinePublishOutcome.Updated)
@@ -260,9 +263,9 @@ internal static class PipelineSlotEndpoints
                 where publication.Status == PipelinePublicationStatus.Applied
                 join release in db.PipelineReleases.AsNoTracking() on publication.PipelineReleaseId equals release.Id
                 orderby publication.Number descending
-                select new { publication.Number, ReleaseNumber = release.Number, publication.FinishedAt, publication.Kind })
-            .Take(PublicationsListed)
+                select new { publication.Number, ReleaseNumber = release.Number, publication.FinishedAt, publication.Kind, publication.CoveredCaves })
             .ToListAsync(ct);
+        var publications = (await floor.OpenAsync(written, p => p.CoveredCaves, ct)).Take(PublicationsListed).ToList();
         return TypedResults.Ok(new PipelineSlotProvenanceDto(new PipelineSlotProvenanceSlotDto(
             link.Value!.Id,
             link.Value.Name,

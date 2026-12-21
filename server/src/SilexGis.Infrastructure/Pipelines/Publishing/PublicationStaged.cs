@@ -10,12 +10,31 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// yet, as its row lists it: where it is, which release file it holds, and the action it was taken for.
 /// </summary>
 /// <remarks>
+/// <para>
 /// One file per action, never one per hash: two things written from one release file each get a
 /// stored file of their own, so removing one thing can never remove the other's content.
+/// </para>
+/// <para>
+/// A file taken for the survey version rather than for an action — the commit's snapshot, a
+/// compile's configuration or log — names the build artefact's kind in <see cref="Source"/>, with
+/// its target (empty for none) and hash; its output, role and kind are then not an action's.
+/// </para>
 /// </remarks>
-public sealed record StagedFile(string Target, string Output, PipelineSlotRole Role, PublishActionKind Kind, string Sha256, string Path)
+public sealed record StagedFile(
+    string Target, string Output, PipelineSlotRole Role, PublishActionKind Kind, string Sha256, string Path, string? Source = null)
 {
     public StagedFor Key => new(Target, Output, Role, Kind, Sha256);
+
+    /// <summary>A source's key: the artefact's kind, its target and its hash. Null for an action's file.</summary>
+    public (string Kind, string Target, string Sha256)? SourceKey => Source is { } kind ? (kind, Target, Sha256) : null;
+
+    /// <summary>The entry a source artefact is staged as.</summary>
+    public static StagedFile ForSource(PipelineArtefact artefact, string path)
+    {
+        ArgumentNullException.ThrowIfNull(artefact);
+        return new StagedFile(
+            artefact.TargetId ?? "", "", PipelineSlotRole.Document, PublishActionKind.Create, artefact.Sha256, path, artefact.Kind);
+    }
 }
 
 /// <summary>Reads and writes the list of staged files on a publication's row.</summary>

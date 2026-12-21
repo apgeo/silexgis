@@ -7,6 +7,7 @@ using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Releases;
 
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
 
@@ -225,7 +226,7 @@ public sealed class PublicationFollowUps(SilexGisDbContext db, PipelineAudience 
 
         var values = Values(project, cave, url);
         values["releaseNumber"] = release.Number.ToString(CultureInfo.InvariantCulture);
-        foreach (var recipient in await audience.PublishersAsync(project, cave, ct))
+        foreach (var recipient in await audience.PublishersAsync(project, cave, release.CoveredCaves, ct))
         {
             PipelineAudience.Enqueue(
                 db, recipient, NotificationCategory.JobCompleted, MessageTemplateCatalog.NotifyPipelineReleaseWaiting, values, cave.Id);
@@ -254,9 +255,11 @@ public sealed class PublicationFollowUps(SilexGisDbContext db, PipelineAudience 
             return;
         }
 
-        // Live as it stands once this publication's end commits: an applied one holds its targets.
+        // Live as it stands once this publication's end commits: an applied one holds its targets,
+        // or, published with none, has filed the sources of its release.
         var live = (await PipelinePublications.LiveAsync(db, project.Id, ct))
             .ToDictionary(l => l.Key, l => l.Value.ReleaseNumber, StringComparer.Ordinal);
+        int? sourcesNow = null;
         if (applied)
         {
             var number = await db.PipelineReleases.AsNoTracking()
@@ -265,10 +268,12 @@ public sealed class PublicationFollowUps(SilexGisDbContext db, PipelineAudience 
             {
                 live[target] = number;
             }
+
+            sourcesNow = publication.Targets.Length == 0 ? number : null;
         }
 
         var read = await ReleaseManifests.LoadAsync(db, newest, ct);
-        if (PublishPlanner.TargetsOf(read.Manifest).Any(t => !live.TryGetValue(t, out var held) || held < newest.Number))
+        if (await PipelineReleases.BehindAsync(db, project.Id, newest.Number, PublishPlanner.TargetsOf(read.Manifest), live, sourcesNow, ct))
         {
             await ReleaseFollowUps.QueueReleaseAsync(db, newest.Id, ct);
         }

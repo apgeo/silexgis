@@ -94,9 +94,10 @@ public enum Holder
 
 /// <summary>
 /// Who holds something, and — for another repository — its name, which is given only when the
-/// publisher may see that link; otherwise it is "another repository" and nothing more.
+/// publisher may see that link; otherwise it is "another repository" and nothing more. For a mark
+/// this link holds, <paramref name="SlotId"/> is the slot whose thing holds it.
 /// </summary>
-public sealed record HeldBy(Holder Kind, string? RepositoryName = null)
+public sealed record HeldBy(Holder Kind, string? RepositoryName = null, Guid? SlotId = null)
 {
     public static HeldBy Nobody { get; } = new(Holder.Nobody);
 }

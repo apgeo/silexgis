@@ -90,26 +90,14 @@ internal static class PipelineArtefactAccess
     /// <summary>
     /// Whether the caller, who already passed the floor and See on <paramref name="project"/>, may be
     /// given the files of <paramref name="release"/>: they place every cave written on the release
-    /// beside the link's own. The one question the release's download and "latest" ask. A cave that is
-    /// no longer there at all closes nothing: its id is only history.
+    /// beside those the link covers now. The one question the release's page, the list, the download
+    /// and "latest" ask. A cave that is no longer there at all closes nothing: its id is only history.
     /// </summary>
-    public static async Task<bool> SeeReleaseOutputAsync(
+    public static Task<bool> SeeReleaseOutputAsync(
         SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx,
         PipelineProject project, PipelineRelease release, CancellationToken ct)
     {
-        foreach (var caveId in release.CoveredCaves.Where(c => c != project.CaveFeatureId).Distinct())
-        {
-            if (!await db.Features.IgnoreQueryFilters().AnyAsync(f => f.Id == caveId, ct))
-            {
-                continue;
-            }
-
-            if ((await PipelineAccess.SeeCaveAsync(db, access, protection, ctx, caveId, ct)).Problem is not null)
-            {
-                return false;
-            }
-        }
-
-        return true;
+        ArgumentNullException.ThrowIfNull(release);
+        return PipelineAccess.PlacesHeldAsync(db, access, protection, ctx, project, release.CoveredCaves, ct);
     }
 }

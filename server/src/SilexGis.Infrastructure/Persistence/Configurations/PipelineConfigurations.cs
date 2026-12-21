@@ -51,9 +51,11 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CavingGroup>().WithMany().HasForeignKey(x => x.CavingGroupId).OnDelete(DeleteBehavior.SetNull);
 
-        // Automatic publishing runs in a named account's name, which does not hold the account
-        // down: when it goes, the name goes null and publishing pauses.
-        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.AutoPublishBy).OnDelete(DeleteBehavior.SetNull);
+        // Automatic publishing runs in a named account's name and holds the account as a publisher's
+        // survey versions do: an account somebody publishes as is not deleted from under the link,
+        // which would otherwise read "automatic, by nobody" until its next release paused. Whoever
+        // deletes it is told to switch that publishing off or have somebody else take it over first.
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.AutoPublishBy).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.AutoPublishBy, "ix_pipeline_projects_auto_publish_by")
             .HasDatabaseName("ix_pipeline_projects_auto_publish_by");
 

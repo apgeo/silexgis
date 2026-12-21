@@ -34,7 +34,8 @@ public sealed record AutoPublishGate(AutoPublishGateKind Kind, string? Code = nu
 /// Automatic publishing writes a cave in one person's name, with the powers that person agreed to
 /// once. That standing agreement is narrower than a person ticking a box at a publication: it never
 /// takes the current mark from a model somebody chose or another repository holds, never writes a
-/// figure of the record over a value it did not write, and — once the link has published
+/// figure of the record over a value it did not write, never replaces a thing somebody changed by
+/// hand since the pipeline wrote it, and — once the link has published
 /// automatically since the mode was switched on — creates nothing at all. A definition that renames
 /// its outputs would otherwise make a new thing per name at every change, in that person's name, with
 /// nobody in SilexGIS having made the change.
@@ -64,11 +65,43 @@ public static class AutoPublishRules
     public static bool IsAutomatic(PipelinePublishMode mode) => mode != PipelinePublishMode.Manual;
 
     /// <summary>
-    /// What stops a plan being published on a standing agreement: <see cref="PublishCodes.NewPower"/>
-    /// when it would create anything after the link's first automatic publication since the mode was
-    /// switched on, or when it asks a power a standing agreement may not give or that was not agreed
-    /// to; null when nothing does.
+    /// Whether an automatic publication may still be applied as it was decided: the link still
+    /// publishes automatically, as the account the publication was made in the name of, and still
+    /// with every power that publication counts on. Switched off, taken over by somebody else, or
+    /// agreed to less since, it is not applied — whoever changed the mode decided against it.
     /// </summary>
+    /// <param name="mode">The link's mode now.</param>
+    /// <param name="runsAs">The account automatic publishing runs as now.</param>
+    /// <param name="agreedNow">The powers that account has agreed to now.</param>
+    /// <param name="publishedBy">The account the publication was made in the name of.</param>
+    /// <param name="acknowledged">The powers the publication was made with.</param>
+    public static bool StillAutomaticAs(
+        PipelinePublishMode mode,
+        Guid? runsAs,
+        IReadOnlyCollection<string> agreedNow,
+        Guid? publishedBy,
+        IReadOnlyCollection<string> acknowledged)
+    {
+        ArgumentNullException.ThrowIfNull(agreedNow);
+        ArgumentNullException.ThrowIfNull(acknowledged);
+        return IsAutomatic(mode)
+            && runsAs is { } by
+            && by == publishedBy
+            && acknowledged.All(p => agreedNow.Contains(p, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// What stops a plan being published on a standing agreement: <see cref="PublishCodes.ChangedByHand"/>
+    /// when it would replace something a person changed by hand since the pipeline wrote it;
+    /// <see cref="PublishCodes.NewPower"/> when it would create anything after the link's first
+    /// automatic publication since the mode was switched on, or when it asks a power a standing
+    /// agreement may not give or that was not agreed to; null when nothing does.
+    /// </summary>
+    /// <remarks>
+    /// Asked by the follow-up that decides to publish a release, again by the job before it stages
+    /// anything, and once more on the plan made under the link's lock: what a person does between
+    /// the decision and the apply is held to the same limits as what was there when it was decided.
+    /// </remarks>
     /// <param name="plan">The plan, made for an automatic publication.</param>
     /// <param name="agreed">The powers agreed to when automatic publishing was switched on.</param>
     /// <param name="publishedSinceSwitch">Whether the link has published automatically since then.</param>
@@ -76,6 +109,13 @@ public static class AutoPublishRules
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(agreed);
+
+        // A corrected revision somebody uploaded, a sheet's picture somebody replaced: replaced only
+        // by a person who is shown it will be, never unseen by a standing agreement.
+        if (plan.Actions.Any(a => a.ChangedByHand))
+        {
+            return PublishCodes.ChangedByHand;
+        }
 
         // Anything new — a document as much as a sheet — once the first automatic publication is made.
         if (publishedSinceSwitch && plan.Actions.Any(a => a.Kind == PublishActionKind.Create))

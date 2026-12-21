@@ -54,6 +54,10 @@ public static class PipelineEndpoints
     public const string KeptBuildsCode = "pipeline_project.kept_builds";
     public const int MaxRuns = 50;
 
+    // The builds list reads this many rows at a time while it leaves out the ones the caller may not
+    // open, so a link with a long history is not read whole to fill a short page.
+    private const int RunsReadAtOnce = 100;
+
     /// <summary>The media type a link's settings are answered in as a pipeline file.</summary>
     public const string FileContentType = "text/yaml; charset=utf-8";
 
@@ -169,9 +173,11 @@ public static class PipelineEndpoints
         }
 
         // The cave's floor is passed; which of its links the caller sees is the links' own rule,
-        // in its query form. The single routes ask the same rule through the evaluator.
+        // in its query form. The single routes ask the same rule through the evaluator. The cave's
+        // links are those hanging from it and those one of whose targets is bound to it.
         var projects = await db.PipelineProjects.AsNoTracking()
-            .Where(p => p.CaveFeatureId == caveId)
+            .Where(p => p.CaveFeatureId == caveId
+                || db.PipelineProjectTargets.Any(t => t.PipelineProjectId == p.Id && t.CaveFeatureId == caveId))
             .VisibleTo(ctx, AccessDomain.PipelineProjects)
             .OrderBy(p => p.CreatedAt)
             .ToListAsync(ct);
@@ -183,15 +189,32 @@ public static class PipelineEndpoints
         var answer = new List<PipelineProjectDto>(projects.Count);
         foreach (var project in projects)
         {
+            // A link bound to this cave through a binding that no longer counts — the cave is in the
+            // bin — is listed on its own cave's page alone.
+            if (project.CaveFeatureId != caveId && !(await PipelineCaves.CoveredAsync(db, project, ct)).Contains(caveId))
+            {
+                continue;
+            }
+
             // A link that covers other caves too is listed only to whoever places them all.
             if (!await PipelineAccess.PlacesCoveredAsync(db, access, protection, ctx, project, caveId, ct))
             {
                 continue;
             }
 
-            var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, found.Cave!, ct);
+            // The link's rights and audience are those of its own cave, the page it is edited on.
+            var own = project.CaveFeatureId == caveId
+                ? found.Cave!
+                : await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, project.CaveFeatureId, ct);
+            if (own is null)
+            {
+                continue;
+            }
+
+            var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, own, ct);
+            var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
             answer.Add(await PipelineReleaseMapping.WithReleasesAsync(
-                db, ToDto(project, found.Cave!, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)), found.Cave!, ct));
+                db, ToDto(project, own, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)), own, floor, ct));
         }
 
         return TypedResults.Ok<IReadOnlyList<PipelineProjectDto>>(answer);
@@ -302,12 +325,13 @@ public static class PipelineEndpoints
         await db.SaveChangesAsync(ct);
         return TypedResults.Created(
             $"/api/v1/pipeline-projects/{project.Id}",
-            await AnswerAsync(db, access, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct));
+            await AnswerAsync(db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct));
     }
 
     private static async Task<Results<Ok<PipelineProjectDto>, UnauthorizedHttpResult, ProblemHttpResult>> UpdateAsync(
         Guid id,
         PipelineProjectRequest request,
+        HttpContext http,
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
@@ -330,6 +354,20 @@ public static class PipelineEndpoints
         if (found.Problem is { } problem)
         {
             return problem;
+        }
+
+        // The link's row is held to the end of the save, as the mode route and a publication's apply
+        // hold it: what decides automatic publishing below is read as the row is, not as it was.
+        await using var hold = await Concurrency.HoldIfMatchAsync(http, db, VersionedTable.PipelineProjects, id, ct);
+        if (hold.Refusal is { } stale)
+        {
+            return stale;
+        }
+
+        found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Edit, ct);
+        if (found.Problem is { } changed)
+        {
+            return changed;
         }
 
         var project = found.Value!;
@@ -455,8 +493,9 @@ public static class PipelineEndpoints
             : AutoPublishChange.Unchanged;
 
         await db.SaveChangesAsync(ct);
+        await hold.AnswerAsync(ct);
         return TypedResults.Ok(await AnswerAsync(
-            db, access, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct, PipelineAutoPublish.Word(published)));
+            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct, PipelineAutoPublish.Word(published)));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(
@@ -466,6 +505,7 @@ public static class PipelineEndpoints
         IAccessService access,
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
+        PublicationCleanup cleanup,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -513,6 +553,16 @@ public static class PipelineEndpoints
                 kept);
         }
 
+        // A publication that ended still listing files — a delete that met an error, waiting for
+        // the sweep — is the only record of them, and its row goes with the link: its files are
+        // deleted once the link's removal has committed, never before.
+        var leftOver = (await db.PipelinePublications.AsNoTracking()
+                .Where(p => p.PipelineProjectId == id && p.Staged != "[]")
+                .Select(p => p.Staged)
+                .ToListAsync(ct))
+            .SelectMany(PublicationStaged.Read)
+            .ToList();
+
         // Removed through the change tracker, never by a statement of its own: the access rules
         // that name the link, and the members of groups that name it, go with it only when the
         // save sees the row leave. A link another request unlinked first is answered as gone.
@@ -527,6 +577,7 @@ public static class PipelineEndpoints
         }
 
         await transaction.CommitAsync(ct);
+        await cleanup.DeleteAsync(leftOver, ct);
         return TypedResults.NoContent();
     }
 
@@ -596,12 +647,39 @@ public static class PipelineEndpoints
             return problem;
         }
 
+        // A build is held to the caves on its own row: one made over a cave the caller may not place
+        // is left out, as its page would be not found, and the page is taken after leaving it out.
         var take = Math.Clamp(limit ?? 20, 1, MaxRuns);
+        var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, found.Value!, ct);
+        var shown = new List<Guid>(take);
+        for (var skip = 0; shown.Count < take; skip += RunsReadAtOnce)
+        {
+            var rows = await db.PipelineRuns.AsNoTracking()
+                .Where(r => r.PipelineProjectId == id && (kept != true || r.KeptAt != null))
+                .OrderByDescending(r => r.CreatedAt)
+                .ThenByDescending(r => r.Id)
+                .Skip(skip)
+                .Take(RunsReadAtOnce)
+                .Select(r => new { r.Id, r.CoveredCaves })
+                .ToListAsync(ct);
+            foreach (var row in rows)
+            {
+                if (shown.Count < take && await floor.OpensAsync(row.CoveredCaves, ct))
+                {
+                    shown.Add(row.Id);
+                }
+            }
+
+            if (rows.Count < RunsReadAtOnce)
+            {
+                break;
+            }
+        }
+
         var runs = await db.PipelineRuns.AsNoTracking()
-            .Where(r => r.PipelineProjectId == id && (kept != true || r.KeptAt != null))
+            .Where(r => shown.Contains(r.Id))
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
-            .Take(take)
             .ToListAsync(ct);
         var rights = await PipelineAccess.RightsAsync(db, access, ctx, found.Value!, found.Cave!, ct);
         var may = await PipelineRunMapping.MayActAsync(db, rights, id, ct);
@@ -669,7 +747,7 @@ public static class PipelineEndpoints
     /// of a change of what it builds, what that did to its automatic publishing.
     /// </summary>
     internal static async Task<PipelineProjectDto> AnswerAsync(
-        SilexGisDbContext db, IAccessService access, IAppSettingsService settings, AccessContext ctx, UserContext? user,
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, IAppSettingsService settings, AccessContext ctx, UserContext? user,
         PipelineProject project, Feature cave, CancellationToken ct, string? autoPublish = null)
     {
         var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, cave, ct);
@@ -677,8 +755,9 @@ public static class PipelineEndpoints
             db, user, project.AutoPublishBy is { } by && by != project.OwnerUserId ? [project.OwnerUserId, by] : [project.OwnerUserId], ct);
         var states = await PipelineTemplateStore.StatesAsync(db, project.Template is { } template ? [template] : [], ct);
         var store = await StoreOfAsync(db, project, await settings.GetRepositoryBuildLimitsAsync(ct), ctx, ct);
+        var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
         return await PipelineReleaseMapping.WithReleasesAsync(
-            db, ToDto(project, cave, rights, owners, states, store) with { AutoPublish = autoPublish }, cave, ct);
+            db, ToDto(project, cave, rights, owners, states, store) with { AutoPublish = autoPublish }, cave, floor, ct);
     }
 
     /// <summary>What a repository's builds take, how many are kept, and its space limit, as its link shows them.</summary>

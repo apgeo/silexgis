@@ -21,6 +21,7 @@ public interface IPublishedVersionWriter
     /// <param name="targetId">The bound target the cave is fed by; null for the link's own cave.</param>
     /// <param name="cave">The cave written to.</param>
     /// <param name="publisher">Whose publication it is.</param>
+    /// <param name="sources">The snapshot, configurations and logs the publication staged, which the version is filed with.</param>
     /// <param name="ct">Stops the write.</param>
     Task<PublishedVersion> MakeAsync(
         PipelineProject link,
@@ -29,6 +30,7 @@ public interface IPublishedVersionWriter
         string? targetId,
         Feature cave,
         AccessContext publisher,
+        PublishSources sources,
         CancellationToken ct);
 
     /// <summary>

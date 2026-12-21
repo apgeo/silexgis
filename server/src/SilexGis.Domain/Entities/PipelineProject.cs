@@ -155,12 +155,6 @@ public class PipelineProject : ITimestamped, IProtectedEntity
 
     public DateTimeOffset? PublishPausedSince { get; set; }
 
-    /// <summary>
-    /// When the link's owner was sent the one notice that builds now wait for somebody to publish
-    /// them; null until then. What makes "once" hold across restarts.
-    /// </summary>
-    public DateTimeOffset? PublishArrivalNotifiedAt { get; set; }
-
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

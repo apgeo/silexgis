@@ -8,6 +8,8 @@ using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Releases;
+using SilexGis.Infrastructure.Pipelines.Store;
 
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
 
@@ -92,14 +94,17 @@ public sealed class ReleaseFollowUpHandler(
         var live = await PipelinePublications.LiveAsync(db, project.Id, ct);
 
         // The targets it would move: those whose Live is older, or that have none. Automatic
-        // publishing covers only these, so it never has to roll a target back.
-        var newer = PublishPlanner.TargetsOf(read.Manifest)
-            .Where(t => !live.TryGetValue(t, out var held) || held.ReleaseNumber < release.Number)
-            .ToList();
-        if (newer.Count == 0)
+        // publishing covers only these, so it never has to roll a target back. A release of sources
+        // alone has none, and is newer by the rule the card shows it waiting by: published with no
+        // target, its sources are filed under the link's own cave.
+        var targets = PublishPlanner.TargetsOf(read.Manifest);
+        var liveNumbers = live.ToDictionary(l => l.Key, l => l.Value.ReleaseNumber, StringComparer.Ordinal);
+        if (!await PipelineReleases.BehindAsync(db, project.Id, release.Number, targets, liveNumbers, sourcesPublishedNow: null, ct))
         {
             return ReleaseFollowUpOutcome.NothingNewer;
         }
+
+        var newer = targets.Where(t => !liveNumbers.TryGetValue(t, out var held) || held < release.Number).ToList();
 
         var cave = await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == project.CaveFeatureId, ct);
         if (cave is null)
@@ -167,7 +172,8 @@ public sealed class ReleaseFollowUpHandler(
         }
 
         var publisher = await AccessContextResolver.ResolveAsync(db, publisherId, ct);
-        var facts = await factsReader.ReadAsync(project, read.Manifest, newer, publisher, automatic: true, forUpdate: false, ct);
+        var covered = await PipelineCaves.OfPublicationAsync(db, project, release, newer, ct);
+        var facts = await factsReader.ReadAsync(project, read.Manifest, newer, covered, publisher, automatic: true, forUpdate: false, ct);
         var agreed = project.AutoPublishPowers.ToHashSet(StringComparer.Ordinal);
         var plan = PublishPlanner.Plan(read.Manifest, facts, new PublishAsk(newer, Rollback: false, agreed, read.CaveRecord));
         if (plan.Refusal is { } refusal)
@@ -194,9 +200,7 @@ public sealed class ReleaseFollowUpHandler(
             return ReleaseFollowUpOutcome.Waits;
         }
 
-        return await PublishAsync(project, release, newer, publisherId, agreed, ct)
-            ? ReleaseFollowUpOutcome.Published
-            : ReleaseFollowUpOutcome.WaitsBehindPublication;
+        return await PublishAsync(project, release, newer, publisherId, agreed, ct);
     }
 
     /// <summary>Whether a model the link's last applied publication wrote could not be read.</summary>
@@ -218,14 +222,21 @@ public sealed class ReleaseFollowUpHandler(
     }
 
     /// <summary>
-    /// Makes the automatic publication and its job, under the link's lock: false when another
-    /// publication of the link was asked for first — its end tries this release again.
+    /// Makes the automatic publication and its job, under the link's lock. It waits behind another
+    /// publication of the link asked for first — whose end tries this release again — and it waits
+    /// for a person when the link, read again under its lock, no longer publishes automatically as
+    /// it did when this was decided: switched off, taken over or paused meanwhile.
     /// </summary>
-    private async Task<bool> PublishAsync(
+    private async Task<ReleaseFollowUpOutcome> PublishAsync(
         PipelineProject project, PipelineRelease release, List<string> targets, Guid publisherId, IReadOnlySet<string> agreed, CancellationToken ct)
     {
+        var decided = (project.PublishMode, project.AutoPublishBy, project.AutoPublishSince);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var covered = await PipelineCaves.CoveredAsync(db, project, release.CoveredCaves, ct);
+
+        // The link's lock first: a binding is changed under it, so the caves the publication is held
+        // to are read as they stand when it is queued, and the apply reads the same binding.
+        await PipelineStoreSql.LockProjectAsync(db, project.Id, ct);
+        var covered = await PipelineCaves.OfPublicationAsync(db, project, release, targets, ct);
         var (publication, job) = await PipelinePublications.AddAsync(
             db,
             project,
@@ -237,6 +248,18 @@ public sealed class ReleaseFollowUpHandler(
             publisherId,
             agreed,
             ct);
+
+        // The link's row is locked now: read again, it says whether the mode route or the settings
+        // route changed what this was decided on while it was being decided.
+        await db.Entry(project).ReloadAsync(ct);
+        if ((project.PublishMode, project.AutoPublishBy, project.AutoPublishSince) != decided || project.PublishPausedCode is not null)
+        {
+            await transaction.RollbackAsync(ct);
+            db.Entry(publication).State = EntityState.Detached;
+            db.Entry(job).State = EntityState.Detached;
+            return ReleaseFollowUpOutcome.Waits;
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -246,12 +269,12 @@ public sealed class ReleaseFollowUpHandler(
             await transaction.RollbackAsync(ct);
             db.Entry(publication).State = EntityState.Detached;
             db.Entry(job).State = EntityState.Detached;
-            return false;
+            return ReleaseFollowUpOutcome.WaitsBehindPublication;
         }
 
         PipelinePublications.LinkJob(publication, job);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return true;
+        return ReleaseFollowUpOutcome.Published;
     }
 }

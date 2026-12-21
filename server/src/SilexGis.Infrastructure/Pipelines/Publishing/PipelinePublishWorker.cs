@@ -41,23 +41,5 @@ public sealed class PipelinePublishWorker(
             // The next pass tries again: the rows still say what is left to do.
             logger.LogWarning(e, "The sweep of publications failed");
         }
-
-        // Once per process, at the first sweep — when the queue's tables are known to be there.
-        // The links' rows say who was told, so a second start tells nobody twice.
-        if (!arrivalsSent)
-        {
-            try
-            {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<PublishArrivalNotices>().SendAsync(ct);
-                arrivalsSent = true;
-            }
-            catch (Exception e) when (!ct.IsCancellationRequested)
-            {
-                logger.LogWarning(e, "The notices that builds now wait for Publish could not be sent; the next sweep tries again");
-            }
-        }
     }
-
-    private bool arrivalsSent;
 }

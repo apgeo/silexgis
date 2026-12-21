@@ -41,6 +41,7 @@ public sealed class PipelinePublishHandler(
     PublishStaging staging,
     PublishApply apply,
     PublicationCleanup cleanup,
+    PublicationFollowUps followUps,
     ActivitySwitches switches,
     ActivityQueue activity,
     TimeProvider clock,
@@ -84,6 +85,7 @@ public sealed class PipelinePublishHandler(
             logger.LogError(e, "Publication {PublicationId} failed", publication.Id);
             await FailApartAsync(publication.Id, PublishCodes.Abandoned, ct);
             Record(publication, PublishCodes.Abandoned);
+            ForgetAllBut(job);
             throw;
         }
 
@@ -119,6 +121,15 @@ public sealed class PipelinePublishHandler(
             return await FailAsync(publication, PublishCodes.PublisherGone, ct);
         }
 
+        // An automatic publication waits on the lane behind others; whoever switched automatic
+        // publishing off, or took it over, meanwhile decided against it.
+        var automatic = publication.Mode == PipelinePublicationMode.Automatic;
+        if (automatic && !AutoPublishRules.StillAutomaticAs(
+                project.PublishMode, project.AutoPublishBy, project.AutoPublishPowers, publication.PublishedBy, publication.Acknowledged))
+        {
+            return await FailAsync(publication, PublishCodes.DefinitionChanged, ct);
+        }
+
         // Step one: the plan as things are now. Advice — the plan applied is made again under the lock.
         var verdict = await fitness.CheckAsync(publisherId, project, release, publication.Targets, ct);
         if (PublisherFitness.CodeOf(verdict) is { } unfit)
@@ -129,8 +140,7 @@ public sealed class PipelinePublishHandler(
         var read = await ReleaseManifests.LoadAsync(db, release, ct);
         var publisher = await AccessContextResolver.ResolveAsync(db, publisherId, ct);
         var facts = await factsReader.ReadAsync(
-            project, read.Manifest, publication.Targets, publisher,
-            publication.Mode == PipelinePublicationMode.Automatic, forUpdate: false, ct);
+            project, read.Manifest, publication.Targets, [.. release.CoveredCaves.Union(publication.CoveredCaves)], publisher, automatic, forUpdate: false, ct);
         var acknowledged = publication.Acknowledged.ToHashSet(StringComparer.Ordinal);
         var plan = PublishPlanner.Plan(
             read.Manifest, facts,
@@ -146,11 +156,25 @@ public sealed class PipelinePublishHandler(
             return await FailAsync(publication, PublishCodes.AcknowledgementRequired, ct);
         }
 
-        // Step two: the files, each listed on the row before its bytes are written.
-        IReadOnlyDictionary<StagedFor, StoredContent> files;
+        // What a standing agreement may not give, held again as things are now: a person may have
+        // made another model current, typed a figure or changed a thing by hand since the release
+        // was decided on. The link waits for a person, as it would have had that been so then.
+        if (automatic && AutoPublishRules.StandingRefusal(plan, acknowledged, facts.Settings.PublishedAutomaticallySinceSwitch) is { } standing)
+        {
+            await PauseAsync(project.Id, standing, ct);
+            return await FailAsync(publication, standing, ct);
+        }
+
+        // Step two: the files, each listed on the row before its bytes are written — the outputs the
+        // plan writes, and what a survey version is filed with when the plan reaches a cave at all.
+        var reachesACave = read.Manifest.ArchiveOnly
+            || plan.Actions.Any(a => a.Kind is PublishActionKind.Create or PublishActionKind.Update)
+            || plan.CaveRecord.Any(c => c.WithheldCode is null);
+        var sources = reachesACave ? await PublishedSurveyVersion.SourcesToStageAsync(db, release, ct) : [];
+        StagedRelease files;
         try
         {
-            files = await staging.StageAsync(publication, plan, read.Outputs, publisherId, ct);
+            files = await staging.StageAsync(publication, plan, read.Outputs, sources, publisherId, ct);
         }
         catch (PublishStagingException e)
         {
@@ -160,8 +184,18 @@ public sealed class PipelinePublishHandler(
         // Step three: the apply, under the lock, of the plan made there.
         var outcome = await apply.ApplyAsync(publication, files, ct);
 
-        // Step four: what no row took goes, and the list with it.
-        await cleanup.DeleteAsync(outcome.Unused, ct);
+        // Step four: what no row took goes, and the list with it. A delete that fails leaves the list
+        // for the sweep; the publication is what the apply made it, and is not failed for this.
+        try
+        {
+            await cleanup.DeleteAsync(outcome.Unused, ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(e, "The unused files of publication {PublicationId} are left for the sweep", publication.Id);
+            return outcome.Applied ? null : outcome.FailedCode;
+        }
+
         if (publication.Staged != "[]")
         {
             publication.Staged = "[]";
@@ -169,6 +203,17 @@ public sealed class PipelinePublishHandler(
         }
 
         return outcome.Applied ? null : outcome.FailedCode;
+    }
+
+    /// <summary>Marks the link's automatic publishing paused with <paramref name="code"/>, telling whom a pause tells; saved with the failure.</summary>
+    private async Task PauseAsync(Guid projectId, string code, CancellationToken ct)
+    {
+        var tracked = await db.PipelineProjects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
+        var cave = tracked is null ? null : await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == tracked.CaveFeatureId, ct);
+        if (tracked is not null && cave is not null)
+        {
+            await followUps.PauseAsync(tracked, code, cave, ct);
+        }
     }
 
     private async Task<string> FailAsync(PipelinePublication publication, string code, CancellationToken ct)
@@ -190,6 +235,24 @@ public sealed class PipelinePublishHandler(
 
         await scope.ServiceProvider.GetRequiredService<PublicationCleanup>().FailAsync(publication, code, ct);
         await apart.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Lets go of everything this context tracks but the job. The queue records a failure it will
+    /// not retry on the context the handler ran on, and saves whatever else that context holds with
+    /// it whenever nothing was added: an apply that changed a cave's figures, a slot's document or
+    /// the publication's own row and then threw would have those changes written after all, outside
+    /// the transaction that rolled them back and over the failure just recorded apart.
+    /// </summary>
+    private void ForgetAllBut(ProcessingJob job)
+    {
+        foreach (var entry in db.ChangeTracker.Entries().ToList())
+        {
+            if (!ReferenceEquals(entry.Entity, job))
+            {
+                entry.State = EntityState.Detached;
+            }
+        }
     }
 
     /// <summary>One record per run's end: the publication it was about, and the code it failed with.</summary>

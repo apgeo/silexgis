@@ -52,9 +52,18 @@ public sealed class PipelineOwnerFitness(
     ILogger<PipelineOwnerFitness> logger)
 {
     /// <summary>Whether <paramref name="userId"/> could own <paramref name="project"/> and build it.</summary>
-    public async Task<PipelineOwnerVerdict> CheckAsync(PipelineProject project, Guid userId, CancellationToken ct)
+    public Task<PipelineOwnerVerdict> CheckAsync(PipelineProject project, Guid userId, CancellationToken ct) =>
+        CheckAsync(project, userId, covered: null, ct);
+
+    /// <summary>
+    /// <see cref="CheckAsync(PipelineProject, Guid, CancellationToken)"/> as if the link covered
+    /// <paramref name="covered"/> — for a change of its bindings being decided before it is saved.
+    /// </summary>
+    public async Task<PipelineOwnerVerdict> CheckAsync(
+        PipelineProject project, Guid userId, IReadOnlyCollection<Guid>? covered, CancellationToken ct)
     {
-        var verdict = await DecideAsync(project, userId, ct);
+        ArgumentNullException.ThrowIfNull(project);
+        var verdict = await DecideAsync(project, userId, covered, ct);
         if (verdict != PipelineOwnerVerdict.Fit)
         {
             logger.LogInformation(
@@ -64,7 +73,8 @@ public sealed class PipelineOwnerFitness(
         return verdict;
     }
 
-    private async Task<PipelineOwnerVerdict> DecideAsync(PipelineProject project, Guid userId, CancellationToken ct)
+    private async Task<PipelineOwnerVerdict> DecideAsync(
+        PipelineProject project, Guid userId, IReadOnlyCollection<Guid>? covered, CancellationToken ct)
     {
         if (!await AccountStanding.IsOpenAsync(db, userId, clock.GetUtcNow(), ct))
         {
@@ -75,7 +85,7 @@ public sealed class PipelineOwnerFitness(
 
         // Read through the ordinary filters: a cave in the bin is placed by nobody, so a link
         // to one builds for nobody.
-        foreach (var caveId in await PipelineCaves.CoveredAsync(db, project, ct))
+        foreach (var caveId in covered ?? await PipelineCaves.CoveredAsync(db, project, ct))
         {
             var cave = await db.Features.AsNoTracking()
                 .FirstOrDefaultAsync(f => f.Id == caveId && f.Kind == FeatureKind.Cave, ct);

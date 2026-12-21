@@ -16,7 +16,9 @@ public static class PipelineReleasesSql
     /// A condition, true when the release <paramref name="releaseColumn"/> names is held: it is Live
     /// for some target — the release of the newest applied publication of its link whose targets hold
     /// that target — or a live slot last took its file. "Latest", a repair and a rollback start from
-    /// these, so a build whose release is held keeps its files. False for a null release.
+    /// these, so a build whose release is held keeps its files. A release published over several
+    /// caves is held for good: its snapshot is archived under no cave, so the build store holds the
+    /// only copy of the source each of those caves was published from. False for a null release.
     /// </summary>
     /// <remarks>
     /// The one definition every statement that drops builds asks — the count kept, the space limits,
@@ -36,7 +38,11 @@ public static class PipelineReleasesSql
                       SELECT 1 FROM pipeline_publications later
                       WHERE later.pipeline_project_id = held_by.pipeline_project_id AND later.stage = held_by.stage
                         AND later.status = 1 AND later.number > held_by.number
-                        AND held_target.target = ANY(later.targets)))))
+                        AND held_target.target = ANY(later.targets)))
+            OR EXISTS (
+                SELECT 1 FROM pipeline_publications published
+                WHERE published.pipeline_release_id = {releaseColumn} AND published.status = 1
+                  AND (SELECT count(DISTINCT covered) FROM unnest(published.covered_caves) AS covered) > 1)))
         """;
 
     /// <summary>

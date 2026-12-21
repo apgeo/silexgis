@@ -7,6 +7,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
@@ -25,25 +26,30 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// tied to the cave, and everything that reads a layer withholds it from whoever may not place the cave.
 /// </para>
 /// <para>
+/// Protection is read from each cave's own flag and its ancestry, not from the derived column alone, so
+/// a layer is not made in the moment that column lags behind a change. And it is read of every cave the
+/// repository covers, not of the target's alone: a repository that holds the fixed points of several
+/// caves may draw all of them into one target's file — a configuration's own export of the whole system
+/// does — and nothing in a KML says which cave a placemark belongs to. So a repository that covers a
+/// protected cave writes no layer at all, for any target.
+/// </para>
+/// <para>
 /// A layer made here belongs to the publisher, takes the cave's audience — a public cave's gives every
 /// signed-in account, never visitors — and the cave's club only where the publisher may bind to it.
 /// The tie to the cave is set by a publication and by nothing else, and set again at every publication;
 /// no route lets a person set or clear it, and this writer does not rely on that staying so.
 /// </para>
 /// </remarks>
-public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources sources) : ISlotWriter
+public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources sources, FeatureProtection protection) : ISlotWriter
 {
     /// <summary>What a geofile's name holds; a longer title is cut, as an upload's name is.</summary>
     private const int MaxNameLength = 200;
 
     public PipelineSlotRole Role => PipelineSlotRole.VectorLayer;
 
-    /// <summary>Whether a layer may be written of this cave on this server.</summary>
-    public static bool MayWriteOf(Feature cave)
-    {
-        ArgumentNullException.ThrowIfNull(cave);
-        return !cave.IsProtectedEffective || PublishSettings.VectorLayersOfProtectedCaves;
-    }
+    /// <summary>Whether a layer may be written where a cave of this protection is involved, on this server.</summary>
+    private static bool MayWriteWith(bool cavesProtected) =>
+        !cavesProtected || PublishSettings.VectorLayersOfProtectedCaves;
 
     public async Task<SlotFacts> FactsAsync(PipelineSlot slot, bool forUpdate, CancellationToken ct)
     {
@@ -75,9 +81,18 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
     public async Task<SlotWritten> WriteAsync(SlotWrite write, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(write);
-        if (!MayWriteOf(write.Cave))
+        if (!MayWriteWith(await AnyProtectedAsync([write.Cave.Id], ct)))
         {
             throw new SlotRefused(PublishCodes.CaveProtected, "No vector layer is made of a cave whose location is protected.");
+        }
+
+        var covered = write.Release.CoveredCaves.Concat(write.Publication.CoveredCaves)
+            .Where(id => id != write.Cave.Id).Distinct().ToList();
+        if (!MayWriteWith(await AnyProtectedAsync(covered, ct)))
+        {
+            throw new SlotRefused(
+                PublishCodes.CoveredCaveProtected,
+                "No vector layer is made from a repository that also covers a cave whose location is protected.");
         }
 
         if (!Georeferenced(write.Release, write.Output.TargetId))
@@ -166,6 +181,35 @@ public sealed class VectorLayerSlotWriter(SilexGisDbContext db, GeofileSources s
                 refusal.Code == GeofileSources.ImportInProgressCode ? PublishCodes.EntityBusy : PublishCodes.ChangedMeanwhile,
                 refusal.Message);
         }
+    }
+
+    private async Task<bool> AnyProtectedAsync(IReadOnlyCollection<Guid> caves, CancellationToken ct) =>
+        (await ProtectedAsync(db, protection, caves, ct)).Count > 0;
+
+    /// <summary>
+    /// Of these caves, those that are protected — by its own flag, by an ancestor's, or by the derived
+    /// column, whichever says so: the one reading of protection a layer is decided by, here and in the
+    /// facts its plan is made from. A cave that no longer exists, purged for good, is passed over: nobody
+    /// places it, and nothing of it is left to draw.
+    /// </summary>
+    public static async Task<IReadOnlySet<Guid>> ProtectedAsync(
+        SilexGisDbContext db, FeatureProtection protection, IReadOnlyCollection<Guid> caves, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(protection);
+        ArgumentNullException.ThrowIfNull(caves);
+        if (caves.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var ids = caves.Distinct().ToList();
+        var rows = await db.Features.AsNoTracking().IgnoreQueryFilters()
+            .Where(f => ids.Contains(f.Id))
+            .Select(f => new { f.Id, f.IsProtectedEffective })
+            .ToListAsync(ct);
+        var open = await protection.UnprotectedByAncestryIdsAsync([.. rows.Select(r => r.Id)], ct);
+        return rows.Where(r => r.IsProtectedEffective || !open.Contains(r.Id)).Select(r => r.Id).ToHashSet();
     }
 
     /// <summary>The layer, locked for the caller's transaction when asked; null when it is gone.</summary>

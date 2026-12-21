@@ -31,7 +31,6 @@ public sealed class GeoreferencedMapConfiguration : IEntityTypeConfiguration<Geo
         builder.Property(x => x.PlacementRmsMetres).HasPrecision(10, 3);
 
         builder.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<Cave>().WithMany().HasForeignKey(x => x.CaveFeatureId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CavingGroup>().WithMany().HasForeignKey(x => x.CavingGroupId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.SourceFileId).OnDelete(DeleteBehavior.Restrict);
@@ -40,6 +39,10 @@ public sealed class GeoreferencedMapConfiguration : IEntityTypeConfiguration<Geo
 
         builder.HasIndex(x => x.Bbox).HasMethod("gist");
         builder.HasIndex(x => x.OwnerUserId);
+        // The cave a map is tied to has no foreign key, on purpose: a key would clear the tie when the
+        // cave is purged for good, and a map untied is shown whole — the cave's ground — to its
+        // audience. Left in place, the tie names a cave nobody places, and the map is withheld from all
+        // but full administrators.
         builder.HasIndex(x => x.CaveFeatureId);
         builder.HasIndex(x => x.SourceFileId);
         builder.HasIndex(x => x.MasterFileId);

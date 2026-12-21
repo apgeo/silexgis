@@ -341,12 +341,6 @@ public static class MessageTemplateCatalog
     /// </summary>
     public const string NotifyPipelinePublishFailed = "notify.pipeline-publish-failed";
 
-    /// <summary>
-    /// Sent once to the owner of each repository linked before publishing existed: its builds no
-    /// longer reach the cave by themselves, and what to do about it.
-    /// </summary>
-    public const string NotifyPipelinePublishArrived = "notify.pipeline-publish-arrived";
-
     /// <summary>Languages every template ships in. A locale outside this set falls back to English.</summary>
     public static IReadOnlyList<string> Locales { get; } = ["en", "ro"];
 
@@ -2327,43 +2321,6 @@ public static class MessageTemplateCatalog
 
                     Publicarea pentru {projectName} ({caveName}) pe {appName} a eșuat, iar peștera
                     nu a fost schimbată. Pagina peșterii spune de ce:
-
-                    {url}
-
-                    {unsubscribeUrl}
-                    """),
-            }),
-
-        // Sent once per link that existed before publishing did: on those installations builds
-        // used to reach the cave by themselves, and the first sign of the change should not be a
-        // cave that stopped updating.
-        new(
-            NotifyPipelinePublishArrived,
-            MessageChannel.Email,
-            "Builds of a repository linked to a cave no longer reach the cave until somebody publishes them.",
-            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
-            new Dictionary<string, MessageTemplateText>
-            {
-                ["en"] = new(
-                    "Builds of {projectName} now wait for Publish",
-                    """
-                    Hello {displayName},
-
-                    Builds of {projectName} ({caveName}) on {appName} now wait for Publish. Give
-                    somebody the Publish right, then publish a build to update the cave:
-
-                    {url}
-
-                    {unsubscribeUrl}
-                    """),
-                ["ro"] = new(
-                    "Construcțiile din {projectName} așteaptă acum publicarea",
-                    """
-                    Bună ziua {displayName},
-
-                    Construcțiile din {projectName} ({caveName}) pe {appName} așteaptă acum
-                    publicarea. Acordați cuiva dreptul de publicare, apoi publicați o construcție
-                    pentru a actualiza peștera:
 
                     {url}
 

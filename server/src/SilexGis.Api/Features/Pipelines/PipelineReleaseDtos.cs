@@ -112,17 +112,21 @@ public sealed record ReleaseFiguresComparisonDto(
 
 /// <summary>One target of a link: whether its definition still names it, the cave it publishes to, and what is Live for it.</summary>
 /// <param name="TargetId">The target.</param>
-/// <param name="InDefinition">The definition the link's newest build read names it; false for a target only old releases have.</param>
-/// <param name="CaveId">The cave it publishes to: the cave it is bound to, else the link's own.</param>
-/// <param name="CaveName">That cave's name; null for a cave of a binding.</param>
-/// <param name="Bound">It is bound to a cave of its own.</param>
-/// <param name="BoundCaveGone">The cave it was bound to is no longer there.</param>
+/// <param name="InDefinition">The link's definition names it now; false for a target only old releases or a kept binding have.</param>
+/// <param name="CaveId">
+/// The cave it publishes to: the cave it is bound to, else the link's own. Null when it publishes
+/// nowhere: the cave it is bound to is in the bin or gone, or it is bound and the definition no
+/// longer names it.
+/// </param>
+/// <param name="CaveName">That cave's name; null with the id.</param>
+/// <param name="Bound">It is bound to a cave of its own — a binding kept while the definition does not name it included.</param>
+/// <param name="BoundCaveGone">The cave it was bound to is in the bin or no longer there.</param>
 /// <param name="LiveReleaseNumber">The release that is Live for it, if any was published.</param>
 /// <param name="LivePublicationNumber">The publication that made it Live.</param>
 public sealed record PipelineTargetDto(
     string TargetId,
     bool InDefinition,
-    Guid CaveId,
+    Guid? CaveId,
     string? CaveName,
     bool Bound,
     bool BoundCaveGone,
