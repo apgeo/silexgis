@@ -12,7 +12,7 @@
 
 export const PIPELINE_KIND = 'therion-project';
 export const DEFAULT_TEMPLATE = 'silexgis/default@1';
-/** The template a new link is offered first: as the first, keeping the project's own exports. */
+/** The template a new link is offered first where the server compiles: as the first, keeping the project's own exports. */
 export const NEW_LINK_TEMPLATE = 'silexgis/default@2';
 
 /** An export written in the object form: what Therion is asked for, and the stable id it is kept under. */

@@ -5660,6 +5660,7 @@
           "georeferenced_maps": "hărți georeferențiate",
           "import_batches": "importuri confirmate",
           "pipeline_projects": "depozite legate",
+          "pipeline_auto_publishing": "depozite publicate automat în numele acestui cont",
           "processing_profiles": "profiluri de procesare a scanărilor",
           "raster_maps": "hărți scanate",
           "survey_uploads": "încărcări de topografii",
@@ -5678,7 +5679,8 @@
         "cannotResetOwnTwoFactor": "Propriul al doilea factor îl gestionezi din setările de securitate.",
         "twoFactorNotEnabled": "Acest cont nu are activ niciun al doilea factor, deci nu este nimic de resetat.",
         "fullAdministratorAccount": "Doar un administrator deplin poate bloca, debloca, șterge sau reseta al doilea factor al contului unui administrator deplin.",
-        "deleteBlockedPipelines": "Predarea depozitelor legate nu îl eliberează de versiunile de topografie pe care construirile lor le-au făcut în numele lui; acelea rămân încărcările lui."
+        "deleteBlockedPipelines": "Predarea depozitelor legate nu îl eliberează de versiunile de topografie pe care construirile lor le-au făcut în numele lui; acelea rămân încărcările lui.",
+        "deleteBlockedTiedGeodata": "Fișierele de geodate și hărțile georeferențiate desenate după o peșteră cu localizarea protejată apar doar celor care pot vedea unde e peștera și administratorilor deplini."
       }
     },
     "settingsProblems": {
@@ -6184,7 +6186,6 @@
       "name_notify_pipeline_publish_paused": "Publicarea automată a unui depozit legat de o peșteră este în pauză",
       "name_notify_pipeline_model_unreadable": "Un model 3D publicat dintr-un depozit legat de o peșteră nu a putut fi citit",
       "name_notify_pipeline_publish_failed": "Publicarea unui depozit legat de o peșteră a eșuat",
-      "name_notify_pipeline_publish_arrived": "Construcțiile unui depozit legat de o peșteră așteaptă acum publicarea",
       "name_notify_survey_upload_failed": "O topografie trimisă de tine nu a putut fi procesată",
       "name_notify_security_password_changed": "Parola a fost schimbată",
       "name_notify_security_email_changed": "Adresa de e-mail a fost schimbată",
@@ -9195,9 +9196,11 @@
         "acknowledgement_required": "Această ediție face lucruri care au nevoie mai întâi de acordul tău.",
         "acknowledge_unknown": "Acord necunoscut.",
         "new_power": "Această ediție cere ceva ce publicarea automată nu are voie să facă.",
+        "changed_by_hand": "Ceva ce a publicat acest depozit a fost schimbat de mână între timp. Publică tu această ediție ca să vezi ce ar înlocui.",
         "model_unreadable": "Modelul 3D al ultimei publicări nu a putut fi citit. Revino la o ediție anterioară sau publică o construire care îl repară.",
-        "definition_changed": "A fost oprită pentru că sursa sau setările depozitului au fost schimbate de altcineva.",
+        "definition_changed": "Publicarea automată a fost oprită sau trecută pe alt cont înainte să fie aplicată, așa că nu s-a schimbat nimic.",
         "changed_meanwhile": "S-a modificat în timp ce se pregătea publicarea. Publică din nou.",
+        "slot_of_another_cave": "Acest rezultat a fost publicat înainte în altă peșteră. Nu este scris până nu se lămurește asta.",
         "in_progress": "O publicare a acestui depozit este în curs.",
         "older_than_live": "Această ediție este mai veche decât ce este publicat. Revino la ea în schimb.",
         "mode_not_offered": "Acest server nu publică automat fiecare construire.",
@@ -9211,6 +9214,7 @@
         "create_forbidden": "Nu ai voie să creezi acest fel de element.",
         "entity_busy": "Este în prelucrare. Publică din nou după ce se termină.",
         "cave_protected": "Acest server nu face strat vectorial pentru o peșteră cu localizarea protejată.",
+        "covered_cave_protected": "Acest server nu face strat vectorial dintr-un depozit care cuprinde și o peșteră cu localizarea protejată.",
         "not_georeferenced": "Topografia nu are sistem de coordonate, deci nu poate fi așezată pe hartă.",
         "figure_missing": "Jurnalul construirii nu dă această valoare.",
         "figure_out_of_range": "Valoarea este în afara celor acceptate de fișa peșterii."
@@ -9223,7 +9227,9 @@
         "not_found": "Negăsit."
       },
       "pipeline_target": {
-        "not_found": "Negăsit."
+        "not_found": "Negăsit.",
+        "owner_would_lose_link": "Proprietarul depozitului nu poate vedea poziția exactă a acelei peșteri: dacă legi ținta de ea, depozitul nu ar mai fi al lui. Predă mai întâi depozitul.",
+        "auto_publisher_would_lose_link": "Contul în numele căruia rulează publicarea automată nu poate vedea poziția exactă a acelei peșteri: dacă legi ținta de ea, acel cont ar pierde depozitul. Treci mai întâi publicarea pe manual."
       },
       "pipeline_latest": {
         "not_published": "Nimic din acest rezultat nu este publicat încă.",
@@ -9231,7 +9237,34 @@
         "target_required": "Mai multe ținte au acest rezultat: spune care."
       }
     },
-    "writtenByNoRelease": "Scris de depozitul {{name}}"
+    "writtenByNoRelease": "Scris de depozitul {{name}}",
+    "targets": {
+      "caveColumn": "Peștera",
+      "bound": "Legată",
+      "bind": "Leagă de altă peșteră…",
+      "bindTitle": "Leagă ținta {{target}} de altă peșteră",
+      "cavePlaceholder": "Caută o peșteră",
+      "bindWarning": "Cei care nu pot vedea poziția exactă a acelei peșteri nu vor mai vedea acest depozit.",
+      "bindConfirm": "Leagă",
+      "unbind": "Dezleagă",
+      "unbindTitle": "Dezlegi ținta {{target}} înapoi la peștera acestui depozit?",
+      "unbindWarning": "Construirile noi vor fi vizibile și celor care nu pot vedea acea peșteră. Construirile, edițiile și publicările de până acum le rămân ascunse.",
+      "caveGone": "Peștera alimentată de această țintă nu mai există sau este în coș",
+      "notInDefinition": "Legată de o peșteră, dar definiția nu mai numește această țintă: nu alimentează nimic până nu revine.",
+      "linkedOn": "Legat la {{cave}}",
+      "refusals": {
+        "caveNotFound": "Peștera nu a fost găsită sau nu poți vedea poziția ei exactă.",
+        "caveWriteRequired": "Ca să legi sau să dezlegi o țintă ai nevoie de dreptul de a modifica ambele peșteri: a acestui depozit și pe cea pe care o alimentează ținta.",
+        "targetNotFound": "Definiția acestui depozit nu mai numește acea țintă.",
+        "inProgress": "O publicare a acestui depozit este în curs; încearcă din nou când se termină.",
+        "failed": "Ținta nu a putut fi schimbată."
+      },
+      "autoPublish": {
+        "switchedOff": "Publicarea automată a fost oprită: rula în numele altcuiva, iar tu nu poți publica singur acest depozit.",
+        "takenOver": "Publicarea automată rulează acum în numele tău, fără nimic acceptat încă.",
+        "powersCleared": "Publicarea automată rulează în continuare în numele tău, dar ce ai acceptat să creeze era pentru peșterile pe care le alimenta înainte: acceptă din nou pentru peștera nouă."
+      }
+    }
   },
   "surveySources": {
     "loadFailed": "Sursele arhivate ale acestei peșteri nu au putut fi citite acum. Asta nu spune nimic despre dacă a fost arhivată vreuna.",

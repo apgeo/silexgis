@@ -55,6 +55,7 @@ import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
 import PublishModeDialog from '../../components/pipelines/PublishModeDialog.tsx';
 import ReleasesDrawer from '../../components/pipelines/ReleasesDrawer.tsx';
 import { RepositoryPublishing, RepositorySlots, RepositoryTargets } from '../../components/pipelines/RepositoryPublishing.tsx';
+import { PipelineLinkedOn } from '../../components/pipelines/TargetCaveCell.tsx';
 import HandOverDialog from './HandOverDialog.tsx';
 import RepositoryLinkDialog from './RepositoryLinkDialog.tsx';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
@@ -193,6 +194,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
             render: (_, project) => (
               <Flex vertical gap={2}>
                 <Typography.Text>{project.name}</Typography.Text>
+                <PipelineLinkedOn project={project} pageCaveId={caveId} />
                 <Typography.Text type="secondary" data-testid={`pipeline-owner-${project.id}`}>
                   {t('pipelines.rights.ownedBy', { name: project.owner.name })}
                 </Typography.Text>
@@ -353,6 +355,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
           caveId={caveId}
           project={editing === 'new' ? null : editing}
           localRepositories={status.localRepositories}
+          compilerAvailable={status.compilerAvailable}
           onClose={() => setEditing(null)}
           onSaved={(answer) => {
             // Automatic publishing now runs in the caller's name and has acknowledged nothing: the

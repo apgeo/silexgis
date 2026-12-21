@@ -5660,6 +5660,7 @@
           "georeferenced_maps": "georeferenced maps",
           "import_batches": "confirmed imports",
           "pipeline_projects": "linked repositories",
+          "pipeline_auto_publishing": "repositories published automatically in this account's name",
           "processing_profiles": "scan processing profiles",
           "raster_maps": "scanned maps",
           "survey_uploads": "survey uploads",
@@ -5678,7 +5679,8 @@
         "cannotResetOwnTwoFactor": "You manage your own second factor from your security settings.",
         "twoFactorNotEnabled": "This account has no second factor switched on, so there is nothing to reset.",
         "fullAdministratorAccount": "Only a full administrator can lock, unlock, delete or reset the second factor of a full administrator's account.",
-        "deleteBlockedPipelines": "Handing its linked repositories over does not free it from the survey versions their builds made in its name; those stay its own uploads."
+        "deleteBlockedPipelines": "Handing its linked repositories over does not free it from the survey versions their builds made in its name; those stay its own uploads.",
+        "deleteBlockedTiedGeodata": "Geodata files and georeferenced maps drawn of a cave whose location is protected are listed only to those who may place the cave, and to full administrators."
       }
     },
     "settingsProblems": {
@@ -6184,7 +6186,6 @@
       "name_notify_pipeline_publish_paused": "Automatic publishing of a repository linked to a cave is paused",
       "name_notify_pipeline_model_unreadable": "A published 3D model of a repository linked to a cave could not be read",
       "name_notify_pipeline_publish_failed": "Publishing a repository linked to a cave failed",
-      "name_notify_pipeline_publish_arrived": "Builds of a repository linked to a cave now wait for Publish",
       "name_notify_survey_upload_failed": "A survey you sent could not be processed",
       "name_notify_security_password_changed": "Password changed",
       "name_notify_security_email_changed": "Email address changed",
@@ -9195,9 +9196,11 @@
         "acknowledgement_required": "This release does things that need your agreement first.",
         "acknowledge_unknown": "Unknown acknowledgement.",
         "new_power": "This release asks for something the automatic publishing was not allowed to do.",
+        "changed_by_hand": "Something this repository published was changed by hand since. Publish this release yourself to see what it would replace.",
         "model_unreadable": "The 3D model of the last publication could not be read. Roll back, or publish a build that fixes it.",
-        "definition_changed": "It was switched off because the repository's source or settings were changed by somebody else.",
+        "definition_changed": "Automatic publishing was switched off or passed to another account before this was applied, so nothing was changed.",
         "changed_meanwhile": "It changed while the publication was being prepared. Publish again.",
+        "slot_of_another_cave": "This output was published into another cave before. It is not written until that is settled.",
         "in_progress": "A publication of this repository is under way.",
         "older_than_live": "This release is older than what is published. Roll back to it instead.",
         "mode_not_offered": "This server does not publish every build automatically.",
@@ -9211,6 +9214,7 @@
         "create_forbidden": "You may not create this kind of thing.",
         "entity_busy": "It is being processed. Publish again when it has finished.",
         "cave_protected": "This server makes no vector layer of a cave whose location is protected.",
+        "covered_cave_protected": "This server makes no vector layer from a repository that also holds a cave whose location is protected.",
         "not_georeferenced": "The survey has no coordinate system, so it cannot be placed on the map.",
         "figure_missing": "The build's log gives no such figure.",
         "figure_out_of_range": "The figure is outside what a cave record takes."
@@ -9223,7 +9227,9 @@
         "not_found": "Not found."
       },
       "pipeline_target": {
-        "not_found": "Not found."
+        "not_found": "Not found.",
+        "owner_would_lose_link": "The repository's owner cannot see that cave's exact position: binding the target to it would take the repository from them. Hand the repository over first.",
+        "auto_publisher_would_lose_link": "The account automatic publishing runs as cannot see that cave's exact position: binding the target to it would take the repository from that account. Switch publishing to by hand first."
       },
       "pipeline_latest": {
         "not_published": "Nothing of this output is published yet.",
@@ -9231,7 +9237,34 @@
         "target_required": "Several targets have this output: say which."
       }
     },
-    "writtenByNoRelease": "Written by the repository {{name}}"
+    "writtenByNoRelease": "Written by the repository {{name}}",
+    "targets": {
+      "caveColumn": "Cave",
+      "bound": "Bound",
+      "bind": "Bind to another cave…",
+      "bindTitle": "Bind target {{target}} to another cave",
+      "cavePlaceholder": "Search for a cave",
+      "bindWarning": "People who cannot see that cave's exact position will no longer see this repository.",
+      "bindConfirm": "Bind",
+      "unbind": "Unbind",
+      "unbindTitle": "Unbind target {{target}} back to this repository's cave?",
+      "unbindWarning": "New builds will be visible to people who cannot see that cave. Builds, releases and publications made until now stay hidden from them.",
+      "caveGone": "The cave this target fed no longer exists, or is in the bin",
+      "notInDefinition": "Bound to a cave, but the definition no longer names this target: it feeds nothing until it comes back.",
+      "linkedOn": "Linked on {{cave}}",
+      "refusals": {
+        "caveNotFound": "That cave was not found, or you cannot see its exact position.",
+        "caveWriteRequired": "Binding or unbinding a target needs the right to change both caves: this repository's and the one the target feeds.",
+        "targetNotFound": "This repository's definition no longer names that target.",
+        "inProgress": "A publication of this repository is under way; try again when it ends.",
+        "failed": "The target could not be changed."
+      },
+      "autoPublish": {
+        "switchedOff": "Automatic publishing was switched off: it ran in somebody else's name, and you cannot publish this repository yourself.",
+        "takenOver": "Automatic publishing now runs in your name, with nothing agreed to yet.",
+        "powersCleared": "Automatic publishing still runs in your name, but what you had agreed to it creating was for the caves it fed before: agree again for the new cave."
+      }
+    }
   },
   "surveySources": {
     "loadFailed": "This cave's survey sources could not be read just now. This says nothing about whether any have been archived.",

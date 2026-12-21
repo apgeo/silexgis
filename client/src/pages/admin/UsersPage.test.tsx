@@ -419,6 +419,17 @@ describe('UsersPage', () => {
     });
     expect(userAdminProblem(refusal, i18n.getFixedT('en'))).toContain('trips (3), photo albums (1)');
     expect(userAdminProblem(refusal, i18n.getFixedT('ro'))).toContain('ture (3), albume foto (1)');
+    expect(userAdminProblem(refusal, i18n.getFixedT('en'))).not.toContain(i18n.getFixedT('en')('admin.users.problems.deleteBlockedTiedGeodata'));
+    // Layers and maps tied to a protected cave are not listed to everyone who reads the count.
+    const geodata = new ApiError(409, 'user.delete_blocked', undefined, {
+      code: 'user.delete_blocked',
+      blocking: [{ kind: 'georeferenced_maps', count: 2 }],
+    });
+    for (const language of ['en', 'ro']) {
+      const t = i18n.getFixedT(language);
+      expect(userAdminProblem(geodata, t)).toContain(t('admin.users.problems.deleteBlockedTiedGeodata'));
+      expect(t('admin.users.problems.deleteBlockedTiedGeodata')).not.toMatch(/^admin\./);
+    }
     // Without the list the refusal is still a refusal, not a blank.
     const bare = new ApiError(409, 'user.delete_blocked');
     expect(userAdminProblem(bare, i18n.getFixedT('en'))).toBe(i18n.getFixedT('en')('common.saveFailed'));

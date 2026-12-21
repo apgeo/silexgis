@@ -43,6 +43,9 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
   // A release older than what is Live is published as a rollback; with no target listed, the
   // link's own Live line says what is.
   const newestLive = liveNumbers.length > 0 ? Math.max(...liveNumbers) : (project.live?.releaseNumber ?? null);
+  // A release of sources alone has no target to be Live for: it is Live when the link's own Live
+  // line names it, which it does only while no target holds anything newer.
+  const sourcesLive = (release: PipelineRelease) => release.archiveOnly && project.live?.releaseNumber === release.number;
 
   return (
     <Drawer open onClose={onClose} title={t('pipelines.releases.title')} size="large" destroyOnHidden data-testid="releases-drawer">
@@ -75,6 +78,11 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
                               {(project.targets ?? []).length > 1
                                 ? t('pipelines.releases.liveFor', { targets: release.liveFor.join(', ') })
                                 : t('pipelines.releases.live')}
+                            </Tag>
+                          )}
+                          {sourcesLive(release) && (
+                            <Tag color="green" data-testid={`release-live-${release.number}`}>
+                              {t('pipelines.releases.live')}
                             </Tag>
                           )}
                           {release.isNewest && <Tag color="blue">{t('pipelines.releases.newest')}</Tag>}
@@ -124,7 +132,7 @@ export default function ReleasesDrawer({ project, onPublish, onClose }: Releases
                           <Button size="small" disabled={!release.filesAvailable} onClick={() => setFilesOf(release.number)} data-testid={`release-files-${release.number}`}>
                             {t('pipelines.releases.files')}
                           </Button>
-                          {project.can.publish && onPublish && release.liveFor.length === 0 && release.filesAvailable && (
+                          {project.can.publish && onPublish && release.liveFor.length === 0 && !sourcesLive(release) && release.filesAvailable && (
                             <Button
                               size="small"
                               danger={older}

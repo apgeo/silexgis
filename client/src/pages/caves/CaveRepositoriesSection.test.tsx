@@ -1003,6 +1003,60 @@ describe("the cave repositories section's publishing", () => {
     expect(lines).toContain('annex: nothing published');
   });
 
+  it("lists the cave each target feeds, offers binding and unbinding to whoever may change the source, and to nobody else", async () => {
+    const targets = [
+      { targetId: 'main', inDefinition: true, caveId: 'c1', caveName: 'Invented Cave', bound: false, boundCaveGone: false, liveReleaseNumber: 3, livePublicationNumber: 4 },
+      { targetId: 'annex', inDefinition: true, caveId: 'c2', caveName: 'Invented Annex', bound: true, boundCaveGone: false, liveReleaseNumber: null, livePublicationNumber: null },
+      { targetId: 'binned', inDefinition: true, caveId: null, caveName: null, bound: true, boundCaveGone: true, liveReleaseNumber: null, livePublicationNumber: null },
+    ];
+    projects = [project({ targets })];
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: /expand row/i })[0]);
+    const table = await screen.findByTestId('pipeline-targets-p1');
+    expect(within(table).getByText('Cave')).toBeTruthy();
+    expect(within(table).getByTestId('target-cave-main').textContent).toContain('Invented Cave');
+    const annex = within(table).getByTestId('target-cave-annex');
+    expect(annex.textContent).toContain('Invented Annex');
+    expect(within(annex).getByTestId('target-cave-bound')).toBeTruthy();
+    expect(within(annex).getByTestId('target-cave-unbind')).toBeTruthy();
+    expect(within(table).getByTestId('target-cave-gone')).toBeTruthy();
+    expect(within(table).getAllByTestId('target-cave-bind-open')).toHaveLength(3);
+
+    cleanup();
+    projects = [project({ targets, can: allRights(false) })];
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: /expand row/i })[0]);
+    const readOnly = await screen.findByTestId('pipeline-targets-p1');
+    expect(within(readOnly).getByTestId('target-cave-annex').textContent).toContain('Invented Annex');
+    expect(within(readOnly).queryByTestId('target-cave-bind-open')).toBeNull();
+    expect(within(readOnly).queryByTestId('target-cave-unbind')).toBeNull();
+  });
+
+  it("shows a single target's cave only once it is bound, so the binding can be undone", async () => {
+    projects = [project({ targets: [{ targetId: 'main', inDefinition: true, caveId: 'c1', caveName: 'Invented Cave', bound: false, boundCaveGone: false, liveReleaseNumber: null, livePublicationNumber: null }] })];
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: /expand row/i })[0]);
+    await screen.findByTestId('pipeline-runs-p1');
+    expect(screen.queryByTestId('pipeline-targets-p1')).toBeNull();
+
+    cleanup();
+    projects = [project({ targets: [{ targetId: 'main', inDefinition: true, caveId: 'c2', caveName: 'Invented Annex', bound: true, boundCaveGone: false, liveReleaseNumber: null, livePublicationNumber: null }] })];
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: /expand row/i })[0]);
+    expect(within(await screen.findByTestId('pipeline-targets-p1')).getByTestId('target-cave-unbind')).toBeTruthy();
+  });
+
+  it("names the cave a repository hangs from on the page of a cave one of its targets is bound to, and not on its own cave's page", () => {
+    projects = [project({ caveId: 'c9', caveName: 'Invented Mother Cave' })];
+    show();
+    expect(screen.getByTestId('pipeline-linked-on').textContent).toBe('Linked on Invented Mother Cave');
+
+    cleanup();
+    projects = [project({ caveName: 'Invented Cave' })];
+    show();
+    expect(screen.queryByTestId('pipeline-linked-on')).toBeNull();
+  });
+
   it('says how publishing runs and opens the mode dialog, offering every build only where the installation does', async () => {
     projects = [project({ publishing: { mode: 'afterApproval', by: { id: 'u5', name: 'Invented Publisher' }, since: null, powers: [], pausedCode: null, pausedSince: null } })];
     show();

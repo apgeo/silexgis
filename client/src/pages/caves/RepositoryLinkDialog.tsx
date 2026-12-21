@@ -87,12 +87,15 @@ export default function RepositoryLinkDialog({
   caveId,
   project,
   localRepositories,
+  compilerAvailable = true,
   onClose,
   onSaved,
 }: {
   caveId: string;
   project: PipelineProject | null;
   localRepositories: boolean;
+  /** Whether this server compiles: the template that keeps the project's own exports is offered first only where it does. */
+  compilerAvailable?: boolean;
   onClose: () => void;
   /** The link as the server answered the save: what it said of automatic publishing is in it. */
   onSaved?: (answer: PipelineProject) => void;
@@ -118,10 +121,14 @@ export default function RepositoryLinkDialog({
   const stored = useMemo(() => documentOf(project?.definition), [project]);
   const [level, setLevel] = useState<DefinitionLevel>(() => levelFor(stored));
   // A new link is offered the template that keeps the project's own exports, where the server has
-  // it; a link that names one keeps it.
+  // it and can compile — without a compiler nothing is exported, and the first template is the one
+  // a repository is most often built from; a link that names one keeps it.
   const [chosenTemplate, setTemplateRef] = useState<string | null>(() => (project ? (stored.extends ?? DEFAULT_TEMPLATE) : null));
-  const templateRef =
-    chosenTemplate ?? (templates?.some((option) => option.reference === NEW_LINK_TEMPLATE && option.state === 'published') ? NEW_LINK_TEMPLATE : DEFAULT_TEMPLATE);
+  const offeredFirst =
+    compilerAvailable && templates?.some((option) => option.reference === NEW_LINK_TEMPLATE && option.state === 'published')
+      ? NEW_LINK_TEMPLATE
+      : DEFAULT_TEMPLATE;
+  const templateRef = chosenTemplate ?? offeredFirst;
   const [inputs, setInputs] = useState<Record<string, unknown>>(() => ({ ...(stored.inputs ?? {}) }));
   const [targets, setTargets] = useState<TargetFields[]>(() =>
     targetsFieldsOf(stored.targets, typeof stored.inputs?.thconfig === 'string' ? stored.inputs.thconfig : 'thconfig'),
@@ -320,7 +327,7 @@ export default function RepositoryLinkDialog({
   const templateOptions = (templates ?? [])
     .filter((option) => option.state === 'published' || (option.state === 'retired' && option.reference === project?.template))
     // A new link sees first the template it is offered.
-    .toSorted((a, b) => (project === null ? Number(b.reference === NEW_LINK_TEMPLATE) - Number(a.reference === NEW_LINK_TEMPLATE) : 0))
+    .toSorted((a, b) => (project === null ? Number(b.reference === offeredFirst) - Number(a.reference === offeredFirst) : 0))
     .map((option) => ({
       value: option.reference,
       title: option.title,

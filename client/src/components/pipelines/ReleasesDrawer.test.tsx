@@ -112,6 +112,15 @@ describe('the releases drawer', () => {
     expect(screen.queryByTestId('release-publish-1')).toBeNull();
   });
 
+  it('marks a release of sources alone Live when the link says it is, and offers no publishing of it', () => {
+    releases = [release(2, { isNewest: true, archiveOnly: true, targets: [] }), release(1, { archiveOnly: true, targets: [] })];
+    show(project({ targets: [], live: { releaseNumber: 2, publicationNumber: 3, publishedAt: null, uniform: true } } as Partial<PipelineProject>));
+    expect(screen.getByTestId('release-live-2').textContent).toBe('Live');
+    expect(screen.queryByTestId('release-publish-2')).toBeNull();
+    expect(screen.queryByTestId('release-live-1')).toBeNull();
+    expect(screen.getByTestId('release-publish-1').textContent).toBe('Roll back…');
+  });
+
   it('offers no publishing to somebody who may not publish', () => {
     show(project({ can: { publish: false } } as Partial<PipelineProject>));
     expect(screen.queryByTestId('release-publish-5')).toBeNull();

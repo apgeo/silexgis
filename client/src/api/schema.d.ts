@@ -10262,6 +10262,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{id}/targets/{targetId}/cave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Binds one target of the repository's definition to another cave. Needs the right to change the repository's source and Write on the cave bound to, which the caller must place exactly, and on the cave left. Retires the target's slots. People who cannot place the cave bound to no longer see the repository; refused when that would take it from the repository's owner or from the account its automatic publishing runs as. */
+        put: operations["bindPipelineTarget"];
+        post?: never;
+        /** Unbinds one target, back to the repository's own cave — also a target the definition no longer names, whose binding still holds the repository to its cave. Needs what binding needs of the cave left. Builds, releases and publications made while it was bound stay hidden from people who cannot place that cave. */
+        delete: operations["unbindPipelineTarget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline-projects/{id}/releases/{number}/publish-preview": {
         parameters: {
             query?: never;
@@ -17031,6 +17049,7 @@ export interface components {
             column: null | number;
         };
         PipelineProjectDto: {
+            caveName?: null | string;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -17413,11 +17432,15 @@ export interface components {
             lastRetentionAt: null | string;
             lastRetentionStatus: null | string;
         };
+        PipelineTargetCaveRequest: {
+            /** Format: uuid */
+            caveId: string;
+        };
         PipelineTargetDto: {
             targetId: string;
             inDefinition: boolean;
             /** Format: uuid */
-            caveId: string;
+            caveId: null | string;
             caveName: null | string;
             bound: boolean;
             boundCaveGone: boolean;
@@ -17425,6 +17448,10 @@ export interface components {
             liveReleaseNumber: null | number;
             /** Format: int32 */
             livePublicationNumber: null | number;
+        };
+        PipelineTargetsAnswerDto: {
+            targets: components["schemas"]["PipelineTargetDto"][];
+            autoPublish: string;
         };
         PipelineTemplateDto: {
             reference: string;
@@ -52199,6 +52226,146 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    bindPipelineTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineTargetCaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineTargetsAnswerDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    unbindPipelineTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineTargetsAnswerDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

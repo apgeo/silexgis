@@ -98,14 +98,21 @@ export function userAdminProblem(error: unknown, t: TFunction): string {
       if (!owned) {
         return t('common.saveFailed');
       }
+      const kinds = Array.isArray(error.problem?.blocking)
+        ? error.problem.blocking.map((entry: unknown) => (entry as { kind?: unknown } | null)?.kind)
+        : [];
+      const words = [t('admin.users.problems.deleteBlocked', { owned })];
       // Handing an account's linked repositories over does not free it of the survey versions
       // their builds made in its name: those hold it as uploads of its own, and say so here.
-      const ownsLinks =
-        Array.isArray(error.problem?.blocking) &&
-        error.problem.blocking.some((entry: unknown) => (entry as { kind?: unknown } | null)?.kind === 'pipeline_projects');
-      return ownsLinks
-        ? `${t('admin.users.problems.deleteBlocked', { owned })} ${t('admin.users.problems.deleteBlockedPipelines')}`
-        : t('admin.users.problems.deleteBlocked', { owned });
+      if (kinds.includes('pipeline_projects')) {
+        words.push(t('admin.users.problems.deleteBlockedPipelines'));
+      }
+      // A layer or a map tied to a protected cave is listed only to whoever may place the cave, so
+      // the administrator reading the count may look for one and not find it.
+      if (kinds.includes('geofiles') || kinds.includes('georeferenced_maps')) {
+        words.push(t('admin.users.problems.deleteBlockedTiedGeodata'));
+      }
+      return words.join(' ');
     }
     case 'user.email_taken':
       return t('admin.users.problems.emailTaken');

@@ -133,11 +133,17 @@ function project(over: Partial<PipelineProject> = {}): PipelineProject {
   };
 }
 
-function open(linked: PipelineProject | null = project()) {
+function open(linked: PipelineProject | null = project(), compilerAvailable = true) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <App>
-        <RepositoryLinkDialog caveId="c1" project={linked} localRepositories={false} onClose={() => undefined} />
+        <RepositoryLinkDialog
+          caveId="c1"
+          project={linked}
+          localRepositories={false}
+          compilerAvailable={compilerAvailable}
+          onClose={() => undefined}
+        />
       </App>
     </QueryClientProvider>,
   );
@@ -329,6 +335,23 @@ describe('the repository dialog', () => {
       open();
       const sent = await saveAndRead();
       expect(sent.body.definition).toMatchObject({ extends: 'silexgis/default@1' });
+    } finally {
+      summaries.pop();
+    }
+  });
+
+  it('offers a new link the first template first where the server cannot compile, since nothing is exported there', async () => {
+    summaries.push({ reference: 'silexgis/default@2', name: 'silexgis/default', version: 2, kind: 'therion-project', title: 'Keep its own exports', description: null, state: 'published', builtIn: true, copiedFrom: null, usedByLinks: null, usedByOthers: null });
+    try {
+      open(null, false);
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }));
+      const listed = Array.from(document.querySelectorAll('.ant-select-item-option'), (option) => option.getAttribute('title'));
+      expect(listed[0]).toBe('Build one Therion configuration');
+      expect(listed).toContain('Keep its own exports');
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New one' } });
+      fireEvent.change(screen.getByLabelText('Repository address'), { target: { value: 'https://git.example.invalid/x.git' } });
+      const { body } = await saveAndRead();
+      expect(body.definition).toMatchObject({ extends: 'silexgis/default@1' });
     } finally {
       summaries.pop();
     }

@@ -17,6 +17,7 @@ import {
 } from '../../api/hooks.ts';
 import Button from '../Button.tsx';
 import { publishCodeText } from './pipelineProblems.ts';
+import { targetBindingColumns } from './pipelineTargetColumns.tsx';
 import { entityPath, liveLines, roleText } from './publishing.ts';
 
 /** What the card's publishing lines can open. */
@@ -242,14 +243,14 @@ export function RepositorySlots({ project, caveProtected }: { project: PipelineP
 }
 
 /**
- * A repository's targets with what is Live for each, when its definition builds more than one.
- * Columns that say which cave a target feeds, and binding one to another cave, are added beside
- * these by the feature that binds targets.
+ * A repository's targets with what is Live for each and the cave each feeds, with binding one to
+ * another cave and unbinding it back — shown when its definition builds more than one target, or
+ * when one of them is bound, so that a binding can always be undone from here.
  */
 export function RepositoryTargets({ project }: { project: PipelineProject }) {
   const { t } = useTranslation();
   const targets = project.targets ?? [];
-  if (targets.length < 2) {
+  if (targets.length < 2 && !targets.some((target) => target.bound)) {
     return null;
   }
   return (
@@ -269,6 +270,7 @@ export function RepositoryTargets({ project }: { project: PipelineProject }) {
                 ? t('pipelines.releases.ofRun', { number: target.liveReleaseNumber })
                 : t('pipelines.publish.nothingYet'),
           },
+          ...targetBindingColumns(t, project),
         ]}
       />
     </Flex>
