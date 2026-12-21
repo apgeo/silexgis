@@ -546,8 +546,9 @@ public static class ObjectAccessEndpoints
             // A layer tied to a cave the caller may not place is not there for them, rules included.
             ObjectAccessTarget.Attached { Type: AttachedEntityType.Geofile } =>
                 await GeofileReads.FindAsync(db, protection, ctx, id, tracked: false, ct),
+            // So is a map sheet or a raster tied to such a cave.
             ObjectAccessTarget.Attached { Type: AttachedEntityType.GeoreferencedMap } =>
-                await db.GeoreferencedMaps.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
+                await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: false, ct),
             ObjectAccessTarget.Attached { Type: AttachedEntityType.MapView } =>
                 await db.MapViews.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct),
             ObjectAccessTarget.Attached { Type: AttachedEntityType.Expedition } =>

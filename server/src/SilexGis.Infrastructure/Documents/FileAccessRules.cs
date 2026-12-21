@@ -221,10 +221,7 @@ public static class FileAccessRules
             EntityIdsOf(links, AttachedEntityType.TripLog),
             ct);
         var readableGeofileIds = await ReadableGeofileIdsAsync(db, ctx, EntityIdsOf(links, AttachedEntityType.Geofile), ct);
-        var readableMapIds = await ReadableIdsAsync(
-            db.GeoreferencedMaps.AsNoTracking().VisibleTo(ctx, AccessDomain.GeoreferencedMaps).Select(m => m.Id),
-            EntityIdsOf(links, AttachedEntityType.GeoreferencedMap),
-            ct);
+        var readableMapIds = await ReadableMapIdsAsync(db, ctx, EntityIdsOf(links, AttachedEntityType.GeoreferencedMap), ct);
         var readableViewIds = await ReadableIdsAsync(
             db.MapViews.AsNoTracking().VisibleTo(ctx, AccessDomain.MapViews).Select(v => v.Id),
             EntityIdsOf(links, AttachedEntityType.MapView),
@@ -399,7 +396,7 @@ public static class FileAccessRules
                 return await CanGeofileAsync(db, access, ctx, entityId, AccessAction.Read, ct);
 
             case AttachedEntityType.GeoreferencedMap:
-                return await CanEntityAsync(db, access, ctx, db.GeoreferencedMaps, entityId, AccessAction.Read, ct);
+                return await CanMapAsync(db, access, ctx, entityId, AccessAction.Read, ct);
 
             case AttachedEntityType.MapView:
                 return await CanEntityAsync(db, access, ctx, db.MapViews, entityId, AccessAction.Read, ct);
@@ -448,7 +445,7 @@ public static class FileAccessRules
                 return await CanGeofileAsync(db, access, ctx, entityId, AccessAction.Write, ct);
 
             case AttachedEntityType.GeoreferencedMap:
-                return await CanEntityAsync(db, access, ctx, db.GeoreferencedMaps, entityId, AccessAction.Write, ct);
+                return await CanMapAsync(db, access, ctx, entityId, AccessAction.Write, ct);
 
             case AttachedEntityType.MapView:
                 return await CanEntityAsync(db, access, ctx, db.MapViews, entityId, AccessAction.Write, ct);
@@ -559,9 +556,32 @@ public static class FileAccessRules
                 db, ProtectionOf(db), ctx, ids, ct);
 
     /// <summary>
-    /// Who may place what exactly, as the two reach rules here ask it — a survey upload's drawing hung
-    /// on a feature, and anything hung on a layer tied to a cave. Both ask the same question of the same
-    /// service, so they read it from here; the static rules have no service of their own unless the
+    /// Read or Write through a georeferenced map — a raster or a map sheet. A map tied to a cave is drawn
+    /// over the cave's ground, so it carries nothing to a caller who may not place that cave: not what is
+    /// attached to it, not its tags, not its history, and not the right to change any of them — whatever
+    /// the caller holds on the map itself. The one rule is the map's own
+    /// (<see cref="Geodata.GeoreferencedMapReads"/>), asked at every read.
+    /// </summary>
+    private static async Task<bool> CanMapAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, Guid mapId, AccessAction action,
+        CancellationToken ct)
+    {
+        var map = await Geodata.GeoreferencedMapReads.FindAsync(
+            db, ProtectionOf(db, access), ctx, mapId, tracked: false, ct);
+        return map is not null && (await access.DecideAsync(ctx, action, map, ct)).Allowed;
+    }
+
+    /// <summary>The batch form of Read through a map (<see cref="CanMapAsync"/>).</summary>
+    private static async Task<HashSet<Guid>> ReadableMapIdsAsync(
+        SilexGisDbContext db, AccessContext ctx, IReadOnlyList<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0
+            ? []
+            : await Geodata.GeoreferencedMapReads.ShownIdsAsync(db, ProtectionOf(db), ctx, ids, ct);
+
+    /// <summary>
+    /// Who may place what exactly, as the reach rules here ask it — a survey upload's drawing hung on a
+    /// feature, and anything hung on a layer or a map tied to a cave. They ask the same question of the
+    /// same service, so they read it from here; the static rules have no service of their own unless the
     /// caller hands one in.
     /// </summary>
     private static Permissions.FeatureProtection ProtectionOf(SilexGisDbContext db, IAccessService? access = null) =>

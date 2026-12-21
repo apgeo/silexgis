@@ -54,16 +54,22 @@ public static class GeofileReads
             .Select(g => g.CaveFeatureId!.Value)
             .Distinct()
             .ToListAsync(ct);
-        Guid[] placeable = tied.Count == 0 ? [] : [.. await protection.ExactViewIdsAsync(caller, tied, ct)];
+        Guid[] placeable = [.. await CaveTies.PlaceableAsync(protection, caller, tied, ct)];
 
         return visible.Where(g => g.CaveFeatureId == null || placeable.Contains(g.CaveFeatureId.Value));
     }
 
-    /// <summary>Of <paramref name="ids"/>, the geofiles the caller is shown (as <see cref="ShownAsync"/>).</summary>
+    /// <summary>
+    /// Of <paramref name="ids"/>, the geofiles the caller is shown (as <see cref="ShownAsync"/>). Reads the
+    /// asked rows first and asks the exact-view rule of their caves alone, so a tie made after the read
+    /// is not let through by a refused set taken before it.
+    /// </summary>
     public static async Task<HashSet<Guid>> ShownIdsAsync(
         SilexGisDbContext db, FeatureProtection protection, AccessContext caller, IReadOnlyCollection<Guid> ids,
         CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(ids);
         if (ids.Count == 0)
         {
@@ -71,10 +77,13 @@ public static class GeofileReads
         }
 
         var wanted = ids.Distinct().ToList();
-        return [.. await (await ShownAsync(db, protection, caller, ct))
+        var rows = await db.Geofiles.AsNoTracking().VisibleTo(caller, AccessDomain.Geofiles)
             .Where(g => wanted.Contains(g.Id))
-            .Select(g => g.Id)
-            .ToListAsync(ct)];
+            .Select(g => new { g.Id, g.CaveFeatureId })
+            .ToListAsync(ct);
+        var placeable = await CaveTies.PlaceableAsync(
+            protection, caller, [.. rows.Where(r => r.CaveFeatureId != null).Select(r => r.CaveFeatureId!.Value)], ct);
+        return [.. rows.Where(r => r.CaveFeatureId is not { } cave || placeable.Contains(cave)).Select(r => r.Id)];
     }
 
     /// <summary>
@@ -103,7 +112,7 @@ public static class GeofileReads
             return [];
         }
 
-        var placeable = await protection.ExactViewIdsAsync(caller, [.. ties.Select(t => t.Cave).Distinct()], ct);
+        var placeable = await CaveTies.PlaceableAsync(protection, caller, [.. ties.Select(t => t.Cave)], ct);
         return [.. ties.Where(t => !placeable.Contains(t.Cave)).Select(t => t.Id)];
     }
 
@@ -117,7 +126,7 @@ public static class GeofileReads
         ArgumentNullException.ThrowIfNull(protection);
         ArgumentNullException.ThrowIfNull(geofile);
         return geofile.CaveFeatureId is { } cave
-            && !(await protection.ExactViewIdsAsync(caller, [cave], ct)).Contains(cave);
+            && !(await CaveTies.PlaceableAsync(protection, caller, [cave], ct)).Contains(cave);
     }
 
     /// <summary>
@@ -138,11 +147,15 @@ public static class GeofileReads
     /// <summary>
     /// The batch form of <see cref="FindAsync"/>: of <paramref name="ids"/>, the geofiles that are there
     /// and not withheld from the caller, untracked, for a caller that then decides its own right on each.
+    /// The rows are read first and the exact-view rule asked of the caves they carry, so a layer tied
+    /// between the two is judged by the tie it was read with, never let through by a refused set taken
+    /// before the tie existed.
     /// </summary>
     public static async Task<List<Geofile>> FindManyAsync(
         SilexGisDbContext db, FeatureProtection protection, AccessContext? caller, IReadOnlyCollection<Guid> ids,
         CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(ids);
         if (ids.Count == 0)
         {
@@ -150,20 +163,23 @@ public static class GeofileReads
         }
 
         var wanted = ids.Distinct().ToList();
-        var withheld = await WithheldIdsAsync(db, protection, caller, wanted, ct);
-        return await db.Geofiles.AsNoTracking()
-            .Where(g => wanted.Contains(g.Id) && !withheld.Contains(g.Id))
-            .ToListAsync(ct);
+        var rows = await db.Geofiles.AsNoTracking().Where(g => wanted.Contains(g.Id)).ToListAsync(ct);
+        var placeable = await CaveTies.PlaceableAsync(
+            protection, caller, [.. rows.Where(g => g.CaveFeatureId != null).Select(g => g.CaveFeatureId!.Value)], ct);
+        return [.. rows.Where(g => g.CaveFeatureId is not { } cave || placeable.Contains(cave))];
     }
 
     /// <summary>
-    /// The imported rows of a geofile the caller has already been shown — through
-    /// <see cref="ShownAsync"/>, <see cref="ShownIdsAsync"/> or <see cref="FindAsync"/> and a read
-    /// decision. A query for the caller to compose; the caller states tracking where it loads.
+    /// The imported rows of a geofile the caller has already been shown — a row that
+    /// <see cref="ShownAsync"/> or <see cref="FindAsync"/> answered, and a read decision on it. It takes
+    /// the row rather than its id, so that a bare id from a request cannot be handed to it on trust. A
+    /// query for the caller to compose; the caller states tracking where it loads.
     /// </summary>
-    public static IQueryable<GeofileFeature> FeaturesOf(SilexGisDbContext db, Guid shownGeofileId)
+    public static IQueryable<GeofileFeature> FeaturesOf(SilexGisDbContext db, Geofile shown)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return db.GeofileFeatures.Where(f => f.GeofileId == shownGeofileId);
+        ArgumentNullException.ThrowIfNull(shown);
+        var id = shown.Id;
+        return db.GeofileFeatures.Where(f => f.GeofileId == id);
     }
 }

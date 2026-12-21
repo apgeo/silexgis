@@ -742,6 +742,12 @@ public sealed class FeatureWriteService(
         // statement below never passes through the change tracker, so the rule that takes them
         // with a row removed for good is asked here and saved first — through the audit trail.
         await AccessAnchorCleanup.RemoveRowsNamingAsync(db, typeof(Feature), subtree, ct);
+
+        // A map sheet or a vector layer tied to a cave is that cave's drawing or outline, and the tie is
+        // a plain column the purge leaves in place: what a repository wrote for these caves goes with
+        // them, and anything else tied to them stays tied to a cave that no longer exists — shown to
+        // full administrators alone — rather than untied and shown whole to its audience.
+        await Geodata.CaveTies.RemoveWrittenForAsync(db, subtree, ct);
         await db.SaveChangesAsync(ct);
 
         var purged = await db.Features.IgnoreQueryFilters()

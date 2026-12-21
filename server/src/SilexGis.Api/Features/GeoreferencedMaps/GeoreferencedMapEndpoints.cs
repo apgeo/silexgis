@@ -251,18 +251,13 @@ public static class GeoreferencedMapEndpoints
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
-        var ctx = await accessAccessor.GetAsync(ct);
-        var map = await db.GeoreferencedMaps.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct);
-        if (map is null || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed)
-        {
-            return ApiProblems.NotFound("georeferenced_map.not_found");
-        }
-
         // The raster's footprint is the linked cave's location, so there is nothing to
         // partially redact — without exact view on that cave the row does not exist.
-        if (await protection.ShouldRedactLinkAsync(ctx, map.CaveFeatureId, ct))
+        var ctx = await accessAccessor.GetAsync(ct);
+        var map = await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: false, ct);
+        if (map is null || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed)
         {
-            return ApiProblems.NotFound("georeferenced_map.not_found");
+            return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
         }
 
         // The update answers the version it produced; the read hands out the same one, so that a
@@ -278,14 +273,18 @@ public static class GeoreferencedMapEndpoints
         SilexGisDbContext db,
         IFileAccessTokenService tokens,
         IAccessService access,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
+        // A map tied to a cave the caller may not place is not there for them, whatever they hold on
+        // it: asked before any right, so a holder of Write is neither answered the map — its
+        // footprint, its placement, a fresh address of its picture — nor allowed to clear the tie.
         var ctx = await accessAccessor.GetAsync(ct);
-        var map = await db.GeoreferencedMaps.FirstOrDefaultAsync(m => m.Id == id, ct);
+        var map = await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: true, ct);
         if (map is null)
         {
-            return ApiProblems.NotFound("georeferenced_map.not_found");
+            return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
         }
 
         if (ctx is null || !(await access.DecideAsync(ctx, AccessAction.Write, map, ct)).Allowed)
@@ -301,7 +300,13 @@ public static class GeoreferencedMapEndpoints
             return stale;
         }
 
-        // The hold read the row again; who may change it is decided on what it holds now.
+        // The hold read the row again; whether it is there for the caller, and who may change it,
+        // is decided on what it holds now — a tie set meanwhile withholds it as it would have before.
+        if (await GeoreferencedMapReads.WithheldAsync(protection, ctx, map, ct))
+        {
+            return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
+        }
+
         if (!(await access.DecideAsync(ctx, AccessAction.Write, map, ct)).Allowed)
         {
             return (await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed
@@ -345,14 +350,16 @@ public static class GeoreferencedMapEndpoints
         Guid id,
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
+        // Withheld before any right is decided, as in the update.
         var ctx = await accessAccessor.GetAsync(ct);
-        var map = await db.GeoreferencedMaps.FirstOrDefaultAsync(m => m.Id == id, ct);
+        var map = await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: true, ct);
         if (map is null)
         {
-            return ApiProblems.NotFound("georeferenced_map.not_found");
+            return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
         }
 
         if (ctx is null || !(await access.DecideAsync(ctx, AccessAction.Delete, map, ct)).Allowed)
@@ -368,7 +375,7 @@ public static class GeoreferencedMapEndpoints
         // go in one transaction with the map so a failed save leaves the map whole.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await PolymorphicRowCleanup.RemoveRowsPointingAtAsync(db, AttachedEntityType.GeoreferencedMap, [map.Id], ct);
-        db.GeoreferencedMaps.Remove(map);
+        db.Remove(map);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return TypedResults.NoContent();

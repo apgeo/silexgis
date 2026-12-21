@@ -1178,7 +1178,7 @@ public static class MapEndpoints
         }
 
         var polygon = box.ToPolygon();
-        var rows = await GeofileReads.FeaturesOf(db, geofile.Id)
+        var rows = await GeofileReads.FeaturesOf(db, geofile)
             .AsNoTracking()
             .Where(f => f.Geom.Intersects(polygon))
             .OrderBy(f => f.Id)

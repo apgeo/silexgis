@@ -468,7 +468,6 @@ public static class ExportEndpoints
 
         var chosen = await files
             .OrderBy(g => g.Name).ThenBy(g => g.Id)
-            .Select(g => new { g.Id, g.Name, g.FeatureCount })
             .Take(MaxExportedGeofiles + 1)
             .ToListAsync(ct);
         if (chosen.Count > MaxExportedGeofiles || chosen.Sum(g => (long)g.FeatureCount) > MaxExportedGeofileRows)
@@ -485,7 +484,7 @@ public static class ExportEndpoints
         var features = new List<VectorFeature>();
         foreach (var file in chosen)
         {
-            var rows = await GeofileReads.FeaturesOf(db, file.Id)
+            var rows = await GeofileReads.FeaturesOf(db, file)
                 .AsNoTracking()
                 .OrderBy(f => f.Id)
                 .ToListAsync(ct);
@@ -550,7 +549,7 @@ public static class ExportEndpoints
             return ApiProblems.NotFound("geofile.not_found");
         }
 
-        var rows = await GeofileReads.FeaturesOf(db, geofile.Id)
+        var rows = await GeofileReads.FeaturesOf(db, geofile)
             .AsNoTracking()
             .OrderBy(f => f.Id)
             .ToListAsync(ct);

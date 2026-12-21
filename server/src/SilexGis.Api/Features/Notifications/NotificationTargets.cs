@@ -137,7 +137,7 @@ public static class NotificationTargets
         IReadOnlyCollection<NotificationTarget> targets,
         CancellationToken ct)
     {
-        var readable = await ReadableByReadAsync(db, access, ctx, targets, ct);
+        var readable = await ReadableByReadAsync(db, access, protection, ctx, targets, ct);
 
         // A placed cave is opened by Read and its exact position together: whoever was told of
         // something kept behind the position, and has since lost the position alone, still reads
@@ -149,15 +149,6 @@ public static class NotificationTargets
             readable.RemoveWhere(t => t.Kind == NotificationTargetKind.PlacedCave && !exact.Contains(t.Id));
         }
 
-        // A layer tied to a cave is the cave's position by another name: one whose cave the reader may
-        // not place is answered as gone, whatever Read on the layer says.
-        var layers = readable.Where(t => t.Kind == NotificationTargetKind.Geofile).Select(t => t.Id).ToList();
-        if (layers.Count > 0)
-        {
-            var withheld = await GeofileReads.WithheldIdsAsync(db, protection, ctx, layers, ct);
-            readable.RemoveWhere(t => t.Kind == NotificationTargetKind.Geofile && withheld.Contains(t.Id));
-        }
-
         return readable;
     }
 
@@ -165,6 +156,7 @@ public static class NotificationTargets
     private static async Task<HashSet<NotificationTarget>> ReadableByReadAsync(
         SilexGisDbContext db,
         IAccessService access,
+        FeatureProtection protection,
         AccessContext ctx,
         IReadOnlyCollection<NotificationTarget> targets,
         CancellationToken ct)
@@ -219,7 +211,7 @@ public static class NotificationTargets
             // One query per kind rather than a visibility-filtered listing, because there is no
             // single listing to filter: a page can name several worlds at once.
             protectedRows.AddRange(
-                ((await LoadAsync(db, group.Key, ids, ct)) ?? []).Select(row => (group.Key, row)));
+                ((await LoadAsync(db, protection, ctx, group.Key, ids, ct)) ?? []).Select(row => (group.Key, row)));
         }
 
         if (protectedRows.Count == 0)
@@ -312,8 +304,16 @@ public static class NotificationTargets
     /// rows". Caving groups and documents are read through their own walks in
     /// <see cref="ReadableAsync"/> and have no arm here by design.
     /// </summary>
+    /// <remarks>
+    /// A layer or a map tied to a cave is the cave's position by another name, so those two kinds are
+    /// loaded through their own rules, for the reader: one tied to a cave the reader may not place is
+    /// not loaded, and the notice about it is answered as about something gone, whatever Read on the
+    /// row says. That the rows are loaded for a reader, and never bare, is what keeps this public door
+    /// from being a way round those rules.
+    /// </remarks>
     public static async Task<List<IProtectedEntity>?> LoadAsync(
-        SilexGisDbContext db, NotificationTargetKind kind, List<Guid> ids, CancellationToken ct) =>
+        SilexGisDbContext db, FeatureProtection protection, AccessContext reader, NotificationTargetKind kind,
+        List<Guid> ids, CancellationToken ct) =>
         kind switch
         {
             NotificationTargetKind.Feature or NotificationTargetKind.PlacedCave =>
@@ -321,9 +321,9 @@ public static class NotificationTargets
             NotificationTargetKind.TripLog =>
                 [.. await db.TripLogs.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
             NotificationTargetKind.Geofile =>
-                [.. await db.Geofiles.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
+                [.. await GeofileReads.FindManyAsync(db, protection, reader, ids, ct)],
             NotificationTargetKind.GeoreferencedMap =>
-                [.. await db.GeoreferencedMaps.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
+                [.. await GeoreferencedMapReads.FindManyAsync(db, protection, reader, ids, ct)],
             NotificationTargetKind.MapView =>
                 [.. await db.MapViews.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct)],
             NotificationTargetKind.Expedition =>

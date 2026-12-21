@@ -186,12 +186,11 @@ public static class GeoreferencedMapSheetEndpoints
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var map = await db.GeoreferencedMaps.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct);
+        var map = await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: false, ct);
         if (map is null || ctx is null
-            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed
-            || await protection.ShouldRedactLinkAsync(ctx, map.CaveFeatureId, ct))
+            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed)
         {
-            return ApiProblems.NotFound("georeferenced_map.not_found");
+            return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
         }
 
         if (map.SourceFileId is not { } sourceFileId)
@@ -522,12 +521,11 @@ public static class GeoreferencedMapSheetEndpoints
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var map = await db.GeoreferencedMaps.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct);
+        var map = await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: false, ct);
         if (map is null || ctx is null
-            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed
-            || await protection.ShouldRedactLinkAsync(ctx, map.CaveFeatureId, ct))
+            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed)
         {
-            return ApiProblems.NotFound("georeferenced_map.not_found");
+            return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
         }
 
         if (MapPlacement.FromJson(map.Placement) is not { } placement || map.RenderWidth is not { } width
@@ -656,12 +654,11 @@ public static class GeoreferencedMapSheetEndpoints
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var map = await db.GeoreferencedMaps.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct);
+        var map = await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: false, ct);
         if (map is null || ctx is null
-            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed
-            || await protection.ShouldRedactLinkAsync(ctx, map.CaveFeatureId, ct))
+            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed)
         {
-            return ApiProblems.NotFound("georeferenced_map.not_found");
+            return ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode);
         }
 
         var o = options.CurrentValue;
@@ -728,12 +725,11 @@ public static class GeoreferencedMapSheetEndpoints
         AccessContext? ctx,
         CancellationToken ct)
     {
-        var map = await db.GeoreferencedMaps.FirstOrDefaultAsync(m => m.Id == id, ct);
+        var map = await GeoreferencedMapReads.FindAsync(db, protection, ctx, id, tracked: true, ct);
         if (map is null || ctx is null
-            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed
-            || await protection.ShouldRedactLinkAsync(ctx, map.CaveFeatureId, ct))
+            || !(await access.DecideAsync(ctx, AccessAction.Read, map, ct)).Allowed)
         {
-            return (null, ApiProblems.NotFound("georeferenced_map.not_found"));
+            return (null, ApiProblems.NotFound(GeoreferencedMapReads.NotFoundCode));
         }
 
         if (!(await access.DecideAsync(ctx, AccessAction.Write, map, ct)).Allowed)
