@@ -241,6 +241,8 @@ export const specs = {
   // Publishing a release, the releases drawer, what publishing wrote, and the card's watch switch.
   pipelines: [
     'cave-repository.spec.ts', 'cave-repository-rights.spec.ts', 'pipeline-templates.spec.ts', 'admin-pipelines.spec.ts',
+    // The administrators' outside addresses, on the builds page's second tab.
+    'admin-pipeline-webhooks.spec.ts',
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
     'cave-repository-slots.spec.ts', 'cave-watch.spec.ts',
   ],
@@ -397,6 +399,7 @@ export const clientAreas = {
   'client/src/pages/caves/CaveSurveysSection': 'surveyUploads',
   'client/src/pages/caves/CaveRepositoriesSection': 'pipelines',
   'client/src/api/hooks/pipelines': 'pipelines',
+  'client/src/api/hooks/pipelineWebhook': 'pipelines',
   'client/src/api/hooks/caveWatch': 'caves',
   'client/src/pages/caves/RepositoryLinkDialog': 'pipelines',
   'client/src/pages/caves/pipelineFile': 'pipelines',
