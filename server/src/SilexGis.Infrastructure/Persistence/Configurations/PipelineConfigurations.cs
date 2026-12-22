@@ -22,8 +22,13 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
     {
         // No route about a link is open to a visitor without an account, so a public audience
         // would promise something nothing can honour.
+        // A link to a repository on the installation's own git server stores no token: it is fetched
+        // with a credential only the server's administration holds.
         builder.ToTable("pipeline_projects", t =>
-            t.HasCheckConstraint("ck_pipeline_projects_visibility", $"visibility <> {(short)Visibility.Public}"));
+        {
+            t.HasCheckConstraint("ck_pipeline_projects_visibility", $"visibility <> {(short)Visibility.Public}");
+            t.HasCheckConstraint("ck_pipeline_projects_hosted_without_token", "hosted_repository IS NULL OR protected_token IS NULL");
+        });
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Kind).HasConversion<short>();
         builder.Property(x => x.Name).HasMaxLength(NameLength);
@@ -69,6 +74,14 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
             .HasDatabaseName("ix_pipeline_projects_cave_feature_id");
         builder.HasIndex(x => x.CaveSurveyId, "ix_pipeline_projects_cave_survey_id")
             .HasDatabaseName("ix_pipeline_projects_cave_survey_id");
+
+        // Several links may build one hosted repository. The repository outlives them, and its row is
+        // not removed from under a link that names it.
+        builder.Property(x => x.HostedRepository).HasMaxLength(GitHostedRepositoryConfiguration.NameLength);
+        builder.Property(x => x.ProtectBranch).HasDefaultValue(false);
+        builder.HasOne<GitHostedRepository>().WithMany().HasForeignKey(x => x.HostedRepository).OnDelete(DeleteBehavior.NoAction);
+        builder.HasIndex(x => x.HostedRepository, "ix_pipeline_projects_hosted_repository")
+            .HasDatabaseName("ix_pipeline_projects_hosted_repository");
     }
 }
 

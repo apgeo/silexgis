@@ -4657,6 +4657,242 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("georeferenced_maps", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitAccount", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("RemoteId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("remote_id");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset?>("SyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("synced_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("username");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_git_accounts");
+
+                    b.HasIndex("RemoteId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_git_accounts_remote_id")
+                        .HasFilter("remote_id IS NOT NULL");
+
+                    b.HasIndex("Username")
+                        .IsUnique()
+                        .HasDatabaseName("ux_git_accounts_username");
+
+                    b.ToTable("git_accounts", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitHostedRepository", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("RemoteId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("remote_id");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<DateTimeOffset?>("SizeSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("size_seen_at");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Name")
+                        .HasName("pk_git_hosted_repositories");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_git_hosted_repositories_created_by");
+
+                    b.ToTable("git_hosted_repositories", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitHostedRepositoryCave", b =>
+                {
+                    b.Property<string>("RepositoryName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("repository_name");
+
+                    b.Property<Guid>("CaveFeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cave_feature_id");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("added_at");
+
+                    b.Property<Guid?>("AddedByProject")
+                        .HasColumnType("uuid")
+                        .HasColumnName("added_by_project");
+
+                    b.HasKey("RepositoryName", "CaveFeatureId")
+                        .HasName("pk_git_hosted_repository_caves");
+
+                    b.HasIndex("CaveFeatureId")
+                        .HasDatabaseName("ix_git_hosted_repository_caves_cave_feature_id");
+
+                    b.ToTable("git_hosted_repository_caves", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitServerState", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AdoptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("adopted_at");
+
+                    b.Property<string>("Findings")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("findings")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<DateTimeOffset?>("LastSyncAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sync_at");
+
+                    b.Property<string>("LastSyncError")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("last_sync_error");
+
+                    b.Property<DateTimeOffset?>("LastSyncOkAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sync_ok_at");
+
+                    b.Property<short>("SyncAlertLevel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("sync_alert_level");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("VersionSeen")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("version_seen");
+
+                    b.HasKey("Id")
+                        .HasName("pk_git_server_state");
+
+                    b.ToTable("git_server_state", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_git_server_state_one_row", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("Access")
+                        .HasColumnType("smallint")
+                        .HasColumnName("access");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("LastEight")
+                        .HasMaxLength(8)
+                        .HasColumnType("char(8)")
+                        .HasColumnName("last_eight");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<long?>("RemoteId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("remote_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_git_tokens");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_git_tokens_expires_at")
+                        .HasFilter("revoked_at IS NULL");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_git_tokens_user_id");
+
+                    b.HasIndex("UserId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_git_tokens_user_id_name")
+                        .HasFilter("revoked_at IS NULL");
+
+                    b.ToTable("git_tokens", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.Hierarchy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5882,6 +6118,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("definition");
 
+                    b.Property<string>("HostedRepository")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("hosted_repository");
+
                     b.Property<short>("Kind")
                         .HasColumnType("smallint")
                         .HasColumnName("kind");
@@ -5909,6 +6150,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("poll_error_code");
+
+                    b.Property<bool>("ProtectBranch")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("protect_branch");
 
                     b.Property<string>("ProtectedToken")
                         .HasColumnType("text")
@@ -5987,6 +6234,9 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex(new[] { "CavingGroupId" }, "ix_pipeline_projects_caving_group_id")
                         .HasDatabaseName("ix_pipeline_projects_caving_group_id");
 
+                    b.HasIndex(new[] { "HostedRepository" }, "ix_pipeline_projects_hosted_repository")
+                        .HasDatabaseName("ix_pipeline_projects_hosted_repository");
+
                     b.HasIndex(new[] { "OwnerUserId" }, "ix_pipeline_projects_owner_user_id")
                         .HasDatabaseName("ix_pipeline_projects_owner_user_id");
 
@@ -5995,6 +6245,8 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.ToTable("pipeline_projects", null, t =>
                         {
+                            t.HasCheckConstraint("ck_pipeline_projects_hosted_without_token", "hosted_repository IS NULL OR protected_token IS NULL");
+
                             t.HasCheckConstraint("ck_pipeline_projects_visibility", "visibility <> 3");
                         });
                 });
@@ -13144,6 +13396,45 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_georeferenced_maps_stored_files_source_file_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitAccount", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithOne()
+                        .HasForeignKey("SilexGis.Domain.Entities.GitAccount", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_git_accounts_users_user_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitHostedRepository", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_git_hosted_repositories_users_created_by");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitHostedRepositoryCave", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.GitHostedRepository", null)
+                        .WithMany()
+                        .HasForeignKey("RepositoryName")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_git_hosted_repository_caves_git_hosted_repositories_reposit");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.GitToken", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.GitAccount", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_git_tokens_git_accounts_user_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.HierarchyMembership", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.Feature", null)
@@ -13410,6 +13701,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("CavingGroupId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_pipeline_projects_caving_groups_caving_group_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.GitHostedRepository", null)
+                        .WithMany()
+                        .HasForeignKey("HostedRepository")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("fk_pipeline_projects_git_hosted_repositories_hosted_repository");
 
                     b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
                         .WithMany()

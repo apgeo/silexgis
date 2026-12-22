@@ -46,6 +46,14 @@ public class ChangeHistoryCoverageTests
         ["FlybyRenderFile"] = Machinery + ": a render job's output",
         ["GeofileFeature"] = Derived + ": the rows imported from a geofile, re-importable from it",
         ["GeofileImportSession"] = "an import in progress; what it commits is recorded",
+        ["GitAccount"] = "a person's account on the installation's git server, which mirrors that server's own; "
+            + "its making and closing are acts recorded by name, not column diffs",
+        ["GitToken"] = "a token on the installation's git server, which holds the secret; the row mirrors it by name and "
+            + "date, and its making and revoking are recorded by name",
+        ["GitHostedRepository"] = Machinery + ": a repository on the installation's git server, mirrored from that server",
+        ["GitHostedRepositoryCave"] = "a cave a hosted repository is held to; the set only grows, and the one act that "
+            + "takes a cave out is recorded by name in the activity log",
+        ["GitServerState"] = Machinery + ": how the last reconciliation with the installation's git server went",
         ["IdentityRoleClaim`1"] = Machinery + ": the account store's role claims, which the application does not use",
         ["IdentityUserClaim`1"] = Machinery + ": the account store's claims, which the application does not use",
         ["IdentityUserLogin`1"] = "linking and unlinking an outside sign-in is recorded by hand on the account, by name",
