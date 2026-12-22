@@ -23,7 +23,9 @@
 # The verdict is PASS when the dump loads with no error, every table's count and checksum agree,
 # the uploads archive reads back with the files the installation holds, and so does the archive of
 # browser-uploaded terrain rasters and the one of computed cave-potential maps (each absent from a
-# backup of an installation that has none).
+# backup of an installation that has none) -- and, when the backup holds the git server's volume,
+# a throwaway git server started on it answers, with as many accounts and the same branch heads in
+# every repository as the running one (counted, never named).
 set -eu
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -39,11 +41,14 @@ fi
 CONFIG=$(docker compose config --format json)
 PROJECT=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')
 IMAGE=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["db"]["image"])')
+GIT_IMAGE=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"].get("git", {}).get("image", ""))')
 DRILL="${PROJECT}-restore-drill-$$"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/silexgis-drill.XXXXXX")
 
 cleanup() {
 	docker rm -f "$DRILL" >/dev/null 2>&1 || true
+	docker rm -fv "$DRILL-git" >/dev/null 2>&1 || true
+	docker volume rm "$DRILL-git" >/dev/null 2>&1 || true
 	rm -rf "$WORK"
 	if [ "$FRESH" = yes ]; then rm -rf "$SRC_ABS"; fi
 }
@@ -195,6 +200,63 @@ set -- $c_archived; c_a_files=$1; c_a_bytes=$2
 set -- $c_running; c_r_files=$1; c_r_bytes=$2
 echo "    archive: $c_a_files files, $c_a_bytes bytes   running: $c_r_files files, $c_r_bytes bytes"
 
+say "Starting the git server's archive in a throwaway git server"
+# A server of the same image on a volume of its own made from the archive, with no network at all:
+# it answers its health check only once it has read its own database from the archive, and is
+# then asked how many accounts it holds and what every branch of every repository points at. The
+# running git server is asked the same, and only the numbers are printed.
+git_result=none
+if [ -f "$SRC_ABS/git.tar.gz" ] && [ -n "$GIT_IMAGE" ]; then
+	git_result=fail
+	docker volume create "$DRILL-git" >/dev/null
+	docker run --rm -v "$DRILL-git":/data -v "$SRC_ABS":/backup:ro alpine \
+		sh -c 'tar xzf /backup/git.tar.gz --no-same-owner -C /data && chown -R 1000:1000 /data'
+	docker run -d --name "$DRILL-git" --network none --cap-drop ALL --security-opt no-new-privileges:true \
+		-v "$DRILL-git":/var/lib/gitea "$GIT_IMAGE" >/dev/null
+	tries=0
+	until docker exec "$DRILL-git" curl -fsS http://127.0.0.1:3000/api/healthz >/dev/null 2>&1; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 60 ] || break
+		sleep 2
+	done
+	# Accounts, from the server's own database; and one line per repository: a checksum of its refs.
+	ASK_ACCOUNTS='forgejo admin user list 2>/dev/null | tail -n +2 | grep -c . || true'
+	ASK_HEADS='for r in /var/lib/gitea/git/repositories/*/*.git; do [ -d "$r" ] || continue; printf "%s %s\n" "${r#/var/lib/gitea/git/repositories/}" "$(git --git-dir="$r" for-each-ref --format="%(refname) %(objectname)" | sort | md5sum | cut -c1-32)"; done | sort'
+	if [ "$tries" -lt 60 ]; then
+		r_accounts=$(docker exec "$DRILL-git" sh -c "$ASK_ACCOUNTS")
+		docker exec "$DRILL-git" sh -c "$ASK_HEADS" > "$WORK/git-drill.txt"
+		echo "    the restored git server answers its health check"
+		if docker compose ps --status running --services 2>/dev/null | grep -qx git; then
+			l_accounts=$(docker compose exec -T git sh -c "$ASK_ACCOUNTS")
+			docker compose exec -T git sh -c "$ASK_HEADS" > "$WORK/git-live.txt"
+			python3 - "$WORK/git-live.txt" "$WORK/git-drill.txt" > "$WORK/git.txt" <<'PY'
+import sys
+def read(path):
+    return dict(line.split(' ', 1) for line in open(path).read().splitlines() if line.strip())
+live, drill = read(sys.argv[1]), read(sys.argv[2])
+names = sorted(set(live) | set(drill))
+differ = sum(1 for n in names if live.get(n) != drill.get(n))
+print(f"    repositories: running {len(live)}   restored {len(drill)}   heads agree: {len(names) - differ}   differ: {differ}")
+print("RESULT", "agree" if not differ else "differ")
+PY
+			grep -v '^RESULT' "$WORK/git.txt"
+			echo "    accounts: running $l_accounts   restored $r_accounts"
+			if [ "$(sed -n 's/^RESULT //p' "$WORK/git.txt")" = agree ] && [ "$l_accounts" = "$r_accounts" ]; then git_result=agree; else git_result=differ; fi
+		else
+			echo "    repositories: restored $(grep -c . "$WORK/git-drill.txt" || true)   accounts: restored $r_accounts (the running git server is stopped: nothing to compare)"
+			git_result=agree
+		fi
+	else
+		echo "    the restored git server did not answer its health check"
+	fi
+	docker rm -fv "$DRILL-git" >/dev/null 2>&1 || true
+	docker volume rm "$DRILL-git" >/dev/null 2>&1 || true
+elif [ -f "$SRC_ABS/git.tar.gz" ]; then
+	echo "    git.tar.gz is in this backup, but the git server is not in COMPOSE_FILE -- not rehearsed"
+else
+	echo "    no git.tar.gz in this backup"
+fi
+
 say "Verdict"
 verdict=PASS
 [ "$errors" -eq 0 ] || verdict=FAIL
@@ -203,6 +265,8 @@ verdict=PASS
 [ "$a_files" = "$r_files" ] || verdict=FAIL
 [ "$t_a_files" = "$t_r_files" ] || verdict=FAIL
 [ "$c_a_files" = "$c_r_files" ] || verdict=FAIL
+[ "$git_result" = fail ] && verdict=FAIL
+[ "$git_result" = differ ] && verdict=FAIL
 if [ "$verdict" = FAIL ] && [ "$FRESH" = no ]; then
 	echo "    FAIL against an older backup: differences may be what was written since it was taken."
 	echo "    Run with no argument to rehearse a fresh one, where everything should agree."

@@ -1,0 +1,19 @@
+# The TLS proxy's file when the installation's own git server is on (docker-compose.git-tls.yml):
+# the application's file as it is, and one more site.
+#
+# The git server's administration -- its API's /api/v1/admin routes and its /admin and /-/admin
+# pages -- is refused here with a 404. The application administers the server over the internal
+# network it shares with it, and nobody needs those from outside. The proxy merges repeated
+# slashes and matches without case before it compares, so /api/v1//admin and /ADMIN are refused too.
+#
+# Deliberately no request-body limit: a push is one request, and Caddy imposes none unless one is
+# written. The git server's quota is what bounds how much can be pushed.
+
+import /etc/caddy/Caddyfile.app
+
+{$SILEXGIS_GIT_DOMAIN} {
+	@administration path /api/v1/admin /api/v1/admin/* /admin /admin/* /-/admin /-/admin/*
+	respond @administration 404
+	reverse_proxy git:3000
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}

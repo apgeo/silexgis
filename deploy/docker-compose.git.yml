@@ -1,10 +1,37 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# The installation's own git server, optional: Forgejo, configured entirely from the environment
-# below, on a network of its own that reaches nothing outside. Nothing is published: people reach it
-# through the web server in front of the application, and the application through the internal
-# network. The image tag is pinned; the test suite starts the same image with the same environment,
-# read from this file, so what is tested is what ships.
+# The installation's own git server, optional: Forgejo, unmodified, configured entirely from the
+# environment below, on a network of its own that reaches nothing outside. Nothing is published:
+# the application reaches it over that internal network, and people reach it through a web server
+# in front of it -- docker-compose.git-tls.yml adds a site to the TLS overlay's proxy, and
+# docker-compose.git-port.yml publishes a port on this machine's loopback for a proxy of your own.
+#
+# It must be a git server of this installation's own and used for nothing else: the application
+# closes every account and repository on it that it did not make. A server that already holds
+# such things is refused at the first start, and nothing is changed there.
+#
+# Set up, and switched on, by the set-up script, which is also how its password is changed:
+#   sh scripts/git-server-init.sh --public-url https://git.caves.example.org
+# It adds this file to COMPOSE_FILE in .env, makes the server's own secret key before its first
+# start, makes the application's administrator account on it with a password nobody sees, writes
+# that password into .env (mode 600) and restarts the application. See "A git server of your own"
+# in docs/INSTALL.md.
+#
+# Requires in .env (the set-up script writes both):
+#   SILEXGIS_GIT_PUBLIC_URL=https://git.caves.example.org   # where people clone from
+#   SILEXGIS_GIT_SERVICE_PASSWORD=...                       # the application's account on it
+#
+# Optional in .env:
+#   SILEXGIS_GIT_IMAGE_TAG=15.0.14-rootless   # the version tested with this release; see the guide before changing it
+#   SILEXGIS_GIT_MAX_BYTES=21474836480        # the most the server as a whole may hold (20 GB)
+#   SILEXGIS_GIT_MEMORY=1g                    # about 140 MB at rest, about 650 MB while a 250 MB repository is pushed and cloned
+#
+# One named volume holds everything: the repositories, the server's own database (SQLite), its
+# configuration and the secrets it keeps for itself. backup.sh stops the server, archives the
+# volume and starts it again; restore.sh puts it back.
+#
+# The image tag is pinned; the test suite starts the same image with the same environment, read
+# from this file, so what is tested is what ships.
 #
 # What each closure is for:
 #   - no sign-up, no SSH, no mirrors, no migrations, no forks, no Actions, no packages, no
@@ -77,8 +104,19 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
+  api:
+    environment:
+      SILEXGIS__Pipeline__GitServer__Enabled: "true"
+      SILEXGIS__Pipeline__GitServer__InternalUrl: http://git:3000
+      SILEXGIS__Pipeline__GitServer__PublicUrl: ${SILEXGIS_GIT_PUBLIC_URL:?set SILEXGIS_GIT_PUBLIC_URL}
+      SILEXGIS__Pipeline__GitServer__ServicePassword: ${SILEXGIS_GIT_SERVICE_PASSWORD:?run scripts/git-server-init.sh}
+      SILEXGIS__Pipeline__GitServer__MaxServerBytes: ${SILEXGIS_GIT_MAX_BYTES:-21474836480}
+    # The application keeps its own network, which reaches the database, and joins the git server's.
+    networks: [default, git]
 networks:
   git:
+    # No way out: the git server reaches neither the internet nor the database, whatever a setting
+    # of its own would ask.
     internal: true
 volumes:
   git-data: {}

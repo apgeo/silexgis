@@ -43,11 +43,18 @@ fi
 # computed again.
 rm -f "$OUT_ABS/cave-potential.tar.gz"
 
+# The installation's own git server's volume is in the backup for a restore here, and never in a
+# bundle: it holds every repository on it, the surveys of protected caves included, the hashes of
+# everybody's git tokens and the server's own secret key, and it belongs to this installation's git
+# server alone. The importing installation's repositories are not touched.
+rm -f "$OUT_ABS/git.tar.gz"
+
 {
 	echo "exported_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	echo "source_commit=$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 	echo "migrations=$(docker compose exec -T db psql -U silexgis -d silexgis -tAc 'select count(*) from "__EFMigrationsHistory"' 2>/dev/null | tr -d '\r' || echo unknown)"
 	echo "cave_potential=excluded"
+	echo "git_server=excluded"
 	echo "terrain_uploads=$([ -f "$OUT_ABS/terrain-uploads.tar.gz" ] && echo included || echo excluded)"
 } > "$OUT_ABS/MANIFEST.txt"
 

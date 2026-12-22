@@ -60,7 +60,8 @@ const DUMP_TAIL = `
 /**
  * A stand-in `docker`. Its behaviour is chosen per run through the environment:
  * STANDIN_DUMP = good | fail | truncated, and STANDIN_FAIL_VOLUME names a volume whose archive
- * command fails after writing part of its output.
+ * command fails after writing part of its output. STANDIN_GIT = running | stopped puts the git
+ * server's service in the configuration, and the stand-in records each stop and start of it.
  */
 const DOCKER = `#!/usr/bin/env bash
 if [ "$1 $2" = "compose exec" ]; then
@@ -72,7 +73,15 @@ if [ "$1 $2" = "compose exec" ]; then
 	esac
 fi
 if [ "$1 $2 $3 $4" = "compose config --format json" ]; then
-	echo '{"name":"standin","services":{}}'
+	if [ -n "$STANDIN_GIT" ]; then echo '{"name":"standin","services":{"git":{}}}'; else echo '{"name":"standin","services":{}}'; fi
+	exit 0
+fi
+if [ "$1 $2" = "compose ps" ]; then
+	[ "$STANDIN_GIT" = running ] && echo git
+	exit 0
+fi
+if [ "$1 $2 $3" = "compose stop git" ] || [ "$1 $2 $3" = "compose start git" ]; then
+	echo "$2" >> "$STANDIN_VOLUMES/compose.log"
 	exit 0
 fi
 if [ "$1" = run ]; then
@@ -140,6 +149,9 @@ function sandbox({ failingGzip = false, cavePotential = true } = {}) {
     mkdirSync(run, { recursive: true });
     writeFileSync(join(run, 'favourability.tif'), Buffer.from([0x49, 0x49, 0x2a, 0x00, 5, 6, 7, 8]));
   }
+  const repositories = join(volumes, 'standin_git-data', 'git', 'repositories', 'silexgis', 'invented.git');
+  mkdirSync(repositories, { recursive: true });
+  writeFileSync(join(repositories, 'HEAD'), 'ref: refs/heads/main\n');
   const out = join(root, 'out');
   mkdirSync(out);
   return { root, bin, volumes, out };
@@ -157,6 +169,7 @@ function backup(box, env = {}) {
       STANDIN_VOLUMES: box.volumes,
       STANDIN_DUMP: 'good',
       STANDIN_FAIL_VOLUME: '',
+      STANDIN_GIT: '',
       ...env,
     },
   });
@@ -240,6 +253,53 @@ describe('backup.sh', { skip: SKIP_ON_WINDOWS }, () => {
       const result = backup(box);
       assertNoBackup(box, result, 'failing gzip');
       assert.match(result.stderr, /No space left on device/);
+    } finally {
+      rmSync(box.root, { recursive: true, force: true });
+    }
+  });
+
+  it("archives the git server's volume while it is stopped, and starts it again", () => {
+    const box = sandbox();
+    try {
+      const result = backup(box, { STANDIN_GIT: 'running' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(leftovers(box).includes('git.tar.gz'), leftovers(box).join(' '));
+      assert.ok(tarList(join(box.out, 'git.tar.gz')).includes('./git/repositories/silexgis/invented.git/HEAD'));
+      assert.equal(readFileSync(join(box.volumes, 'compose.log'), 'utf8'), 'stop\nstart\n');
+    } finally {
+      rmSync(box.root, { recursive: true, force: true });
+    }
+  });
+
+  it('starts the git server again when its archive fails, and leaves no backup', () => {
+    const box = sandbox();
+    try {
+      const result = backup(box, { STANDIN_GIT: 'running', STANDIN_FAIL_VOLUME: 'standin_git-data' });
+      assertNoBackup(box, result, 'failed git archive');
+      assert.equal(readFileSync(join(box.volumes, 'compose.log'), 'utf8'), 'stop\nstart\n', 'the git server is running again');
+    } finally {
+      rmSync(box.root, { recursive: true, force: true });
+    }
+  });
+
+  it('copies a git server that was not running as it is, and leaves it stopped', () => {
+    const box = sandbox();
+    try {
+      const result = backup(box, { STANDIN_GIT: 'stopped' });
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(leftovers(box).includes('git.tar.gz'));
+      assert.ok(!existsSync(join(box.volumes, 'compose.log')), 'the git server was started or stopped');
+    } finally {
+      rmSync(box.root, { recursive: true, force: true });
+    }
+  });
+
+  it('writes no git archive without the git server', () => {
+    const box = sandbox();
+    try {
+      const result = backup(box);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(!leftovers(box).includes('git.tar.gz'));
     } finally {
       rmSync(box.root, { recursive: true, force: true });
     }

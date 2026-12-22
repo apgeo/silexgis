@@ -575,11 +575,14 @@ export const groups = {
     'PipelineEndToEndPublishTests',
     // A release's plan written into the cave's map sheet, and its KML into the cave's layer.
     'PipelineSlotSheetTests', 'PipelineSlotLayerTests',
+    'GitRemoteTrustTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineGitServerMigrationTests',
   ],
   // The installation's own git server: its settings, the client against a running one, the
   // accounts and tokens made through it and kept in step with the rows, a person's standing
   // reaching their git account, and the routes answering while it is switched off.
   gitServer: [
+    // The overlay's own image: what it closes, what an ordinary account can reach on it, its quota.
+    'GitServerHardeningTests', 'GitServerOrdinaryAccountTests', 'GitServerQuotaTests',
     'GitServerContainerTests', 'GitServerOptionsTests', 'PipelineGitServerMigrationTests',
     'GitAccessNotEnabledTests', 'GitAccountEndpointsTests', 'GitTokenEndpointsTests',
     'GitTokenReconcileTests', 'AccountStandingGitTests', 'ForgejoGitServerAccountTests',
@@ -939,13 +942,13 @@ export const crossCutting = {
     'FileAttachmentTests', 'FileImportReviewHoldTests', 'FlybyBlenderBundleApiTests',
     'GeofileCaveLinkTests', 'GeofileTests', 'GeoreferencedMapCaveLinkTests',
     'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GitAccessNotEnabledTests',
-    'GitServerAdminEndpointsTests', 'GitServerContainerTests', 'GitTokenReconcileTests',
-    'GraphSearchTests', 'HistoryRestoreTests', 'HostedLinkTests', 'HostedRepositoryCavesTests',
-    'HypsometryTests', 'ImmichPhotoLibraryTests', 'MaintenanceSweepTests',
-    'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests', 'MapPassageDepthTests',
-    'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
-    'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
-    'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
+    'GitServerAdminEndpointsTests', 'GitServerContainerTests', 'GitServerHardeningTests',
+    'GitServerOrdinaryAccountTests', 'GitTokenReconcileTests', 'GraphSearchTests',
+    'HistoryRestoreTests', 'HostedLinkTests', 'HostedRepositoryCavesTests', 'HypsometryTests',
+    'ImmichPhotoLibraryTests', 'MaintenanceSweepTests', 'MapBackgroundDocumentChoiceTests',
+    'MapLayerKindTests', 'MapPassageDepthTests', 'MapSymbolSettingsTests', 'MapViewTests',
+    'NotificationHealthTests', 'PermissionGroupCrudTests', 'PhotoGalleryTests',
+    'PhotoImportTests', 'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
     'PhotoLibraryEndpointTests', 'PhotoLibrarySearchEndpointTests', 'PhotoLibraryTests',
     'PipelineAdminRouteTests', 'PipelineArtefactRouteTests', 'PipelineAutoPublishTests',
     'PipelineKeptBuildTests', 'PipelineLatestRouteTests', 'PipelineOwnerTests',

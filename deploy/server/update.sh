@@ -147,6 +147,34 @@ echo "branch:  $BRANCH"
 echo "current: $(git -C "$APP_DIR" rev-parse --short "$CURRENT")"
 echo "target:  $(git -C "$APP_DIR" rev-parse --short "$TARGET")"
 
+# ---------------------------------------------------------------------------
+# The installation's own git server (docker-compose.git.yml in COMPOSE_FILE) runs the version that
+# file pins, unless .env pins one itself. Forgejo migrates its own database when it starts and will
+# not start on a database a later version has migrated, so an update that moves the pin is the one
+# change here that rolling the code back does not undo: the way back is the backup this update
+# takes. It is said before anything is done, and by --check. Across a major version the server's
+# queues are emptied after the backup and before the new version starts, as Forgejo's upgrade notes
+# ask; between patch versions there is nothing to do.
+# ---------------------------------------------------------------------------
+git_server_tag_at() {
+	git -C "$APP_DIR" show "$1:deploy/docker-compose.git.yml" 2>/dev/null \
+		| sed -n 's/^[[:space:]]*image:[[:space:]]*//p' | head -n 1 \
+		| sed 's/.*\${SILEXGIS_GIT_IMAGE_TAG:-\([^}]*\)}.*/\1/'
+}
+GIT_FROM=""; GIT_TO=""; GIT_MAJOR=""
+if grep -Eq '^COMPOSE_FILE=.*docker-compose\.git\.yml' .env && ! grep -Eq '^SILEXGIS_GIT_IMAGE_TAG=[^[:space:]]' .env; then
+	GIT_FROM="$(git_server_tag_at "$CURRENT")"
+	GIT_TO="$(git_server_tag_at "$TARGET")"
+	if [ -n "$GIT_FROM" ] && [ -n "$GIT_TO" ] && [ "$GIT_FROM" != "$GIT_TO" ]; then
+		[ "${GIT_FROM%%.*}" = "${GIT_TO%%.*}" ] || GIT_MAJOR=1
+		echo "git server: $GIT_FROM -> $GIT_TO${GIT_MAJOR:+ (a new major version)}"
+		echo "    it migrates its own database when it starts and cannot go back to $GIT_FROM;"
+		echo "    after this update the way back is restoring the backup it takes first"
+	else
+		GIT_FROM=""
+	fi
+fi
+
 if [ "$MODE" = check ]; then
 	if [ "$CURRENT" = "$TARGET" ]; then
 		echo "up to date"
@@ -193,6 +221,14 @@ if [ "$SKIP_BACKUP" != 1 ]; then
 	BACKUP_NOTE="restore the backup at $BACKUP_DIR/$STAMP with deploy/scripts/restore.sh"
 else
 	say "Backup skipped (SILEXGIS_SKIP_BACKUP=1)"
+fi
+if [ -n "$GIT_FROM" ]; then
+	BACKUP_NOTE="$BACKUP_NOTE (the git server too: if $GIT_TO has started, $GIT_FROM will not start on what it migrated)"
+	if [ -n "$GIT_MAJOR" ]; then
+		say "Emptying the git server's queues before $GIT_TO starts"
+		docker compose exec -T git forgejo manager flush-queues </dev/null \
+			|| echo "    warning: the git server's queues could not be emptied (is it running?); its new version takes over what is left"
+	fi
 fi
 
 # Written down before HEAD moves: an installation updated before the record existed has none (what
