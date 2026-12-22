@@ -314,6 +314,8 @@ export const groups = {
     'AuthFlowTests', 'CredentialRevocationTests', 'EmailVerificationTests', 'ExternalAuthTests',
     'MfaAndRateLimitTests', 'PerMinuteLimitTests', 'ProfileVisibilityTests', 'ProxyHopsCheckTests',
     'SignInProtectionTests', 'StartupSettingsTests', 'TestLoginTests', 'TestLoginRealDataGuardTests', 'TrustedProxyTests', 'TwoFactorChannelTests',
+    // A lock or a deletion queues the git server's reconciliation, which suspends or closes the git account.
+    'AccountStandingGitTests',
     // Walks the endpoint table: every route reading a JSON body runs a registered validator.
     'RequestValidationCoverageTests',
     // Bodies past a column, an undefined audience, null members, unbounded lists, wildcard search.
@@ -574,6 +576,17 @@ export const groups = {
     // A release's plan written into the cave's map sheet, and its KML into the cave's layer.
     'PipelineSlotSheetTests', 'PipelineSlotLayerTests',
   ],
+  // The installation's own git server: its settings, the client against a running one, the
+  // accounts and tokens made through it and kept in step with the rows, a person's standing
+  // reaching their git account, and the routes answering while it is switched off.
+  gitServer: [
+    'GitServerContainerTests', 'GitServerOptionsTests', 'PipelineGitServerMigrationTests',
+    'GitAccessNotEnabledTests', 'GitAccountEndpointsTests', 'GitTokenEndpointsTests',
+    'GitTokenReconcileTests', 'AccountStandingGitTests', 'ForgejoGitServerAccountTests',
+    'OptionsDocumentationTests', 'EnumBindingTests',
+    // A hosted link's source while the server is off, and what git is allowed to reach.
+    'PipelineHostedSourceNotEnabledTests', 'GitRemoteTrustTests',
+  ],
   // The survey compiler, for a device's upload and a build's compile alike: what confines a compile
   // (Landlock through setpriv or the launcher, bubblewrap), the launcher, the turns at it, the time
   // its outputs are stamped with, the size a run may reach, the repository's therion.ini, the
@@ -680,6 +693,7 @@ export const areas = {
   'server/src/SilexGis.Api/Features/Filters/': 'filters',
   'server/src/SilexGis.Api/Features/Geofiles/': 'geofiles',
   'server/src/SilexGis.Api/Features/GeoreferencedMaps/': 'georeferencedMaps',
+  'server/src/SilexGis.Api/Features/GitAccess/': 'gitServer',
   'server/src/SilexGis.Api/Features/Graph/': 'graph',
   'server/src/SilexGis.Api/Features/History/': 'history',
   'server/src/SilexGis.Api/Features/Import/': 'imports',
@@ -722,6 +736,7 @@ export const areas = {
   'server/src/SilexGis.Domain/Calendar/': 'calendar',
   'server/src/SilexGis.Domain/Catalogue/': 'catalogue',
   'server/src/SilexGis.Domain/Documents/': 'documents',
+  'server/src/SilexGis.Domain/GitAccess/': 'gitServer',
   'server/src/SilexGis.Domain/Pipelines/': 'pipelines',
   // The one canonical JSON form: a build step's reuse key and a point-cloud recipe's parameter hash.
   'server/src/SilexGis.Domain/Json/': [...groups.pipelines, ...groups.surveys],
@@ -755,6 +770,7 @@ export const areas = {
   // Infrastructure areas
   'server/src/SilexGis.Infrastructure/Catalogue/': 'catalogue',
   'server/src/SilexGis.Infrastructure/Documents/': 'documents',
+  'server/src/SilexGis.Infrastructure/GitServer/': 'gitServer',
   'server/src/SilexGis.Infrastructure/Pipelines/': 'pipelines',
   // The pipeline file's reader and validator and the template check: a library of their own, which
   // the infrastructure layer and the command-line checker both reference.
@@ -782,6 +798,8 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Import/': 'imports',
   'server/src/SilexGis.Infrastructure/Import/ProximitySql.cs': 'proximity',
   'server/src/SilexGis.Infrastructure/Jobs/': 'jobs',
+  // The account export carries the git account and its tokens' names.
+  'server/src/SilexGis.Infrastructure/Jobs/AccountDataExportHandler.cs': [...groups.jobs, 'GitAccountEndpointsTests'],
   'server/src/SilexGis.Infrastructure/Jobs/CavePotentialRunHandler.cs': 'cavePotential',
   // The two jobs that belong to terrain: running a build, and sweeping the rasters no build names.
   'server/src/SilexGis.Infrastructure/Jobs/TerrainBuildHandler.cs': 'terrain',
@@ -916,7 +934,8 @@ export const crossCutting = {
     'FeatureSetTests', 'FeatureShareTests', 'FeatureTests', 'FeatureTypeWriteTests',
     'FileAttachmentTests', 'FileImportReviewHoldTests', 'FlybyBlenderBundleApiTests',
     'GeofileCaveLinkTests', 'GeofileTests', 'GeoreferencedMapCaveLinkTests',
-    'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GraphSearchTests',
+    'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GitAccessNotEnabledTests',
+    'GitServerContainerTests', 'GitTokenReconcileTests', 'GraphSearchTests',
     'HistoryRestoreTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
     'MaintenanceSweepTests', 'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests',
     'MapPassageDepthTests', 'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
@@ -991,7 +1010,8 @@ export const crossCutting = {
     'MapPointPatternTests', 'MapWindowMembershipTests', 'PhotoBytesProtectionTests',
     'PhotoImportTests', 'PhotoLibraryEndpointTests', 'PipelineAdminRouteTests',
     'PipelineAdoptionTests', 'PipelineArtefactRouteTests', 'PipelineCaveRecordTests',
-    'PipelineEndToEndPublishTests', 'PipelineFileBuildTests', 'PipelineKeptBuildTests',
+    'PipelineEndToEndPublishTests', 'PipelineFileBuildTests',
+    'PipelineHostedSourceNotEnabledTests', 'PipelineKeptBuildTests',
     'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests', 'PipelineModelUnreadableTests',
     'PipelineOwnerTests', 'PipelineProjectTests', 'PipelinePublishTests',
     'PipelinePublishedVersionTests', 'PipelineReleaseCompareTests', 'PipelineReleaseTests',
