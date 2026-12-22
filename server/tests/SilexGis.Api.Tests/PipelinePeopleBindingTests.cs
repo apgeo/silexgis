@@ -222,6 +222,20 @@ public sealed class PipelinePeopleBindingTests(PostgresFixture postgres) : IAsyn
         (await ActAsync(evidence.Person.Id, new { action = "bind" })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task A_merge_of_two_roster_persons_moves_the_binding_to_the_one_kept()
+    {
+        var kept = await CaverAsync($"Mihai Invented{suffix}");
+        var merged = await CaverAsync($"Mihai I. Invented{suffix}");
+        var evidence = await EvidenceAsync("Mihai", $"Invented{suffix}");
+        (await ActAsync(evidence.Person.Id, new { action = "bind", caverId = merged })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var merge = await world.World["admin"].Client.PostAsJsonAsync($"/api/v1/cavers/{kept}/merge", new { sourceCaverId = merged });
+
+        merge.StatusCode.ShouldBe(HttpStatusCode.OK, await merge.Content.ReadAsStringAsync());
+        (await world.World.DbAsync(db => db.PipelineSurveyPeople.SingleAsync(p => p.Id == evidence.Person.Id))).CaverId.ShouldBe(kept);
+    }
+
     private Task<DataOutTestData.Evidence> EvidenceAsync(string given, string surname, DateOnly? day = null) =>
         world.World.DbAsync(db => DataOutTestData.EvidenceAsync(db, publication, "main", world.World["owner"].Id, given, surname, day));
 
