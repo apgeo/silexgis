@@ -27,6 +27,7 @@ public sealed class GitServerSyncHandler(
     GitServerBootstrap bootstrap,
     IGitServer server,
     GitAccounts accounts,
+    GitServerAccessSync access,
     GitServerSyncQueue queue,
     TimeProvider clock,
     ILogger<GitServerSyncHandler> logger) : IProcessingJobHandler
@@ -51,10 +52,18 @@ public sealed class GitServerSyncHandler(
         bool complete;
         try
         {
+            // 0. Everything on the server, whoever made it.
             var users = await server.ListUsersAsync(ct);
             var repositories = await server.ListAllRepositoriesAsync(ct);
+            complete = await access.InventoryAsync(repositories, findings, ct);
+
+            // 1. The accounts and their tokens.
             var owners = repositories.Select(r => r.Owner).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            complete = await accounts.ReconcileAsync(users, owners, findings, ct);
+            complete &= await accounts.ReconcileAsync(users, owners, findings, ct);
+
+            // 2 and 3. Who may read and write each hosted repository, and push each branch its links
+            // build — against the accounts as they are after step 1.
+            complete &= await access.RepositoriesAsync(await server.ListUsersAsync(ct), findings, ct);
         }
         catch (GitServerException e)
         {

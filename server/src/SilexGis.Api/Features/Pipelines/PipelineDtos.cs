@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Persistence.Configurations;
 
@@ -376,13 +377,16 @@ public sealed class PipelineProjectRequestValidator : AbstractValidator<Pipeline
     public static int SettingsGiven(PipelineProjectRequest request) =>
         (GivesDefinition(request) ? 1 : 0) + (request.DefinitionText is not null ? 1 : 0);
 
-    public PipelineProjectRequestValidator(IOptions<PipelineOptions> options)
+    public PipelineProjectRequestValidator(IOptions<PipelineOptions> options, IOptions<GitServerOptions> gitServer)
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(PipelineProjectConfiguration.NameLength)
             .Must(n => n is null || !n.Any(char.IsControl)).WithMessage("The name holds a control character.");
         RuleFor(x => x.RepositoryUrl)
             .Must(u => GitRemote.AllowedUrl(u, options.Value.AllowLocalRepositories))
-            .When(x => x.Hosted is null)
+            // An address of the installation's own git server is the route's to answer, with its
+            // own code: a hosted link sends its clone address back unchanged, and anybody else
+            // typing one is told to choose the repository instead.
+            .When(x => x.Hosted is null && !HostedRepositories.NamesTheServer(gitServer.Value, x.RepositoryUrl))
             .WithMessage(options.Value.AllowLocalRepositories
                 ? "Give the repository's https:// address, or a file:// path on this server, with no user name or password in it."
                 : "Give the repository's https:// address, with no user name or password in it.");

@@ -27,30 +27,7 @@ public static class GitServerGate
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(bootstrap);
-        if (!options.Enabled)
-        {
-            return NotEnabled();
-        }
-
-        if (await InUseAsync(db, ct))
-        {
-            return InUse();
-        }
-
-        var adopted = await db.GitServerStates.AsNoTracking()
-            .AnyAsync(s => s.Id == GitServerState.SingleId && s.AdoptedAt != null, ct);
-        if (adopted)
-        {
-            return null;
-        }
-
-        return await bootstrap.EnsureAsync(ct) switch
-        {
-            GitServerStanding.Ready => null,
-            GitServerStanding.InUse => InUse(),
-            GitServerStanding.NotEnabled => NotEnabled(),
-            _ => ApiProblems.ServiceUnavailable(GitAccessCodes.ServerUnreachable, "The git server did not answer. Try again in a moment."),
-        };
+        return GitServerProblems.Of(await bootstrap.RefusalAsync(ct));
     }
 
     /// <summary>Whether SilexGIS found the git server holding what it did not make, and has not taken it.</summary>
@@ -58,9 +35,7 @@ public static class GitServerGate
         db.GitServerStates.AsNoTracking().AnyAsync(
             s => s.Id == GitServerState.SingleId && s.AdoptedAt == null && s.LastSyncError == GitAccessCodes.ServerInUse, ct);
 
-    public static ProblemHttpResult NotEnabled() =>
-        ApiProblems.Conflict(GitAccessCodes.ServerNotEnabled, "This installation has no git server.");
+    public static ProblemHttpResult NotEnabled() => GitServerProblems.Of(GitAccessCodes.ServerNotEnabled)!;
 
-    public static ProblemHttpResult InUse() =>
-        ApiProblems.Conflict(GitAccessCodes.ServerInUse, "This git server is already in use. SilexGIS needs a git server of its own.");
+    public static ProblemHttpResult InUse() => GitServerProblems.Of(GitAccessCodes.ServerInUse)!;
 }

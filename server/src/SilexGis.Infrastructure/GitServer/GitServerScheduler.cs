@@ -37,9 +37,20 @@ public sealed class GitServerScheduler(
             await scope.ServiceProvider.GetRequiredService<GitServerSyncQueue>().NowAsync(ct);
         }, stoppingToken);
 
+        // The staleness alarm is checked here, on this timer, and never by the job it watches: a
+        // lane that does not run cannot silence the alarm about itself.
+        var watchedSince = DateTimeOffset.UtcNow;
         await Task.WhenAll(
             EveryAsync(settings.SyncInterval, (scope, ct) => scope.ServiceProvider.GetRequiredService<GitServerSyncQueue>().NowAsync(ct), stoppingToken),
+            EveryAsync(StalenessInterval(settings.SyncInterval), (scope, ct) => scope.ServiceProvider.GetRequiredService<GitServerStaleness>().CheckAsync(watchedSince, ct), stoppingToken),
             EveryAsync(SweepInterval, QueueSweepAsync, stoppingToken));
+    }
+
+    /// <summary>How often the staleness alarm is checked: a fifth of the interval, at least once a minute.</summary>
+    public static TimeSpan StalenessInterval(TimeSpan syncInterval)
+    {
+        var fifth = syncInterval / 5;
+        return fifth < TimeSpan.FromMinutes(1) ? fifth : TimeSpan.FromMinutes(1);
     }
 
     private static async Task QueueSweepAsync(IServiceScope scope, CancellationToken ct)

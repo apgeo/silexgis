@@ -8,6 +8,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -95,8 +96,10 @@ internal static class PipelineTargetEndpoints
         PipelineAutoPublish autoPublish,
         PipelineOwnerFitness ownerFitness,
         TimeProvider clock,
+        IGitServer gitServer,
+        GitServerSyncQueue gitSync,
         CancellationToken ct) =>
-        ChangeAsync(id, targetId, request.CaveId!.Value, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, ct);
+        ChangeAsync(id, targetId, request.CaveId!.Value, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, gitServer, gitSync, ct);
 
     private static Task<Results<Ok<PipelineTargetsAnswerDto>, UnauthorizedHttpResult, ProblemHttpResult>> UnbindAsync(
         Guid id,
@@ -108,8 +111,10 @@ internal static class PipelineTargetEndpoints
         PipelineAutoPublish autoPublish,
         PipelineOwnerFitness ownerFitness,
         TimeProvider clock,
+        IGitServer gitServer,
+        GitServerSyncQueue gitSync,
         CancellationToken ct) =>
-        ChangeAsync(id, targetId, null, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, ct);
+        ChangeAsync(id, targetId, null, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, gitServer, gitSync, ct);
 
     /// <param name="caveId">The cave to bind to; null, or the link's own cave, unbinds.</param>
     private static async Task<Results<Ok<PipelineTargetsAnswerDto>, UnauthorizedHttpResult, ProblemHttpResult>> ChangeAsync(
@@ -123,6 +128,8 @@ internal static class PipelineTargetEndpoints
         PipelineAutoPublish autoPublish,
         PipelineOwnerFitness ownerFitness,
         TimeProvider clock,
+        IGitServer gitServer,
+        GitServerSyncQueue gitSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -242,6 +249,10 @@ internal static class PipelineTargetEndpoints
         }
 
         await transaction.CommitAsync(ct);
+
+        // A binding is a change of the link's caves: on a hosted link the cave joins its
+        // repository's set — which only narrows who may clone it — and the git server follows at once.
+        await PipelineHostedSource.LinkedAsync(project, db, gitServer, gitSync, clock, ct);
         var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
         var live = await floor.LiveAsync(id, ct);
         return TypedResults.Ok(new PipelineTargetsAnswerDto(

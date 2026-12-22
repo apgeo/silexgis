@@ -6196,7 +6196,9 @@
       "name_notify_group_announcement_sms": "An announcement to a caving group, by text",
       "name_notify_digest": "Daily summary",
       "name_notify_git_token_created": "A git token made",
-      "name_notify_git_token_revoked": "A git token revoked"
+      "name_notify_git_token_revoked": "A git token revoked",
+      "name_notify_git_server_stale": "Git server access not updated",
+      "name_notify_git_server_unowned": "Repositories on the git server that SilexGIS did not make"
     },
     "importSection": "Vector import",
     "pipelines": {

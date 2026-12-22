@@ -123,6 +123,46 @@ public sealed class GitServerBootstrap(
         }
     }
 
+    /// <summary>
+    /// Why a request that changes something on the git server may not go on — <c>git_server.not_enabled</c>,
+    /// <c>git_server.in_use</c> or <c>git_server.unreachable</c> — or null when it may. Until SilexGIS has
+    /// taken the server as its own nothing is changed there: a request before the first look has
+    /// succeeded makes that look itself, and goes on only once it has; one before this process has
+    /// its token makes sure of the organisation and the token.
+    /// </summary>
+    public async Task<string?> RefusalAsync(CancellationToken ct)
+    {
+        if (!options.Value.Enabled)
+        {
+            return GitAccessCodes.ServerNotEnabled;
+        }
+
+        var state = await db.GitServerStates.AsNoTracking()
+            .Where(s => s.Id == Domain.Entities.GitServerState.SingleId)
+            .Select(s => new { s.AdoptedAt, s.LastSyncError })
+            .FirstOrDefaultAsync(ct);
+        if (state is { AdoptedAt: null, LastSyncError: GitAccessCodes.ServerInUse })
+        {
+            return GitAccessCodes.ServerInUse;
+        }
+
+        // Taken already, and this process holds the service account's token: nothing to look at. A
+        // process that holds none yet — the first request after a start — makes sure of the
+        // organisation and makes the token first, as the first run would.
+        if (state?.AdoptedAt is not null && session.Token is not null)
+        {
+            return null;
+        }
+
+        return await EnsureAsync(ct) switch
+        {
+            GitServerStanding.Ready => null,
+            GitServerStanding.InUse => GitAccessCodes.ServerInUse,
+            GitServerStanding.NotEnabled => GitAccessCodes.ServerNotEnabled,
+            _ => GitAccessCodes.ServerUnreachable,
+        };
+    }
+
     private async Task<bool> HoldsSomethingElseAsync(GitServerOptions settings, CancellationToken ct)
     {
         var known = await db.GitAccounts.AsNoTracking()

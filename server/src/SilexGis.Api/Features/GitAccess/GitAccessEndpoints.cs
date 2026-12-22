@@ -75,6 +75,7 @@ public static class GitAccessEndpoints
         IOptions<GitServerOptions> options,
         SilexGisDbContext db,
         GitAccounts accounts,
+        GitServerAccessSync sync,
         CancellationToken ct)
     {
         var user = await userAccessor.GetAsync(ct);
@@ -83,7 +84,7 @@ public static class GitAccessEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return TypedResults.Ok(await AccessOfAsync(user.UserId, options.Value, db, accounts, ct));
+        return TypedResults.Ok(await AccessOfAsync(user.UserId, options.Value, db, accounts, sync, ct));
     }
 
     private static async Task<Results<Created<GitAccessDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreateAccountAsync(
@@ -93,6 +94,7 @@ public static class GitAccessEndpoints
         SilexGisDbContext db,
         GitServerBootstrap bootstrap,
         GitAccounts accounts,
+        GitServerAccessSync sync,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -121,7 +123,7 @@ public static class GitAccessEndpoints
             };
         }
 
-        return TypedResults.Created("/api/v1/me/git-account", await AccessOfAsync(user.UserId, options.Value, db, accounts, ct));
+        return TypedResults.Created("/api/v1/me/git-account", await AccessOfAsync(user.UserId, options.Value, db, accounts, sync, ct));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> CloseAccountAsync(
@@ -242,7 +244,7 @@ public static class GitAccessEndpoints
     }
 
     private static async Task<GitAccessDto> AccessOfAsync(
-        Guid userId, GitServerOptions options, SilexGisDbContext db, GitAccounts accounts, CancellationToken ct)
+        Guid userId, GitServerOptions options, SilexGisDbContext db, GitAccounts accounts, GitServerAccessSync sync, CancellationToken ct)
     {
         if (!options.Enabled)
         {
@@ -260,15 +262,17 @@ public static class GitAccessEndpoints
                 await accounts.StandingAsync(userId, ct) == GitAccountStanding.Suspended,
                 row.CreatedAt);
 
-        // The repositories this person would be let read are the reconciliation's answer, and come
-        // with the hosted repositories themselves.
+        // The repositories this person would be let read are the reconciliation's own answer for them.
+        var repositories = (await sync.ForAccountAsync(userId, ct))
+            .Select(r => new GitRepositoryAccessDto(r.Name, HostedRepositories.CloneUrl(options, r.Name), r.Level, r.PushableBranches))
+            .ToList();
         return new GitAccessDto(
             true,
             reachable,
             options.PublicUrl,
             await accounts.ProposedUsernameAsync(userId, ct),
             account,
-            []);
+            repositories);
     }
 
     private static GitTokenDto ToDto(GitToken t) =>

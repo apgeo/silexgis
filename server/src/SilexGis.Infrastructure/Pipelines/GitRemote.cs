@@ -322,8 +322,17 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         }
     }
 
-    private static PipelineGitException Classify(string said, GitSource source)
+    internal static PipelineGitException Classify(string said, GitSource source)
     {
+        // The installation's own git server answers a sign-in it forbids with a page that is no
+        // repository, and git says it could not tell the hash algorithm. From an address somebody
+        // typed that means nothing in particular; from the server SilexGIS runs, the one account it
+        // reads with is refused — the credential, not the repository.
+        if (source.Trusted && said.Contains("could not determine hash algorithm", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PipelineGitException(AuthCode, "The installation's own git server refused SilexGIS's sign-in.");
+        }
+
         if (said.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase)
             || said.Contains("could not read Username", StringComparison.OrdinalIgnoreCase)
             || said.Contains("403", StringComparison.Ordinal) || said.Contains("401", StringComparison.Ordinal))

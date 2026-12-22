@@ -7,6 +7,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Permissions;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -384,6 +385,7 @@ public static class PermissionGroupEndpoints
         SilexGisDbContext db,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
+        GitServerSyncQueue gitSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -455,6 +457,9 @@ public static class PermissionGroupEndpoints
         var produced = await ConcurrencySql.AccessRuleSetVersionAsync(
             db, [.. saved.Select(e => e.Id)], ct);
         await transaction.CommitAsync(ct);
+
+        // A rule moves who the git server lets in, wherever it reaches.
+        await gitSync.NowAsync(ct);
         http.Response.Headers.ETag = $"\"{produced}\"";
         return TypedResults.Ok(await AccessEntryMapping.ProjectAsync(db, ctx, saved, ct));
     }
@@ -515,6 +520,7 @@ public static class PermissionGroupEndpoints
         PermissionGroupMemberWriteRequest request,
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
+        GitServerSyncQueue gitSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -585,6 +591,7 @@ public static class PermissionGroupEndpoints
             }
         }
 
+        await gitSync.NowAsync(ct);
         return TypedResults.NoContent();
     }
 
@@ -595,6 +602,7 @@ public static class PermissionGroupEndpoints
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
         FullAdminGuard fullAdminGuard,
+        GitServerSyncQueue gitSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -673,6 +681,7 @@ public static class PermissionGroupEndpoints
         }
 
         await transaction.CommitAsync(ct);
+        await gitSync.NowAsync(ct);
         return TypedResults.NoContent();
     }
 

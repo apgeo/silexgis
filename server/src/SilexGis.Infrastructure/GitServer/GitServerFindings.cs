@@ -12,13 +12,26 @@ namespace SilexGis.Infrastructure.GitServer;
 /// <param name="UnownedRepositories">Repositories SilexGIS did not make, as owner/name: closed, never deleted.</param>
 /// <param name="TokensRemoved">Tokens deleted because no live row named them.</param>
 /// <param name="AccountsRenamedBack">Accounts found under another name than their row's, and renamed back.</param>
+/// <param name="UnownedTold">The repositories SilexGIS did not make that the full administrators have been told of.</param>
+/// <param name="RepositoryCollaborators">For each hosted repository, how many accounts the last run let in.</param>
+/// <param name="PushLists">For each branch a hosted link builds, as repository:branch, how many people the last run let push it besides SilexGIS.</param>
 public sealed record GitServerFindings(
     IReadOnlyList<string> UnknownAccounts,
     IReadOnlyList<string> UnownedRepositories,
     int TokensRemoved,
-    int AccountsRenamedBack)
+    int AccountsRenamedBack,
+    IReadOnlyList<string>? UnownedTold = null,
+    IReadOnlyDictionary<string, int>? RepositoryCollaborators = null,
+    IReadOnlyDictionary<string, int>? PushLists = null)
 {
-    public static GitServerFindings None { get; } = new([], [], 0, 0);
+    public static GitServerFindings None { get; } = new([], [], 0, 0, [], new Dictionary<string, int>(), new Dictionary<string, int>());
+
+    /// <summary>The key of a branch's push list: a branch's name holds no colon.</summary>
+    public static string PushListKey(string repository, string branch) => repository + ":" + branch;
+
+    /// <summary>How many people the last run let push <paramref name="branch"/> of <paramref name="repository"/>, besides SilexGIS.</summary>
+    public int PushListCount(string repository, string branch) =>
+        PushLists?.GetValueOrDefault(PushListKey(repository, branch)) ?? 0;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -34,7 +47,14 @@ public sealed record GitServerFindings(
             var read = JsonSerializer.Deserialize<GitServerFindings>(stored, Json);
             return read is null
                 ? None
-                : new GitServerFindings(read.UnknownAccounts ?? [], read.UnownedRepositories ?? [], read.TokensRemoved, read.AccountsRenamedBack);
+                : new GitServerFindings(
+                    read.UnknownAccounts ?? [],
+                    read.UnownedRepositories ?? [],
+                    read.TokensRemoved,
+                    read.AccountsRenamedBack,
+                    read.UnownedTold ?? [],
+                    read.RepositoryCollaborators ?? new Dictionary<string, int>(),
+                    read.PushLists ?? new Dictionary<string, int>());
         }
         catch (JsonException)
         {

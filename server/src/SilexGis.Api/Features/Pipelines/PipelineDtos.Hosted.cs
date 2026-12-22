@@ -23,10 +23,22 @@ public sealed record PipelineHostedSourceRequest(string Name, bool Existing = fa
 
 /// <summary>What the installation's own git server offers the dialog that links a repository.</summary>
 /// <param name="Available">Whether a hosted repository may be made or attached now.</param>
-/// <param name="ProposedName">A repository name proposed from the cave's name — never shown to anybody else until chosen.</param>
+/// <param name="ProposedName">
+/// A repository name proposed from the link's name as the caller typed it (the route's <c>name</c>),
+/// never from the cave's: people who can read the repository, and the installation's administrators,
+/// see the name. Null when no name was given or nothing of it makes a valid name.
+/// </param>
+/// <param name="CloneUrlPrefix">
+/// What every hosted repository's clone address starts with — the public address and the
+/// organisation, ending in a slash: a repository's address is this, its name and <c>.git</c>.
+/// </param>
 /// <param name="Attachable">The hosted repositories of links the caller may change the source of.</param>
 public sealed record PipelineGitServerOptionsDto(
-    bool Available, string? PublicUrl, string? ProposedName, IReadOnlyList<PipelineAttachableRepositoryDto> Attachable);
+    bool Available,
+    string? PublicUrl,
+    string CloneUrlPrefix,
+    string? ProposedName,
+    IReadOnlyList<PipelineAttachableRepositoryDto> Attachable);
 
 /// <summary>A hosted repository a new link may build.</summary>
 public sealed record PipelineAttachableRepositoryDto(string Name);

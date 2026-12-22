@@ -400,6 +400,9 @@ public sealed class GitServerFindingsBuilder
 {
     private readonly SortedSet<string> unknownAccounts = new(StringComparer.Ordinal);
     private readonly SortedSet<string> unownedRepositories = new(StringComparer.Ordinal);
+    private readonly SortedSet<string> told = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, int> collaborators = new(StringComparer.Ordinal);
+    private readonly SortedDictionary<string, int> pushLists = new(StringComparer.Ordinal);
     private int tokensRemoved;
     private int renamedBack;
 
@@ -407,9 +410,20 @@ public sealed class GitServerFindingsBuilder
 
     public void UnownedRepository(string ownerAndName) => unownedRepositories.Add(ownerAndName);
 
+    /// <summary>The repositories SilexGIS did not make that this run found, as owner/name.</summary>
+    public IReadOnlyCollection<string> Unowned => unownedRepositories;
+
+    /// <summary>The unowned repositories the full administrators have now been told of.</summary>
+    public void Told(IEnumerable<string> ownerAndNames) => told.UnionWith(ownerAndNames);
+
+    public void Collaborators(string repository, int count) => collaborators[repository] = count;
+
+    public void PushList(string repository, string branch, int count) => pushLists[GitServerFindings.PushListKey(repository, branch)] = count;
+
     public void TokenRemovedWithoutRow() => tokensRemoved++;
 
     public void RenamedBack() => renamedBack++;
 
-    public GitServerFindings Build() => new([.. unknownAccounts], [.. unownedRepositories], tokensRemoved, renamedBack);
+    public GitServerFindings Build() =>
+        new([.. unknownAccounts], [.. unownedRepositories], tokensRemoved, renamedBack, [.. told], new Dictionary<string, int>(collaborators), new Dictionary<string, int>(pushLists));
 }
