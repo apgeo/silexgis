@@ -8572,6 +8572,7 @@
       "file_overlay_not_plan": "Fișierul de pipeline așază pe hartă altceva decât planul în PDF.",
       "file_placement_unsupported": "Fișierul de pipeline așază o foaie de hartă după întinderea topografiei, ceea ce nu se face: o foaie se așază după propria georeferențiere sau de mână; folosiți placement: manual.",
       "file_current_twice": "Fișierul de pipeline cere ca două modele de același fel să fie modelul curent al peșterii.",
+      "file_data_twice": "Fișierul de pipeline cere ca două rezultate ale aceleiași ținte să fie citite ca datele topografiei ei.",
       "template_unknown": "Fișierul de pipeline extinde un șablon pe care acest server nu îl are.",
       "template_inputs_invalid": "Fișierul de pipeline dă șablonului valori de intrare pe care acesta nu le acceptă.",
       "step_failed": "Pasul s-a încheiat cu o eroare.",
@@ -8754,7 +8755,8 @@
         "none": "Doar descărcare",
         "survey-model": "Model 3D",
         "document": "Document",
-        "vector-layer": "Strat vectorial"
+        "vector-layer": "Strat vectorial",
+        "data": "Datele topografiei: nume, sesiuni, stații"
       },
       "alsoMapSheet": "Și foaie de hartă"
     },
@@ -9271,6 +9273,31 @@
         "takenOver": "Publicarea automată rulează acum în numele tău, fără nimic acceptat încă.",
         "powersCleared": "Publicarea automată rulează în continuare în numele tău, dar ce ai acceptat să creeze era pentru peșterile pe care le alimenta înainte: acceptă din nou pentru peștera nouă."
       }
+    }
+  },
+  "pipelineData": {
+    "codes": {
+      "not_found": "Acest element din datele topografiei nu există.",
+      "kind_required": "Spune ce fel de stații să fie listate: intrări sau continuări.",
+      "right_required": "Nu ai dreptul să faci asta cu acest element.",
+      "nothing_published": "Datele topografiei nu sunt încă publicate pentru nicio țintă.",
+      "no_model": "Ținta nu publică alt model topografic din care să iei stațiile.",
+      "not_asked": "Nimic nu cere această citire, sau ea este deja permisă.",
+      "not_allowed": "Citirea datelor topografiei nu este permisă pentru nicio țintă care le publică.",
+      "state_changed": "Cineva a schimbat între timp acest element; uită-te din nou la el.",
+      "person_exists": "Cineva din lista de persoane are deja acest nume.",
+      "trip_not_of_cave": "Tura aceasta nu numește această peșteră.",
+      "not_georeferenced": "Topografia nu este așezată într-un sistem de coordonate, deci nu poți crea nimic în stațiile ei.",
+      "position_implausible": "Stația este departe de peșteră și de fiecare intrare; confirmă dacă asta este corect.",
+      "station_gone": "Stația nu mai este în modelul publicat.",
+      "wrong_cave": "Acesta aparține altei peșteri.",
+      "name_not_a_person": "Numele acesta nu pare al unei persoane; leagă-l manual sau ignoră-l.",
+      "export_unreadable": "Exportul nu a putut fi citit ca SQL-ul compilatorului.",
+      "export_too_large": "Exportul este mai mare decât citește SilexGIS.",
+      "export_too_slow": "Citirea exportului a durat mai mult decât permite SilexGIS.",
+      "export_empty": "Exportul nu conține nicio topografie, sesiune sau persoană.",
+      "files_gone": "Exportul nu mai este în depozitul compilărilor.",
+      "read_failed": "Exportul nu a putut fi citit; încearcă să-l citești din nou mai târziu."
     }
   },
   "surveySources": {

@@ -10506,6 +10506,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the reading of the repository's survey data stands at, per target: asked, allowed, the kinds read, the export's last reading and its counts. */
+        get: operations["getPipelineData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allows the reading of one target's survey data that the repository's file asks for, once; queues it when a publication is live. Refused with pipeline_data.not_asked when nothing is asked. */
+        post: operations["allowPipelineData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads the survey data of each allowed target from its live publication again, even when nothing changed. */
+        post: operations["readPipelineData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/pipelines/queue": {
         parameters: {
             query?: never;
@@ -16992,6 +17043,20 @@ export interface components {
             /** Format: int32 */
             serviceStateAgeSeconds: null | number;
         };
+        PipelineDataAllowRequest: {
+            target: string;
+        };
+        PipelineDataDto: {
+            targets: components["schemas"]["TargetDataDto"][];
+        };
+        PipelineDataSummaryDto: {
+            /** Format: int32 */
+            asked: number;
+            /** Format: int32 */
+            allowed: number;
+            /** Format: int32 */
+            openItems: number;
+        };
         /** @enum {unknown} */
         PipelineDefinitionSource: "project" | "repository";
         PipelineLaneDto: {
@@ -17049,6 +17114,7 @@ export interface components {
             column: null | number;
         };
         PipelineProjectDto: {
+            data?: null | components["schemas"]["PipelineDataSummaryDto"];
             caveName?: null | string;
             /** Format: uuid */
             id: string;
@@ -17116,6 +17182,7 @@ export interface components {
             definitionText?: null | string;
         };
         PipelineProjectRightsDto: {
+            bindData?: boolean;
             edit: boolean;
             editSource: boolean;
             operate: boolean;
@@ -20875,6 +20942,34 @@ export interface components {
             entityType: string;
             /** Format: uuid */
             entityId: string;
+        };
+        TargetDataDto: {
+            targetId: string;
+            asked: boolean;
+            allowed: boolean;
+            kinds: string[];
+            exportStatus: string;
+            errorCode: null | string;
+            /** Format: int32 */
+            publicationNumber: null | number;
+            /** Format: date-time */
+            readAt: null | string;
+            /** Format: int32 */
+            surveys: number;
+            /** Format: int32 */
+            sessions: number;
+            /** Format: int32 */
+            people: number;
+            hasModel: boolean;
+            stationsFromOutput: null | string;
+            stationsModelGone: boolean;
+            /** Format: int32 */
+            unnamedStations: number;
+            /** Format: date-time */
+            stationsReadAt: null | string;
+            refreshing: boolean;
+            georeferenced: boolean;
+            mayIncludeOtherSurveys: boolean;
         };
         TargetLiveDto: {
             targetId: string;
@@ -53404,6 +53499,175 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getPipelineData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineDataDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    allowPipelineData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineDataAllowRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineDataDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    readPipelineData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineDataDto"];
                 };
             };
             /** @description Unauthorized */

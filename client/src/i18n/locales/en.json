@@ -8572,6 +8572,7 @@
       "file_overlay_not_plan": "The pipeline file lays something other than the plan in PDF on the map.",
       "file_placement_unsupported": "The pipeline file places a map sheet by the survey's extent, which is not done: a sheet is placed by its own georeferencing or by hand; use placement: manual.",
       "file_current_twice": "The pipeline file asks two models of one kind to be the cave's current model.",
+      "file_data_twice": "The pipeline file asks two outputs of one target to be read as its survey's data.",
       "template_unknown": "The pipeline file extends a template this server does not have.",
       "template_inputs_invalid": "The pipeline file gives its template inputs the template does not accept.",
       "step_failed": "The step ended with an error.",
@@ -8754,7 +8755,8 @@
         "none": "Download only",
         "survey-model": "3D model",
         "document": "Document",
-        "vector-layer": "Vector layer"
+        "vector-layer": "Vector layer",
+        "data": "Survey data: names, sessions, stations"
       },
       "alsoMapSheet": "Also a map sheet"
     },
@@ -9271,6 +9273,31 @@
         "takenOver": "Automatic publishing now runs in your name, with nothing agreed to yet.",
         "powersCleared": "Automatic publishing still runs in your name, but what you had agreed to it creating was for the caves it fed before: agree again for the new cave."
       }
+    }
+  },
+  "pipelineData": {
+    "codes": {
+      "not_found": "That item of the survey's data is not there.",
+      "kind_required": "Say which kind of station to list: entrances or leads.",
+      "right_required": "You may not do that with this item.",
+      "nothing_published": "No target's survey data is published yet.",
+      "no_model": "The target publishes no other survey model to take the stations from.",
+      "not_asked": "Nothing asks for that reading, or it is allowed already.",
+      "not_allowed": "The reading of the survey data is allowed for no target that publishes it.",
+      "state_changed": "Somebody changed this item meanwhile; look at it again.",
+      "person_exists": "Somebody in the roster already has that name.",
+      "trip_not_of_cave": "That trip does not name this cave.",
+      "not_georeferenced": "The survey is not placed in a coordinate system, so nothing can be made at its stations.",
+      "position_implausible": "The station is far from the cave and from every entrance; confirm it if that is right.",
+      "station_gone": "The station is no longer in the published model.",
+      "wrong_cave": "That belongs to another cave.",
+      "name_not_a_person": "That name does not look like a person's; bind it by hand or ignore it.",
+      "export_unreadable": "The export could not be read as the compiler's SQL.",
+      "export_too_large": "The export is larger than SilexGIS reads.",
+      "export_too_slow": "Reading the export took longer than SilexGIS allows.",
+      "export_empty": "The export holds no survey, session or person.",
+      "files_gone": "The export is no longer in the build store.",
+      "read_failed": "The export could not be read; try reading it again later."
     }
   },
   "surveySources": {

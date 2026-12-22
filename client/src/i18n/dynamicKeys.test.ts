@@ -178,6 +178,7 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'photoImport.actions.',
   'photoImport.confidence.',
   'photoImport.sources.',
+  'pipelineData.codes.',
   'pipelines.definition.caveRecordFigure.',
   'pipelines.definition.levels.',
   'pipelines.definition.publishTo.',

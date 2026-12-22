@@ -22,8 +22,14 @@ export interface ExportSpec {
   projection?: string;
 }
 
-/** Where publishing puts an output: nowhere (download only), the cave's models, its documents, its layers. */
-export type PublishTo = 'none' | 'survey-model' | 'document' | 'vector-layer';
+/**
+ * Where publishing puts an output: nowhere (download only), the cave's models, its documents, its
+ * layers — or, for the survey's SQL export, a download that is also read as the survey's data.
+ */
+export type PublishTo = 'none' | 'survey-model' | 'document' | 'vector-layer' | 'data';
+
+/** What is read of a survey published as data, by kind; each kind left out is read for review. */
+export type DataBind = Partial<Record<'persons' | 'sessions' | 'entrances' | 'leads', 'off' | 'review'>>;
 
 /** An output's `publish` member as the file writes it. */
 export interface PublishSpec {
@@ -31,6 +37,7 @@ export interface PublishSpec {
   title?: string;
   current?: boolean;
   overlay?: { kind: 'map-sheet'; placement?: 'bbox' | 'manual' };
+  bind?: DataBind;
 }
 
 export type PipelineOutputEntry =
@@ -176,7 +183,14 @@ export function publishChoicesFor(row: OutputRow): PublishTo[] {
   const extension = (row.fromThconfig ?? '').toLowerCase().split('.').pop() ?? '';
   const model = isTakenRow(row) ? extension === 'lox' || extension === '3d' : row.export === 'lox' || row.export === '3d';
   const layer = isTakenRow(row) ? extension === 'kml' : row.export === 'kml';
-  return ['none', ...(model ? (['survey-model'] as const) : []), 'document', ...(layer ? (['vector-layer'] as const) : [])];
+  const data = isTakenRow(row) ? extension === 'sql' : row.export === 'sql';
+  return [
+    'none',
+    ...(model ? (['survey-model'] as const) : []),
+    'document',
+    ...(layer ? (['vector-layer'] as const) : []),
+    ...(data ? (['data'] as const) : []),
+  ];
 }
 
 /** Whether a row is a plan in PDF, the one output a map sheet can be laid from. */
@@ -214,9 +228,11 @@ export function outputRow(entry: PipelineOutputEntry): OutputRow {
 /** The `publish` a row gives, or nothing when it leaves the output to its default. */
 function publishOf(row: OutputRow): PublishSpec | undefined {
   if (!row.publishTo) return undefined;
-  const { overlay: keptOverlay, ...rest } = row.publishRest ?? {};
+  const { overlay: keptOverlay, bind, ...rest } = row.publishRest ?? {};
   const overlay = row.publishTo === 'document' && row.mapSheet ? { kind: 'map-sheet' as const, ...(keptOverlay?.placement ? { placement: keptOverlay.placement } : {}) } : undefined;
-  return { to: row.publishTo, ...rest, ...(overlay ? { overlay } : {}) };
+  // What is read of the data goes with data alone: the server refuses it on any other destination.
+  const kept = row.publishTo === 'data' && bind ? { bind } : {};
+  return { to: row.publishTo, ...rest, ...kept, ...(overlay ? { overlay } : {}) };
 }
 
 /**
