@@ -52,6 +52,7 @@ import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepN
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
 import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
 import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
+import PipelineDataPanel from '../../components/pipelines/data/PipelineDataPanel.tsx';
 import PublishModeDialog from '../../components/pipelines/PublishModeDialog.tsx';
 import ReleasesDrawer from '../../components/pipelines/ReleasesDrawer.tsx';
 import { RepositoryPublishing, RepositorySlots, RepositoryTargets } from '../../components/pipelines/RepositoryPublishing.tsx';
@@ -182,6 +183,9 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
             <Flex vertical gap={12}>
               <RepositoryTargets project={project} />
               <RepositorySlots project={project} caveProtected={caveProtected} />
+              {project.data && (project.data.asked > 0 || project.data.allowed > 0) && (
+                <PipelineDataPanel projectId={project.id} canBind={project.can.bindData === true} />
+              )}
               <RunList caveId={caveId} project={project} />
             </Flex>
           ),
