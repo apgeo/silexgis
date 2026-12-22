@@ -84,7 +84,7 @@ public static class PipelineWebhookAdminEndpoints
     }
 
     private static async Task<Results<Ok<IReadOnlyList<WebhookEndpointDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
-        SilexGisDbContext db, IAccessContextAccessor accessAccessor, CancellationToken ct)
+        SilexGisDbContext db, IAccessContextAccessor accessAccessor, TimeProvider clock, CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
         if (ctx is null)
@@ -100,7 +100,7 @@ public static class PipelineWebhookAdminEndpoints
         var endpoints = await db.PipelineWebhookEndpoints.AsNoTracking().OrderBy(e => e.Key).ToListAsync(ct);
         var clubs = await ClubNamesAsync(db, endpoints, ct);
         var mayWrite = May(ctx, AccessAction.Write);
-        return TypedResults.Ok<IReadOnlyList<WebhookEndpointDto>>([.. endpoints.Select(e => ToDto(e, clubs, mayWrite))]);
+        return TypedResults.Ok<IReadOnlyList<WebhookEndpointDto>>([.. endpoints.Select(e => ToDto(e, clubs, mayWrite, clock.GetUtcNow()))]);
     }
 
     private static async Task<Results<Created<WebhookEndpointCreatedDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreateAsync(
@@ -109,6 +109,7 @@ public static class PipelineWebhookAdminEndpoints
         IAccessContextAccessor accessAccessor,
         IWebhookSecretProtector secrets,
         IOptions<PipelineOptions> options,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -163,7 +164,7 @@ public static class PipelineWebhookAdminEndpoints
         var clubs = await ClubNamesAsync(db, [endpoint], ct);
         return TypedResults.Created(
             $"/api/v1/admin/pipelines/webhooks/{endpoint.Id}",
-            new WebhookEndpointCreatedDto(ToDto(endpoint, clubs, mayWrite: true), secret));
+            new WebhookEndpointCreatedDto(ToDto(endpoint, clubs, mayWrite: true, clock.GetUtcNow()), secret));
     }
 
     private static async Task<Results<Ok<WebhookEndpointChangedDto>, UnauthorizedHttpResult, ProblemHttpResult>> UpdateAsync(
@@ -173,6 +174,7 @@ public static class PipelineWebhookAdminEndpoints
         IAccessContextAccessor accessAccessor,
         IWebhookSecretProtector secrets,
         IOptions<PipelineOptions> options,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -250,7 +252,7 @@ public static class PipelineWebhookAdminEndpoints
         }
 
         var clubs = await ClubNamesAsync(db, [endpoint], ct);
-        return TypedResults.Ok(new WebhookEndpointChangedDto(ToDto(endpoint, clubs, mayWrite: true), secret));
+        return TypedResults.Ok(new WebhookEndpointChangedDto(ToDto(endpoint, clubs, mayWrite: true, clock.GetUtcNow()), secret));
     }
 
     private static async Task<Results<Ok<WebhookSecretDto>, UnauthorizedHttpResult, ProblemHttpResult>> NewSecretAsync(
@@ -302,6 +304,7 @@ public static class PipelineWebhookAdminEndpoints
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
         IWebhookSecretProtector secrets,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -335,7 +338,7 @@ public static class PipelineWebhookAdminEndpoints
         Audit(db, ctx.UserId, endpoint, "resumed", new() { ["pausedCode"] = (was, null) });
         await db.SaveChangesAsync(ct);
         var clubs = await ClubNamesAsync(db, [endpoint], ct);
-        return TypedResults.Ok(ToDto(endpoint, clubs, mayWrite: true));
+        return TypedResults.Ok(ToDto(endpoint, clubs, mayWrite: true, clock.GetUtcNow()));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(
@@ -457,7 +460,8 @@ public static class PipelineWebhookAdminEndpoints
             : await db.CavingGroups.AsNoTracking().Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.Name, ct);
     }
 
-    private static WebhookEndpointDto ToDto(PipelineWebhookEndpoint e, IReadOnlyDictionary<Guid, string> clubs, bool mayWrite) =>
+    private static WebhookEndpointDto ToDto(
+        PipelineWebhookEndpoint e, IReadOnlyDictionary<Guid, string> clubs, bool mayWrite, DateTimeOffset now) =>
         new(
             e.Id,
             e.Key,
@@ -476,6 +480,6 @@ public static class PipelineWebhookAdminEndpoints
             e.ConsecutiveFailures,
             e.LastSuccessAt,
             e.LastFailureAt,
-            e.ProtectedPreviousSecret is not null && e.PreviousSecretUntil is { } until && until > DateTimeOffset.UtcNow,
+            e.ProtectedPreviousSecret is not null && e.PreviousSecretUntil is { } until && until > now,
             e.UpdatedAt);
 }

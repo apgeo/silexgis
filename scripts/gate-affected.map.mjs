@@ -576,6 +576,8 @@ export const groups = {
     // A build's and a publication's events: who is told, the addresses administrators keep, and
     // the link's choice of them in its settings and in its repository's file.
     'PipelineEventWriterTests', 'PipelineLinkWiringTests', 'PipelineWebhookAdminTests',
+    // The schema's update that brought the outbox, the addresses and the shares, over a database with links.
+    'PipelineDataOutMigrationTests',
   ],
   // The survey compiler, for a device's upload and a build's compile alike: what confines a compile
   // (Landlock through setpriv or the launcher, bubblewrap), the launcher, the turns at it, the time
