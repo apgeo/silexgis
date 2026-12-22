@@ -32,7 +32,9 @@ public sealed record PipelineCavingGroupDto(Guid Id, string Name);
 /// <summary>What the dialog that links a repository to a cave may offer the caller.</summary>
 /// <param name="CanLink">Whether the caller may link a repository to this cave: they may change the cave.</param>
 /// <param name="CavingGroups">The caller's own caving groups they may bind a link to, by name.</param>
-public sealed record PipelineLinkOptionsDto(bool CanLink, IReadOnlyList<PipelineCavingGroupDto> CavingGroups);
+/// <param name="GitServer">What the installation's own git server offers the link; null on an installation without one.</param>
+public sealed record PipelineLinkOptionsDto(
+    bool CanLink, IReadOnlyList<PipelineCavingGroupDto> CavingGroups, PipelineGitServerOptionsDto? GitServer = null);
 
 /// <summary>Makes another account the owner of a linked repository.</summary>
 public sealed record HandOverPipelineProjectRequest(Guid UserId);

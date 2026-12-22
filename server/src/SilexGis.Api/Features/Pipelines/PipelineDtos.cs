@@ -346,6 +346,10 @@ public sealed class PipelineStepLogQueryValidator : AbstractValidator<PipelineSt
 /// </param>
 /// <param name="Definition">The settings as a document of the pipeline file's schema, from a form.</param>
 /// <param name="DefinitionText">The settings as the text of a pipeline file, read as the file would be.</param>
+/// <param name="Hosted">
+/// A repository on the installation's own git server, made for the link or one already there, in
+/// place of an address; never both.
+/// </param>
 public sealed record PipelineProjectRequest(
     string Name,
     string RepositoryUrl,
@@ -357,7 +361,8 @@ public sealed record PipelineProjectRequest(
     Visibility? Visibility = null,
     Guid? CavingGroupId = null,
     JsonElement? Definition = null,
-    string? DefinitionText = null);
+    string? DefinitionText = null,
+    PipelineHostedSourceRequest? Hosted = null);
 
 public sealed class PipelineProjectRequestValidator : AbstractValidator<PipelineProjectRequest>
 {
@@ -377,6 +382,7 @@ public sealed class PipelineProjectRequestValidator : AbstractValidator<Pipeline
             .Must(n => n is null || !n.Any(char.IsControl)).WithMessage("The name holds a control character.");
         RuleFor(x => x.RepositoryUrl)
             .Must(u => GitRemote.AllowedUrl(u, options.Value.AllowLocalRepositories))
+            .When(x => x.Hosted is null)
             .WithMessage(options.Value.AllowLocalRepositories
                 ? "Give the repository's https:// address, or a file:// path on this server, with no user name or password in it."
                 : "Give the repository's https:// address, with no user name or password in it.");
@@ -410,5 +416,8 @@ public sealed class PipelineProjectRequestValidator : AbstractValidator<Pipeline
         RuleFor(x => x.CavingGroupId).Must(id => id != Guid.Empty)
             .When(x => x.CavingGroupId is not null)
             .WithMessage("That is not a caving group.");
+        RuleFor(x => x.Hosted!.Name).NotEmpty().MaximumLength(GitHostedRepositoryConfiguration.NameLength)
+            .When(x => x.Hosted is not null)
+            .OverridePropertyName("hosted.name");
     }
 }

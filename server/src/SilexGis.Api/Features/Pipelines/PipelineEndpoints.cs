@@ -13,6 +13,7 @@ using SilexGis.Domain.Json;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Domain.Settings;
@@ -103,6 +104,13 @@ public static class PipelineEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave; its builds go, kept ones too. Refused while a build of it has not ended: stop the build first. Refused with pipeline_publish.in_progress while a publication of it is being applied. Refused with pipeline_project.kept_builds (409, carrying count) while builds of it are kept, unless deleteKept is true.");
+        projects.MapPut("/{id:guid}/draft-settings", PipelineHostedSource.DraftSettingsAsync)
+            .WithName("setPipelineDraftSettings")
+            .WithValidation<PipelineDraftSettingsRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Who may push a link's branch on the installation's own git server. Needs the right to change where the link fetches from. Answered git_server.not_enabled (409) on an installation without a git server, pipeline_project.not_hosted (409) for a link to an address.");
         projects.MapPost("/{id:guid}/builds", BuildAsync)
             .WithName("buildPipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -266,6 +274,7 @@ public static class PipelineEndpoints
         IPipelineTokenProtector tokens,
         PipelineTemplateStore templates,
         IAppSettingsService settings,
+        IOptions<GitServerOptions> gitServer,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -281,6 +290,10 @@ public static class PipelineEndpoints
         }
 
         var cave = found.Cave!;
+        if (PipelineHostedSource.Refusal(request, gitServer.Value) is { } hosted)
+        {
+            return hosted;
+        }
 
         // Given nothing, a link is shown to whom its cave is shown and bound to its cave's club, so
         // whoever works with the cave works with its repository as before. A club named by the
@@ -342,6 +355,7 @@ public static class PipelineEndpoints
         IAppSettingsService settings,
         PipelineAutoPublish autoPublish,
         TimeProvider clock,
+        IOptions<GitServerOptions> gitServer,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -354,6 +368,11 @@ public static class PipelineEndpoints
         if (found.Problem is { } problem)
         {
             return problem;
+        }
+
+        if (PipelineHostedSource.Refusal(request, gitServer.Value) is { } hosted)
+        {
+            return hosted;
         }
 
         // The link's row is held to the end of the save, as the mode route and a publication's apply
