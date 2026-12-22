@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The installation's own git server on a port of this machine, for a web server of your own in
+# front of it. Used with docker-compose.git.yml, after it in COMPOSE_FILE:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.git.yml:docker-compose.git-port.yml
+#
+# Optional in .env:
+#   SILEXGIS_GIT_BIND=127.0.0.1   # the address the port is published on: this machine only
+#   SILEXGIS_GIT_PORT=3080
+#
+# Point your proxy at http://127.0.0.1:3080, give it the name people will clone from, and set
+# SILEXGIS_GIT_PUBLIC_URL to that name's https address. Your proxy must refuse the git server's
+# administration from outside -- every path starting /api/v1/admin, /admin or /-/admin -- because
+# the application administers it over the internal network and nobody else needs those pages; and
+# it must not limit the size of a request below the largest push you accept.
+#
+# What this changes: a published port needs a network that is not internal, so with this file the
+# git server can also reach the internet, held back only by its own settings (no migrations, no
+# mirrors, no webhooks to anywhere, no update check). docker-compose.git-tls.yml does not need this,
+# and is the better choice when this installation's own proxy serves the site.
+services:
+  git:
+    networks: [git, git-published]
+    ports:
+      - "${SILEXGIS_GIT_BIND:-127.0.0.1}:${SILEXGIS_GIT_PORT:-3080}:3000"
+networks:
+  git-published: {}
