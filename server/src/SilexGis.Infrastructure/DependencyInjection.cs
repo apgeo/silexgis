@@ -11,6 +11,7 @@ using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Email;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Messaging;
 using SilexGis.Infrastructure.Notifications;
@@ -475,6 +476,10 @@ public static class DependencyInjection
 
         // Publishing a release into its caves: one registration per part, each in a file of its own.
         services.AddPipelinePublishingRights().AddPipelinePublishingEngine().AddPipelinePublishingGeodata();
+
+        // The installation's own git server, off unless switched on: one registration per part, each
+        // in a file of its own.
+        services.AddGitServer().AddGitServerAccounts().AddGitServerRepositories();
         services.AddScoped<IProcessingJobHandler, PhotoGeoBackfillHandler>();
         services.AddScoped<IProcessingJobHandler, AccountDataExportHandler>();
         services.AddScoped<IProcessingJobHandler, FeatureIntegrityVerifyHandler>();

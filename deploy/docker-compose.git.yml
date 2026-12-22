@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The installation's own git server, optional: Forgejo, configured entirely from the environment
+# below, on a network of its own that reaches nothing outside. Nothing is published: people reach it
+# through the web server in front of the application, and the application through the internal
+# network. The image tag is pinned; the test suite starts the same image with the same environment,
+# read from this file, so what is tested is what ships.
+#
+# What each closure is for:
+#   - no sign-up, no SSH, no mirrors, no migrations, no forks, no Actions, no packages, no
+#     federation, no mail, no outside sign-in: an account exists only because SilexGIS made it, and a
+#     repository holds only what was pushed to it;
+#   - every page needs a signed-in account, every repository is private, and an ordinary account may
+#     create neither repositories nor organisations;
+#   - webhooks may reach only an address that answers nothing, and never the local network;
+#   - the quota bounds what the server as a whole may hold.
+services:
+  git:
+    image: codeberg.org/forgejo/forgejo:${SILEXGIS_GIT_IMAGE_TAG:-15.0.14-rootless}
+    restart: unless-stopped
+    environment:
+      FORGEJO__server__ROOT_URL: ${SILEXGIS_GIT_PUBLIC_URL:?set SILEXGIS_GIT_PUBLIC_URL}
+      FORGEJO__server__DISABLE_SSH: "true"
+      FORGEJO__server__START_SSH_SERVER: "false"
+      FORGEJO__server__OFFLINE_MODE: "true"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__security__DISABLE_GIT_HOOKS: "true"
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__DEFAULT_ALLOW_CREATE_ORGANIZATION: "false"
+      FORGEJO__service__ENABLE_BASIC_AUTHENTICATION: "true"
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION: "false"
+      FORGEJO__service__DEFAULT_USER_VISIBILITY: private
+      FORGEJO__service__ALLOWED_USER_VISIBILITY_MODES: private
+      FORGEJO__service__USERNAME_COOLDOWN_PERIOD: "3650"
+      FORGEJO__service.explore__DISABLE_USERS_PAGE: "true"
+      FORGEJO__admin__DISABLE_REGULAR_ORG_CREATION: "true"
+      FORGEJO__admin__USER_DISABLED_FEATURES: deletion,manage_ssh_keys,manage_gpg_keys,manage_password
+      FORGEJO__repository__DISABLE_FORKS: "true"
+      FORGEJO__repository__MAX_CREATION_LIMIT: "0"
+      FORGEJO__repository__FORCE_PRIVATE: "true"
+      FORGEJO__repository__DEFAULT_PRIVATE: private
+      FORGEJO__repository__DISABLE_MIGRATIONS: "true"
+      FORGEJO__repository__DEFAULT_REPO_UNITS: repo.code
+      FORGEJO__repository__DISABLED_REPO_UNITS: repo.issues,repo.ext_issues,repo.pulls,repo.wiki,repo.ext_wiki,repo.projects,repo.packages,repo.actions,repo.releases
+      FORGEJO__quota__ENABLED: "true"
+      FORGEJO__quota.default__TOTAL: ${SILEXGIS_GIT_MAX_BYTES:-21474836480}
+      FORGEJO__mirror__ENABLED: "false"
+      FORGEJO__actions__ENABLED: "false"
+      FORGEJO__packages__ENABLED: "false"
+      FORGEJO__federation__ENABLED: "false"
+      FORGEJO__mailer__ENABLED: "false"
+      FORGEJO__openid__ENABLE_OPENID_SIGNIN: "false"
+      FORGEJO__openid__ENABLE_OPENID_SIGNUP: "false"
+      FORGEJO__oauth2__ENABLED: "false"
+      FORGEJO__api__ENABLE_SWAGGER: "false"
+      FORGEJO__webhook__ALLOWED_HOST_LIST: "192.0.2.0/32"
+      FORGEJO__migrations__ALLOW_LOCALNETWORKS: "false"
+      FORGEJO__cron.update_checker__ENABLED: "false"
+      FORGEJO__picture__DISABLE_GRAVATAR: "true"
+      FORGEJO__picture__ENABLE_FEDERATED_AVATAR: "false"
+    volumes:
+      - git-data:/var/lib/gitea
+    networks: [git]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${SILEXGIS_GIT_MEMORY:-1g}
+    pids_limit: 512
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+networks:
+  git:
+    internal: true
+volumes:
+  git-data: {}
