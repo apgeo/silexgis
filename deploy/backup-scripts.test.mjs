@@ -108,7 +108,7 @@ describe('computed cave-potential maps are in the backup', () => {
 
   it('is written by the Docker backup from its own folder alone, under one name', () => {
     assert.match(backupSh, /cave-potential\.tar\.gz -C \/data builds\/cave-potential/);
-    assert.match(backupSh, /for name in files\.tar\.gz terrain-uploads\.tar\.gz cave-potential\.tar\.gz db\.sql\.gz/);
+    assert.match(backupSh, /for name in files\.tar\.gz terrain-uploads\.tar\.gz cave-potential\.tar\.gz git\.tar\.gz db\.sql\.gz/);
   });
 
   it('is restored when present, replacing that folder alone, and is not required when absent', () => {
@@ -170,6 +170,18 @@ describe('computed cave-potential maps are in the backup', () => {
 
   it('is named in the install guide among what is backed up', () => {
     assert.match(install, /cave-potential\.tar\.gz/);
+  });
+});
+
+describe("the git server's volume is in the backup and never in a bundle", () => {
+  // A bundle is served over plain HTTPS to be imported elsewhere; the git server's volume holds every
+  // repository, protected caves' surveys included, the hashes of everybody's git tokens and the
+  // server's own secret key, and belongs to one installation's git server alone.
+  it('never goes into an exported bundle, and the manifest says so', () => {
+    const exportSh = read('deploy', 'scripts', 'export-bundle.sh');
+    assert.match(exportSh, /rm -f "\$OUT_ABS\/git\.tar\.gz"/);
+    assert.match(exportSh, /echo "git_server=excluded"/);
+    assert.ok(!/SHA256SUMS[^\n]*git\.tar/.test(exportSh));
   });
 });
 

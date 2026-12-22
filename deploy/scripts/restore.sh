@@ -5,8 +5,8 @@
 #   sh scripts/restore.sh ./backups/<timestamp>
 #
 # WARNING: this overwrites the current database and files volume (and, when the backup holds
-# them, the browser-uploaded terrain rasters and the computed cave-potential maps). Stop the api service first
-# so nothing is writing during the restore:
+# them, the browser-uploaded terrain rasters, the computed cave-potential maps and the git server's
+# volume). Stop the api service first so nothing is writing during the restore:
 #   docker compose stop api
 #   sh scripts/restore.sh ./backups/<timestamp>
 #   docker compose up -d
@@ -41,14 +41,21 @@ if [ -f "$SRC_ABS/cave-potential.tar.gz" ]; then
 	tar -tzf "$SRC_ABS/cave-potential.tar.gz" > /dev/null \
 		|| fail "cave-potential.tar.gz does not read back -- nothing was changed"
 fi
+if [ -f "$SRC_ABS/git.tar.gz" ]; then
+	tar -tzf "$SRC_ABS/git.tar.gz" > /dev/null \
+		|| fail "git.tar.gz does not read back -- nothing was changed"
+fi
 # The volume name is <project>_<volume>, and the project is asked of the resolved compose
 # config rather than assumed: on a host running more than one installation the projects differ
 # by COMPOSE_PROJECT_NAME, and a restore that assumed the shipped name would erase the
 # neighbouring installation's uploads. It is asked before anything is dropped, so a failure to
 # answer stops the restore with the database as it was.
-PROJECT=$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])') \
+CONFIG=$(docker compose config --format json) || fail "could not read the compose configuration -- nothing was changed"
+PROJECT=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])') \
 	|| fail "could not read the compose project name -- nothing was changed"
 [ -n "$PROJECT" ] || fail "the compose configuration names no project -- nothing was changed"
+GIT_SERVER=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print("yes" if "git" in json.load(sys.stdin).get("services", {}) else "")') \
+	|| fail "could not read the compose configuration's services -- nothing was changed"
 
 echo "==> Restoring database from $SRC_ABS/db.sql.gz"
 # Drop and recreate the public schema, then load the dump.
@@ -126,6 +133,28 @@ if [ -f "$SRC_ABS/cave-potential.tar.gz" ]; then
 		|| fail "the cave-potential maps could not be restored; the database and files volume have already been restored"
 else
 	echo "==> No cave-potential.tar.gz in this backup -- the cave-potential maps are left as they are"
+fi
+
+# The git server's whole volume, put back while the server is stopped and before the application
+# starts again, so the application's first look at it finds what the backup held. A database and a
+# git server restored from two different moments are brought into line by the application itself:
+# its first check makes the server's access what the restored database says, and lists what it
+# found on the administration's git server page.
+if [ -f "$SRC_ABS/git.tar.gz" ] && [ -n "$GIT_SERVER" ]; then
+	echo "==> Restoring the git server from $SRC_ABS/git.tar.gz"
+	docker compose stop git >/dev/null 2>&1 || true
+	# The image runs as its own unprivileged user, uid and gid 1000, which must own what it reads.
+	docker run --rm \
+		-v "${PROJECT}_git-data":/data \
+		-v "$SRC_ABS":/backup:ro \
+		alpine sh -c 'find /data -mindepth 1 -maxdepth 1 -exec rm -rf {} + && tar xzf /backup/git.tar.gz --no-same-owner -C /data && chown -R 1000:1000 /data' \
+		|| fail "the git server's volume could not be restored; the database and files volume have already been restored"
+	echo "    the git server is stopped; docker compose up -d starts it with the rest"
+	echo "    then open the administration's git server page, press Check now, and read what it found"
+elif [ -f "$SRC_ABS/git.tar.gz" ]; then
+	echo "==> git.tar.gz is in this backup, but the git server is not in COMPOSE_FILE -- it was not restored"
+elif [ -n "$GIT_SERVER" ]; then
+	echo "==> No git.tar.gz in this backup -- the git server's volume is left as it is"
 fi
 
 echo "==> Done. Start the stack: docker compose up -d"
