@@ -36,6 +36,16 @@ public sealed record PipelineFileResult(
 /// </remarks>
 public static class PipelineFileRules
 {
+    /// <summary>The key of the steps that follow every build of the link's own branch.</summary>
+    /// <remarks>
+    /// Spelled as its sibling is, with a hyphen, rather than in the camel case of the other keys:
+    /// the two are read side by side, and <c>after-publish</c> is the design's own spelling.
+    /// </remarks>
+    public const string AfterBuildKey = "after-build";
+
+    /// <summary>The key of the steps that follow every applied publication.</summary>
+    public const string AfterPublishKey = "after-publish";
+
     /// <summary>Checks <paramref name="resolved"/> as no particular server would: every target the format allows, and both placements.</summary>
     public static PipelineFileResult Check(JsonObject resolved, string? template) => Check(resolved, template, PipelineFileLimits.Widest);
 
@@ -139,9 +149,57 @@ public static class PipelineFileRules
             }
         }
 
+        var afterBuild = Endpoints(resolved[AfterBuildKey], AfterBuildKey, problems);
+        var afterPublish = Endpoints(resolved[AfterPublishKey], AfterPublishKey, problems);
         return problems.Count > 0
             ? new PipelineFileResult(null, problems)
-            : new PipelineFileResult(new PipelineFileDefinition(PipelineDefinition.CurrentVersion, PipelineDefinition.TherionProjectKind, template, targets), []);
+            : new PipelineFileResult(
+                new PipelineFileDefinition(PipelineDefinition.CurrentVersion, PipelineDefinition.TherionProjectKind, template, targets)
+                {
+                    AfterBuild = afterBuild,
+                    AfterPublish = afterPublish,
+                },
+                []);
+    }
+
+    /// <summary>
+    /// The address keys a list of steps names, in its order. A key no address of this server has is
+    /// no problem — a file is carried between installations — but one named twice in a list is.
+    /// </summary>
+    private static List<string> Endpoints(JsonNode? node, string key, List<PipelineProblem> problems)
+    {
+        var keys = new List<string>();
+        if (node is not JsonArray steps)
+        {
+            return keys;
+        }
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var at = JsonPointers.Append(JsonPointers.Append(JsonPointers.Append("/" + key, i), "with"), "endpoint");
+            if (steps[i] is not JsonObject step || step["with"] is not JsonObject with || Text(with["endpoint"]) is not { } endpoint)
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"Step {i + 1} of '{key}' names no outside address.", Pointer: at));
+                continue;
+            }
+
+            if (HasControl(endpoint))
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"The address of step {i + 1} of '{key}' holds a control character.", Pointer: at));
+                continue;
+            }
+
+            if (keys.Contains(endpoint, StringComparer.Ordinal))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.EndpointTwice, $"Endpoint {PipelineFile.Quote(endpoint)} is named twice.", Pointer: at));
+                continue;
+            }
+
+            keys.Add(endpoint);
+        }
+
+        return keys;
     }
 
     private static List<PipelineOutput>? Outputs(JsonNode? node, string targetId, string at, List<PipelineProblem> problems)

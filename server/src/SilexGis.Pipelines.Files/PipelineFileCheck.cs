@@ -18,7 +18,11 @@ public sealed record PipelineCheck(
     string? Template,
     PipelineTemplateState? TemplateState,
     IReadOnlyList<PipelineTarget> Targets,
-    IReadOnlyList<PipelineProblem> Warnings);
+    IReadOnlyList<PipelineProblem> Warnings)
+{
+    /// <summary>The definition itself, resolved; null when it is invalid.</summary>
+    public PipelineFileDefinition? Definition { get; init; }
+}
 
 /// <summary>
 /// A definition checked as a build would check it, and what that tells somebody who has not built
@@ -81,7 +85,7 @@ public static class PipelineFileCheck
             }
         }
 
-        return new PipelineCheck(true, [], definition.Template, template?.State, definition.Targets, warnings);
+        return new PipelineCheck(true, [], definition.Template, template?.State, definition.Targets, warnings) { Definition = definition };
     }
 
     /// <summary>A definition refused, for <paramref name="problems"/>.</summary>
