@@ -904,6 +904,7 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("GET", P + "/releases/{number:int}/publish-preview", p + "/releases/1/publish-preview"),
             new("GET", P + "/publications", p + "/publications"),
             new("GET", P + "/publications/{number:int}", p + "/publications/1"),
+            new("GET", PP + "/shares", p + "/shares"),
             new("POST", C, $"/api/v1/caves/{caveB}/pipeline-projects", PipelineRightsWorld.LinkBody("file:///nowhere")),
             new("PUT", P, p, PipelineRightsWorld.LinkBody("file:///nowhere", name: "Renamed", definition: TwoTargets())),
             new("POST", P + "/builds", p + "/builds"),
@@ -917,10 +918,25 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("PUT", P + "/publish-mode", p + "/publish-mode", new { mode = "manual" }),
             new("PUT", P + "/targets/{targetId}/cave", p + "/targets/main/cave", new { caveId = caveB }),
             new("DELETE", P + "/targets/{targetId}/cave", p + "/targets/" + Second + "/cave"),
+            new("POST", PP + "/shares", p + "/shares", ShareBody(caveB)),
+            new("PUT", PP + "/shares/{shareId:guid}", $"{p}/shares/{Guid.NewGuid()}", ShareBody(caveB)),
+            new("DELETE", PP + "/shares/{shareId:guid}", $"{p}/shares/{Guid.NewGuid()}"),
             new("PUT", P + "/owner", p + "/owner", new { userId = someoneElse }),
             new("DELETE", P, p),
         ];
     }
+
+    /// <summary>A valid public share of the link's first file, so a refusal is the route's and not the body's.</summary>
+    private static object ShareBody(Guid cave) => new
+    {
+        title = "Invented share",
+        text = (string?)null,
+        expiresAt = (DateTimeOffset?)null,
+        items = new[] { new { target = "main", output = "lox" } },
+        understood = true,
+        @checked = true,
+        coveredCaves = new[] { cave },
+    };
 
     /// <summary>
     /// The table names every route the application maps under a link, a build, or a cave's links —

@@ -10506,6 +10506,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{projectId}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A linked repository's public shares with each one's state and files, for a caller who holds Publish or Manage on it; anybody else who sees it is told only how many there are. The address is given only to a caller who may share the repository now. */
+        get: operations["listPipelineShares"];
+        put?: never;
+        /** Makes a public share of published files of a linked repository. It stays closed to the public until a full administrator opens it. Both acknowledgements must be ticked and the caves named must be the repository's caves now (else 409 pipeline_share.caves_changed). The answer carries the share's address. */
+        post: operations["makePipelineShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{projectId}/shares/{shareId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes a share and confirms it again over the repository's caves now. When those caves differ from the ones it was confirmed for, or a file is added, it is closed until a full administrator opens it again. Its address does not change. A withdrawn or ended share is refused with pipeline_share.closed. */
+        put: operations["changePipelineShare"];
+        post?: never;
+        /** Withdraws a share for good: its address stops working at once. Withdrawing a withdrawn share changes nothing. */
+        delete: operations["withdrawPipelineShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/builds/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A public share of a linked repository's published files: its title, its text, the caves' names and each file. One not-found answers every refusal. */
+        get: operations["publicBuildShare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/builds/{token}/files/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest published file of one item of a public share, as an attachment of bytes tagged by its hash; ranges are honoured. The same not-found as the page answers every refusal. */
+        get: operations["publicBuildShareFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/pipelines/queue": {
         parameters: {
             query?: never;
@@ -17100,6 +17170,7 @@ export interface components {
             targets?: components["schemas"]["PipelineTargetDto"][];
             /** Format: int32 */
             slotsNeedProtecting?: number;
+            shares?: null | components["schemas"]["PipelineShareCountsDto"];
         };
         PipelineProjectRequest: {
             name: string;
@@ -17126,6 +17197,8 @@ export interface components {
             unlink: boolean;
             publish: boolean;
             setAutoPublish: boolean;
+            share?: boolean;
+            manageShares?: boolean;
         };
         PipelineProjectStoreLimitRequest: {
             /** Format: int64 */
@@ -17310,6 +17383,64 @@ export interface components {
             widthM: null | number;
             /** Format: double */
             heightM: null | number;
+        };
+        PipelineShareCountsDto: {
+            /** Format: int32 */
+            live: number;
+            /** Format: int32 */
+            waiting: number;
+        };
+        PipelineShareDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            text: null | string;
+            /** Format: date-time */
+            expiresAt: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: null | components["schemas"]["PipelineOwnerDto"];
+            /** Format: date-time */
+            revokedAt: null | string;
+            /** Format: date-time */
+            openedAt: null | string;
+            state: string;
+            address: null | string;
+            confirmedCaves: string[];
+            items: components["schemas"]["PipelineShareItemDto"][];
+        };
+        PipelineShareItemDto: {
+            slug: string;
+            label: null | string;
+            targetId: string;
+            outputId: string;
+            state: string;
+            fileName: null | string;
+            /** Format: int64 */
+            sizeBytes: null | number;
+            /** Format: int32 */
+            releaseNumber: null | number;
+        };
+        PipelineShareItemRequest: {
+            target: string;
+            output: string;
+            label?: null | string;
+            slug?: null | string;
+        };
+        PipelineShareRequest: {
+            title: string;
+            text: null | string;
+            /** Format: date-time */
+            expiresAt: null | string;
+            items: components["schemas"]["PipelineShareItemRequest"][];
+            understood: boolean;
+            checked: boolean;
+            coveredCaves: string[];
+        };
+        PipelineSharesDto: {
+            /** Format: int32 */
+            count: number;
+            shares: null | components["schemas"]["PipelineShareDto"][];
         };
         PipelineSlotDto: {
             targetId: string;
@@ -17703,6 +17834,27 @@ export interface components {
             title: string;
             description: null | string;
             photos: components["schemas"]["PublicPhotoDto"][];
+        };
+        PublicBuildShareDto: {
+            title: string;
+            text: null | string;
+            caves: string[];
+            items: components["schemas"]["PublicBuildShareItemDto"][];
+            /** Format: date-time */
+            expiresAt: null | string;
+        };
+        PublicBuildShareItemDto: {
+            slug: string;
+            label: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: string;
+            /** Format: int32 */
+            releaseNumber: number;
+            /** Format: date-time */
+            publishedAt: string;
+            url: string;
         };
         PublicLiveTripDto: {
             /** Format: uuid */
@@ -53435,6 +53587,341 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSharesDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    makePipelineShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineShareRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineShareDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changePipelineShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineShareRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineShareDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    withdrawPipelineShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    publicBuildShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBuildShareDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    publicBuildShareFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -327,6 +327,7 @@ internal static class PipelinePublishEndpoints
         IOptions<PipelineOptions> options,
         PublisherFitness fitness,
         PipelineAutoPublish autoPublish,
+        Infrastructure.Pipelines.Sharing.PipelineShares shares,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -373,7 +374,7 @@ internal static class PipelinePublishEndpoints
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
         return TypedResults.Ok(await PipelineEndpoints.AnswerAsync(
-            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, ct));
+            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, shares, ct));
     }
 
     /// <summary>

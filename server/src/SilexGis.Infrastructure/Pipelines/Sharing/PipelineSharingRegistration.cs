@@ -9,5 +9,11 @@ namespace SilexGis.Infrastructure.Pipelines.Sharing;
 /// </summary>
 public static class PipelineSharingRegistration
 {
-    public static IServiceCollection AddPipelineSharing(this IServiceCollection services) => services;
+    public static IServiceCollection AddPipelineSharing(this IServiceCollection services)
+    {
+        services.AddScoped<PipelineShareGate>();
+        services.AddScoped<PipelineShares>();
+        services.AddSingleton<PublicShareDownloads>();
+        return services;
+    }
 }

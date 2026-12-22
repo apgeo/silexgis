@@ -123,6 +123,7 @@ public static class ActivityRoutes
         ["mapViewShared"] = ActivityRouteClass.Visit,
         ["tripTrackingPublicationFollow"] = ActivityRouteClass.Visit,
         ["publicSurveyUpload"] = ActivityRouteClass.Visit,
+        ["publicBuildShare"] = ActivityRouteClass.Visit,
         ["publicPhotoGallery"] = ActivityRouteClass.Visit,
         ["publicPhotoSharedAlbum"] = ActivityRouteClass.Visit,
         ["publicQrResolve"] = ActivityRouteClass.Visit,
@@ -137,6 +138,7 @@ public static class ActivityRoutes
         ["publicSurveyUploadFigures"] = ActivityRouteClass.Noise,
         // A visitor taking a survey's results away.
         ["publicSurveyUploadLog"] = ActivityRouteClass.Export,
+        ["publicBuildShareFile"] = ActivityRouteClass.Export,
         ["publicSurveyUploadGeodata"] = ActivityRouteClass.Export,
 
         // Reads of who did and read what.

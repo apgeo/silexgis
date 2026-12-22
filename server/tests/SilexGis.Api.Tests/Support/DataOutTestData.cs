@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Security.Cryptography;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Events;
+using SilexGis.Domain.Pipelines.Sharing;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests.Support;
@@ -162,8 +162,8 @@ public static class DataOutTestData
         return (share, token);
     }
 
-    /// <summary>The hex SHA-256 of a share's token, as the share stores it.</summary>
-    public static string HashOf(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+    /// <summary>The hash of a share's token, as the share stores it and the public routes look it up.</summary>
+    public static string HashOf(string token) => PipelineShareRules.TokenHash(token);
 
     /// <summary>The rows <see cref="EvidenceAsync"/> wrote.</summary>
     /// <param name="State">The target's reading state.</param>
