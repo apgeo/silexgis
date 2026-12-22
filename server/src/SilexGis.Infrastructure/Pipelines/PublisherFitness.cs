@@ -98,7 +98,7 @@ public sealed class PublisherFitness(
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
-        var verdict = await DecideAsync(accountId, project, release, targets, ct);
+        var verdict = await DecideAsync(accountId, project, release, targets, writesCaves: true, ct);
         if (verdict != PublisherVerdict.Fit)
         {
             logger.LogInformation(
@@ -108,8 +108,21 @@ public sealed class PublisherFitness(
         return verdict;
     }
 
+    /// <summary>
+    /// The conditions of <see cref="CheckAsync"/> that do not concern writing into the caves: an open
+    /// account that places every cave the link covers, reads the link and holds Publish on it — what a
+    /// public share of the link's published files asks of whoever makes or confirms it, which writes
+    /// nothing into a cave.
+    /// </summary>
+    public Task<PublisherVerdict> CheckWithoutWritingAsync(Guid accountId, PipelineProject project, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return DecideAsync(accountId, project, null, null, writesCaves: false, ct);
+    }
+
     private async Task<PublisherVerdict> DecideAsync(
-        Guid accountId, PipelineProject project, PipelineRelease? release, IReadOnlyCollection<string>? targets, CancellationToken ct)
+        Guid accountId, PipelineProject project, PipelineRelease? release, IReadOnlyCollection<string>? targets, bool writesCaves,
+        CancellationToken ct)
     {
         if (!await AccountStanding.IsOpenAsync(db, accountId, clock.GetUtcNow(), ct))
         {
@@ -140,6 +153,11 @@ public sealed class PublisherFitness(
         if (!await MayPublishAsync(access, ctx, project, ct))
         {
             return PublisherVerdict.NotGivenPublish;
+        }
+
+        if (!writesCaves)
+        {
+            return PublisherVerdict.Fit;
         }
 
         // The caves written: those of the targets named, or every cave the link covers. A target
