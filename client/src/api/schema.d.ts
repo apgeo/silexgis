@@ -2694,6 +2694,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/git-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this installation has a git server, the caller's account there, and the repositories they would be let read. */
+        get: operations["getGitAccess"];
+        put?: never;
+        /** Makes the caller an account on the git server under the name they chose. Answered git_server.not_enabled (409) on an installation without one. */
+        post: operations["createGitAccount"];
+        /** Closes the caller's account on the git server; their tokens are revoked. Answered git_server.not_enabled (409) on an installation without one. */
+        delete: operations["closeGitAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/git-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's git tokens — descriptions only, never a token — and the lifetimes a new one may have. Answered git_server.not_enabled (409) on an installation without a git server. */
+        get: operations["listGitTokens"];
+        put?: never;
+        /** Makes a git token for reading or for pushing; the token is answered once and stored nowhere. Answered git_server.not_enabled (409) on an installation without a git server. */
+        post: operations["createGitToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/git-tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revokes one of the caller's git tokens. Answered git_server.not_enabled (409) on an installation without a git server. */
+        delete: operations["revokeGitToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/git-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the git server stands: its version, the last reconciliation, what is on it that SilexGIS did not make, and the hosted repositories. Full administrators only. */
+        get: operations["getGitServerAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/git-server/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queues a reconciliation of the git server now. Full administrators only; git_server.not_enabled (409) on an installation without one. */
+        post: operations["syncGitServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/git-server/repositories/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes an archived hosted repository no link uses, with its name typed as confirmation. Full administrators only; git_server.not_enabled (409) on an installation without a git server. */
+        delete: operations["deleteGitHostedRepository"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/git-server/repositories/{name}/caves/{caveId}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a cave out of the set a hosted repository is held to, with the repository's name typed as confirmation. Full administrators who may place the cave; git_server.not_enabled (409) on an installation without a git server. */
+        post: operations["removeGitHostedRepositoryCave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/git-server/accounts/{userId}/revoke-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes every git token of one person, and deletes every token their account has on the git server. Full administrators only; git_server.not_enabled (409) on an installation without one. */
+        post: operations["revokeGitTokensOfAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/survey-upload-preferences": {
         parameters: {
             query?: never;
@@ -9955,6 +10094,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{id}/draft-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Who may push a link's branch on the installation's own git server. Needs the right to change where the link fetches from. Answered git_server.not_enabled (409) on an installation without a git server, pipeline_project.not_hosted (409) for a link to an address. */
+        put: operations["setPipelineDraftSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline-projects/{id}/builds": {
         parameters: {
             query?: never;
@@ -14697,6 +14853,124 @@ export interface components {
             cavingGroupId: null | string;
             visibility: components["schemas"]["Visibility"];
         };
+        GitAccessDto: {
+            enabled: boolean;
+            reachable: boolean;
+            publicUrl: null | string;
+            proposedUsername: string;
+            account: null | components["schemas"]["GitAccountDto"];
+            repositories: components["schemas"]["GitRepositoryAccessDto"][];
+        };
+        GitAccountCreateRequest: {
+            username: string;
+        };
+        GitAccountDto: {
+            username: string;
+            state: components["schemas"]["GitAccountState"];
+            suspended: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        GitAccountState: "active" | "closing" | "pending";
+        /** @enum {unknown} */
+        GitCollaboration: "none" | "read" | "write" | "admin";
+        /** @enum {unknown} */
+        GitHostedRepositoryState: "active" | "archived" | "missing";
+        GitRepositoryAccessDto: {
+            name: string;
+            cloneUrl: string;
+            access: components["schemas"]["GitCollaboration"];
+            pushableBranches: string[];
+        };
+        GitServerAdminDto: {
+            enabled: boolean;
+            reachable: boolean;
+            inUseByOthers: boolean;
+            version: null | string;
+            versionTested: boolean;
+            publicUrl: null | string;
+            /** Format: date-time */
+            lastSyncAt: null | string;
+            /** Format: date-time */
+            lastSyncOkAt: null | string;
+            stale: boolean;
+            lastSyncError: null | string;
+            /** Format: int32 */
+            accounts: number;
+            unknownAccounts: string[];
+            unownedRepositories: string[];
+            /** Format: int32 */
+            tokensRemovedWithoutRow: number;
+            /** Format: int64 */
+            quotaBytes: null | number;
+            repositories: components["schemas"]["GitServerRepositoryDto"][];
+        };
+        GitServerCaveDto: {
+            /** Format: uuid */
+            caveId: string;
+            name: string;
+            linked: boolean;
+            exists: boolean;
+        };
+        GitServerConfirmRequest: {
+            confirm: string;
+        };
+        GitServerLinkDto: {
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            /** Format: uuid */
+            caveId: string;
+            branch: string;
+            protectBranch: boolean;
+        };
+        GitServerRepositoryDto: {
+            name: string;
+            state: components["schemas"]["GitHostedRepositoryState"];
+            /** Format: int32 */
+            collaborators: number;
+            /** Format: int64 */
+            sizeBytes: null | number;
+            overFetchLimit: boolean;
+            links: components["schemas"]["GitServerLinkDto"][];
+            /** Format: int32 */
+            hiddenLinks: number;
+            caves: components["schemas"]["GitServerCaveDto"][];
+            /** Format: int32 */
+            hiddenCaves: number;
+            /** Format: int32 */
+            queuedDraftBuilds: number;
+        };
+        /** @enum {unknown} */
+        GitTokenAccess: "read" | "write";
+        GitTokenCreatedDto: {
+            token: components["schemas"]["GitTokenDto"];
+            secret: string;
+        };
+        GitTokenCreateRequest: {
+            name: string;
+            access: components["schemas"]["GitTokenAccess"];
+            /** Format: int32 */
+            expiresInDays: null | number;
+        };
+        GitTokenDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            access: components["schemas"]["GitTokenAccess"];
+            lastEight: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        GitTokenListDto: {
+            offeredDays: number[];
+            /** Format: int32 */
+            defaultDays: number;
+            tokens: components["schemas"]["GitTokenDto"][];
+        };
         GraphCategoryCountDto: {
             category: string;
             /** Format: int32 */
@@ -16963,6 +17237,9 @@ export interface components {
             targetId: null | string;
             available: boolean;
         };
+        PipelineAttachableRepositoryDto: {
+            name: string;
+        };
         PipelineCavingGroupDto: {
             /** Format: uuid */
             id: string;
@@ -16994,6 +17271,27 @@ export interface components {
         };
         /** @enum {unknown} */
         PipelineDefinitionSource: "project" | "repository";
+        PipelineDraftSettingsRequest: {
+            protectBranch: boolean;
+        };
+        PipelineGitServerOptionsDto: {
+            available: boolean;
+            publicUrl: null | string;
+            proposedName: null | string;
+            attachable: components["schemas"]["PipelineAttachableRepositoryDto"][];
+        };
+        PipelineHostedDto: {
+            name: string;
+            cloneUrl: string;
+            protectBranch: boolean;
+            /** Format: int32 */
+            pushers: number;
+        };
+        PipelineHostedSourceRequest: {
+            name: string;
+            /** @default false */
+            existing: boolean;
+        };
         PipelineLaneDto: {
             lane: string;
             /** Format: int32 */
@@ -17008,6 +17306,7 @@ export interface components {
         PipelineLinkOptionsDto: {
             canLink: boolean;
             cavingGroups: components["schemas"]["PipelineCavingGroupDto"][];
+            gitServer?: null | components["schemas"]["PipelineGitServerOptionsDto"];
         };
         PipelineLiveDto: {
             /** Format: int32 */
@@ -17094,6 +17393,7 @@ export interface components {
             maxKeptRuns: number;
             publishing: components["schemas"]["PipelinePublishingDto"];
             autoPublish?: null | string;
+            hosted?: null | components["schemas"]["PipelineHostedDto"];
             live?: null | components["schemas"]["PipelineLiveDto"];
             newestRelease?: null | components["schemas"]["PipelineNewestReleaseDto"];
             applying?: null | components["schemas"]["PipelineApplyingDto"];
@@ -17114,6 +17414,7 @@ export interface components {
             cavingGroupId?: null | string;
             definition?: unknown;
             definitionText?: null | string;
+            hosted?: null | components["schemas"]["PipelineHostedSourceRequest"];
         };
         PipelineProjectRightsDto: {
             edit: boolean;
@@ -29811,6 +30112,617 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getGitAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAccessDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createGitAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitAccountCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAccessDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    closeGitAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listGitTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitTokenListDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    createGitToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitTokenCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitTokenCreatedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revokeGitToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getGitServerAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitServerAdminDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    syncGitServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteGitHostedRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitServerConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    removeGitHostedRepositoryCave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                caveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitServerConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    revokeGitTokensOfAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -51218,6 +52130,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setPipelineDraftSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineDraftSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
             };
             /** @description Unauthorized */
             401: {
