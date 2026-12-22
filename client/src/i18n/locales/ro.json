@@ -3525,7 +3525,14 @@
       "two_factor_changed": "Autentificare în doi pași schimbată",
       "recovery_codes_regenerated": "Coduri de recuperare înlocuite",
       "external_login_linked": "Autentificare externă legată",
-      "external_login_unlinked": "Autentificare externă dezlegată"
+      "external_login_unlinked": "Autentificare externă dezlegată",
+      "webhook_endpoint_changed": "Adresă externă schimbată",
+      "link_webhook_allowed": "Adresă externă permisă pentru un depozit",
+      "pipeline_share_changed": "Partajare publică schimbată",
+      "pipeline_share_opened": "Partajare publică deschisă",
+      "pipeline_shares_revoked": "Toate partajările publice retrase",
+      "survey_data_allowed": "Citirea datelor din ridicare permisă",
+      "survey_binding_changed": "Legătură cu datele din ridicare schimbată"
     },
     "entityTypePlaceholder": "Filtrează după tipul entității (ex. Cave)…",
     "system": "Sistem"

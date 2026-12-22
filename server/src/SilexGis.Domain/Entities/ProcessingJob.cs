@@ -349,6 +349,18 @@ public static class ProcessingJobKinds
     public const string PipelineReleaseFollowUp = "pipeline-release-followup";
 
     /// <summary>
+    /// Read what a linked repository's published SQL export says — its people and survey sessions —
+    /// into the link's evidence, for people to bind. Payload: <c>{ "publicationId": "…", "targetId":
+    /// "…" }</c>. Queued only for a target whose reading somebody allowed.
+    /// </summary>
+    /// <remarks>
+    /// On the general lane, not the publish lane: it parses a file a committer wrote, and one large
+    /// or hostile export must never stand in front of another repository's publication. It ends
+    /// within a time budget of its own and holds no link's "one at a time".
+    /// </remarks>
+    public const string PipelineDataRead = "pipeline-data-read";
+
+    /// <summary>
     /// The kinds only a render node claims, through its own routes. Neither in-process worker
     /// takes them: the general lane excludes them beside the heavy lane's kinds, and the heavy lane
     /// names only its own.

@@ -33,4 +33,11 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   recovery_codes_regenerated: 'audit.actions.recovery_codes_regenerated',
   external_login_linked: 'audit.actions.external_login_linked',
   external_login_unlinked: 'audit.actions.external_login_unlinked',
+  webhook_endpoint_changed: 'audit.actions.webhook_endpoint_changed',
+  link_webhook_allowed: 'audit.actions.link_webhook_allowed',
+  pipeline_share_changed: 'audit.actions.pipeline_share_changed',
+  pipeline_share_opened: 'audit.actions.pipeline_share_opened',
+  pipeline_shares_revoked: 'audit.actions.pipeline_shares_revoked',
+  survey_data_allowed: 'audit.actions.survey_data_allowed',
+  survey_binding_changed: 'audit.actions.survey_binding_changed',
 };

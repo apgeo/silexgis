@@ -3525,7 +3525,14 @@
       "two_factor_changed": "Two-step sign-in changed",
       "recovery_codes_regenerated": "Recovery codes replaced",
       "external_login_linked": "Outside sign-in linked",
-      "external_login_unlinked": "Outside sign-in unlinked"
+      "external_login_unlinked": "Outside sign-in unlinked",
+      "webhook_endpoint_changed": "Outside address changed",
+      "link_webhook_allowed": "Outside address allowed for a repository",
+      "pipeline_share_changed": "Public share changed",
+      "pipeline_share_opened": "Public share opened",
+      "pipeline_shares_revoked": "Every public share withdrawn",
+      "survey_data_allowed": "Reading of survey data allowed",
+      "survey_binding_changed": "Survey data binding changed"
     },
     "entityTypePlaceholder": "Filter by entity type (e.g. Cave)…",
     "system": "System"

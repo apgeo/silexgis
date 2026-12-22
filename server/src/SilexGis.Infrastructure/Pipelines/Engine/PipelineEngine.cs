@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines;
@@ -12,6 +13,7 @@ using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Events;
 using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
 using SilexGis.Infrastructure.Surveys;
@@ -94,6 +96,7 @@ public sealed partial class PipelineEngine(
     PipelineArtefactStore store,
     IServiceScopeFactory scopes,
     PipelineAudience audience,
+    IOptions<PipelineOptions> options,
     TimeProvider clock,
     ILogger<PipelineEngine> logger)
 {
@@ -866,7 +869,20 @@ public sealed partial class PipelineEngine(
         run.ErrorCode = code;
         run.ErrorMessage = PipelineFailureSentences.For(code);
         await QueueFailureNoticeAsync(run, PlanningStepName, ct);
+        await TellEndAsync(run, ct);
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Adds the build's end to the outbox for the addresses its link tells, in the transaction the
+    /// build ends in. The link's row is read here once, by its key: neither end holds it.
+    /// </summary>
+    private async Task TellEndAsync(PipelineRun run, CancellationToken ct)
+    {
+        if (await db.PipelineProjects.FindAsync([run.PipelineProjectId], ct) is { } project)
+        {
+            PipelineEventWriter.RunFinished(db, project, run, options.Value.WebhookDeliveryOn);
+        }
     }
 
     /// <summary>
@@ -1285,6 +1301,7 @@ public sealed partial class PipelineEngine(
         // release — publishing it, telling people — is a job of its own, so the build has ended by then
         // and nothing that follow-up does can hold it open or fail it.
         ReleaseFollowUps.Queue(db, run);
+        await TellEndAsync(run, ct);
         await db.SaveChangesAsync(ct);
     }
 
