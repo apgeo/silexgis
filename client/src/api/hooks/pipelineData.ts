@@ -9,6 +9,7 @@ export type TargetData = components['schemas']['TargetDataDto'];
 export type SurveyPerson = components['schemas']['SurveyPersonDto'];
 export type SurveySession = components['schemas']['SurveySessionDto'];
 export type TripSuggestion = components['schemas']['TripSuggestionDto'];
+export type SurveyStation = components['schemas']['StationEvidenceDto'];
 
 /** The states an evidence list is filtered by; all of them when none is chosen. */
 export type EvidenceFilter = 'open' | 'bound' | 'ignored' | 'gone';
@@ -23,6 +24,16 @@ export type PersonAct =
 /** What an act on a session sends. */
 export type SessionAct = { action: 'bind'; tripLogId: string } | { action: 'unbind' } | { action: 'ignore' } | { action: 'reopen' };
 
+/** The two kinds of flagged station a survey gives. */
+export type StationKind = 'entrance' | 'lead';
+
+/** What an act on a station sends. */
+export type StationAct =
+  | { action: 'bind'; featureId: string }
+  | { action: 'create'; name: string; confirmFar: boolean }
+  | { action: 'unbind' }
+  | { action: 'ignore' }
+  | { action: 'reopen' };
 
 const PAGE_SIZE = 50;
 
@@ -139,3 +150,48 @@ export function useActOnPipelineDataSession(projectId: string) {
   });
 }
 
+/** A page of the survey's entrance or continuation stations, with what is near each. */
+export function usePipelineDataStations(projectId: string, kind: StationKind, state: EvidenceFilter | undefined, page: number) {
+  return useQuery({
+    queryKey: [...dataKey(projectId), 'stations', kind, state ?? 'all', page],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/data/stations', {
+          params: { path: { id: projectId }, query: { kind, state, page, pageSize: PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+/** Binds, adds as an entrance or a lead, unbinds, ignores or reopens one station of the survey. */
+export function useActOnPipelineDataStation(projectId: string) {
+  const invalidate = useInvalidateData(projectId);
+  return useMutation({
+    mutationFn: ({ bindingId, act }: { bindingId: string; act: StationAct }) =>
+      unwrap(
+        api.PUT('/api/v1/pipeline-projects/{id}/data/stations/{bindingId}', {
+          params: { path: { id: projectId, bindingId } },
+          body: { featureId: null, name: null, confirmFar: null, ...act },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+}
+
+/**
+ * Takes a target's station evidence from another of its published models, or with `preview`
+ * answers how many bound stations that model does not have and changes nothing.
+ */
+export function useTakePipelineDataStationsFrom(projectId: string) {
+  const invalidate = useInvalidateData(projectId);
+  return useMutation({
+    mutationFn: ({ target, output, preview }: { target: string; output: string; preview: boolean }) =>
+      unwrap(
+        api.POST('/api/v1/pipeline-projects/{id}/data/stations/source', {
+          params: { path: { id: projectId } },
+          body: { target, output, preview },
+        }),
+      ),
+    onSuccess: (_, { preview }) => (preview ? undefined : invalidate()),
+  });
+}

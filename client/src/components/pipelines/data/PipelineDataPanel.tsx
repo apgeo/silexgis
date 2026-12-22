@@ -7,8 +7,9 @@ import { useAllowPipelineData, usePipelineData, useReadPipelineDataAgain, type T
 import { pipelineDataCodeText, pipelineDataRequestErrorText } from '../pipelineDataProblems.ts';
 import PeopleTab from './PeopleTab.tsx';
 import SessionsTab from './SessionsTab.tsx';
+import StationsTab from './StationsTab.tsx';
 
-/** Further tabs a caller adds beside the people and the sessions: the stations, where the survey gives them. */
+/** Further tabs a caller adds beside the people, the sessions, the entrances and the leads. */
 export interface DataPanelTab {
   key: string;
   label: string;
@@ -84,6 +85,12 @@ export default function PipelineDataPanel({
             items={[
               { key: 'people', label: t('pipelineData.people.tab'), children: <PeopleTab projectId={projectId} canBind={canBind} /> },
               { key: 'sessions', label: t('pipelineData.sessions.tab'), children: <SessionsTab projectId={projectId} canBind={canBind} /> },
+              ...(allowed.some((target) => target.kinds.includes('entrances'))
+                ? [{ key: 'entrances', label: t('pipelineData.stations.entrancesTab'), children: <StationsTab projectId={projectId} kind="entrance" canBind={canBind} /> }]
+                : []),
+              ...(allowed.some((target) => target.kinds.includes('leads'))
+                ? [{ key: 'leads', label: t('pipelineData.stations.leadsTab'), children: <StationsTab projectId={projectId} kind="lead" canBind={canBind} /> }]
+                : []),
               ...extraTabs,
             ]}
           />
