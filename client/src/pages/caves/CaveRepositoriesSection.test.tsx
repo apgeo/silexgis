@@ -1169,3 +1169,57 @@ describe("the cave repositories section's publishing", () => {
     expect(screen.queryByTestId('pipeline-auto-publish-warning')).toBeNull();
   });
 });
+
+describe('a repository on the installation’s own git server, on the card', () => {
+  const hosted = (over: Partial<NonNullable<PipelineProject['hosted']>> = {}) => ({
+    name: 'invented-cave',
+    cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git',
+    protectBranch: false,
+    pushers: 2,
+    ...over,
+  });
+
+  it('shows where to clone it from, and who can change its branch by name and number', () => {
+    projects = [project({ hosted: hosted() })];
+    show();
+    expect(screen.getByTestId('pipeline-clone-url-p1')).toHaveTextContent('https://git.example.invalid/silexgis/invented-cave.git');
+    expect(screen.getByTestId('pipeline-branch-pushers-p1')).toHaveTextContent('SilexGIS, and 2 people who manage this link, can change main');
+  });
+
+  it('says only SilexGIS changes a protected branch', () => {
+    projects = [project({ hosted: hosted({ protectBranch: true, pushers: 0 }) })];
+    show();
+    expect(screen.getByTestId('pipeline-branch-pushers-p1')).toHaveTextContent('Only SilexGIS can change main');
+  });
+
+  it('says who can clone it: that a clone is kept, and the rule ending with the caves it once held', async () => {
+    projects = [project({ hosted: hosted() })];
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-who-can-clone-open-p1'));
+    const rule = await screen.findByTestId('pipeline-who-can-clone-p1');
+    expect(rule).toHaveTextContent('Taking access away later does not take that copy back.');
+    const lines = Array.from(rule.children, (line) => line.textContent);
+    expect(lines.at(-1)).toBe('and it stays closed to people who may not see a cave this repository once held.');
+    expect(lines).toHaveLength(6);
+  });
+
+  it('gives the two git lines that fill an empty repository, and not once something has been pushed', () => {
+    projects = [project({ hosted: hosted(), lastSeenCommit: null, pollErrorCode: 'pipeline.branch_missing' })];
+    show();
+    const empty = screen.getByTestId('pipeline-hosted-empty-p1');
+    expect(empty).toHaveTextContent('This repository is empty. Push your project to it:');
+    expect(empty).toHaveTextContent('git remote add silexgis https://git.example.invalid/silexgis/invented-cave.git');
+    expect(empty).toHaveTextContent('git push silexgis main');
+    cleanup();
+
+    projects = [project({ hosted: hosted() })];
+    show();
+    expect(screen.queryByTestId('pipeline-hosted-empty-p1')).toBeNull();
+  });
+
+  it('shows a link to an address as before, with none of this', () => {
+    show();
+    expect(screen.getByText('https://git.example.invalid/club/cave.git')).toBeInTheDocument();
+    expect(screen.queryByTestId('pipeline-hosted-p1')).toBeNull();
+  });
+});

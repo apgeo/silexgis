@@ -51,6 +51,8 @@ vi.mock('../api/hooks.ts', () => ({
   // shape: what this file is about is the destinations the capabilities carry, and the photo
   // libraries are gated on a separate answer of their own — pinned in the nav cases below.
   usePhotoLibraries: () => ({ data: undefined }),
+  // Whether the installation runs a git server of its own: none, as shipped.
+  useGitServerShown: () => false,
   // The real helper, inlined: the mock replaces the module wholesale.
   hasAccessAction: (actions: string | undefined, flag: string) =>
     (actions ?? '').split(',').map((x) => x.trim()).includes(flag),
@@ -482,6 +484,14 @@ describe('AppLayout nav destinations', () => {
       return matched === null || matched.at(-1)?.route.path === '*';
     });
     expect(unmatched).toEqual([]);
+  });
+
+  it('offers the git server page to a full administrator only where the installation runs one', () => {
+    const keys = (gates: typeof everything & { gitServer?: boolean }) =>
+      buildNavItems(i18n.t, gates).flatMap((item) => (isNavGroup(item) ? item.children.map((c) => c.key) : [item.key]));
+    expect(keys(everything)).not.toContain('admin/git-server');
+    expect(keys({ ...everything, gitServer: true })).toContain('admin/git-server');
+    expect(keys({ ...everything, isFullAdmin: false, gitServer: true })).not.toContain('admin/git-server');
   });
 
   it('gives every entry a label and hides no group behind an empty one', () => {

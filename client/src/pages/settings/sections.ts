@@ -15,6 +15,7 @@ export const SETTINGS_SECTIONS = [
   'coordinates',
   'sync',
   'access-keys',
+  'git-access',
   'survey-uploads',
   'scan-profiles',
   'pipeline-templates',

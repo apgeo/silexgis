@@ -81,6 +81,7 @@ const StoragePage = lazyRetrying(() => import('./pages/admin/StoragePage.tsx'));
 const MaintenancePage = lazyRetrying(() => import('./pages/admin/MaintenancePage.tsx'));
 const RenderNodesPage = lazyRetrying(() => import('./pages/admin/RenderNodesPage.tsx'));
 const PipelineQueuePage = lazyRetrying(() => import('./pages/admin/PipelineQueuePage.tsx'));
+const GitServerPage = lazyRetrying(() => import('./pages/admin/GitServerPage.tsx'));
 const TestDataPage = lazyRetrying(() => import('./pages/admin/TestDataPage.tsx'));
 const PublishedTripsPage = lazyRetrying(() => import('./pages/admin/PublishedTripsPage.tsx'));
 const PermissionGroupsPage = lazyRetrying(() => import('./pages/admin/permissionGroups/PermissionGroupsPage.tsx'));
@@ -135,6 +136,7 @@ const SurveyUploadStatusPage = lazyRetrying(() => import('./pages/surveyUploads/
 const SurveyUploadViewerPage = lazyRetrying(() => import('./pages/surveyUploads/SurveyUploadViewerPage.tsx'));
 const PublicSurveyViewerPage = lazyRetrying(() => import('./pages/public/PublicSurveyViewerPage.tsx'));
 const AccessKeysSettingsPage = lazyRetrying(() => import('./pages/settings/AccessKeysSettingsPage.tsx'));
+const GitAccessSettingsPage = lazyRetrying(() => import('./pages/settings/GitAccessSettingsPage.tsx'));
 const SurveyUploadSettingsPage = lazyRetrying(() => import('./pages/settings/SurveyUploadSettingsPage.tsx'));
 const ScanProfileSettingsPage = lazyRetrying(() => import('./pages/settings/ScanProfileSettingsPage.tsx'));
 const PipelineTemplatesPage = lazyRetrying(() => import('./pages/settings/PipelineTemplatesPage.tsx'));
@@ -287,6 +289,7 @@ export const routes: RouteObject[] = guarded([
           { path: '/admin/maintenance', element: <Loadable><MaintenancePage /></Loadable> },
           { path: '/admin/render-nodes', element: <Loadable><RenderNodesPage /></Loadable> },
           { path: '/admin/pipelines', element: <Loadable><PipelineQueuePage /></Loadable> },
+          { path: '/admin/git-server', element: <Loadable><GitServerPage /></Loadable> },
           { path: '/admin/test-data', element: <Loadable><TestDataPage /></Loadable> },
           { path: '/admin/published-trips', element: <Loadable><PublishedTripsPage /></Loadable> },
           { path: '/admin/message-templates', element: <Loadable><MessageTemplatesPage /></Loadable> },
@@ -330,6 +333,7 @@ export const routes: RouteObject[] = guarded([
               { path: 'coordinates', element: <Loadable><CoordinateSettingsPage /></Loadable> },
               { path: 'sync', element: <Loadable><SyncSettingsPage /></Loadable> },
               { path: 'access-keys', element: <Loadable><AccessKeysSettingsPage /></Loadable> },
+              { path: 'git-access', element: <Loadable><GitAccessSettingsPage /></Loadable> },
               { path: 'survey-uploads', element: <Loadable><SurveyUploadSettingsPage /></Loadable> },
               { path: 'scan-profiles', element: <Loadable><ScanProfileSettingsPage /></Loadable> },
               { path: 'pipeline-templates', element: <Loadable><PipelineTemplatesPage /></Loadable> },

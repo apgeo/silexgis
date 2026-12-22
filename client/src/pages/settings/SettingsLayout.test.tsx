@@ -7,9 +7,11 @@ import SettingsLayout from './SettingsLayout.tsx';
 
 let mobile = false;
 let buildsRepositories = false;
+let gitServer = false;
 
 vi.mock('../../hooks/useIsMobile.ts', () => ({ useIsMobile: () => mobile }));
 vi.mock('./pipelineTemplatesAccess.ts', () => ({ usePipelineTemplatesShown: () => buildsRepositories }));
+vi.mock('../../api/hooks/gitAccess.ts', () => ({ useGitServerShown: () => gitServer }));
 
 function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>;
@@ -33,6 +35,7 @@ function renderShell(at = '/settings/emails') {
 beforeEach(() => {
   mobile = false;
   buildsRepositories = false;
+  gitServer = false;
 });
 
 afterEach(cleanup);
@@ -136,5 +139,16 @@ describe('SettingsLayout', () => {
     renderShell();
     fireEvent.mouseDown(screen.getByRole('combobox'));
     expect(screen.queryByText('Pipeline templates')).toBeNull();
+  });
+
+  it('lists git access only where the installation runs a git server, after the access keys', () => {
+    renderShell();
+    expect(screen.queryByText('Git access')).toBeNull();
+    cleanup();
+
+    gitServer = true;
+    renderShell();
+    const names = Array.from(document.querySelectorAll('.ant-menu-item'), (item) => item.textContent);
+    expect(names.indexOf('Git access')).toBe(names.indexOf('Access keys') + 1);
   });
 });

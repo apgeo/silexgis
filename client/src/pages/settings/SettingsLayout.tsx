@@ -8,6 +8,7 @@ import {
   CloudUploadOutlined,
   ControlOutlined,
   BranchesOutlined,
+  CodeOutlined,
   IdcardOutlined,
   KeyOutlined,
   MailOutlined,
@@ -22,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
 import { usePipelineTemplatesShown } from './pipelineTemplatesAccess.ts';
+import { useGitServerShown } from '../../api/hooks/gitAccess.ts';
 import { SETTINGS_SECTIONS, sectionFromPath, type SettingsSection } from './sections.ts';
 import './SettingsLayout.css';
 
@@ -36,6 +38,7 @@ const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   coordinates: <EnvironmentOutlined />,
   sync: <MobileOutlined />,
   'access-keys': <KeyOutlined />,
+  'git-access': <CodeOutlined />,
   'survey-uploads': <CloudUploadOutlined />,
   'scan-profiles': <ControlOutlined />,
   'pipeline-templates': <BranchesOutlined />,
@@ -60,7 +63,11 @@ export default function SettingsLayout() {
   // The templates section exists only where the installation builds repositories; there, everybody
   // signed in may read the templates, and the page offers each writing act by the caller's rights.
   const templatesShown = usePipelineTemplatesShown();
-  const items = SETTINGS_SECTIONS.filter((key) => key !== 'pipeline-templates' || templatesShown).map((key) => ({
+  // Git access exists only where the installation runs a git server of its own.
+  const gitShown = useGitServerShown();
+  const items = SETTINGS_SECTIONS.filter(
+    (key) => (key !== 'pipeline-templates' || templatesShown) && (key !== 'git-access' || gitShown),
+  ).map((key) => ({
     key,
     icon: SECTION_ICONS[key],
     label: t(`settings.nav.${key}`),

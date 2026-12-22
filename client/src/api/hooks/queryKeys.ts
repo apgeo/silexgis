@@ -381,6 +381,12 @@ export const queryKeys = {
   eventDefaults: ['events', 'defaults'] as const,
   eventInvitations: (id: string) => ['events', 'invitations', id] as const,
   accessKeys: ['access-keys'] as const,
+  // Every key of the git server starts with this one: an account made or closed changes what the
+  // tokens list and the administrators' page say, so one invalidation reaches all three.
+  gitAll: ['git'] as const,
+  gitAccess: ['git', 'access'] as const,
+  gitTokens: ['git', 'tokens'] as const,
+  gitServerAdmin: ['git', 'admin'] as const,
   // Every key of rendering on the server starts with this one: a render started or stopped reaches
   // the list and whether a node is there together.
   flybyRendersAll: ['flyby-renders'] as const,
