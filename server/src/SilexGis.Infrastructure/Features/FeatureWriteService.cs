@@ -76,6 +76,20 @@ public sealed class FeatureWriteService(
     }
 
     /// <summary>
+    /// Creates a generic feature inside a cave the way an entrance is made: the cave its one primary
+    /// parent, owner and caving-group binding taken from the cave, and Private, so read-time
+    /// inheritance over the ancestor chain is what shows it and the cave's protection covers its
+    /// position from the moment it exists. For a place a person adds from what a survey of the cave
+    /// marks, such as a lead, where the features' own defaults would leave it public and outside
+    /// the cave.
+    /// </summary>
+    public async Task<Feature> CreateInCaveAsync(Feature feature, Guid caveFeatureId, CancellationToken ct = default)
+    {
+        await InheritCaveBindingAsync(feature, caveFeatureId, ct);
+        return await CreateGenericAsync(feature, [new ParentSpec(caveFeatureId, IsPrimary: true)], ct);
+    }
+
+    /// <summary>
     /// Creates a cave. Every cave carries the shipped cave type and has its property document
     /// checked against that type's schema here, whichever door it came in by — the cave form, a
     /// catalogue import, a file import, a device upload, a photograph — so "type is cave" and a
