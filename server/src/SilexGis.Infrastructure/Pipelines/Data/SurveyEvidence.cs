@@ -162,6 +162,25 @@ public static class SurveyEvidence
             row.Present = true;
         }
 
+        // What the roster says of each name nobody has decided about yet: a proposal, never a binding.
+        if (named.Count > 0)
+        {
+            var roster = await RosterAsync(db, ct);
+            foreach (var key in named.Keys)
+            {
+                var row = personByKey[key];
+                if (row.State != PipelineEvidenceState.Open)
+                {
+                    continue;
+                }
+
+                var match = SurveyPeopleMatch.Match(row.Given, row.Surname, roster);
+                row.Match = match.Match;
+                row.MatchRung = match.Rung;
+                row.ProposedCaverId = match.Person;
+            }
+        }
+
         // Who took part: replaced for this target's sessions.
         var sessionIds = sessions.Select(s => s.Id).ToList();
         await db.PipelineSurveySessionPeople
@@ -223,6 +242,29 @@ public static class SurveyEvidence
         }
 
         return new SurveyEvidenceCounts(kept.Values.Select(s => s.SurveyPath).Distinct(StringComparer.Ordinal).Count(), named.Count, kept.Count, leftOut, !filtered);
+    }
+
+    /// <summary>
+    /// Everybody on the roster under each name they go by — the entry's full name and the short name
+    /// their party calls them — as the tracking import feeds the ladder. An account's label is not
+    /// among them: it is the label one reader is shown, and a reading has no reader.
+    /// </summary>
+    private static async Task<IReadOnlyList<(Guid Key, string? Name)>> RosterAsync(SilexGisDbContext db, CancellationToken ct)
+    {
+        var cavers = await db.Cavers.AsNoTracking()
+            .Select(c => new { c.Id, c.FullName, c.ShortName })
+            .ToListAsync(ct);
+        List<(Guid Key, string? Name)> names = [];
+        foreach (var caver in cavers)
+        {
+            names.Add((caver.Id, caver.FullName));
+            if (!string.IsNullOrWhiteSpace(caver.ShortName) && !string.Equals(caver.ShortName, caver.FullName, StringComparison.Ordinal))
+            {
+                names.Add((caver.Id, caver.ShortName));
+            }
+        }
+
+        return names;
     }
 
     /// <summary>The counts as the state stores them.</summary>

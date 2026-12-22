@@ -126,14 +126,17 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             (placesBoth.Id, PipelineRightsWorld.AllLinkActions));
         await world.GrantOnCaveAsync(caveB, (placesOne.Id, "read", "deny"));
         var built = await BuiltAsync(linkId);
-        await world.DbAsync(async db =>
+        var evidence = await world.DbAsync(async db =>
         {
             var publication = await PublishingTestData.PublicationAsync(db, built.Release, world["owner"].Id);
-            return await PublishingTestData.SlotAsync(
+            await PublishingTestData.SlotAsync(
                 db, linkId, caveB, Second, "plan-pdf", PipelineSlotRole.Document, null, built.Release, publication);
+            // A name and a session of the second cave's survey, so the data routes that act on a
+            // row are tried on one that exists.
+            return await DataOutTestData.EvidenceAsync(db, publication, Second, world["owner"].Id);
         });
 
-        var routes = RouteTable(linkId, caveB, built, placesBoth.Id);
+        var routes = RouteTable(linkId, caveB, built, placesBoth.Id, evidence);
         AssertTheTableCoversTheSlice(routes);
 
         var refused = new List<string>();
@@ -875,7 +878,7 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
     /// Every route of the slice that names a link, a build or a cave, as a request about the link of
     /// two caves and what it made. The order puts the routes that change something last.
     /// </summary>
-    private static List<Route> RouteTable(Guid linkId, Guid caveB, Built built, Guid someoneElse)
+    private static List<Route> RouteTable(Guid linkId, Guid caveB, Built built, Guid someoneElse, DataOutTestData.Evidence evidence)
     {
         var p = $"/api/v1/pipeline-projects/{linkId}";
         var r = $"/api/v1/pipeline-runs/{built.Run.Id}";
@@ -904,6 +907,10 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("GET", P + "/releases/{number:int}/publish-preview", p + "/releases/1/publish-preview"),
             new("GET", P + "/publications", p + "/publications"),
             new("GET", P + "/publications/{number:int}", p + "/publications/1"),
+            new("GET", P + "/data", p + "/data"),
+            new("GET", P + "/data/people", p + "/data/people"),
+            new("GET", P + "/data/sessions", p + "/data/sessions"),
+            new("GET", P + "/data/sessions/{sessionId:guid}/trips", $"{p}/data/sessions/{evidence.Session.Id}/trips"),
             new("POST", C, $"/api/v1/caves/{caveB}/pipeline-projects", PipelineRightsWorld.LinkBody("file:///nowhere")),
             new("PUT", P, p, PipelineRightsWorld.LinkBody("file:///nowhere", name: "Renamed", definition: TwoTargets())),
             new("POST", P + "/builds", p + "/builds"),
@@ -918,6 +925,10 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("PUT", P + "/targets/{targetId}/cave", p + "/targets/main/cave", new { caveId = caveB }),
             new("DELETE", P + "/targets/{targetId}/cave", p + "/targets/" + Second + "/cave"),
             new("PUT", P + "/owner", p + "/owner", new { userId = someoneElse }),
+            new("POST", P + "/data/allow", p + "/data/allow", new { target = Second }),
+            new("POST", P + "/data/read", p + "/data/read"),
+            new("PUT", P + "/data/people/{personId:guid}", $"{p}/data/people/{evidence.Person.Id}", new { action = "ignore" }),
+            new("PUT", P + "/data/sessions/{sessionId:guid}", $"{p}/data/sessions/{evidence.Session.Id}", new { action = "ignore" }),
             new("DELETE", P, p),
         ];
     }

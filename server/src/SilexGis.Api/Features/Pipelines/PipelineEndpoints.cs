@@ -126,6 +126,7 @@ public static class PipelineEndpoints
         api.MapPipelineTemplateEndpoints();
         api.MapPipelineValidateEndpoints();
         api.MapPipelineDataEndpoints();
+        api.MapPipelineDataBindingEndpoints();
         return api;
     }
 
