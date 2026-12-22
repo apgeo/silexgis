@@ -23,6 +23,13 @@ internal sealed class FakeGitServer : IGitServer
     public const string Organization = "silexgis";
     public const string ServiceUser = "silexgis-service";
 
+    // The calls that only read.
+    private static readonly HashSet<string> Reads =
+    [
+        nameof(InfoAsync), nameof(ListUsersAsync), nameof(ListTokensAsync), nameof(ListAllRepositoriesAsync),
+        nameof(ListCollaboratorsAsync), nameof(BranchRuleAsync), nameof(ListPushesAsync),
+    ];
+
     private readonly object gate = new();
     private readonly Dictionary<long, GitRemoteUser> users = [];
     private readonly Dictionary<long, List<GitRemoteToken>> tokens = [];
@@ -48,6 +55,42 @@ internal sealed class FakeGitServer : IGitServer
 
     /// <summary>The calls made, by name, in order.</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
+
+    /// <summary>Calls, by name, that fail as the server refusing them, each time they are made, until taken out.</summary>
+    public ConcurrentDictionary<string, GitServerFailure> Failing { get; } = new();
+
+    /// <summary>Every push list set, in order: the repository, the branch and the accounts named.</summary>
+    public ConcurrentQueue<(string Repository, string Branch, long[] Pushers)> RulesSet { get; } = new();
+
+    /// <summary>The calls made, by name, that change something on the server.</summary>
+    public IReadOnlyList<string> Changes => [.. Calls.Where(c => !Reads.Contains(c))];
+
+    /// <summary>A collaborator given by hand on any repository, named owner/name.</summary>
+    public void AddCollaborator(string key, long userId, GitCollaboration level)
+    {
+        lock (gate)
+        {
+            collaborators[key][userId] = level;
+        }
+    }
+
+    /// <summary>The collaborators of any repository, named owner/name.</summary>
+    public IReadOnlyDictionary<long, GitCollaboration> CollaboratorsOf(string key)
+    {
+        lock (gate)
+        {
+            return new Dictionary<long, GitCollaboration>(collaborators[key]);
+        }
+    }
+
+    /// <summary>A repository's size, as the server would count it after pushes.</summary>
+    public void Resize(string owner, string name, long bytes)
+    {
+        lock (gate)
+        {
+            repositories[owner + "/" + name] = repositories[owner + "/" + name] with { SizeBytes = bytes };
+        }
+    }
 
     /// <summary>A repository or an account made on the server by somebody other than SilexGIS.</summary>
     public GitRemoteRepository AddForeignRepository(string owner, string name, bool fork = false)
@@ -262,6 +305,7 @@ internal sealed class FakeGitServer : IGitServer
         {
             var key = Own(name);
             var writers = collaborators[key];
+            RulesSet.Enqueue((name, branch, [.. pushers]));
 
             // The server keeps on a push list only accounts that may write at that moment; the
             // service account owns the organisation and may always write, but is listed only when named.
@@ -322,6 +366,11 @@ internal sealed class FakeGitServer : IGitServer
         if (Unauthorized)
         {
             return Task.FromException<T>(new GitServerException(GitServerFailure.Unauthorized, 401));
+        }
+
+        if (Failing.TryGetValue(call, out var failure))
+        {
+            return Task.FromException<T>(new GitServerException(failure, 422));
         }
 
         lock (gate)

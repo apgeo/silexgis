@@ -2704,9 +2704,9 @@ export interface paths {
         /** Whether this installation has a git server, the caller's account there, and the repositories they would be let read. */
         get: operations["getGitAccess"];
         put?: never;
-        /** Makes the caller an account on the git server under the name they chose. Answered git_server.not_enabled (409) on an installation without one. */
+        /** Makes the caller an account on the git server under the name they chose. Refused with git_account.exists or git_account.name_taken (409), git_account.name_invalid (422) for a name the git server does not take, git_server.unreachable (503); git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own. */
         post: operations["createGitAccount"];
-        /** Closes the caller's account on the git server; their tokens are revoked. Answered git_server.not_enabled (409) on an installation without one. */
+        /** Closes the caller's account on the git server; their tokens are revoked. git_account.not_found (404) for a caller with none; git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own. */
         delete: operations["closeGitAccount"];
         options?: never;
         head?: never;
@@ -2720,10 +2720,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's git tokens — descriptions only, never a token — and the lifetimes a new one may have. Answered git_server.not_enabled (409) on an installation without a git server. */
+        /** The caller's git tokens — descriptions only, never a token — and the lifetimes a new one may have. git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own. */
         get: operations["listGitTokens"];
         put?: never;
-        /** Makes a git token for reading or for pushing; the token is answered once and stored nowhere. Answered git_server.not_enabled (409) on an installation without a git server. */
+        /** Makes a git token for reading or for pushing; the token is answered once, never cached, and stored nowhere. git_account.not_found (404) without a git account; git_token.limit or git_token.name_taken (409); git_token.lifetime_invalid (422) for a lifetime not offered; git_server.unreachable (503); git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own. */
         post: operations["createGitToken"];
         delete?: never;
         options?: never;
@@ -2741,7 +2741,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revokes one of the caller's git tokens. Answered git_server.not_enabled (409) on an installation without a git server. */
+        /** Revokes one of the caller's git tokens. git_token.not_found (404) for one that is not theirs; git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own. */
         delete: operations["revokeGitToken"];
         options?: never;
         head?: never;
@@ -10066,7 +10066,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the caller may link a repository to this cave, and the caving groups they may bind one to. */
+        /** Whether the caller may link a repository to this cave, the caving groups they may bind one to, and what the installation's own git server offers; name, when given, is the link's name, from which a repository name is proposed. */
         get: operations["getPipelineLinkOptions"];
         put?: never;
         post?: never;
@@ -17277,6 +17277,7 @@ export interface components {
         PipelineGitServerOptionsDto: {
             available: boolean;
             publicUrl: null | string;
+            cloneUrlPrefix: string;
             proposedName: null | string;
             attachable: components["schemas"]["PipelineAttachableRepositoryDto"][];
         };
@@ -30262,6 +30263,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -30387,8 +30397,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30714,6 +30742,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -52002,7 +52039,9 @@ export interface operations {
     };
     getPipelineLinkOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                name?: string;
+            };
             header?: never;
             path: {
                 caveId: string;

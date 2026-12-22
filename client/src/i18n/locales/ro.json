@@ -6194,7 +6194,11 @@
       "name_notify_comment_on_mine": "Un comentariu la ceva al tău",
       "name_notify_group_announcement": "Un anunț către un club speologic",
       "name_notify_group_announcement_sms": "Un anunț către un club speologic, prin SMS",
-      "name_notify_digest": "Rezumat zilnic"
+      "name_notify_digest": "Rezumat zilnic",
+      "name_notify_git_token_created": "Un token git creat",
+      "name_notify_git_token_revoked": "Un token git revocat",
+      "name_notify_git_server_stale": "Accesul pe serverul git nu a fost actualizat",
+      "name_notify_git_server_unowned": "Depozite pe serverul git pe care SilexGIS nu le-a creat"
     },
     "importSection": "Import vectorial",
     "pipelines": {

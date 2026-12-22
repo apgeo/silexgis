@@ -261,6 +261,18 @@ public static class MessageTemplateCatalog
 
     public const string NotifySecurityTwoFactorDisabled = "notify.security-two-factor-disabled";
 
+    /// <summary>Tells an account holder that a git token was made for their account on the installation's git server.</summary>
+    public const string NotifyGitTokenCreated = "notify.git-token-created";
+
+    /// <summary>Tells an account holder that one of their git tokens was revoked.</summary>
+    public const string NotifyGitTokenRevoked = "notify.git-token-revoked";
+
+    /// <summary>To full administrators: access on the installation's git server has not been brought up to date for three of its intervals.</summary>
+    public const string NotifyGitServerStale = "notify.git-server-stale";
+
+    /// <summary>To full administrators: the installation's git server holds repositories SilexGIS did not make, and they were closed.</summary>
+    public const string NotifyGitServerUnowned = "notify.git-server-unowned";
+
     /// <summary>The daily summary. Its lines are the other messages' own subjects.</summary>
     public const string NotifyDigest = "notify.digest";
 
@@ -1861,6 +1873,137 @@ public static class MessageTemplateCatalog
                     Parola este acum singurul lucru care îl protejează.
 
                     Dacă nu tu ai făcut acest lucru, reactiveaz-o și schimbă-ți parola:
+
+                    {siteUrl}
+                    """),
+            }),
+
+        // A git token is a credential of the same weight as a password for whoever holds it: the
+        // holder is told of each one made and each one revoked, by name, and by nothing else.
+        new(
+            NotifyGitTokenCreated,
+            MessageChannel.Email,
+            "Tells an account holder that a git token was made for their account on the installation's git server.",
+            [AppName, DisplayName, "tokenName", SiteUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A git token was made for your {appName} account",
+                    """
+                    Hello {displayName},
+
+                    A git token named {tokenName} was made for your account.
+
+                    If that was not you, revoke it on your account's git access page and change your
+                    password:
+
+                    {siteUrl}
+                    """),
+                ["ro"] = new(
+                    "A fost creat un token git pentru contul tău {appName}",
+                    """
+                    Bună ziua {displayName},
+
+                    A fost creat un token git numit {tokenName} pentru contul tău.
+
+                    Dacă nu tu ai făcut acest lucru, revocă-l din pagina de acces git a
+                    contului tău și schimbă-ți parola:
+
+                    {siteUrl}
+                    """),
+            }),
+
+        new(
+            NotifyGitTokenRevoked,
+            MessageChannel.Email,
+            "Tells an account holder that one of their git tokens was revoked.",
+            [AppName, DisplayName, "tokenName", SiteUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A git token of your {appName} account was revoked",
+                    """
+                    Hello {displayName},
+
+                    The git token named {tokenName} was revoked. A git client that still uses it is
+                    refused from now on.
+
+                    {siteUrl}
+                    """),
+                ["ro"] = new(
+                    "Un token git al contului tău {appName} a fost revocat",
+                    """
+                    Bună ziua {displayName},
+
+                    Tokenul git numit {tokenName} a fost revocat. Un client git care îl
+                    folosește încă este refuzat de acum înainte.
+
+                    {siteUrl}
+                    """),
+            }),
+
+        // Who reaches the git server is decided in SilexGIS and carried there by the reconciliation;
+        // when it has not run for a while, people who lost access here may still have it there.
+        new(
+            NotifyGitServerStale,
+            MessageChannel.Email,
+            "To full administrators: access on the installation's git server has not been updated for three of its intervals.",
+            [AppName, DisplayName, "since", SiteUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "{appName} has not updated access on the git server",
+                    """
+                    Hello {displayName},
+
+                    SilexGIS has not updated access on the git server since {since}. People who lost
+                    access here may still have it there.
+
+                    The git server page says what the last attempt met:
+
+                    {siteUrl}
+                    """),
+                ["ro"] = new(
+                    "{appName} nu a mai actualizat accesul pe serverul git",
+                    """
+                    Bună ziua {displayName},
+
+                    SilexGIS nu a mai actualizat accesul pe serverul git din {since}. Persoanele care
+                    au pierdut accesul aici îl pot avea încă acolo.
+
+                    Pagina serverului git arată ce a întâlnit ultima încercare:
+
+                    {siteUrl}
+                    """),
+            }),
+
+        // A repository on the git server that SilexGIS did not make is closed by the machine and
+        // never deleted by it; the administrators decide. The notice names no repository: it
+        // travels by e-mail, and the page lists them.
+        new(
+            NotifyGitServerUnowned,
+            MessageChannel.Email,
+            "To full administrators: the git server holds repositories SilexGIS did not make; they were closed.",
+            [AppName, DisplayName, "count", SiteUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "The git server of {appName} holds repositories it did not make",
+                    """
+                    Hello {displayName},
+
+                    The git server holds {count} repositories that SilexGIS did not create. They have
+                    been closed. See the git server page:
+
+                    {siteUrl}
+                    """),
+                ["ro"] = new(
+                    "Serverul git al {appName} conține depozite pe care nu le-a creat",
+                    """
+                    Bună ziua {displayName},
+
+                    Serverul git conține {count} depozite pe care SilexGIS nu le-a creat. Au fost
+                    închise. Vezi pagina serverului git:
 
                     {siteUrl}
                     """),

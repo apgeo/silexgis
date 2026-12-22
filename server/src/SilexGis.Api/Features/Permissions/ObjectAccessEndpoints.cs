@@ -12,6 +12,7 @@ using SilexGis.Domain.Permissions;
 using Microsoft.Extensions.Options;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Geodata;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -171,6 +172,7 @@ public static class ObjectAccessEndpoints
         IOptions<PipelineOptions> pipelines,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
+        GitServerSyncQueue gitSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -263,6 +265,9 @@ public static class ObjectAccessEndpoints
         var rules = await LoadAsync(db, user, target, ct);
         var produced = await DirectRulesVersionAsync(db, target, ct);
         await transaction.CommitAsync(ct);
+
+        // A rule on a link, or on a cave a link covers, moves who the git server lets in.
+        await gitSync.NowAsync(ct);
         http.Response.Headers.ETag = $"\"{produced}\"";
         return TypedResults.Ok(rules);
     }

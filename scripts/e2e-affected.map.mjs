@@ -247,6 +247,8 @@ export const specs = {
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.
   compiler: ['admin-pipelines.spec.ts'],
+  // The bundled git server: no page of it yet, and the installation the suite runs against has none.
+  gitServer: [],
   // Room in storage: the administrators' report, and the scans whose uploads and runs it caps.
   storage: ['storage-admin.spec.ts', 'point-clouds.spec.ts'],
   // The test-data generator's page, driven without generating (the browser suite's database is shared).

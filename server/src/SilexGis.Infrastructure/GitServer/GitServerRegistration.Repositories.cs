@@ -9,6 +9,11 @@ public static partial class GitServerRegistration
     /// <summary>The hosted repositories, and the reconciliation of who may reach them.</summary>
     public static IServiceCollection AddGitServerRepositories(this IServiceCollection services)
     {
+        services.AddScoped<HostedRepositories>();
+        services.AddScoped<GitServerAccessSync>();
+        services.AddScoped<GitServerStaleness>();
+        services.AddScoped<Pipelines.PipelineLinkRights>();
+        services.AddScoped<Pipelines.PipelineSources>();
         services.AddScoped<IProcessingJobHandler, GitServerSyncHandler>();
         return services;
     }
