@@ -10066,7 +10066,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the caller may link a repository to this cave, and the caving groups they may bind one to. */
+        /** Whether the caller may link a repository to this cave, the caving groups they may bind one to, and what the installation's own git server offers; name, when given, is the link's name, from which a repository name is proposed. */
         get: operations["getPipelineLinkOptions"];
         put?: never;
         post?: never;
@@ -17277,6 +17277,7 @@ export interface components {
         PipelineGitServerOptionsDto: {
             available: boolean;
             publicUrl: null | string;
+            cloneUrlPrefix: string;
             proposedName: null | string;
             attachable: components["schemas"]["PipelineAttachableRepositoryDto"][];
         };
@@ -52038,7 +52039,9 @@ export interface operations {
     };
     getPipelineLinkOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                name?: string;
+            };
             header?: never;
             path: {
                 caveId: string;
