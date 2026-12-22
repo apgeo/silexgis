@@ -10557,6 +10557,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-projects/{id}/data/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of the names the repository's survey gives, with what was decided about each. The roster's match only for a caller who may read people. */
+        get: operations["listPipelineDataPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/people/{personId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Binds a name of the survey to a roster person, adds it to the roster first, ignores it, or opens it again. */
+        put: operations["actOnPipelineDataPerson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of the survey's sessions: day, survey, lengths, team and the trip each is bound to. */
+        get: operations["listPipelineDataSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}/trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The trips a session may be bound to — at most ten that already list the cave, on the session's day — by people in common. */
+        get: operations["listPipelineDataSessionTrips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Binds a session to a trip that lists the cave — naming the cave on the trip as surveyed — unbinds, ignores or opens it again. */
+        put: operations["actOnPipelineDataSession"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of the survey's entrance or lead stations, with the nearest thing of the register the caller may place and the distances in whole metres — never a coordinate. */
+        get: operations["listPipelineDataStations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/stations/{bindingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Binds a station to an entrance or a continuation point, makes one at the station first, ignores it, unbinds it or opens it again. Nothing is moved. */
+        put: operations["actOnPipelineDataStation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-projects/{id}/data/stations/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes a target's station evidence from another of its published models; with preview, says how many bound stations that model does not have and changes nothing. */
+        post: operations["takePipelineDataStationsFrom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/pipelines/queue": {
         parameters: {
             query?: never;
@@ -12406,6 +12542,11 @@ export interface components {
             /** Format: uuid */
             sourceCaverId: string;
         };
+        CaverRefDto: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
         CaverWriteRequest: {
             fullName: string;
             email: null | string;
@@ -14032,6 +14173,11 @@ export interface components {
         FeaturePositionFromPhotoRequest: {
             /** Format: uuid */
             fileId: string;
+        };
+        FeatureRefDto: {
+            /** Format: uuid */
+            id: string;
+            name: null | string;
         };
         FeatureSetDto: {
             /** Format: uuid */
@@ -16302,6 +16448,33 @@ export interface components {
             /** Format: int32 */
             totalItems: number;
         };
+        PagedResultOfStationEvidenceDto: {
+            items: components["schemas"]["StationEvidenceDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+        };
+        PagedResultOfSurveyPersonDto: {
+            items: components["schemas"]["SurveyPersonDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+        };
+        PagedResultOfSurveySessionDto: {
+            items: components["schemas"]["SurveySessionDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+        };
         PagedResultOfSurveyShotDto: {
             items: components["schemas"]["SurveyShotDto"][];
             /** Format: int32 */
@@ -17048,6 +17221,34 @@ export interface components {
         };
         PipelineDataDto: {
             targets: components["schemas"]["TargetDataDto"][];
+        };
+        PipelineDataPersonActRequest: {
+            action: string;
+            /** Format: uuid */
+            caverId: null | string;
+            fullName: null | string;
+        };
+        PipelineDataSessionActRequest: {
+            action: string;
+            /** Format: uuid */
+            tripLogId: null | string;
+        };
+        PipelineDataStationActRequest: {
+            action: string;
+            /** Format: uuid */
+            featureId: null | string;
+            name: null | string;
+            confirmFar: null | boolean;
+        };
+        PipelineDataStationSourceDto: {
+            /** Format: int32 */
+            boundMissing: number;
+            data: null | components["schemas"]["PipelineDataDto"];
+        };
+        PipelineDataStationSourceRequest: {
+            target: string;
+            output: string;
+            preview: null | boolean;
         };
         PipelineDataSummaryDto: {
             /** Format: int32 */
@@ -18755,6 +18956,13 @@ export interface components {
             email: string;
             displayName: null | string;
         };
+        SessionPersonDto: {
+            /** Format: uuid */
+            personId: string;
+            role: string;
+            text: string;
+            bound: null | components["schemas"]["CaverRefDto"];
+        };
         SetLinksRequest: {
             links: components["schemas"]["FeatureLinkWriteRequest"][];
         };
@@ -19235,6 +19443,26 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        StationEvidenceDto: {
+            /** Format: uuid */
+            id: string;
+            targetId: string;
+            kind: string;
+            stationName: string;
+            surveyPath: null | string;
+            present: boolean;
+            state: string;
+            verdict: null | string;
+            nearest: null | components["schemas"]["FeatureRefDto"];
+            /** Format: int32 */
+            distanceM: null | number;
+            /** Format: int32 */
+            caveDistanceM: null | number;
+            bound: null | components["schemas"]["FeatureRefDto"];
+            boundGone: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         StereonetDensity: {
             /** Format: int32 */
             size: number;
@@ -19696,6 +19924,27 @@ export interface components {
             catalogue: string[];
             defaults: string[];
         };
+        SurveyPersonDto: {
+            /** Format: uuid */
+            id: string;
+            given: null | string;
+            surname: null | string;
+            /** Format: int32 */
+            sessions: number;
+            /** Format: int32 */
+            firstYear: null | number;
+            /** Format: int32 */
+            lastYear: null | number;
+            match: null | string;
+            matchRung: null | string;
+            state: string;
+            present: boolean;
+            proposed: null | components["schemas"]["CaverRefDto"];
+            bound: null | components["schemas"]["CaverRefDto"];
+            boundGone: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         SurveyPointCloudCapabilitiesDto: {
             /** Format: int64 */
             maxFileBytes: number;
@@ -19729,6 +19978,31 @@ export interface components {
         };
         /** @enum {unknown} */
         SurveySegmentBasis: "unavailable" | "surveyFlags" | "skeletonHeuristic";
+        SurveySessionDto: {
+            /** Format: uuid */
+            id: string;
+            targetId: string;
+            surveyPath: string;
+            surveyTitle: null | string;
+            title: null | string;
+            /** Format: date */
+            topoDate: null | string;
+            /** Format: date */
+            exploDate: null | string;
+            /** Format: double */
+            lengthM: null | number;
+            /** Format: double */
+            surfaceLengthM: null | number;
+            /** Format: double */
+            duplicateLengthM: null | number;
+            team: components["schemas"]["SessionPersonDto"][];
+            state: string;
+            present: boolean;
+            trip: null | components["schemas"]["TripRefDto"];
+            tripHidden: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         SurveyShotDto: {
             fromStationName: null | string;
             toStationName: null | string;
@@ -20963,6 +21237,7 @@ export interface components {
             hasModel: boolean;
             stationsFromOutput: null | string;
             stationsModelGone: boolean;
+            stationsOtherOutputs: string[];
             /** Format: int32 */
             unnamedStations: number;
             /** Format: date-time */
@@ -22611,6 +22886,13 @@ export interface components {
         };
         /** @enum {unknown} */
         TripRecordingStanding: "waiting" | "converted" | "needsAttention";
+        TripRefDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date */
+            date: string;
+        };
         TripReportDownloadForm: {
             map?: null | components["schemas"]["IFormFile"];
         };
@@ -22682,6 +22964,17 @@ export interface components {
             newAreas: number;
             /** Format: int32 */
             areasSoFar: number;
+        };
+        TripSuggestionDto: {
+            /** Format: uuid */
+            tripLogId: string;
+            title: string;
+            /** Format: date */
+            date: string;
+            /** Format: date */
+            dateEnd: null | string;
+            /** Format: int32 */
+            peopleInCommon: number;
         };
         TripTrackingShareCreatedDto: {
             /** Format: uuid */
@@ -53668,6 +53961,515 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineDataDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineDataPeople: {
+        parameters: {
+            query?: {
+                state?: string;
+                target?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResultOfSurveyPersonDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    actOnPipelineDataPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                personId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineDataPersonActRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyPersonDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineDataSessions: {
+        parameters: {
+            query?: {
+                state?: string;
+                target?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResultOfSurveySessionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineDataSessionTrips: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripSuggestionDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    actOnPipelineDataSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineDataSessionActRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveySessionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineDataStations: {
+        parameters: {
+            query?: {
+                kind?: string;
+                state?: string;
+                target?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResultOfStationEvidenceDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    actOnPipelineDataStation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                bindingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineDataStationActRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationEvidenceDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    takePipelineDataStationsFrom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineDataStationSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineDataStationSourceDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */

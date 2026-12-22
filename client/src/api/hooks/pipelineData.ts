@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../client.ts';
+import type { components } from '../schema';
+import { unwrap } from './shared.ts';
+
+export type PipelineData = components['schemas']['PipelineDataDto'];
+export type TargetData = components['schemas']['TargetDataDto'];
+export type SurveyPerson = components['schemas']['SurveyPersonDto'];
+export type SurveySession = components['schemas']['SurveySessionDto'];
+export type TripSuggestion = components['schemas']['TripSuggestionDto'];
+
+/** The states an evidence list is filtered by; all of them when none is chosen. */
+export type EvidenceFilter = 'open' | 'bound' | 'ignored' | 'gone';
+
+/** What an act on a name sends. */
+export type PersonAct =
+  | { action: 'bind'; caverId: string }
+  | { action: 'create'; fullName: string }
+  | { action: 'ignore' }
+  | { action: 'reopen' };
+
+/** What an act on a session sends. */
+export type SessionAct = { action: 'bind'; tripLogId: string } | { action: 'unbind' } | { action: 'ignore' } | { action: 'reopen' };
+
+
+const PAGE_SIZE = 50;
+
+/** Everything a repository's data panel asks, under one key, so an act asks all of it again. */
+const dataKey = (projectId: string) => ['pipelines', 'data', projectId] as const;
+
+/** Every cave's list of repositories: the card's badge counts what waits for a person. */
+const EVERY_CAVE_LIST = ['pipelines', 'cave'] as const;
+
+function useInvalidateData(projectId: string) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: dataKey(projectId) }),
+      queryClient.invalidateQueries({ queryKey: EVERY_CAVE_LIST }),
+    ]);
+}
+
+/** What the reading of a repository's survey data stands at, per target. */
+export function usePipelineData(projectId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...dataKey(projectId), 'state'],
+    queryFn: () => unwrap(api.GET('/api/v1/pipeline-projects/{id}/data', { params: { path: { id: projectId } } })),
+    enabled,
+  });
+}
+
+/** Allows the reading of one target's survey data that the repository's file asks for. */
+export function useAllowPipelineData(projectId: string) {
+  const invalidate = useInvalidateData(projectId);
+  return useMutation({
+    mutationFn: (target: string) =>
+      unwrap(api.POST('/api/v1/pipeline-projects/{id}/data/allow', { params: { path: { id: projectId } }, body: { target } })),
+    onSuccess: invalidate,
+  });
+}
+
+/** Reads every allowed target's survey data again from its live publication. */
+export function useReadPipelineDataAgain(projectId: string) {
+  const invalidate = useInvalidateData(projectId);
+  return useMutation({
+    mutationFn: () => unwrap(api.POST('/api/v1/pipeline-projects/{id}/data/read', { params: { path: { id: projectId } } })),
+    onSuccess: invalidate,
+  });
+}
+
+/** A page of the names the survey gives. */
+export function usePipelineDataPeople(projectId: string, state: EvidenceFilter | undefined, page: number) {
+  return useQuery({
+    queryKey: [...dataKey(projectId), 'people', state ?? 'all', page],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/data/people', {
+          params: { path: { id: projectId }, query: { state, page, pageSize: PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+/** Binds, adds to the roster, ignores or reopens one name of the survey. */
+export function useActOnPipelineDataPerson(projectId: string) {
+  const invalidate = useInvalidateData(projectId);
+  return useMutation({
+    mutationFn: ({ personId, act }: { personId: string; act: PersonAct }) =>
+      unwrap(
+        api.PUT('/api/v1/pipeline-projects/{id}/data/people/{personId}', {
+          params: { path: { id: projectId, personId } },
+          body: { caverId: null, fullName: null, ...act },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+}
+
+/** A page of the survey's sessions. */
+export function usePipelineDataSessions(projectId: string, state: EvidenceFilter | undefined, page: number) {
+  return useQuery({
+    queryKey: [...dataKey(projectId), 'sessions', state ?? 'all', page],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/data/sessions', {
+          params: { path: { id: projectId }, query: { state, page, pageSize: PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+/** The trips a session may be bound to: those that already list the cave, on the session's day. */
+export function usePipelineDataSessionTrips(projectId: string, sessionId: string | null) {
+  return useQuery({
+    queryKey: [...dataKey(projectId), 'trips', sessionId],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}/trips', {
+          params: { path: { id: projectId, sessionId: sessionId ?? '' } },
+        }),
+      ),
+    enabled: sessionId !== null,
+  });
+}
+
+/** Binds, unbinds, ignores or reopens one session of the survey. */
+export function useActOnPipelineDataSession(projectId: string) {
+  const invalidate = useInvalidateData(projectId);
+  return useMutation({
+    mutationFn: ({ sessionId, act }: { sessionId: string; act: SessionAct }) =>
+      unwrap(
+        api.PUT('/api/v1/pipeline-projects/{id}/data/sessions/{sessionId}', {
+          params: { path: { id: projectId, sessionId } },
+          body: { tripLogId: null, ...act },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+}
+
