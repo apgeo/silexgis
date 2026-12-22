@@ -546,13 +546,26 @@ internal static class StepParameterSchemas
         {
             ["to"] = new Dictionary<string, object>
             {
-                ["enum"] = new[] { Publishing.PublishDefaults.None, Publishing.PublishDefaults.Model, Publishing.PublishDefaults.Document, Publishing.PublishDefaults.VectorLayer },
+                ["enum"] = new[]
+                {
+                    Publishing.PublishDefaults.None, Publishing.PublishDefaults.Model, Publishing.PublishDefaults.Document,
+                    Publishing.PublishDefaults.VectorLayer, Publishing.PublishDefaults.Data,
+                },
             },
             ["title"] = new Dictionary<string, object> { ["type"] = "string", ["minLength"] = 1, ["maxLength"] = 200 },
             ["current"] = new Dictionary<string, object> { ["type"] = "boolean" },
             ["placement"] = new Dictionary<string, object>
             {
                 ["enum"] = new[] { Publishing.PublishDefaults.PlacementManual },
+            },
+            // For the survey's data: which kinds are read, every kind given.
+            ["bind"] = new Dictionary<string, object>
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = false,
+                ["required"] = new[] { "persons", "sessions", "entrances", "leads" },
+                ["properties"] = new[] { "persons", "sessions", "entrances", "leads" }.ToDictionary(
+                    k => k, _ => (object)new Dictionary<string, object> { ["enum"] = new[] { PipelineDataBind.Off, PipelineDataBind.Review } }),
             },
         },
     };

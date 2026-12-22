@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Persistence;
 
@@ -95,7 +96,13 @@ public static class ReleaseManifests
         }
 
         var root = document.RootElement;
-        return new OutputPublish(Text(root, "to") ?? "none", Text(root, "title"), Flag(root, "current"), Text(root, "placement"));
+        PipelineDataBind? bind = null;
+        if (root.TryGetProperty("bind", out var given) && given.ValueKind == JsonValueKind.Object)
+        {
+            bind = new PipelineDataBind(Text(given, "persons"), Text(given, "sessions"), Text(given, "entrances"), Text(given, "leads")).Resolved();
+        }
+
+        return new OutputPublish(Text(root, "to") ?? "none", Text(root, "title"), Flag(root, "current"), Text(root, "placement")) { Bind = bind };
     }
 
     private static JsonDocument? Parse(string? json)

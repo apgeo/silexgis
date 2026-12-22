@@ -49,8 +49,11 @@ public static class PipelineFileValidator
 
     private static readonly HashSet<string> LaterPublishKeys = new(StringComparer.Ordinal) { "visibility" };
 
-    /// <summary>The <c>to</c> of the design that this version does not publish to.</summary>
-    private const string LaterDestination = "data";
+    /// <summary>The words of the design for binding a survey's data without a person, which this version does not do.</summary>
+    private static readonly HashSet<string> LaterBindModes = new(StringComparer.Ordinal) { "on", "propose" };
+
+    /// <summary>The design's key for binding a survey's tree, which <c>bind</c> does not have in this version.</summary>
+    private const string LaterBindKind = "surveys";
 
     private static readonly HashSet<string> LaterExportKeys = new(StringComparer.Ordinal) { "encoding" };
 
@@ -219,6 +222,12 @@ public static class PipelineFileValidator
         {
             var parent = JsonPointers.Parent(pointer);
             var key = JsonPointers.Last(pointer);
+            if (key == LaterBindKind && JsonPointers.Last(parent) == "bind")
+            {
+                problems.AddAtKey(PipelineFile.FeatureUnsupported, "Binding surveys is not in this version of SilexGIS.", pointer);
+                return;
+            }
+
             if (LaterKeys(parent).Contains(key))
             {
                 problems.AddAtKey(
@@ -241,10 +250,10 @@ public static class PipelineFileValidator
             return;
         }
 
-        if (error.Keyword == "enum" && JsonPointers.Last(pointer) == "to" && JsonPointers.Last(JsonPointers.Parent(pointer)) == "publish"
-            && Text(Find(document, pointer)) == LaterDestination)
+        if (error.Keyword == "enum" && JsonPointers.Last(JsonPointers.Parent(pointer)) == "bind"
+            && Text(Find(document, pointer)) is { } mode && LaterBindModes.Contains(mode))
         {
-            problems.AddAtValue(PipelineFile.FeatureUnsupported, "Data bindings are not in this version of SilexGIS.", pointer);
+            problems.AddAtValue(PipelineFile.FeatureUnsupported, "Binding without review is not in this version of SilexGIS.", pointer);
             return;
         }
 

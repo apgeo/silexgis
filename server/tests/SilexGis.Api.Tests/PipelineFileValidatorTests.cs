@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Planning;
 
 namespace SilexGis.Api.Tests;
@@ -453,9 +455,108 @@ public sealed class PipelineFileValidatorTests
             15,
             24);
 
+    // A target whose export of the survey's database is read as its data; line 11 is the publish line.
+    private const string DataFile = """
+        version: 1
+        kind: therion-project
+        targets:
+          - id: main
+            thconfig: cave/main.thconfig
+            ownExports: true
+            outputs:
+              - lox
+              - id: db
+                export: { type: database, format: sql }
+                publish: { to: data }
+
+        """;
+
     [Fact]
-    public void Publishing_as_data_is_not_in_this_version() =>
-        SingleProblem(OwnExports.Replace("{ to: vector-layer }", "{ to: data }", StringComparison.Ordinal), PipelineFile.FeatureUnsupported, 15, 24);
+    public void The_catalogues_sql_export_is_read_as_data_and_every_kind_is_reviewed_when_the_file_does_not_say()
+    {
+        var result = Validate(DataFile);
+
+        result.Problems.ShouldBeEmpty();
+        var output = result.Definition.ShouldNotBeNull().Targets.ShouldHaveSingleItem().Outputs![1];
+        output.Publish!.To.ShouldBe("data");
+        output.Publish.Bind.ShouldBeNull();
+        PublishDefaults.Resolved(output.Publish).Bind.ShouldBe(PipelineDataBind.All);
+    }
+
+    [Fact]
+    public void A_taken_sql_file_is_read_as_data_with_the_kinds_the_file_names()
+    {
+        var result = Validate(DataFile.Replace(
+            "export: { type: database, format: sql }\n        publish: { to: data }",
+            "from-thconfig: cave/out.sql\n        publish: { to: data, bind: { persons: review, sessions: off } }",
+            StringComparison.Ordinal));
+
+        result.Problems.ShouldBeEmpty();
+        var publish = PublishDefaults.Resolved(result.Definition!.Targets[0].Outputs![1].Publish!);
+        publish.Bind.ShouldBe(new PipelineDataBind("review", "off", "review", "review"));
+        publish.Bind!.Kinds().ShouldBe(["persons", "entrances", "leads"]);
+        PublishDefaults.IsData(publish).ShouldBeTrue();
+        PublishDefaults.IsAction(publish).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("export: { type: map, format: pdf, projection: plan }")]
+    [InlineData("export: { type: database, format: csv }")]
+    [InlineData("from-thconfig: cave/out.csv")]
+    public void Only_an_sql_export_is_read_as_data(string output) =>
+        SingleProblem(
+            DataFile.Replace("export: { type: database, format: sql }", output, StringComparison.Ordinal),
+            PipelineFile.PublishMismatch,
+            11,
+            24);
+
+    [Fact]
+    public void Bind_on_an_output_that_is_not_read_as_data_is_refused() =>
+        SingleProblem(OwnExports.Replace("{ to: vector-layer }", "{ to: vector-layer, bind: { persons: review } }", StringComparison.Ordinal), PipelineFile.PublishMismatch, 15, 24);
+
+    [Theory]
+    [InlineData("on")]
+    [InlineData("propose")]
+    public void Binding_without_review_is_refused_with_its_own_sentence(string mode)
+    {
+        var problem = SingleProblem(
+            DataFile.Replace("{ to: data }", "{ to: data, bind: { leads: " + mode + " } }", StringComparison.Ordinal),
+            PipelineFile.FeatureUnsupported,
+            11,
+            45);
+        problem.Message.ShouldContain("Binding without review is not in this version");
+    }
+
+    [Fact]
+    public void Binding_surveys_is_refused_with_its_own_sentence()
+    {
+        var problem = SingleProblem(
+            DataFile.Replace("{ to: data }", "{ to: data, bind: { surveys: review } }", StringComparison.Ordinal),
+            PipelineFile.FeatureUnsupported,
+            11,
+            38);
+        problem.Message.ShouldContain("Binding surveys is not in this version");
+    }
+
+    [Fact]
+    public void A_bind_mode_that_is_not_one_of_its_two_is_a_schema_problem() =>
+        Validate(DataFile.Replace("{ to: data }", "{ to: data, bind: { persons: sometimes } }", StringComparison.Ordinal))
+            .Problems.Select(p => p.Code).ShouldBe([PipelineFile.Schema]);
+
+    [Fact]
+    public void Two_outputs_of_one_target_read_as_data_are_refused_at_the_second()
+    {
+        var problem = SingleProblem(
+            DataFile + "      - id: again\n        from-thconfig: cave/again.sql\n        publish: { to: data }\n",
+            PipelineFile.DataTwice,
+            14,
+            24);
+        PipelineFailureSentences.Codes.ShouldContain(problem.Code);
+    }
+
+    [Fact]
+    public void A_definition_that_reads_no_data_writes_no_bind_into_its_hash() =>
+        JsonSerializer.Serialize(Validate(OwnExports).Definition, new JsonSerializerOptions(JsonSerializerDefaults.Web)).ShouldNotContain("\"bind\"");
 
     [Fact]
     public void A_wrong_key_in_a_taken_output_is_one_problem_at_the_key_by_the_branch_its_keys_name() =>

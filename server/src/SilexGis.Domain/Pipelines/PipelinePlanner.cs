@@ -386,6 +386,17 @@ public static class PipelinePlanner
             resolved["placement"] = publish.Placement;
         }
 
+        if (publish.Bind is { } bind)
+        {
+            resolved["bind"] = new Dictionary<string, string?>
+            {
+                ["persons"] = bind.Persons,
+                ["sessions"] = bind.Sessions,
+                ["entrances"] = bind.Entrances,
+                ["leads"] = bind.Leads,
+            };
+        }
+
         var output = new Dictionary<string, object?> { ["id"] = id, ["publish"] = resolved };
         if (export is not null)
         {
