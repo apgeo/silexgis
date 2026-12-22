@@ -95,6 +95,31 @@ describe("the wording for a build's problems", () => {
     expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
   });
 
+  it("has wording for every refusal of a repository's outside addresses, and for the check's advice about them, in both languages", () => {
+    const constants = new Map(
+      [...server('SilexGis.Domain/Pipelines/DataOutCodes.cs').matchAll(/const string (\w+) = "(pipeline_webhook\.[a-z_]+)"/g)].map((match) => [
+        match[1],
+        match[2],
+      ]),
+    );
+    const routes = server('SilexGis.Api/Features/Pipelines/PipelineLinkWebhookEndpoints.cs');
+    const codes = [...new Set([...routes.matchAll(/DataOutCodes\.Webhook\.(\w+)/g)].map((match) => constants.get(match[1])))];
+    expect(codes).toEqual(['pipeline_webhook.not_found']);
+    expect(codes.filter((code) => !(code! in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
+    const refused = new ApiError(404, 'pipeline_webhook.not_found');
+    expect(pipelineRequestErrorText(refused, i18n.t)).toBe(i18n.t('pipelines.webhooks.notFound'));
+
+    const advice = [...server('SilexGis.Api/Features/Pipelines/PipelineValidateEndpoints.cs').matchAll(/Code = "(pipeline\.[a-z_]+)"/g)].map(
+      (match) => match[1]!,
+    );
+    expect(advice).toContain('pipeline.file_endpoint_unavailable');
+    for (const code of advice) {
+      const key = `pipelines.warnings.${codeTail(code)}`;
+      expect(typeof lookup(en, key), `en ${key}`).toBe('string');
+      expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
+    }
+  });
+
   // The server always sends its own English sentence beside the code; a page that showed that first
   // would never reach the Romanian one.
   it("says why a build failed in the reader's language by its code, and in the server's words only for a code it has no sentence for", () => {

@@ -22,6 +22,8 @@ import DefinitionTextEditor from '../../components/pipelines/DefinitionTextEdito
 import { useAuth } from '../../auth/auth.tsx';
 import TargetsForm, { type TargetErrors, type TargetField } from '../../components/pipelines/TargetsForm.tsx';
 import TemplateInputsForm from '../../components/pipelines/TemplateInputsForm.tsx';
+import PipelineWebhooksField from '../../components/pipelines/PipelineWebhooksField.tsx';
+import { readEndpointLists, writeEndpointLists, type EndpointLists } from '../../components/pipelines/pipelineWebhookSteps.ts';
 import {
   DEFAULT_TEMPLATE,
   NEW_LINK_TEMPLATE,
@@ -142,6 +144,9 @@ export default function RepositoryLinkDialog({
     for (const member of carried) delete others[member];
     return others;
   });
+  // The outside addresses told after a build and after a publication: steps of the stored
+  // document that both forms leave alone, so they are edited beside them and written back into it.
+  const [endpoints, setEndpoints] = useState<EndpointLists>(() => readEndpointLists(stored));
   const [text, setText] = useState<string>('');
   const [textEdited, setTextEdited] = useState(false);
   const [problems, setProblems] = useState<DefinitionProblem[]>([]);
@@ -159,11 +164,11 @@ export default function RepositoryLinkDialog({
 
   /** The document the two forms describe as they stand. */
   const formDocument = (): PipelineDocument => {
-    if (level === 'all') return { ...rest, ...targetsDocument(targets.map(targetOfFields)) };
+    if (level === 'all') return writeEndpointLists({ ...rest, ...targetsDocument(targets.map(targetOfFields)) }, endpoints);
     // Inputs the chosen template does not declare — carried over from another template — are left out.
     const kept = declared ? Object.fromEntries(Object.entries(inputs).filter(([name]) => declared.has(name))) : inputs;
     const { extends: _template, inputs: _inputs, ...others } = rest;
-    return { ...others, ...simpleDocument(templateRef, kept) };
+    return writeEndpointLists({ ...others, ...simpleDocument(templateRef, kept) }, endpoints);
   };
 
   const changeLevel = (next: DefinitionLevel) => {
@@ -535,6 +540,11 @@ export default function RepositoryLinkDialog({
             }}
             problems={problems}
           />
+        )}
+        {project && level !== 'text' && (
+          <Form layout="vertical" component={false}>
+            <PipelineWebhooksField projectId={project.id} value={endpoints} onChange={setEndpoints} />
+          </Form>
         )}
         {autoWarning && <Alert type="warning" showIcon title={autoWarning} data-testid="pipeline-auto-publish-warning" />}
         {unplaced.length > 0 && (

@@ -43,6 +43,7 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_project.caving_group_unknown': 'pipelines.audience.clubUnknown',
   'pipeline_template.retired': 'pipelines.templateErrors.retired',
   'access.caving_group_binding_forbidden': 'pipelines.audience.bindingForbidden',
+  'pipeline_webhook.not_found': 'pipelines.webhooks.notFound',
 };
 
 /**

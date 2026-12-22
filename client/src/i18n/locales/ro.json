@@ -8606,7 +8606,8 @@
       "archive_too_large": "Instantaneul commit-ului este mai mare decât acceptă acest server.",
       "compiler_unavailable": "Compilatorul Therion nu a putut fi contactat.",
       "template_retired": "Șablonul numit este retras.",
-      "trial_needs_compiler": "O construire de probă are nevoie de un compilator care rulează izolat, iar acest server nu are niciunul, așa că nu s-a încercat nimic."
+      "trial_needs_compiler": "O construire de probă are nevoie de un compilator care rulează izolat, iar acest server nu are niciunul, așa că nu s-a încercat nimic.",
+      "file_endpoint_twice": "Fișierul de pipeline numește o adresă externă de două ori după o construcție sau de două ori după o publicare."
     },
     "reused": "Refolosită",
     "stopping": "Se oprește",
@@ -8640,7 +8641,8 @@
       "cache_whole_commit": "SilexGIS nu a putut afla ce fișiere citește această construire, așa că o compilează din nou la fiecare commit.",
       "every_commit": "Această construire este setată să compileze fiecare commit, așa că a fost compilată orice s-ar fi schimbat.",
       "outputs_not_repeatable": "Compilarea acelorași fișiere a dat din nou alte rezultate. Construirea este păstrată; spuneți-i administratorului.",
-      "therion_ini_lines_dropped": "Câteva rânduri din fișierul therion.ini al depozitului au fost lăsate deoparte la construire: SilexGIS păstrează doar setările pentru text, fonturi, unități și limbi, niciodată una care numește un program, iar fișierele de fonturi doar când sunt numite simplu, în interiorul depozitului. Jurnalul pasului spune câte."
+      "therion_ini_lines_dropped": "Câteva rânduri din fișierul therion.ini al depozitului au fost lăsate deoparte la construire: SilexGIS păstrează doar setările pentru text, fonturi, unități și limbi, niciodată una care numește un program, iar fișierele de fonturi doar când sunt numite simplu, în interiorul depozitului. Jurnalul pasului spune câte.",
+      "file_endpoint_unavailable": "Fișierul numește o adresă externă pe care acest depozit nu o poate anunța pe acest server."
     },
     "refusals": {
       "keepLimit": "{{max}} construiri ale acestui depozit sunt deja păstrate; renunță mai întâi la păstrarea uneia.",
@@ -9271,6 +9273,18 @@
         "takenOver": "Publicarea automată rulează acum în numele tău, fără nimic acceptat încă.",
         "powersCleared": "Publicarea automată rulează în continuare în numele tău, dar ce ai acceptat să creeze era pentru peșterile pe care le alimenta înainte: acceptă din nou pentru peștera nouă."
       }
+    },
+    "webhooks": {
+      "title": "Alte sisteme",
+      "afterBuild": "După fiecare construcție, anunță",
+      "afterPublish": "După fiecare publicare, anunță",
+      "unavailable": "Indisponibil pe acest server",
+      "fromFile": "Stabilit în fișierul din depozit",
+      "asked": "Cerut de fișierul din depozit",
+      "allow": "Permite",
+      "protectedCave": "Nu se trimite nimic: poziția unei peșteri este protejată",
+      "paused": "În pauză",
+      "notFound": "Această adresă externă nu este disponibilă pentru acest depozit."
     }
   },
   "surveySources": {

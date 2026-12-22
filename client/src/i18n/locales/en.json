@@ -8606,7 +8606,8 @@
       "archive_too_large": "The commit's snapshot is larger than this server accepts.",
       "compiler_unavailable": "The Therion compiler could not be reached.",
       "template_retired": "The template this names is retired.",
-      "trial_needs_compiler": "A trial build needs a compiler that runs in a sandbox, and this server has none, so nothing was tried."
+      "trial_needs_compiler": "A trial build needs a compiler that runs in a sandbox, and this server has none, so nothing was tried.",
+      "file_endpoint_twice": "The pipeline file names one outside address twice after a build, or twice after a publication."
     },
     "reused": "Reused",
     "stopping": "Stopping",
@@ -8640,7 +8641,8 @@
       "cache_whole_commit": "SilexGIS could not tell which files this build reads, so it compiles again on every commit.",
       "every_commit": "This build is set to compile every commit, so it was compiled whatever changed.",
       "outputs_not_repeatable": "Compiling the same files again gave different outputs. The build is kept; tell the administrator.",
-      "therion_ini_lines_dropped": "Some lines of the repository's therion.ini were left out of the build: SilexGIS keeps only its settings for text, fonts, units and languages, never one that names a program, and font files only when they are named plainly inside the repository. The step's log says how many."
+      "therion_ini_lines_dropped": "Some lines of the repository's therion.ini were left out of the build: SilexGIS keeps only its settings for text, fonts, units and languages, never one that names a program, and font files only when they are named plainly inside the repository. The step's log says how many.",
+      "file_endpoint_unavailable": "The file names an outside address that this repository cannot tell on this server."
     },
     "refusals": {
       "keepLimit": "{{max}} builds of this repository are kept already; stop keeping one first.",
@@ -9271,6 +9273,18 @@
         "takenOver": "Automatic publishing now runs in your name, with nothing agreed to yet.",
         "powersCleared": "Automatic publishing still runs in your name, but what you had agreed to it creating was for the caves it fed before: agree again for the new cave."
       }
+    },
+    "webhooks": {
+      "title": "Other systems",
+      "afterBuild": "After every build, tell",
+      "afterPublish": "After every publication, tell",
+      "unavailable": "Not available on this server",
+      "fromFile": "Set in the repository's file",
+      "asked": "Asked for by the repository's file",
+      "allow": "Allow",
+      "protectedCave": "Nothing is sent: a cave's location is protected",
+      "paused": "Paused",
+      "notFound": "That outside address is not available to this repository."
     }
   },
   "surveySources": {
