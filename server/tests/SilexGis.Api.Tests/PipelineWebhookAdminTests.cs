@@ -105,7 +105,7 @@ public sealed class PipelineWebhookAdminTests(PostgresFixture postgres) : IAsync
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await world["reader"].Client.PutAsJsonAsync($"{Route}/{id}", Body("club-site", "https://203.0.113.11/")))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await world["reader"].Client.PostAsJsonAsync($"{Route}/{id}/secret", new { immediately = true }))
+        (await world["reader"].Client.PostAsync($"{Route}/{id}/secret?immediately=true", null))
             .StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await world["reader"].Client.DeleteAsync($"{Route}/{id}")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await world["stranger"].Client.GetAsync(Route)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -161,7 +161,7 @@ public sealed class PipelineWebhookAdminTests(PostgresFixture postgres) : IAsync
         (await Admin.GetFromJsonAsync<JsonElement>(Route)).EnumerateArray().Single()
             .GetProperty("previousSecretInUse").GetBoolean().ShouldBeTrue();
 
-        var now = await Admin.PostAsJsonAsync($"{Route}/{id}/secret", new { immediately = true });
+        var now = await Admin.PostAsync($"{Route}/{id}/secret?immediately=true", null);
         now.StatusCode.ShouldBe(HttpStatusCode.OK);
         var third = (await now.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("secret").GetString()!;
         row = await RowAsync("club-site");

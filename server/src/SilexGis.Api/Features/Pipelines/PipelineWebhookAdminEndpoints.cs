@@ -65,10 +65,9 @@ public static class PipelineWebhookAdminEndpoints
             .WithSummary("Changes an outside address. A change of its host makes a new secret at once, answered this once, and the old one signs nothing more. Needs Write on the settings.");
         admin.MapPost("/{id:guid}/secret", NewSecretAsync)
             .WithName("renewPipelineWebhookSecret")
-            .WithValidation<WebhookSecretRequest>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("Makes a new signing secret, answered this once. The old one signs as well for 24 hours, unless immediately is true. Needs Write on the settings.");
+            .WithSummary("Makes a new signing secret, answered this once. The old one signs as well for 24 hours, unless ?immediately=true. Needs Write on the settings.");
         admin.MapPost("/{id:guid}/resume", ResumeAsync)
             .WithName("resumePipelineWebhookEndpoint")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -257,7 +256,7 @@ public static class PipelineWebhookAdminEndpoints
 
     private static async Task<Results<Ok<WebhookSecretDto>, UnauthorizedHttpResult, ProblemHttpResult>> NewSecretAsync(
         Guid id,
-        WebhookSecretRequest? request,
+        bool? immediately,
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
         IWebhookSecretProtector secrets,
@@ -284,8 +283,7 @@ public static class PipelineWebhookAdminEndpoints
         // The old secret keeps signing for a day so the other end can be changed without losing a
         // message — unless it leaked, which is when "at once" is asked for. One that can no longer
         // be read signs nothing, so it is not kept either way.
-        var immediately = request?.Immediately == true;
-        var keepOld = !immediately && secrets.Unprotect(endpoint.ProtectedSecret) is not null;
+        var keepOld = immediately != true && secrets.Unprotect(endpoint.ProtectedSecret) is not null;
         var secret = WebhookSecrets.New();
         endpoint.ProtectedPreviousSecret = keepOld ? endpoint.ProtectedSecret : null;
         endpoint.PreviousSecretUntil = keepOld ? clock.GetUtcNow() + WebhookSecrets.PreviousSecretKept : null;
@@ -293,7 +291,7 @@ public static class PipelineWebhookAdminEndpoints
         endpoint.UpdatedBy = ctx.UserId;
         Audit(db, ctx.UserId, endpoint, "secret", new()
         {
-            ["secret"] = (null, immediately ? "renewed, old cleared" : "renewed"),
+            ["secret"] = (null, immediately == true ? "renewed, old cleared" : "renewed"),
         });
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(new WebhookSecretDto(secret));

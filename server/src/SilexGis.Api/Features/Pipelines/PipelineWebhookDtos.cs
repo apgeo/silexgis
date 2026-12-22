@@ -85,13 +85,6 @@ public sealed class WebhookEndpointRequestValidator : AbstractValidator<WebhookE
     }
 }
 
-/// <summary>Makes a new signing secret.</summary>
-/// <param name="Immediately">True: the old secret is cleared at once and signs nothing more. False or absent: it signs as well for a day.</param>
-public sealed record WebhookSecretRequest(bool? Immediately);
-
-/// <summary>A switch alone: nothing to refuse, but the route is held to the rule every body is.</summary>
-public sealed class WebhookSecretRequestValidator : AbstractValidator<WebhookSecretRequest>;
-
 /// <summary>The words of an endpoint's scope, as the routes give and take it.</summary>
 public static class WebhookScopes
 {
