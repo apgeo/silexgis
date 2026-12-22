@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Buffers.Text;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Serilog.Events;
@@ -57,6 +58,19 @@ public class CredentialUrlScrubberTests
 
         scrubbed.ShouldNotContain(Token);
         scrubbed.ShouldContain(prefix);
+    }
+
+    [Theory]
+    [InlineData("/p/builds/{0}")]
+    [InlineData("/api/v1/public/builds/{0}")]
+    [InlineData("/api/v1/public/builds/{0}/files/main-plan")]
+    public void A_public_share_of_build_files_loses_its_token_from_the_page_the_envelope_and_a_file(string shape)
+    {
+        var scrubbed = CredentialUrlScrubber.Scrub("https://caves.example.test" + string.Format(CultureInfo.InvariantCulture, shape, Token))!;
+
+        scrubbed.ShouldNotContain(Token);
+        scrubbed.ShouldContain(shape[..shape.IndexOf('{', StringComparison.Ordinal)]);
+        scrubbed.ShouldContain($"[token:{Handle(Token)}]");
     }
 
     [Fact]

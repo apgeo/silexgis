@@ -90,6 +90,10 @@ public static class CredentialUrlScrubber
         // An account's calendar subscription, polled by calendar services for as long as the
         // address lives — the one of these a phone writes into its own logs too.
         "/api/v1/calendar/feed/",
+        // A public share of a repository's published files: the page's address, and the envelope
+        // and the files it reads. A file's address carries the share's whole token.
+        "/p/builds/",
+        "/api/v1/public/builds/",
     ];
 
     /// <summary>

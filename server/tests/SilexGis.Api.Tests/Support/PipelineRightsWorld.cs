@@ -77,7 +77,12 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
     public sealed record Account(string Name, Guid Id, HttpClient Client);
 
     public static SilexGisApiFactory Host(
-        string connectionString, string filesRoot, FakeSurveyCompiler compiler, bool enabled = true, Action<IServiceCollection>? configure = null) => new(
+        string connectionString,
+        string filesRoot,
+        FakeSurveyCompiler compiler,
+        bool enabled = true,
+        Action<IServiceCollection>? configure = null,
+        IReadOnlyDictionary<string, string?>? settings = null) => new(
         connectionString,
         new Dictionary<string, string?>
         {
@@ -86,7 +91,7 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
             ["Pipeline:Enabled"] = enabled ? "true" : "false",
             ["Pipeline:AllowLocalRepositories"] = "true",
             ["Pipeline:StoreMinFreeBytes"] = "1048576",
-        },
+        }.Concat(settings ?? new Dictionary<string, string?>()).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Last().Value),
         services =>
         {
             // The tests run every job and every watch themselves.
@@ -106,12 +111,17 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
     /// </summary>
     /// <param name="compiler">The stand-in compiler builds use; one that writes every output unless given.</param>
     /// <param name="configure">Changes to the host's services after the world's own: stand-ins a test needs.</param>
+    /// <param name="settings">Settings beside the world's own, which they override.</param>
     public static async Task<PipelineRightsWorld> CreateAsync(
-        string connectionString, bool enabled = true, FakeSurveyCompiler? compiler = null, Action<IServiceCollection>? configure = null)
+        string connectionString,
+        bool enabled = true,
+        FakeSurveyCompiler? compiler = null,
+        Action<IServiceCollection>? configure = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
         var filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-pipeline-rights-{Guid.NewGuid():N}");
         compiler ??= new FakeSurveyCompiler();
-        var world = new PipelineRightsWorld(Host(connectionString, filesRoot, compiler, enabled, configure), filesRoot, compiler);
+        var world = new PipelineRightsWorld(Host(connectionString, filesRoot, compiler, enabled, configure, settings), filesRoot, compiler);
         await world.AddAsync("admin", GlobalRoles.Admin);
         await world.AddAsync("owner", GlobalRoles.Editor);
         await using (var scope = world.Factory.Services.CreateAsyncScope())

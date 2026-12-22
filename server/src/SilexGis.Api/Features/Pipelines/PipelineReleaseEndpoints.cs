@@ -312,25 +312,39 @@ internal static class PipelineReleaseEndpoints
     /// publication in headers — or not found when its release no longer has its files: a file is
     /// served only while some build still names it by its hash.
     /// </summary>
-    private static async Task<Results<FileStreamHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> ServeAsync(
-        HttpContext http, SilexGisDbContext db, PipelineArtefactStore store, PublishedFile published, CancellationToken ct)
+    /// <param name="namesCommit">Whether the commit is named: not to the public, which is told release and publication numbers only.</param>
+    /// <param name="notFoundCode">The code a file that is no longer there is answered with.</param>
+    /// <param name="cacheControl">What the answer tells caches.</param>
+    internal static async Task<Results<FileStreamHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> ServeAsync(
+        HttpContext http,
+        SilexGisDbContext db,
+        PipelineArtefactStore store,
+        PublishedFile published,
+        CancellationToken ct,
+        bool namesCommit = true,
+        string notFoundCode = PublishCodes.ReleaseFilesGone,
+        string cacheControl = FileCacheControl)
     {
         var file = published.File;
         if (!(await PipelineReleasesSql.FilesAvailableAsync(db, [published.Release.Id], ct)).Contains(published.Release.Id)
             || Open(store, file) is not { } content)
         {
-            return ApiProblems.NotFound(PublishCodes.ReleaseFilesGone);
+            return ApiProblems.NotFound(notFoundCode);
         }
 
         http.Response.Headers[ReleaseHeader] = published.Release.Number.ToString(CultureInfo.InvariantCulture);
-        http.Response.Headers[CommitHeader] = published.Release.CommitSha;
+        if (namesCommit)
+        {
+            http.Response.Headers[CommitHeader] = published.Release.CommitSha;
+        }
+
         if (published.PublicationNumber is { } publication)
         {
             http.Response.Headers[PublicationHeader] = publication.ToString(CultureInfo.InvariantCulture);
         }
 
         http.Response.Headers.XContentTypeOptions = "nosniff";
-        http.Response.Headers.CacheControl = FileCacheControl;
+        http.Response.Headers.CacheControl = cacheControl;
         return TypedResults.Stream(
             content,
             PipelineRunEndpoints.ArtefactContentType,

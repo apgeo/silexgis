@@ -31,6 +31,8 @@ const ANONYMOUS = [
   '/p/survey/:token/view',
   // The same link's model in the second viewer's whole interface, in a window of its own.
   '/p/survey/:token/full',
+  // A public share of a repository's published files, opened by its token.
+  '/p/builds/:token',
 ].sort();
 
 function isGuard(route: RouteObject): boolean {

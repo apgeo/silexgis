@@ -348,6 +348,14 @@ public static class MessageTemplateCatalog
     /// </summary>
     public const string NotifyPipelinePublishFailed = "notify.pipeline-publish-failed";
 
+    /// <summary>
+    /// Somebody made a public share of a repository linked to a cave, or confirmed one again over
+    /// other caves or with another file, and it waits for a full administrator to open it. To the
+    /// people who hold Manage on the link and to the full administrators; names the maker, the link
+    /// and the cave. Never the share's address.
+    /// </summary>
+    public const string NotifyPipelineShareMade = "notify.pipeline-share-made";
+
     /// <summary>Languages every template ships in. A locale outside this set falls back to English.</summary>
     public static IReadOnlyList<string> Locales { get; } = ["en", "ro"];
 
@@ -2257,6 +2265,43 @@ public static class MessageTemplateCatalog
                     Versiunea {releaseNumber} din {projectName} ({caveName}) este construită și
                     așteaptă publicarea pe {appName}. Nimic din ea nu ajunge la peșteră până nu o
                     publică cineva care are dreptul să publice depozitul, de pe pagina peșterii:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // The address of the share is never in the message: a mail is read in places a share's
+        // address must not reach, and the people told find the share on the cave's page.
+        new(
+            NotifyPipelineShareMade,
+            MessageChannel.Email,
+            "A public share of a repository linked to a cave was made and waits for a full administrator to open it.",
+            [AppName, DisplayName, ActorName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A public share of {projectName} waits to be opened",
+                    """
+                    Hello {displayName},
+
+                    {actorName} made a public share of {projectName} ({caveName}) on {appName}.
+                    It opens when a full administrator has looked at it. The cave's page shows the
+                    share and its files:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "O partajare publică pentru {projectName} așteaptă să fie deschisă",
+                    """
+                    Bună ziua {displayName},
+
+                    {actorName} a făcut o partajare publică pentru {projectName} ({caveName}) pe
+                    {appName}. Se deschide după ce un administrator deplin a verificat-o. Pagina
+                    peșterii arată partajarea și fișierele ei:
 
                     {url}
 

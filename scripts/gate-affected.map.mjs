@@ -580,6 +580,10 @@ export const groups = {
     // the connection; and nothing sent about a protected cave.
     'PipelineWebhookDeliveryTests', 'PipelineWebhookAddressTests', 'PipelineWebhookProtectionTests',
     // The schema's update that brought the outbox, the addresses and the shares, over a database with links.
+    // Public shares of published files: the gate every public read passes, the anonymous page and
+    // file routes, making, changing and withdrawing a share, and the full administrators' part.
+    'PipelineShareGateTests', 'PipelinePublicShareRouteTests', 'PipelineShareTests', 'PipelineShareAdminTests',
+    // The tables of public shares, outside addresses, survey data and its bindings, and what deleting a link takes with it.
     'PipelineDataOutMigrationTests',
   ],
   // The survey compiler, for a device's upload and a build's compile alike: what confines a compile
