@@ -247,6 +247,9 @@ export const specs = {
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.
   compiler: ['admin-pipelines.spec.ts'],
+  // The installation's own git server: a person's git account and tokens, its administrators' page,
+  // and a cave linked to a repository on it. Both specs skip unless scripts/e2e-git-server.mjs runs them.
+  gitServer: ['git-access.spec.ts', 'hosted-link.spec.ts'],
   // Room in storage: the administrators' report, and the scans whose uploads and runs it caps.
   storage: ['storage-admin.spec.ts', 'point-clouds.spec.ts'],
   // The test-data generator's page, driven without generating (the browser suite's database is shared).
@@ -395,16 +398,21 @@ export const clientAreas = {
   'client/src/pages/cavers/': 'cavers',
   'client/src/pages/caves/': 'caves',
   'client/src/pages/caves/CaveSurveysSection': 'surveyUploads',
-  'client/src/pages/caves/CaveRepositoriesSection': 'pipelines',
+  'client/src/pages/caves/CaveRepositoriesSection': ['pipelines', 'gitServer'],
   'client/src/api/hooks/pipelines': 'pipelines',
   'client/src/api/hooks/caveWatch': 'caves',
-  'client/src/pages/caves/RepositoryLinkDialog': 'pipelines',
+  'client/src/pages/caves/RepositoryLinkDialog': ['pipelines', 'gitServer'],
   'client/src/pages/caves/pipelineFile': 'pipelines',
   'client/src/pages/caves/HandOverDialog': 'pipelines',
   'client/src/pages/caves/PipelineScaleDialogs': 'pipelines',
   'client/src/pages/caves/pipelineScale': 'pipelines',
   'client/src/components/pipelines/': 'pipelines',
   'client/src/pages/admin/PipelineQueuePage': 'pipelines',
+  'client/src/components/gitAccess/': 'gitServer',
+  'client/src/api/hooks/gitAccess': 'gitServer',
+  'client/src/pages/settings/GitAccessSettingsPage': 'gitServer',
+  'client/src/pages/admin/GitServerPage': 'gitServer',
+  'client/src/pages/caves/hostedLink': ['pipelines', 'gitServer'],
   'client/src/api/aStepLogIsReadOnwardsAndStopsWhenWhole': 'pipelines',
   'client/src/api/aRefusedBuildPollStopsAsking': 'pipelines',
   'client/src/pages/caves/PointCloudUploadModal': 'surveyUploads',
