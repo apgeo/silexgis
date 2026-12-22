@@ -44,6 +44,12 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_template.retired': 'pipelines.templateErrors.retired',
   'access.caving_group_binding_forbidden': 'pipelines.audience.bindingForbidden',
   'pipeline_webhook.not_found': 'pipelines.webhooks.notFound',
+  'pipeline_webhook.key_taken': 'admin.pipelines.webhooks.errors.key_taken',
+  'pipeline_webhook.address_invalid': 'admin.pipelines.webhooks.errors.address_invalid',
+  'pipeline_webhook.address_internal': 'admin.pipelines.webhooks.errors.address_internal',
+  'pipeline_webhook.scope_invalid': 'admin.pipelines.webhooks.errors.scope_invalid',
+  'pipeline_webhook.inactive': 'admin.pipelines.webhooks.errors.inactive',
+  'pipeline_webhook.secret_unreadable': 'admin.pipelines.webhooks.errors.secret_unreadable',
 };
 
 /**

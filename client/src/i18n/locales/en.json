@@ -6201,7 +6201,8 @@
       "name_notify_comment_on_mine": "A comment on something of yours",
       "name_notify_group_announcement": "An announcement to a caving group",
       "name_notify_group_announcement_sms": "An announcement to a caving group, by text",
-      "name_notify_digest": "Daily summary"
+      "name_notify_digest": "Daily summary",
+      "name_notify_pipeline_webhook_paused": "Repository builds: outside address paused"
     },
     "importSection": "Vector import",
     "pipelines": {
@@ -6313,7 +6314,98 @@
       "keptRuns": "Kept by hand",
       "limit": "Limit",
       "ownLimit": "own",
-      "onlyFullAdmins": "The builds name caves and repositories across the installation, so only full administrators see them."
+      "onlyFullAdmins": "The builds name caves and repositories across the installation, so only full administrators see them.",
+      "webhooks": {
+        "loadFailed": "The outside addresses could not be read.",
+        "intro": "SilexGIS sends a short signed message to these addresses when a repository is built or published. A message never contains a position, a cave's name or a person, and nothing is sent about a repository of a cave whose location is protected.",
+        "title": "Outside addresses",
+        "add": "Add…",
+        "addTitle": "Add an outside address",
+        "editTitle": "Change the outside address",
+        "none": "No outside address is defined.",
+        "key": "Id",
+        "keyHelp": "The id a repository's file names it by: lower-case letters, digits and hyphens.",
+        "name": "Name",
+        "address": "Address",
+        "addressHelp": "An https address. Its path and query are shown only to people who may change it.",
+        "addressHidden": "The rest of the address is shown only to people who may change it.",
+        "events": "Tell it about",
+        "scopeLabel": "For",
+        "scopeClub": "The repositories of one club",
+        "club": "Club",
+        "active": "Switched on",
+        "health": "Health",
+        "off": "Switched off",
+        "paused": "Paused: {{reason}}",
+        "lastSuccess": "Last delivered {{at}}",
+        "deliveries": "Deliveries",
+        "deliveriesOf": "What was sent to {{name}}",
+        "edit": "Edit…",
+        "delete": "Delete",
+        "deleteConfirm": "Delete {{name}} and what was sent to it?",
+        "newSecret": "New secret…",
+        "newSecretTitle": "A new secret for {{name}}",
+        "newSecretHelp": "The old secret keeps signing for 24 hours, so you can change it at the other end without losing a message.",
+        "newSecretNow": "Stop the old secret at once (use this if it leaked)",
+        "secretTitle": "The signing secret",
+        "secretOnce": "Copy the secret now. It will not be shown again.",
+        "test": "Send a test",
+        "testQueued": "A test message is on its way.",
+        "resume": "Resume",
+        "noDeliveries": "Nothing was sent to this address yet.",
+        "at": "When",
+        "event": "Event",
+        "repository": "Repository",
+        "hiddenProject": "A repository you cannot see",
+        "status": "Status",
+        "notSent": "Not sent",
+        "attempts": "Attempts",
+        "nextAttempt": "Next attempt",
+        "scope": {
+          "club": "The repositories of {{club}}",
+          "installation": "Every repository of this installation"
+        },
+        "eventTypes": {
+          "release_published": "A publication",
+          "run_finished": "A build that ended",
+          "ping": "A test"
+        },
+        "statuses": {
+          "pending": "Waiting",
+          "delivered": "Delivered",
+          "dead": "Given up",
+          "withheld": "Withheld"
+        },
+        "reasons": {
+          "cave_protected": "A cave's location is protected",
+          "paused": "The address was paused",
+          "secret_unreadable": "The secret can no longer be read: make a new one",
+          "redirect": "The address answered with a redirect, which is never followed",
+          "gone": "The address says it is gone",
+          "tls": "The secure connection failed",
+          "timeout": "No answer in time",
+          "connect": "The connection was refused or broken",
+          "dns": "The name did not resolve",
+          "address_internal": "The address points inside this server's network",
+          "address_invalid": "The address is not one this server sends to",
+          "inactive": "The address is switched off",
+          "http": "The address answered {{status}}"
+        },
+        "errors": {
+          "key_taken": "That id is taken.",
+          "address_invalid": "Give an https address without a user name or password.",
+          "address_internal": "That address points inside this server's own network.",
+          "scope_invalid": "Choose a club, or the whole installation.",
+          "inactive": "The address is switched off, or this server sends no messages.",
+          "secret_unreadable": "The secret can no longer be read. Make a new one before resuming."
+        },
+        "failures_one": "{{count}} delivery given up in a row",
+        "failures": "{{count}} deliveries given up in a row"
+      },
+      "tabs": {
+        "queue": "Builds and queue",
+        "webhooks": "Outside addresses"
+      }
     }
   },
   "notifications": {

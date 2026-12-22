@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ApartmentOutlined } from '@ant-design/icons';
-import { Alert, App, Card, Descriptions, Flex, Skeleton, Table, Tag, Typography } from 'antd';
+import { Alert, App, Card, Descriptions, Flex, Skeleton, Table, Tabs, Tag, Typography } from 'antd';
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client.ts';
 import {
@@ -17,6 +18,7 @@ import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
 import { useIsFullAdmin } from '../../components/reslinks/permissions.ts';
 import { pipelineErrorText } from '../../components/pipelines/pipelineProblems.ts';
+import WebhookEndpointsAdmin from '../../components/pipelines/admin/WebhookEndpointsAdmin.tsx';
 import {
   COMPILER_MODES,
   CONFINEMENTS,
@@ -66,23 +68,59 @@ function formatWait(seconds: number): string {
  * and for anybody else the page says so and does not ask. Cleaning up now needs the right to run
  * jobs. The queue is asked again every five seconds while the page is shown, and not after a
  * refusal.
+ *
+ * Its second tab, the outside addresses repositories tell about their builds, is for readers of the
+ * settings; `?tab=webhooks` opens it.
  */
 export default function PipelineQueuePage() {
   const { t } = useTranslation();
   const { data: capabilities } = useCapabilities();
+  const [params, setParams] = useSearchParams();
   const canRead = hasAccessAction(capabilities?.domains.jobs, 'read');
   const canRun = hasAccessAction(capabilities?.domains.jobs, 'execute');
+  const canReadSettings = hasAccessAction(capabilities?.domains.settings, 'read');
   const isFullAdmin = useIsFullAdmin();
 
   if (!capabilities) {
     return null;
   }
 
-  if (!canRead) {
+  if (!canRead && !canReadSettings) {
     return <Alert type="error" showIcon title={t('admin.forbidden')} style={{ margin: 16 }} />;
   }
 
-  return <QueueView canRun={canRun} isFullAdmin={isFullAdmin} />;
+  const tab = (params.get('tab') === 'webhooks' && canReadSettings) || !canRead ? 'webhooks' : 'queue';
+  return (
+    <Flex vertical gap={16} style={{ padding: 16, maxWidth: 1200 }} data-testid="pipeline-queue-page">
+      <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
+        <ApartmentOutlined /> {t('admin.pipelines.title')}
+      </Typography.Title>
+      <Tabs
+        activeKey={tab}
+        onChange={(key) => setParams(key === 'queue' ? {} : { tab: key }, { replace: true })}
+        destroyOnHidden
+        items={[
+          ...(canRead
+            ? [{ key: 'queue', label: t('admin.pipelines.tabs.queue'), children: <QueueView canRun={canRun} isFullAdmin={isFullAdmin} /> }]
+            : []),
+          ...(canReadSettings
+            ? [
+                {
+                  key: 'webhooks',
+                  label: t('admin.pipelines.tabs.webhooks'),
+                  children: (
+                    <WebhookEndpointsAdmin
+                      canWrite={hasAccessAction(capabilities.domains.settings, 'write')}
+                      canExecute={hasAccessAction(capabilities.domains.settings, 'execute')}
+                    />
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+    </Flex>
+  );
 }
 
 function QueueView({ canRun, isFullAdmin }: { canRun: boolean; isFullAdmin: boolean }) {
@@ -90,10 +128,7 @@ function QueueView({ canRun, isFullAdmin }: { canRun: boolean; isFullAdmin: bool
   const queue = usePipelineQueue();
 
   return (
-    <Flex vertical gap={16} style={{ padding: 16, maxWidth: 1200 }} data-testid="pipeline-queue-page">
-      <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
-        <ApartmentOutlined /> {t('admin.pipelines.title')}
-      </Typography.Title>
+    <Flex vertical gap={16}>
       <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
         {t('admin.pipelines.intro')}
       </Typography.Paragraph>

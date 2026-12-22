@@ -10654,7 +10654,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Makes a new signing secret, answered this once. The old one signs as well for 24 hours, unless immediately is true. Needs Write on the settings. */
+        /** Makes a new signing secret, answered this once. The old one signs as well for 24 hours, unless ?immediately=true. Needs Write on the settings. */
         post: operations["renewPipelineWebhookSecret"];
         delete?: never;
         options?: never;
@@ -10673,6 +10673,40 @@ export interface paths {
         put?: never;
         /** Clears an address's pause and its count of failures. Refused while its secret cannot be read: make a new one. Needs Write on the settings. */
         post: operations["resumePipelineWebhookEndpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pipelines/webhooks/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A page of what was sent to an outside address, newest first, to read. Needs Read on the settings; a delivery's repository, and why it was withheld, only to a caller who may see that repository. */
+        get: operations["listPipelineWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pipelines/webhooks/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a check to an outside address and answers its delivery's id. Needs Execute on the settings; refused for an address that is switched off, or while this server sends nothing. */
+        post: operations["testPipelineWebhookEndpoint"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16454,6 +16488,15 @@ export interface components {
         };
         PagedResultOfUploadBatchItemDto: {
             items: components["schemas"]["UploadBatchItemDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalItems: number;
+        };
+        PagedResultOfWebhookDeliveryDto: {
+            items: components["schemas"]["WebhookDeliveryDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -23019,6 +23062,24 @@ export interface components {
             /** Format: int32 */
             secondCount: number;
         };
+        WebhookDeliveryDto: {
+            /** Format: uuid */
+            id: string;
+            eventType: string;
+            /** Format: date-time */
+            createdAt: string;
+            status: string;
+            /** Format: int32 */
+            attempts: number;
+            /** Format: date-time */
+            nextAttemptAt: null | string;
+            /** Format: int32 */
+            responseStatus: null | number;
+            errorCode: null | string;
+            /** Format: uuid */
+            projectId: null | string;
+            projectName: null | string;
+        };
         WebhookEndpointChangedDto: {
             endpoint: components["schemas"]["WebhookEndpointDto"];
             secret: null | string;
@@ -23068,8 +23129,9 @@ export interface components {
         WebhookSecretDto: {
             secret: string;
         };
-        WebhookSecretRequest: {
-            immediately: null | boolean;
+        WebhookTestDto: {
+            /** Format: uuid */
+            deliveryId: string;
         };
         WorkAreaCollectionDto: {
             items: components["schemas"]["WorkAreaDto"][];
@@ -54224,18 +54286,16 @@ export interface operations {
     };
     renewPipelineWebhookSecret: {
         parameters: {
-            query?: never;
+            query?: {
+                immediately?: boolean;
+            };
             header?: never;
             path: {
                 id: string;
             };
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": null | components["schemas"]["WebhookSecretRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -54244,15 +54304,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookSecretDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -54302,6 +54353,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookEndpointDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineWebhookDeliveries: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResultOfWebhookDeliveryDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    testPipelineWebhookEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookTestDto"];
                 };
             };
             /** @description Unauthorized */

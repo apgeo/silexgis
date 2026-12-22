@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import i18n from '../../i18n';
@@ -107,9 +108,11 @@ function queue(over: Partial<PipelineQueue> = {}): PipelineQueue {
 
 function show() {
   return render(
-    <App>
-      <PipelineQueuePage />
-    </App>,
+    <MemoryRouter>
+      <App>
+        <PipelineQueuePage />
+      </App>
+    </MemoryRouter>,
   );
 }
 
