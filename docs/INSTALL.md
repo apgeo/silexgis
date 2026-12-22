@@ -9,6 +9,7 @@ are a database password, an admin account, and the public URL.
 - [Encryption at rest](#encryption-at-rest)
 - [Showing Word and Excel files](#showing-word-and-excel-files)
 - [Survey compiler (optional)](#survey-compiler-optional)
+- [A git server of your own (optional, experimental)](#a-git-server-of-your-own-optional-experimental)
 - [Terrain analysis with WhiteboxTools (optional)](#terrain-analysis-with-whiteboxtools-optional)
 - [Terrain (optional)](#terrain-optional)
 - [Backups](#backups)
@@ -986,6 +987,205 @@ To check the compiler is there, open the device capabilities the phone reads,
 service and set the mode back to `none`; runs that fail meanwhile say the compiler is not available
 and can be run again with *Rerun*.
 
+## A git server of your own (optional, experimental)
+
+Linked repositories can live anywhere SilexGIS can clone from. An installation can also run a git
+server of its own beside the application: Forgejo, unmodified, started by the overlay
+`docker-compose.git.yml` and administered by the application through one account of its own. In
+this release the server is started, closed down, backed up, restored and updated; its accounts,
+tokens and hosted repositories are not offered yet, and the application's routes about them answer
+that none is enabled.
+
+**It is a server for this installation alone.** The application treats every account and every
+repository on it that it did not make as something to close: such an account cannot sign in (one
+that carries the application's own address domain and owns nothing is removed), and such a
+repository is made private and loses its collaborators; no repository is deleted. So never point
+these settings at a Forgejo or Gitea that already serves anything else — the application refuses a
+server that holds things it does not know at its first start and changes nothing there, and
+`--adopt` below is the one way to tell it otherwise.
+
+### Switching it on
+
+From `deploy/`, with the stack set up as usual, run the set-up script — never edit the settings by
+hand:
+
+```bash
+cd deploy
+sh scripts/git-server-init.sh --tls git.caves.example.org                          # a site of its own, beside the TLS overlay
+sh scripts/git-server-init.sh --port --public-url https://git.caves.example.org    # a port of this machine, for your own proxy
+sh scripts/git-server-init.sh --public-url https://git.caves.example.org           # reached by nothing but the application, for now
+```
+
+It adds the overlay (and `docker-compose.git-tls.yml` or `docker-compose.git-port.yml`) to
+`COMPOSE_FILE` in `.env`, once; writes `SILEXGIS_GIT_PUBLIC_URL`, the address people clone from,
+which must be `https` unless it is this machine itself; gives the git server a secret key of its own
+before it first starts (the image's own configuration leaves it empty); makes the account the
+application administers it with (`silexgis-service`, an administrator of the git server); and gives
+that account a new random password, which it writes to `.env` as `SILEXGIS_GIT_SERVICE_PASSWORD` and
+nowhere else. The password is set through the git server's own API, from inside its container, so it
+never appears on a command line, in the script's output or in a log, and the one-off token the
+script used for that is deleted with it. `.env` is kept at mode `600`. If the application is
+running, the script restarts the stack so it reads the new password; otherwise it says to start it.
+
+**Run it again** to change the password: the account and the server's key are kept, a new password
+is made and written, and nothing else changes. That is also the answer to "the password may have
+been seen".
+
+### How people reach it
+
+Nothing about the git server is published by the overlay itself. It runs on a network of its own
+that is marked internal — it reaches neither the internet nor the database — and the API joins that
+network to administer it. People reach it one of three ways:
+
+- **`--tls <name>`**: the TLS overlay's Caddy serves the git server on a name of its own, with its own
+  certificate (`docker-compose.git-tls.yml` adds the site in `deploy/caddy/git.caddy` to the
+  application's Caddyfile, which it imports unchanged). The name needs its own DNS record pointing at
+  this machine, as the application's does. Needs `docker-compose.tls.yml` in `COMPOSE_FILE`.
+- **`--port`**: `docker-compose.git-port.yml` publishes the git server on this machine's loopback,
+  port `3080` (`SILEXGIS_GIT_BIND`, `SILEXGIS_GIT_PORT`), for a web server of your own in front of it.
+  Publishing a port takes a network that is not internal, so with this file the git server can also
+  reach the internet, held back only by its own settings. Prefer `--tls` when this installation's
+  own proxy serves the site.
+- **Neither**: only the application reaches it. Useful to set the server up before deciding.
+
+Either way, **the git server's administration is refused from outside**: the TLS site answers `404`
+to every path starting `/api/v1/admin`, `/admin` or `/-/admin` (repeated slashes and other letter
+cases included), and a proxy of your own must do the same. Nobody needs them — the application
+administers the server over the internal network. Neither proxy may limit the size of a request
+below the largest push you accept: a push is one request, and the git server's quota is what bounds
+it.
+
+### What it does not do
+
+The overlay configures Forgejo entirely from the environment, and closes everything a git server for
+SilexGIS has no use for: nobody can sign up, there is no SSH, every page and every repository needs a
+signed-in account, every repository is private, an ordinary account can create neither a repository
+nor an organisation nor a fork, and cannot change its own password or keys or delete itself. There
+are no mirrors, migrations, Actions, packages, federation, mail, OpenID or OAuth2 sign-in, and no
+sign-in by a proxy's header; webhooks may reach nothing; avatars are not fetched from anywhere; the
+server does not look for updates. Its quota (`SILEXGIS_GIT_MAX_BYTES`, 20 GB by default) bounds what
+the server as a whole holds — Forgejo counts it against the organisation that owns the repositories,
+not against the person who pushes — and a push that would go past it is refused. A test suite starts
+the same image with the same settings, read from the overlay, and checks each of these closures.
+
+The image is about 262 MB. The server takes about 140 MB of memory at rest and about 650 MB at the
+peak of a 250 MB push and clone; its limit is `SILEXGIS_GIT_MEMORY`, `1g` by default.
+
+### `--adopt`: a server that already holds things
+
+A git server whose volume already holds accounts or repositories the application has no record of
+— one restored from somewhere else, or one used before the application was switched on — is refused
+at the application's first start, and the administration's git server page says so. If it really is
+this installation's own and used for nothing else, record that:
+
+```bash
+sh scripts/git-server-init.sh --adopt
+```
+
+It asks twice — `yes`, then `adopt` — before it does anything, and then records the adoption in the
+application's database. From its next start the application closes, as above, everything on the
+server it does not know; no repository is deleted.
+
+### Backups, restoring and updating
+
+`backup.sh` archives the git server's whole volume as `git.tar.gz` whenever the overlay is in
+`COMPOSE_FILE`: the repositories, the server's own database, its configuration and the secret key it
+keeps there. The server is stopped while its volume is copied — a few seconds for a small one,
+during which a push or a clone fails and the application tries its own work again later — and
+started again whatever happens. `restore.sh` puts the volume back while the server is stopped;
+`docker compose up -d` starts it with the rest. **Then open the administration's git server page and
+press *Check now***: a database and a git server restored from two moments are brought into line by
+the application, and that page says what it found. `restore-drill.sh` also rehearses the archive:
+it starts a throwaway git server of the same image on a copy of it, with no network, and compares how
+many accounts it holds and what every branch of every repository points at with the running one,
+printing counts only.
+
+The overlay pins the version tested with the release (`SILEXGIS_GIT_IMAGE_TAG`, `15.0.14-rootless`).
+Forgejo migrates its own database when it starts and will not start on a database a newer version
+has migrated, so **going back is restoring the backup**. `silexgis-update` says before it does
+anything when an update moves the pinned version, takes its backup first as always, and across a
+major version empties the server's queues (`forgejo manager flush-queues`) before the new version
+starts. Setting `SILEXGIS_GIT_IMAGE_TAG` in `.env` holds a version through updates; raising it across
+a major version yourself is the same steps by hand: back up, `docker compose exec git forgejo manager
+flush-queues`, raise the tag, `docker compose up -d`, and read the administration page.
+
+### Without Docker
+
+An installation without Docker can point the same settings — `SILEXGIS__Pipeline__GitServer__Enabled`,
+`__InternalUrl`, `__PublicUrl` and `__ServicePassword` — at **a Forgejo installed for SilexGIS
+alone**, configured like the overlay. This is not tested. The closures as an `app.ini`, for Forgejo
+15:
+
+```ini
+[server]
+ROOT_URL = https://git.caves.example.org/
+DISABLE_SSH = true
+START_SSH_SERVER = false
+OFFLINE_MODE = true
+[security]
+INSTALL_LOCK = true
+DISABLE_GIT_HOOKS = true
+[service]
+REQUIRE_SIGNIN_VIEW = true
+DISABLE_REGISTRATION = true
+DEFAULT_ALLOW_CREATE_ORGANIZATION = false
+ENABLE_BASIC_AUTHENTICATION = true
+ENABLE_REVERSE_PROXY_AUTHENTICATION = false
+DEFAULT_USER_VISIBILITY = private
+ALLOWED_USER_VISIBILITY_MODES = private
+USERNAME_COOLDOWN_PERIOD = 3650
+[service.explore]
+DISABLE_USERS_PAGE = true
+[admin]
+DISABLE_REGULAR_ORG_CREATION = true
+USER_DISABLED_FEATURES = deletion,manage_ssh_keys,manage_gpg_keys,manage_password
+[repository]
+MAX_CREATION_LIMIT = 0
+FORCE_PRIVATE = true
+DEFAULT_PRIVATE = private
+DISABLE_MIGRATIONS = true
+DISABLE_FORKS = true
+DEFAULT_REPO_UNITS = repo.code
+DISABLED_REPO_UNITS = repo.issues,repo.ext_issues,repo.pulls,repo.wiki,repo.ext_wiki,repo.projects,repo.packages,repo.actions,repo.releases
+[quota]
+ENABLED = true
+[quota.default]
+TOTAL = 21474836480
+[mirror]
+ENABLED = false
+[actions]
+ENABLED = false
+[packages]
+ENABLED = false
+[federation]
+ENABLED = false
+[mailer]
+ENABLED = false
+[openid]
+ENABLE_OPENID_SIGNIN = false
+ENABLE_OPENID_SIGNUP = false
+[oauth2]
+ENABLED = false
+[api]
+ENABLE_SWAGGER = false
+[webhook]
+ALLOWED_HOST_LIST = 192.0.2.0/32
+[migrations]
+ALLOW_LOCALNETWORKS = false
+[cron.update_checker]
+ENABLED = false
+[picture]
+DISABLE_GRAVATAR = true
+ENABLE_FEDERATED_AVATAR = false
+```
+
+Make the administrator account with `forgejo admin user create --admin --random-password` and set its
+password through the API rather than on a command line, as the set-up script does; keep the web
+server in front refusing `/api/v1/admin`, `/admin` and `/-/admin`; and bind Forgejo to an address
+only the API and that web server reach. **A Forgejo that already serves something else is refused**,
+and should be: SilexGIS closes what it does not know, so on a shared server it would lock out every
+account and repository that is not its own.
+
 ## Terrain analysis with WhiteboxTools (optional)
 
 Some terrain analyses — geomorphons, the landform class (peak, ridge, valley, pit and six more) of
@@ -1958,7 +2158,7 @@ through the terrain page:
 
 ```bash
 cd deploy
-sh scripts/backup.sh                 # → ./backups/<timestamp>/{db.sql.gz,files.tar.gz[,terrain-uploads.tar.gz][,cave-potential.tar.gz]}
+sh scripts/backup.sh                 # → ./backups/<timestamp>/{db.sql.gz,files.tar.gz[,terrain-uploads.tar.gz][,cave-potential.tar.gz][,git.tar.gz]}
 ```
 
 A backup is all of those files or none of them. Each archive is written into a hidden `.incomplete`
@@ -1982,6 +2182,11 @@ A backup without `terrain-uploads.tar.gz` or without `cave-potential.tar.gz` —
 existed, or by an installation that never uploaded a raster or computed a cave-potential map —
 restores as before and leaves that folder of the terrain volume as it is.
 
+With the installation's own git server switched on, the backup also holds its whole volume as
+`git.tar.gz`, copied while the server is stopped for a moment, and the restore puts it back; see
+[Backups, restoring and updating](#backups-restoring-and-updating) under its chapter. A backup
+without that file leaves the git server's volume as it is.
+
 ### Copying an installation's data to another installation
 
 To replicate one installation's dataset in another, make a bundle and serve it over HTTPS:
@@ -1991,7 +2196,9 @@ sh scripts/export-bundle.sh /srv/export/<random-name>      # db.sql.gz, files.ta
 ```
 
 Browser-uploaded terrain rasters are left out unless `--with-terrain` is given, and baked terrain is
-never included (it is rebuilt from its recipe). On the receiving installation:
+never included (it is rebuilt from its recipe). Nor is the installation's own git server: its volume
+holds every repository on it, the hashes of everybody's git tokens and the server's own key, and
+belongs to that server alone, so the receiving installation's git server is left as it is. On the receiving installation:
 
 ```bash
 sh scripts/import-bundle.sh https://host/<random-name>/ --yes
