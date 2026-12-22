@@ -45,7 +45,7 @@ peșteri sunt se află abia când survolul este redat, pentru cine îl redă: al
 deschide survolul vizitează peșterile pe care filtrul le păstrează pentru *el*, iar un filtru
 modificat între timp este urmat. Un filtru care nu păstrează nicio peșteră pe care cel care
 redă o poate vedea, sau care nu mai poate fi rulat, este semnalat înainte să se miște ceva.
-*Turul peșterilor* unui filtru este scris o singură dată pentru toate peșterile lui — lista
+*Parcursul peșterilor* unui filtru este scris o singură dată pentru toate peșterile lui — lista
 secțiunilor spune „fiecare dintre peșterile din …” — și este parcurs o dată pentru fiecare peșteră.
 
 O peșteră este găsită din ce desenează scena din ea: drumuirile ei când sunt încărcate, altfel
@@ -57,7 +57,7 @@ pentru ca scena să o încarce, iar zborul este construit din ce este desenat ap
 | Presetare | Ce face camera |
 |---|---|
 | **În jurul unei peșteri** | Se apropie, dă ocol peșterii și, dacă i se cere, coboară sub pământ până în punctul ei cel mai de jos și înapoi |
-| **Turul peșterilor** | Vizitează pe rând fiecare peșteră — până la ea, în jurul ei — și se încheie deasupra tuturor |
+| **Parcursul peșterilor** | Vizitează pe rând fiecare peșteră — până la ea, în jurul ei — și se încheie deasupra tuturor |
 | **În jurul mai multor peșteri** | Un singur ocol, destul de larg cât să le cuprindă pe toate |
 | **În jurul unui munte** | Dă ocol zonei de deasupra crestelor, privind spre interior |
 | **Din plan în profil** | Pornește de deasupra, ca în planul topografiei, se înclină până la vederea din lateral și se rotește |
@@ -65,7 +65,7 @@ pentru ca scena să o încarce, iar zborul este construit din ce este desenat ap
 | **De-a lungul unei linii** | Coboară la începutul traseului unui fișier importat și îl urmează la o înălțime deasupra terenului, privind înainte, apoi se ridică pentru a-l arăta întreg |
 | **Vederile mele** | Zboară prin vederi pe care le salvezi singur din scenă, în ordinea din listă — vezi [Vederile mele](#vederile-mele) |
 
-Sunt oferite doar presetările care se potrivesc cu ce ai ales: un tur are nevoie de cel puțin
+Sunt oferite doar presetările care se potrivesc cu ce ai ales: un parcurs are nevoie de cel puțin
 două peșteri, o coborâre de o peșteră, un zbor de-a lungul unei linii de un fișier importat.
 *Vederile mele* este oferită mereu.
 
@@ -83,9 +83,9 @@ punct, iar panoul spune asta după ce survolul a fost pregătit.
 | **Ocoluri în jurul fiecăreia** | De câte ori dă camera ocol |
 | **Secunde pe ocol** | Cât durează un ocol complet |
 | **Sens** | În sensul acelor de ceasornic sau invers, văzut de sus |
-| **Coboară sub pământ până în punctul cel mai de jos al peșterii** | Adaugă o coborâre sub suprafață și drumul înapoi (pentru *În jurul unei peșteri* și *Turul peșterilor*) |
-| **Oprire la fiecare peșteră timp de** | *Turul peșterilor* se oprește nemișcat deasupra fiecărei peșteri atâtea secunde după ce îi dă ocol (0: fără oprire) |
-| **Scrie peste imagine** | Cât timp turul stă la o peșteră: nimic (implicit), numele peșterii sau numele cu lungimea și adâncimea ei. Numele și cifrele sunt citite de pe server când survolul este pregătit, așa cum ai voie să le vezi; nu sunt scrise în survol |
+| **Coboară sub pământ până în punctul cel mai de jos al peșterii** | Adaugă o coborâre sub suprafață și drumul înapoi (pentru *În jurul unei peșteri* și *Parcursul peșterilor*) |
+| **Oprire la fiecare peșteră timp de** | *Parcursul peșterilor* se oprește nemișcat deasupra fiecărei peșteri atâtea secunde după ce îi dă ocol (0: fără oprire) |
+| **Scrie peste imagine** | Cât timp parcursul stă la o peșteră: nimic (implicit), numele peșterii sau numele cu lungimea și adâncimea ei. Numele și cifrele sunt citite de pe server când survolul este pregătit, așa cum ai voie să le vezi; nu sunt scrise în survol |
 | **Pornește de departe, la scara țării** | Orice zbor gata făcut începe sus de tot — toată țara în imagine — și coboară până unde ar fi început altfel, privind drept în jos cât este departe și înclinându-se doar când este aproape |
 | **Viteza întregului survol** | De la ×0,25 la ×4: același zbor în mai mult sau mai puțin timp |
 | **Încarcă mai întâi traseul** | Înainte de redare, camera vizitează punctele-cheie ale zborului și așteaptă la fiecare să se încarce harta și peșterile, astfel încât zborul însuși să nu le arate sosind. Durează puțin și merită; oprește opțiunea pentru o privire rapidă |
@@ -173,7 +173,7 @@ un set îl înlocuiește pe cel adăugat înainte, nu îl dublează.
 | **Prin teren în timpul ocolului** | În timpul fiecărui ocol harta de bază se estompează până la intensitatea aleasă și revine |
 | **Colorează peșterile** | De la începutul secțiunii alese, pereții și drumuirile într-o singură culoare |
 | **Hartă veche, hartă nouă** | O hartă georeferențiată apare treptat peste harta de bază în timpul unei secțiuni și dispare din nou |
-| **Luminează peștera vizitată** | Toate peșterile încep estompate — pereții și drumuirile în a doua culoare — iar la fiecare oprire a unui tur peștera vizitată se luminează în prima culoare când camera se îndreaptă spre ea și se estompează din nou când camera pleacă. Într-un tur al peșterilor unui filtru salvat, fiecare dintre ele pe rând |
+| **Luminează peștera vizitată** | Toate peșterile încep estompate — pereții și drumuirile în a doua culoare — iar la fiecare oprire a unui parcurs peștera vizitată se luminează în prima culoare când camera se îndreaptă spre ea și se estompează din nou când camera pleacă. Într-un parcurs al peșterilor unui filtru salvat, fiecare dintre ele pe rând |
 | **Obiecte pe rând** | Straturi de obiecte arătate unul după altul: straturile din filtre aflate în lista hărții și cele ale survolului (mai jos). Toate sunt ascunse când începe survolul |
 | **Relieful crește** | În timpul fiecărui ocol — sau al secțiunii pe care o alegi — relieful crește până la factorul dat și revine înainte de sfârșitul secțiunii, la factorul cu care a început survolul: al lui, dacă i-ai stabilit unul, altfel cel pe care îl folosește cine redă survolul |
 
@@ -572,7 +572,7 @@ datelor browserului pentru acest site le elimină — pentru asta există fișie
 ## De știut
 
 - **Pereții.** Pereții arătați sunt cei pe care scena i-ar arăta oricum: ai peșterii selectate
-  sau ai fiecărei peșteri din vedere, dacă asta este aprins în straturi. Un tur al unor peșteri
+  sau ai fiecărei peșteri din vedere, dacă asta este aprins în straturi. Un parcurs al unor peșteri
   pe care nu le-ai selectat le arată drumuirile. Un survol poate arăta sau ascunde pereții,
   scanările și fotografiile din stații, dar nu le poate estompa: apar și dispar dintr-o dată.
 - **O culoare pentru o singură peșteră.** *Colorează peșterile* dă tuturor peșterilor din scenă o
@@ -593,7 +593,7 @@ datelor browserului pentru acest site le elimină — pentru asta există fișie
   fără ea; o scenă plină de topografii mari poate desena mai puține cât timp relieful se schimbă.
   Un film nu este afectat: fiecare cadru al lui este desenat pentru momentul lui. Când survolul se
   oprește, relieful revine la setarea ta — survolul nu o schimbă niciodată.
-- **Un tur lung.** Pregătirea vizitează fiecare peșteră care nu este încă desenată, apoi traseul.
+- **Un parcurs lung.** Pregătirea vizitează fiecare peșteră care nu este încă desenată, apoi traseul.
   Douăsprezece peșteri cu traseul încărcat pot lua câteva minute înainte de primul cadru.
 - **Urmarea unei linii.** O secțiune care urmează o drumuire sau un traseu zboară mai întâi la
   începutul liniei, apoi pornește de-a lungul ei, prinzând viteză, și încetinește până se oprește
