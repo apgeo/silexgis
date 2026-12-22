@@ -13,6 +13,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Popover,
   Switch,
   Table,
   Tag,
@@ -59,6 +60,7 @@ import { PipelineLinkedOn } from '../../components/pipelines/TargetCaveCell.tsx'
 import HandOverDialog from './HandOverDialog.tsx';
 import RepositoryLinkDialog from './RepositoryLinkDialog.tsx';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
+import { hostedLooksEmpty } from './hostedLink.ts';
 import { configurationOf } from '../../components/pipelines/pipelineDefinition.ts';
 import {
   LARGE_FILE_BYTES,
@@ -212,7 +214,11 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
             title: t('pipelines.repository'),
             render: (_, project) => (
               <Flex vertical>
-                <Typography.Text copyable={{ text: project.repositoryUrl }}>{project.repositoryUrl}</Typography.Text>
+                {project.hosted ? (
+                  <HostedRepository project={project} hosted={project.hosted} />
+                ) : (
+                  <Typography.Text copyable={{ text: project.repositoryUrl }}>{project.repositoryUrl}</Typography.Text>
+                )}
                 <Typography.Text type="secondary">
                   {[project.branch, configurationOf(project.definition)].filter(Boolean).join(' · ')}
                 </Typography.Text>
@@ -394,6 +400,62 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
         />
       )}
     </Card>
+  );
+}
+
+/**
+ * A repository on the installation's own git server, as its link shows it: where to clone it, who
+ * can — a sentence and the rule, because a clone cannot be taken back — who can change the branch
+ * the link builds, and, while it is empty, the two lines that put a project into it.
+ */
+function HostedRepository({ project, hosted }: { project: PipelineProject; hosted: NonNullable<PipelineProject['hosted']> }) {
+  const { t } = useTranslation();
+  return (
+    <Flex vertical gap={2} data-testid={`pipeline-hosted-${project.id}`}>
+      <Flex gap={6} align="center" wrap>
+        <Typography.Text code copyable={{ text: hosted.cloneUrl }} data-testid={`pipeline-clone-url-${project.id}`}>
+          {hosted.cloneUrl}
+        </Typography.Text>
+        <Popover
+          trigger="click"
+          title={t('pipelines.link.whoCanClone')}
+          content={
+            <Flex vertical gap={6} style={{ maxWidth: 360 }} data-testid={`pipeline-who-can-clone-${project.id}`}>
+              <Typography.Text>{t('gitAccess.cloneWarning')}</Typography.Text>
+              <Typography.Text type="secondary">{t('pipelines.link.cloneRuleTitle')}</Typography.Text>
+              <Typography.Text>{t('pipelines.link.cloneRuleAccount')}</Typography.Text>
+              <Typography.Text>{t('pipelines.link.cloneRuleSee')}</Typography.Text>
+              <Typography.Text>{t('pipelines.link.cloneRulePlace')}</Typography.Text>
+              <Typography.Text>{t('pipelines.link.cloneRuleHeld')}</Typography.Text>
+            </Flex>
+          }
+        >
+          <Button size="small" type="link" style={{ padding: 0 }} data-testid={`pipeline-who-can-clone-open-${project.id}`}>
+            {t('pipelines.link.whoCanClone')}
+          </Button>
+        </Popover>
+      </Flex>
+      <Typography.Text type="secondary" data-testid={`pipeline-branch-pushers-${project.id}`}>
+        {hosted.protectBranch
+          ? t('pipelines.link.branchSilexOnly', { branch: project.branch })
+          : t('pipelines.link.branchPushers', { count: hosted.pushers, branch: project.branch })}
+      </Typography.Text>
+      {hostedLooksEmpty(project) && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginTop: 4 }}
+          title={t('pipelines.link.empty')}
+          description={
+            <Flex vertical>
+              <Typography.Text code copyable>{`git remote add silexgis ${hosted.cloneUrl}`}</Typography.Text>
+              <Typography.Text code copyable>{`git push silexgis ${project.branch}`}</Typography.Text>
+            </Flex>
+          }
+          data-testid={`pipeline-hosted-empty-${project.id}`}
+        />
+      )}
+    </Flex>
   );
 }
 

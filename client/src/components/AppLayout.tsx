@@ -17,6 +17,7 @@ import {
   hasAccessAction,
   useCapabilities,
   useMe,
+  useGitServerShown,
   usePhotoLibraries,
   type AccessDomainName,
 } from '../api/hooks.ts';
@@ -87,6 +88,8 @@ function AppShell() {
   // session, so a timer here would be a request twice a minute for every signed-in account, for
   // ever, to decide whether to draw one rail entry.
   const { data: photoLibraries } = usePhotoLibraries({ watchingHealth: false });
+  // Asked only of a full administrator, the one reader the git server's page has.
+  const gitServer = useGitServerShown(isFullAdmin);
 
   const section = sectionFor(location.pathname);
   // "/" is the map too: it is where every sign-in lands, and it shows the map unless the account
@@ -127,6 +130,7 @@ function AppShell() {
       && (photoLibraries?.providers.some((library) => !library.suspended) ?? false),
     isFullAdmin,
     testDataGenerator: capabilities?.testDataGenerator ?? false,
+    gitServer,
   });
 
 

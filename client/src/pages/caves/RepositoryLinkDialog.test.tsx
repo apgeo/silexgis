@@ -53,6 +53,10 @@ const summaries: PipelineTemplateSummary[] = [
   { reference: 'local/invented@2', name: 'local/invented', version: 2, kind: 'therion-project', title: 'Invented draft', description: null, state: 'draft', builtIn: false, copiedFrom: null, usedByLinks: null, usedByOthers: null },
 ];
 
+// What the server says a new link may be made with; with a git server of its own, its options.
+const plainOptions = { canLink: true, cavingGroups: [{ id: 'g1', name: 'Invented Club' }] };
+let linkOptions: Record<string, unknown> = plainOptions;
+
 // The account signed in: automatic publishing is said to run as somebody else unless it is this one.
 let signedIn = 'u-me';
 vi.mock('../../auth/auth.tsx', async () => {
@@ -65,7 +69,7 @@ vi.mock('../../api/hooks.ts', async () => {
   return {
     ...actual,
     useCave: () => ({ data: { visibility: 'cavingGroup', cavingGroupId: 'g-cave' } }),
-    usePipelineLinkOptions: () => ({ data: { canLink: true, cavingGroups: [{ id: 'g1', name: 'Invented Club' }] } }),
+    usePipelineLinkOptions: () => ({ data: linkOptions }),
     usePipelineRuns: () => ({ data: runs }),
     usePipelineTemplates: () => ({ data: summaries }),
     usePipelineTemplate: (reference: string | null) => ({ data: reference === 'silexgis/default@1' ? defaultTemplate : undefined }),
@@ -160,6 +164,7 @@ const level = () => screen.getByTestId('pipeline-definition-level').querySelecto
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   runs = [];
+  linkOptions = plainOptions;
   save.mockReset().mockResolvedValue({});
   validate.mockReset();
 });
@@ -415,6 +420,170 @@ describe('the repository dialog', () => {
       version: 1,
       kind: 'therion-project',
       targets: [{ id: 'main', thconfig: 'cave/main.th', scale: 500, outputs: ['lox'] }],
+    });
+  });
+});
+
+describe('the repository dialog, where the installation runs a git server of its own', () => {
+  const withGitServer = (attachable: { name: string }[] = []) => {
+    linkOptions = {
+      ...plainOptions,
+      gitServer: { available: true, publicUrl: 'https://git.example.invalid', proposedName: 'invented-cave', attachable },
+    };
+  };
+  const radio = (name: string) => screen.getByRole('radio', { name });
+
+  it('offers no choice of where the repository is when there is no git server, and sends the address as before', async () => {
+    open(null);
+    expect(screen.queryByTestId('pipeline-source')).toBeNull();
+    expect(screen.queryByTestId('pipeline-hosted-name')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Invented link' } });
+    fireEvent.change(screen.getByLabelText('Repository address'), { target: { value: 'https://git.example.invalid/x.git' } });
+    const { body } = await saveAndRead();
+    expect(body.repositoryUrl).toBe('https://git.example.invalid/x.git');
+    expect(body).not.toHaveProperty('hosted');
+  });
+
+  it('starts on a new repository on this server, with the proposed name and who will see it, and no address, user name or token', async () => {
+    withGitServer();
+    open(null);
+    expect((radio('A new repository on this server') as HTMLInputElement).checked).toBe(true);
+    // Attaching is offered only where there is something to attach.
+    expect(screen.queryByRole('radio', { name: 'An existing repository on this server' })).toBeNull();
+    expect((screen.getByTestId('pipeline-hosted-name') as HTMLInputElement).value).toBe('invented-cave');
+    expect(screen.getByText("People who can read the repository, and this installation's administrators, will see this name.")).toBeInTheDocument();
+    expect(screen.getByTestId('pipeline-hosted-server')).toHaveTextContent('https://git.example.invalid');
+    expect(screen.queryByLabelText('Repository address')).toBeNull();
+    expect(screen.queryByLabelText('User name')).toBeNull();
+    expect(screen.queryByLabelText('Access token')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Invented link' } });
+    const { id, body } = await saveAndRead();
+    expect(id).toBeUndefined();
+    expect(body.hosted).toEqual({ name: 'invented-link', existing: false });
+    expect(body.repositoryUrl).toBe('');
+    expect(body.username).toBeNull();
+    expect(body.token).toBeNull();
+  });
+
+  it('proposes the repository name from the link name until a name of its own is typed', () => {
+    withGitServer();
+    open(null);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Peștera Invented 2' } });
+    expect((screen.getByTestId('pipeline-hosted-name') as HTMLInputElement).value).toBe('pestera-invented-2');
+    fireEvent.change(screen.getByTestId('pipeline-hosted-name'), { target: { value: 'my-own' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Something else' } });
+    expect((screen.getByTestId('pipeline-hosted-name') as HTMLInputElement).value).toBe('my-own');
+  });
+
+  it('attaches a repository another link builds by its name', async () => {
+    withGitServer([{ name: 'shared-repo' }, { name: 'other-repo' }]);
+    open(null);
+    fireEvent.click(radio('An existing repository on this server'));
+    expect(screen.queryByTestId('pipeline-hosted-name')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Second link' } });
+    const { body } = await saveAndRead();
+    expect(body.hosted).toEqual({ name: 'shared-repo', existing: true });
+    expect(body.repositoryUrl).toBe('');
+  });
+
+  it('still takes an address elsewhere, with its user name and token, and names no hosted repository', async () => {
+    withGitServer([{ name: 'shared-repo' }]);
+    open(null);
+    fireEvent.click(radio('A repository elsewhere (address)'));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Elsewhere' } });
+    fireEvent.change(screen.getByLabelText('Repository address'), { target: { value: 'https://git.example.invalid/club/x.git' } });
+    fireEvent.change(screen.getByLabelText('User name'), { target: { value: 'reader' } });
+    const { body } = await saveAndRead();
+    expect(body.repositoryUrl).toBe('https://git.example.invalid/club/x.git');
+    expect(body.username).toBe('reader');
+    expect(body).not.toHaveProperty('hosted');
+  });
+
+  it('says a refused repository name beside the name, not as a general failure', async () => {
+    withGitServer();
+    save.mockRejectedValue(new ApiError(409, 'pipeline_project.repository_name_unavailable', 'x'));
+    open(null);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Invented link' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('That repository name cannot be used. Choose another.')).toBeInTheDocument();
+  });
+
+  it('keeps a hosted link on its repository: no address, user name or token to change, and its own repository named again', async () => {
+    open(
+      project({
+        repositoryUrl: 'https://git.example.invalid/silexgis/invented-cave.git',
+        username: null,
+        hasToken: false,
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2 },
+      }),
+    );
+    expect(screen.queryByTestId('pipeline-source')).toBeNull();
+    expect(screen.queryByLabelText('Repository address')).toBeNull();
+    expect(screen.queryByLabelText('Access token')).toBeNull();
+    expect(screen.getByTestId('pipeline-hosted-source')).toHaveTextContent('invented-cave');
+
+    const { body } = await saveAndRead();
+    expect(body.hosted).toEqual({ name: 'invented-cave', existing: true });
+    expect(body.repositoryUrl).toBe('');
+    expect(body.token).toBeNull();
+    expect(body.clearToken).toBe(false);
+  });
+
+  it('shows who may push the branch as a switch that cannot be used yet, and says when it will be', () => {
+    open(
+      project({
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 2 },
+      }),
+    );
+    const row = screen.getByTestId('pipeline-protect-branch');
+    expect(row).toHaveTextContent('Only SilexGIS changes the branch');
+    expect(row).toHaveTextContent('Available once changes can be approved here.');
+    expect(within(row).getByRole('switch')).toBeDisabled();
+  });
+
+  it('shows no such switch to somebody who may not change where the link fetches from, nor on a link to an address', () => {
+    open(
+      project({
+        can: rights(false),
+        hosted: { name: 'invented-cave', cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git', protectBranch: false, pushers: 0 },
+      }),
+    );
+    expect(screen.queryByTestId('pipeline-protect-branch')).toBeNull();
+    cleanup();
+    open(project());
+    expect(screen.queryByTestId('pipeline-protect-branch')).toBeNull();
+  });
+});
+
+describe('proposedRepositoryName', () => {
+  it('turns a link name into lower-case letters, digits and hyphens, at most sixty', async () => {
+    const { proposedRepositoryName } = await import('./hostedLink.ts');
+    expect(proposedRepositoryName('  Peștera Mare — Sector 2 ')).toBe('pestera-mare-sector-2');
+    expect(proposedRepositoryName('***')).toBe('');
+    expect(proposedRepositoryName('a'.repeat(70)).length).toBe(60);
+  });
+});
+
+describe('sourceRequest', () => {
+  const typed = { hostedName: ' typed-name ', hostedExisting: 'shared-repo', repositoryUrl: ' https://git.example.invalid/x.git ', username: 'reader', token: 'invented-token', clearToken: true };
+
+  it('never sends an address, a user name or a token beside a hosted repository, whatever the form still holds', async () => {
+    const { sourceRequest } = await import('./hostedLink.ts');
+    const none = { repositoryUrl: '', username: null, token: null, clearToken: false };
+    expect(sourceRequest('hostedNew', typed, null)).toEqual({ ...none, hosted: { name: 'typed-name', existing: false } });
+    expect(sourceRequest('hostedExisting', typed, null)).toEqual({ ...none, hosted: { name: 'shared-repo', existing: true } });
+    // A hosted link keeps its own repository, whichever choice the form was left on.
+    expect(sourceRequest('external', typed, 'its-own')).toEqual({ ...none, hosted: { name: 'its-own', existing: true } });
+  });
+
+  it('sends an address elsewhere as typed, and no hosted repository', async () => {
+    const { sourceRequest } = await import('./hostedLink.ts');
+    expect(sourceRequest('external', typed, null)).toEqual({
+      repositoryUrl: 'https://git.example.invalid/x.git',
+      username: 'reader',
+      token: 'invented-token',
+      clearToken: true,
     });
   });
 });
