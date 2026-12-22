@@ -21,14 +21,15 @@ describe('the pipeline schema export', () => {
     }
   });
 
-  it('publishes the keys a file uses for several targets, its own exports and publishing', () => {
+  it('publishes the keys a file uses for several targets, its own exports, publishing and survey data', () => {
     const file = JSON.parse(readFileSync(join(defaultOut, 'therion-1.json'), 'utf8'));
     const target = file.$defs.target.properties;
     assert.ok(target.ownExports && target.caveRecord, 'a target keeps its own exports and writes the cave record');
     assert.equal(file.properties.targets.maxItems, 16);
     const branches = file.$defs.output.oneOf;
     assert.ok(branches.some((b) => b.properties?.['from-thconfig']), 'an output can take a file of the own exports');
-    assert.deepEqual(file.$defs.publish.properties.to.enum, ['none', 'survey-model', 'document', 'vector-layer']);
+    assert.deepEqual(file.$defs.publish.properties.to.enum, ['none', 'survey-model', 'document', 'vector-layer', 'data']);
+    assert.ok(file.$defs.publish.properties.bind, 'a data output says which kinds are read for review');
     const template = JSON.parse(readFileSync(join(defaultOut, 'pipeline-template-1.json'), 'utf8'));
     assert.ok(template.$defs.record, 'a template input can be a list of records');
   });
