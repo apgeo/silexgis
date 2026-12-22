@@ -102,6 +102,64 @@ public sealed class PipelineOptions
     /// </summary>
     public bool PublishEveryBuildOffered { get; set; }
 
+    /// <summary>
+    /// Whether published build files may be shared through public addresses at all. Off: every
+    /// public address answers not-found and no share can be made or changed; the rows stay. Read at
+    /// every read and every act, never cached. Off by default, because a disclosure cannot be undone.
+    /// </summary>
+    public bool PublicSharing { get; set; }
+
+    /// <summary>Requests a minute per client address on a share's page. Zero or less refuses to start.</summary>
+    public int PublicSharingRateLimitPerMinute { get; set; } = 120;
+
+    /// <summary>
+    /// Requests a minute per client address on a share's files, counted apart from the page: one
+    /// file fetched in ranges is many requests. Zero or less refuses to start.
+    /// </summary>
+    public int PublicSharingFileRateLimitPerMinute { get; set; } = 600;
+
+    /// <summary>How many public files are being sent at once, for the whole installation; held to one to sixty-four.</summary>
+    public int PublicSharingMaxConcurrentDownloads { get; set; } = 8;
+
+    /// <summary>
+    /// The longest a share may stay open, in days, judged at every read as well; zero for no
+    /// maximum. Lowering it closes shares older than the new maximum.
+    /// </summary>
+    public int PublicSharingMaxLifetimeDays { get; set; }
+
+    /// <summary>
+    /// How often messages to outside addresses are sent, in seconds. Zero or less sends none and
+    /// records no event, so nothing queues for a worker that does not run.
+    /// </summary>
+    public int WebhookPollSeconds { get; set; } = 15;
+
+    /// <summary>How long one attempt to send a message may take, in seconds; held to one to sixty.</summary>
+    public int WebhookTimeoutSeconds { get; set; } = 10;
+
+    /// <summary>How long ended events and their deliveries are kept, in days; held to one to 365.</summary>
+    public int WebhookKeepDays { get; set; } = 30;
+
+    /// <summary>
+    /// For development and tests only: lets a message go over <c>http</c> and to an address inside
+    /// the server's own networks. Off, both are refused.
+    /// </summary>
+    public bool WebhookAllowInternalAddresses { get; set; }
+
+    /// <summary>Whether events are recorded and messages sent at all.</summary>
+    public bool WebhookDeliveryOn => WebhookPollSeconds > 0;
+
+    /// <summary><see cref="PublicSharingMaxConcurrentDownloads"/>, held to one to sixty-four.</summary>
+    public int EffectivePublicSharingMaxConcurrentDownloads => Math.Clamp(PublicSharingMaxConcurrentDownloads, 1, 64);
+
+    /// <summary><see cref="WebhookTimeoutSeconds"/>, held to one to sixty.</summary>
+    public int EffectiveWebhookTimeoutSeconds => Math.Clamp(WebhookTimeoutSeconds, 1, 60);
+
+    /// <summary><see cref="WebhookKeepDays"/>, held to one to 365.</summary>
+    public int EffectiveWebhookKeepDays => Math.Clamp(WebhookKeepDays, 1, 365);
+
+    /// <summary><see cref="PublicSharingMaxLifetimeDays"/>, never negative; zero for no maximum.</summary>
+    public int EffectivePublicSharingMaxLifetimeDays => Math.Max(PublicSharingMaxLifetimeDays, 0);
+
     /// <summary>The shortest <see cref="StoreUrgentGrace"/> honoured.</summary>
     public static readonly TimeSpan MinStoreUrgentGrace = TimeSpan.FromMinutes(10);
 
