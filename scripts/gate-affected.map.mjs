@@ -576,6 +576,9 @@ export const groups = {
     // A build's and a publication's events: who is told, the addresses administrators keep, and
     // the link's choice of them in its settings and in its repository's file.
     'PipelineEventWriterTests', 'PipelineLinkWiringTests', 'PipelineWebhookAdminTests',
+    // Their delivery: routed, judged again, signed, sent once, retried, paused; the address check on
+    // the connection; and nothing sent about a protected cave.
+    'PipelineWebhookDeliveryTests', 'PipelineWebhookAddressTests', 'PipelineWebhookProtectionTests',
     // The schema's update that brought the outbox, the addresses and the shares, over a database with links.
     'PipelineDataOutMigrationTests',
   ],
@@ -936,9 +939,9 @@ export const crossCutting = {
     'PipelineOwnerTests', 'PipelineProjectTests', 'PipelineRightsTests', 'PipelineRunTests',
     'PipelineSettingsTests', 'PipelineSeveralCavesTests', 'PipelineSlotLayerTests',
     'PipelineSlotSheetTests', 'PipelineTemplateTests', 'PipelineTherionBuildTests',
-    'PipelineValidateTests', 'PipelineWebhookAdminTests', 'PlacePointProtectionTests',
-    'PlacePointWriteTests', 'PlaceStationTests', 'ProcessingProfileTests',
-    'ProcessingProfileTransferTests', 'ProcessingProfileUseTests',
+    'PipelineValidateTests', 'PipelineWebhookAdminTests', 'PipelineWebhookProtectionTests',
+    'PlacePointProtectionTests', 'PlacePointWriteTests', 'PlaceStationTests',
+    'ProcessingProfileTests', 'ProcessingProfileTransferTests', 'ProcessingProfileUseTests',
     'PublicTripMomentPicturesTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
     'RenderNodeApiTests', 'ReportTemplateTests', 'ResLinkApiTests',
     'RosterFullAdministratorsGuardTests', 'RosterTrusteeRightsBoundTests', 'SavedFilterTests',
@@ -1008,11 +1011,11 @@ export const crossCutting = {
     'PipelineRunTests', 'PipelineSeveralCavesTests', 'PipelineSeveralTargetsTests',
     'PipelineSlotDocumentTests', 'PipelineSlotLayerTests', 'PipelineSlotModelTests',
     'PipelineSlotProvenanceTests', 'PipelineSlotSheetTests', 'PipelineTemplateTests',
-    'PipelineTherionBuildTests', 'PipelineTrialBuildTests', 'PlacePointProtectionTests',
-    'PlacePointWriteTests', 'PlaceStationProtectionTests', 'PlaceStationTests',
-    'PolygonMorphometryTests', 'ProcessingProfileUseTests', 'ProtectedCaveSlotDocumentTests',
-    'ProtectionDepthTests', 'PublicTripCachingTests', 'PublicTripDepthPlacesTests',
-    'PublicTripDiagnosticsTests', 'PublicTripMomentPicturesTests',
+    'PipelineTherionBuildTests', 'PipelineTrialBuildTests', 'PipelineWebhookProtectionTests',
+    'PlacePointProtectionTests', 'PlacePointWriteTests', 'PlaceStationProtectionTests',
+    'PlaceStationTests', 'PolygonMorphometryTests', 'ProcessingProfileUseTests',
+    'ProtectedCaveSlotDocumentTests', 'ProtectionDepthTests', 'PublicTripCachingTests',
+    'PublicTripDepthPlacesTests', 'PublicTripDiagnosticsTests', 'PublicTripMomentPicturesTests',
     'PublicTripPlannedReturnTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
     'PublishedNamesNowhereTests', 'PublishedSurveyBoundsTests', 'RegistryStatisticsTests',
     'RelativeAltitudeTests', 'RequestValidationGapTests', 'ResLinkApiTests',
