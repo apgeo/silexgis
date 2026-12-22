@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.GitAccess;
 using SilexGis.Infrastructure.GitServer;
+using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Features.GitAccess;
 
@@ -30,6 +34,7 @@ public static class GitServerAdminEndpoints
             .WithSummary("How the git server stands: its version, the last reconciliation, what is on it that SilexGIS did not make, and the hosted repositories. Full administrators only.");
         admin.MapPost("/sync", SyncAsync)
             .WithName("syncGitServer")
+            .Produces(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Queues a reconciliation of the git server now. Full administrators only; git_server.not_enabled (409) on an installation without one.");
@@ -51,6 +56,7 @@ public static class GitServerAdminEndpoints
         admin.MapPost("/accounts/{userId:guid}/revoke-tokens", RevokeTokensAsync)
             .WithName("revokeGitTokensOfAccount")
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Revokes every git token of one person, and deletes every token their account has on the git server. Full administrators only; git_server.not_enabled (409) on an installation without one.");
         return api;
@@ -59,6 +65,8 @@ public static class GitServerAdminEndpoints
     private static async Task<Results<Ok<GitServerAdminDto>, UnauthorizedHttpResult, ProblemHttpResult>> StateAsync(
         IAccessContextAccessor accessAccessor,
         IOptions<GitServerOptions> options,
+        SilexGisDbContext db,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -72,15 +80,41 @@ public static class GitServerAdminEndpoints
             return ApiProblems.Forbidden(ForbiddenCode);
         }
 
-        // The same as every other route says (GitServerGate): no git server here.
-        ArgumentNullException.ThrowIfNull(options);
+        var settings = options.Value;
+        if (!settings.Enabled)
+        {
+            return TypedResults.Ok(new GitServerAdminDto(
+                false, false, false, null, false, null, null, null, false, null, 0, [], [], 0, null, []));
+        }
+
+        var state = await db.GitServerStates.AsNoTracking().FirstOrDefaultAsync(s => s.Id == GitServerState.SingleId, ct);
+        var findings = GitServerFindings.Read(state?.Findings);
+        var now = clock.GetUtcNow();
+        var accounts = await db.GitAccounts.CountAsync(a => a.State == GitAccountState.Active, ct);
         return TypedResults.Ok(new GitServerAdminDto(
-            false, false, false, null, false, null, null, null, false, null, 0, [], [], 0, null, []));
+            true,
+            state?.VersionSeen is not null && state.LastSyncError != GitAccessCodes.ServerUnreachable,
+            state is { AdoptedAt: null, LastSyncError: GitAccessCodes.ServerInUse },
+            state?.VersionSeen,
+            GitServerBootstrap.VersionTested(state?.VersionSeen),
+            settings.PublicUrl,
+            state?.LastSyncAt,
+            state?.LastSyncOkAt,
+            GitServerBootstrap.IsStale(state?.LastSyncOkAt, settings.SyncInterval, now),
+            state?.LastSyncError,
+            accounts,
+            findings.UnknownAccounts,
+            findings.UnownedRepositories,
+            findings.TokensRemoved,
+            settings.MaxServerBytes,
+            []));
     }
 
     private static async Task<Results<Accepted, UnauthorizedHttpResult, ProblemHttpResult>> SyncAsync(
         IAccessContextAccessor accessAccessor,
         IOptions<GitServerOptions> options,
+        SilexGisDbContext db,
+        GitServerSyncQueue queue,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -89,7 +123,19 @@ public static class GitServerAdminEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return ctx.IsFullAdmin ? GitServerGate.Refusal(options.Value)! : ApiProblems.Forbidden(ForbiddenCode);
+        if (!ctx.IsFullAdmin)
+        {
+            return ApiProblems.Forbidden(ForbiddenCode);
+        }
+
+        // Asked for even while the server is found in use: the run is what looks again.
+        if (!options.Value.Enabled)
+        {
+            return GitServerGate.NotEnabled();
+        }
+
+        await queue.NowAsync(ct);
+        return TypedResults.Accepted((string?)null);
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteRepositoryAsync(
@@ -107,7 +153,8 @@ public static class GitServerAdminEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return ctx.IsFullAdmin ? GitServerGate.Refusal(options.Value)! : ApiProblems.Forbidden(ForbiddenCode);
+        ArgumentNullException.ThrowIfNull(options);
+        return ctx.IsFullAdmin ? GitServerGate.NotEnabled() : ApiProblems.Forbidden(ForbiddenCode);
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> RemoveCaveAsync(
@@ -126,13 +173,18 @@ public static class GitServerAdminEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return ctx.IsFullAdmin ? GitServerGate.Refusal(options.Value)! : ApiProblems.Forbidden(ForbiddenCode);
+        ArgumentNullException.ThrowIfNull(options);
+        return ctx.IsFullAdmin ? GitServerGate.NotEnabled() : ApiProblems.Forbidden(ForbiddenCode);
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> RevokeTokensAsync(
         Guid userId,
         IAccessContextAccessor accessAccessor,
         IOptions<GitServerOptions> options,
+        SilexGisDbContext db,
+        GitServerBootstrap bootstrap,
+        GitTokens tokens,
+        GitServerSyncQueue queue,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -141,6 +193,22 @@ public static class GitServerAdminEndpoints
             return TypedResults.Unauthorized();
         }
 
-        return ctx.IsFullAdmin ? GitServerGate.Refusal(options.Value)! : ApiProblems.Forbidden(ForbiddenCode);
+        if (!ctx.IsFullAdmin)
+        {
+            return ApiProblems.Forbidden(ForbiddenCode);
+        }
+
+        if (await GitServerGate.RefusalAsync(options.Value, db, bootstrap, ct) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (await tokens.RevokeAllAsync(userId, ct) is { } code)
+        {
+            return ApiProblems.NotFound(code);
+        }
+
+        await queue.NowAsync(ct);
+        return TypedResults.NoContent();
     }
 }

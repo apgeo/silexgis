@@ -48,6 +48,10 @@ public static class NotificationTargetPolicy
                 + "the mailbox that was taken away.",
             [MessageTemplateCatalog.NotifySecurityTwoFactorDisabled] =
                 "About the account itself: there is no object with a page to open.",
+            [MessageTemplateCatalog.NotifyGitTokenCreated] =
+                "About the account itself: a token has no page to open.",
+            [MessageTemplateCatalog.NotifyGitTokenRevoked] =
+                "About the account itself: a token has no page to open.",
             [MessageTemplateCatalog.NotifyJobCompleted] =
                 "Temporary. A geofile import and a raster conversion name their geofile or map, but "
                 + "the other kinds of job (a terrain build, an account export, a basemap extract, "

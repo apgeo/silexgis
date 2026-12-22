@@ -261,6 +261,12 @@ public static class MessageTemplateCatalog
 
     public const string NotifySecurityTwoFactorDisabled = "notify.security-two-factor-disabled";
 
+    /// <summary>Tells an account holder that a git token was made for their account on the installation's git server.</summary>
+    public const string NotifyGitTokenCreated = "notify.git-token-created";
+
+    /// <summary>Tells an account holder that one of their git tokens was revoked.</summary>
+    public const string NotifyGitTokenRevoked = "notify.git-token-revoked";
+
     /// <summary>The daily summary. Its lines are the other messages' own subjects.</summary>
     public const string NotifyDigest = "notify.digest";
 
@@ -1861,6 +1867,70 @@ public static class MessageTemplateCatalog
                     Parola este acum singurul lucru care îl protejează.
 
                     Dacă nu tu ai făcut acest lucru, reactiveaz-o și schimbă-ți parola:
+
+                    {siteUrl}
+                    """),
+            }),
+
+        // A git token is a credential of the same weight as a password for whoever holds it: the
+        // holder is told of each one made and each one revoked, by name, and by nothing else.
+        new(
+            NotifyGitTokenCreated,
+            MessageChannel.Email,
+            "Tells an account holder that a git token was made for their account on the installation's git server.",
+            [AppName, DisplayName, "tokenName", SiteUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A git token was made for your {appName} account",
+                    """
+                    Hello {displayName},
+
+                    A git token named {tokenName} was made for your account.
+
+                    If that was not you, revoke it on your account's git access page and change your
+                    password:
+
+                    {siteUrl}
+                    """),
+                ["ro"] = new(
+                    "A fost creat un token git pentru contul tău {appName}",
+                    """
+                    Bună ziua {displayName},
+
+                    A fost creat un token git numit {tokenName} pentru contul tău.
+
+                    Dacă nu tu ai făcut acest lucru, revocă-l din pagina de acces git a
+                    contului tău și schimbă-ți parola:
+
+                    {siteUrl}
+                    """),
+            }),
+
+        new(
+            NotifyGitTokenRevoked,
+            MessageChannel.Email,
+            "Tells an account holder that one of their git tokens was revoked.",
+            [AppName, DisplayName, "tokenName", SiteUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A git token of your {appName} account was revoked",
+                    """
+                    Hello {displayName},
+
+                    The git token named {tokenName} was revoked. A git client that still uses it is
+                    refused from now on.
+
+                    {siteUrl}
+                    """),
+                ["ro"] = new(
+                    "Un token git al contului tău {appName} a fost revocat",
+                    """
+                    Bună ziua {displayName},
+
+                    Tokenul git numit {tokenName} a fost revocat. Un client git care îl
+                    folosește încă este refuzat de acum înainte.
 
                     {siteUrl}
                     """),

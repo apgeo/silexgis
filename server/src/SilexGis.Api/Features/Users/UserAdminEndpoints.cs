@@ -15,6 +15,7 @@ using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Profiles;
 using SilexGis.Infrastructure.Identity;
 using SilexGis.Infrastructure.Permissions;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Rendering;
 
@@ -496,6 +497,7 @@ public static class UserAdminEndpoints
         UserManager<SilexGisUser> userManager,
         FullAdminGuard fullAdminGuard,
         IAccessContextAccessor accessAccessor,
+        GitServerSyncQueue gitServerSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -571,6 +573,13 @@ public static class UserAdminEndpoints
         // this change produced.
         // A stamp that did not move leaves the account's open sessions signed in past the lock, so a
         // failure here is said rather than swallowed; the lock itself is already in place.
+        // A lock closes the account's access on the installation's git server, and lifting it opens
+        // it again: told now rather than at the next interval.
+        if (wasLocked != request.Locked)
+        {
+            await gitServerSync.NowAsync(ct);
+        }
+
         if (!(await userManager.UpdateSecurityStampAsync(user)).Succeeded)
         {
             return ChangedMeanwhile();
@@ -671,6 +680,7 @@ public static class UserAdminEndpoints
         FullAdminGuard fullAdminGuard,
         IAccessContextAccessor accessAccessor,
         FlybyRenders renders,
+        GitServerSyncQueue gitServerSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -767,6 +777,10 @@ public static class UserAdminEndpoints
 
         await transaction.CommitAsync(ct);
         await renders.DeleteStoredPathsAsync(renderFiles);
+
+        // The account's git account went with it; its account on the git server, and every token
+        // there, go at the reconciliation this queues.
+        await gitServerSync.NowAsync(ct);
         return TypedResults.NoContent();
     }
 

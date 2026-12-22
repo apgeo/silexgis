@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SilexGis.Domain.GitAccess;
+using SilexGis.Infrastructure.Persistence;
+
+namespace SilexGis.Infrastructure.GitServer;
+
+/// <summary>Where the git server stands before anything is changed on it.</summary>
+public enum GitServerStanding
+{
+    /// <summary>The installation has no git server.</summary>
+    NotEnabled,
+
+    /// <summary>It did not answer; nothing was changed, and the next run tries again.</summary>
+    Unreachable,
+
+    /// <summary>
+    /// It holds accounts or repositories SilexGIS did not make, and SilexGIS has never taken it:
+    /// nothing is changed on it, and every route about it says so.
+    /// </summary>
+    InUse,
+
+    /// <summary>It is SilexGIS's own, its organisation is there, and the service account holds its token.</summary>
+    Ready,
+}
+
+/// <summary>
+/// The first look at the git server, and what has to be in place before anything else is asked of
+/// it: its version; whether it is SilexGIS's own; the organisation; the service account's own token.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>It looks before it touches.</b> The reconciliation forbids sign-in to every account no row
+/// names and closes every repository outside the organisation — on a git server somebody already
+/// uses, that is everybody and everything. So while SilexGIS has never taken the server, an account
+/// other than the service account, or any repository at all, stops everything here, and nothing is
+/// changed on the server. A server holding nothing of anybody else's is taken, once; after that the
+/// reconciliation's own inventory is what finds what SilexGIS did not make.
+/// </para>
+/// <para>
+/// <b>The service account's token.</b> Made for itself, of repository scope, with the password —
+/// the one call that needs the password for this — and held in memory only. The ones earlier
+/// starts made carry the same prefix and are deleted, so that only the running application's
+/// token lives.
+/// </para>
+/// <para>
+/// A git server that is not there is not an error of the application: the state says it did not
+/// answer, and the next run asks again.
+/// </para>
+/// </remarks>
+public sealed class GitServerBootstrap(
+    SilexGisDbContext db,
+    IGitServer server,
+    GitServiceSession session,
+    IOptions<GitServerOptions> options,
+    TimeProvider clock,
+    ILogger<GitServerBootstrap> logger)
+{
+    /// <summary>What the service account's own tokens are called on the server, before a number of their own.</summary>
+    public const string ServiceTokenPrefix = "silexgis-service-session-";
+
+    /// <summary>
+    /// Makes sure the server is SilexGIS's own and ready, doing only what is still missing, and says
+    /// where it stands. Writes the version and, when it stops, why, into the state row.
+    /// </summary>
+    public async Task<GitServerStanding> EnsureAsync(CancellationToken ct)
+    {
+        var settings = options.Value;
+        if (!settings.Enabled)
+        {
+            return GitServerStanding.NotEnabled;
+        }
+
+        var state = await GitServerSql.StateAsync(db, ct);
+        var info = await server.InfoAsync(ct);
+        state.UpdatedAt = clock.GetUtcNow();
+        if (!info.Reachable)
+        {
+            state.LastSyncError = GitAccessCodes.ServerUnreachable;
+            await db.SaveChangesAsync(ct);
+            return GitServerStanding.Unreachable;
+        }
+
+        state.VersionSeen = Truncate(info.Version, 40);
+
+        try
+        {
+            if (state.AdoptedAt is null)
+            {
+                if (await HoldsSomethingElseAsync(settings, ct))
+                {
+                    state.LastSyncError = GitAccessCodes.ServerInUse;
+                    await db.SaveChangesAsync(ct);
+                    logger.LogWarning("The git server holds accounts or repositories SilexGIS did not make; it is left as it is");
+                    return GitServerStanding.InUse;
+                }
+
+                state.AdoptedAt = clock.GetUtcNow();
+                if (state.LastSyncError == GitAccessCodes.ServerInUse)
+                {
+                    state.LastSyncError = null;
+                }
+
+                logger.LogInformation("The git server held nothing SilexGIS did not make; it is now SilexGIS's own");
+            }
+
+            await db.SaveChangesAsync(ct);
+            if (session.Token is null)
+            {
+                await server.EnsureOrganizationAsync(ct);
+                await MakeServiceTokenAsync(settings, ct);
+            }
+
+            return GitServerStanding.Ready;
+        }
+        catch (GitServerException e) when (e.Failure == GitServerFailure.Unreachable)
+        {
+            state.LastSyncError = GitAccessCodes.ServerUnreachable;
+            await db.SaveChangesAsync(ct);
+            return GitServerStanding.Unreachable;
+        }
+    }
+
+    private async Task<bool> HoldsSomethingElseAsync(GitServerOptions settings, CancellationToken ct)
+    {
+        var known = await db.GitAccounts.AsNoTracking()
+            .Where(a => a.RemoteId != null)
+            .Select(a => a.RemoteId!.Value)
+            .ToListAsync(ct);
+        var users = await server.ListUsersAsync(ct);
+        if (users.Any(u => !IsService(u, settings) && !known.Contains(u.Id)))
+        {
+            return true;
+        }
+
+        var ours = await db.GitHostedRepositories.AsNoTracking()
+            .Where(r => r.RemoteId != null)
+            .Select(r => r.RemoteId!.Value)
+            .ToListAsync(ct);
+        var repositories = await server.ListAllRepositoriesAsync(ct);
+        return repositories.Any(r => !ours.Contains(r.Id));
+    }
+
+    private async Task MakeServiceTokenAsync(GitServerOptions settings, CancellationToken ct)
+    {
+        var users = await server.ListUsersAsync(ct);
+        var service = users.FirstOrDefault(u => IsService(u, settings))
+            ?? throw new GitServerException(GitServerFailure.Unauthorized);
+        foreach (var earlier in await server.ListTokensAsync(service.Id, ct))
+        {
+            if (earlier.Name.StartsWith(ServiceTokenPrefix, StringComparison.Ordinal))
+            {
+                await server.DeleteTokenAsync(service.Id, earlier.Id, ct);
+            }
+        }
+
+        var made = await server.CreateTokenAsync(
+            service.Id, ServiceTokenPrefix + Guid.CreateVersion7().ToString("N"), GitTokenAccess.Write, ct);
+        session.Use(made.Secret ?? throw new GitServerException(GitServerFailure.Refused));
+    }
+
+    /// <summary>The version line this release was tested with; another is said, never refused.</summary>
+    public const string TestedVersionPrefix = "15.0.";
+
+    /// <summary>Whether a version the server answered is of the line this release was tested with.</summary>
+    public static bool VersionTested(string? version) =>
+        version is not null && version.StartsWith(TestedVersionPrefix, StringComparison.Ordinal);
+
+    /// <summary>Whether the last good reconciliation is older than three intervals — or there never was one.</summary>
+    public static bool IsStale(DateTimeOffset? lastOk, TimeSpan interval, DateTimeOffset now) =>
+        lastOk is not { } ok || now - ok > interval * 3;
+
+    /// <summary>Whether an account on the server is the service account SilexGIS administers it with.</summary>
+    public static bool IsService(GitRemoteUser user, GitServerOptions settings)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(settings);
+        return string.Equals(user.Username, settings.ServiceUser, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? Truncate(string? value, int max) =>
+        value is null || value.Length <= max ? value : value[..max];
+}

@@ -31,9 +31,13 @@ public static partial class GitServerRegistration
                 AllowAutoRedirect = false,
                 UseProxy = false,
             });
+        services.AddSingleton<GitServiceSession>();
         services.AddSingleton<ForgejoGitServer>();
         services.AddSingleton<IGitServer>(sp => sp.GetRequiredService<ForgejoGitServer>());
+        services.AddScoped<GitServerSyncQueue>();
+        services.AddScoped<GitServerBootstrap>();
         services.AddHostedService<GitServerWorker>();
+        services.AddHostedService<GitServerScheduler>();
         return services;
     }
 }

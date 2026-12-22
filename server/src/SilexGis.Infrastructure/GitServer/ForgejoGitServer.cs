@@ -31,7 +31,8 @@ namespace SilexGis.Infrastructure.GitServer;
 /// and status only.
 /// </para>
 /// </remarks>
-public sealed partial class ForgejoGitServer(IHttpClientFactory clients, IOptions<GitServerOptions> options) : IGitServer
+public sealed partial class ForgejoGitServer(
+    IHttpClientFactory clients, IOptions<GitServerOptions> options, GitServiceSession? session = null) : IGitServer
 {
     public const string HttpClientName = "git-server";
 
@@ -44,7 +45,7 @@ public sealed partial class ForgejoGitServer(IHttpClientFactory clients, IOption
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private volatile string? serviceToken;
+    private readonly GitServiceSession session = session ?? new GitServiceSession();
 
     private GitServerOptions Options => options.Value;
 
@@ -59,7 +60,7 @@ public sealed partial class ForgejoGitServer(IHttpClientFactory clients, IOption
     }
 
     /// <summary>The service account's own token, made at start; kept in memory only.</summary>
-    internal void UseServiceToken(string token) => serviceToken = token;
+    internal void UseServiceToken(string token) => session.Use(token);
 
     public async Task<GitServerInfo> InfoAsync(CancellationToken ct)
     {
@@ -77,9 +78,10 @@ public sealed partial class ForgejoGitServer(IHttpClientFactory clients, IOption
     private Task<T> GetAsync<T>(string path, Credential credential, CancellationToken ct) =>
         SendAsync<T>(HttpMethod.Get, path, body: null, credential, ct);
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, Credential credential, CancellationToken ct)
+    private async Task<T> SendAsync<T>(
+        HttpMethod method, string path, object? body, Credential credential, CancellationToken ct, Refusal? refusal = null)
     {
-        using var response = await SendAsync(method, path, body, credential, ct);
+        using var response = await SendAsync(method, path, body, credential, ct, refusal);
         try
         {
             return await response.Content.ReadFromJsonAsync<T>(Json, ct)
@@ -92,11 +94,19 @@ public sealed partial class ForgejoGitServer(IHttpClientFactory clients, IOption
     }
 
     /// <summary>
+    /// Reads a refusal's words inside this class to tell apart answers the server gives one status
+    /// for — a name taken from a name refused — and answers the failure it means, or null for the
+    /// status's own. The words go no further than this.
+    /// </summary>
+    private delegate GitServerFailure? Refusal(HttpStatusCode status, string words);
+
+    /// <summary>
     /// One call, under <c>/api/v1</c>. Answers the response when the server said yes; throws the typed
-    /// failure otherwise, with the response's body left unread.
+    /// failure otherwise, with the response's body left unread unless <paramref name="refusal"/> asks
+    /// to read it.
     /// </summary>
     private async Task<HttpResponseMessage> SendAsync(
-        HttpMethod method, string path, object? body, Credential credential, CancellationToken ct)
+        HttpMethod method, string path, object? body, Credential credential, CancellationToken ct, Refusal? refusal = null)
     {
         using var request = new HttpRequestMessage(method, "api/v1/" + path);
         request.Headers.Authorization = Authorization(credential);
@@ -128,9 +138,22 @@ public sealed partial class ForgejoGitServer(IHttpClientFactory clients, IOption
         }
 
         var status = response.StatusCode;
+        GitServerFailure? named = null;
+        if (refusal is not null)
+        {
+            named = refusal(status, await WordsAsync(response, ct));
+        }
+
         response.Dispose();
+        if (status == HttpStatusCode.Unauthorized && credential == Credential.ServiceToken && session.Token is not null)
+        {
+            // The token was deleted on the server — a restore of an older volume, an operator's
+            // hand — so the next start of a run makes a new one rather than failing until a restart.
+            session.Forget();
+        }
+
         throw new GitServerException(
-            status switch
+            named ?? status switch
             {
                 HttpStatusCode.Unauthorized => GitServerFailure.Unauthorized,
                 HttpStatusCode.NotFound => GitServerFailure.NotFound,
@@ -144,12 +167,49 @@ public sealed partial class ForgejoGitServer(IHttpClientFactory clients, IOption
 
     private HttpClient Client() => clients.CreateClient(HttpClientName);
 
-    // A call of the other two parts that is not there yet.
-    private static NotSupportedException NotYet() => new("This call to the git server is not available in this build.");
+    // A refusal's words, at most a few kilobytes of them, read only to tell two refusals apart.
+    private static async Task<string> WordsAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var text = await response.Content.ReadAsStringAsync(ct);
+            return text.Length > 4096 ? text[..4096] : text;
+        }
+        catch (HttpRequestException)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>Every page of a list the server answers fifty at a time.</summary>
+    private async Task<List<T>> PagesAsync<T>(string path, Credential credential, CancellationToken ct)
+    {
+        var all = new List<T>();
+        var separator = path.Contains('?', StringComparison.Ordinal) ? '&' : '?';
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            var batch = await GetAsync<List<T>>($"{path}{separator}limit={PageSize}&page={page}", credential, ct);
+            all.AddRange(batch);
+            if (batch.Count < PageSize)
+            {
+                return all;
+            }
+        }
+
+        // A list longer than this is no server of SilexGIS's own: refused rather than read in part,
+        // since a part read as the whole would let what is beyond it stand.
+        throw new GitServerException(GitServerFailure.Refused);
+    }
+
+    private const int PageSize = 50;
+
+    private const int MaxPages = 400;
+
+    private static string Segment(string value) => Uri.EscapeDataString(value);
 
     private AuthenticationHeaderValue Authorization(Credential credential)
     {
-        var token = serviceToken;
+        var token = session.Token;
         if (credential == Credential.ServiceToken && token is not null)
         {
             return new AuthenticationHeaderValue("token", token);
