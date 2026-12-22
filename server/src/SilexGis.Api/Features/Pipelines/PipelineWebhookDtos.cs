@@ -91,3 +91,14 @@ public static class WebhookScopes
     public const string Club = "club";
     public const string Installation = "installation";
 }
+
+/// <summary>
+/// One delivery of an event to an outside address, to read. The repository, and why the delivery was
+/// withheld, only for a caller who may see that repository and place the caves it was judged by.
+/// </summary>
+public sealed record WebhookDeliveryDto(
+    Guid Id, string EventType, DateTimeOffset CreatedAt, string Status, int Attempts, DateTimeOffset? NextAttemptAt,
+    int? ResponseStatus, string? ErrorCode, Guid? ProjectId, string? ProjectName);
+
+/// <summary>The check that was queued: its delivery's id.</summary>
+public sealed record WebhookTestDto(Guid DeliveryId);

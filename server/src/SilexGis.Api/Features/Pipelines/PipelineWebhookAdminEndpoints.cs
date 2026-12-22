@@ -79,6 +79,7 @@ public static class PipelineWebhookAdminEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("Removes an outside address and its deliveries. Needs Write on the settings.");
+        admin.MapPipelineWebhookDeliveryEndpoints();
         return api;
     }
 

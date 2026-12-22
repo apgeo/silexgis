@@ -318,6 +318,13 @@ public static class MessageTemplateCatalog
     public const string NotifyCaveMapUpdated = "notify.cave-map-updated";
 
     /// <summary>
+    /// An outside address that linked repositories tell about their builds stopped by itself: it
+    /// failed too many times, said it is gone, or its secret can no longer be read. To the account
+    /// that last changed it; names the address, and the page it links to says why.
+    /// </summary>
+    public const string NotifyPipelineWebhookPaused = "notify.pipeline-webhook-paused";
+
+    /// <summary>
     /// A build of a repository linked to a cave made a release that waits to be published. To the
     /// people given Publish on the link; names the link, the cave and the release's number.
     /// </summary>
@@ -2180,6 +2187,41 @@ public static class MessageTemplateCatalog
 
                     Harta peșterii {caveName} a fost actualizată pe {appName}. Primești acest mesaj
                     pentru că urmărești această peșteră; pagina peșterii o arată:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        new(
+            NotifyPipelineWebhookPaused,
+            MessageChannel.Email,
+            "An outside address that repository builds are told to paused itself.",
+            [AppName, DisplayName, "endpointName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Messages to {endpointName} are paused",
+                    """
+                    Hello {displayName},
+
+                    {appName} stopped sending messages to the outside address {endpointName}: it
+                    failed too many times in a row, answered that it is gone, or its secret can no
+                    longer be read. The page of outside addresses says why, and has Resume:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Mesajele către {endpointName} sunt în pauză",
+                    """
+                    Bună ziua {displayName},
+
+                    {appName} a oprit trimiterea mesajelor către adresa externă {endpointName}: a
+                    eșuat de prea multe ori la rând, a răspuns că nu mai există sau secretul ei nu
+                    mai poate fi citit. Pagina adreselor externe arată de ce și are butonul Reia:
 
                     {url}
 

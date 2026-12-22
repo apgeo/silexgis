@@ -124,6 +124,37 @@ public static class PipelineEventWriter
         });
     }
 
+    /// <summary>
+    /// Adds a check for one outside address, routed at once: the event, which names the address and
+    /// no link, and its one delivery, due now. Answers the delivery's id.
+    /// </summary>
+    /// <param name="db">The caller's context; its save writes both rows.</param>
+    /// <param name="endpoint">The address to check.</param>
+    /// <param name="now">The application's clock.</param>
+    public static Guid Ping(SilexGisDbContext db, PipelineWebhookEndpoint endpoint, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(endpoint);
+        var check = new PipelineEvent
+        {
+            Type = PipelineEventTypes.Ping,
+            EndpointId = endpoint.Id,
+            Facts = "{}",
+            CreatedAt = now,
+            RoutedAt = now,
+        };
+        var delivery = new PipelineWebhookDelivery
+        {
+            PipelineEventId = check.Id,
+            PipelineWebhookEndpointId = endpoint.Id,
+            NotBefore = now,
+            CreatedAt = now,
+        };
+        db.PipelineEvents.Add(check);
+        db.PipelineWebhookDeliveries.Add(delivery);
+        return delivery.Id;
+    }
+
     /// <summary>The word a message uses for how a build ended; null for a state that is not an end.</summary>
     private static string? StatusWord(PipelineStatus status) =>
         status switch
