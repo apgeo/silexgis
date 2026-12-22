@@ -5830,6 +5830,145 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("pipeline_artefacts", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineDataState", b =>
+                {
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.Property<DateTimeOffset?>("AllowedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("allowed_at");
+
+                    b.Property<Guid?>("AllowedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("allowed_by");
+
+                    b.Property<string>("Counts")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("counts")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("error_code");
+
+                    b.Property<Guid?>("FilterModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("filter_model_id");
+
+                    b.Property<DateTimeOffset?>("FilterModelReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("filter_model_read_at");
+
+                    b.Property<Guid?>("PipelinePublicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_publication_id");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<string>("Sha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256")
+                        .IsFixedLength();
+
+                    b.Property<Guid?>("StationsModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stations_model_id");
+
+                    b.Property<DateTimeOffset?>("StationsReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stations_read_at");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("PipelineProjectId", "TargetId")
+                        .HasName("pk_pipeline_data_states");
+
+                    b.HasIndex(new[] { "AllowedBy" }, "ix_pipeline_data_states_allowed_by")
+                        .HasDatabaseName("ix_pipeline_data_states_allowed_by");
+
+                    b.HasIndex(new[] { "FilterModelId" }, "ix_pipeline_data_states_filter_model_id")
+                        .HasDatabaseName("ix_pipeline_data_states_filter_model_id");
+
+                    b.HasIndex(new[] { "PipelinePublicationId" }, "ix_pipeline_data_states_publication_id")
+                        .HasDatabaseName("ix_pipeline_data_states_publication_id");
+
+                    b.HasIndex(new[] { "StationsModelId" }, "ix_pipeline_data_states_stations_model_id")
+                        .HasDatabaseName("ix_pipeline_data_states_stations_model_id");
+
+                    b.ToTable("pipeline_data_states", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("EndpointId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("endpoint_id");
+
+                    b.Property<string>("Facts")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("facts");
+
+                    b.Property<Guid?>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<DateTimeOffset?>("RoutedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("routed_at");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_events");
+
+                    b.HasIndex(new[] { "CreatedAt" }, "ix_pipeline_events_created_at")
+                        .HasDatabaseName("ix_pipeline_events_created_at");
+
+                    b.HasIndex(new[] { "EndpointId" }, "ix_pipeline_events_endpoint_id")
+                        .HasDatabaseName("ix_pipeline_events_endpoint_id");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "CreatedAt" }, "ix_pipeline_events_project_created")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_pipeline_events_project_created");
+
+                    b.HasIndex(new[] { "Id" }, "ix_pipeline_events_unrouted")
+                        .HasDatabaseName("ix_pipeline_events_unrouted")
+                        .HasFilter("routed_at IS NULL");
+
+                    b.ToTable("pipeline_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pipeline_events_ping", "(type = 'ping') = (pipeline_project_id IS NULL) AND (type = 'ping') = (endpoint_id IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProject", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5881,6 +6020,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("definition");
+
+                    b.Property<string>("EventEndpoints")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("event_endpoints");
 
                     b.Property<short>("Kind")
                         .HasColumnType("smallint")
@@ -6568,6 +6711,174 @@ namespace SilexGis.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("Audience")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("audience");
+
+                    b.PrimitiveCollection<Guid[]>("CoveredCaves")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("covered_caves");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid?>("OpenedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by");
+
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<DateTimeOffset?>("ProtectedAcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("protected_acknowledged_at");
+
+                    b.Property<Guid?>("ProtectedAcknowledgedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("protected_acknowledged_by");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid?>("RevokedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revoked_by");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("TokenProtected")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("token_protected");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_shares");
+
+                    b.HasIndex(new[] { "CreatedBy" }, "ix_pipeline_shares_created_by")
+                        .HasDatabaseName("ix_pipeline_shares_created_by");
+
+                    b.HasIndex(new[] { "OpenedBy" }, "ix_pipeline_shares_opened_by")
+                        .HasDatabaseName("ix_pipeline_shares_opened_by");
+
+                    b.HasIndex(new[] { "PipelineProjectId" }, "ix_pipeline_shares_project_id")
+                        .HasDatabaseName("ix_pipeline_shares_project_id");
+
+                    b.HasIndex(new[] { "ProtectedAcknowledgedBy" }, "ix_pipeline_shares_protected_acknowledged_by")
+                        .HasDatabaseName("ix_pipeline_shares_protected_acknowledged_by");
+
+                    b.HasIndex(new[] { "RevokedBy" }, "ix_pipeline_shares_revoked_by")
+                        .HasDatabaseName("ix_pipeline_shares_revoked_by");
+
+                    b.HasIndex(new[] { "TokenHash" }, "ux_pipeline_shares_token_hash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_shares_token_hash");
+
+                    b.ToTable("pipeline_shares", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pipeline_shares_acknowledged", "protected_acknowledged_by IS NULL OR protected_acknowledged_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_pipeline_shares_audience", "audience = 0");
+                        });
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineShareItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("OutputId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("output_id");
+
+                    b.Property<Guid?>("PipelinePublicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_publication_id");
+
+                    b.Property<Guid>("PipelineShareId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_share_id");
+
+                    b.Property<short>("Position")
+                        .HasColumnType("smallint")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_share_items");
+
+                    b.HasIndex(new[] { "PipelinePublicationId" }, "ix_pipeline_share_items_publication_id")
+                        .HasDatabaseName("ix_pipeline_share_items_publication_id");
+
+                    b.HasIndex(new[] { "PipelineShareId", "Slug" }, "ux_pipeline_share_items_share_slug")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_share_items_share_slug");
+
+                    b.ToTable("pipeline_share_items", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSlot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6721,6 +7032,76 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDatabaseName("ix_pipeline_stages_release_id");
 
                     b.ToTable("pipeline_stages", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStationBinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<Guid?>("FeatureId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("feature_id");
+
+                    b.Property<short>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<bool>("Present")
+                        .HasColumnType("boolean")
+                        .HasColumnName("present");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<string>("StationName")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("station_name");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_station_bindings");
+
+                    b.HasIndex(new[] { "DecidedBy" }, "ix_pipeline_station_bindings_decided_by")
+                        .HasDatabaseName("ix_pipeline_station_bindings_decided_by");
+
+                    b.HasIndex(new[] { "FeatureId" }, "ix_pipeline_station_bindings_feature_id")
+                        .HasDatabaseName("ix_pipeline_station_bindings_feature_id");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "TargetId", "Kind", "StationName" }, "ux_pipeline_station_bindings_station")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_station_bindings_station");
+
+                    b.ToTable("pipeline_station_bindings", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepAttempt", b =>
@@ -7034,6 +7415,222 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("pipeline_step_runs", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSurveyPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CaverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("caver_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("Given")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("given");
+
+                    b.Property<short>("Match")
+                        .HasColumnType("smallint")
+                        .HasColumnName("match");
+
+                    b.Property<short?>("MatchRung")
+                        .HasColumnType("smallint")
+                        .HasColumnName("match_rung");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name_key");
+
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<bool>("Present")
+                        .HasColumnType("boolean")
+                        .HasColumnName("present");
+
+                    b.Property<Guid?>("ProposedCaverId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proposed_caver_id");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Surname")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("surname");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_survey_people");
+
+                    b.HasIndex(new[] { "CaverId" }, "ix_pipeline_survey_people_caver_id")
+                        .HasDatabaseName("ix_pipeline_survey_people_caver_id");
+
+                    b.HasIndex(new[] { "DecidedBy" }, "ix_pipeline_survey_people_decided_by")
+                        .HasDatabaseName("ix_pipeline_survey_people_decided_by");
+
+                    b.HasIndex(new[] { "ProposedCaverId" }, "ix_pipeline_survey_people_proposed_caver_id")
+                        .HasDatabaseName("ix_pipeline_survey_people_proposed_caver_id");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "NameKey" }, "ux_pipeline_survey_people_project_name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_survey_people_project_name");
+
+                    b.ToTable("pipeline_survey_people", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSurveySession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<decimal?>("DuplicateLengthM")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("duplicate_length_m");
+
+                    b.Property<DateOnly?>("ExploDate")
+                        .HasColumnType("date")
+                        .HasColumnName("explo_date");
+
+                    b.Property<decimal?>("LengthM")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("length_m");
+
+                    b.Property<Guid>("PipelineProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_project_id");
+
+                    b.Property<bool>("Present")
+                        .HasColumnType("boolean")
+                        .HasColumnName("present");
+
+                    b.Property<string>("SessionKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("session_key");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<decimal?>("SurfaceLengthM")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("surface_length_m");
+
+                    b.Property<string>("SurveyFullName")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("survey_full_name");
+
+                    b.Property<string>("SurveyTitle")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("survey_title");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("title");
+
+                    b.Property<DateOnly?>("TopoDate")
+                        .HasColumnType("date")
+                        .HasColumnName("topo_date");
+
+                    b.Property<Guid?>("TripLogId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trip_log_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_survey_sessions");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "TargetId", "TopoDate" }, "ix_pipeline_survey_sessions_date")
+                        .HasDatabaseName("ix_pipeline_survey_sessions_date");
+
+                    b.HasIndex(new[] { "DecidedBy" }, "ix_pipeline_survey_sessions_decided_by")
+                        .HasDatabaseName("ix_pipeline_survey_sessions_decided_by");
+
+                    b.HasIndex(new[] { "TripLogId" }, "ix_pipeline_survey_sessions_trip_log_id")
+                        .HasDatabaseName("ix_pipeline_survey_sessions_trip_log_id");
+
+                    b.HasIndex(new[] { "PipelineProjectId", "TargetId", "SessionKey" }, "ux_pipeline_survey_sessions_key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_survey_sessions_key");
+
+                    b.ToTable("pipeline_survey_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSurveySessionPerson", b =>
+                {
+                    b.Property<Guid>("PipelineSurveySessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_survey_session_id");
+
+                    b.Property<Guid>("PipelineSurveyPersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_survey_person_id");
+
+                    b.Property<short>("Role")
+                        .HasColumnType("smallint")
+                        .HasColumnName("role");
+
+                    b.HasKey("PipelineSurveySessionId", "PipelineSurveyPersonId", "Role")
+                        .HasName("pk_pipeline_survey_session_people");
+
+                    b.HasIndex(new[] { "PipelineSurveyPersonId" }, "ix_pipeline_survey_session_people_person_id")
+                        .HasDatabaseName("ix_pipeline_survey_session_people_person_id");
+
+                    b.ToTable("pipeline_survey_session_people", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineTemplateVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7138,6 +7735,198 @@ namespace SilexGis.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_pipeline_templates_name", "name LIKE 'local/%'");
 
                             t.HasCheckConstraint("ck_pipeline_templates_version", "version BETWEEN 1 AND 9999");
+                        });
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWebhookDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<DateTimeOffset>("NotBefore")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("not_before");
+
+                    b.Property<Guid>("PipelineEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_event_id");
+
+                    b.Property<Guid>("PipelineWebhookEndpointId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pipeline_webhook_endpoint_id");
+
+                    b.Property<short?>("ResponseStatus")
+                        .HasColumnType("smallint")
+                        .HasColumnName("response_status");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_webhook_deliveries");
+
+                    b.HasIndex(new[] { "Status", "NotBefore", "Id" }, "ix_pipeline_webhook_deliveries_due")
+                        .HasDatabaseName("ix_pipeline_webhook_deliveries_due");
+
+                    b.HasIndex(new[] { "PipelineWebhookEndpointId", "CreatedAt" }, "ix_pipeline_webhook_deliveries_endpoint_created")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_pipeline_webhook_deliveries_endpoint_created");
+
+                    b.HasIndex(new[] { "PipelineEventId", "PipelineWebhookEndpointId" }, "ux_pipeline_webhook_deliveries_event_endpoint")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_webhook_deliveries_event_endpoint");
+
+                    b.ToTable("pipeline_webhook_deliveries", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWebhookEndpoint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("active");
+
+                    b.Property<Guid?>("CavingGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("caving_group_id");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.PrimitiveCollection<string[]>("Events")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("character varying(40)[]")
+                        .HasColumnName("events")
+                        .HasDefaultValueSql("'{release.published}'::character varying(40)[]");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTimeOffset?>("LastFailureAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_failure_at");
+
+                    b.Property<DateTimeOffset?>("LastSuccessAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_success_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("PausedCode")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("paused_code");
+
+                    b.Property<DateTimeOffset?>("PausedSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_since");
+
+                    b.Property<DateTimeOffset?>("PreviousSecretUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_secret_until");
+
+                    b.Property<bool>("ProtectedCaves")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("protected_caves");
+
+                    b.Property<string>("ProtectedPreviousSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("protected_previous_secret");
+
+                    b.Property<string>("ProtectedSecret")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protected_secret");
+
+                    b.Property<short>("Scope")
+                        .HasColumnType("smallint")
+                        .HasColumnName("scope");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_webhook_endpoints");
+
+                    b.HasIndex(new[] { "CavingGroupId" }, "ix_pipeline_webhook_endpoints_caving_group_id")
+                        .HasDatabaseName("ix_pipeline_webhook_endpoints_caving_group_id");
+
+                    b.HasIndex(new[] { "CreatedBy" }, "ix_pipeline_webhook_endpoints_created_by")
+                        .HasDatabaseName("ix_pipeline_webhook_endpoints_created_by");
+
+                    b.HasIndex(new[] { "UpdatedBy" }, "ix_pipeline_webhook_endpoints_updated_by")
+                        .HasDatabaseName("ix_pipeline_webhook_endpoints_updated_by");
+
+                    b.HasIndex(new[] { "Key" }, "ux_pipeline_webhook_endpoints_key")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_webhook_endpoints_key");
+
+                    b.ToTable("pipeline_webhook_endpoints", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pipeline_webhook_endpoints_previous_secret", "(protected_previous_secret IS NULL) = (previous_secret_until IS NULL)");
+
+                            t.HasCheckConstraint("ck_pipeline_webhook_endpoints_scope", "scope IN (0, 1) AND (scope = 0) = (caving_group_id IS NOT NULL)");
                         });
                 });
 
@@ -13384,6 +14173,55 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_pipeline_artefacts_pipeline_step_runs_pipeline_step_run_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineDataState", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("AllowedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_data_states_users_allowed_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.SurveyModel", null)
+                        .WithMany()
+                        .HasForeignKey("FilterModelId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_data_states_survey_models_filter_model_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_data_states_pipeline_projects_pipeline_project_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelinePublication", null)
+                        .WithMany()
+                        .HasForeignKey("PipelinePublicationId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_data_states_pipeline_publications_pipeline_publica");
+
+                    b.HasOne("SilexGis.Domain.Entities.SurveyModel", null)
+                        .WithMany()
+                        .HasForeignKey("StationsModelId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_data_states_survey_models_stations_model_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineEvent", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelineWebhookEndpoint", null)
+                        .WithMany()
+                        .HasForeignKey("EndpointId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_pipeline_events_pipeline_webhook_endpoints_endpoint_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_pipeline_events_pipeline_projects_pipeline_project_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineProject", b =>
                 {
                     b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
@@ -13556,6 +14394,56 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_pipeline_runs_survey_uploads_survey_upload_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineShare", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_shares_users_created_by");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_shares_users_opened_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_shares_pipeline_projects_pipeline_project_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("ProtectedAcknowledgedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_shares_users_protected_acknowledged_by");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("RevokedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_shares_users_revoked_by");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineShareItem", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelinePublication", null)
+                        .WithMany()
+                        .HasForeignKey("PipelinePublicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_pipeline_share_items_pipeline_publications_pipeline_publica");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineShare", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineShareId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_share_items_pipeline_shares_pipeline_share_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSlot", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.Cave", null)
@@ -13640,6 +14528,28 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_pipeline_stages_pipeline_releases_pipeline_release_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStationBinding", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_station_bindings_users_decided_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.Feature", null)
+                        .WithMany()
+                        .HasForeignKey("FeatureId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_station_bindings_features_feature_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_station_bindings_pipeline_projects_pipeline_projec");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineStepAttempt", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.PipelineStepRun", null)
@@ -13676,6 +14586,73 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_pipeline_step_runs_pipeline_step_runs_reused_from_step_run_");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSurveyPerson", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.Caver", null)
+                        .WithMany()
+                        .HasForeignKey("CaverId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_survey_people_cavers_caver_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_survey_people_users_decided_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_survey_people_pipeline_projects_pipeline_project_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.Caver", null)
+                        .WithMany()
+                        .HasForeignKey("ProposedCaverId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_survey_people_cavers_proposed_caver_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSurveySession", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_survey_sessions_users_decided_by");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineProject", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_survey_sessions_pipeline_projects_pipeline_project");
+
+                    b.HasOne("SilexGis.Domain.Entities.TripLog", null)
+                        .WithMany()
+                        .HasForeignKey("TripLogId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_survey_sessions_trip_logs_trip_log_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineSurveySessionPerson", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelineSurveyPerson", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineSurveyPersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_survey_session_people_pipeline_survey_people_pipel");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineSurveySession", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineSurveySessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_survey_session_people_pipeline_survey_sessions_pip");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.PipelineTemplateVersion", b =>
                 {
                     b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
@@ -13683,6 +14660,44 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_pipeline_templates_users_created_by");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWebhookDelivery", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelineEvent", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_webhook_deliveries_pipeline_events_pipeline_event_");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineWebhookEndpoint", null)
+                        .WithMany()
+                        .HasForeignKey("PipelineWebhookEndpointId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_webhook_deliveries_pipeline_webhook_endpoints_pipe");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWebhookEndpoint", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.CavingGroup", null)
+                        .WithMany()
+                        .HasForeignKey("CavingGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_pipeline_webhook_endpoints_caving_groups_caving_group_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_webhook_endpoints_users_created_by");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_webhook_endpoints_users_updated_by");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ProcessingProfile", b =>

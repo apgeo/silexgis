@@ -41,6 +41,10 @@ public class TripSoftDeleteGuardTests
         [typeof(ImportBatchItem)] =
             "one line of that record; it has to go on naming a deleted trip, because the line is "
             + "how somebody undoing an import finds what to put back",
+        [typeof(PipelineSurveySession)] =
+            "what a linked repository's files say about a survey session; the trip is only what a person "
+            + "bound it to, and the session is still in the files while that trip is deleted, so it stays "
+            + "listed and is shown as bound to a trip the reader cannot see",
     };
 
     [Fact]
