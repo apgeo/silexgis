@@ -12,6 +12,7 @@ using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Publishing;
+using SilexGis.Infrastructure.Pipelines.Sharing;
 
 namespace SilexGis.Api.Features.Pipelines;
 
@@ -64,7 +65,14 @@ public sealed record PipelineSlotProvenanceSlotDto(
     string OutputId,
     bool Retired,
     int? LastRelease,
-    IReadOnlyList<PipelineSlotPublicationDto> Publications);
+    IReadOnlyList<PipelineSlotPublicationDto> Publications)
+{
+    /// <summary>
+    /// Whether a live public share of the link lists the output the thing is written from — so
+    /// replacing or deleting it here takes it out of that share as well.
+    /// </summary>
+    public bool SharedPublicly { get; init; }
+}
 
 /// <param name="Number">The publication.</param>
 /// <param name="ReleaseNumber">The release it published.</param>
@@ -200,6 +208,7 @@ internal static class PipelineSlotEndpoints
         IAccessService access,
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
+        PipelineShares shares,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -275,7 +284,10 @@ internal static class PipelineSlotEndpoints
             slot.RetiredAt is not null,
             lastRelease,
             [.. publications.Select(p => new PipelineSlotPublicationDto(
-                p.Number, p.ReleaseNumber, p.FinishedAt, p.Kind == PipelinePublicationKind.Rollback ? "rollback" : "publish"))])));
+                p.Number, p.ReleaseNumber, p.FinishedAt, p.Kind == PipelinePublicationKind.Rollback ? "rollback" : "publish"))])
+        {
+            SharedPublicly = await shares.SharedPubliclyAsync(link.Value.Id, slot.TargetId, slot.OutputId, ct),
+        }));
     }
 
     /// <summary>Whether the caller reads the thing, by the read of its own kind.</summary>

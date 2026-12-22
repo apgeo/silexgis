@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
@@ -9,6 +10,7 @@ using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Sharing;
 
 namespace SilexGis.Api.Features.Pipelines;
@@ -35,6 +37,12 @@ internal static class PipelineShareEndpoints
             .WithName("listPipelineShares")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithSummary("A linked repository's public shares with each one's state and files, for a caller who holds Publish or Manage on it; anybody else who sees it is told only how many there are. The address is given only to a caller who may share the repository now.");
+        shares.MapGet("/options", OptionsAsync)
+            .WithName("getPipelineShareOptions")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("What a share of a linked repository may list: each target's published files that may be shared publicly, the caves the repository covers now by id and name — the ones the share dialog asks the person to confirm — and the longest life this server allows a share. Needs Publish on the repository by a rule.");
         shares.MapPost("", MakeAsync)
             .WithName("makePipelineShare")
             .WithValidation<PipelineShareRequest>()
@@ -89,10 +97,11 @@ internal static class PipelineShareEndpoints
             .ToListAsync(ct);
         if (!await MayManageAsync(db, access, ctx, project, link.Cave!, ct))
         {
-            return TypedResults.Ok(new PipelineSharesDto(rows.Count, null));
+            return TypedResults.Ok(new PipelineSharesDto(rows.Count, null, null));
         }
 
-        var showAddress = await shares.MayShareAsync(ctx, project, ct) is null;
+        var refusal = await shares.MayShareAsync(ctx, project, ct);
+        var showAddress = refusal is null;
         var user = await userAccessor.GetAsync(ct);
         var answer = new List<PipelineShareDto>(rows.Count);
         foreach (var row in rows)
@@ -100,7 +109,48 @@ internal static class PipelineShareEndpoints
             answer.Add(await ToDtoAsync(db, access, protection, ctx, user, shares, gate, row, showAddress, ct));
         }
 
-        return TypedResults.Ok(new PipelineSharesDto(rows.Count, answer));
+        return TypedResults.Ok(new PipelineSharesDto(rows.Count, answer, refusal?.Code));
+    }
+
+    private static async Task<Results<Ok<PipelineShareOptionsDto>, UnauthorizedHttpResult, ProblemHttpResult>> OptionsAsync(
+        Guid projectId,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        PipelineShares shares,
+        IOptionsMonitor<PipelineOptions> options,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var link = await PipelineAccess.ProjectAsync(db, access, protection, ctx, projectId, PipelineRight.See, ct);
+        if (link.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        if (!shares.SwitchedOn)
+        {
+            return ApiProblems.Conflict(DataOutCodes.Share.SwitchedOff);
+        }
+
+        var project = link.Value!;
+        if (!await PipelineAccess.MayPublishAsync(access, ctx, project, ct))
+        {
+            return ApiProblems.Forbidden(PublishCodes.PublishRightRequired);
+        }
+
+        var offered = await shares.OptionsAsync(project, ct);
+        var caves = await shares.CavesNowAsync(project, ct);
+        return TypedResults.Ok(new PipelineShareOptionsDto(
+            [.. offered.Select(o => new PipelineShareOptionDto(o.TargetId, o.OutputId, PipelineRunEndpoints.FileNameOf(o.Path), o.ReleaseNumber))],
+            [.. caves.Select(c => new PipelineShareCaveDto(c.Id, c.Name))],
+            options.CurrentValue.EffectivePublicSharingMaxLifetimeDays));
     }
 
     private static async Task<Results<Created<PipelineShareDto>, UnauthorizedHttpResult, ProblemHttpResult>> MakeAsync(
@@ -127,14 +177,15 @@ internal static class PipelineShareEndpoints
             return problem;
         }
 
-        var (result, token) = await shares.MakeAsync(ctx, link.Value!, DraftOf(request), ct);
+        var user = await userAccessor.GetAsync(ct);
+        var (result, token) = await shares.MakeAsync(ctx, link.Value!, DraftOf(request), await ActorNameAsync(db, user, ctx, ct), ct);
         if (result.Refusal is { } refusal)
         {
             return Refused(refusal);
         }
 
         var share = result.Share!;
-        var dto = await ToDtoAsync(db, access, protection, ctx, await userAccessor.GetAsync(ct), shares, gate, share, showAddress: false, ct);
+        var dto = await ToDtoAsync(db, access, protection, ctx, user, shares, gate, share, showAddress: false, ct);
         return TypedResults.Created($"/api/v1/pipeline-projects/{projectId}/shares/{share.Id}", dto with { Address = shares.AddressFor(token!) });
     }
 
@@ -169,13 +220,14 @@ internal static class PipelineShareEndpoints
             return ApiProblems.NotFound(DataOutCodes.Share.NotFound);
         }
 
-        var result = await shares.ChangeAsync(ctx, link.Value!, share, DraftOf(request), ct);
+        var user = await userAccessor.GetAsync(ct);
+        var result = await shares.ChangeAsync(ctx, link.Value!, share, DraftOf(request), await ActorNameAsync(db, user, ctx, ct), ct);
         if (result.Refusal is { } refusal)
         {
             return Refused(refusal);
         }
 
-        return TypedResults.Ok(await ToDtoAsync(db, access, protection, ctx, await userAccessor.GetAsync(ct), shares, gate, share, showAddress: true, ct));
+        return TypedResults.Ok(await ToDtoAsync(db, access, protection, ctx, user, shares, gate, share, showAddress: true, ct));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> WithdrawAsync(
@@ -289,6 +341,10 @@ internal static class PipelineShareEndpoints
                 i.Resolved?.File.SizeBytes,
                 i.Resolved?.ReleaseNumber))]);
     }
+
+    /// <summary>The caller's name as a notice says it.</summary>
+    private static async Task<string> ActorNameAsync(SilexGisDbContext db, UserContext? user, AccessContext ctx, CancellationToken ct) =>
+        (await ProfileDirectory.ResolveLabelsAsync(db, user, [ctx.UserId], ct)).GetValueOrDefault(ctx.UserId) ?? string.Empty;
 
     private static ShareDraft DraftOf(PipelineShareRequest request) => new(
         request.Title,

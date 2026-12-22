@@ -34,7 +34,19 @@ public sealed record PipelineShareCountsDto(int Live, int Waiting);
 /// The link's shares: every one of them for somebody who may manage them; for anybody else who sees
 /// the link only how many there are.
 /// </summary>
-public sealed record PipelineSharesDto(int Count, IReadOnlyList<PipelineShareDto>? Shares);
+public sealed record PipelineSharesDto(int Count, IReadOnlyList<PipelineShareDto>? Shares, string? CannotShare);
+
+/// <summary>What a share of a link may list, and what the dialog asks the person to confirm.</summary>
+/// <param name="Outputs">Each target's published files that may be shared publicly now.</param>
+/// <param name="CoveredCaves">The caves the link covers now, its own first — the dialog's second box names them and sends their ids back.</param>
+/// <param name="MaxLifetimeDays">The longest a share may stay open on this server, in days; null when it sets no limit.</param>
+public sealed record PipelineShareOptionsDto(IReadOnlyList<PipelineShareOptionDto> Outputs, IReadOnlyList<PipelineShareCaveDto> CoveredCaves, int? MaxLifetimeDays);
+
+/// <param name="LatestReleaseNumber">The release the file published now comes from.</param>
+public sealed record PipelineShareOptionDto(string TargetId, string OutputId, string FileName, int LatestReleaseNumber);
+
+/// <summary>A cave a link covers, by id and name.</summary>
+public sealed record PipelineShareCaveDto(Guid Id, string Name);
 
 /// <summary>One public share of a link's published files, for the people who may manage it.</summary>
 /// <param name="State">Where it stands, as the public read would decide now: open, waiting for a full administrator, withdrawn, ended, closed for a reason, switched off, or empty.</param>

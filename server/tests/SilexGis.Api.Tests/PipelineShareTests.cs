@@ -8,6 +8,7 @@ using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
@@ -313,6 +314,41 @@ public sealed class PipelineShareTests(PostgresFixture postgres) : IAsyncLifetim
         closed.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await PipelineRightsWorld.CodeAsync(closed)).ShouldBe(DataOutCodes.Share.Closed);
     }
+
+    [Fact]
+    public async Task Making_a_share_or_adding_a_file_tells_the_links_managers_and_the_full_administrators_and_never_its_address()
+    {
+        await PublishPlanAsync(linkId, caveId, new MadeUpOutput("main", "model", "none", "invented model"u8.ToArray(), "cave.3d"));
+        var publisher = world["publisher"].Client;
+        var made = await publisher.PostAsJsonAsync(Shares(linkId), Request(caveId));
+        made.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var share = await made.Content.ReadFromJsonAsync<JsonElement>();
+        var address = share.GetProperty("address").GetString().ShouldNotBeNull();
+        var token = address[(address.LastIndexOf('/') + 1)..];
+        var url = $"{Shares(linkId)}/{share.GetProperty("id").GetGuid()}";
+
+        var told = await NoticesAsync();
+        var recipients = told.Select(n => n.RecipientUserId).ToList();
+        recipients.ShouldContain(world["owner"].Id);
+        recipients.ShouldContain(world["admin"].Id);
+        recipients.ShouldNotContain(world["publisher"].Id, "the maker is not told of their own share");
+        recipients.ShouldNotContain(world["viewer"].Id);
+        recipients.ShouldNotContain(world["stranger"].Id);
+        recipients.Distinct().Count().ShouldBe(recipients.Count);
+        told.ShouldAllBe(n => n.TargetId == caveId);
+        told.ShouldAllBe(n => !n.Placeholders.Contains(token) && !n.Placeholders.Contains("/p/builds/"));
+
+        // A new title tells nobody; another file needs a full administrator again, and tells them again.
+        (await publisher.PutAsJsonAsync(url, Request(caveId, title: "Another title"))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await NoticesAsync()).Count.ShouldBe(told.Count);
+        (await publisher.PutAsJsonAsync(url, Request(caveId, extraOutput: "model"))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await NoticesAsync()).Count.ShouldBe(told.Count * 2);
+    }
+
+    private Task<List<Notification>> NoticesAsync() => world.DbAsync(db => db.Notifications.AsNoTracking()
+        .Where(n => n.TemplateKey == MessageTemplateCatalog.NotifyPipelineShareMade && n.TargetId == caveId)
+        .OrderBy(n => n.Id)
+        .ToListAsync());
 
     [Fact]
     public async Task An_end_date_is_held_to_the_installations_longest_life_and_set_to_it_when_none_is_given()
