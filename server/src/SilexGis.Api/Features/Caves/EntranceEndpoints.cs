@@ -156,35 +156,19 @@ public static class EntranceEndpoints
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        var cave = await db.Features.FirstOrDefaultAsync(f => f.Id == caveId && f.Kind == FeatureKind.Cave, ct);
-        if (cave is null || !(await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed)
+        // Read and Write on the cave, and the main entrance only for a caller shown where the cave
+        // is: the one rule every path that adds an entrance asks.
+        var decision = await EntranceCreateGate.DecideAsync(db, access, protection, ctx, caveId, request.IsMain, ct);
+        switch (decision.Refusal)
         {
-            return ApiProblems.NotFound("cave.not_found");
-        }
-
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
-        {
-            return ApiProblems.Forbidden();
-        }
-
-        // A cave's first entrance is its representative point, so it starts out as the main one.
-        var isFirst = !await db.CaveEntrances.AnyAsync(e => e.CaveFeatureId == caveId, ct);
-
-        // The main entrance is the cave's own position. Writing one is therefore a write to the
-        // cave's location, not merely an addition beside it, and a caller who may not be shown
-        // that location may not overwrite it either — otherwise a protected cave can be moved
-        // anywhere by somebody who was never allowed to know where it was.
-        //
-        // Only the main case is guarded. Adding a further entrance stays open on the reasoning
-        // recorded below: those coordinates are the caller's own and echoing them back discloses
-        // nothing. That reasoning is sound exactly while the row being written is a new one; it
-        // stops being sound the moment the write lands on the cave's existing point.
-        if ((request.IsMain || isFirst)
-            && !(await protection.ExactViewIdsAsync(ctx, [caveId], ct)).Contains(caveId))
-        {
-            return ApiProblems.Forbidden(
-                "entrance.location_forbidden",
-                "You may not place the main entrance of a cave whose exact location is withheld from you.");
+            case EntranceCreateRefusal.CaveNotFound:
+                return ApiProblems.NotFound("cave.not_found");
+            case EntranceCreateRefusal.CaveWriteRequired:
+                return ApiProblems.Forbidden();
+            case EntranceCreateRefusal.LocationForbidden:
+                return ApiProblems.Forbidden(
+                    "entrance.location_forbidden",
+                    "You may not place the main entrance of a cave whose exact location is withheld from you.");
         }
 
         var altitude = AltitudeOf(request);
@@ -198,7 +182,7 @@ public static class EntranceEndpoints
         {
             CaveFeatureId = caveId,
             EntranceTypeId = request.EntranceTypeId,
-            IsMain = request.IsMain || isFirst,
+            IsMain = decision.BecomesMain(request.IsMain),
             Altitude = altitude,
             PositionQuality = request.PositionQuality,
             SurveyedAt = request.SurveyedAt,

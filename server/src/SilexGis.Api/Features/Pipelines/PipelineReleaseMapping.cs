@@ -69,7 +69,7 @@ internal static class PipelineReleaseMapping
             newestRelease = new PipelineNewestReleaseDto(newest.Number, newest.CommitSha, newest.CreatedAt, behind && applyingRow is null);
         }
 
-        return dto with
+        return await PipelineDataMapping.WithDataAsync(db, dto with
         {
             CaveName = cave.Name,
             Live = newestLive is null
@@ -83,7 +83,7 @@ internal static class PipelineReleaseMapping
             Applying = applying,
             Targets = targets,
             SlotsNeedProtecting = await PipelineSlots.NeedProtectingAsync(db, dto.Id, ct),
-        };
+        }, ct);
     }
 
     /// <summary>

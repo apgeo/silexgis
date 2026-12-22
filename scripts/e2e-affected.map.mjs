@@ -244,7 +244,7 @@ export const specs = {
     // The administrators' outside addresses, on the builds page's second tab.
     'admin-pipeline-webhooks.spec.ts',
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
-    'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-share.spec.ts',
+    'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts', 'pipeline-share.spec.ts',
   ],
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.

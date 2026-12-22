@@ -90,8 +90,18 @@ public class PublishDefaultsTests
     }
 
     [Fact]
-    public void A_file_may_name_four_destinations_and_data_is_not_one()
+    public void A_file_may_name_five_destinations_and_data_is_one()
     {
-        PublishDefaults.FileDestinations.ShouldBe(["none", "survey-model", "document", "vector-layer"]);
+        PublishDefaults.FileDestinations.ShouldBe(["none", "survey-model", "document", "vector-layer", "data"]);
+    }
+
+    [Fact]
+    public void Data_is_read_with_every_kind_reviewed_unless_the_file_says_and_no_other_destination_binds()
+    {
+        PublishDefaults.Resolved(new PipelineOutputPublish("data", null, null, null)).ShouldBe(new OutputPublish("data", null, false, null) { Bind = PipelineDataBind.All });
+        PublishDefaults.Resolved(new PipelineOutputPublish("data", null, null, null) { Bind = new PipelineDataBind(null, "off", null, null) })
+            .Bind.ShouldBe(new PipelineDataBind("review", "off", "review", "review"));
+        PublishDefaults.Resolved(new PipelineOutputPublish("document", null, null, null)).Bind.ShouldBeNull();
+        PublishDefaults.For(new PipelineOutput("x", "sql")).Bind.ShouldBeNull();
     }
 }

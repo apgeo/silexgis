@@ -16,6 +16,7 @@ import {
   stepNameKey,
 } from './pipelineProblems.ts';
 import { ApiError } from '../../api/client.ts';
+import { pipelineDataCodeText, pipelineDataRequestErrorText } from './pipelineDataProblems.ts';
 
 /**
  * Every code a build, a step or a refused request about a build can carry is declared once, on the
@@ -86,6 +87,27 @@ describe("the wording for a build's problems", () => {
       expect(typeof lookup(en, key), `en ${key}`).toBe('string');
       expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
     }
+  });
+
+  it("has an English and a Romanian sentence for every code about a repository's survey data, and none for a code that is gone", () => {
+    const declared = server('SilexGis.Domain/Pipelines/DataOutCodes.cs');
+    const codes = [...declared.matchAll(/"pipeline_data\.([a-z_]+)"/g)].map((match) => match[1]!);
+    expect(codes.length).toBeGreaterThan(20);
+    for (const tail of codes) {
+      expect(typeof lookup(en, `pipelineData.codes.${tail}`), `en ${tail}`).toBe('string');
+      expect(typeof lookup(ro, `pipelineData.codes.${tail}`), `ro ${tail}`).toBe('string');
+    }
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.pipelineData.codes).sort()).toEqual([...codes].sort());
+    }
+  });
+
+  it("says a survey data's code in the reader's words, and the server's only for a code it does not know", () => {
+    const romanian = i18n.getFixedT('ro');
+    expect(pipelineDataCodeText('pipeline_data.export_too_slow', 'An English sentence.', romanian)).toBe(romanian('pipelineData.codes.export_too_slow'));
+    expect(pipelineDataCodeText('pipeline_data.something_new', 'An English sentence.', romanian)).toBe('An English sentence.');
+    expect(pipelineDataRequestErrorText(new ApiError(409, 'pipeline_data.not_asked'), romanian)).toBe(romanian('pipelineData.codes.not_asked'));
+    expect(pipelineDataRequestErrorText(new ApiError(500), romanian)).toBe(romanian('common.saveFailed'));
   });
 
   it('has wording for every refusal of a trial at a smaller scale and of taking its scale, in both languages', () => {

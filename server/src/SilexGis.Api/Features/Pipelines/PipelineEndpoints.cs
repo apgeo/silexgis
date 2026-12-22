@@ -129,6 +129,9 @@ public static class PipelineEndpoints
         api.MapPipelineShareEndpoints();
         api.MapPipelineShareAdminEndpoints();
         api.MapPipelinePublicShareEndpoints();
+        api.MapPipelineDataEndpoints();
+        api.MapPipelineDataBindingEndpoints();
+        api.MapPipelineDataStationEndpoints();
         return api;
     }
 
@@ -279,6 +282,7 @@ public static class PipelineEndpoints
         PipelineTemplateStore templates,
         IAppSettingsService settings,
         Infrastructure.Pipelines.Sharing.PipelineShares shares,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -335,7 +339,10 @@ public static class PipelineEndpoints
         };
         Apply(project, request, tokens);
         db.PipelineProjects.Add(project);
+        // The outside addresses the definition names are wired, and those a person may allow allowed;
+        // the survey data it reads is allowed by the save that keeps it.
         await SilexGis.Infrastructure.Pipelines.Events.LinkWiring.SettingsSavedAsync(db, project, settled.Definition, ctx.UserId, ct);
+        await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created(
             $"/api/v1/pipeline-projects/{project.Id}",
@@ -507,7 +514,10 @@ public static class PipelineEndpoints
             ? await autoPublish.OnDefinitionChangeAsync(project, ctx.UserId, ct)
             : AutoPublishChange.Unchanged;
 
+        // The outside addresses the definition names are wired, and those a person may allow allowed;
+        // the survey data it reads is allowed by the save that keeps it.
         await SilexGis.Infrastructure.Pipelines.Events.LinkWiring.SettingsSavedAsync(db, project, settled.Definition, ctx.UserId, ct);
+        await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
         return TypedResults.Ok(await AnswerAsync(

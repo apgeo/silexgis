@@ -35,6 +35,12 @@ public static class PublishDefaults
     /// <summary>The file's <c>to</c>, and a release's, for a vector layer.</summary>
     public const string VectorLayer = "vector-layer";
 
+    /// <summary>
+    /// The file's <c>to</c>, and a release's, for the SQL export read as the survey's data: to the
+    /// publication it is a download, and it queues the reading of what the survey says.
+    /// </summary>
+    public const string Data = "data";
+
     /// <summary>A release's <c>to</c> for a model.</summary>
     public const string Model = "model";
 
@@ -50,8 +56,8 @@ public static class PublishDefaults
     /// </summary>
     public const string PlacementBbox = "bbox";
 
-    /// <summary>The <c>to</c> values a pipeline file may give; <c>data</c> is not one in this version.</summary>
-    public static IReadOnlyList<string> FileDestinations { get; } = [None, SurveyModel, Document, VectorLayer];
+    /// <summary>The <c>to</c> values a pipeline file may give.</summary>
+    public static IReadOnlyList<string> FileDestinations { get; } = [None, SurveyModel, Document, VectorLayer, Data];
 
     /// <summary>What publishing <paramref name="output"/> does: the file's own <c>publish</c> when it gives one, else the default.</summary>
     public static OutputPublish For(PipelineOutput output)
@@ -60,11 +66,18 @@ public static class PublishDefaults
         return output.Publish is { } given ? Resolved(given) : Default(output);
     }
 
+    /// <summary>Whether the output is read as the survey's data once it is published.</summary>
+    public static bool IsData(OutputPublish publish)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        return publish.To == Data;
+    }
+
     /// <summary>Whether publishing does anything with the output beyond offering it as a download.</summary>
     public static bool IsAction(OutputPublish publish)
     {
         ArgumentNullException.ThrowIfNull(publish);
-        return publish.To != None;
+        return publish.To is not (None or Data);
     }
 
     /// <summary>The file's <c>publish</c> in the form a release records.</summary>
@@ -76,7 +89,10 @@ public static class PublishDefaults
             to,
             given.Title,
             to == Model && given.Current == true,
-            given.Overlay is { } overlay ? overlay.Placement ?? PlacementManual : null);
+            given.Overlay is { } overlay ? overlay.Placement ?? PlacementManual : null)
+        {
+            Bind = to == Data ? (given.Bind ?? PipelineDataBind.All).Resolved() : null,
+        };
     }
 
     private static OutputPublish Default(PipelineOutput output)

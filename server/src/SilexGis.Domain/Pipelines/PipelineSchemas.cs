@@ -466,7 +466,7 @@ public static class PipelineSchemas
               "required": ["to"],
               "additionalProperties": false,
               "properties": {
-                "to": { "enum": ["none", "survey-model", "document", "vector-layer"] },
+                "to": { "enum": ["none", "survey-model", "document", "vector-layer", "data"] },
                 "title": {
                   "type": "string", "minLength": 1, "maxLength": 200,
                   "description": "The name of what is made. Left out: the repository's name and the output's."
@@ -481,6 +481,17 @@ public static class PipelineSchemas
                     "placement": { "enum": ["bbox", "manual"] }
                   },
                   "description": "document only, a plan in PDF: also lay it on the map as a sheet."
+                },
+                "bind": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "persons": { "enum": ["off", "review"] },
+                    "sessions": { "enum": ["off", "review"] },
+                    "entrances": { "enum": ["off", "review"] },
+                    "leads": { "enum": ["off", "review"] }
+                  },
+                  "description": "data only: what is read from the survey for people to bind. Left out: all four, review."
                 }
               },
               "description": "What publishing the output does. Left out: a model goes to the cave's survey model, a drawing becomes a document, anything else is a download only."

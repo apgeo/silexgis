@@ -41,7 +41,11 @@ public sealed record ManifestOutput(
 /// <c>map-sheet</c>, <c>vector-layer</c> or <c>none</c>), under what title, whether a model is made
 /// the cave's current one, and how a sheet is placed.
 /// </summary>
-public sealed record OutputPublish(string To, string? Title = null, bool Current = false, string? Placement = null);
+public sealed record OutputPublish(string To, string? Title = null, bool Current = false, string? Placement = null)
+{
+    /// <summary>For an output read as data: which kinds are read, every kind filled in; null for any other output.</summary>
+    public PipelineDataBind? Bind { get; init; }
+}
 
 /// <summary>An output the definition asked for that the build did not make.</summary>
 public sealed record MissingOutput(string TargetId, string OutputId);
