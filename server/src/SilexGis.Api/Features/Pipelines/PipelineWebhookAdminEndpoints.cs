@@ -9,10 +9,10 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Events;
+using SilexGis.Infrastructure.Net;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Events;
-using SilexGis.Infrastructure.Sms;
 
 namespace SilexGis.Api.Features.Pipelines;
 
@@ -386,7 +386,7 @@ public static class PipelineWebhookAdminEndpoints
             return ApiProblems.UnprocessableContent(DataOutCodes.Webhook.AddressInvalid, "Give an https address without a user name.");
         }
 
-        if (!allowInternal && await SmsGatewayAddress.PointsInsideAsync(address.DnsSafeHost, ct))
+        if (!allowInternal && await PublicAddressConnector.PointsInsideAsync(address.DnsSafeHost, ct))
         {
             return ApiProblems.UnprocessableContent(
                 DataOutCodes.Webhook.AddressInternal, "That address points inside this server's own network.");

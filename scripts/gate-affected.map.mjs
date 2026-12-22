@@ -809,6 +809,9 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/PlaceStations/': [...groups.sync, ...groups.resLinks],
   'server/src/SilexGis.Infrastructure/Settings/': 'settings',
   'server/src/SilexGis.Infrastructure/Sms/': 'sms',
+  // The internal-address rule applied to a request to an address an administrator typed: the SMS
+  // gateway's and the outside addresses told of a repository's builds.
+  'server/src/SilexGis.Infrastructure/Net/': [...groups.messaging, ...groups.sms, ...groups.pipelines],
   'server/src/SilexGis.Infrastructure/Surveys/': 'surveys',
   // A survey version made from a compiled project, and the notices of its end: shared by a device's
   // upload and a repository build's import step.
