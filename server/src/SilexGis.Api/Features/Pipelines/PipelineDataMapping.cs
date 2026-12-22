@@ -85,6 +85,7 @@ internal static class PipelineDataMapping
             var output = outputs.GetValueOrDefault(targetId);
             var counts = Counts(state?.Counts);
             var allowed = state?.AllowedAt is not null;
+            var stations = await StationBindings.StateAsync(db, project.Id, targetId, state, ct);
             answer.Add(new TargetDataDto(
                 targetId,
                 Asked: !allowed && (output is not null || state?.Status == PipelineDataStatus.Asked),
@@ -98,12 +99,13 @@ internal static class PipelineDataMapping
                 Sessions: counts.Sessions,
                 People: counts.People,
                 HasModel: await PipelineTargetModels.OfAsync(db, project.Id, targetId, ct) is not null,
-                StationsFromOutput: null,
-                StationsModelGone: false,
-                UnnamedStations: 0,
+                StationsFromOutput: stations.FromOutput,
+                StationsModelGone: stations.ModelGone,
+                StationsOtherOutputs: stations.OtherOutputs,
+                UnnamedStations: stations.Unnamed,
                 StationsReadAt: state?.StationsReadAt,
                 Refreshing: false,
-                Georeferenced: figures.TryGetValue(targetId, out var targetFigures) && Georeferenced(targetFigures, targetId),
+                Georeferenced: figures.TryGetValue(targetId, out var targetFigures) && StationBindings.Georeferenced(targetFigures, targetId),
                 MayIncludeOtherSurveys: counts.MayIncludeOtherSurveys));
         }
 
@@ -140,18 +142,4 @@ internal static class PipelineDataMapping
 
     private static int Whole(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var whole) ? whole : 0;
-
-    /// <summary>Whether the release's figures say the target's survey is placed in a coordinate system.</summary>
-    private static bool Georeferenced(string figures, string targetId)
-    {
-        using var document = JsonDocument.Parse(figures);
-        if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty(targetId, out var target) || target.ValueKind != JsonValueKind.Object)
-        {
-            return false;
-        }
-
-        return (target.TryGetProperty("georeferenced", out var flag) && flag.ValueKind == JsonValueKind.True)
-            || (target.TryGetProperty("epsg", out var epsg) && epsg.ValueKind == JsonValueKind.Number);
-    }
 }

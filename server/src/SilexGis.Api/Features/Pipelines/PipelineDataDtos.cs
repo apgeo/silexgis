@@ -25,6 +25,7 @@ public sealed record PipelineDataDto(IReadOnlyList<TargetDataDto> Targets);
 /// <param name="HasModel">The target publishes a survey model the sessions are filtered by.</param>
 /// <param name="StationsFromOutput">The output of the model the station evidence was taken from.</param>
 /// <param name="StationsModelGone">That model is no longer published.</param>
+/// <param name="StationsOtherOutputs">The target's other published models, by output, the station evidence may be taken from instead.</param>
 /// <param name="UnnamedStations">Flagged stations with no name of their own, left out.</param>
 /// <param name="StationsReadAt">When the station evidence was taken.</param>
 /// <param name="Refreshing">The station evidence is being taken again.</param>
@@ -48,6 +49,7 @@ public sealed record TargetDataDto(
     bool HasModel,
     string? StationsFromOutput,
     bool StationsModelGone,
+    IReadOnlyList<string> StationsOtherOutputs,
     int UnnamedStations,
     DateTimeOffset? StationsReadAt,
     bool Refreshing,
