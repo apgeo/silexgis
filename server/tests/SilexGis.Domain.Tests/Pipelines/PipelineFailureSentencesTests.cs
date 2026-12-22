@@ -27,6 +27,7 @@ public class PipelineFailureSentencesTests
         "pipeline.file_targets_too_many", "pipeline.file_own_exports_required", "pipeline.file_take_extension",
         "pipeline.file_publish_mismatch", "pipeline.file_overlay_not_plan", "pipeline.file_placement_unsupported",
         "pipeline.file_current_twice",
+        "pipeline.file_endpoint_twice",
         "pipeline.step_failed", "pipeline.step_refused_input", "pipeline.step_timeout", "pipeline.step_lost", "pipeline.result_invalid",
         "pipeline.artefact_mismatch", "pipeline.output_refused", "pipeline.output_too_large", "pipeline.input_refused",
         "pipeline.input_missing", "pipeline.store_full", "pipeline.project_store_full", "pipeline.requirement_refused", "pipeline.capability_missing",

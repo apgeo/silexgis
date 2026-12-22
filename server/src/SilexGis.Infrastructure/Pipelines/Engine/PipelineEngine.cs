@@ -750,6 +750,16 @@ public sealed partial class PipelineEngine(
             return null;
         }
 
+        // Whom the link tells is what its newest definition names, so a build of its own branch that
+        // says what the branch has now writes the two lists; a trial, or a retry of the commit it was
+        // asked for, says nothing new of the branch. It never allows anything: a person does that.
+        if (planned.Wiring is { } wiring && run.TrialScale is null
+            && string.Equals(run.Ref, GitRemote.RefOf(project.Branch), StringComparison.Ordinal)
+            && !(run.Trigger == PipelineTrigger.Retry && string.Equals(asked, run.CommitSha, StringComparison.Ordinal)))
+        {
+            LinkWiring.Planned(db, project, wiring.Build, wiring.Publish);
+        }
+
         try
         {
             await StorePlanAsync(run, project, plan, steps, asked, ct);
@@ -881,7 +891,7 @@ public sealed partial class PipelineEngine(
     {
         if (await db.PipelineProjects.FindAsync([run.PipelineProjectId], ct) is { } project)
         {
-            PipelineEventWriter.RunFinished(db, project, run, options.Value.WebhookDeliveryOn);
+            await PipelineEventWriter.RunFinishedAsync(db, project, run, options.Value.WebhookDeliveryOn, ct);
         }
     }
 

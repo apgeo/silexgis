@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Events;
 using SilexGis.Domain.Settings;
 using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
@@ -104,7 +105,7 @@ public sealed class PipelineDefinitionReader(
 
         var uploads = uploadOptions.Value;
         var builds = await settings.GetRepositoryBuildsAsync(ct);
-        return PipelinePlanner.Plan(new PlannerInput(
+        var planned = PipelinePlanner.Plan(new PlannerInput(
             run.Id,
             project.Id,
             run.Ref,
@@ -123,6 +124,10 @@ public sealed class PipelineDefinitionReader(
             run.RetryFromStep,
             EveryCommit: builds.CompileEveryCommit,
             TrialScale: run.TrialScale));
+
+        // The addresses the definition names go beside the plan, not into it: whom a build is told
+        // to is no parameter of anything built.
+        return planned with { Wiring = new LinkEventWiring(definition.AfterBuild, definition.AfterPublish, []) };
     }
 
     /// <summary>

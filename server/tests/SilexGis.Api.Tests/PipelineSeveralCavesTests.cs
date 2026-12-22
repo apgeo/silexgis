@@ -917,6 +917,10 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("PUT", P + "/publish-mode", p + "/publish-mode", new { mode = "manual" }),
             new("PUT", P + "/targets/{targetId}/cave", p + "/targets/main/cave", new { caveId = caveB }),
             new("DELETE", P + "/targets/{targetId}/cave", p + "/targets/" + Second + "/cave"),
+            // The outside addresses the link may name, and allowing or withdrawing one.
+            new("GET", P + "/webhooks", p + "/webhooks"),
+            new("POST", P + "/webhooks/{key}/allow", p + "/webhooks/club-site/allow"),
+            new("DELETE", P + "/webhooks/{key}/allow", p + "/webhooks/club-site/allow"),
             new("PUT", P + "/owner", p + "/owner", new { userId = someoneElse }),
             new("DELETE", P, p),
         ];

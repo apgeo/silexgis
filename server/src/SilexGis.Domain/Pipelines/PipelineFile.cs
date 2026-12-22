@@ -131,6 +131,18 @@ public sealed record PipelineFileDefinition(int Version, string Kind, string? Te
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>
+    /// The keys of the outside addresses told after every build of the link's own branch
+    /// (<c>after-build</c>), in the file's order. Never in the hash: whom a build is told to is no
+    /// parameter of anything built, so naming an address re-compiles nothing and records no release.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> AfterBuild { get; init; } = [];
+
+    /// <summary>The keys of the outside addresses told after every applied publication (<c>after-publish</c>); never in the hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> AfterPublish { get; init; } = [];
+
+    /// <summary>
     /// The run's definition hash: the canonical JSON hash of the resolved definition, before the
     /// installation's defaults are put in. The layout, comments and key order of a file do not
     /// change it; any value, and a template's body, do.
@@ -265,6 +277,9 @@ public static class PipelineFile
 
     /// <summary>Two outputs of a target ask to be the cave's current model of one kind.</summary>
     public const string CurrentTwice = "pipeline.file_current_twice";
+
+    /// <summary>One outside address named twice in the steps that follow a build, or in those that follow a publication.</summary>
+    public const string EndpointTwice = "pipeline.file_endpoint_twice";
 
     /// <summary>
     /// The endings of a file a build takes from the configuration's own exports: a drawing, a model,

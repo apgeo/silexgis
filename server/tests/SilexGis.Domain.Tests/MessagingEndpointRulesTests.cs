@@ -13,6 +13,28 @@ namespace SilexGis.Domain.Tests;
 public sealed class MessagingEndpointRulesTests
 {
     [Theory]
+    [InlineData("192.0.0.1")]
+    [InlineData("192.0.0.170")]
+    [InlineData("192.0.0.255")]
+    [InlineData("198.18.0.1")]
+    [InlineData("198.19.255.254")]
+    [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2")]
+    [InlineData("2001::1")]
+    public void The_protocol_assignment_benchmarking_and_teredo_ranges_are_internal(string address) =>
+        MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeTrue();
+
+    [Theory]
+    [InlineData("192.0.1.1")]
+    [InlineData("191.255.255.254")]
+    [InlineData("198.17.255.254")]
+    [InlineData("198.20.0.1")]
+    [InlineData("2001:1::1")]
+    [InlineData("2001:4860:4860::8888")]
+    [InlineData("203.0.113.10")]
+    public void An_address_beside_those_ranges_is_not(string address) =>
+        MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeFalse();
+
+    [Theory]
     [InlineData("127.0.0.1")]
     [InlineData("127.8.9.10")]
     [InlineData("0.0.0.0")]

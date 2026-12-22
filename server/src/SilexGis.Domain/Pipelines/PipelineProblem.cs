@@ -16,4 +16,12 @@ public sealed record PipelineProblem(string Code, string Message, int? Line = nu
 /// <summary>What planning a run gave: a plan, or why there is none.</summary>
 /// <param name="Plan">The plan; null when there are problems.</param>
 /// <param name="Problems">Why the definition cannot be planned; empty when it can.</param>
-public sealed record PlannerResult(RunPlan? Plan, IReadOnlyList<PipelineProblem> Problems);
+public sealed record PlannerResult(RunPlan? Plan, IReadOnlyList<PipelineProblem> Problems)
+{
+    /// <summary>
+    /// The outside addresses the planned definition names, after a build and after a publication;
+    /// null where the source that planned it does not read a definition's steps. No part of the plan:
+    /// whom a build is told to re-compiles nothing.
+    /// </summary>
+    public Events.LinkEventWiring? Wiring { get; init; }
+}

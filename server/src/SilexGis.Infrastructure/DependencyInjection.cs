@@ -315,7 +315,7 @@ public static class DependencyInjection
                 UseProxy = false,
                 ConnectCallback = sp.GetRequiredService<IOptions<Sms.SmsGatewayOptions>>().Value.AllowInternalAddresses
                     ? null
-                    : Sms.SmsGatewayAddress.ConnectToPublicAddressAsync,
+                    : Net.PublicAddressConnector.ConnectAsync,
             });
 
         services.AddScoped<IAppSettingsService, AppSettingsService>();

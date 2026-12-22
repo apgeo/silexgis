@@ -74,6 +74,17 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
+// The addresses that admit the link: none unless a test offers some.
+let webhooks: { available: unknown[]; named: unknown[]; fromRepository: boolean } = { available: [], named: [], fromRepository: false };
+vi.mock('../../api/hooks/pipelineWebhooks.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../api/hooks/pipelineWebhooks.ts')>('../../api/hooks/pipelineWebhooks.ts');
+  return {
+    ...actual,
+    usePipelineWebhooks: () => ({ data: webhooks }),
+    useAllowPipelineWebhook: () => ({ mutate: vi.fn(), isPending: false }),
+  };
+});
+
 const { default: RepositoryLinkDialog } = await import('./RepositoryLinkDialog.tsx');
 
 const rights = (editSource: boolean): PipelineProject['can'] => ({
@@ -160,6 +171,7 @@ const level = () => screen.getByTestId('pipeline-definition-level').querySelecto
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   runs = [];
+  webhooks = { available: [], named: [], fromRepository: false };
   save.mockReset().mockResolvedValue({});
   validate.mockReset();
 });
@@ -167,6 +179,33 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('the repository dialog', () => {
+  it("edits the outside addresses a link tells beside its settings, and writes them back into the settings' document", async () => {
+    webhooks = {
+      available: [{ key: 'club-site', name: 'Invented club site', events: ['release.published'] }],
+      named: [{ kind: 'publish', key: 'old-relay', state: 'unavailable' }],
+      fromRepository: false,
+    };
+    const told = {
+      ...simpleDefinition,
+      'after-publish': [
+        { uses: 'webhook', with: { endpoint: 'club-site' } },
+        { uses: 'webhook', with: { endpoint: 'old-relay' } },
+      ],
+    };
+    open(project({ definition: structuredClone(told) as never }));
+    expect(screen.getByTestId('pipeline-webhooks-field').textContent).toContain('After every publication, tell');
+
+    fireEvent.click(screen.getByTestId('pipeline-webhook-tag-old-relay').querySelector('.ant-tag-close-icon')!);
+    const { body } = await saveAndRead();
+    expect(body.definition).toEqual({ ...simpleDefinition, 'after-publish': [{ uses: 'webhook', with: { endpoint: 'club-site' } }] });
+  });
+
+  it('offers no outside addresses for a link not yet saved', () => {
+    webhooks = { available: [{ key: 'club-site', name: 'Invented club site', events: ['release.published'] }], named: [], fromRepository: false };
+    open(null);
+    expect(screen.queryByTestId('pipeline-webhooks-field')).toBeNull();
+  });
+
   it('opens on the template form for settings that take their sections from a template', () => {
     open();
     expect(level()).toBe('Simple');

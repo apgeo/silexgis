@@ -6201,7 +6201,8 @@
       "name_notify_comment_on_mine": "Un comentariu la ceva al tău",
       "name_notify_group_announcement": "Un anunț către un club speologic",
       "name_notify_group_announcement_sms": "Un anunț către un club speologic, prin SMS",
-      "name_notify_digest": "Rezumat zilnic"
+      "name_notify_digest": "Rezumat zilnic",
+      "name_notify_pipeline_webhook_paused": "Construiri din depozite: adresă externă în pauză"
     },
     "importSection": "Import vectorial",
     "pipelines": {
@@ -6313,7 +6314,98 @@
       "keptRuns": "Păstrate anume",
       "limit": "Limită",
       "ownLimit": "proprie",
-      "onlyFullAdmins": "Construirile numesc peșteri și depozite din toată instalarea, așa că doar administratorii deplini le văd."
+      "onlyFullAdmins": "Construirile numesc peșteri și depozite din toată instalarea, așa că doar administratorii deplini le văd.",
+      "webhooks": {
+        "loadFailed": "Adresele externe nu au putut fi citite.",
+        "intro": "SilexGIS trimite acestor adrese un mesaj scurt, semnat, când un depozit este construit sau publicat. Un mesaj nu conține nicio poziție, niciun nume de peșteră și nicio persoană, iar despre un depozit al unei peșteri cu poziția protejată nu se trimite nimic.",
+        "title": "Adrese externe",
+        "add": "Adaugă…",
+        "addTitle": "Adaugă o adresă externă",
+        "editTitle": "Modifică adresa externă",
+        "none": "Nu este definită nicio adresă externă.",
+        "key": "Id",
+        "keyHelp": "Id-ul după care o numește fișierul unui depozit: litere mici, cifre și cratime.",
+        "name": "Nume",
+        "address": "Adresă",
+        "addressHelp": "O adresă https. Calea și interogarea ei sunt afișate doar celor care o pot modifica.",
+        "addressHidden": "Restul adresei este afișat doar celor care o pot modifica.",
+        "events": "Anunță despre",
+        "scopeLabel": "Pentru",
+        "scopeClub": "Depozitele unui club",
+        "club": "Club",
+        "active": "Pornită",
+        "health": "Stare",
+        "off": "Oprită",
+        "paused": "În pauză: {{reason}}",
+        "lastSuccess": "Ultima livrare {{at}}",
+        "deliveries": "Livrări",
+        "deliveriesOf": "Ce s-a trimis către {{name}}",
+        "edit": "Modifică…",
+        "delete": "Șterge",
+        "deleteConfirm": "Ștergi {{name}} și ce i s-a trimis?",
+        "newSecret": "Secret nou…",
+        "newSecretTitle": "Un secret nou pentru {{name}}",
+        "newSecretHelp": "Secretul vechi mai semnează 24 de ore, ca să îl poți schimba la celălalt capăt fără să pierzi vreun mesaj.",
+        "newSecretNow": "Oprește imediat secretul vechi (folosește asta dacă a fost divulgat)",
+        "secretTitle": "Secretul de semnare",
+        "secretOnce": "Copiază secretul acum. Nu va mai fi afișat.",
+        "test": "Trimite un test",
+        "testQueued": "Un mesaj de test este pe drum.",
+        "resume": "Reia",
+        "noDeliveries": "Încă nu s-a trimis nimic către această adresă.",
+        "at": "Când",
+        "event": "Eveniment",
+        "repository": "Depozit",
+        "hiddenProject": "Un depozit pe care nu îl poți vedea",
+        "status": "Stare",
+        "notSent": "Netrimis",
+        "attempts": "Încercări",
+        "nextAttempt": "Următoarea încercare",
+        "scope": {
+          "club": "Depozitele clubului {{club}}",
+          "installation": "Toate depozitele acestei instalări"
+        },
+        "eventTypes": {
+          "release_published": "O publicare",
+          "run_finished": "O construcție încheiată",
+          "ping": "Un test"
+        },
+        "statuses": {
+          "pending": "În așteptare",
+          "delivered": "Livrat",
+          "dead": "Abandonat",
+          "withheld": "Reținut"
+        },
+        "reasons": {
+          "cave_protected": "Poziția unei peșteri este protejată",
+          "paused": "Adresa era în pauză",
+          "secret_unreadable": "Secretul nu mai poate fi citit: fă unul nou",
+          "redirect": "Adresa a răspuns cu o redirecționare, care nu este urmată niciodată",
+          "gone": "Adresa spune că nu mai există",
+          "tls": "Conexiunea securizată a eșuat",
+          "timeout": "Niciun răspuns la timp",
+          "connect": "Conexiunea a fost refuzată sau întreruptă",
+          "dns": "Numele nu a putut fi rezolvat",
+          "address_internal": "Adresa indică în rețeaua acestui server",
+          "address_invalid": "Adresa nu este una către care trimite acest server",
+          "inactive": "Adresa este oprită",
+          "http": "Adresa a răspuns {{status}}"
+        },
+        "errors": {
+          "key_taken": "Acest id este deja folosit.",
+          "address_invalid": "Dă o adresă https fără nume de utilizator sau parolă.",
+          "address_internal": "Această adresă indică în rețeaua acestui server.",
+          "scope_invalid": "Alege un club sau întreaga instalare.",
+          "inactive": "Adresa este oprită sau acest server nu trimite mesaje.",
+          "secret_unreadable": "Secretul nu mai poate fi citit. Fă unul nou înainte să reiei."
+        },
+        "failures_one": "{{count}} livrare abandonată la rând",
+        "failures": "{{count}} livrări abandonate la rând"
+      },
+      "tabs": {
+        "queue": "Construiri și coadă",
+        "webhooks": "Adrese externe"
+      }
     }
   },
   "notifications": {
@@ -8606,7 +8698,8 @@
       "archive_too_large": "Instantaneul commit-ului este mai mare decât acceptă acest server.",
       "compiler_unavailable": "Compilatorul Therion nu a putut fi contactat.",
       "template_retired": "Șablonul numit este retras.",
-      "trial_needs_compiler": "O construire de probă are nevoie de un compilator care rulează izolat, iar acest server nu are niciunul, așa că nu s-a încercat nimic."
+      "trial_needs_compiler": "O construire de probă are nevoie de un compilator care rulează izolat, iar acest server nu are niciunul, așa că nu s-a încercat nimic.",
+      "file_endpoint_twice": "Fișierul de pipeline numește o adresă externă de două ori după o construcție sau de două ori după o publicare."
     },
     "reused": "Refolosită",
     "stopping": "Se oprește",
@@ -8640,7 +8733,8 @@
       "cache_whole_commit": "SilexGIS nu a putut afla ce fișiere citește această construire, așa că o compilează din nou la fiecare commit.",
       "every_commit": "Această construire este setată să compileze fiecare commit, așa că a fost compilată orice s-ar fi schimbat.",
       "outputs_not_repeatable": "Compilarea acelorași fișiere a dat din nou alte rezultate. Construirea este păstrată; spuneți-i administratorului.",
-      "therion_ini_lines_dropped": "Câteva rânduri din fișierul therion.ini al depozitului au fost lăsate deoparte la construire: SilexGIS păstrează doar setările pentru text, fonturi, unități și limbi, niciodată una care numește un program, iar fișierele de fonturi doar când sunt numite simplu, în interiorul depozitului. Jurnalul pasului spune câte."
+      "therion_ini_lines_dropped": "Câteva rânduri din fișierul therion.ini al depozitului au fost lăsate deoparte la construire: SilexGIS păstrează doar setările pentru text, fonturi, unități și limbi, niciodată una care numește un program, iar fișierele de fonturi doar când sunt numite simplu, în interiorul depozitului. Jurnalul pasului spune câte.",
+      "file_endpoint_unavailable": "Fișierul numește o adresă externă pe care acest depozit nu o poate anunța pe acest server."
     },
     "refusals": {
       "keepLimit": "{{max}} construiri ale acestui depozit sunt deja păstrate; renunță mai întâi la păstrarea uneia.",
@@ -9271,6 +9365,18 @@
         "takenOver": "Publicarea automată rulează acum în numele tău, fără nimic acceptat încă.",
         "powersCleared": "Publicarea automată rulează în continuare în numele tău, dar ce ai acceptat să creeze era pentru peșterile pe care le alimenta înainte: acceptă din nou pentru peștera nouă."
       }
+    },
+    "webhooks": {
+      "title": "Alte sisteme",
+      "afterBuild": "După fiecare construcție, anunță",
+      "afterPublish": "După fiecare publicare, anunță",
+      "unavailable": "Indisponibil pe acest server",
+      "fromFile": "Stabilit în fișierul din depozit",
+      "asked": "Cerut de fișierul din depozit",
+      "allow": "Permite",
+      "protectedCave": "Nu se trimite nimic: poziția unei peșteri este protejată",
+      "paused": "În pauză",
+      "notFound": "Această adresă externă nu este disponibilă pentru acest depozit."
     }
   },
   "surveySources": {

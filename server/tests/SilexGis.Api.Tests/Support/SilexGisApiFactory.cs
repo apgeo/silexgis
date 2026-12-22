@@ -418,6 +418,17 @@ public sealed class SilexGisApiFactory : WebApplicationFactory<Program>
             // on its cost. At the shipped iteration count it is the single largest CPU item in a
             // run that creates an account for almost every test.
             services.Configure<PasswordHasherOptions>(o => o.IterationCount = 1000);
+            // Nor does the worker that sends messages to outside addresses, for the notification
+            // worker's reason: a pass would settle a class's deliveries between its act and its
+            // assertion. The classes about delivery drive the service by hand.
+            foreach (var worker in services
+                .Where(d => d.ServiceType == typeof(IHostedService)
+                    && d.ImplementationType == typeof(SilexGis.Infrastructure.Pipelines.Events.PipelineEventWorker))
+                .ToList())
+            {
+                services.Remove(worker);
+            }
+
             configureServices?.Invoke(services);
         });
     }
