@@ -49,7 +49,10 @@ public static class MessagingEndpointRules
     /// <summary>
     /// True for an address that is not somebody's service on the public internet: this machine,
     /// the private and shared (carrier-grade, also used by tailnets) ranges, link-local (where the
-    /// cloud metadata service answers), unique-local, unspecified, broadcast and multicast.
+    /// cloud metadata service answers), unique-local, unspecified, broadcast and multicast; the
+    /// protocol-assignment range 192.0.0.0/24, which at least one cloud has used for a metadata
+    /// service; the benchmarking range 198.18.0.0/15; and Teredo, 2001::/32, whose addresses carry
+    /// an IPv4 address and a relay to it.
     /// </summary>
     public static bool IsInternal(IPAddress address)
     {
@@ -73,6 +76,8 @@ public static class MessagingEndpointRules
                 || (b[0] == 169 && b[1] == 254)
                 || (b[0] == 172 && (b[1] & 0xF0) == 16)
                 || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 192 && b[1] == 0 && b[2] == 0)
+                || (b[0] == 198 && (b[1] & 0xFE) == 18)
                 || b[0] >= 224;
         }
 
@@ -91,6 +96,13 @@ public static class MessagingEndpointRules
             }
 
             if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && b[4] == 0x00 && b[5] == 0x01)
+            {
+                return true;
+            }
+
+            // Teredo (2001::/32) tunnels to an IPv4 address through a relay; which address it reaches
+            // is the relay's to decide, so the range is not a destination of its own.
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x00)
             {
                 return true;
             }
