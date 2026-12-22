@@ -125,6 +125,7 @@ public static class PipelineEndpoints
         api.MapPipelineOwnerEndpoints();
         api.MapPipelineTemplateEndpoints();
         api.MapPipelineValidateEndpoints();
+        api.MapPipelineDataEndpoints();
         return api;
     }
 
@@ -266,6 +267,7 @@ public static class PipelineEndpoints
         IPipelineTokenProtector tokens,
         PipelineTemplateStore templates,
         IAppSettingsService settings,
+        TimeProvider clock,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -322,6 +324,9 @@ public static class PipelineEndpoints
         };
         Apply(project, request, tokens);
         db.PipelineProjects.Add(project);
+
+        // The survey data a definition kept here reads is allowed by the save that keeps it.
+        await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created(
             $"/api/v1/pipeline-projects/{project.Id}",
@@ -492,6 +497,8 @@ public static class PipelineEndpoints
             ? await autoPublish.OnDefinitionChangeAsync(project, ctx.UserId, ct)
             : AutoPublishChange.Unchanged;
 
+        // The survey data a definition kept here reads is allowed by the save that keeps it.
+        await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
         return TypedResults.Ok(await AnswerAsync(

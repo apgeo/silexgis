@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.Extensions.DependencyInjection;
 using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Data;
 
@@ -13,6 +14,7 @@ public static class PipelineDataRegistration
     public static IServiceCollection AddPipelineData(this IServiceCollection services)
     {
         services.AddScoped<IProcessingJobHandler, PipelineDataReadHandler>();
+        services.AddScoped<ISurveyModelReadObserver, StationEvidenceObserver>();
         return services;
     }
 }

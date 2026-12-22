@@ -18,7 +18,7 @@ namespace SilexGis.Api.Features.Pipelines;
 /// the link's cave.
 /// </param>
 /// <param name="SetAutoPublish">Switch automatic publishing on: as <paramref name="Publish"/>, for every cave the link covers. Switching it off needs <paramref name="Edit"/> only.</param>
-public sealed record PipelineProjectRightsDto(
+public sealed partial record PipelineProjectRightsDto(
     bool Edit, bool EditSource, bool Operate, bool Build, bool Logs, bool Manage, bool HandOver, bool Unlink,
     bool Publish, bool SetAutoPublish);
 
