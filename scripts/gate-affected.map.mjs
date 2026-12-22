@@ -573,6 +573,15 @@ export const groups = {
     'PipelineEndToEndPublishTests',
     // A release's plan written into the cave's map sheet, and its KML into the cave's layer.
     'PipelineSlotSheetTests', 'PipelineSlotLayerTests',
+    'GitRemoteTrustTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineGitServerMigrationTests',
+  ],
+  // The installation's own git server: its settings, its routes while none is enabled, the trust
+  // a source on it gets, its schema, and the classes that start the overlay's own image and walk
+  // what it closes, what an ordinary account can reach on it, and its quota.
+  gitServer: [
+    'GitServerOptionsTests', 'GitAccessNotEnabledTests', 'GitRemoteTrustTests', 'PipelineHostedSourceNotEnabledTests',
+    'PipelineGitServerMigrationTests', 'GitServerContainerTests', 'GitServerHardeningTests',
+    'GitServerOrdinaryAccountTests', 'GitServerQuotaTests', 'OptionsDocumentationTests',
   ],
   // The survey compiler, for a device's upload and a build's compile alike: what confines a compile
   // (Landlock through setpriv or the launcher, bubblewrap), the launcher, the turns at it, the time
@@ -701,6 +710,7 @@ export const areas = {
   'server/src/SilexGis.Api/Features/Sync/': 'sync',
   'server/src/SilexGis.Api/Features/SurveyUploads/': 'surveyUploads',
   'server/src/SilexGis.Api/Features/Pipelines/': 'pipelines',
+  'server/src/SilexGis.Api/Features/GitAccess/': 'gitServer',
   'server/src/SilexGis.Api/Features/Storage/': 'storage',
   'server/src/SilexGis.Api/Features/ScanProfiles/': 'scanProfiles',
   'server/src/SilexGis.Api/Features/Search/': 'search',
@@ -723,6 +733,7 @@ export const areas = {
   'server/src/SilexGis.Domain/Catalogue/': 'catalogue',
   'server/src/SilexGis.Domain/Documents/': 'documents',
   'server/src/SilexGis.Domain/Pipelines/': 'pipelines',
+  'server/src/SilexGis.Domain/GitAccess/': 'gitServer',
   // The one canonical JSON form: a build step's reuse key and a point-cloud recipe's parameter hash.
   'server/src/SilexGis.Domain/Json/': [...groups.pipelines, ...groups.surveys],
   // The entry-count pre-check every reader of an uploaded archive runs before opening it:
@@ -756,6 +767,7 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Catalogue/': 'catalogue',
   'server/src/SilexGis.Infrastructure/Documents/': 'documents',
   'server/src/SilexGis.Infrastructure/Pipelines/': 'pipelines',
+  'server/src/SilexGis.Infrastructure/GitServer/': 'gitServer',
   // The pipeline file's reader and validator and the template check: a library of their own, which
   // the infrastructure layer and the command-line checker both reference.
   'server/src/SilexGis.Pipelines.Files/': 'pipelines',
@@ -916,8 +928,9 @@ export const crossCutting = {
     'FeatureSetTests', 'FeatureShareTests', 'FeatureTests', 'FeatureTypeWriteTests',
     'FileAttachmentTests', 'FileImportReviewHoldTests', 'FlybyBlenderBundleApiTests',
     'GeofileCaveLinkTests', 'GeofileTests', 'GeoreferencedMapCaveLinkTests',
-    'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GraphSearchTests',
-    'HistoryRestoreTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
+    'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GitAccessNotEnabledTests',
+    'GitServerContainerTests', 'GitServerHardeningTests', 'GitServerOrdinaryAccountTests',
+    'GraphSearchTests', 'HistoryRestoreTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
     'MaintenanceSweepTests', 'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests',
     'MapPassageDepthTests', 'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
     'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
@@ -991,7 +1004,8 @@ export const crossCutting = {
     'MapPointPatternTests', 'MapWindowMembershipTests', 'PhotoBytesProtectionTests',
     'PhotoImportTests', 'PhotoLibraryEndpointTests', 'PipelineAdminRouteTests',
     'PipelineAdoptionTests', 'PipelineArtefactRouteTests', 'PipelineCaveRecordTests',
-    'PipelineEndToEndPublishTests', 'PipelineFileBuildTests', 'PipelineKeptBuildTests',
+    'PipelineEndToEndPublishTests', 'PipelineFileBuildTests',
+    'PipelineHostedSourceNotEnabledTests', 'PipelineKeptBuildTests',
     'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests', 'PipelineModelUnreadableTests',
     'PipelineOwnerTests', 'PipelineProjectTests', 'PipelinePublishTests',
     'PipelinePublishedVersionTests', 'PipelineReleaseCompareTests', 'PipelineReleaseTests',

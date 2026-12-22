@@ -244,6 +244,9 @@ export const specs = {
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
     'cave-repository-slots.spec.ts', 'cave-watch.spec.ts',
   ],
+  // The installation's own git server: the installation the suite runs against has none, and no page
+  // offers it yet.
+  gitServer: [],
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.
   compiler: ['admin-pipelines.spec.ts'],
