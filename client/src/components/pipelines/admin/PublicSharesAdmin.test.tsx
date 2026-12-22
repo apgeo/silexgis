@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { App } from 'antd';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '../../../i18n';
+import type { PipelineShareAdminList } from '../../../api/hooks/pipelineShares.ts';
+
+/**
+ * Public sharing for a full administrator: the operator's switch said as a fact, the shares that wait
+ * with their files and the opening behind a confirmation, a repository the administrator may not see
+ * named only as that, and withdrawing everything behind a typed word.
+ */
+
+let list: PipelineShareAdminList;
+const open = vi.fn();
+const revokeAll = vi.fn();
+
+vi.mock('../../../api/hooks/pipelineShares.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../../api/hooks/pipelineShares.ts')>('../../../api/hooks/pipelineShares.ts');
+  return {
+    ...actual,
+    usePipelineSharesAdmin: () => ({ data: list, isPending: false, isError: false }),
+    useOpenPipelineShare: () => ({ mutateAsync: open, isPending: false }),
+    useRevokeAllPipelineShares: () => ({ mutateAsync: revokeAll, isPending: false }),
+  };
+});
+
+const { default: PublicSharesAdmin } = await import('./PublicSharesAdmin.tsx');
+
+function show() {
+  return render(
+    <App>
+      <PublicSharesAdmin />
+    </App>,
+  );
+}
+
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  open.mockReset().mockResolvedValue({});
+  revokeAll.mockReset().mockResolvedValue({ revoked: 2 });
+  list = {
+    switchedOn: true,
+    live: 2,
+    waiting: 1,
+    items: [
+      {
+        shareId: 's1',
+        state: 'waitingForAdministrator',
+        createdAt: '2026-12-20T10:00:00Z',
+        expiresAt: null,
+        projectId: 'p1',
+        projectName: 'Invented repository',
+        caveId: 'c1',
+        share: {
+          id: 's1',
+          title: 'Invented share',
+          text: null,
+          expiresAt: null,
+          createdAt: '2026-12-20T10:00:00Z',
+          createdBy: null,
+          revokedAt: null,
+          openedAt: null,
+          state: 'waitingForAdministrator',
+          address: null,
+          confirmedCaves: ['Invented cave'],
+          items: [{ slug: 'main-plan', label: null, targetId: 'main', outputId: 'plan', state: 'resolves', fileName: 'plan.pdf', sizeBytes: 10, releaseNumber: 2 }],
+        },
+      },
+      { shareId: 's2', state: 'open', createdAt: '2026-12-19T10:00:00Z', expiresAt: null, projectId: null, projectName: null, caveId: null, share: null },
+    ],
+  };
+});
+afterEach(cleanup);
+
+describe('public shares for a full administrator', () => {
+  it("says whether the server shares, as the operator's switch", () => {
+    list = { ...list, switchedOn: false };
+    show();
+    expect(screen.getByTestId('public-shares-switch').textContent).toContain(
+      i18n.t('admin.pipelines.shares.switch', { state: i18n.t('admin.pipelines.shares.switchOff') }),
+    );
+  });
+
+  it('opens a waiting share only after the confirmation that says what was and was not checked', async () => {
+    show();
+    expect(screen.getByTestId('public-share-download-s1-main-plan')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('public-share-open-s1'));
+    expect(await screen.findByText(i18n.t('admin.pipelines.shares.openHelp'))).toBeTruthy();
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(i18n.t('admin.pipelines.shares.openConfirm')));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('s1'));
+  });
+
+  it('names a repository the administrator may not see only as that', () => {
+    show();
+    expect(screen.getAllByText(i18n.t('admin.pipelines.shares.hiddenProject')).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('public-share-state-s2').textContent).toBe(i18n.t('pipelines.share.state.open'));
+  });
+
+  it('withdraws everything only once the word is typed', async () => {
+    show();
+    fireEvent.click(screen.getByTestId('public-shares-revoke-all'));
+    const confirm = () => screen.getByTestId('public-shares-revoke-all-confirm') as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('public-shares-revoke-all-word'), { target: { value: 'withdraw' } });
+    expect(confirm().disabled).toBe(true);
+    fireEvent.change(screen.getByTestId('public-shares-revoke-all-word'), { target: { value: i18n.t('admin.pipelines.shares.revokeAllWord') } });
+    expect(confirm().disabled).toBe(false);
+    fireEvent.click(confirm());
+    await waitFor(() => expect(revokeAll).toHaveBeenCalledTimes(1));
+  });
+});

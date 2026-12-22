@@ -95,6 +95,19 @@ describe("the wording for a build's problems", () => {
     expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
   });
 
+  it('has wording for every refusal of a public share, in both languages, and names the state that keeps one closed', () => {
+    const declared = server('SilexGis.Domain/Pipelines/DataOutCodes.cs');
+    const codes = [...declared.matchAll(/"(pipeline_share\.[a-z_]+)"/g)].map((match) => match[1]!);
+    expect(codes.length).toBe(12);
+    expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
+    for (const code of codes) {
+      expect(typeof lookup(en, PIPELINE_REQUEST_ERROR_KEYS[code]!), `en ${code}`).toBe('string');
+      expect(typeof lookup(ro, PIPELINE_REQUEST_ERROR_KEYS[code]!), `ro ${code}`).toBe('string');
+    }
+    const refused = new ApiError(409, 'pipeline_share.not_openable', undefined, { code: 'pipeline_share.not_openable', state: 'closedProtected' });
+    expect(pipelineRequestErrorText(refused, i18n.t)).toContain(i18n.t('pipelines.share.state.closedProtected'));
+  });
+
   // The server always sends its own English sentence beside the code; a page that showed that first
   // would never reach the Romanian one.
   it("says why a build failed in the reader's language by its code, and in the server's words only for a code it has no sentence for", () => {

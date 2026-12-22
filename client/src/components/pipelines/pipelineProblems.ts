@@ -43,6 +43,18 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_project.caving_group_unknown': 'pipelines.audience.clubUnknown',
   'pipeline_template.retired': 'pipelines.templateErrors.retired',
   'access.caving_group_binding_forbidden': 'pipelines.audience.bindingForbidden',
+  'pipeline_share.not_found': 'pipelines.share.refusals.not_found',
+  'pipeline_share.switched_off': 'pipelines.share.refusals.switched_off',
+  'pipeline_share.cave_protected': 'pipelines.share.refusals.cave_protected',
+  'pipeline_share.cave_share_required': 'pipelines.share.refusals.cave_share_required',
+  'pipeline_share.automatic_publishing': 'pipelines.share.refusals.automatic_publishing',
+  'pipeline_share.caves_changed': 'pipelines.share.refusals.caves_changed',
+  'pipeline_share.item_not_published': 'pipelines.share.refusals.item_not_published',
+  'pipeline_share.item_not_shareable': 'pipelines.share.refusals.item_not_shareable',
+  'pipeline_share.expiry_invalid': 'pipelines.share.refusals.expiry_invalid',
+  'pipeline_share.acknowledgement_required': 'pipelines.share.refusals.acknowledgement_required',
+  'pipeline_share.closed': 'pipelines.share.refusals.closed',
+  'pipeline_share.not_openable': 'pipelines.share.refusals.not_openable',
 };
 
 /**
@@ -56,7 +68,12 @@ export function pipelineRequestErrorText(error: unknown, t: Translate): string {
     return code && i18n.exists(publishCodeKey(code)) ? t(publishCodeKey(code)) : t('common.saveFailed');
   }
   const limit = error instanceof ApiError ? error.problem?.['limit'] : undefined;
-  return t(key, { max: typeof limit === 'number' ? limit : 10 });
+  // A share that cannot be opened names the state that keeps it closed.
+  const state = error instanceof ApiError ? error.problem?.['state'] : undefined;
+  return t(key, {
+    max: typeof limit === 'number' ? limit : 10,
+    state: typeof state === 'string' ? t(`pipelines.share.state.${state}`) : '',
+  });
 }
 
 /** The part of a code after its area, which names its sentence: `pipeline.git_auth` → `git_auth`. */
