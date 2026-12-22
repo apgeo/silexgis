@@ -94,7 +94,7 @@ public sealed class PublicationFollowUps(
 
         if (await db.PipelineProjects.FindAsync([publication.PipelineProjectId], ct) is { } project)
         {
-            PipelineEventWriter.ReleasePublished(db, project, publication, options.Value.WebhookDeliveryOn);
+            await PipelineEventWriter.ReleasePublishedAsync(db, project, publication, options.Value.WebhookDeliveryOn, ct);
         }
 
         await PipelineDataReads.QueueAsync(db, publication, ct);

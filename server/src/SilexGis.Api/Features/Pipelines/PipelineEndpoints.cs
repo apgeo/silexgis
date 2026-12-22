@@ -125,6 +125,7 @@ public static class PipelineEndpoints
         api.MapPipelineOwnerEndpoints();
         api.MapPipelineTemplateEndpoints();
         api.MapPipelineValidateEndpoints();
+        api.MapPipelineLinkWebhookEndpoints();
         return api;
     }
 
@@ -214,7 +215,12 @@ public static class PipelineEndpoints
             var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, own, ct);
             var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
             answer.Add(await PipelineReleaseMapping.WithReleasesAsync(
-                db, ToDto(project, own, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)), own, floor, ct));
+                db,
+                ToDto(project, own, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)) with
+                {
+                    Webhooks = await PipelineLinkWebhookEndpoints.CountsAsync(db, protection, project, rights.Edit, ct),
+                },
+                own, floor, ct));
         }
 
         return TypedResults.Ok<IReadOnlyList<PipelineProjectDto>>(answer);
@@ -322,6 +328,7 @@ public static class PipelineEndpoints
         };
         Apply(project, request, tokens);
         db.PipelineProjects.Add(project);
+        await SilexGis.Infrastructure.Pipelines.Events.LinkWiring.SettingsSavedAsync(db, project, settled.Definition, ctx.UserId, ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created(
             $"/api/v1/pipeline-projects/{project.Id}",
@@ -492,6 +499,7 @@ public static class PipelineEndpoints
             ? await autoPublish.OnDefinitionChangeAsync(project, ctx.UserId, ct)
             : AutoPublishChange.Unchanged;
 
+        await SilexGis.Infrastructure.Pipelines.Events.LinkWiring.SettingsSavedAsync(db, project, settled.Definition, ctx.UserId, ct);
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
         return TypedResults.Ok(await AnswerAsync(
@@ -757,7 +765,13 @@ public static class PipelineEndpoints
         var store = await StoreOfAsync(db, project, await settings.GetRepositoryBuildLimitsAsync(ct), ctx, ct);
         var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
         return await PipelineReleaseMapping.WithReleasesAsync(
-            db, ToDto(project, cave, rights, owners, states, store) with { AutoPublish = autoPublish }, cave, floor, ct);
+            db,
+            ToDto(project, cave, rights, owners, states, store) with
+            {
+                AutoPublish = autoPublish,
+                Webhooks = await PipelineLinkWebhookEndpoints.CountsAsync(db, protection, project, rights.Edit, ct),
+            },
+            cave, floor, ct);
     }
 
     /// <summary>What a repository's builds take, how many are kept, and its space limit, as its link shows them.</summary>

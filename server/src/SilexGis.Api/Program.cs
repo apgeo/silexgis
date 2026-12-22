@@ -241,6 +241,7 @@ try
         .SetApplicationName("silexgis")
         .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
     builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.IPipelineTokenProtector, SilexGis.Api.Features.Pipelines.PipelineTokenProtector>();
+    builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.Events.IWebhookSecretProtector, SilexGis.Api.Features.Pipelines.WebhookSecretProtector>();
     builder.Services.AddSingleton<IFileAccessTokenService, FileAccessTokenService>();
     builder.Services.AddSingleton<ITerrainRasterTokenService, TerrainRasterTokenService>();
     builder.Services.AddSingleton<ICavePotentialRasterTokenService, CavePotentialRasterTokenService>();

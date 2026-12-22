@@ -14,7 +14,11 @@ namespace SilexGis.Api.Features.Pipelines;
 /// is published: the definition is resolved with that draft standing under its own reference. Needs
 /// the right to write templates.
 /// </param>
-public sealed record ValidatePipelineRequest(string? Text, JsonElement? Document, string? Draft);
+/// <param name="ProjectId">
+/// A linked repository the definition is meant for. For a caller who may change it, the answer also
+/// advises of each outside address the definition names that would not be heard from it here.
+/// </param>
+public sealed record ValidatePipelineRequest(string? Text, JsonElement? Document, string? Draft, Guid? ProjectId = null);
 
 /// <summary>Something wrong with a checked definition, at its place.</summary>
 /// <remarks>
