@@ -242,7 +242,7 @@ export const specs = {
   pipelines: [
     'cave-repository.spec.ts', 'cave-repository-rights.spec.ts', 'pipeline-templates.spec.ts', 'admin-pipelines.spec.ts',
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
-    'cave-repository-slots.spec.ts', 'cave-watch.spec.ts',
+    'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts',
   ],
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.
