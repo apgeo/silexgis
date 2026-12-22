@@ -17,6 +17,7 @@ namespace SilexGis.Api.Features.Flybys;
 /// </summary>
 /// <param name="FileId">The image file the photograph's document serves now.</param>
 /// <param name="QuarterTurns">The turn somebody recorded for the picture.</param>
+/// <param name="Title">What the photograph's document is called.</param>
 internal sealed record StationPhotograph(
     Guid DocumentId,
     Guid FileId,
@@ -24,7 +25,8 @@ internal sealed record StationPhotograph(
     int QuarterTurns,
     double Longitude,
     double Latitude,
-    double AltitudeM);
+    double AltitudeM,
+    string Title);
 
 /// <summary>
 /// The photographs taken at the stations of a cave, read for one caller — the ones the 3D view
@@ -119,6 +121,7 @@ internal static class FlybyBundlePhotoSource
 
             var documents = await db.Documents.AsNoTracking().Where(d => documentIds.Contains(d.Id)).ToListAsync(ct);
             var readable = await DocumentAccessRules.ReadableAsync(db, access, ctx, documents, ct);
+            var titleOf = documents.ToDictionary(d => d.Id, d => d.Title);
             var files = await (from version in db.DocumentVersions.AsNoTracking()
                                where readable.Contains(version.DocumentId) && version.IsCurrent
                                join file in db.StoredFiles.AsNoTracking() on version.Id equals file.DocumentVersionId
@@ -202,7 +205,8 @@ internal static class FlybyBundlePhotoSource
                     picture.OrientationQuarterTurns,
                     position.X,
                     position.Y,
-                    position.Coordinate.Z));
+                    position.Coordinate.Z,
+                    titleOf[picture.DocumentId]));
             }
         }
 

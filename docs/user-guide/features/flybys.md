@@ -355,7 +355,8 @@ What goes into it:
   photographs* layer marks for the selected cave, here for every cave of the flyby — where the
   flyby shows that layer. Each goes in **as the picture itself**, standing above its station
   with a line down to it, and is shown **while the camera is near**. One photograph a station
-  (the first of the newest link), at most 40 a bundle — the ones the camera passes nearest.
+  (the first of the newest link), at most 40 a bundle — the ones the camera passes nearest. How
+  many, how large and for how long can be changed under *Station photographs*; see below.
 - **The caves appearing part by part**, if you tick *Let the caves appear part by part* —
   from their entrances, or by survey date; see below.
 
@@ -400,20 +401,45 @@ A few things are carried a little differently from what the 3D view draws:
   floats at the height the terrain has there, beside the cave. Where the terrain and the survey
   disagree about how high the entrance is, the marker is not at the cave's mouth by that much —
   as on the screen.
-- **A photograph is a picture, not an icon.** It is as wide as a fifth of the nearest the camera
-  comes to its station, fades in when the camera is within twelve and a half of its widths (two
-  and a half times that nearest distance) and out when it is farther. Where the camera flies
-  past a station it is made larger — for two fifths of how far the camera is a second before and
-  after — so that every photograph is up for **two seconds at least**. So in a flight round a
+- **A photograph is a picture, not an icon.** With the settings as they come, it is as wide as a
+  fifth of the nearest the camera comes to its station, fades in when the camera is within twelve
+  and a half of its widths (two and a half times that nearest distance) and out when it is
+  farther. Where the camera flies past a station it is made larger — for two fifths of how far the
+  camera is a second before and after — so that every photograph is up for **two seconds at
+  least**. So in a flight round a
   cave from outside every photograph of that cave may be up at once, large and overlapping; in
   a flight down the passages each comes up as the camera reaches it. The layer itself is switched
   at once, as in the view. The pictures are in the bundle's `photos` folder as JPEG files no
   longer than 2,000 pixels on a side, made from the rendering SilexGIS shows — **without the
   camera's own data, its position included** — and named `photo-001.jpg` and so on: neither a
-  photograph's title nor its file name goes in.
+  photograph's title nor its file name goes in, unless you ask for the titles (below).
 - The quick draft (`--draft`) draws no materials: it shows a colour over the walls in its own
   flat colours, a fade as fewer of the walls' faces, a photograph as a mosaic of its colours and
   a reveal as a cut along the faces. The full render shows them as they are.
+
+#### How the station photographs are shown
+
+Under **Station photographs**, folded away below the reveal, are the numbers a bundle shows the
+photographs by. As they come, a bundle is made as it always was; **Back to the defaults** puts
+them back. They are chosen for each bundle and are not kept with the flyby, and they mean
+something only where the flyby shows the *Station photographs* layer.
+
+| Setting | As it comes | From – to | What it does |
+|---|---|---|---|
+| Most photographs (the nearest first) | 40 | 1 – 100 | How many go in at most: one a station, the ones the camera passes nearest first. |
+| Longest side of a picture (px) | 2,000 | 320 – 2,400 | How large each JPEG file is. 2,400 is the largest rendering SilexGIS makes of a picture. |
+| Shown while the camera is within (picture widths) | 12.5 | 2 – 50 | How near the camera is while a photograph is up, in widths of that photograph. |
+| Shown for at least (s) | 2 | 0 – 30 | The least time each is up: one the camera flies past is made larger to be near enough for this long. |
+| Fade in and out (s) | 0.5 | 0 – 5 | How long a photograph takes to appear and to go; 0 is at once. |
+| Width (% of the nearest distance) | 20 | 5 – 100 | How wide a photograph is, as a share of the nearest the camera comes to it. |
+| Write each photograph's title above it | off | | Its title, on one line and cut at 80 characters, just over the picture, coming and going with it. |
+
+A larger width with the same nearness keeps a photograph up from farther away, and a longer least
+time makes a photograph the camera flies past larger still. A photograph is never narrower than
+30 cm or wider than 150 m, whatever the settings. **A title may name a place**: with titles
+written, the bundle says whatever the titles say. The bundle's `README.txt` gives the numbers the
+bundle was made with, and the titles have their own role in the scene plan,
+`station-photo-title`, to hide or change them all at once.
 
 #### The caves appearing part by part
 

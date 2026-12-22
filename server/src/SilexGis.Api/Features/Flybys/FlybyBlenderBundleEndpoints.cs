@@ -109,16 +109,6 @@ public static class FlybyBlenderBundleEndpoints
     /// <summary>By date: how many caves have no survey date at all, and are there from the start.</summary>
     public const string UndatedCavesHeader = "X-SilexGis-Bundle-Undated-Caves";
 
-    /// <summary>
-    /// The longest side of a photograph in a bundle, in pixels: enough to fill a frame of the
-    /// largest movie a bundle is ordinarily made at, and a twentieth of the memory a renderer
-    /// would hold for the camera's own file.
-    /// </summary>
-    public const int PhotoLongestSidePx = 2000;
-
-    /// <summary>The rendering a bundle's photograph is made from: the largest this application makes.</summary>
-    private const int PhotoRenderingPx = 2400;
-
     private const string EntranceRole = "entrance";
     private const string SurfaceFeatureRole = "surface-feature";
     private const string FeatureLayerRole = "feature-layer";
@@ -703,6 +693,8 @@ public static class FlybyBlenderBundleEndpoints
             return (FlybyBundlePhotos.None, []);
         }
 
+        var settings = PhotoSettings(asked);
+
         // Only of caves that are drawn — which are caves this caller may read and place exactly,
         // the rule a survey's links and stations are answered by.
         var found = new List<(int Cave, StationPhotograph Photograph)>();
@@ -726,7 +718,11 @@ public static class FlybyBlenderBundleEndpoints
                 each.Photograph.Longitude,
                 each.Photograph.Latitude,
                 each.Photograph.AltitudeM + caves[each.Cave].AltitudeShiftM))],
-            FlybyBlenderBundle.MaxPhotos);
+            settings.MaxPhotos);
+
+        // The rendering each file is made from: the smallest this application makes that is at
+        // least as large as the file, so a small file is not cut down from the largest.
+        var rendering = ThumbnailService.AllowedSizes.Where(size => size >= settings.LongestSidePx).DefaultIfEmpty(ThumbnailService.AllowedSizes.Max()).Min();
 
         var photos = new List<FlybyBundlePhoto>();
         var documentIds = new List<Guid>();
@@ -736,8 +732,9 @@ public static class FlybyBlenderBundleEndpoints
             try
             {
                 var (bytes, width, height) = await thumbnails.JpegAsync(
-                    photograph.FileId, photograph.StoragePath, PhotoRenderingPx, PhotoLongestSidePx, ct, photograph.QuarterTurns);
-                photos.Add(new FlybyBundlePhoto(cave, photograph.Longitude, photograph.Latitude, photograph.AltitudeM, bytes, width, height));
+                    photograph.FileId, photograph.StoragePath, rendering, settings.LongestSidePx, ct, photograph.QuarterTurns);
+                photos.Add(new FlybyBundlePhoto(
+                    cave, photograph.Longitude, photograph.Latitude, photograph.AltitudeM, bytes, width, height, settings.Titles ? photograph.Title : null));
                 documentIds.Add(photograph.DocumentId);
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -755,8 +752,25 @@ public static class FlybyBlenderBundleEndpoints
                 [.. (asked.Shown ?? []).Select(k => new FlybyBundleShownKey(k.Frame, k.Shown))])
             {
                 Found = all,
+                Settings = settings,
             },
             documentIds);
+    }
+
+    /// <summary>The settings photographs are shown by: what the request says, and the defaults for what it leaves out.</summary>
+    internal static FlybyBundlePhotoSettings PhotoSettings(FlybyBundlePhotosRequest asked)
+    {
+        var defaults = FlybyBundlePhotoSettings.Defaults;
+        return new FlybyBundlePhotoSettings
+        {
+            MaxPhotos = asked.MaxPhotos ?? defaults.MaxPhotos,
+            LongestSidePx = asked.LongestSidePx ?? defaults.LongestSidePx,
+            NearWidths = asked.NearWidths ?? defaults.NearWidths,
+            MinSeconds = asked.MinSeconds ?? defaults.MinSeconds,
+            FadeSeconds = asked.FadeSeconds ?? defaults.FadeSeconds,
+            WidthShare = asked.WidthShare ?? defaults.WidthShare,
+            Titles = asked.Titles ?? defaults.Titles,
+        };
     }
 
     /// <summary>

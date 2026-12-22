@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { CloseOutlined, VideoCameraOutlined } from '@ant-design/icons';
-import { Alert, App, Checkbox, InputNumber, Progress, Radio, Select, Space, Typography } from 'antd';
+import { Alert, App, Checkbox, Collapse, InputNumber, Progress, Radio, Select, Space, Typography } from 'antd';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
@@ -14,6 +14,9 @@ import { MOVIE_GIF_MAX_WIDTH, MOVIE_SIZES, MOVIE_VIDEO_FRAME_RATES } from '../..
 import {
   FLYBY_BUNDLE_FPS,
   FLYBY_BUNDLE_MIN_BLENDER,
+  FLYBY_BUNDLE_PHOTO_BOUNDS,
+  FLYBY_BUNDLE_PHOTO_DEFAULTS,
+  type FlybyBundlePhotoSettings,
   type FlybyBundleRefusal,
   type FlybyBundleRevealBy,
   type FlybyBundleRevealCounter,
@@ -202,6 +205,8 @@ export default function FlybyMovieDialog({ flyby, scene, onExportingChange, onCl
   // By date: what the counter shows, and whether the years nobody surveyed in are passed over.
   const [revealCounter, setRevealCounter] = useState<FlybyBundleRevealCounter>('year');
   const [revealPacing, setRevealPacing] = useState<FlybyBundleRevealPacing>('even');
+  // How the photographs taken at stations are shown: the defaults until the reader changes one.
+  const [photoSettings, setPhotoSettings] = useState<FlybyBundlePhotoSettings>({ ...FLYBY_BUNDLE_PHOTO_DEFAULTS });
   const schedule = flybyFrameSchedule(
     length,
     asBundle ? FLYBY_BUNDLE_FPS : output.fps,
@@ -533,6 +538,7 @@ export default function FlybyMovieDialog({ flyby, scene, onExportingChange, onCl
         includeWalls,
         reveal: reveal ? revealBy : null,
         ...(reveal && revealBy === 'date' ? { revealDate: { counter: revealCounter, pacing: revealPacing } } : {}),
+        photoSettings,
         reliefWords: (factor) => t('flyby.relief.mark', { factor: formatExaggeration(factor, i18n.language) }),
         language: i18n.language,
         signal: controller.signal,
@@ -980,6 +986,75 @@ export default function FlybyMovieDialog({ flyby, scene, onExportingChange, onCl
             {t(reveal && revealBy === 'date' ? 'flyby.bundle.revealDateHelp' : 'flyby.bundle.revealHelp')}
           </Typography.Text>
         </div>
+      )}
+      {asBundle && (
+        <Collapse
+          size="small"
+          data-testid="flyby-bundle-photos"
+          items={[
+            {
+              key: 'photos',
+              label: t('flyby.bundle.photos.title'),
+              children: (
+                <div className="scene3d-flyby-group">
+                  <Typography.Text type="secondary" className="scene3d-flyby-movie-help">
+                    {t('flyby.bundle.photos.help')}
+                  </Typography.Text>
+                  {(
+                    [
+                      ['maxPhotos', 1, 1, 'flyby.bundle.photos.maxPhotos'],
+                      ['longestSidePx', 100, 1, 'flyby.bundle.photos.longestSidePx'],
+                      ['nearWidths', 0.5, 1, 'flyby.bundle.photos.nearWidths'],
+                      ['minSeconds', 0.5, 1, 'flyby.bundle.photos.minSeconds'],
+                      ['fadeSeconds', 0.1, 1, 'flyby.bundle.photos.fadeSeconds'],
+                      // Shown as a percentage, sent as the share it is.
+                      ['widthShare', 5, 100, 'flyby.bundle.photos.widthShare'],
+                    ] as const
+                  ).map(([key, step, scale, label]) => (
+                    <div className="scene3d-flyby-field" key={key}>
+                      <Typography.Text>{t(label)}</Typography.Text>
+                      <InputNumber
+                        size="small"
+                        min={FLYBY_BUNDLE_PHOTO_BOUNDS[key].min * scale}
+                        max={FLYBY_BUNDLE_PHOTO_BOUNDS[key].max * scale}
+                        step={step}
+                        precision={key === 'maxPhotos' || key === 'longestSidePx' ? 0 : undefined}
+                        value={Math.round(photoSettings[key] * scale * 1000) / 1000}
+                        disabled={exporting}
+                        onChange={(value) =>
+                          value !== null && setPhotoSettings((before) => ({ ...before, [key]: value / scale }))
+                        }
+                        aria-label={t(label)}
+                        data-testid={`flyby-bundle-photos-${key}`}
+                      />
+                    </div>
+                  ))}
+                  <Checkbox
+                    checked={photoSettings.titles}
+                    disabled={exporting}
+                    onChange={(event) => setPhotoSettings((before) => ({ ...before, titles: event.target.checked }))}
+                    data-testid="flyby-bundle-photos-titles"
+                  >
+                    {t('flyby.bundle.photos.titles')}
+                  </Checkbox>
+                  <Typography.Text type="secondary" className="scene3d-flyby-movie-help">
+                    {t('flyby.bundle.photos.titlesHelp')}
+                  </Typography.Text>
+                  <div>
+                    <Button
+                      size="small"
+                      disabled={exporting}
+                      onClick={() => setPhotoSettings({ ...FLYBY_BUNDLE_PHOTO_DEFAULTS })}
+                      data-testid="flyby-bundle-photos-reset"
+                    >
+                      {t('flyby.bundle.photos.reset')}
+                    </Button>
+                  </div>
+                </div>
+              ),
+            },
+          ]}
+        />
       )}
       {asBundle && bundlePreview?.refusal && (
         <Alert type="warning" showIcon title={bundleRefusalText(bundlePreview.refusal)} data-testid="flyby-bundle-refused" />

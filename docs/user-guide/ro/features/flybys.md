@@ -367,7 +367,8 @@ Ce intră în el:
   acolo unde survolul afișează acel strat. Fiecare intră **ca imaginea însăși**, stând deasupra
   stației ei, cu o linie până la ea, și se vede **cât timp camera este aproape**. O fotografie
   de stație (prima din cea mai nouă legătură), cel mult 40 într-un pachet — cele de care camera
-  trece cel mai aproape.
+  trece cel mai aproape. Câte, cât de mari și cât timp se pot schimba la *Fotografiile din
+  stații*; vezi mai jos.
 - **Peșterile apărând parte cu parte**, dacă bifezi *Peșterile apar parte cu parte* — de la
   intrări sau după data ridicării; vezi mai jos.
 
@@ -416,7 +417,8 @@ Câteva lucruri ajung puțin altfel decât le desenează vizualizarea 3D:
   intrare plutește la înălțimea pe care o are terenul acolo, lângă peșteră. Unde terenul și
   ridicarea nu se potrivesc asupra înălțimii intrării, marcajul nu este la gura peșterii cu acea
   diferență — ca pe ecran.
-- **O fotografie este o imagine, nu o pictogramă.** Este lată cât o cincime din cea mai mică
+- **O fotografie este o imagine, nu o pictogramă.** Cu setările așa cum vin, este lată cât o
+  cincime din cea mai mică
   distanță la care ajunge camera de stația ei, apare treptat când camera este la cel mult
   douăsprezece lățimi și jumătate de ea (de două ori și jumătate acea distanță minimă) și
   dispare când este mai departe. Acolo unde camera trece în zbor pe lângă o stație, fotografia
@@ -428,11 +430,35 @@ Câteva lucruri ajung puțin altfel decât le desenează vizualizarea 3D:
   dată, ca în vizualizare. Imaginile sunt în dosarul `photos` al pachetului, ca fișiere JPEG de
   cel mult 2.000 de pixeli pe latură, făcute din redarea pe care o afișează SilexGIS — **fără
   datele aparatului, inclusiv poziția** — și numite `photo-001.jpg` și așa mai departe: nici
-  titlul fotografiei, nici numele fișierului ei nu intră.
+  titlul fotografiei, nici numele fișierului ei nu intră, decât dacă ceri titlurile (mai jos).
 - Ciorna rapidă (`--draft`) nu desenează materiale: arată o culoare de pe pereți în culorile ei
   plate, o estompare prin mai puține fețe ale pereților, o fotografie ca un mozaic al culorilor
   ei și o apariție treptată ca o tăietură de-a lungul fețelor. Randarea completă le arată așa
   cum sunt.
+
+#### Cum sunt arătate fotografiile din stații
+
+La **Fotografiile din stații**, strânse sub apariția treptată, sunt numerele după care pachetul
+arată fotografiile. Așa cum vin, pachetul este făcut ca până acum; **Înapoi la valorile
+implicite** le readuce. Se aleg pentru fiecare pachet și nu sunt păstrate cu survolul, și contează
+doar acolo unde survolul afișează stratul *Fotografii din stații*.
+
+| Setare | Cum vine | De la – până la | Ce face |
+|---|---|---|---|
+| Cel mult atâtea fotografii (cele mai apropiate întâi) | 40 | 1 – 100 | Câte intră cel mult: una de stație, întâi cele de care camera trece cel mai aproape. |
+| Latura cea mai lungă a unei imagini (px) | 2.000 | 320 – 2.400 | Cât de mare este fiecare fișier JPEG. 2.400 este cea mai mare redare pe care o face SilexGIS unei imagini. |
+| Vizibilă cât camera este la cel mult (lățimi ale imaginii) | 12,5 | 2 – 50 | Cât de aproape este camera cât timp se vede o fotografie, în lățimi ale acelei fotografii. |
+| Vizibilă cel puțin (s) | 2 | 0 – 30 | Cel mai scurt timp cât se vede fiecare: una pe lângă care camera trece în zbor este făcută mai mare, ca să fie destul de aproape atâta timp. |
+| Apariție și dispariție (s) | 0,5 | 0 – 5 | Cât îi ia unei fotografii să apară și să dispară; 0 înseamnă dintr-o dată. |
+| Lățime (% din cea mai mică distanță) | 20 | 5 – 100 | Cât de lată este o fotografie, ca parte din cea mai mică distanță la care ajunge camera de ea. |
+| Scrie titlul fiecărei fotografii deasupra ei | nu | | Titlul ei, pe un rând și tăiat la 80 de caractere, chiar deasupra imaginii, apărând și dispărând cu ea. |
+
+O lățime mai mare, la aceeași apropiere, face o fotografie vizibilă de mai departe, iar un timp
+minim mai lung face și mai mare o fotografie pe lângă care camera trece în zbor. O fotografie nu
+este niciodată mai îngustă de 30 cm sau mai lată de 150 m, oricare ar fi setările. **Un titlu
+poate numi un loc**: cu titlurile scrise, pachetul spune ce spun titlurile. Fișierul `README.txt`
+al pachetului dă numerele cu care a fost făcut, iar titlurile au în planul scenei rolul lor,
+`station-photo-title`, ca să le poți ascunde sau schimba pe toate deodată.
 
 #### Peșterile apărând parte cu parte
 

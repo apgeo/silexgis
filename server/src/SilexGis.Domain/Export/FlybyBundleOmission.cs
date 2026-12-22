@@ -239,6 +239,7 @@ public static class FlybyBundleNotes
     /// <param name="lampReaches">Whether the lamp on the camera is turned up as they go: there are walls for it to light.</param>
     /// <param name="markers">How many markers stand in the scene.</param>
     /// <param name="photos">How many photographs it shows.</param>
+    /// <param name="photoSettings">How it shows them; null is the defaults.</param>
     /// <param name="reveal">How the caves appear part by part; null where they are there from the start.</param>
     /// <param name="server">For a bundle made to be rendered on the server: what it left out for that; null for a download.</param>
     public static IReadOnlyList<FlybyBundleNotesSection> Sections(
@@ -248,11 +249,14 @@ public static class FlybyBundleNotes
         int photos = 0,
         FlybyBundleNotesReveal? reveal = null,
         bool lampReaches = false,
-        FlybyBundleNotesServer? server = null) =>
+        FlybyBundleNotesServer? server = null,
+        FlybyBundlePhotoSettings? photoSettings = null) =>
     [
         .. server is null ? Array.Empty<FlybyBundleNotesSection>() : [OnTheServer(romanian, server)],
         .. LaidOutAndLit(romanian, daylightGoes, lampReaches),
-        .. markers > 0 || photos > 0 ? [PointedOut(romanian, markers, photos)] : Array.Empty<FlybyBundleNotesSection>(),
+        .. markers > 0 || photos > 0
+            ? [PointedOut(romanian, markers, photos, photoSettings ?? FlybyBundlePhotoSettings.Defaults)]
+            : Array.Empty<FlybyBundleNotesSection>(),
         .. reveal is null ? Array.Empty<FlybyBundleNotesSection>() : [reveal.ByDate ? RevealByDate(romanian, reveal) : Reveal(romanian)],
     ];
 
@@ -278,33 +282,53 @@ public static class FlybyBundleNotes
                     : $"Left out for that: {Both(Of(server.ProtectedCaves, "cave", "caves", false), Of(server.ProtectedMarkers, "entrance or feature", "entrances and features", false), "and")}."));
     }
 
-    private static FlybyBundleNotesSection PointedOut(bool romanian, int markers, int photos) => romanian
-        ? new(
-            "CE ESTE SEMNALAT",
-            $"Scena are {Both(Of(markers, "marcaj", "marcaje", true), Of(photos, "fotografie", "fotografii", true), "și")},\n"
-            + "în \"annotations\" din scene-plan.json. Fiecare este prins de un punct al modelului unei\n"
-            + "peșteri și merge cu el când relieful întinde peștera. Un marcaj este o sferă luminoasă,\n"
-            + "atât de mare cât să se vadă de la cea mai mică distanță la care ajunge camera; numele\n"
-            + "unei intrări stă deasupra lui. O fotografie făcută la o stație a unei ridicări stă\n"
-            + "deasupra stației, lată cât o cincime din cea mai mică distanță la care ajunge camera —\n"
-            + "mai lată acolo unde camera trece în zbor, ca să se vadă două secunde — și se vede cât\n"
-            + "timp camera este la cel mult douăsprezece lățimi și jumătate de ea. Fiecare strat are un\n"
-            + "rol (\"entrance\", \"surface-feature\", \"feature-layer-1\", \"station-photo\"; numele: rolul\n"
-            + "urmat de \"-name\"): pentru a ascunde unul, ștergeți-i adnotările. Fotografiile sunt\n"
-            + "fișierele din photos/; nu conțin poziție și nici datele aparatului.")
-        : new(
-            "WHAT IS POINTED OUT",
-            $"The scene has {Both(Of(markers, "marker", "markers", false), Of(photos, "photograph", "photographs", false), "and")},\n"
-            + "in \"annotations\" in scene-plan.json. Each is pinned to a point of a cave's model and\n"
-            + "goes with it when the relief stretches the cave. A marker is a glowing ball, as large as\n"
-            + "reads from the nearest the camera comes to it; the name of an entrance stands above it.\n"
-            + "A photograph taken at a station of a survey stands above that station, as wide as a\n"
-            + "fifth of the nearest the camera comes to it — wider where the camera flies past, so\n"
-            + "that it is up for two seconds — and is shown while the camera is within twelve and a\n"
-            + "half of its widths. Every layer has a role (\"entrance\", \"surface-feature\",\n"
-            + "\"feature-layer-1\", \"station-photo\"; its names: the role followed by \"-name\"): to hide\n"
-            + "one, delete its annotations. The photographs are the files in photos/; they hold no\n"
-            + "position and none of the camera's own data.");
+    private static FlybyBundleNotesSection PointedOut(bool romanian, int markers, int photos, FlybyBundlePhotoSettings settings)
+    {
+        // Written by hand rather than by a culture, which an installation may run without: a
+        // decimal comma in Romanian, a point in English.
+        string Number(double value)
+        {
+            var written = value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            return romanian ? written.Replace('.', ',') : written;
+        }
+
+        var share = Number(settings.WidthShare * 100);
+        var seconds = Number(settings.MinSeconds);
+        var widths = Number(settings.NearWidths);
+        return romanian
+            ? new(
+                "CE ESTE SEMNALAT",
+                $"Scena are {Both(Of(markers, "marcaj", "marcaje", true), Of(photos, "fotografie", "fotografii", true), "și")},\n"
+                + "în \"annotations\" din scene-plan.json. Fiecare este prins de un punct al modelului unei\n"
+                + "peșteri și merge cu el când relieful întinde peștera. Un marcaj este o sferă luminoasă,\n"
+                + "atât de mare cât să se vadă de la cea mai mică distanță la care ajunge camera; numele\n"
+                + "unei intrări stă deasupra lui. O fotografie făcută la o stație a unei ridicări stă\n"
+                + $"deasupra stației, lată cât {share}% din cea mai mică distanță la care ajunge camera —\n"
+                + $"mai lată acolo unde camera trece în zbor, ca să se vadă cel puțin {seconds} s — și se vede\n"
+                + $"cât timp camera este la cel mult {widths} lățimi de ea.\n"
+                + (settings.Titles ? "Titlul fiecărei fotografii este scris deasupra ei.\n" : string.Empty)
+                + "Fiecare strat are un rol (\"entrance\", \"surface-feature\", \"feature-layer-1\",\n"
+                + "\"station-photo\"" + (settings.Titles ? ", \"station-photo-title\"" : string.Empty)
+                + "; numele: rolul urmat de\n"
+                + "\"-name\"): pentru a ascunde unul, ștergeți-i adnotările. Fotografiile sunt fișierele\n"
+                + "din photos/; nu conțin poziție și nici datele aparatului.")
+            : new(
+                "WHAT IS POINTED OUT",
+                $"The scene has {Both(Of(markers, "marker", "markers", false), Of(photos, "photograph", "photographs", false), "and")},\n"
+                + "in \"annotations\" in scene-plan.json. Each is pinned to a point of a cave's model and\n"
+                + "goes with it when the relief stretches the cave. A marker is a glowing ball, as large as\n"
+                + "reads from the nearest the camera comes to it; the name of an entrance stands above it.\n"
+                + "A photograph taken at a station of a survey stands above that station, as wide as\n"
+                + $"{share}% of the nearest the camera comes to it — wider where the camera flies past, so\n"
+                + $"that it is up for {seconds} s at least — and is shown while the camera is within\n"
+                + $"{widths} of its widths.\n"
+                + (settings.Titles ? "Each photograph's title is written above it.\n" : string.Empty)
+                + "Every layer has a role (\"entrance\", \"surface-feature\", \"feature-layer-1\",\n"
+                + "\"station-photo\"" + (settings.Titles ? ", \"station-photo-title\"" : string.Empty)
+                + "; its names: the role followed by\n"
+                + "\"-name\"): to hide one, delete its annotations. The photographs are the files in\n"
+                + "photos/; they hold no position and none of the camera's own data.");
+    }
 
     private static FlybyBundleNotesSection Reveal(bool romanian) => romanian
         ? new(

@@ -4,6 +4,8 @@ import {
   FLYBY_BUNDLE_FPS,
   FLYBY_BUNDLE_MAX_CAVES,
   FLYBY_BUNDLE_MAX_FRAMES,
+  FLYBY_BUNDLE_PHOTO_BOUNDS,
+  FLYBY_BUNDLE_PHOTO_DEFAULTS,
   flybyBundleFrames,
   flybyBundleOmissions,
   flybyBundleReliefMarks,
@@ -387,6 +389,48 @@ describe('what a bundle points out', () => {
 
     // Not shown by anybody: not asked for.
     expect(flybyBundleRequest(ask(flyby())).request.photos ?? null).toBeNull();
+  });
+
+  it('asks for the photographs\' settings only where they differ from the defaults the server takes', () => {
+    const base = viewer(['photos']);
+    // The defaults, chosen or left out alike, are not said: the request reads as it always did.
+    expect(flybyBundleRequest(ask(flyby(), { base, photoSettings: { ...FLYBY_BUNDLE_PHOTO_DEFAULTS } })).request.photos).toEqual({
+      caves: ['a', 'b'],
+      shown: null,
+    });
+    expect(flybyBundleRequest(ask(flyby(), { base, photoSettings: {} })).request.photos).toEqual({ caves: ['a', 'b'], shown: null });
+
+    // Every one of them, when changed.
+    const chosen = { maxPhotos: 5, longestSidePx: 1200, nearWidths: 20, minSeconds: 3, fadeSeconds: 0, widthShare: 0.3, titles: true };
+    expect(flybyBundleRequest(ask(flyby(), { base, photoSettings: chosen })).request.photos).toEqual({
+      caves: ['a', 'b'],
+      shown: null,
+      ...chosen,
+    });
+    // Only the one changed of several given.
+    expect(
+      flybyBundleRequest(ask(flyby(), { base, photoSettings: { ...FLYBY_BUNDLE_PHOTO_DEFAULTS, nearWidths: 8 } })).request.photos,
+    ).toEqual({ caves: ['a', 'b'], shown: null, nearWidths: 8 });
+
+    // No photographs asked for, no settings either.
+    expect(flybyBundleRequest(ask(flyby(), { photoSettings: chosen })).request.photos ?? null).toBeNull();
+  });
+
+  it('holds every default of the photographs\' settings within the bounds the server holds them to', () => {
+    for (const [key, { min, max }] of Object.entries(FLYBY_BUNDLE_PHOTO_BOUNDS)) {
+      const value = FLYBY_BUNDLE_PHOTO_DEFAULTS[key as keyof typeof FLYBY_BUNDLE_PHOTO_BOUNDS];
+      expect(value, key).toBeGreaterThanOrEqual(min);
+      expect(value, key).toBeLessThanOrEqual(max);
+    }
+    expect(FLYBY_BUNDLE_PHOTO_DEFAULTS).toEqual({
+      maxPhotos: 40,
+      longestSidePx: 2000,
+      nearWidths: 12.5,
+      minSeconds: 2,
+      fadeSeconds: 0.5,
+      widthShare: 0.2,
+      titles: false,
+    });
   });
 
   it('lets the caves appear over four fifths of the flight between the title and the end card', () => {

@@ -15,6 +15,7 @@ import {
   type FlybyBundleMarkerAsk,
   type FlybyBundleMarkerLayerAsk,
   type FlybyBundleOmission,
+  type FlybyBundlePhotoSettings,
   type FlybyBundleRefusal,
   type FlybyBundleRevealBy,
   type FlybyBundleRevealDateOptions,
@@ -159,6 +160,8 @@ export interface FlybyBundleAsked {
   reveal?: FlybyBundleRevealBy | null;
   /** By date, what the counter shows and how the time is shared out. */
   revealDate?: FlybyBundleRevealDateOptions;
+  /** How the photographs taken at stations are shown; left out, as a bundle always showed them. */
+  photoSettings?: Partial<FlybyBundlePhotoSettings>;
   signal?: AbortSignal;
 }
 
@@ -345,6 +348,7 @@ async function bundleRequest(asked: FlybyBundleAsked): Promise<FlybyBundleReques
     markers,
     reveal: asked.reveal ?? null,
     ...(asked.revealDate ? { revealDate: asked.revealDate } : {}),
+    ...(asked.photoSettings ? { photoSettings: asked.photoSettings } : {}),
   });
   if (refusal !== null) {
     throw new FlybyBundleRefused(refusal);
