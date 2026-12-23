@@ -98,14 +98,26 @@ public sealed class PipelinePeopleBindingTests(PostgresFixture postgres) : IAsyn
         row.State.ShouldBe(PipelineEvidenceState.Open);
         row.CaverId.ShouldBeNull();
 
-        // A keeper of the roster who may not read people is told that somebody has it, not who.
+        // A keeper of the roster who may not read people is answered the same whether or not the
+        // name is in the roster — otherwise the answer would say that somebody has it — and nobody
+        // is made: making a person from the survey asks both of the roster's rules.
         var keeper = await world.World.AddAsync("roster-keeper", GlobalRoles.Editor);
         await world.AllowOnLinkAsync(keeper.Id, AccessAction.Read | AccessAction.Write);
         await RosterAsync(keeper.Id, AccessEffect.Allow, AccessAction.Write);
         await DenyAsync(keeper.Id, AccessAction.Read);
-        var bare = await keeper.Client.PutAsJsonAsync($"{Data}/people/{evidence.Person.Id}", new { action = "create", fullName = $"Maria Invented{suffix}" });
-        bare.StatusCode.ShouldBe(HttpStatusCode.Conflict, await bare.Content.ReadAsStringAsync());
-        (await bare.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("person", out _).ShouldBeFalse();
+        var other = await EvidenceAsync("Ilie", $"Invented{suffix}", new DateOnly(2026, 3, 4));
+        var taken = await keeper.Client.PutAsJsonAsync($"{Data}/people/{evidence.Person.Id}", new { action = "create", fullName = $"Maria Invented{suffix}" });
+        var free = await keeper.Client.PutAsJsonAsync($"{Data}/people/{other.Person.Id}", new { action = "create", fullName = $"Ilie Invented{suffix}" });
+        foreach (var answer in new[] { taken, free })
+        {
+            answer.StatusCode.ShouldBe(HttpStatusCode.Forbidden, await answer.Content.ReadAsStringAsync());
+            var body = await answer.Content.ReadFromJsonAsync<JsonElement>();
+            body.GetProperty("code").GetString().ShouldBe(DataOutCodes.Data.RightRequired);
+            body.GetProperty("needs").GetString().ShouldBe("roster");
+            body.TryGetProperty("person", out _).ShouldBeFalse();
+        }
+
+        (await world.World.DbAsync(db => db.Cavers.CountAsync(c => c.FullName == $"Ilie Invented{suffix}"))).ShouldBe(0);
     }
 
     [Fact]

@@ -114,7 +114,10 @@ public static class SurveyBindings
                 break;
 
             case SurveyAct.Create:
-                if (!mayKeepRoster)
+                // Both of the roster's rules: a person is made only after looking whether the name
+                // is somebody's already, and that look must answer nothing to a caller who may not
+                // read people — the one answer for them is this refusal, whatever the roster holds.
+                if (!mayKeepRoster || !mayReadPeople)
                 {
                     return new SurveyActRefusal(403, DataOutCodes.Data.RightRequired, NeedsRoster);
                 }
@@ -134,7 +137,7 @@ public static class SurveyBindings
                     .FirstOrDefaultAsync(ct);
                 if (holder is not null)
                 {
-                    return new SurveyActRefusal(409, DataOutCodes.Data.PersonExists, Existing: mayReadPeople ? holder : null);
+                    return new SurveyActRefusal(409, DataOutCodes.Data.PersonExists, Existing: holder);
                 }
 
                 var made = await CaverNames.ResolveAsync(db, [name], ct);
