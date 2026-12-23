@@ -23,8 +23,8 @@
 //      document one more revision, and "latest" answers release 1's bytes again
 //   5  data: a commit whose pipeline file adds a target exporting the survey's database as UTF-8
 //      (`export database -o survey.sql -enc utf-8`, published to `data`) builds a release with that
-//      file; the reading is asked and not allowed until a person allows it; once allowed, publishing
-//      reads the export, and the people and sessions read are the survey's team, a name with a
+//      file; published, the reading is asked and not allowed until a person allows it; allowed, the
+//      export is read, and the people and sessions read are the survey's team, a name with a
 //      Romanian letter among them spelled as the survey spells it
 //
 // Usage:
@@ -536,14 +536,16 @@ async function main() {
         const third = await buildAsync(client, link.id);
         const hashes = await releaseHashes(client, link.id, third);
         if (!hashes['data/survey-data']) throw new Error(`release ${third} lacks data/survey-data`);
+        // Published, the export is asked for by the repository's own file and read only once a
+        // person allows it; the allowing queues the reading of the live publication.
+        await publishAsync(client, link.id, third);
         const data = `/api/v1/pipeline-projects/${link.id}/data`;
         const target = async () => (await client.json('GET', data)).targets.find((t) => t.targetId === 'data');
         const asked = await target();
         if (!asked?.asked || asked.allowed) {
           throw new Error(`a reading the repository's own file asks for is ${asked ? `asked ${asked.asked}, allowed ${asked.allowed}` : 'not listed'}`);
         }
-        await client.json('POST', `${data}/allow`, { target: 'data' }, [200, 204]);
-        await publishAsync(client, link.id, third);
+        await client.json('POST', `${data}/allow`, { target: 'data' }, [200, 202, 204]);
         let read = null;
         await waitFor('the reading', async () => {
           read = await target();
