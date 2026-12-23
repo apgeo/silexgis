@@ -18,6 +18,7 @@ import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { formatSize } from '../../components/attachments/fileFormat.ts';
 import { useIsFullAdmin } from '../../components/reslinks/permissions.ts';
 import { pipelineErrorText } from '../../components/pipelines/pipelineProblems.ts';
+import PublicSharesAdmin from '../../components/pipelines/admin/PublicSharesAdmin.tsx';
 import WebhookEndpointsAdmin from '../../components/pipelines/admin/WebhookEndpointsAdmin.tsx';
 import {
   COMPILER_MODES,
@@ -70,7 +71,8 @@ function formatWait(seconds: number): string {
  * refusal.
  *
  * Its second tab, the outside addresses repositories tell about their builds, is for readers of the
- * settings; `?tab=webhooks` opens it.
+ * settings; `?tab=webhooks` opens it. Its third, the public shares of build outputs — those waiting
+ * to be opened, and withdrawing them all — is for full administrators only; `?tab=shares` opens it.
  */
 export default function PipelineQueuePage() {
   const { t } = useTranslation();
@@ -85,11 +87,16 @@ export default function PipelineQueuePage() {
     return null;
   }
 
-  if (!canRead && !canReadSettings) {
+  // The tabs this caller may open, in their order; an address naming another opens the first.
+  const tabs = [canRead && 'queue', canReadSettings && 'webhooks', isFullAdmin && 'shares'].filter(
+    (key): key is string => typeof key === 'string',
+  );
+  if (tabs.length === 0) {
     return <Alert type="error" showIcon title={t('admin.forbidden')} style={{ margin: 16 }} />;
   }
 
-  const tab = (params.get('tab') === 'webhooks' && canReadSettings) || !canRead ? 'webhooks' : 'queue';
+  const asked = params.get('tab');
+  const tab = asked !== null && tabs.includes(asked) ? asked : tabs[0]!;
   return (
     <Flex vertical gap={16} style={{ padding: 16, maxWidth: 1200 }} data-testid="pipeline-queue-page">
       <Typography.Title level={1} className="page-title-4" style={{ margin: 0 }}>
@@ -97,7 +104,7 @@ export default function PipelineQueuePage() {
       </Typography.Title>
       <Tabs
         activeKey={tab}
-        onChange={(key) => setParams(key === 'queue' ? {} : { tab: key }, { replace: true })}
+        onChange={(key) => setParams(key === tabs[0] ? {} : { tab: key }, { replace: true })}
         destroyOnHidden
         items={[
           ...(canRead
@@ -117,6 +124,7 @@ export default function PipelineQueuePage() {
                 },
               ]
             : []),
+          ...(isFullAdmin ? [{ key: 'shares', label: t('admin.pipelines.shares.title'), children: <PublicSharesAdmin /> }] : []),
         ]}
       />
     </Flex>
