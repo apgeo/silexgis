@@ -85,6 +85,7 @@ public sealed class GitTokens(
         }
 
         var now = clock.GetUtcNow();
+        await RetireAsync(userId, now, ct);
         var held = await db.GitTokens.CountAsync(t => t.UserId == userId && t.RevokedAt == null, ct);
         if (!GitTokenRules.UnderCap(held, Settings.MaxTokensPerAccount))
         {
@@ -124,8 +125,12 @@ public sealed class GitTokens(
         catch (GitServerException e)
         {
             // Whether it was made is not known: the row stays pending, and the sweep removes it a
-            // minute on, deleting whatever token carries its name.
+            // minute on, deleting whatever token carries its name. The person was shown no secret,
+            // and will try again with the same label: the row gives the label up at once — the token
+            // on the server is named after the row's id, never after its label.
             logger.LogWarning("A git token could not be made ({Failure}); its row is left for the sweep", e.Failure);
+            row.Name = UnmadeLabel(row.Id);
+            await db.SaveChangesAsync(CancellationToken.None);
             return GitTokenOutcome.Refused(GitAccessCodes.ServerUnreachable);
         }
 
@@ -258,11 +263,15 @@ public sealed class GitTokens(
             return true;
         }
 
+        // The server's tokens first, then the rows: a token is made only after its row is written,
+        // so every token listed has its row by the time the rows are read.
+        var listed = await server.ListTokensAsync(number, ct);
         var now = clock.GetUtcNow();
+        await RetireAsync(account.UserId, now, ct);
         var rows = await db.GitTokens.AsNoTracking().Where(t => t.UserId == account.UserId).ToListAsync(ct);
         var byId = rows.ToDictionary(r => r.Id);
         var done = true;
-        foreach (var token in await server.ListTokensAsync(number, ct))
+        foreach (var token in listed)
         {
             var row = GitTokenRules.RowOf(token.Name) is { } id ? byId.GetValueOrDefault(id) : null;
             if (row is not null && Keeps(row, token, now))
@@ -308,6 +317,23 @@ public sealed class GitTokens(
         return done;
     }
 
+    /// <summary>
+    /// Takes out of the live rows — those the cap, the label and the list count — the person's tokens
+    /// whose date has come, marked revoked as of that date, and the pending rows older than a minute,
+    /// whose token was never confirmed. Their label is free again at once; the token on the server, if
+    /// any, is deleted by the sweep or the reconciliation; the rows themselves go when they are pruned.
+    /// </summary>
+    private async Task RetireAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        await db.GitTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null && t.ExpiresAt <= now)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, t => (DateTimeOffset?)t.ExpiresAt), ct);
+        var pendingBefore = now - GitTokenRules.PendingGrace;
+        await db.GitTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null && t.RemoteId == null && t.CreatedAt < pendingBefore)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
+    }
+
     /// <summary>Removes pending rows older than a minute and the rows of tokens ended long ago.</summary>
     public async Task PruneRowsAsync(CancellationToken ct)
     {
@@ -321,6 +347,14 @@ public sealed class GitTokens(
             .ToListAsync(ct);
         db.GitTokens.RemoveRange(stale);
         await db.SaveChangesAsync(ct);
+    }
+
+    // What a pending row whose token could not be made is labelled meanwhile: carrying the row's own
+    // id, so it takes no label the person will type again.
+    private static string UnmadeLabel(Guid rowId)
+    {
+        var label = $"(not made) {rowId:N}";
+        return label.Length <= GitTokenRules.LabelMaxLength ? label : label[..GitTokenRules.LabelMaxLength];
     }
 
     // A token a row keeps: the row's own, confirmed, unrevoked and not ended — or the one being

@@ -93,11 +93,13 @@ export function gitTokenLifetimeChoices(list: Pick<GitTokenList, 'offeredDays' |
 /**
  * Makes a token. The answer carries the secret, the only time it exists anywhere the browser can
  * read it, so it is handed back to the caller to show once and is deliberately not put in the
- * query cache: the list is asked for again and answers descriptions only.
+ * query cache: the list is asked for again and answers descriptions only. Nor is it kept as the
+ * mutation's last answer once the dialog that made it is gone (`gcTime: 0`).
  */
 export function useCreateGitToken() {
   const queryClient = useQueryClient();
   return useMutation({
+    gcTime: 0,
     mutationFn: (body: GitTokenCreateRequest) => unwrap(api.POST('/api/v1/me/git-tokens', { body })),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.gitTokens }),
   });
