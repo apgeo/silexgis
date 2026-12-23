@@ -113,6 +113,31 @@ public sealed class PipelineWebhookAddressTests(PostgresFixture postgres) : IAsy
         row.ErrorCode.ShouldBe(DataOutCodes.Webhook.AddressInvalid);
     }
 
+    [Fact]
+    public async Task The_installations_own_public_address_is_refused_by_name_and_by_what_it_resolves_to()
+    {
+        // The installation's own name, in any case and with a trailing dot, is its own address; so is
+        // another name, or a literal, that reaches an address the installation's own name resolves to.
+        Task<IPAddress[]> Resolve(string host, CancellationToken ct) => Task.FromResult(host switch
+        {
+            "silexgis.invented.test" => new[] { IPAddress.Parse("203.0.113.7") },
+            "alias.invented.test" => [IPAddress.Parse("203.0.113.9"), IPAddress.Parse("203.0.113.7")],
+            _ => [IPAddress.Parse("203.0.113.10")],
+        });
+        const string Own = "silexgis.invented.test";
+
+        (await PublicAddressConnector.PointsAtOwnAsync("SILEXGIS.invented.test.", Own, Resolve, CancellationToken.None)).ShouldBeTrue();
+        (await PublicAddressConnector.PointsAtOwnAsync("alias.invented.test", Own, Resolve, CancellationToken.None)).ShouldBeTrue();
+        (await PublicAddressConnector.PointsAtOwnAsync("203.0.113.7", Own, Resolve, CancellationToken.None)).ShouldBeTrue();
+        (await PublicAddressConnector.PointsAtOwnAsync("hooks.invented.test", Own, Resolve, CancellationToken.None)).ShouldBeFalse();
+        (await PublicAddressConnector.PointsAtOwnAsync("hooks.invented.test", null, Resolve, CancellationToken.None)).ShouldBeFalse();
+
+        await Should.ThrowAsync<InternalAddressException>(async () =>
+            await PublicAddressConnector.ConnectAsync(new DnsEndPoint("alias.invented.test", 443), Resolve, Own, CancellationToken.None));
+        await Should.ThrowAsync<InternalAddressException>(async () =>
+            await PublicAddressConnector.ConnectAsync(new DnsEndPoint("203.0.113.7", 443), Resolve, Own, CancellationToken.None));
+    }
+
     private IWebhookSecretProtector Protector() => world.Factory.Services.GetRequiredService<IWebhookSecretProtector>();
 
     private async Task<Guid> PingAsync(Guid endpointId)

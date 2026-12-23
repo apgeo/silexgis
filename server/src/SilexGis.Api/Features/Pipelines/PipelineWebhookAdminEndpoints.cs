@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -10,6 +11,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Events;
 using SilexGis.Infrastructure.Net;
+using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Events;
@@ -109,6 +111,7 @@ public static class PipelineWebhookAdminEndpoints
         IAccessContextAccessor accessAccessor,
         IWebhookSecretProtector secrets,
         IOptions<PipelineOptions> options,
+        IConfiguration configuration,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -123,7 +126,7 @@ public static class PipelineWebhookAdminEndpoints
             return ApiProblems.Forbidden("access.forbidden");
         }
 
-        if (await CheckAsync(db, request, options.Value, ct) is { } refused)
+        if (await CheckAsync(db, request, options.Value, configuration, ct) is { } refused)
         {
             return refused;
         }
@@ -174,6 +177,7 @@ public static class PipelineWebhookAdminEndpoints
         IAccessContextAccessor accessAccessor,
         IWebhookSecretProtector secrets,
         IOptions<PipelineOptions> options,
+        IConfiguration configuration,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -194,7 +198,7 @@ public static class PipelineWebhookAdminEndpoints
             return ApiProblems.NotFound(DataOutCodes.Webhook.NotFound);
         }
 
-        if (await CheckAsync(db, request, options.Value, ct) is { } refused)
+        if (await CheckAsync(db, request, options.Value, configuration, ct) is { } refused)
         {
             return refused;
         }
@@ -379,7 +383,7 @@ public static class PipelineWebhookAdminEndpoints
     /// once; the connection made at every send is the guard, since a name can resolve elsewhere later.
     /// </summary>
     private static async Task<ProblemHttpResult?> CheckAsync(
-        SilexGisDbContext db, WebhookEndpointRequest request, PipelineOptions options, CancellationToken ct)
+        SilexGisDbContext db, WebhookEndpointRequest request, PipelineOptions options, IConfiguration configuration, CancellationToken ct)
     {
         var allowInternal = options.WebhookAllowInternalAddresses;
         if (WebhookAddress.Parse(request.Url, allowHttp: allowInternal) is not { } address)
@@ -391,6 +395,13 @@ public static class PipelineWebhookAdminEndpoints
         {
             return ApiProblems.UnprocessableContent(
                 DataOutCodes.Webhook.AddressInternal, "That address points inside this server's own network.");
+        }
+
+        if (!allowInternal && await PublicAddressConnector.PointsAtOwnAsync(
+                address.DnsSafeHost, PublicAddressConnector.OwnHost(NotificationLinks.SiteUrl(configuration)), Dns.GetHostAddressesAsync, ct))
+        {
+            return ApiProblems.UnprocessableContent(
+                DataOutCodes.Webhook.AddressInternal, "That address is this installation's own.");
         }
 
         var club = request.Scope == WebhookScopes.Club;

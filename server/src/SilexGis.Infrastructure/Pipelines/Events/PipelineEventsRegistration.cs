@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using SilexGis.Infrastructure.Net;
+using SilexGis.Infrastructure.Notifications;
 
 namespace SilexGis.Infrastructure.Pipelines.Events;
 
@@ -26,7 +28,8 @@ public static class PipelineEventsRegistration
                 UseProxy = false,
                 ConnectCallback = sp.GetRequiredService<IOptions<PipelineOptions>>().Value.WebhookAllowInternalAddresses
                     ? null
-                    : PublicAddressConnector.ConnectAsync,
+                    : PublicAddressConnector.NotTo(
+                        PublicAddressConnector.OwnHost(NotificationLinks.SiteUrl(sp.GetRequiredService<IConfiguration>()))),
             })
             .RemoveAllLoggers();
         services.AddScoped<WebhookSender>();
