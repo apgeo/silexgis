@@ -7,7 +7,7 @@
 
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { judgePublication, parseArgs, pipelineFile, projectFiles } from './pipeline-publish-check.mjs';
+import { DATA_TEAM, judgeData, judgePublication, parseArgs, pipelineFile, projectFiles } from './pipeline-publish-check.mjs';
 
 const expected = [['north', 'lox'], ['north', 'plan-pdf'], ['south', 'plan-pdf']];
 
@@ -38,6 +38,45 @@ describe('the invented project', () => {
     const second = projectFiles(2);
     const changed = Object.keys(first).filter((name) => first[name] !== second[name]);
     assert.deepEqual(changed.sort(), ['north/cave.th', 'south/cave.th']);
+  });
+
+  it('adds, at its third version, a target that writes the survey database itself as UTF-8 and publishes it to the data', () => {
+    const third = projectFiles(3);
+    assert.deepEqual(
+      Object.keys(third).filter((name) => !(name in projectFiles(2))).sort(),
+      ['data/cave.th', 'data/main.thconfig'],
+    );
+    assert.match(third['data/main.thconfig'], /^export database -o survey\.sql -enc utf-8$/m);
+    assert.match(pipelineFile(3), /- id: data\n {4}thconfig: data\/main\.thconfig\n {4}ownExports: true\n/);
+    assert.match(pipelineFile(3), /from-thconfig: data\/survey\.sql\n {8}publish: \{ to: data \}/);
+    assert.doesNotMatch(pipelineFile(2), /id: data/);
+    for (const person of DATA_TEAM) assert.ok(third['data/cave.th'].includes(`team "${person}"`), person);
+    assert.ok(DATA_TEAM.some((person) => /[^\x00-\x7f]/.test(person)), 'a name the export must keep as UTF-8');
+  });
+});
+
+describe('judging the reading of the survey data', () => {
+  const target = { targetId: 'data', exportStatus: 'ready', errorCode: null };
+  const people = [{ given: 'Ion', surname: 'A.' }, { given: 'Ștefan', surname: 'Inventat' }];
+
+  it('passes a ready reading of every name of the team, spelled as surveyed, with a session', () => {
+    assert.deepEqual(judgeData({ target, people, sessions: [{}] }), []);
+  });
+
+  it('fails a name whose letters were lost, a missing session and a reading that failed', () => {
+    const problems = judgeData({
+      target: { ...target, exportStatus: 'failed', errorCode: 'pipeline_data.export_invalid' },
+      people: [{ given: 'Ion', surname: 'A.' }, { given: 'Stefan', surname: 'Inventat' }],
+      sessions: [],
+    });
+    assert.equal(problems.length, 3);
+    assert.match(problems.join('\n'), /failed \(pipeline_data\.export_invalid\)/);
+    assert.match(problems.join('\n'), /"Ștefan Inventat" is read 0 times/);
+    assert.match(problems.join('\n'), /no session/);
+  });
+
+  it('fails when the data target is not listed at all', () => {
+    assert.deepEqual(judgeData({ target: undefined, people, sessions: [{}] }), ['the data target is not listed']);
   });
 });
 
