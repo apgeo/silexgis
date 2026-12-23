@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
+using SilexGis.Infrastructure.Persistence.Configurations;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
@@ -214,6 +215,25 @@ public sealed class PipelineShareTests(PostgresFixture postgres) : IAsyncLifetim
             @checked = true,
             coveredCaves = new[] { caveId },
         })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        // A slug longer than the address's part may be: refused by the validator, never left to the database.
+        (await publisher.PostAsJsonAsync(Shares(linkId), new
+        {
+            title = "Long slug",
+            items = new object[] { new { target = "main", output = "plan", slug = new string('a', PipelineShareItemConfiguration.SlugLength + 1) } },
+            understood = true,
+            @checked = true,
+            coveredCaves = new[] { caveId },
+        })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var longest = await publisher.PostAsJsonAsync(Shares(linkId), new
+        {
+            title = "Longest slug",
+            items = new object[] { new { target = "main", output = "plan", slug = new string('a', PipelineShareItemConfiguration.SlugLength) } },
+            understood = true,
+            @checked = true,
+            coveredCaves = new[] { caveId },
+        });
+        longest.StatusCode.ShouldBe(HttpStatusCode.Created, await longest.Content.ReadAsStringAsync());
 
         // Every build published by itself.
         await world.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId)

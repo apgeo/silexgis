@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Security.Cryptography;
+using System.Text;
 using SilexGis.Domain.Trips;
 
 namespace SilexGis.Domain.Pipelines.Sharing;
@@ -104,8 +106,11 @@ public static class PipelineShareRules
     /// <summary>What a share is looked up by: SHA-256 of the token's characters, base64url. The token itself is never stored.</summary>
     public static string TokenHash(string token) => TripTrackingRules.ShareTokenHash(token);
 
-    /// <summary>The longest slug an item's file address carries.</summary>
-    public const int MaxSlugLength = 81;
+    /// <summary>The longest slug an item's file address carries: the width of the column that keeps it.</summary>
+    public const int MaxSlugLength = 40;
+
+    /// <summary>The characters of a shortened default slug's ending that tell one target and output from another.</summary>
+    private const int SlugHashLength = 8;
 
     /// <summary>
     /// Whether <paramref name="slug"/> may name an item in its file's address: lower-case letters and
@@ -116,8 +121,24 @@ public static class PipelineShareRules
         && slug[0] != '-' && slug[^1] != '-' && !slug.Contains("--", StringComparison.Ordinal)
         && slug.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
-    /// <summary>The slug an item gets when its maker gives none: its target and its output, which are unique together.</summary>
-    public static string DefaultSlug(string targetId, string outputId) => $"{targetId}-{outputId}";
+    /// <summary>
+    /// The slug an item gets when its maker gives none: its target and its output joined, which are
+    /// unique together. A target and an output may each be forty characters long, so a pair too long
+    /// for <see cref="MaxSlugLength"/> keeps the start of the joined text and ends with a few
+    /// characters of its hash, which keep two such pairs apart.
+    /// </summary>
+    public static string DefaultSlug(string targetId, string outputId)
+    {
+        var joined = $"{targetId}-{outputId}";
+        if (joined.Length <= MaxSlugLength)
+        {
+            return joined;
+        }
+
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(joined)))[..SlugHashLength].ToLowerInvariant();
+        var head = joined[..(MaxSlugLength - SlugHashLength - 1)].TrimEnd('-');
+        return $"{head}-{hash}";
+    }
 
     /// <summary>Whether a presented token is worth looking up at all.</summary>
     public static bool IsPlausible(string? token) => !string.IsNullOrEmpty(token) && token.Length <= MaxTokenLength;

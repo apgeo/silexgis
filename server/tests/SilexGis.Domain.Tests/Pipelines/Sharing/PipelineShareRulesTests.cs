@@ -97,12 +97,34 @@ public class PipelineShareRulesTests
         PipelineShareRules.IsSlug(slug).ShouldBe(valid);
 
     [Fact]
-    public void A_slug_has_room_for_a_target_and_an_output_joined_and_no_more()
+    public void A_slug_is_at_most_forty_characters_the_width_its_column_has()
+    {
+        PipelineShareRules.MaxSlugLength.ShouldBe(40);
+        PipelineShareRules.IsSlug(new string('a', 40)).ShouldBeTrue();
+        PipelineShareRules.IsSlug(new string('a', 41)).ShouldBeFalse();
+        PipelineShareRules.IsSlug(null).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_default_slug_is_the_target_and_the_output_joined_while_they_fit()
+    {
+        PipelineShareRules.DefaultSlug("main", "plan").ShouldBe("main-plan");
+        var fits = PipelineShareRules.DefaultSlug(new string('t', 20), new string('o', 19));
+        fits.ShouldBe(new string('t', 20) + "-" + new string('o', 19));
+    }
+
+    [Fact]
+    public void A_default_slug_too_long_to_fit_is_shortened_to_a_slug_of_its_own_for_each_target_and_output()
     {
         var longest = PipelineShareRules.DefaultSlug(new string('t', 40), new string('o', 40));
-        longest.ShouldBe(new string('t', 40) + "-" + new string('o', 40));
+        longest.Length.ShouldBeLessThanOrEqualTo(PipelineShareRules.MaxSlugLength);
         PipelineShareRules.IsSlug(longest).ShouldBeTrue();
-        PipelineShareRules.IsSlug(longest + "x").ShouldBeFalse();
-        PipelineShareRules.IsSlug(null).ShouldBeFalse();
+        longest.ShouldStartWith(new string('t', 30));
+        PipelineShareRules.DefaultSlug(new string('t', 40), new string('o', 40)).ShouldBe(longest);
+        PipelineShareRules.DefaultSlug(new string('t', 40), new string('o', 39) + "p").ShouldNotBe(longest);
+
+        // Cut at a hyphen, the shortened slug still has no hyphen at its end and none doubled.
+        var hyphened = PipelineShareRules.DefaultSlug("a-b-c-d-e-f-g-h-i-j-k-l-m-n-o-p", "q-r-s-t-u-v-w-x-y-z");
+        PipelineShareRules.IsSlug(hyphened).ShouldBeTrue();
     }
 }
