@@ -521,7 +521,7 @@ export const groups = {
   pipelines: [
     'PipelineProjectTests', 'PipelineRepositoryTests', 'SurveyUploadPipelineTests', 'SurveySourceTests',
     'OptionsDocumentationTests', 'QueueExecutorConformanceTests', 'PipelineEngineTests', 'PipelineEngineMigrationTests',
-    'JobQueueLaneTests', 'PipelineTherionBuildTests', 'PipelineRunTests', 'PipelineFileBuildTests',
+    'JobQueueLaneTests', 'JobFailureRecordingTests', 'PipelineTherionBuildTests', 'PipelineRunTests', 'PipelineFileBuildTests',
     'SandboxedTherionRunnerTests', 'InMemoryExecutorConformanceTests', 'PipelineArtefactStoreTests',
     'PipelineFileValidatorTests', 'PipelineSchemasTests', 'PipelineYamlReaderTests', 'StepFoldersTests',
     'TherionCompileStepRunnerTests', 'PipelineRightsMigrationTests', 'PipelineRightsTests', 'PipelineOwnerTests',

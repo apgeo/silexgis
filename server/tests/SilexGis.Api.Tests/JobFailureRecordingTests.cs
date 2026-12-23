@@ -153,6 +153,10 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             ProcessingJobKinds.SurveyMesh,
             ProcessingJobKinds.TerrainDerivative,
             ProcessingJobKinds.TextExtraction,
+            // A link's reading of its published survey data: the target's state row is the subject,
+            // marked Queued rather than Failed while a retry is coming, and an attempt's evidence
+            // is written in one transaction, so a second attempt reads the same export again.
+            ProcessingJobKinds.PipelineDataRead,
             // Record nothing on a subject: a re-run starts over, and what an attempt wrote is
             // either all saved or none of it.
             ProcessingJobKinds.AccessHistoryPrune,
@@ -217,6 +221,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
     [InlineData(ProcessingJobKinds.SurveyMesh)]
     [InlineData(ProcessingJobKinds.TerrainDerivative)]
     [InlineData(ProcessingJobKinds.TextExtraction)]
+    [InlineData(ProcessingJobKinds.PipelineDataRead)]
     public void The_kinds_that_hold_their_failure_back_are_the_kinds_that_retry(string kind)
     {
         using var scope = factory.Services.CreateScope();
