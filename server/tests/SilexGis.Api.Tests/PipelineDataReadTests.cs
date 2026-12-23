@@ -291,9 +291,9 @@ public sealed class PipelineDataReadTests(PostgresFixture postgres) : IAsyncLife
         await RunReadingsAsync();
         await world.World.DbAsync(async db =>
         {
-            var maria = await db.PipelineSurveyPeople.SingleAsync(p => p.Given == "Maria");
+            var maria = await db.PipelineSurveyPeople.SingleAsync(p => p.PipelineProjectId == world.LinkId && p.Given == "Maria");
             maria.State = PipelineEvidenceState.Ignored;
-            var upper = await db.PipelineSurveySessions.SingleAsync(s => s.SurveyFullName == "invented.upper");
+            var upper = await db.PipelineSurveySessions.SingleAsync(s => s.PipelineProjectId == world.LinkId && s.SurveyFullName == "invented.upper");
             upper.State = PipelineEvidenceState.Ignored;
             await db.SaveChangesAsync();
         });
