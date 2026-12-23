@@ -30,7 +30,10 @@ done
 [ -n "$OUT" ] || OUT="./exports/$(date -u +%Y%m%dT%H%M%SZ)"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-sh "$HERE/backup.sh" "$OUT"
+# A bundle never carries the git server's volume, so backup.sh is told not to copy it: the server is
+# not stopped for a copy that would be thrown away, and the repositories, token hashes and the
+# server's keys never pass through a folder meant to be served. The removal below stays as a second wall.
+SILEXGIS_BACKUP_SKIP_GIT=1 sh "$HERE/backup.sh" "$OUT"
 OUT_ABS=$(cd "$OUT" && pwd)
 
 if [ -z "$WITH_TERRAIN" ]; then

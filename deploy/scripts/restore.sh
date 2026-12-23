@@ -57,6 +57,16 @@ PROJECT=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print(json.load(s
 GIT_SERVER=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print("yes" if "git" in json.load(sys.stdin).get("services", {}) else "")') \
 	|| fail "could not read the compose configuration's services -- nothing was changed"
 
+# A database restored without the git server's volume of the same backup is older than the volume
+# left running. The set of caves each hosted repository is held to lives only in the database, so
+# the restored one has lost every cave a repository gained since, while the repository still holds
+# those caves' surveys -- and the application's first check would give a clone of it to everybody
+# who places the older caves. Rights that were narrowed since come back wider the same way. So that
+# is refused unless the operator says, knowing it, that the volume is to stay as it is.
+if [ -n "$GIT_SERVER" ] && [ ! -f "$SRC_ABS/git.tar.gz" ] && [ "${SILEXGIS_RESTORE_KEEP_GIT:-}" != 1 ]; then
+	fail "this backup holds no git.tar.gz, and the git server is in COMPOSE_FILE: its volume would stay newer than the restored database, and repositories whose caves grew since would open to people who may not place those caves -- nothing was changed. Restore a backup that holds git.tar.gz, or run again with SILEXGIS_RESTORE_KEEP_GIT=1 once you have checked that no hosted repository gained a cave since this backup"
+fi
+
 echo "==> Restoring database from $SRC_ABS/db.sql.gz"
 # Drop and recreate the public schema, then load the dump.
 docker compose exec -T db psql -U silexgis -d silexgis \
@@ -136,10 +146,11 @@ else
 fi
 
 # The git server's whole volume, put back while the server is stopped and before the application
-# starts again, so the application's first look at it finds what the backup held. A database and a
-# git server restored from two different moments are brought into line by the application itself:
-# its first check makes the server's access what the restored database says, and lists what it
-# found on the administration's git server page.
+# starts again, so the application's first look at it finds what the backup held. backup.sh copies
+# the volume before it dumps the database, so the restored database is never the older of the two:
+# the application's first check closes what the database does not know of -- repositories, accounts
+# and tokens made after the copy -- and makes access what the database says, and the
+# administration's git server page lists what it found.
 if [ -f "$SRC_ABS/git.tar.gz" ] && [ -n "$GIT_SERVER" ]; then
 	echo "==> Restoring the git server from $SRC_ABS/git.tar.gz"
 	docker compose stop git >/dev/null 2>&1 || true
@@ -151,10 +162,12 @@ if [ -f "$SRC_ABS/git.tar.gz" ] && [ -n "$GIT_SERVER" ]; then
 		|| fail "the git server's volume could not be restored; the database and files volume have already been restored"
 	echo "    the git server is stopped; docker compose up -d starts it with the rest"
 	echo "    then open the administration's git server page, press Check now, and read what it found"
+	echo "    if that page says the git server refused SilexGIS's own account -- the service password in"
+	echo "    .env was changed after this backup was taken -- run scripts/git-server-init.sh again"
 elif [ -f "$SRC_ABS/git.tar.gz" ]; then
 	echo "==> git.tar.gz is in this backup, but the git server is not in COMPOSE_FILE -- it was not restored"
 elif [ -n "$GIT_SERVER" ]; then
-	echo "==> No git.tar.gz in this backup -- the git server's volume is left as it is"
+	echo "==> No git.tar.gz in this backup -- the git server's volume is left as it is (SILEXGIS_RESTORE_KEEP_GIT=1)"
 fi
 
 echo "==> Done. Start the stack: docker compose up -d"

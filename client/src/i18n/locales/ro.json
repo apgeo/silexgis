@@ -8149,7 +8149,9 @@
       "repositoryInUse": "O legătură încă folosește acest depozit.",
       "caveStillLinked": "O legătură a acestui depozit încă acoperă această peșteră.",
       "confirmationMismatch": "Numele tastat nu este numele depozitului.",
-      "syncIncomplete": "Ultima verificare s-a încheiat, dar a lăsat pe serverul git ceva ce nu a putut șterge. Următoarea verificare încearcă din nou."
+      "syncIncomplete": "Ultima verificare s-a încheiat, dar a lăsat pe serverul git ceva ce nu a putut șterge. Următoarea verificare încearcă din nou.",
+      "signInRefused": "Serverul git a refuzat contul propriu al SilexGIS. Un administrator trebuie să-l configureze din nou; încearcă mai târziu.",
+      "signInRefusedAdmin": "Serverul git a refuzat contul propriu al SilexGIS, deci nimic de pe el nu este verificat sau schimbat. Rulează din nou scripts/git-server-init.sh pe server, apoi apasă Verifică acum."
     },
     "admin": {
       "title": "Server git",
@@ -9431,6 +9433,7 @@
       "protectBranchLater": "Disponibil după ce modificările vor putea fi aprobate aici.",
       "refusals": {
         "repositoryNameUnavailable": "Acest nume de depozit nu poate fi folosit. Alege altul.",
+        "repositoryLimit": "Ai creat deja numărul maxim de depozite pe care le poate crea o persoană pe serverul git. Un administrator poate șterge unul pe care nu îl mai folosești.",
         "repositoryNameInvalid": "Numele unui depozit are litere mici, cifre și cratime, între 3 și 60.",
         "repositoryNotFound": "Nu există un astfel de depozit pe care să-l poți construi.",
         "hostedSourceFixed": "Un depozit de pe acest server rămâne unde este: adresa, numele de utilizator și tokenul lui nu pot fi schimbate.",

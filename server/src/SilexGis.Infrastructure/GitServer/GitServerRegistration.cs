@@ -20,7 +20,9 @@ public static partial class GitServerRegistration
         services.AddSingleton<IValidateOptions<GitServerOptions>, GitServerOptionsValidator>();
 
         // Redirects are not followed: an old name answers with one, and following it would trust a
-        // name. No proxy: the git server is on the application's own network.
+        // name. No proxy: the git server is on the application's own network. No request logged by
+        // the client: every address names people's git accounts and the repositories, and the class
+        // logs its failures by kind.
         services.AddHttpClient(ForgejoGitServer.HttpClientName, (sp, client) =>
             {
                 client.BaseAddress = new Uri(sp.GetRequiredService<IOptions<GitServerOptions>>().Value.InternalUrl.TrimEnd('/') + "/");
@@ -30,7 +32,8 @@ public static partial class GitServerRegistration
             {
                 AllowAutoRedirect = false,
                 UseProxy = false,
-            });
+            })
+            .RemoveAllLoggers();
         services.AddSingleton<GitServiceSession>();
         services.AddSingleton<ForgejoGitServer>();
         services.AddSingleton<IGitServer>(sp => sp.GetRequiredService<ForgejoGitServer>());

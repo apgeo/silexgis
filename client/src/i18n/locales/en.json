@@ -8149,7 +8149,9 @@
       "repositoryInUse": "A link still uses this repository.",
       "caveStillLinked": "A link of this repository still covers this cave.",
       "confirmationMismatch": "The name typed is not the repository's name.",
-      "syncIncomplete": "The last check finished, but left something on the git server it could not remove. The next check tries again."
+      "syncIncomplete": "The last check finished, but left something on the git server it could not remove. The next check tries again.",
+      "signInRefused": "The git server refused SilexGIS's own account. An administrator has to set it up again; try later.",
+      "signInRefusedAdmin": "The git server refused SilexGIS's own account, so nothing on it is checked or changed. Run scripts/git-server-init.sh again on the server, then press Check now."
     },
     "admin": {
       "title": "Git server",
@@ -9431,6 +9433,7 @@
       "protectBranchLater": "Available once changes can be approved here.",
       "refusals": {
         "repositoryNameUnavailable": "That repository name cannot be used. Choose another.",
+        "repositoryLimit": "You have made as many repositories on the git server as one person may. An administrator can delete one you no longer use.",
         "repositoryNameInvalid": "A repository name is lower-case letters, digits and hyphens, 3 to 60 of them.",
         "repositoryNotFound": "There is no such repository that you may build.",
         "hostedSourceFixed": "A repository on this server stays where it is: its address, user name and token cannot be changed.",

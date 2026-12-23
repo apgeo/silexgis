@@ -42,7 +42,19 @@ public sealed class GitServerSyncHandler(
         {
             if (standing != GitServerStanding.NotEnabled)
             {
-                await WriteAsync(ok: false, standing == GitServerStanding.InUse ? GitAccessCodes.ServerInUse : GitAccessCodes.ServerUnreachable, null, ct);
+                await WriteAsync(ok: false, standing switch
+                {
+                    GitServerStanding.InUse => GitAccessCodes.ServerInUse,
+                    GitServerStanding.SignInRefused => GitAccessCodes.SignInRefused,
+                    _ => GitAccessCodes.ServerUnreachable,
+                }, null, ct);
+            }
+
+            // Refused, the run is tried again with its back-off: whoever has to lose access loses it
+            // as soon as the account is set up again, not an interval later.
+            if (standing == GitServerStanding.SignInRefused)
+            {
+                await queue.RetryAsync(GitServerSyncQueue.RetriesOf(job), ct);
             }
 
             return;
@@ -68,7 +80,12 @@ public sealed class GitServerSyncHandler(
         catch (GitServerException e)
         {
             logger.LogWarning("The reconciliation of the git server stopped ({Failure}); the next run starts again", e.Failure);
-            await WriteAsync(ok: false, e.Failure == GitServerFailure.Unreachable ? GitAccessCodes.ServerUnreachable : FailedCode, null, ct);
+            await WriteAsync(ok: false, e.Failure switch
+            {
+                GitServerFailure.Unreachable => GitAccessCodes.ServerUnreachable,
+                GitServerFailure.Unauthorized => GitAccessCodes.SignInRefused,
+                _ => FailedCode,
+            }, null, ct);
             await queue.RetryAsync(GitServerSyncQueue.RetriesOf(job), ct);
             return;
         }

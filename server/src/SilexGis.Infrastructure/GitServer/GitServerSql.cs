@@ -27,4 +27,29 @@ public static class GitServerSql
             ct);
         return await db.GitServerStates.FirstAsync(s => s.Id == GitServerState.SingleId, ct);
     }
+
+    /// <summary>
+    /// Adds <paramref name="caveIds"/> to the set of the hosted repository <paramref name="repository"/>,
+    /// each one that is not in it yet; one another request added meanwhile is left as it is, and
+    /// costs the others nothing.
+    /// </summary>
+    public static Task AddRepositoryCavesAsync(
+        SilexGisDbContext db, string repository, IReadOnlyCollection<Guid> caveIds, Guid projectId, DateTimeOffset at, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(caveIds);
+        if (caveIds.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var caves = caveIds.Distinct().ToArray();
+        return db.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO git_hosted_repository_caves (repository_name, cave_feature_id, added_at, added_by_project)
+            SELECT {repository}, cave, {at}, {projectId} FROM unnest({caves}) AS cave
+            ON CONFLICT (repository_name, cave_feature_id) DO NOTHING
+            """,
+            ct);
+    }
 }

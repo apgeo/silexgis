@@ -48,6 +48,14 @@ public sealed class GitServerOptions
     public int TokenMaxDays { get; set; } = 365;
 
     public int MaxTokensPerAccount { get; set; } = 10;
+
+    /// <summary>
+    /// How many repositories one person may have made on the git server, archived ones included
+    /// until a full administrator deletes them. Each is a name used for good and a row every
+    /// reconciliation reads, so a person linking and unlinking in a loop would otherwise grow the
+    /// server's lists without end.
+    /// </summary>
+    public int MaxRepositoriesPerAccount { get; set; } = 20;
 }
 
 /// <summary>
@@ -86,6 +94,11 @@ public sealed class GitServerOptionsValidator : IValidateOptions<GitServerOption
         if (o.MaxTokensPerAccount < 1)
         {
             failures.Add(Setting(nameof(GitServerOptions.MaxTokensPerAccount)) + " must be above 0.");
+        }
+
+        if (o.MaxRepositoriesPerAccount < 1)
+        {
+            failures.Add(Setting(nameof(GitServerOptions.MaxRepositoriesPerAccount)) + " must be above 0.");
         }
 
         if (o.Enabled)

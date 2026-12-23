@@ -12,6 +12,13 @@ public static class GitAccessCodes
     /// <summary>The git server already holds accounts or repositories SilexGIS did not make; it needs one of its own.</summary>
     public const string ServerInUse = "git_server.in_use";
 
+    /// <summary>
+    /// The git server refused SilexGIS's own account: its password no longer matches the server's (a
+    /// backup restored from before the password was changed), or the account is no longer one of its
+    /// administrators. Nothing is changed on the server until the set-up script is run again.
+    /// </summary>
+    public const string SignInRefused = "git_server.sign_in_refused";
+
     /// <summary>A warning in an answer, never an answer: the server's version is not one SilexGIS was tested with.</summary>
     public const string VersionUntested = "git_server.version_untested";
 
@@ -32,6 +39,9 @@ public static class GitAccessCodes
     public const string RepositoryNameUnavailable = "pipeline_project.repository_name_unavailable";
     public const string RepositoryNameInvalid = "pipeline_project.repository_name_invalid";
     public const string RepositoryNotFound = "pipeline_project.repository_not_found";
+
+    /// <summary>The person made as many repositories on the git server as one person may; archived ones count until deleted.</summary>
+    public const string RepositoryLimit = "pipeline_project.repository_limit";
     public const string HostedSourceFixed = "pipeline_project.hosted_source_fixed";
     public const string SourceAmbiguous = "pipeline_project.source_ambiguous";
     public const string NotHosted = "pipeline_project.not_hosted";

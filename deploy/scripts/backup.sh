@@ -55,6 +55,47 @@ fail() {
 	exit 1
 }
 
+# Every volume is named <project>_<volume>, and the project is asked of the resolved
+# compose config rather than assumed: the files ship with `name: silexgis`, but a host running
+# more than one installation distinguishes them with COMPOSE_PROJECT_NAME, and a backup that
+# assumed the shipped name would silently dump the neighbouring installation's uploads.
+CONFIG=$(docker compose config --format json) || fail "could not read the compose configuration"
+PROJECT=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])') \
+	|| fail "could not read the compose project name"
+[ -n "$PROJECT" ] || fail "the compose configuration names no project"
+GIT_SERVER=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print("yes" if "git" in json.load(sys.stdin).get("services", {}) else "")') \
+	|| fail "could not read the compose configuration's services"
+
+# The installation's own git server: its one volume holds the repositories, its database, its
+# configuration and the secrets it made for itself, and a copy of a stopped server is consistent
+# and restores in one step. So it is stopped for the length of the copy -- pushes and the
+# application's polls fail meanwhile and are tried again -- and started again straight after, or by
+# the trap above if anything fails. A git server that was not running is copied as it is.
+#
+# It is copied before the database is dumped, never after. The set of caves each hosted repository
+# is held to lives only in the database: a dump older than the volume has lost the caves a
+# repository gained in between, while the repository still holds their surveys, and the
+# application's first check after a restore would let in readers who cannot place them. A dump
+# newer than the volume is the safe way round -- the application closes what it does not know of.
+# A bundle export sets SILEXGIS_BACKUP_SKIP_GIT=1: a bundle never carries the volume.
+if [ -n "$GIT_SERVER" ] && [ "${SILEXGIS_BACKUP_SKIP_GIT:-}" != 1 ]; then
+	echo "==> Git server -> $OUT/git.tar.gz (stopped while it is copied)"
+	if docker compose ps --status running --services 2>/dev/null | grep -qx git; then
+		git_stopped=1
+		docker compose stop git >/dev/null || fail "could not stop the git server"
+	fi
+	docker run --rm \
+		-v "${PROJECT}_git-data":/data:ro \
+		-v "$STAGE":/backup \
+		alpine tar czf /backup/git.tar.gz -C /data . \
+		|| fail "could not archive the git server's volume"
+	if [ -n "$git_stopped" ]; then
+		docker compose start git >/dev/null || fail "the git server could not be started again: docker compose start git"
+		git_stopped=
+	fi
+	gzip -t "$STAGE/git.tar.gz" || fail "the git server's archive does not read back"
+fi
+
 echo "==> Database  -> $OUT/db.sql.gz"
 # dash has no pipefail: the status of `pg_dump | gzip` is gzip's alone, and a dump that failed
 # halfway would be compressed into a small, valid archive. So the dump's own status is written out
@@ -76,16 +117,7 @@ gzip -dc "$STAGE/db.sql.gz" | tail -n 20 | grep -q '^-- PostgreSQL database dump
 	|| fail "the database dump is incomplete: it does not end with pg_dump's completion line"
 
 # The files volume is dumped via a throwaway container so we do not depend on the api
-# container being up. The name is <project>_<volume>, and the project is asked of the resolved
-# compose config rather than assumed: the files ship with `name: silexgis`, but a host running
-# more than one installation distinguishes them with COMPOSE_PROJECT_NAME, and a backup that
-# assumed the shipped name would silently dump the neighbouring installation's uploads.
-CONFIG=$(docker compose config --format json) || fail "could not read the compose configuration"
-PROJECT=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])') \
-	|| fail "could not read the compose project name"
-[ -n "$PROJECT" ] || fail "the compose configuration names no project"
-GIT_SERVER=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print("yes" if "git" in json.load(sys.stdin).get("services", {}) else "")') \
-	|| fail "could not read the compose configuration's services"
+# container being up.
 echo "==> Files     -> $OUT/files.tar.gz"
 docker run --rm \
 	-v "${PROJECT}_silexgis-files":/data:ro \
@@ -125,29 +157,6 @@ docker run --rm \
 	|| fail "could not archive the cave-potential maps"
 if [ -f "$STAGE/cave-potential.tar.gz" ]; then
 	gzip -t "$STAGE/cave-potential.tar.gz" || fail "the cave-potential archive does not read back"
-fi
-
-# The installation's own git server: its one volume holds the repositories, its database, its
-# configuration and the secrets it made for itself, and a copy of a stopped server is consistent
-# and restores in one step. So it is stopped for the length of the copy -- pushes and the
-# application's polls fail meanwhile and are tried again -- and started again straight after, or by
-# the trap above if anything fails. A git server that was not running is copied as it is.
-if [ -n "$GIT_SERVER" ]; then
-	echo "==> Git server -> $OUT/git.tar.gz (stopped while it is copied)"
-	if docker compose ps --status running --services 2>/dev/null | grep -qx git; then
-		git_stopped=1
-		docker compose stop git >/dev/null || fail "could not stop the git server"
-	fi
-	docker run --rm \
-		-v "${PROJECT}_git-data":/data:ro \
-		-v "$STAGE":/backup \
-		alpine tar czf /backup/git.tar.gz -C /data . \
-		|| fail "could not archive the git server's volume"
-	if [ -n "$git_stopped" ]; then
-		docker compose start git >/dev/null || fail "the git server could not be started again: docker compose start git"
-		git_stopped=
-	fi
-	gzip -t "$STAGE/git.tar.gz" || fail "the git server's archive does not read back"
 fi
 
 # Everything is complete: move it into place. The database dump goes last, so that an output

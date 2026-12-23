@@ -243,6 +243,16 @@ describe('the git server overlay', () => {
     assert.ok(site.indexOf('respond @administration') < site.indexOf('reverse_proxy git:3000'), 'refused before it is proxied');
   });
 
+  it('refuses the git server\'s internal routes too, which nobody outside needs', () => {
+    // Forgejo serves its internal routes on the same port, guarded by a token every copy of its
+    // volume holds; from outside they are refused like the administration.
+    const site = read('caddy/git.caddy').replace(/^\s*#.*$/gm, '');
+    const paths = /^\s*@administration path (.+)$/m.exec(site)[1].trim().split(/\s+/);
+    assert.ok(paths.includes('/api/internal') && paths.includes('/api/internal/*'), '/api/internal is not refused');
+    const install = fs.readFileSync(path.join(deployDir, '..', 'docs', 'INSTALL.md'), 'utf8');
+    assert.match(install, /`\/api\/internal`/, 'the guide names it for a proxy of one\'s own');
+  });
+
   const resolved = { skip: composeAvailable ? false : 'docker compose is not installed' };
 
   it('resolves with nothing published and the application on both networks', resolved, () => {

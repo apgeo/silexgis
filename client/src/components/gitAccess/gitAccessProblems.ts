@@ -14,6 +14,7 @@ export const GIT_ACCESS_PROBLEM_KEYS: Record<string, string> = {
   'git_server.not_enabled': 'gitAccess.problems.serverNotEnabled',
   'git_server.unreachable': 'gitAccess.problems.unreachable',
   'git_server.in_use': 'gitAccess.problems.inUse',
+  'git_server.sign_in_refused': 'gitAccess.problems.signInRefused',
   'git_server.repository_in_use': 'gitAccess.problems.repositoryInUse',
   'git_server.cave_still_linked': 'gitAccess.problems.caveStillLinked',
   'git_server.confirmation_mismatch': 'gitAccess.problems.confirmationMismatch',
@@ -37,6 +38,7 @@ export const GIT_SYNC_ERROR_KEYS: Record<string, string> = {
   'git_server.sync_incomplete': 'gitAccess.problems.syncIncomplete',
   'git_server.unreachable': 'gitAccess.problems.unreachable',
   'git_server.in_use': 'gitAccess.problems.inUse',
+  'git_server.sign_in_refused': 'gitAccess.problems.signInRefusedAdmin',
 };
 
 /** The sentence for a refused request about the git server: the refusal's own words, or `fallback`. */

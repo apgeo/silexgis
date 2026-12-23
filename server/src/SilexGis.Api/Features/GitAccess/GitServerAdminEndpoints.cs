@@ -178,9 +178,10 @@ public static class GitServerAdminEndpoints
             return ApiProblems.NotFound(GitAccessCodes.RepositoryNotFound);
         }
 
-        // Only a repository no link uses and that the reconciliation has archived: a repository a
-        // link builds is the link's, and is unlinked first.
-        if (row.State != GitHostedRepositoryState.Archived || await db.PipelineProjects.AnyAsync(p => p.HostedRepository == name, ct))
+        // Only a repository no link uses and that the reconciliation has archived — or that is gone
+        // from the server, whose row would otherwise hold its name and its set for good: a
+        // repository a link builds is the link's, and is unlinked first.
+        if (row.State == GitHostedRepositoryState.Active || await db.PipelineProjects.AnyAsync(p => p.HostedRepository == name, ct))
         {
             return ApiProblems.Conflict(GitAccessCodes.RepositoryInUse, "A link still builds this repository, or it has not been archived yet.");
         }

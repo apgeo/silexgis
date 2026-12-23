@@ -2,8 +2,9 @@
 # the application's file as it is, and one more site.
 #
 # The git server's administration -- its API's /api/v1/admin routes and its /admin and /-/admin
-# pages -- is refused here with a 404. The application administers the server over the internal
-# network it shares with it, and nobody needs those from outside. The proxy merges repeated
+# pages -- and its internal routes under /api/internal, guarded only by a token every copy of its
+# volume holds, are refused here with a 404. The application administers the server over the
+# internal network it shares with it, and nobody needs those from outside. The proxy merges repeated
 # slashes and matches without case before it compares, so /api/v1//admin and /ADMIN are refused too.
 #
 # Deliberately no request-body limit: a push is one request, and Caddy imposes none unless one is
@@ -12,7 +13,7 @@
 import /etc/caddy/Caddyfile.app
 
 {$SILEXGIS_GIT_DOMAIN} {
-	@administration path /api/v1/admin /api/v1/admin/* /admin /admin/* /-/admin /-/admin/*
+	@administration path /api/v1/admin /api/v1/admin/* /admin /admin/* /-/admin /-/admin/* /api/internal /api/internal/*
 	respond @administration 404
 	reverse_proxy git:3000
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"

@@ -593,6 +593,10 @@ export const groups = {
     'HostedLinkTests', 'HostedRepositoryCavesTests', 'GitServerAccessSyncTests', 'GitServerInventoryTests',
     'GitServerBootstrapTests', 'GitServerStalenessTests', 'GitServerAdminEndpointsTests', 'PipelineLinkRightsParityTests',
     'HostedFetchClassificationTests', 'ForgejoGitServerRepositoryTests', 'GitServerContractTests', 'GitServerAccessEndToEndTests',
+    // A hosted link's builds held to the repository's caves, the run's repairs, the live-token rule,
+    // a refused service sign-in, a leftover account, and the surface the server's client shows.
+    'HostedLinkFloorTests', 'HostedRepositoryRepairTests', 'GitTokenLiveRuleTests', 'GitServerSignInRefusedTests',
+    'GitAccountLeftoverTests', 'GitServerSurfaceTests',
   ],
   // The survey compiler, for a device's upload and a build's compile alike: what confines a compile
   // (Landlock through setpriv or the launcher, bubblewrap), the launcher, the turns at it, the time

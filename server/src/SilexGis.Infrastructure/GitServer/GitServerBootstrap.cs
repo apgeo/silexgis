@@ -24,6 +24,14 @@ public enum GitServerStanding
 
     /// <summary>It is SilexGIS's own, its organisation is there, and the service account holds its token.</summary>
     Ready,
+
+    /// <summary>
+    /// It answered, and refused SilexGIS's own account: a password that no longer matches the
+    /// server's — a backup of the server restored from before the set-up script changed it — an
+    /// account not yet made, or one no longer an administrator. Nothing is changed on it until the
+    /// set-up script is run again.
+    /// </summary>
+    SignInRefused,
 }
 
 /// <summary>
@@ -62,6 +70,12 @@ public sealed class GitServerBootstrap(
     public const string ServiceTokenPrefix = "silexgis-service-session-";
 
     /// <summary>
+    /// What the set-up script calls the administration token it makes for itself and deletes when it
+    /// ends; one whose deletion failed is deleted here, since nobody holds its value any more.
+    /// </summary>
+    public const string SetUpTokenPrefix = "silexgis-set-up-";
+
+    /// <summary>
     /// Makes sure the server is SilexGIS's own and ready, doing only what is still missing, and says
     /// where it stands. Writes the version and, when it stops, why, into the state row.
     /// </summary>
@@ -74,19 +88,18 @@ public sealed class GitServerBootstrap(
         }
 
         var state = await GitServerSql.StateAsync(db, ct);
-        var info = await server.InfoAsync(ct);
         state.UpdatedAt = clock.GetUtcNow();
-        if (!info.Reachable)
-        {
-            state.LastSyncError = GitAccessCodes.ServerUnreachable;
-            await db.SaveChangesAsync(ct);
-            return GitServerStanding.Unreachable;
-        }
-
-        state.VersionSeen = Truncate(info.Version, 40);
-
         try
         {
+            var info = await server.InfoAsync(ct);
+            if (!info.Reachable)
+            {
+                state.LastSyncError = GitAccessCodes.ServerUnreachable;
+                await db.SaveChangesAsync(ct);
+                return GitServerStanding.Unreachable;
+            }
+
+            state.VersionSeen = Truncate(info.Version, 40);
             if (state.AdoptedAt is null)
             {
                 if (await HoldsSomethingElseAsync(settings, ct))
@@ -109,14 +122,41 @@ public sealed class GitServerBootstrap(
             await db.SaveChangesAsync(ct);
             if (session.Token is null)
             {
-                await server.EnsureOrganizationAsync(ct);
-                await MakeServiceTokenAsync(settings, ct);
+                await session.Making.WaitAsync(ct);
+                try
+                {
+                    // Asked again inside: another look may have made it while this one waited.
+                    if (session.Token is null)
+                    {
+                        await server.EnsureOrganizationAsync(ct);
+                        await MakeServiceTokenAsync(settings, ct);
+                    }
+                }
+                finally
+                {
+                    session.Making.Release();
+                }
             }
 
             return GitServerStanding.Ready;
         }
-        catch (GitServerException e) when (e.Failure == GitServerFailure.Unreachable)
+        catch (GitServerException e) when (e.Failure == GitServerFailure.Unauthorized)
         {
+            // Said once, when it begins: every run and every route meets it until the set-up script
+            // is run again, and a line per tick would bury everything else.
+            if (state.LastSyncError != GitAccessCodes.SignInRefused)
+            {
+                logger.LogWarning("The git server refused SilexGIS's own account; run the set-up script again");
+            }
+
+            state.LastSyncError = GitAccessCodes.SignInRefused;
+            await db.SaveChangesAsync(ct);
+            return GitServerStanding.SignInRefused;
+        }
+        catch (GitServerException e)
+        {
+            // Refused otherwise, or not answering: either way nothing can be asked of it now.
+            logger.LogWarning("The git server could not be readied ({Failure}, {Status}); the next run tries again", e.Failure, e.Status);
             state.LastSyncError = GitAccessCodes.ServerUnreachable;
             await db.SaveChangesAsync(ct);
             return GitServerStanding.Unreachable;
@@ -125,7 +165,8 @@ public sealed class GitServerBootstrap(
 
     /// <summary>
     /// Why a request that changes something on the git server may not go on — <c>git_server.not_enabled</c>,
-    /// <c>git_server.in_use</c> or <c>git_server.unreachable</c> — or null when it may. Until SilexGIS has
+    /// <c>git_server.in_use</c>, <c>git_server.sign_in_refused</c> or <c>git_server.unreachable</c> —
+    /// or null when it may. Until SilexGIS has
     /// taken the server as its own nothing is changed there: a request before the first look has
     /// succeeded makes that look itself, and goes on only once it has; one before this process has
     /// its token makes sure of the organisation and the token.
@@ -159,6 +200,7 @@ public sealed class GitServerBootstrap(
             GitServerStanding.Ready => null,
             GitServerStanding.InUse => GitAccessCodes.ServerInUse,
             GitServerStanding.NotEnabled => GitAccessCodes.ServerNotEnabled,
+            GitServerStanding.SignInRefused => GitAccessCodes.SignInRefused,
             _ => GitAccessCodes.ServerUnreachable,
         };
     }
@@ -190,7 +232,8 @@ public sealed class GitServerBootstrap(
             ?? throw new GitServerException(GitServerFailure.Unauthorized);
         foreach (var earlier in await server.ListTokensAsync(service.Id, ct))
         {
-            if (earlier.Name.StartsWith(ServiceTokenPrefix, StringComparison.Ordinal))
+            if (earlier.Name.StartsWith(ServiceTokenPrefix, StringComparison.Ordinal)
+                || earlier.Name.StartsWith(SetUpTokenPrefix, StringComparison.Ordinal))
             {
                 await server.DeleteTokenAsync(service.Id, earlier.Id, ct);
             }
