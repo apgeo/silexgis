@@ -12,6 +12,11 @@ export interface WrittenBySlot {
   projectName: string;
   /** Null while nothing it wrote has been published yet: a release that was rolled away, say. */
   lastRelease: number | null;
+  /**
+   * A live public share of the repository serves this thing's output. Said so that whoever replaces
+   * or deletes the thing here knows the change reaches the public address too.
+   */
+  sharedPublicly?: boolean;
 }
 
 /**
@@ -33,6 +38,12 @@ export default function WrittenByRepository({ slot }: { slot: WrittenBySlot | nu
       {slot.lastRelease != null
         ? t('pipelines.writtenBy', { name: slot.projectName, number: slot.lastRelease })
         : t('pipelines.writtenByNoRelease', { name: slot.projectName })}
+      {slot.sharedPublicly && (
+        <>
+          {' '}
+          <span data-testid="written-by-repository-shared">{t('pipelines.share.alsoPublic')}</span>
+        </>
+      )}
     </Typography.Text>
   );
 }

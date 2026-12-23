@@ -127,6 +127,14 @@ export default function PublishDialog({ caveId, project, release, rollback = fal
     >
       <Flex vertical gap={12}>
         {rollback && <Alert type="error" showIcon title={t('pipelines.publish.rollbackStopsAuto')} data-testid="publish-rollback-warning" />}
+        {(project.shares?.live ?? 0) > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            title={t('pipelines.share.publishLine', { count: project.shares!.live })}
+            data-testid="publish-shares-line"
+          />
+        )}
         {allTargets && allTargets.length > 1 && (
           <Flex vertical gap={4} data-testid="publish-targets">
             <Typography.Text strong>{t('pipelines.publish.targetsChoice')}</Typography.Text>

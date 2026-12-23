@@ -101,4 +101,15 @@ describe('the publishing mode dialog', () => {
     expect(await screen.findByText(i18n.t('pipelines.publishCodes.pipeline_publish.mode_not_offered'))).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('says the live public shares stop once every build is chosen, and nothing before', async () => {
+    show({ ...project(), shares: { live: 1, waiting: 0 } } as unknown as PipelineProject, true);
+    expect(screen.queryByTestId('publish-mode-shares-line')).toBeNull();
+    choose('publish-mode-everyBuild');
+    expect((await screen.findByTestId('publish-mode-shares-line')).textContent).toContain(
+      '1 public share of this repository stops while it publishes by itself.',
+    );
+    choose('publish-mode-afterApproval');
+    await waitFor(() => expect(screen.queryByTestId('publish-mode-shares-line')).toBeNull());
+  });
 });

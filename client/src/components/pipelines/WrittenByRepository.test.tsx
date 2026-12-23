@@ -40,4 +40,17 @@ describe('the line naming the repository that writes a thing', () => {
     expect(line).toContain('Written by the repository Invented survey');
     expect(line).not.toContain('release');
   });
+
+  it('says the thing is also public through a share only when a live share serves it', () => {
+    render(<WrittenByRepository slot={{ projectName: 'Invented survey', lastRelease: 4, sharedPublicly: true }} />);
+    expect(screen.getByTestId('written-by-repository-shared').textContent).toBe(
+      'It is also public through a share: replacing or deleting it here takes it out of the share.',
+    );
+    cleanup();
+    render(<WrittenByRepository slot={{ projectName: 'Invented survey', lastRelease: 4, sharedPublicly: false }} />);
+    expect(screen.queryByTestId('written-by-repository-shared')).toBeNull();
+    cleanup();
+    render(<WrittenByRepository slot={{ projectName: 'Invented survey', lastRelease: 4 }} />);
+    expect(screen.queryByTestId('written-by-repository-shared')).toBeNull();
+  });
 });
