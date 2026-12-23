@@ -132,7 +132,7 @@ public static class TherionSqlExport
         var rows = new Rows(limits);
         try
         {
-            var scanner = new Scanner(reader, budget);
+            var scanner = new Scanner(reader, limits.MaxValueLength + 1, budget);
             var code = ReadStatements(scanner, rows, limits);
             return code is not null ? SqlExportResult.Refused(code) : rows.Build();
         }
@@ -308,10 +308,19 @@ public static class TherionSqlExport
     }
 
     /// <summary>The one tokenizer of the file: words, numbers, quoted strings and punctuation, over a reader that goes forwards only.</summary>
-    private sealed class Scanner(TextReader reader, CancellationToken budget)
+    /// <remarks>
+    /// A token's text is held only up to <paramref name="longest"/> characters: the rest is read
+    /// through and dropped, so a value too long to keep is answered at that length — longer than the
+    /// limit, and refused as such — rather than built whole first. A file may hold one string of
+    /// hundreds of megabytes; it costs the reading its time, never its size in memory.
+    /// </remarks>
+    private sealed class Scanner(TextReader reader, int longest, CancellationToken budget)
     {
         private readonly StringBuilder text = new();
         private int sinceLook;
+
+        // While a statement that is dropped is scanned, its strings and words are read and none is held.
+        private bool holding = true;
 
         /// <summary>The next token; a refusal for U+0000 or a string not closed.</summary>
         public Token Next()
@@ -365,16 +374,24 @@ public static class TherionSqlExport
         /// <summary>Scans past the rest of a statement, strings and all; a code when the file is refused there.</summary>
         public string? SkipStatement()
         {
-            while (true)
+            holding = false;
+            try
             {
-                var token = Next();
-                switch (token.Kind)
+                while (true)
                 {
-                    case TokenKind.Semicolon or TokenKind.End:
-                        return null;
-                    case TokenKind.Refused:
-                        return DataOutCodes.Data.ExportUnreadable;
+                    var token = Next();
+                    switch (token.Kind)
+                    {
+                        case TokenKind.Semicolon or TokenKind.End:
+                            return null;
+                        case TokenKind.Refused:
+                            return DataOutCodes.Data.ExportUnreadable;
+                    }
                 }
+            }
+            finally
+            {
+                holding = true;
             }
         }
 
@@ -395,27 +412,36 @@ public static class TherionSqlExport
                     if (reader.Peek() == '\'')
                     {
                         Read();
-                        text.Append('\'');
+                        Hold('\'');
                         continue;
                     }
 
                     return new Token(TokenKind.String, text.ToString());
                 }
 
-                text.Append((char)c);
+                Hold((char)c);
             }
         }
 
         private Token ReadWhile(char first, TokenKind kind, Func<char, bool> takes)
         {
             text.Clear();
-            text.Append(first);
+            Hold(first);
             while (reader.Peek() is var next and >= 0 && takes((char)next))
             {
-                text.Append((char)Read());
+                Hold((char)Read());
             }
 
             return new Token(kind, text.ToString());
+        }
+
+        /// <summary>Adds a character to the token's text while the token is held and not past the longest.</summary>
+        private void Hold(char c)
+        {
+            if (holding && text.Length < longest)
+            {
+                text.Append(c);
+            }
         }
 
         private int Read()

@@ -163,6 +163,30 @@ public class TherionSqlExportTests
             .Code.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("insert into SURVEY values (2, 1, 'a', 'a', '{0}');", DataOutCodes.Data.ExportUnreadable)]
+    [InlineData("insert into STATION values (1, '{0}', 20, 1, 2, 3);", null)]
+    [InlineData("insert into SURVEY values (2, 1, 'a', 'a', {1});", DataOutCodes.Data.ExportUnreadable)]
+    [InlineData("insert into STATION values (1, 'a', 20, {1}, 2, 3);", null)]
+    [InlineData("create table {2} (ID integer);", null)]
+    public void A_value_of_many_megabytes_is_judged_without_being_held(string statement, string? code)
+    {
+        // Sixteen mebibytes of one string, number or word: read through as the value it is, and
+        // judged against the limit while it is read, so the reader never builds it.
+        const int length = 16 * 1024 * 1024;
+        var text = "insert into SURVEY values (1, 0, '', '', NULL);\n"
+            + string.Format(System.Globalization.CultureInfo.InvariantCulture, statement, new string('x', length), new string('7', length), new string('w', length));
+        var bytes = Encoding.UTF8.GetBytes(text);
+        using var stream = new MemoryStream(bytes);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = TherionSqlExport.Parse(stream, SqlExportLimits.Default, CancellationToken.None);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        result.Code.ShouldBe(code);
+        allocated.ShouldBeLessThan(2L * 1024 * 1024, "the reader's own buffers and nothing the size of the value");
+    }
+
     [Fact]
     public void A_parent_that_names_no_survey_refuses_the_file()
     {
