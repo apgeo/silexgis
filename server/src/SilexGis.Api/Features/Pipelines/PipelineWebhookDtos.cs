@@ -54,7 +54,7 @@ public sealed record WebhookEndpointDto(
 /// <summary>An endpoint just made, and its signing secret — answered this once and never again.</summary>
 public sealed record WebhookEndpointCreatedDto(WebhookEndpointDto Endpoint, string Secret);
 
-/// <summary>An endpoint just changed; <paramref name="Secret"/> is its new secret when the change of host made one.</summary>
+/// <summary>An endpoint just changed; <paramref name="Secret"/> is its new secret when a change of host, port or scheme made one.</summary>
 public sealed record WebhookEndpointChangedDto(WebhookEndpointDto Endpoint, string? Secret);
 
 /// <summary>A new signing secret, answered this once.</summary>

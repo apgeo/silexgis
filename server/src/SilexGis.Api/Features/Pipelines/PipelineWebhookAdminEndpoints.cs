@@ -221,10 +221,10 @@ public static class PipelineWebhookAdminEndpoints
         Note(changes, "events", string.Join(",", endpoint.Events), string.Join(",", events));
         Note(changes, "active", endpoint.Active ? "true" : "false", active ? "true" : "false");
 
-        // A secret agreed with one server is not carried to another: a new host is a new secret,
-        // and the old one is cleared in the same act rather than left signing for a day.
+        // A secret agreed with one server is not carried to another: a new host, port or scheme is
+        // a new secret, and the old one is cleared in the same act rather than left signing for a day.
         string? secret = null;
-        if (WebhookAddress.HostChanged(endpoint.Url, url))
+        if (WebhookAddress.ServerChanged(endpoint.Url, url))
         {
             secret = WebhookSecrets.New();
             endpoint.ProtectedSecret = secrets.Protect(secret);

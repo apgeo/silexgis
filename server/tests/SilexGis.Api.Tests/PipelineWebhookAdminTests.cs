@@ -193,6 +193,25 @@ public sealed class PipelineWebhookAdminTests(PostgresFixture postgres) : IAsync
     }
 
     [Fact]
+    public async Task A_change_of_port_makes_a_new_secret_and_a_change_of_path_does_not()
+    {
+        var created = await CreateAsync("club-site", "https://203.0.113.10/hook");
+        var id = created.GetProperty("endpoint").GetProperty("id").GetGuid();
+
+        // Another port of the same host can be another server, run by somebody else.
+        var ported = await Admin.PutAsJsonAsync($"{Route}/{id}", Body("club-site", "https://203.0.113.10:8443/hook"));
+        ported.StatusCode.ShouldBe(HttpStatusCode.OK, await ported.Content.ReadAsStringAsync());
+        var fresh = (await ported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("secret").GetString();
+        fresh.ShouldNotBeNull();
+        fresh.ShouldNotBe(created.GetProperty("secret").GetString());
+
+        var pathed = await Admin.PutAsJsonAsync($"{Route}/{id}", Body("club-site", "https://203.0.113.10:8443/other"));
+        pathed.StatusCode.ShouldBe(HttpStatusCode.OK, await pathed.Content.ReadAsStringAsync());
+        (await pathed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("secret").ValueKind.ShouldBe(JsonValueKind.Null);
+        Protector().Unprotect((await RowAsync("club-site")).ProtectedSecret).ShouldBe(fresh);
+    }
+
+    [Fact]
     public async Task The_audit_trail_names_each_act_with_the_host_and_never_a_secret_or_the_path()
     {
         var created = await CreateAsync("club-site", Address);

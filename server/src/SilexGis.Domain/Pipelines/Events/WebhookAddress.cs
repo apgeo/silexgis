@@ -52,9 +52,19 @@ public static class WebhookAddress
         Uri.TryCreate(url, UriKind.Absolute, out var address) && address.Query.Length > 0;
 
     /// <summary>
-    /// Whether moving from one address to another changes the server it goes to: a secret agreed
-    /// with one server is not carried to another.
+    /// Whether moving from one address to another changes the server it goes to — its scheme, its
+    /// host or its port: a secret agreed with one server is not carried to another, and another port
+    /// of the same host can be another server, run by somebody else.
     /// </summary>
-    public static bool HostChanged(string before, string after) =>
-        !string.Equals(Host(before), Host(after), StringComparison.OrdinalIgnoreCase);
+    public static bool ServerChanged(string before, string after)
+    {
+        if (!Uri.TryCreate(before, UriKind.Absolute, out var from) || !Uri.TryCreate(after, UriKind.Absolute, out var to))
+        {
+            return true;
+        }
+
+        return !string.Equals(from.Scheme, to.Scheme, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(from.Host, to.Host, StringComparison.OrdinalIgnoreCase)
+            || from.Port != to.Port;
+    }
 }
