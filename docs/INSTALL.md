@@ -420,7 +420,8 @@ request line and in the `Referer` header:
 
 - **the one path segment after** `/shared/trips/`, `/api/v1/public/trips/`,
   `/api/v1/shared/features/`, `/api/v1/shared/views/`, `/api/v1/public/albums/`, `/p/survey/`,
-  `/api/v1/public/survey-uploads/`, `/api/v1/survey-uploads/by-public-link/`, and the visitor's
+  `/api/v1/public/survey-uploads/`, `/api/v1/survey-uploads/by-public-link/`, `/p/builds/`,
+  `/api/v1/public/builds/`, and the visitor's
   own addresses of the three shares,
   `/shared/view/`, `/shared/features/` and `/shared/albums/` — up to the next
   `/`, `?` or `#` and no further, so that a trailing slash and a sub-path such as
@@ -440,8 +441,8 @@ log {
     format filter {
         wrap console
         fields {
-            request>uri regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads|api/v1/survey-uploads/by-public-link)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
-            request>headers>Referer regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
+            request>uri regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads|api/v1/survey-uploads/by-public-link|p/builds|api/v1/public/builds)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
+            request>headers>Referer regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads|p/builds|api/v1/public/builds)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
         }
     }
 }
