@@ -991,18 +991,45 @@ and can be run again with *Rerun*.
 
 Linked repositories can live anywhere SilexGIS can clone from. An installation can also run a git
 server of its own beside the application: Forgejo, unmodified, started by the overlay
-`docker-compose.git.yml` and administered by the application through one account of its own. In
-this release the server is started, closed down, backed up, restored and updated; its accounts,
-tokens and hosted repositories are not offered yet, and the application's routes about them answer
-that none is enabled.
+`docker-compose.git.yml` and administered by the application through one account of its own.
+Switched on:
 
-**It is a server for this installation alone.** The application treats every account and every
-repository on it that it did not make as something to close: such an account cannot sign in (one
-that carries the application's own address domain and owns nothing is removed), and such a
-repository is made private and loses its collaborators; no repository is deleted. So never point
-these settings at a Forgejo or Gitea that already serves anything else — the application refuses a
-server that holds things it does not know at its first start and changes nothing there, and
-`--adopt` below is the one way to tell it otherwise.
+- **each person makes a git account of their own** under *Settings → Git access*, with a name they
+  choose, and makes **tokens** there — a token is what a git client signs in with, shown once, with
+  read or write access and a lifetime of up to `SILEXGIS__Pipeline__GitServer__TokenMaxDays`. There
+  is no password, so nobody signs in to the git server's own pages, and no token exists that the
+  application did not make: it removes any other it finds. Closing an account, or the person's
+  account being closed or deleted, deletes its tokens; a lockout after failed sign-ins only
+  suspends them until it ends;
+- **a link to a repository can have it made on this server**, empty, or build one another link
+  already builds; the cave's card then gives its clone address, who can clone it and who can push
+  its branch;
+- **who may clone and push is computed, never set by hand.** A person can clone a repository when
+  they have a git account, may see every link that builds it and read their builds' files, and may
+  see where every cave the repository has ever held lies; a person who may change where a link
+  fetches from may push. The application brings the server in line every
+  `SILEXGIS__Pipeline__GitServer__SyncInterval`, and at once after a change of rights; full
+  administrators see the server's state, and what it found, on the administration's *Git server* page.
+
+**What a clone means for a protected cave:** a clone is a copy of every file and the whole history,
+coordinates included, on the computer of the person who made it. Taking their access away later
+closes the repository to them but does not take that copy back — the card says so. A repository
+stays closed to people who may not see a cave it once held, even after the link to that cave is
+removed; only a full administrator can take a cave out of that set, on the *Git server* page,
+by typing the repository's name.
+
+**It is a server for this installation alone.** At its first start the application looks before it
+touches: a server that holds any account but the application's own, or any repository, is refused —
+nothing is changed on it, the *Git server* page says it is in use, and every request about it answers
+the same — and `--adopt` below is the one way to tell it otherwise. A server holding nothing is taken,
+once. From then on, every pass treats every account and every repository on it that the application
+did not make as something to close: such an account cannot sign in (one that carries the application's
+own address domain and owns nothing is removed), and such a repository — outside the application's
+organisation, in it without a link, or a fork — is made private and loses its collaborators. Each is
+listed on the *Git server* page, and the full administrators are told of a new one once. **No
+repository is deleted** by the application; a full administrator deletes an archived one no link uses
+from that page. So never point these settings at a Forgejo or Gitea that already serves anything
+else.
 
 ### Switching it on
 
@@ -3382,7 +3409,7 @@ the reasoning beside each one.
 | `SILEXGIS__Pipeline__CompileQueueWait` | `00:10:00` | how long a build's compile, and an upload's, waits for a free compiler before giving up for now (hours:minutes:seconds). A build's step is then tried again by the queue, and fails as `pipeline.compiler_busy` when it has no attempt left; an upload fails as `survey_pipeline.compiler_unavailable`, which *Rerun* recovers. Each such wait spends one of a step's three attempts, which is why it is minutes and not hours |
 | `SILEXGIS__Pipeline__MaxTargets` | `8` | the most targets one linked repository's definition may name, held to 1 to 16. A definition with more is refused when it is saved and when it is read from the repository's file |
 | `SILEXGIS__Pipeline__PublishEveryBuildOffered` | `false` | whether a linked repository may be set to publish every successful build to its caves with nobody looking. Off, the choice is not offered and a link already set so waits at its next release, paused, until somebody publishes it by hand or chooses another mode. Off by default because it publishes commits nobody approved |
-| `SILEXGIS__Pipeline__GitServer__Enabled` | `false` | **experimental.** Whether this installation has a git server of its own, started by `deploy/docker-compose.git.yml`, which sets this. Off, nothing about it is offered or reached, and every route about it but the two that say so answers `git_server.not_enabled`. In this release its accounts, tokens and hosted repositories are not offered yet, and switched on it answers the same |
+| `SILEXGIS__Pipeline__GitServer__Enabled` | `false` | **experimental.** Whether this installation has a git server of its own, started by `deploy/docker-compose.git.yml`, which sets this. Off, nothing about it is offered or reached, and every route about it but the two that say so answers `git_server.not_enabled`. Switched on, people make git accounts and tokens under *Settings → Git access* and a link can have its repository made there |
 | `SILEXGIS__Pipeline__GitServer__InternalUrl` | `http://git:3000` | where the API reaches the git server, on the network the two share. Checked at start when the git server is enabled: an `http` or `https` address |
 | `SILEXGIS__Pipeline__GitServer__PublicUrl` | *(empty)* | where people reach the git server: the base of every clone address. Required when the git server is enabled, and `https` unless its host is this machine |
 | `SILEXGIS__Pipeline__GitServer__Organization` | `silexgis` | the one organisation on the git server that hosted repositories live in |
