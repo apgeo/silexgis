@@ -269,6 +269,7 @@ describe("the pipeline's schemas as a browser or an editor reads them", () => {
     expect(answered.sort()).toEqual([
       'pipeline_webhook.address_internal',
       'pipeline_webhook.address_invalid',
+      'pipeline_webhook.check_too_soon',
       'pipeline_webhook.inactive',
       'pipeline_webhook.key_taken',
       'pipeline_webhook.not_found',

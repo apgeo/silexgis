@@ -87,19 +87,19 @@ public sealed class PipelineEventWriterTests(PostgresFixture postgres) : IAsyncL
         (await EventsAsync(world.World, world.LinkId)).ShouldBeEmpty();
 
         // Named for the other kind of event only.
-        await world.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring(["club-site"], [], ["club-site"]).ToJson());
+        await world.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring(["club-site"], [], ["club-site"], ["club-site"]).ToJson());
         await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas 2")));
         await world.PublishAsync(2);
         (await EventsAsync(world.World, world.LinkId)).ShouldBeEmpty();
 
         // Named, and not allowed: what a repository's file asks for alone.
-        await world.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring([], ["club-site"], []).ToJson());
+        await world.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring([], ["club-site"], [], []).ToJson());
         await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas 3")));
         await world.PublishAsync(3);
         (await EventsAsync(world.World, world.LinkId)).ShouldBeEmpty();
 
         // Allowed, and not named any more: allowing is not naming.
-        await world.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring([], [], ["club-site"]).ToJson());
+        await world.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring([], [], ["club-site"], ["club-site"]).ToJson());
         await world.ReleaseAsync(new MadeUpOutput("main", "atlas", "document", PublishingWorld.Bytes("atlas 4")));
         await world.PublishAsync(4);
         (await EventsAsync(world.World, world.LinkId)).ShouldBeEmpty();
@@ -175,7 +175,7 @@ public sealed class PipelineEventWriterTests(PostgresFixture postgres) : IAsyncL
     public async Task A_trial_or_a_build_of_another_ref_writes_nothing()
     {
         var project = await world.LinkRowAsync();
-        project.EventEndpoints = new LinkEventWiring(["club-site"], [], ["club-site"]).ToJson();
+        project.EventEndpoints = new LinkEventWiring(["club-site"], [], ["club-site"], ["club-site"]).ToJson();
         await world.World.DbAsync(async db =>
         {
             foreach (var run in new[]
@@ -208,9 +208,9 @@ public sealed class PipelineEventWriterTests(PostgresFixture postgres) : IAsyncL
             {
                 null,
                 LinkEventWiring.None.ToJson(),
-                new LinkEventWiring([], ["club-site"], ["club-site"]).ToJson(),
-                new LinkEventWiring(["club-site"], [], []).ToJson(),
-                new LinkEventWiring([], [], ["club-site"]).ToJson(),
+                new LinkEventWiring([], ["club-site"], ["club-site"], ["club-site"]).ToJson(),
+                new LinkEventWiring(["club-site"], [], [], []).ToJson(),
+                new LinkEventWiring([], [], ["club-site"], ["club-site"]).ToJson(),
             })
             {
                 project.EventEndpoints = wiring;
@@ -220,7 +220,7 @@ public sealed class PipelineEventWriterTests(PostgresFixture postgres) : IAsyncL
             db.ChangeTracker.Entries<PipelineEvent>().ShouldBeEmpty();
 
             // Named after a build and allowed: one row, so the five above were refused for their wiring.
-            project.EventEndpoints = new LinkEventWiring(["club-site"], [], ["club-site"]).ToJson();
+            project.EventEndpoints = new LinkEventWiring(["club-site"], [], ["club-site"], ["club-site"]).ToJson();
             await PipelineEventWriter.RunFinishedAsync(db, project, Ended(project), deliveryOn: true, CancellationToken.None);
             db.ChangeTracker.Entries<PipelineEvent>().Count().ShouldBe(1);
         });
@@ -233,7 +233,7 @@ public sealed class PipelineEventWriterTests(PostgresFixture postgres) : IAsyncL
         await world.PublishAsync(1);
         var publication = await world.PublicationAsync(1);
         var project = await world.LinkRowAsync();
-        project.EventEndpoints = new LinkEventWiring(["club-site"], ["club-site"], ["club-site"]).ToJson();
+        project.EventEndpoints = new LinkEventWiring(["club-site"], ["club-site"], ["club-site"], ["club-site"]).ToJson();
 
         await world.World.DbAsync(async db =>
         {

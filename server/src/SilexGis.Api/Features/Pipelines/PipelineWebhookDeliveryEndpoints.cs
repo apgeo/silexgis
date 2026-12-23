@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
@@ -43,7 +45,8 @@ public static class PipelineWebhookDeliveryEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("Sends a check to an outside address and answers its delivery's id. Needs Execute on the settings; refused for an address that is switched off, or while this server sends nothing.");
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .WithSummary("Sends a check to an outside address and answers its delivery's id. Needs Execute on the settings; refused for an address that is switched off, or while this server sends nothing; one check of an address every few seconds (429 pipeline_webhook.check_too_soon, with Retry-After).");
         return admin;
     }
 
@@ -131,6 +134,7 @@ public static class PipelineWebhookDeliveryEndpoints
 
     private static async Task<Results<Accepted<WebhookTestDto>, UnauthorizedHttpResult, ProblemHttpResult>> TestAsync(
         Guid id,
+        HttpContext http,
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
         IOptions<PipelineOptions> options,
@@ -160,7 +164,23 @@ public static class PipelineWebhookDeliveryEndpoints
                 DataOutCodes.Webhook.Inactive, "The address is switched off, or this server sends no messages.");
         }
 
-        var deliveryId = PipelineEventWriter.Ping(db, endpoint, clock.GetUtcNow());
+        // One check of an address every few seconds, whoever asks: each is a signed request sent at once.
+        var now = clock.GetUtcNow();
+        var since = now - WebhookEndpointRules.CheckInterval;
+        var last = await db.PipelineEvents.AsNoTracking()
+            .Where(e => e.EndpointId == endpoint.Id && e.Type == PipelineEventTypes.Ping && e.CreatedAt > since)
+            .MaxAsync(e => (DateTimeOffset?)e.CreatedAt, ct);
+        if (last is { } previous)
+        {
+            var wait = Math.Max(1, (int)Math.Ceiling((previous + WebhookEndpointRules.CheckInterval - now).TotalSeconds));
+            http.Response.Headers[HeaderNames.RetryAfter] = wait.ToString(CultureInfo.InvariantCulture);
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status429TooManyRequests,
+                detail: "This address was checked a moment ago.",
+                extensions: new Dictionary<string, object?> { ["code"] = DataOutCodes.Webhook.CheckTooSoon });
+        }
+
+        var deliveryId = PipelineEventWriter.Ping(db, endpoint, now);
         await db.SaveChangesAsync(ct);
         return TypedResults.Accepted((string?)null, new WebhookTestDto(deliveryId));
     }

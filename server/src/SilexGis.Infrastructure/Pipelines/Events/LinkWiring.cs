@@ -65,49 +65,54 @@ public static class LinkWiring
         }
 
         var wiring = LinkEventWiring.Read(project.EventEndpoints).Planned(definition.AfterBuild, definition.AfterPublish);
-        var waiting = wiring.AllNamed().Where(k => !wiring.IsAllowed(k)).ToList();
-        if (waiting.Count > 0)
+        foreach (var type in new[] { PipelineEventTypes.RunFinished, PipelineEventTypes.ReleasePublished })
         {
+            var waiting = wiring.Named(type).Where(k => !wiring.IsAllowed(k, type)).ToList();
+            if (waiting.Count == 0)
+            {
+                continue;
+            }
+
             var endpoints = await db.PipelineWebhookEndpoints.AsNoTracking().Where(e => waiting.Contains(e.Key)).ToListAsync(ct);
             foreach (var endpoint in endpoints.Where(e => WebhookEndpointRules.ScopeAdmits(e, project)).OrderBy(e => e.Key, StringComparer.Ordinal))
             {
-                wiring = wiring.Allow(endpoint.Key);
-                Audit(db, by, project, endpoint.Key, allowed: true);
+                wiring = wiring.Allow(endpoint.Key, type);
+                Audit(db, by, project, endpoint.Key, type, allowed: true);
             }
         }
 
         Store(project, wiring);
     }
 
-    /// <summary>Allows the link to send to <paramref name="key"/>; false when it already could.</summary>
-    public static bool Allow(SilexGisDbContext db, PipelineProject project, string key, Guid by)
+    /// <summary>Allows the link to tell <paramref name="key"/> of events of <paramref name="eventType"/>; false when it already could.</summary>
+    public static bool Allow(SilexGisDbContext db, PipelineProject project, string key, string eventType, Guid by)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(project);
         var wiring = LinkEventWiring.Read(project.EventEndpoints);
-        if (wiring.IsAllowed(key))
+        if (wiring.IsAllowed(key, eventType))
         {
             return false;
         }
 
-        Store(project, wiring.Allow(key));
-        Audit(db, by, project, key, allowed: true);
+        Store(project, wiring.Allow(key, eventType));
+        Audit(db, by, project, key, eventType, allowed: true);
         return true;
     }
 
-    /// <summary>Takes back the link's allowing to send to <paramref name="key"/>; false when it could not anyway.</summary>
-    public static bool Disallow(SilexGisDbContext db, PipelineProject project, string key, Guid by)
+    /// <summary>Takes back the link's allowing to tell <paramref name="key"/> of events of <paramref name="eventType"/>; false when it could not anyway.</summary>
+    public static bool Disallow(SilexGisDbContext db, PipelineProject project, string key, string eventType, Guid by)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(project);
         var wiring = LinkEventWiring.Read(project.EventEndpoints);
-        if (!wiring.IsAllowed(key))
+        if (!wiring.IsAllowed(key, eventType))
         {
             return false;
         }
 
-        Store(project, wiring.Disallow(key));
-        Audit(db, by, project, key, allowed: false);
+        Store(project, wiring.Disallow(key, eventType));
+        Audit(db, by, project, key, eventType, allowed: false);
         return true;
     }
 
@@ -130,9 +135,9 @@ public static class LinkWiring
     }
 
     private static void Store(PipelineProject project, LinkEventWiring wiring) =>
-        project.EventEndpoints = wiring.Build.Count == 0 && wiring.Publish.Count == 0 && wiring.Allowed.Count == 0 ? null : wiring.ToJson();
+        project.EventEndpoints = wiring.Build.Count == 0 && wiring.Publish.Count == 0 && wiring.AllowedBuild.Count == 0 && wiring.AllowedPublish.Count == 0 ? null : wiring.ToJson();
 
-    private static void Audit(SilexGisDbContext db, Guid actorId, PipelineProject project, string key, bool allowed) =>
+    private static void Audit(SilexGisDbContext db, Guid actorId, PipelineProject project, string key, string eventType, bool allowed) =>
         db.AuditEntries.Add(new AuditEntry
         {
             UserId = actorId,
@@ -142,6 +147,7 @@ public static class LinkWiring
             Changes = JsonSerializer.Serialize(new Dictionary<string, object?>
             {
                 ["endpoint"] = key,
+                ["event"] = eventType,
                 ["allowed"] = new Dictionary<string, bool> { ["old"] = !allowed, ["new"] = allowed },
             }),
         });

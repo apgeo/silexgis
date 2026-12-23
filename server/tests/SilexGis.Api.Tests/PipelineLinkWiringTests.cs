@@ -58,7 +58,8 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
 
         // A key no address here holds is written and not allowed: an address defined under it later
         // is not heard from this link until somebody chooses it.
-        wiring.Allowed.ShouldBe(["club-site"]);
+        wiring.AllowedPublish.ShouldBe(["club-site"]);
+        wiring.AllowedBuild.ShouldBeEmpty();
         var audit = await AllowingsAsync(world.LinkId);
         audit.ShouldHaveSingleItem().UserId.ShouldBe(World["owner"].Id);
         audit[0].Changes!.ShouldContain("club-site");
@@ -72,7 +73,7 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         (await AllowingsAsync(world.LinkId)).Count.ShouldBe(1);
         wiring = LinkEventWiring.Read((await world.LinkRowAsync()).EventEndpoints);
         wiring.Publish.ShouldBeEmpty();
-        wiring.Allowed.ShouldBe(["club-site"]);
+        wiring.AllowedPublish.ShouldBe(["club-site"]);
     }
 
     [Fact]
@@ -87,7 +88,7 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         (await World.RunBuildAsync(first)).ShouldNotBeNull();
         var wiring = await WiringAsync(linkId);
         wiring.Build.ShouldBe(["club-site"]);
-        wiring.Allowed.ShouldBeEmpty();
+        wiring.AllowedBuild.ShouldBeEmpty();
         (await EventsAsync(linkId)).ShouldBeEmpty();
 
         var states = await StatesAsync(linkId);
@@ -98,7 +99,7 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         await PipelineEventWriterTests.SaveSettingsAsync(World, linkId, afterPublish: ["club-site"]);
         (await WiringAsync(linkId)).ToJson().ShouldBe(wiring.ToJson());
 
-        var allowed = await World["owner"].Client.PostAsync($"/api/v1/pipeline-projects/{linkId}/webhooks/club-site/allow", null);
+        var allowed = await World["owner"].Client.PostAsync($"/api/v1/pipeline-projects/{linkId}/webhooks/club-site/allow?event=build", null);
         allowed.StatusCode.ShouldBe(HttpStatusCode.OK, await allowed.Content.ReadAsStringAsync());
         Named(await allowed.Content.ReadFromJsonAsync<JsonElement>()).ShouldBe([("build", "club-site", "ok")]);
         (await AllowingsAsync(linkId)).ShouldHaveSingleItem().UserId.ShouldBe(World["owner"].Id);
@@ -109,16 +110,44 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         var events = await EventsAsync(linkId);
         events.ShouldHaveSingleItem().Type.ShouldBe(PipelineEventTypes.RunFinished);
         JsonDocument.Parse(events[0].Facts).RootElement.GetProperty("runId").GetGuid().ShouldBe(second);
-        (await WiringAsync(linkId)).Allowed.ShouldBe(["club-site"]);
+        (await WiringAsync(linkId)).AllowedBuild.ShouldBe(["club-site"]);
 
         // Taken back: audited, and the next build is not heard.
-        var back = await World["owner"].Client.DeleteAsync($"/api/v1/pipeline-projects/{linkId}/webhooks/club-site/allow");
+        var back = await World["owner"].Client.DeleteAsync($"/api/v1/pipeline-projects/{linkId}/webhooks/club-site/allow?event=build");
         back.StatusCode.ShouldBe(HttpStatusCode.OK);
         Named(await back.Content.ReadFromJsonAsync<JsonElement>()).ShouldBe([("build", "club-site", "asked")]);
         (await AllowingsAsync(linkId)).Count.ShouldBe(2);
         var third = await World.BuildAsync(linkId);
         await World.RunBuildAsync(third);
         (await EventsAsync(linkId)).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task An_address_allowed_after_builds_is_asked_again_when_a_commit_names_it_after_publications()
+    {
+        var caveId = await World.CreateCaveAsync();
+        var repository = World.Repository();
+        var linkId = (await World.LinkAsync(caveId, repository.Url)).GetProperty("id").GetGuid();
+        repository.Commit((PipelineDefinition.FileName, FileNamingTheAddress));
+        await World.RunBuildAsync(await World.BuildAsync(linkId));
+        var allowed = await World["owner"].Client.PostAsync($"/api/v1/pipeline-projects/{linkId}/webhooks/club-site/allow?event=build", null);
+        allowed.StatusCode.ShouldBe(HttpStatusCode.OK, await allowed.Content.ReadAsStringAsync());
+
+        // A later commit names the same address after publications too: what a publication tells —
+        // its files, their sizes and hashes — was never allowed to go there, so it is asked.
+        repository.Commit((PipelineDefinition.FileName, FileNamingTheAddress + "after-publish:\n  - uses: webhook\n    with:\n      endpoint: club-site\n"));
+        await World.RunBuildAsync(await World.BuildAsync(linkId));
+        Named(await StatesAsync(linkId)).ShouldBe([("build", "club-site", "ok"), ("publish", "club-site", "asked")]);
+        (await WiringAsync(linkId)).AllowedFor(PipelineEventTypes.ReleasePublished).ShouldBeEmpty();
+
+        var publishing = await World["owner"].Client.PostAsync($"/api/v1/pipeline-projects/{linkId}/webhooks/club-site/allow?event=publish", null);
+        publishing.StatusCode.ShouldBe(HttpStatusCode.OK, await publishing.Content.ReadAsStringAsync());
+        Named(await publishing.Content.ReadFromJsonAsync<JsonElement>()).ShouldBe([("build", "club-site", "ok"), ("publish", "club-site", "ok")]);
+        (await AllowingsAsync(linkId)).Count.ShouldBe(2);
+
+        // An allowing names the event it is for; one that names none is refused.
+        (await World["owner"].Client.PostAsync($"/api/v1/pipeline-projects/{linkId}/webhooks/club-site/allow", null))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -141,11 +170,11 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         var route = $"/api/v1/pipeline-projects/{world.LinkId}/webhooks";
 
         var owner = World["owner"].Client;
-        (await owner.PostAsync($"{route}/other-club/allow", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        var unknown = await owner.PostAsync($"{route}/nobody/allow", null);
+        (await owner.PostAsync($"{route}/other-club/allow?event=build", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var unknown = await owner.PostAsync($"{route}/nobody/allow?event=build", null);
         unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await PipelineRightsWorld.CodeAsync(unknown)).ShouldBe(DataOutCodes.Webhook.NotFound);
-        (await owner.PostAsync($"{route}/Not%20A%20Key/allow", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await owner.PostAsync($"{route}/Not%20A%20Key/allow?event=build", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         // The club's own address and the installation's are what the link is offered; the other club's is not.
         var listed = await owner.GetFromJsonAsync<JsonElement>(route);
@@ -153,12 +182,12 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
 
         // A member who sees the link and may not change it is refused, and changes nothing.
         (await World["viewer"].Client.GetAsync(route)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await World["viewer"].Client.PostAsync($"{route}/club-site/allow", null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await World["viewer"].Client.PostAsync($"{route}/club-site/allow?event=build", null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         (await World.Anonymous.GetAsync(route)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await AllowingsAsync(world.LinkId)).ShouldBeEmpty();
 
-        (await owner.PostAsync($"{route}/own-club/allow", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await WiringAsync(world.LinkId)).Allowed.ShouldBe(["own-club"]);
+        (await owner.PostAsync($"{route}/own-club/allow?event=build", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await WiringAsync(world.LinkId)).AllowedBuild.ShouldBe(["own-club"]);
         var row = (await AllowingsAsync(world.LinkId)).ShouldHaveSingleItem();
         row.EntityType.ShouldBe(nameof(PipelineProject));
         row.EntityId.ShouldBe(world.LinkId.ToString());
@@ -174,6 +203,7 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         await world.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring(
             ["club-site", "asked-site"],
             ["paused-site", "switched-off", "nobody"],
+            ["club-site", "paused-site", "switched-off", "nobody"],
             ["club-site", "paused-site", "switched-off", "nobody"]).ToJson());
         await World.DbAsync(db => DataOutTestData.EndpointAsync(db, "asked-site"));
         string[] both = [PipelineEventTypes.RunFinished, PipelineEventTypes.ReleasePublished];
@@ -199,7 +229,7 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         var protectedCave = await World.CreateCaveAsync(locationProtected: true);
         var linkId = (await World.LinkAsync(protectedCave, World.Repository().Url)).GetProperty("id").GetGuid();
         await World.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId).ExecuteUpdateAsync(s => s
-            .SetProperty(p => p.EventEndpoints, new LinkEventWiring(["club-site"], [], ["club-site"]).ToJson())));
+            .SetProperty(p => p.EventEndpoints, new LinkEventWiring(["club-site"], [], ["club-site"], ["club-site"]).ToJson())));
         Named(await StatesAsync(linkId)).ShouldBe([("build", "club-site", "protectedCave")]);
     }
 
@@ -218,7 +248,7 @@ public sealed class PipelineLinkWiringTests(PostgresFixture postgres) : IAsyncLi
         told.ShouldBe(1);
 
         // What an ordinary build would rewrite, the trial must leave as it is.
-        var sentinel = new LinkEventWiring(["something-else"], [], ["club-site"]).ToJson();
+        var sentinel = new LinkEventWiring(["something-else"], [], ["club-site"], ["club-site"]).ToJson();
         await trials.DbAsync(db => db.PipelineProjects.Where(p => p.Id == linkId)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.EventEndpoints, sentinel)));
         var asked = await trials["owner"].Client.PostAsJsonAsync($"/api/v1/pipeline-runs/{first}/trial", new { scale = 2000 });

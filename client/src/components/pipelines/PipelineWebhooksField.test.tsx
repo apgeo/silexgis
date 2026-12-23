@@ -117,7 +117,7 @@ describe('the settings field of outside addresses', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post.mock.calls[0]![0]).toBe('/api/v1/pipeline-projects/{id}/webhooks/{key}/allow');
-    expect(post.mock.calls[0]![1]).toEqual({ params: { path: { id: 'link-1', key: 'build-relay' } } });
+    expect(post.mock.calls[0]![1]).toEqual({ params: { path: { id: 'link-1', key: 'build-relay' }, query: { event: 'build' } } });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull());
     expect(onChange).not.toHaveBeenCalled();
   });

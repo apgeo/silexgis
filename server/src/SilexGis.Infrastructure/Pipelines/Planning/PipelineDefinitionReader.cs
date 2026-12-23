@@ -127,7 +127,7 @@ public sealed class PipelineDefinitionReader(
 
         // The addresses the definition names go beside the plan, not into it: whom a build is told
         // to is no parameter of anything built.
-        return planned with { Wiring = new LinkEventWiring(definition.AfterBuild, definition.AfterPublish, []) };
+        return planned with { Wiring = new LinkEventWiring(definition.AfterBuild, definition.AfterPublish, [], []) };
     }
 
     /// <summary>

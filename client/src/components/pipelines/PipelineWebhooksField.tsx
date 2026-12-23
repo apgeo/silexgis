@@ -47,16 +47,16 @@ export default function PipelineWebhooksField({ projectId, value, onChange, disa
   const listed = value.afterBuild.length + value.afterPublish.length;
   if (data.available.length === 0 && named.length === 0 && listed === 0) return null;
 
-  const decide = (key: string, allowed: boolean) =>
+  const decide = (key: string, kind: Kind, allowed: boolean) =>
     allow.mutate(
-      { projectId, key, allow: allowed },
+      { projectId, key, kind, allow: allowed },
       { onError: (error) => void message.error(pipelineRequestErrorText(error, t)) },
     );
 
   return (
     <Form.Item label={t('pipelines.webhooks.title')} data-testid="pipeline-webhooks-field">
       {data.fromRepository ? (
-        <FromFile data={data} busy={allow.isPending || disabled === true} onAllow={(key) => decide(key, true)} />
+        <FromFile data={data} busy={allow.isPending || disabled === true} onAllow={(key, kind) => decide(key, kind, true)} />
       ) : (
         <Flex vertical gap="small">
           {named.some((n) => n.state === 'protectedCave') && (
@@ -144,7 +144,7 @@ function KindSelect({
   );
 }
 
-function FromFile({ data, busy, onAllow }: { data: LinkWebhooks; busy: boolean; onAllow: (key: string) => void }) {
+function FromFile({ data, busy, onAllow }: { data: LinkWebhooks; busy: boolean; onAllow: (key: string, kind: Kind) => void }) {
   const { t } = useTranslation();
   const names = new Map(data.available.map((endpoint) => [endpoint.key, endpoint.name]));
   const row = (kind: Kind) => data.named.filter((n) => n.kind === kind);
@@ -157,7 +157,7 @@ function FromFile({ data, busy, onAllow }: { data: LinkWebhooks; busy: boolean; 
             <Typography.Text>{t(kind === 'build' ? 'pipelines.webhooks.afterBuild' : 'pipelines.webhooks.afterPublish')}</Typography.Text>
             <Space wrap>
               {row(kind).map((n) => (
-                <NamedTag key={`${kind}-${n.key}`} named={n} name={names.get(n.key)} busy={busy} onAllow={onAllow} />
+                <NamedTag key={`${kind}-${n.key}`} named={n} name={names.get(n.key)} busy={busy} onAllow={(key) => onAllow(key, kind)} />
               ))}
             </Space>
           </Flex>

@@ -6347,7 +6347,12 @@
         "revokeAllWord": "RETRAGE",
         "revokeAllConfirm": "Retrage tot",
         "revoked_one": "A fost retrasă {{count}} partajare.",
-        "revoked": "Au fost retrase {{count}} partajări."
+        "revoked": "Au fost retrase {{count}} partajări.",
+        "lookAgain": "M-am uitat din nou…",
+        "lookAgainTitle": "Înregistrezi că te-ai uitat din nou la această partajare?",
+        "lookAgainHelp": "Descarcă fișierele și uită-te mai întâi la ele. O nouă privire înregistrează fișierele așa cum sunt acum și șterge marcajul; partajarea rămâne deschisă oricum.",
+        "lookAgainConfirm": "M-am uitat din nou",
+        "lookedAgain": "Înregistrat: fișierele partajării așa cum sunt acum."
       },
       "webhooks": {
         "loadFailed": "Adresele externe nu au putut fi citite.",
@@ -6428,8 +6433,9 @@
         "errors": {
           "key_taken": "Acest id este deja folosit.",
           "address_invalid": "Dă o adresă https fără nume de utilizator sau parolă.",
-          "address_internal": "Această adresă indică în rețeaua acestui server.",
+          "address_internal": "Această adresă indică în rețeaua acestui server sau chiar la această instalare.",
           "scope_invalid": "Alege un club sau întreaga instalare.",
+          "check_too_soon": "Adresa a fost verificată adineauri. Încearcă din nou peste câteva secunde.",
           "inactive": "Adresa este oprită sau acest server nu trimite mesaje.",
           "secret_unreadable": "Secretul nu mai poate fi citit. Fă unul nou înainte să reiei."
         },
@@ -9456,7 +9462,8 @@
         "copies": "Retragerea partajării oprește descărcările noi. Nu poate lua înapoi copiile deja descărcate.",
         "latest": "Fiecare fișier urmează cea mai nouă publicare: tot ce se publică ulterior devine public imediat.",
         "address": "Adresa fiecărui fișier conține adresa acestei partajări: cine primește legătura unui fișier poate deschide toată pagina, iar adresa nu poate fi schimbată ulterior fără a strica legăturile deja puse.",
-        "closes": "Partajarea se închide singură dacă poziția unei peșteri de care este legat depozitul devine protejată, dacă depozitul este legat de alte peșteri sau dacă începe să publice singur fiecare construcție. SilexGIS nu poate vedea ce altceva arată desenele."
+        "closes": "Partajarea se închide singură dacă poziția unei peșteri de care este legat depozitul devine protejată, dacă depozitul este legat de alte peșteri sau dacă începe să publice singur fiecare construcție. SilexGIS nu poate vedea ce altceva arată desenele.",
+        "looked": "Un administrator deplin se uită la fișiere o singură dată, înainte ca partajarea să se deschidă: tot ce se publică ulterior devine public fără o a doua privire. Administratorii deplini sunt anunțați de fiecare astfel de publicare, iar partajarea este marcată până când unul dintre ei se uită din nou."
       },
       "understood": "Am citit",
       "checked": "Aceste fișiere arată doar: {{caves}}. Am verificat că nu arată nicio altă peșteră cu poziția protejată.",
@@ -9501,7 +9508,13 @@
         "expiry_invalid": "Alege o dată de încheiere în viitor, în limita permisă de acest server.",
         "acknowledgement_required": "Bifează ambele căsuțe ca să confirmi că ai citit ce înseamnă partajarea și ai verificat fișierele.",
         "closed": "Această partajare este retrasă sau s-a încheiat. Fă una nouă.",
-        "not_openable": "Această partajare nu poate fi deschisă acum: {{state}}."
+        "not_openable": "Această partajare nu poate fi deschisă acum: {{state}}.",
+        "changed_since_seen": "Partajarea s-a schimbat de când pagina a arătat-o. Lista a fost încărcată din nou: uită-te din nou înainte să o deschizi."
+      },
+      "marks": {
+        "published": "Publicat de la deschidere: {{date}}",
+        "changed": "Schimbată de la deschidere: {{date}}",
+        "hint": "Niciun administrator deplin nu s-a mai uitat de atunci; este deja publică."
       }
     },
     "webhooks": {

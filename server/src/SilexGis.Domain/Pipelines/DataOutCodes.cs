@@ -36,6 +36,7 @@ public static class DataOutCodes
         public const string AddressInvalid = "pipeline_webhook.address_invalid";
         public const string AddressInternal = "pipeline_webhook.address_internal";
         public const string ScopeInvalid = "pipeline_webhook.scope_invalid";
+        public const string CheckTooSoon = "pipeline_webhook.check_too_soon";
 
         // Why a delivery ended as it did, or why its address stopped by itself.
         public const string CaveProtected = "pipeline_webhook.cave_protected";

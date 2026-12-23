@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
@@ -47,13 +48,15 @@ public static class PipelineLinkWebhookEndpoints
             .AddEndpointFilter<PipelineEnabledFilter>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("Allows this repository to send to an outside address — the step that lets a key its repository's file names be heard. Needs Edit; audited. An address that does not admit the link is not found.");
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("Allows this repository to tell an outside address of one kind of event — `event` is build or publish — the step that lets a key its repository's file names be heard. An allowing covers that event only. Needs Edit; audited. An address that does not admit the link is not found.");
         projects.MapDelete("/{id:guid}/webhooks/{key}/allow", DisallowAsync)
             .WithName("disallowPipelineProjectWebhook")
             .AddEndpointFilter<PipelineEnabledFilter>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("Takes back this repository's allowing to send to an outside address. Needs Edit; audited.");
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary("Takes back this repository's allowing to tell an outside address of one kind of event (`event`: build or publish). Needs Edit; audited.");
         return api;
     }
 
@@ -81,17 +84,17 @@ public static class PipelineLinkWebhookEndpoints
     }
 
     private static Task<Results<Ok<LinkWebhooksDto>, UnauthorizedHttpResult, ProblemHttpResult>> AllowAsync(
-        Guid id, string key, SilexGisDbContext db, IAccessService access, FeatureProtection protection,
+        Guid id, string key, [FromQuery(Name = "event")] string? kind, SilexGisDbContext db, IAccessService access, FeatureProtection protection,
         IAccessContextAccessor accessAccessor, CancellationToken ct) =>
-        ChangeAsync(id, key, allow: true, db, access, protection, accessAccessor, ct);
+        ChangeAsync(id, key, kind, allow: true, db, access, protection, accessAccessor, ct);
 
     private static Task<Results<Ok<LinkWebhooksDto>, UnauthorizedHttpResult, ProblemHttpResult>> DisallowAsync(
-        Guid id, string key, SilexGisDbContext db, IAccessService access, FeatureProtection protection,
+        Guid id, string key, [FromQuery(Name = "event")] string? kind, SilexGisDbContext db, IAccessService access, FeatureProtection protection,
         IAccessContextAccessor accessAccessor, CancellationToken ct) =>
-        ChangeAsync(id, key, allow: false, db, access, protection, accessAccessor, ct);
+        ChangeAsync(id, key, kind, allow: false, db, access, protection, accessAccessor, ct);
 
     private static async Task<Results<Ok<LinkWebhooksDto>, UnauthorizedHttpResult, ProblemHttpResult>> ChangeAsync(
-        Guid id, string key, bool allow, SilexGisDbContext db, IAccessService access, FeatureProtection protection,
+        Guid id, string key, string? kind, bool allow, SilexGisDbContext db, IAccessService access, FeatureProtection protection,
         IAccessContextAccessor accessAccessor, CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -104,6 +107,17 @@ public static class PipelineLinkWebhookEndpoints
         if (found.Problem is { } problem)
         {
             return problem;
+        }
+
+        var eventType = kind switch
+        {
+            KindBuild => PipelineEventTypes.RunFinished,
+            KindPublish => PipelineEventTypes.ReleasePublished,
+            _ => null,
+        };
+        if (eventType is null)
+        {
+            return ApiProblems.InvalidEnum("event", [KindBuild, KindPublish]);
         }
 
         var project = found.Value!;
@@ -121,8 +135,8 @@ public static class PipelineLinkWebhookEndpoints
         await PipelineStoreSql.LockProjectAsync(db, id, ct);
         await db.Entry(project).ReloadAsync(ct);
         var changed = allow
-            ? LinkWiring.Allow(db, project, key, ctx.UserId)
-            : LinkWiring.Disallow(db, project, key, ctx.UserId);
+            ? LinkWiring.Allow(db, project, key, eventType, ctx.UserId)
+            : LinkWiring.Disallow(db, project, key, eventType, ctx.UserId);
         if (changed)
         {
             await db.SaveChangesAsync(ct);
@@ -166,7 +180,7 @@ public static class PipelineLinkWebhookEndpoints
                 {
                     state = StateUnavailable;
                 }
-                else if (!wiring.IsAllowed(key))
+                else if (!wiring.IsAllowed(key, type))
                 {
                     state = StateAsked;
                 }

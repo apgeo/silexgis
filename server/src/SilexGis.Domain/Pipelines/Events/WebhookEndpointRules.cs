@@ -26,6 +26,12 @@ public static class WebhookEndpointRules
     /// <summary>Whether any address may be told about a repository that covers a protected cave. It may not.</summary>
     public const bool ProtectedCaveEndpointsOffered = false;
 
+    /// <summary>
+    /// The shortest time between two checks of one address: a check is a signed request sent at
+    /// once, and somebody who may send one must not be able to send them as fast as they can ask.
+    /// </summary>
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(5);
+
     /// <summary>Whether <paramref name="endpoint"/>'s scope admits <paramref name="link"/>: every repository, or the repositories of its one club.</summary>
     /// <remarks>A link bound to no club is admitted only by an address of the whole installation.</remarks>
     public static bool ScopeAdmits(PipelineWebhookEndpoint endpoint, PipelineProject link)

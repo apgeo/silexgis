@@ -360,6 +360,25 @@ public sealed class PipelineWebhookDeliveryTests(PostgresFixture postgres) : IAs
         (await w.Admin.PostAsync($"{WebhookDeliveryWorld.Route}/{Guid.NewGuid()}/test", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task A_second_check_of_one_address_within_a_few_seconds_is_told_to_wait_and_another_address_is_not()
+    {
+        var (first, _) = await w.EndpointAsync("club-site");
+        var (second, _) = await w.EndpointAsync("other-site");
+        await w.PingAsync(first);
+
+        var again = await w.Admin.PostAsync($"{WebhookDeliveryWorld.Route}/{first}/test", null);
+        again.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests, await again.Content.ReadAsStringAsync());
+        (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().ShouldBe(DataOutCodes.Webhook.CheckTooSoon);
+        again.Headers.RetryAfter.ShouldNotBeNull();
+        await w.PingAsync(second);
+
+        // Once the interval has passed, the address may be checked again.
+        await w.World.DbAsync(db => db.PipelineEvents.Where(e => e.EndpointId == first)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.CreatedAt, e => e.CreatedAt - WebhookEndpointRules.CheckInterval)));
+        await w.PingAsync(first);
+    }
+
     private Task<List<Notification>> PausedNoticesAsync() =>
         w.World.DbAsync(db => db.Notifications.AsNoTracking()
             .Where(n => n.TemplateKey == MessageTemplateCatalog.NotifyPipelineWebhookPaused && n.RecipientUserId == w.World["admin"].Id)

@@ -120,7 +120,9 @@ public sealed class PipelineDataOutEndToEndTests(PostgresFixture postgres) : IAs
         await world.GrantOnLinkAsync(linkId, (publisher.Id, "read, share"));
         LinkEventWiring.Read(await world.DbAsync(db => db.PipelineProjects.AsNoTracking()
                 .Where(p => p.Id == linkId).Select(p => p.EventEndpoints).SingleAsync()))
-            .Allowed.ShouldBe([EndpointKey]);
+            .ShouldSatisfyAllConditions(
+                w => w.AllowedBuild.ShouldBe([EndpointKey]),
+                w => w.AllowedPublish.ShouldBe([EndpointKey]));
         (await world.DbAsync(db => db.PipelineDataStates.AsNoTracking().SingleAsync(s => s.PipelineProjectId == linkId && s.TargetId == "main")))
             .AllowedBy.ShouldBe(world["owner"].Id);
 

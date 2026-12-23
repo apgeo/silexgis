@@ -28,14 +28,15 @@ export function usePipelineWebhooks(projectId: string | undefined, enabled = tru
 }
 
 /**
- * Allows a repository to send to an outside address its file asks for, or takes that back. The
- * answer is the repository's addresses as they stand afterwards.
+ * Allows a repository to tell an outside address its file asks for of one kind of event — after a
+ * build or after a publication — or takes that back. The answer is the repository's addresses as
+ * they stand afterwards.
  */
 export function useAllowPipelineWebhook() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ projectId, key, allow }: { projectId: string; key: string; allow: boolean }) => {
-      const params = { params: { path: { id: projectId, key } } };
+    mutationFn: ({ projectId, key, kind, allow }: { projectId: string; key: string; kind: 'build' | 'publish'; allow: boolean }) => {
+      const params = { params: { path: { id: projectId, key }, query: { event: kind } } };
       return unwrap(
         allow
           ? api.POST('/api/v1/pipeline-projects/{id}/webhooks/{key}/allow', params)

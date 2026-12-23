@@ -84,11 +84,18 @@ internal sealed class WebhookDeliveryWorld : IAsyncDisposable
 
     /// <summary>Names and allows the keys for both kinds of event on the world's link.</summary>
     public Task WireAsync(params string[] keys) =>
-        Publishing.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring(keys, keys, keys).ToJson());
+        Publishing.UpdateLinkAsync(p => p.EventEndpoints = new LinkEventWiring(keys, keys, keys, keys).ToJson());
 
-    /// <summary>Sends a check through the route; answers its delivery's id.</summary>
+    /// <summary>
+    /// Sends a check through the route; answers its delivery's id. The address's earlier checks are
+    /// moved back past the interval between two checks first: a test that sends several is not
+    /// about that interval, which has a test of its own.
+    /// </summary>
     public async Task<Guid> PingAsync(Guid endpointId)
     {
+        await World.DbAsync(db => db.PipelineEvents
+            .Where(e => e.EndpointId == endpointId && e.Type == PipelineEventTypes.Ping)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.CreatedAt, e => e.CreatedAt - WebhookEndpointRules.CheckInterval)));
         var response = await Admin.PostAsync($"{Route}/{endpointId}/test", null);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("deliveryId").GetGuid();

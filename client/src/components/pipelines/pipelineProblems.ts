@@ -49,6 +49,7 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_webhook.address_internal': 'admin.pipelines.webhooks.errors.address_internal',
   'pipeline_webhook.scope_invalid': 'admin.pipelines.webhooks.errors.scope_invalid',
   'pipeline_webhook.inactive': 'admin.pipelines.webhooks.errors.inactive',
+  'pipeline_webhook.check_too_soon': 'admin.pipelines.webhooks.errors.check_too_soon',
   'pipeline_webhook.secret_unreadable': 'admin.pipelines.webhooks.errors.secret_unreadable',
   'pipeline_share.not_found': 'pipelines.share.refusals.not_found',
   'pipeline_share.switched_off': 'pipelines.share.refusals.switched_off',

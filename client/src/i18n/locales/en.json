@@ -6347,7 +6347,12 @@
         "revokeAllWord": "WITHDRAW",
         "revokeAllConfirm": "Withdraw all",
         "revoked_one": "{{count}} share was withdrawn.",
-        "revoked": "{{count}} shares were withdrawn."
+        "revoked": "{{count}} shares were withdrawn.",
+        "lookAgain": "I have looked again…",
+        "lookAgainTitle": "Record that you looked at this share again?",
+        "lookAgainHelp": "Download the files and look at them first. Looking again records the files as they are now and clears the mark; the share stays open either way.",
+        "lookAgainConfirm": "I have looked again",
+        "lookedAgain": "Recorded: the share's files as they are now."
       },
       "webhooks": {
         "loadFailed": "The outside addresses could not be read.",
@@ -6428,8 +6433,9 @@
         "errors": {
           "key_taken": "That id is taken.",
           "address_invalid": "Give an https address without a user name or password.",
-          "address_internal": "That address points inside this server's own network.",
+          "address_internal": "That address points inside this server's own network, or at this installation itself.",
           "scope_invalid": "Choose a club, or the whole installation.",
+          "check_too_soon": "This address was checked a moment ago. Try again in a few seconds.",
           "inactive": "The address is switched off, or this server sends no messages.",
           "secret_unreadable": "The secret can no longer be read. Make a new one before resuming."
         },
@@ -9456,7 +9462,8 @@
         "copies": "Withdrawing the share stops new downloads. It cannot take back copies already downloaded.",
         "latest": "Every file follows the newest publication: whatever is published later is public at once.",
         "address": "Every file's address contains this share's address: whoever is given one file's link can open the whole page, and the address cannot be changed later without breaking links already placed.",
-        "closes": "The share closes by itself if the location of a cave this repository is linked to becomes protected, if the repository is linked to other caves, or if it starts publishing every build by itself. SilexGIS cannot see what else the drawings show."
+        "closes": "The share closes by itself if the location of a cave this repository is linked to becomes protected, if the repository is linked to other caves, or if it starts publishing every build by itself. SilexGIS cannot see what else the drawings show.",
+        "looked": "A full administrator looks at the files once, before the share opens: whatever is published later is public without a second look. The full administrators are told of each such publication, and the share is marked until one of them looks again."
       },
       "understood": "I have read this",
       "checked": "These files show only: {{caves}}. I have checked that they show no other cave whose location is protected.",
@@ -9501,7 +9508,13 @@
         "expiry_invalid": "Choose an end date in the future, within what this server allows.",
         "acknowledgement_required": "Tick both boxes to confirm you have read what sharing means and have checked the files.",
         "closed": "This share is withdrawn or has ended. Make a new one.",
-        "not_openable": "This share cannot be opened now: {{state}}."
+        "not_openable": "This share cannot be opened now: {{state}}.",
+        "changed_since_seen": "This share changed since the page showed it. The list was loaded again: look at it again before opening it."
+      },
+      "marks": {
+        "published": "Published since it was opened: {{date}}",
+        "changed": "Changed since it was opened: {{date}}",
+        "hint": "No full administrator has looked at it since; it is public already."
       }
     },
     "webhooks": {
