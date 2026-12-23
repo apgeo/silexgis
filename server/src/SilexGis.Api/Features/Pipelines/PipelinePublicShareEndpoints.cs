@@ -118,6 +118,7 @@ internal static class PipelinePublicShareEndpoints
         PublicShareDownloads downloads,
         SilexGisDbContext db,
         PipelineArtefactStore store,
+        IOptions<PipelineOptions> options,
         HttpContext http,
         CancellationToken ct)
     {
@@ -128,7 +129,7 @@ internal static class PipelinePublicShareEndpoints
             return NotFound();
         }
 
-        if (downloads.TryEnter() is not { } place)
+        if (downloads.TryEnter(http.Connection.RemoteIpAddress) is not { } place)
         {
             http.Response.Headers[HeaderNames.RetryAfter] = RetryAfterSeconds;
             return TypedResults.Problem(statusCode: StatusCodes.Status429TooManyRequests);
@@ -136,6 +137,12 @@ internal static class PipelinePublicShareEndpoints
 
         // Given back when the answer has been written out, or the request ends any other way.
         http.Response.RegisterForDispose(place);
+
+        // A reader slower than the limit is cut off, so a place is never held for as long as somebody
+        // cares to keep a connection open. Disposed with the request, which stops the timer.
+        var limit = new CancellationTokenSource(options.Value.EffectivePublicSharingMaxDownload);
+        limit.Token.Register(http.Abort);
+        http.Response.RegisterForDispose(limit);
         var served = await PipelineReleaseEndpoints.ServeAsync(
             http, db, store, item.Published, ct, namesCommit: false, notFoundCode: DataOutCodes.Share.NotFound, cacheControl: NoStore);
         return served.Result;

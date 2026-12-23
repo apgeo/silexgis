@@ -234,12 +234,12 @@ public sealed class PipelinePublicShareRouteTests(PostgresFixture postgres) : IA
         var made = await world.ShareAsync();
         var downloads = world.Kit.Factory.Services.GetRequiredService<PublicShareDownloads>();
         var held = new List<IDisposable>();
-        while (downloads.TryEnter() is { } place)
+        while (downloads.TryEnter(Address(held.Count)) is { } place)
         {
             held.Add(place);
         }
 
-        held.Count.ShouldBe(8, "the default number of files written at once");
+        held.Count.ShouldBe(8, "the default number of files written at once, from addresses of their own");
         var refused = await anonymous.GetAsync(made.File("main-plan"));
         refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         refused.Headers.RetryAfter.ShouldNotBeNull();
@@ -248,14 +248,91 @@ public sealed class PipelinePublicShareRouteTests(PostgresFixture postgres) : IA
         held[0].Dispose();
         (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.OK, "each answer gives its place back");
-        var last = downloads.TryEnter().ShouldNotBeNull();
-        downloads.TryEnter().ShouldBeNull("a place given back twice is given back once");
+        var last = downloads.TryEnter(Address(99)).ShouldNotBeNull();
+        downloads.TryEnter(Address(98)).ShouldBeNull("a place given back twice is given back once");
         last.Dispose();
         foreach (var place in held.Skip(1))
         {
             place.Dispose();
         }
     }
+
+    [Fact]
+    public async Task One_address_sends_two_files_at_once_and_a_third_is_told_to_come_back()
+    {
+        // Larger than what the test server buffers, so an answer whose body is not read stays open.
+        var made = await world.ShareAsync(outputs: [Large()]);
+        var open = new List<HttpResponseMessage>();
+        for (var i = 0; i < 2; i++)
+        {
+            open.Add(await anonymous.GetAsync(made.File("main-plan"), HttpCompletionOption.ResponseHeadersRead));
+            open[^1].StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var third = await anonymous.GetAsync(made.File("main-plan"), HttpCompletionOption.ResponseHeadersRead);
+        third.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests, "two files at once from one address, of the installation's eight");
+        third.Headers.RetryAfter.ShouldNotBeNull();
+
+        foreach (var response in open)
+        {
+            (await response.Content.ReadAsByteArrayAsync()).Length.ShouldBe(LargeSize);
+            response.Dispose();
+        }
+
+        (await anonymous.GetAsync(made.File("main-plan"))).StatusCode.ShouldBe(HttpStatusCode.OK, "a finished answer gives its place back");
+    }
+
+    [Fact]
+    public async Task A_reader_slower_than_the_time_limit_is_cut_off_and_its_place_given_back()
+    {
+        await using var limited = await ShareWorld.StartAsync(postgres.ConnectionString, "pipe-sharetime", new Dictionary<string, string?>
+        {
+            ["Pipeline:PublicSharingMaxDownloadSeconds"] = "1",
+        });
+        var made = await limited.ShareAsync(outputs: [Large()]);
+        using var client = limited.Public();
+
+        using var slow = await client.GetAsync(made.File("main-plan"), HttpCompletionOption.ResponseHeadersRead);
+        slow.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await Should.ThrowAsync<Exception>(async () => await slow.Content.ReadAsByteArrayAsync());
+
+        var downloads = limited.Kit.Factory.Services.GetRequiredService<PublicShareDownloads>();
+        var held = new List<IDisposable>();
+        while (held.Count < 9 && downloads.TryEnter(Address(held.Count)) is { } place)
+        {
+            held.Add(place);
+        }
+
+        held.Count.ShouldBe(8, "the cut-off answer gave its place back");
+        held.ForEach(p => p.Dispose());
+    }
+
+    [Fact]
+    public void One_address_holds_two_places_and_gives_them_back_and_another_address_is_not_held_by_it()
+    {
+        var downloads = world.Kit.Factory.Services.GetRequiredService<PublicShareDownloads>();
+        var first = downloads.TryEnter(Address(1)).ShouldNotBeNull();
+        var second = downloads.TryEnter(Address(1)).ShouldNotBeNull();
+        downloads.TryEnter(Address(1)).ShouldBeNull();
+        var other = downloads.TryEnter(Address(2)).ShouldNotBeNull("another address has places of its own");
+        downloads.TryEnter(null).ShouldNotBeNull("requests with no address are one address").Dispose();
+
+        first.Dispose();
+        first.Dispose();
+        var again = downloads.TryEnter(Address(1)).ShouldNotBeNull("a place given back is free again");
+        downloads.TryEnter(Address(1)).ShouldBeNull("given back twice, given back once");
+        foreach (var place in new[] { second, other, again })
+        {
+            place.Dispose();
+        }
+    }
+
+    private static IPAddress Address(int n) => IPAddress.Parse($"203.0.113.{n + 1}");
+
+    private const int LargeSize = 4 * 1024 * 1024;
+
+    private static MadeUpOutput Large() => new("main", "plan", "none", new byte[LargeSize], "plan.pdf");
 
     [Fact]
     public async Task The_page_and_the_files_are_limited_apart()

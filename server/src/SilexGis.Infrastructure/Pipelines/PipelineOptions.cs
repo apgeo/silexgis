@@ -122,6 +122,18 @@ public sealed class PipelineOptions
     public int PublicSharingMaxConcurrentDownloads { get; set; } = 8;
 
     /// <summary>
+    /// How many public files one client address is sent at once, inside the installation's limit; held
+    /// to one to that limit.
+    /// </summary>
+    public int PublicSharingMaxConcurrentDownloadsPerAddress { get; set; } = 2;
+
+    /// <summary>
+    /// The longest one public file may take to be sent, in seconds; a reader slower than that is cut
+    /// off and its place given back. Held to one to a day.
+    /// </summary>
+    public int PublicSharingMaxDownloadSeconds { get; set; } = 1800;
+
+    /// <summary>
     /// The longest a share may stay open, in days, judged at every read as well; zero for no
     /// maximum. Lowering it closes shares older than the new maximum.
     /// </summary>
@@ -150,6 +162,13 @@ public sealed class PipelineOptions
 
     /// <summary><see cref="PublicSharingMaxConcurrentDownloads"/>, held to one to sixty-four.</summary>
     public int EffectivePublicSharingMaxConcurrentDownloads => Math.Clamp(PublicSharingMaxConcurrentDownloads, 1, 64);
+
+    /// <summary><see cref="PublicSharingMaxConcurrentDownloadsPerAddress"/>, held to one to the installation's limit.</summary>
+    public int EffectivePublicSharingMaxConcurrentDownloadsPerAddress =>
+        Math.Clamp(PublicSharingMaxConcurrentDownloadsPerAddress, 1, EffectivePublicSharingMaxConcurrentDownloads);
+
+    /// <summary><see cref="PublicSharingMaxDownloadSeconds"/>, held to one second to a day.</summary>
+    public TimeSpan EffectivePublicSharingMaxDownload => TimeSpan.FromSeconds(Math.Clamp(PublicSharingMaxDownloadSeconds, 1, 86_400));
 
     /// <summary><see cref="WebhookTimeoutSeconds"/>, held to one to sixty.</summary>
     public int EffectiveWebhookTimeoutSeconds => Math.Clamp(WebhookTimeoutSeconds, 1, 60);
