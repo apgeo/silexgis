@@ -52,7 +52,8 @@ public static class MessagingEndpointRules
     /// cloud metadata service answers), unique-local, unspecified, broadcast and multicast; the
     /// protocol-assignment range 192.0.0.0/24, which at least one cloud has used for a metadata
     /// service; the benchmarking range 198.18.0.0/15; and Teredo, 2001::/32, whose addresses carry
-    /// an IPv4 address and a relay to it.
+    /// an IPv4 address and a relay to it. An IPv6 address that carries an IPv4 one — mapped,
+    /// translated, compatible, NAT64, 6to4, ISATAP — is judged by the address it carries.
     /// </summary>
     public static bool IsInternal(IPAddress address)
     {
@@ -90,6 +91,8 @@ public static class MessagingEndpointRules
             // form (::a.b.c.d). They are judged by the address they carry, or 64:ff9b::a9fe:a9fe
             // would be a way to the cloud metadata service that the IPv4 check never sees. The
             // local-use NAT64 prefix (64:ff9b:1::/48) is a network's own translator by definition.
+            // A NAT64 prefix a network chooses for itself (any other /96, announced by its own
+            // resolver) cannot be known from the address, and is judged as the IPv6 address it is.
             if (EmbeddedIPv4(b) is { } embedded)
             {
                 return IsInternal(embedded);
@@ -135,6 +138,20 @@ public static class MessagingEndpointRules
         if (b[0] == 0x20 && b[1] == 0x02)
         {
             return new IPAddress(b.AsSpan(2, 4));
+        }
+
+        // ::ffff:0:a.b.c.d — IPv4-translated (::ffff:0:0/96), the form a stateless translator on
+        // the installation's own network maps to IPv4.
+        if (b.AsSpan(0, 8).IndexOfAnyExcept((byte)0) < 0 && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0)
+        {
+            return new IPAddress(b.AsSpan(12, 4));
+        }
+
+        // <prefix>::0:5efe:a.b.c.d and <prefix>::200:5efe:a.b.c.d — ISATAP, under any prefix: the
+        // interface identifier carries the IPv4 address an ISATAP router on that network reaches.
+        if ((b[8] & 0xFD) == 0 && b[9] == 0 && b[10] == 0x5E && b[11] == 0xFE)
+        {
+            return new IPAddress(b.AsSpan(12, 4));
         }
 
         // ::a.b.c.d — IPv4-compatible, deprecated but still parsed and routed by some stacks.

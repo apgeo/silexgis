@@ -63,6 +63,11 @@ public sealed class MessagingEndpointRulesTests
     [InlineData("2002:a9fe:a9fe::")]
     [InlineData("::10.0.0.1")]
     [InlineData("::169.254.169.254")]
+    [InlineData("::ffff:0:127.0.0.1")]
+    [InlineData("::ffff:0:a9fe:a9fe")]
+    [InlineData("::ffff:0:10.1.2.3")]
+    [InlineData("2001:db8:1::5efe:10.0.0.1")]
+    [InlineData("2001:db8:1::200:5efe:169.254.169.254")]
     public void Internal_addresses_are_internal(string address) =>
         MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeTrue();
 
@@ -76,6 +81,8 @@ public sealed class MessagingEndpointRulesTests
     [InlineData("::ffff:93.184.215.14")]
     [InlineData("64:ff9b::5db8:d70e")]
     [InlineData("2002:5db8:d70e::1")]
+    [InlineData("::ffff:0:93.184.215.14")]
+    [InlineData("2606:4700::5efe:5db8:d70e")]
     public void Public_addresses_are_not(string address) =>
         MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeFalse();
 
