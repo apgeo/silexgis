@@ -191,6 +191,7 @@ public sealed class PipelineShareItemConfiguration : IEntityTypeConfiguration<Pi
         builder.Property(x => x.Label).HasMaxLength(LabelLength);
         builder.Property(x => x.TargetId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
         builder.Property(x => x.OutputId).HasMaxLength(PipelineStepRunConfiguration.TargetLength);
+        builder.Property(x => x.OpenedSha256).HasMaxLength(PipelineStepRunConfiguration.HashLength);
 
         builder.HasOne<PipelineShare>().WithMany().HasForeignKey(x => x.PipelineShareId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<PipelinePublication>().WithMany().HasForeignKey(x => x.PipelinePublicationId).OnDelete(DeleteBehavior.Cascade);

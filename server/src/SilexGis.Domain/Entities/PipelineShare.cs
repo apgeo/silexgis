@@ -56,8 +56,14 @@ public class PipelineShare : ITimestamped
     /// <summary>The full administrator who opened it.</summary>
     public Guid? OpenedBy { get; set; }
 
-    /// <summary>When it was opened; null while it has never been, or has to be again.</summary>
+    /// <summary>When it was opened, or last looked at again; null while it has never been, or has to be again.</summary>
     public DateTimeOffset? OpenedAt { get; set; }
+
+    /// <summary>
+    /// When its title, text, end date or a file's name on the page was last changed after it was
+    /// opened; cleared when a full administrator looks again. It marks the share, and never closes it.
+    /// </summary>
+    public DateTimeOffset? ChangedSinceOpenedAt { get; set; }
 
     /// <summary>Its end date; null for none.</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
@@ -107,4 +113,11 @@ public class PipelineShareItem
     /// now. Nothing sets it, and an item that has it is not served.
     /// </summary>
     public Guid? PipelinePublicationId { get; set; }
+
+    /// <summary>
+    /// The SHA-256 of the file the item served when a full administrator last looked at the share;
+    /// null when it served none then, or the share was not looked at. A file served now whose hash
+    /// differs was published after that look, and marks the share.
+    /// </summary>
+    public string? OpenedSha256 { get; set; }
 }

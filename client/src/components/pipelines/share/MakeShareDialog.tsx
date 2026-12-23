@@ -29,7 +29,7 @@ const optionKey = (targetId: string, outputId: string) => `${targetId}/${outputI
 /**
  * Making a public share of a repository's published files, or changing one and confirming it again.
  *
- * The five sentences are always shown and both boxes must be ticked: the first says the person read
+ * The six sentences are always shown and both boxes must be ticked: the first says the person read
  * what cannot be undone, the second is the one check the server cannot make — that the drawings show
  * no other cave whose location is protected — and names the caves the server says the repository
  * covers now. Those caves go back with the request, so a repository bound to another cave while the
@@ -153,7 +153,7 @@ export default function MakeShareDialog({ caveId, project, share, onMade, onClos
             </Form.Item>
           </Form>
           <Flex vertical gap={4} data-testid="make-share-warnings">
-            {(['anybody', 'copies', 'latest', 'address', 'closes'] as const).map((sentence) => (
+            {(['anybody', 'copies', 'latest', 'looked', 'address', 'closes'] as const).map((sentence) => (
               <Typography.Paragraph key={sentence} style={{ margin: 0 }}>
                 {t(`pipelines.share.warn.${sentence}`)}
               </Typography.Paragraph>

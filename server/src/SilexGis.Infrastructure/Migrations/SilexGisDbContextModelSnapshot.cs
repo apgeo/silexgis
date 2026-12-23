@@ -6723,6 +6723,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDefaultValue((short)0)
                         .HasColumnName("audience");
 
+                    b.Property<DateTimeOffset?>("ChangedSinceOpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_since_opened_at");
+
                     b.PrimitiveCollection<Guid[]>("CoveredCaves")
                         .IsRequired()
                         .HasColumnType("uuid[]")
@@ -6835,6 +6839,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("label");
+
+                    b.Property<string>("OpenedSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("opened_sha256");
 
                     b.Property<string>("OutputId")
                         .IsRequired()

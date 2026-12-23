@@ -10532,9 +10532,9 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Allows this repository to send to an outside address — the step that lets a key its repository's file names be heard. Needs Edit; audited. An address that does not admit the link is not found. */
+        /** Allows this repository to tell an outside address of one kind of event — `event` is build or publish — the step that lets a key its repository's file names be heard. An allowing covers that event only. Needs Edit; audited. An address that does not admit the link is not found. */
         post: operations["allowPipelineProjectWebhook"];
-        /** Takes back this repository's allowing to send to an outside address. Needs Edit; audited. */
+        /** Takes back this repository's allowing to tell an outside address of one kind of event (`event`: build or publish). Needs Edit; audited. */
         delete: operations["disallowPipelineProjectWebhook"];
         options?: never;
         head?: never;
@@ -10620,7 +10620,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Opens a share to the public after a full administrator has looked at its files. Refused while it would stay closed for another reason (409 pipeline_share.not_openable, carrying that state), and for a withdrawn or ended share (pipeline_share.closed). Full administrators only. */
+        /** Opens a share to the public after a full administrator has looked at its files, or records that they looked again at an open share marked as changed since its opening, which stays open. The request names the share's last change and each file's hash as the page showed them; a share or a file that changed since is refused (409 pipeline_share.changed_since_seen). Refused too while it would stay closed for another reason (409 pipeline_share.not_openable, carrying that state), and for a withdrawn or ended share (pipeline_share.closed). Full administrators only. */
         post: operations["openPipelineShare"];
         delete?: never;
         options?: never;
@@ -11030,7 +11030,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sends a check to an outside address and answers its delivery's id. Needs Execute on the settings; refused for an address that is switched off, or while this server sends nothing. */
+        /** Sends a check to an outside address and answers its delivery's id. Needs Execute on the settings; refused for an address that is switched off, or while this server sends nothing; one check of an address every few seconds (429 pipeline_webhook.check_too_soon, with Retry-After). */
         post: operations["testPipelineWebhookEndpoint"];
         delete?: never;
         options?: never;
@@ -17932,6 +17932,12 @@ export interface components {
             revokedAt: null | string;
             /** Format: date-time */
             openedAt: null | string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            publishedSinceOpenedAt: null | string;
+            /** Format: date-time */
+            changedSinceOpenedAt: null | string;
             state: string;
             address: null | string;
             confirmedCaves: string[];
@@ -17948,12 +17954,18 @@ export interface components {
             sizeBytes: null | number;
             /** Format: int32 */
             releaseNumber: null | number;
+            sha256: null | string;
         };
         PipelineShareItemRequest: {
             target: string;
             output: string;
             label?: null | string;
             slug?: null | string;
+        };
+        PipelineShareOpenRequest: {
+            /** Format: date-time */
+            updatedAt: string;
+            items: components["schemas"]["PipelineShareSeenItem"][];
         };
         PipelineShareOptionDto: {
             targetId: string;
@@ -17983,6 +17995,10 @@ export interface components {
             count: number;
             shares: null | components["schemas"]["PipelineShareDto"][];
             cannotShare: null | string;
+        };
+        PipelineShareSeenItem: {
+            slug: string;
+            sha256: null | string;
         };
         PipelineSharesRevokedDto: {
             /** Format: int32 */
@@ -54395,7 +54411,9 @@ export interface operations {
     };
     allowPipelineProjectWebhook: {
         parameters: {
-            query?: never;
+            query?: {
+                event?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -54412,6 +54430,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkWebhooksDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -54445,7 +54472,9 @@ export interface operations {
     };
     disallowPipelineProjectWebhook: {
         parameters: {
-            query?: never;
+            query?: {
+                event?: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -54462,6 +54491,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkWebhooksDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -54847,7 +54885,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineShareOpenRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -54856,6 +54898,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelineShareAdminItemDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -56355,6 +56406,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

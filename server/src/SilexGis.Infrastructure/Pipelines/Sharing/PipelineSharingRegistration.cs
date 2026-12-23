@@ -13,6 +13,7 @@ public static class PipelineSharingRegistration
     {
         services.AddScoped<PipelineShareGate>();
         services.AddScoped<PipelineShares>();
+        services.AddScoped<PipelineShareFollowUps>();
         services.AddSingleton<PublicShareDownloads>();
         return services;
     }

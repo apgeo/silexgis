@@ -6194,6 +6194,7 @@
       "name_notify_pipeline_model_unreadable": "Un model 3D publicat dintr-un depozit legat de o peșteră nu a putut fi citit",
       "name_notify_pipeline_publish_failed": "Publicarea unui depozit legat de o peșteră a eșuat",
       "name_notify_pipeline_share_made": "O partajare publică a unui depozit legat de o peșteră așteaptă să fie deschisă",
+      "name_notify_pipeline_share_published": "O publicare a schimbat un fișier al unei partajări publice deschise",
       "name_notify_survey_upload_failed": "O topografie trimisă de tine nu a putut fi procesată",
       "name_notify_security_password_changed": "Parola a fost schimbată",
       "name_notify_security_email_changed": "Adresa de e-mail a fost schimbată",

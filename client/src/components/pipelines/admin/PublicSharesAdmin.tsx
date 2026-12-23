@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { downloadFile } from '../../../api/download.ts';
 import { pipelineLatestUrl } from '../../../api/hooks.ts';
 import {
+  shareIsMarked,
   useOpenPipelineShare,
   usePipelineSharesAdmin,
   useRevokeAllPipelineShares,
@@ -14,6 +15,7 @@ import {
 import Button from '../../Button.tsx';
 import { DOWNLOAD_BUTTON } from '../../../theme.ts';
 import { pipelineRequestErrorText } from '../pipelineProblems.ts';
+import ShareMarks from '../share/ShareMarks.tsx';
 
 /**
  * Public sharing for a full administrator: whether this server shares at all — the operator's
@@ -24,6 +26,10 @@ import { pipelineRequestErrorText } from '../pipelineProblems.ts';
  * Opening a share is the administrator saying they looked at the files: SilexGIS checks the caves the
  * repository is linked to, and cannot see what else a drawing shows. A repository the administrator
  * may not see is shown only as that, with its share's state and dates.
+ *
+ * An open share whose files were published again, or whose words changed, after the last look stays
+ * open and is listed with the waiting ones, marked, until somebody looks again. Both acts send what the
+ * page showed; when the share changed in between the server refuses and the list is loaded again.
  */
 export default function PublicSharesAdmin() {
   const { t } = useTranslation();
@@ -41,7 +47,8 @@ export default function PublicSharesAdmin() {
   }
 
   const { switchedOn, items } = shares.data;
-  const waiting = items.filter((i) => i.state === 'waitingForAdministrator');
+  const marked = (i: PipelineShareAdminItem) => i.state === 'open' && i.share !== null && i.share !== undefined && shareIsMarked(i.share);
+  const waiting = items.filter((i) => i.state === 'waitingForAdministrator' || marked(i));
   const word = t('admin.pipelines.shares.revokeAllWord');
 
   const download = async (item: PipelineShareAdminItem, targetId: string, outputId: string) => {
@@ -52,20 +59,22 @@ export default function PublicSharesAdmin() {
     }
   };
 
-  const confirmOpen = (item: PipelineShareAdminItem) =>
-    modal.confirm({
-      title: t('admin.pipelines.shares.openTitle'),
-      content: t('admin.pipelines.shares.openHelp'),
-      okText: t('admin.pipelines.shares.openConfirm'),
+  const confirmOpen = (item: PipelineShareAdminItem) => {
+    const again = marked(item);
+    return modal.confirm({
+      title: t(again ? 'admin.pipelines.shares.lookAgainTitle' : 'admin.pipelines.shares.openTitle'),
+      content: t(again ? 'admin.pipelines.shares.lookAgainHelp' : 'admin.pipelines.shares.openHelp'),
+      okText: t(again ? 'admin.pipelines.shares.lookAgainConfirm' : 'admin.pipelines.shares.openConfirm'),
       onOk: async () => {
         try {
-          await open.mutateAsync(item.shareId);
-          message.success(t('admin.pipelines.shares.opened'));
+          await open.mutateAsync(item.share!);
+          message.success(t(again ? 'admin.pipelines.shares.lookedAgain' : 'admin.pipelines.shares.opened'));
         } catch (error) {
           message.error(pipelineRequestErrorText(error, t));
         }
       },
     });
+  };
 
   const submitRevokeAll = async () => {
     try {
@@ -98,6 +107,7 @@ export default function PublicSharesAdmin() {
             <Flex key={item.shareId} justify="space-between" align="start" gap={12} wrap data-testid={`public-share-waiting-${item.shareId}`}>
               <Flex vertical gap={4}>
                 <Typography.Text strong>{item.share?.title ?? repository(item)}</Typography.Text>
+                {item.share && <ShareMarks share={item.share} />}
                 <Typography.Text type="secondary">
                   {repository(item)}
                   {item.share && item.share.confirmedCaves.length > 0 ? ` · ${item.share.confirmedCaves.join(', ')}` : ''}
@@ -121,7 +131,7 @@ export default function PublicSharesAdmin() {
               </Flex>
               {item.share && (
                 <Button type="primary" onClick={() => confirmOpen(item)} data-testid={`public-share-open-${item.shareId}`}>
-                  {t('admin.pipelines.shares.open')}
+                  {t(marked(item) ? 'admin.pipelines.shares.lookAgain' : 'admin.pipelines.shares.open')}
                 </Button>
               )}
             </Flex>
@@ -149,7 +159,12 @@ export default function PublicSharesAdmin() {
             {
               title: t('admin.pipelines.shares.state'),
               key: 'state',
-              render: (_, item) => <Tag data-testid={`public-share-state-${item.shareId}`}>{t(`pipelines.share.state.${item.state}`)}</Tag>,
+              render: (_, item) => (
+                <Flex vertical gap={2}>
+                  <Tag data-testid={`public-share-state-${item.shareId}`}>{t(`pipelines.share.state.${item.state}`)}</Tag>
+                  {item.share && item.state === 'open' && <ShareMarks share={item.share} />}
+                </Flex>
+              ),
             },
             { title: t('admin.pipelines.shares.created'), key: 'created', render: (_, item) => new Date(item.createdAt).toLocaleDateString() },
             {

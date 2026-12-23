@@ -12,6 +12,7 @@ import {
 import Button from '../../Button.tsx';
 import { pipelineRequestErrorText, PIPELINE_REQUEST_ERROR_KEYS } from '../pipelineProblems.ts';
 import MakeShareDialog from './MakeShareDialog.tsx';
+import ShareMarks from './ShareMarks.tsx';
 
 interface PipelineSharesPanelProps {
   caveId: string;
@@ -157,6 +158,7 @@ export default function PipelineSharesPanel({ caveId, project }: PipelineSharesP
                   <Tag color={STATE_COLOUR[share.state as PipelineShareState] ?? 'default'} data-testid={`pipeline-share-state-${share.id}`}>
                     {t(`pipelines.share.state.${share.state}`)}
                   </Tag>
+                  {share.state === 'open' && <ShareMarks share={share} />}
                   {!OVER.has(share.state) && share.state !== 'open' && share.state !== 'switchedOff' && (
                     <Typography.Text type="secondary">{t(`pipelines.share.remedy.${share.state}`)}</Typography.Text>
                   )}

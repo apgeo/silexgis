@@ -328,6 +328,9 @@ internal static class PipelineShareEndpoints
             share.CreatedBy is { } maker && makers.TryGetValue(maker, out var name) ? new PipelineOwnerDto(maker, name) : null,
             share.RevokedAt,
             share.OpenedAt,
+            share.UpdatedAt,
+            judgement.PublishedSinceOpenedAt,
+            share.ChangedSinceOpenedAt,
             judgement.State,
             showAddress ? shares.AddressOf(share) : null,
             names,
@@ -339,7 +342,8 @@ internal static class PipelineShareEndpoints
                 i.State,
                 i.Resolved is { } r ? PipelineRunEndpoints.FileNameOf(r.File.Path) : null,
                 i.Resolved?.File.SizeBytes,
-                i.Resolved?.ReleaseNumber))]);
+                i.Resolved?.ReleaseNumber,
+                i.Resolved?.File.Sha256))]);
     }
 
     /// <summary>The caller's name as a notice says it.</summary>

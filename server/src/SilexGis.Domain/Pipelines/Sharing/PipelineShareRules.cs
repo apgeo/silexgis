@@ -140,6 +140,13 @@ public static class PipelineShareRules
         return $"{head}-{hash}";
     }
 
+    /// <summary>
+    /// Whether the file a share's item serves now is the one a full administrator looked at: both
+    /// hashes known and equal, case aside. A file served now that none was looked at for is not.
+    /// </summary>
+    public static bool SameFile(string? now, string? looked) =>
+        now is not null && looked is not null && string.Equals(now, looked, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Whether a presented token is worth looking up at all.</summary>
     public static bool IsPlausible(string? token) => !string.IsNullOrEmpty(token) && token.Length <= MaxTokenLength;
 }

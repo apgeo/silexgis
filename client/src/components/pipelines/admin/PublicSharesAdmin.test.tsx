@@ -61,10 +61,25 @@ beforeEach(async () => {
           createdBy: null,
           revokedAt: null,
           openedAt: null,
+          updatedAt: '2026-12-20T10:00:00Z',
+          publishedSinceOpenedAt: null,
+          changedSinceOpenedAt: null,
           state: 'waitingForAdministrator',
           address: null,
           confirmedCaves: ['Invented cave'],
-          items: [{ slug: 'main-plan', label: null, targetId: 'main', outputId: 'plan', state: 'resolves', fileName: 'plan.pdf', sizeBytes: 10, releaseNumber: 2 }],
+          items: [
+            {
+              slug: 'main-plan',
+              label: null,
+              targetId: 'main',
+              outputId: 'plan',
+              state: 'resolves',
+              fileName: 'plan.pdf',
+              sizeBytes: 10,
+              releaseNumber: 2,
+              sha256: 'a'.repeat(64),
+            },
+          ],
         },
       },
       { shareId: 's2', state: 'open', createdAt: '2026-12-19T10:00:00Z', expiresAt: null, projectId: null, projectName: null, caveId: null, share: null },
@@ -89,7 +104,44 @@ describe('public shares for a full administrator', () => {
     expect(await screen.findByText(i18n.t('admin.pipelines.shares.openHelp'))).toBeTruthy();
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText(i18n.t('admin.pipelines.shares.openConfirm')));
-    await waitFor(() => expect(open).toHaveBeenCalledWith('s1'));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(list.items[0].share));
+  });
+
+  it('sends what the page showed of the share with its opening', async () => {
+    const { seenOf } = await import('../../../api/hooks/pipelineShares.ts');
+    expect(seenOf(list.items[0].share!)).toEqual({
+      updatedAt: '2026-12-20T10:00:00Z',
+      items: [{ slug: 'main-plan', sha256: 'a'.repeat(64) }],
+    });
+  });
+
+  it('lists an open share published since its opening with the waiting ones, marked, for a second look that keeps it open', async () => {
+    const first = list.items[0];
+    list = {
+      ...list,
+      items: [
+        {
+          ...first,
+          state: 'open',
+          share: { ...first.share!, state: 'open', openedAt: '2026-12-20T11:00:00Z', publishedSinceOpenedAt: '2026-12-21T09:00:00Z' },
+        },
+      ],
+    };
+    show();
+    expect(screen.getByTestId('public-share-waiting-s1')).toBeTruthy();
+    expect(screen.getAllByTestId('pipeline-share-mark-published-s1').length).toBe(2);
+    fireEvent.click(screen.getByTestId('public-share-open-s1'));
+    expect(await screen.findByText(i18n.t('admin.pipelines.shares.lookAgainHelp'))).toBeTruthy();
+    fireEvent.click(screen.getByText(i18n.t('admin.pipelines.shares.lookAgainConfirm')));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(list.items[0].share));
+  });
+
+  it('does not list an open share nobody changed since its opening with the waiting ones', () => {
+    const first = list.items[0];
+    list = { ...list, items: [{ ...first, state: 'open', share: { ...first.share!, state: 'open', openedAt: '2026-12-20T11:00:00Z' } }] };
+    show();
+    expect(screen.queryByTestId('public-share-waiting-s1')).toBeNull();
+    expect(screen.getByText(i18n.t('admin.pipelines.shares.noneWaiting'))).toBeTruthy();
   });
 
   it('names a repository the administrator may not see only as that', () => {

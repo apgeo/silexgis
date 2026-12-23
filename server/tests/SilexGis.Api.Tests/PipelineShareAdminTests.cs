@@ -71,13 +71,13 @@ public sealed class PipelineShareAdminTests(PostgresFixture postgres) : IAsyncLi
         shown.GetProperty("items").EnumerateArray().Single().GetProperty("state").GetString().ShouldBe("resolves");
         shown.GetProperty("address").ValueKind.ShouldBe(JsonValueKind.Null);
 
-        var opened = await admin.PostAsync($"{AdminShares}/{shareId}/open", null);
+        var opened = await ShareOpening.OpenAsync(admin, shareId);
         opened.StatusCode.ShouldBe(HttpStatusCode.OK, await opened.Content.ReadAsStringAsync());
         (await opened.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state").GetString().ShouldBe("open");
         (await anonymous.GetAsync($"/api/v1/public/builds/{token}")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         // Opening an open share again changes nothing.
-        (await admin.PostAsync($"{AdminShares}/{shareId}/open", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ShareOpening.OpenAsync(admin, shareId)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var row = await world.DbAsync(db => db.PipelineShares.AsNoTracking().SingleAsync(s => s.Id == shareId));
         row.OpenedBy.ShouldBe(world["admin"].Id);
         var audits = await world.DbAsync(db => db.AuditEntries.AsNoTracking()
@@ -98,7 +98,7 @@ public sealed class PipelineShareAdminTests(PostgresFixture postgres) : IAsyncLi
         {
             var client = world[name].Client;
             (await client.GetAsync(AdminShares)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, name);
-            (await client.PostAsync($"{AdminShares}/{shareId}/open", null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, name);
+            (await ShareOpening.AskAsync(client, shareId)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, name);
             (await client.PostAsync($"{AdminShares}/revoke-all", null)).StatusCode.ShouldBe(HttpStatusCode.Forbidden, name);
         }
 
@@ -111,11 +111,11 @@ public sealed class PipelineShareAdminTests(PostgresFixture postgres) : IAsyncLi
     public async Task A_share_closed_for_another_reason_is_not_opened_and_the_refusal_names_that_reason()
     {
         var admin = world["admin"].Client;
-        (await admin.PostAsync($"{AdminShares}/{Guid.NewGuid()}/open", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ShareOpening.AskAsync(admin, Guid.NewGuid())).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         var (shareId, _) = await MakeAsync();
         await ProtectAsync(on: true);
-        var protectedNow = await admin.PostAsync($"{AdminShares}/{shareId}/open", null);
+        var protectedNow = await ShareOpening.AskAsync(admin, shareId);
         protectedNow.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         var problem = await protectedNow.Content.ReadFromJsonAsync<JsonElement>();
         problem.GetProperty("code").GetString().ShouldBe(DataOutCodes.Share.NotOpenable);
@@ -124,7 +124,7 @@ public sealed class PipelineShareAdminTests(PostgresFixture postgres) : IAsyncLi
 
         await ProtectAsync(on: false);
         (await world["owner"].Client.DeleteAsync($"/api/v1/pipeline-projects/{linkId}/shares/{shareId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var withdrawn = await admin.PostAsync($"{AdminShares}/{shareId}/open", null);
+        var withdrawn = await ShareOpening.AskAsync(admin, shareId);
         withdrawn.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await PipelineRightsWorld.CodeAsync(withdrawn)).ShouldBe(DataOutCodes.Share.Closed);
         (await admin.GetFromJsonAsync<JsonElement>(AdminShares)).GetProperty("items").EnumerateArray()
@@ -137,7 +137,7 @@ public sealed class PipelineShareAdminTests(PostgresFixture postgres) : IAsyncLi
         var (first, firstToken) = await MakeAsync();
         var (second, _) = await MakeAsync();
         var admin = world["admin"].Client;
-        (await admin.PostAsync($"{AdminShares}/{first}/open", null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ShareOpening.OpenAsync(admin, first)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         // The class's tests share one database: every share not yet withdrawn is withdrawn, these two among them.
         var notWithdrawn = await world.DbAsync(db => db.PipelineShares.AsNoTracking().CountAsync(s => s.RevokedAt == null));
@@ -170,7 +170,7 @@ public sealed class PipelineShareAdminTests(PostgresFixture postgres) : IAsyncLi
         var admin = off["admin"].Client;
         var list = await admin.GetFromJsonAsync<JsonElement>(AdminShares);
         list.GetProperty("switchedOn").GetBoolean().ShouldBeFalse();
-        var opened = await admin.PostAsync($"{AdminShares}/{shareId}/open", null);
+        var opened = await ShareOpening.AskAsync(admin, shareId);
         (await PipelineRightsWorld.CodeAsync(opened)).ShouldBe(DataOutCodes.Share.SwitchedOff);
     }
 

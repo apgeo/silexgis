@@ -145,7 +145,7 @@ describe("the wording for a build's problems", () => {
   it('has wording for every refusal of a public share, in both languages, and names the state that keeps one closed', () => {
     const declared = server('SilexGis.Domain/Pipelines/DataOutCodes.cs');
     const codes = [...declared.matchAll(/"(pipeline_share\.[a-z_]+)"/g)].map((match) => match[1]!);
-    expect(codes.length).toBe(12);
+    expect(codes.length).toBe(13);
     expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
     for (const code of codes) {
       expect(typeof lookup(en, PIPELINE_REQUEST_ERROR_KEYS[code]!), `en ${code}`).toBe('string');

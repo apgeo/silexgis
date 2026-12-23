@@ -25,6 +25,9 @@ public static class DataOutCodes
         public const string AcknowledgementRequired = "pipeline_share.acknowledgement_required";
         public const string Closed = "pipeline_share.closed";
         public const string NotOpenable = "pipeline_share.not_openable";
+
+        /// <summary>An opening that named a share or files other than the ones there now.</summary>
+        public const string ChangedSinceSeen = "pipeline_share.changed_since_seen";
     }
 
     /// <summary>Outside addresses and the delivery of messages to them.</summary>

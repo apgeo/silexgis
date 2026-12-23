@@ -9,6 +9,7 @@ export type PipelineShares = components['schemas']['PipelineSharesDto'];
 export type PipelineShare = components['schemas']['PipelineShareDto'];
 export type PipelineShareItem = components['schemas']['PipelineShareItemDto'];
 export type PipelineShareRequest = components['schemas']['PipelineShareRequest'];
+export type PipelineShareOpenRequest = components['schemas']['PipelineShareOpenRequest'];
 export type PipelineShareOptions = components['schemas']['PipelineShareOptionsDto'];
 export type PipelineShareOption = components['schemas']['PipelineShareOptionDto'];
 export type PipelineShareAdminList = components['schemas']['PipelineShareAdminListDto'];
@@ -108,12 +109,27 @@ export function usePipelineSharesAdmin() {
   });
 }
 
-/** Opens a share to the public, after a full administrator has looked at its files. */
+/** Whether an open share changed after a full administrator last looked at it: a file published since, or its words. */
+export function shareIsMarked(share: Pick<PipelineShare, 'publishedSinceOpenedAt' | 'changedSinceOpenedAt'>): boolean {
+  return Boolean(share.publishedSinceOpenedAt || share.changedSinceOpenedAt);
+}
+
+/**
+ * What a full administrator was shown of a share, sent with its opening: the server refuses the
+ * opening when the share or one of its files changed since, rather than open what nobody saw.
+ */
+export function seenOf(share: PipelineShare): PipelineShareOpenRequest {
+  return { updatedAt: share.updatedAt, items: share.items.map((i) => ({ slug: i.slug, sha256: i.sha256 ?? null })) };
+}
+
+/** Opens a share to the public, or records a second look at an open one, naming what the administrator was shown. */
 export function useOpenPipelineShare() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (shareId: string) =>
-      unwrap(api.POST('/api/v1/admin/pipelines/shares/{shareId}/open', { params: { path: { shareId } } })),
+    mutationFn: (share: PipelineShare) =>
+      unwrap(
+        api.POST('/api/v1/admin/pipelines/shares/{shareId}/open', { params: { path: { shareId: share.id } }, body: seenOf(share) }),
+      ),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ['pipelines'] }),
   });
 }

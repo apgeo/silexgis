@@ -8,7 +8,7 @@ import type { PipelineProject } from '../../../api/hooks.ts';
 import type { PipelineShareOptions } from '../../../api/hooks/pipelineShares.ts';
 
 /**
- * The share dialog: the five sentences always shown, both boxes required, the second naming the
+ * The share dialog: the six sentences always shown, both boxes required, the second naming the
  * caves the server says the repository covers now, and those caves sent back with the request.
  */
 
@@ -68,10 +68,10 @@ function fill() {
 }
 
 describe('the share dialog', () => {
-  it('always shows the five sentences, and says one protected cave among several closes the whole share', () => {
+  it('always shows the six sentences, and says one protected cave among several closes the whole share', () => {
     show();
     const warnings = screen.getByTestId('make-share-warnings').textContent ?? '';
-    for (const sentence of ['anybody', 'copies', 'latest', 'address', 'closes']) {
+    for (const sentence of ['anybody', 'copies', 'latest', 'looked', 'address', 'closes']) {
       expect(warnings).toContain(i18n.t(`pipelines.share.warn.${sentence}`));
     }
     expect(warnings).toContain(i18n.t('pipelines.share.severalCaves'));

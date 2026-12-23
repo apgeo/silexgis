@@ -63,6 +63,7 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_share.acknowledgement_required': 'pipelines.share.refusals.acknowledgement_required',
   'pipeline_share.closed': 'pipelines.share.refusals.closed',
   'pipeline_share.not_openable': 'pipelines.share.refusals.not_openable',
+  'pipeline_share.changed_since_seen': 'pipelines.share.refusals.changed_since_seen',
 };
 
 /**

@@ -40,10 +40,25 @@ function share(over: Partial<PipelineShare>): PipelineShare {
     createdBy: null,
     revokedAt: null,
     openedAt: null,
+    updatedAt: '2026-12-20T10:00:00Z',
+    publishedSinceOpenedAt: null,
+    changedSinceOpenedAt: null,
     state: 'open',
     address: null,
     confirmedCaves: ['Invented cave'],
-    items: [{ slug: 'main-plan', label: null, targetId: 'main', outputId: 'plan', state: 'resolves', fileName: 'plan.pdf', sizeBytes: 10, releaseNumber: 2 }],
+    items: [
+      {
+        slug: 'main-plan',
+        label: null,
+        targetId: 'main',
+        outputId: 'plan',
+        state: 'resolves',
+        fileName: 'plan.pdf',
+        sizeBytes: 10,
+        releaseNumber: 2,
+        sha256: 'a'.repeat(64),
+      },
+    ],
     ...over,
   };
 }
@@ -109,7 +124,9 @@ describe("a repository's public shares", () => {
         share({
           id: 's3',
           state: 'withdrawn',
-          items: [{ slug: 'main-plan', label: null, targetId: 'main', outputId: 'plan', state: 'changedByHand', fileName: null, sizeBytes: null, releaseNumber: null }],
+          items: [
+            { slug: 'main-plan', label: null, targetId: 'main', outputId: 'plan', state: 'changedByHand', fileName: null, sizeBytes: null, releaseNumber: null, sha256: null },
+          ],
         }),
       ],
     };
@@ -117,6 +134,24 @@ describe("a repository's public shares", () => {
     expect(screen.getByText(/Replaced or deleted by hand/)).toBeTruthy();
     expect(screen.queryByTestId('pipeline-share-withdraw-s3')).toBeNull();
     expect(screen.queryByTestId('pipeline-share-edit-s3')).toBeNull();
+  });
+
+  it('marks an open share whose file was published, or whose words changed, since a full administrator looked', () => {
+    list = {
+      count: 2,
+      cannotShare: null,
+      shares: [
+        share({ id: 's4', publishedSinceOpenedAt: '2026-12-21T09:00:00Z', changedSinceOpenedAt: '2026-12-22T09:00:00Z' }),
+        share({ id: 's5' }),
+      ],
+    };
+    show(project({ share: true, manageShares: true }, { live: 2, waiting: 0 }));
+    expect(screen.getByTestId('pipeline-share-state-s4').textContent).toBe(i18n.t('pipelines.share.state.open'));
+    expect(screen.getByTestId('pipeline-share-mark-published-s4').textContent).toBe(
+      i18n.t('pipelines.share.marks.published', { date: new Date('2026-12-21T09:00:00Z').toLocaleDateString() }),
+    );
+    expect(screen.getByTestId('pipeline-share-mark-changed-s4')).toBeTruthy();
+    expect(screen.queryByTestId('pipeline-share-marks-s5')).toBeNull();
   });
 
   it('names every state and item state the server answers, and every remedy it shows, in both locales', () => {

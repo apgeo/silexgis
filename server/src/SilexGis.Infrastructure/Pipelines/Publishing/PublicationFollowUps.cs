@@ -11,6 +11,7 @@ using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Data;
 using SilexGis.Infrastructure.Pipelines.Events;
 using SilexGis.Infrastructure.Pipelines.Releases;
+using SilexGis.Infrastructure.Pipelines.Sharing;
 
 namespace SilexGis.Infrastructure.Pipelines.Publishing;
 
@@ -24,7 +25,8 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// <para>
 /// Scoped, so whatever it comes to need is given to it without its callers changing. Every method
 /// adds to the context it shares with its caller; only <see cref="ModelReadAsync"/>, which is told
-/// from outside any transaction, saves.
+/// from outside any transaction, saves — and <see cref="QueueAsync"/> when the link has an open
+/// share, whose judgement reads what is saved, inside the publication's transaction.
 /// </para>
 /// <para>
 /// Every notice goes through <see cref="PipelineAudience"/>: whoever is told may see the surveys of
@@ -32,7 +34,7 @@ namespace SilexGis.Infrastructure.Pipelines.Publishing;
 /// </para>
 /// </remarks>
 public sealed class PublicationFollowUps(
-    SilexGisDbContext db, PipelineAudience audience, IOptions<PipelineOptions> options, TimeProvider clock)
+    SilexGisDbContext db, PipelineAudience audience, PipelineShareFollowUps shares, IOptions<PipelineOptions> options, TimeProvider clock)
 {
     /// <summary>
     /// Adds what follows an applied publication to the context, inside the publication's
@@ -51,6 +53,10 @@ public sealed class PublicationFollowUps(
     /// Outside addresses the link tells hear of every applied publication, one that changed
     /// nothing too, and the reading of the survey's data is queued for each target that asks for it
     /// and was allowed to. Both test that the publication applied, whoever calls them.
+    /// </para>
+    /// <para>
+    /// An open share of the link that now serves a file of this publication its last look did not
+    /// see is audited and the full administrators are told: the share stays open and public.
     /// </para>
     /// </remarks>
     public async Task QueueAsync(PipelinePublication publication, IReadOnlyCollection<Guid> writtenCaves, CancellationToken ct)
@@ -98,6 +104,7 @@ public sealed class PublicationFollowUps(
         }
 
         await PipelineDataReads.QueueAsync(db, publication, ct);
+        await shares.PublishedAsync(publication, ct);
         await RetryWaitingAsync(publication, applied: true, ct);
     }
 

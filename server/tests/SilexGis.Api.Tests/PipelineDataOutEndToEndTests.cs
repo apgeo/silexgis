@@ -210,7 +210,7 @@ public sealed class PipelineDataOutEndToEndTests(PostgresFixture postgres) : IAs
         var page = $"/api/v1/public/builds/{address[(address.LastIndexOf('/') + 1)..]}";
         using var anonymous = world.Anonymous;
         (await anonymous.GetAsync(page)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        var opened = await world["admin"].Client.PostAsync($"/api/v1/admin/pipelines/shares/{share.GetProperty("id").GetGuid()}/open", null);
+        var opened = await ShareOpening.OpenAsync(world["admin"].Client, share.GetProperty("id").GetGuid());
         opened.StatusCode.ShouldBe(HttpStatusCode.OK, await opened.Content.ReadAsStringAsync());
 
         var envelope = await anonymous.GetAsync(page);

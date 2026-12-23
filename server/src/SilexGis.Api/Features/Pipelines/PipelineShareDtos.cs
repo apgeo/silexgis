@@ -52,6 +52,10 @@ public sealed record PipelineShareCaveDto(Guid Id, string Name);
 /// <param name="State">Where it stands, as the public read would decide now: open, waiting for a full administrator, withdrawn, ended, closed for a reason, switched off, or empty.</param>
 /// <param name="Address">Its page's address, only for a caller who may share the link now.</param>
 /// <param name="ConfirmedCaves">The names of the caves it was confirmed for.</param>
+/// <param name="OpenedAt">When a full administrator opened it, or last looked at it again.</param>
+/// <param name="UpdatedAt">When it was last changed: an opening sends it back, and is refused when it changed since.</param>
+/// <param name="PublishedSinceOpenedAt">For a share that was opened, when the newest file it serves that no full administrator looked at was published; null when there is none. Public already: it marks the share, it does not close it.</param>
+/// <param name="ChangedSinceOpenedAt">When its title, text, end date or a file's name on the page changed after it was opened; null when nothing did, or somebody looked again since.</param>
 public sealed record PipelineShareDto(
     Guid Id,
     string Title,
@@ -61,6 +65,9 @@ public sealed record PipelineShareDto(
     PipelineOwnerDto? CreatedBy,
     DateTimeOffset? RevokedAt,
     DateTimeOffset? OpenedAt,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? PublishedSinceOpenedAt,
+    DateTimeOffset? ChangedSinceOpenedAt,
     string State,
     string? Address,
     IReadOnlyList<string> ConfirmedCaves,
@@ -69,6 +76,7 @@ public sealed record PipelineShareDto(
 /// <summary>One file a share lists.</summary>
 /// <param name="State">resolves, notPublished, notShareable or changedByHand.</param>
 /// <param name="FileName">The name of the file it serves now; null when it serves none.</param>
+/// <param name="Sha256">The hash of the file it serves now; null when it serves none. An opening sends it back.</param>
 public sealed record PipelineShareItemDto(
     string Slug,
     string? Label,
@@ -77,7 +85,40 @@ public sealed record PipelineShareItemDto(
     string State,
     string? FileName,
     long? SizeBytes,
-    int? ReleaseNumber);
+    int? ReleaseNumber,
+    string? Sha256);
+
+/// <summary>One file as a full administrator was shown it.</summary>
+/// <param name="Sha256">The hash of the file it served; null when it served none.</param>
+public sealed record PipelineShareSeenItem(string Slug, string? Sha256);
+
+/// <summary>
+/// Opens a share, or records a second look at an open one, naming what the administrator was shown:
+/// refused when the share or one of its files changed since.
+/// </summary>
+/// <param name="UpdatedAt">The share's last change, as the page showed it.</param>
+/// <param name="Items">Every file the page showed, with its hash.</param>
+public sealed record PipelineShareOpenRequest(DateTimeOffset UpdatedAt, IReadOnlyList<PipelineShareSeenItem> Items);
+
+public sealed class PipelineShareOpenRequestValidator : AbstractValidator<PipelineShareOpenRequest>
+{
+    private const int HashLength = 64;
+
+    public PipelineShareOpenRequestValidator()
+    {
+        RuleFor(x => x.UpdatedAt).NotEqual(default(DateTimeOffset));
+        RuleFor(x => x.Items).NotNull().Must(i => i is { Count: <= PipelineShareRules.MaxItems })
+            .WithMessage($"At most {PipelineShareRules.MaxItems} files.");
+        RuleForEach(x => x.Items).ChildRules(item =>
+        {
+            item.RuleFor(i => i.Slug).Must(PipelineShareRules.IsSlug).WithMessage("Lower-case letters, digits and single hyphens.");
+            item.RuleFor(i => i.Sha256).Must(h => h is null || (h.Length == HashLength && h.All(Uri.IsHexDigit)))
+                .WithMessage("A SHA-256 in hexadecimal.");
+        });
+        RuleFor(x => x.Items).Must(i => i.Select(x => x.Slug).Distinct(StringComparer.Ordinal).Count() == i.Count)
+            .When(x => x.Items is not null).WithMessage("Each slug once.");
+    }
+}
 
 /// <summary>One file a share is to list.</summary>
 /// <param name="Slug">The last part of its file's address; the target and the output joined when none is given.</param>

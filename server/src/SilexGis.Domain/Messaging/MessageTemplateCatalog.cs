@@ -356,6 +356,13 @@ public static class MessageTemplateCatalog
     /// </summary>
     public const string NotifyPipelineShareMade = "notify.pipeline-share-made";
 
+    /// <summary>
+    /// A publication changed a file of an open public share of a repository linked to a cave: the file
+    /// is public already, and no full administrator has looked at it. To the full administrators; names
+    /// the link and the cave. Never the share's address.
+    /// </summary>
+    public const string NotifyPipelineSharePublished = "notify.pipeline-share-published";
+
     /// <summary>Languages every template ships in. A locale outside this set falls back to English.</summary>
     public static IReadOnlyList<string> Locales { get; } = ["en", "ro"];
 
@@ -2302,6 +2309,47 @@ public static class MessageTemplateCatalog
                     {actorName} a făcut o partajare publică pentru {projectName} ({caveName}) pe
                     {appName}. Se deschide după ce un administrator deplin a verificat-o. Pagina
                     peșterii arată partajarea și fișierele ei:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // As above, no address of the share: the people told find it on the cave's page and on the
+        // administrators' tab, marked until one of them looks again.
+        new(
+            NotifyPipelineSharePublished,
+            MessageChannel.Email,
+            "A publication changed a file of an open public share; it is public already and no full administrator has looked at it.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A public share of {projectName} serves a newly published file",
+                    """
+                    Hello {displayName},
+
+                    A new publication of {projectName} ({caveName}) on {appName} changed a file of
+                    one of its open public shares. The share stays open: the new file is public
+                    already, and no full administrator has looked at it. The share is marked as
+                    published since it was opened until one of you looks again; the cave's page shows
+                    the share and its files:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "O partajare publică pentru {projectName} servește un fișier publicat din nou",
+                    """
+                    Bună ziua {displayName},
+
+                    O nouă publicare a {projectName} ({caveName}) pe {appName} a schimbat un fișier
+                    al uneia dintre partajările ei publice deschise. Partajarea rămâne deschisă:
+                    fișierul nou este deja public și niciun administrator deplin nu s-a uitat la el.
+                    Partajarea rămâne marcată ca publicată de la deschidere până când unul dintre voi
+                    se uită din nou; pagina peșterii arată partajarea și fișierele ei:
 
                     {url}
 

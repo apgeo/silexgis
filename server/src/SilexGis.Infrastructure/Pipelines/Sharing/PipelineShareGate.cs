@@ -35,7 +35,12 @@ public sealed record OpenShareItem(
 public sealed record ShareItemJudgement(PipelineShareItem Item, string State, OpenShareItem? Resolved);
 
 /// <summary>A share's state as the gate's own steps give it, with each item's.</summary>
-public sealed record ShareJudgement(string State, IReadOnlyList<ShareItemJudgement> Items, OpenShare? Open);
+/// <param name="PublishedSinceOpenedAt">
+/// For a share that was opened, when the newest of the files it serves now that a full administrator
+/// did not look at was published; null when it serves only files that were looked at.
+/// </param>
+public sealed record ShareJudgement(
+    string State, IReadOnlyList<ShareItemJudgement> Items, OpenShare? Open, DateTimeOffset? PublishedSinceOpenedAt = null);
 
 /// <summary>
 /// The one place that decides whether a share answers the public, read at every request of its page
@@ -114,13 +119,33 @@ public sealed class PipelineShareGate(
 
         var judged = await JudgeItemsAsync(project, items, ct);
         var state = await StateAsync(share, project, judged, ct);
+        var since = PublishedSinceOpened(share, judged);
         if (state.State != PipelineShareStates.Open)
         {
-            return new ShareJudgement(state.State, judged, null);
+            return new ShareJudgement(state.State, judged, null, since);
         }
 
         var open = new OpenShare(share, state.CaveNames, [.. judged.Where(j => j.Resolved is not null).Select(j => j.Resolved!)]);
-        return new ShareJudgement(PipelineShareStates.Open, judged, open);
+        return new ShareJudgement(PipelineShareStates.Open, judged, open, since);
+    }
+
+    /// <summary>
+    /// The mark of a share that was opened and now serves a file nobody looked at: when the newest
+    /// such file was published. Computed from the hashes recorded at the last look, so it clears
+    /// itself when a full administrator looks again.
+    /// </summary>
+    private static DateTimeOffset? PublishedSinceOpened(PipelineShare share, IReadOnlyList<ShareItemJudgement> judged)
+    {
+        if (share.OpenedAt is null)
+        {
+            return null;
+        }
+
+        var unseen = judged
+            .Where(j => j.Resolved is { } r && !PipelineShareRules.SameFile(r.File.Sha256, j.Item.OpenedSha256))
+            .Select(j => j.Resolved!.PublishedAt)
+            .ToList();
+        return unseen.Count == 0 ? null : unseen.Max();
     }
 
     /// <summary>

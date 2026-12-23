@@ -45,6 +45,11 @@ public sealed record ShareDraft(
 /// <summary>What making or changing a share answers: the share, or the refusal.</summary>
 public sealed record ShareResult(PipelineShare? Share, ShareRefusal? Refusal);
 
+/// <summary>What a full administrator was shown of a share when they opened it, or looked at it again.</summary>
+/// <param name="UpdatedAt">When the share had last been changed, as the page showed it.</param>
+/// <param name="Files">Each item by its slug, with the hash of the file it served then; null for none.</param>
+public sealed record ShareSeen(DateTimeOffset UpdatedAt, IReadOnlyDictionary<string, string?> Files);
+
 /// <summary>
 /// Making, changing and confirming, withdrawing a linked repository's public share, and what may be
 /// said of one — the one place each act's conditions are asked, so a route and the flag a client
@@ -53,6 +58,8 @@ public sealed record ShareResult(PipelineShare? Share, ShareRefusal? Refusal);
 /// <remarks>
 /// A share is made closed: a full administrator opens it by a second act, and confirming it again over
 /// other caves, or giving it another file, closes it until they open it again. A withdrawal is final.
+/// What they looked at is recorded — each file's hash — so that an open share that serves a file
+/// published later, or whose words changed, is marked until one of them looks again; neither closes it.
 /// The token is shown once at making and afterwards only to somebody who may share now; it is stored
 /// as its hash for the public read, and protected for showing again.
 /// </remarks>
@@ -193,22 +200,48 @@ public sealed class PipelineShares(
         }
 
         var items = await db.PipelineShareItems.Where(i => i.PipelineShareId == share.Id).ToListAsync(ct);
-        var had = items.Select(i => (i.TargetId, i.OutputId)).ToHashSet();
-        var added = draft.Items.Any(i => !had.Contains((i.TargetId, i.OutputId)));
+        var had = items.ToDictionary(i => (i.TargetId, i.OutputId));
+        var added = draft.Items.Any(i => !had.ContainsKey((i.TargetId, i.OutputId)));
         var caves = draft.CoveredCaves.Distinct().ToArray();
         var closedAgain = added || !PipelineShareRules.SameCaves(caves, share.CoveredCaves);
         if (closedAgain)
         {
             share.OpenedAt = null;
             share.OpenedBy = null;
+            share.ChangedSinceOpenedAt = null;
         }
 
-        share.Title = draft.Title.Trim();
-        share.Text = string.IsNullOrWhiteSpace(draft.Text) ? null : draft.Text.Trim();
-        share.ExpiresAt = EndOf(draft, share.CreatedAt);
+        var title = draft.Title.Trim();
+        var text = string.IsNullOrWhiteSpace(draft.Text) ? null : draft.Text.Trim();
+        var expiresAt = EndOf(draft, share.CreatedAt);
+        var reworded = !string.Equals(title, share.Title, StringComparison.Ordinal)
+            || !string.Equals(text, share.Text, StringComparison.Ordinal)
+            || expiresAt != share.ExpiresAt;
+        share.Title = title;
+        share.Text = text;
+        share.ExpiresAt = expiresAt;
         share.CoveredCaves = caves;
         db.PipelineShareItems.RemoveRange(items);
-        AddItems(share, draft.Items);
+        foreach (var item in AddItems(share, draft.Items))
+        {
+            if (closedAgain || !had.TryGetValue((item.TargetId, item.OutputId), out var was))
+            {
+                continue;
+            }
+
+            reworded |= !string.Equals(was.Slug, item.Slug, StringComparison.Ordinal) || !string.Equals(was.Label, item.Label, StringComparison.Ordinal);
+
+            // What was looked at stays recorded for a file kept, so a change of words does not hide a
+            // file published since the look.
+            item.OpenedSha256 = was.OpenedSha256;
+        }
+
+        // A change of what the page says, after it was opened, is public at once: marked, not closed.
+        if (!closedAgain && reworded && share.OpenedAt is not null)
+        {
+            share.ChangedSinceOpenedAt = now;
+        }
+
         Audit(ctx.UserId, AuditActions.PipelineShareChanged, share, "changed", draft, share.ExpiresAt);
         if (closedAgain)
         {
@@ -220,37 +253,54 @@ public sealed class PipelineShares(
     }
 
     /// <summary>
-    /// Opens a share to the public, for a full administrator who has looked at its files. Refused
-    /// while the switch is off, for a share that is over, and for one that would stay closed for
-    /// another reason — so that "opened" is never said of a share the public still cannot read. An
-    /// open share is left as it is.
+    /// Opens a share to the public, for a full administrator who has looked at its files, or records
+    /// that they looked again at an open share marked as changed since — the files' hashes as they are
+    /// now, the mark cleared, the share left open. Refused while the switch is off, for a share that is
+    /// over, for one that would stay closed for another reason — so that "opened" is never said of a
+    /// share the public still cannot read — and when the share or one of its files is not what the
+    /// administrator was shown. An open share with no mark is left as it is.
     /// </summary>
-    public async Task<ShareRefusal?> OpenAsync(Guid actorId, PipelineShare share, CancellationToken ct)
+    public async Task<ShareRefusal?> OpenAsync(Guid actorId, PipelineShare share, ShareSeen seen, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(share);
+        ArgumentNullException.ThrowIfNull(seen);
         if (!SwitchedOn)
         {
             return new ShareRefusal(DataOutCodes.Share.SwitchedOff, 409);
         }
 
-        var state = (await gate.JudgeAsync(share, ct)).State;
+        var judgement = await gate.JudgeAsync(share, ct);
+        var state = judgement.State;
         if (state is PipelineShareStates.Withdrawn or PipelineShareStates.Ended)
         {
             return new ShareRefusal(DataOutCodes.Share.Closed, 409);
         }
 
-        if (state == PipelineShareStates.Open)
-        {
-            return null;
-        }
-
-        if (state != PipelineShareStates.WaitingForAdministrator)
+        if (state is not (PipelineShareStates.Open or PipelineShareStates.WaitingForAdministrator))
         {
             return new ShareRefusal(DataOutCodes.Share.NotOpenable, 409, State: state);
         }
 
+        if (!Saw(share, judgement, seen))
+        {
+            return new ShareRefusal(DataOutCodes.Share.ChangedSinceSeen, 409);
+        }
+
+        var again = state == PipelineShareStates.Open;
+        if (again && judgement.PublishedSinceOpenedAt is null && share.ChangedSinceOpenedAt is null)
+        {
+            return null;
+        }
+
         share.OpenedAt = clock.GetUtcNow();
         share.OpenedBy = actorId;
+        share.ChangedSinceOpenedAt = null;
+        var served = judgement.Items.ToDictionary(i => i.Item.Id, i => i.Resolved?.File.Sha256);
+        foreach (var item in await db.PipelineShareItems.Where(i => i.PipelineShareId == share.Id).ToListAsync(ct))
+        {
+            item.OpenedSha256 = served.GetValueOrDefault(item.Id);
+        }
+
         db.AuditEntries.Add(new AuditEntry
         {
             UserId = actorId,
@@ -261,9 +311,10 @@ public sealed class PipelineShares(
             RootEntityId = share.PipelineProjectId.ToString(),
             Changes = JsonSerializer.Serialize(new Dictionary<string, object?>
             {
-                ["act"] = "opened",
+                ["act"] = again ? "lookedAgain" : "opened",
                 ["title"] = share.Title,
                 ["coveredCaves"] = share.CoveredCaves,
+                ["items"] = judgement.Items.Select(i => i.Item.Slug).ToArray(),
             }),
         });
         await db.SaveChangesAsync(ct);
@@ -480,12 +531,13 @@ public sealed class PipelineShares(
     private DateTimeOffset? EndOf(ShareDraft draft, DateTimeOffset from) =>
         draft.ExpiresAt ?? PipelineShareRules.LatestEnd(options.CurrentValue.EffectivePublicSharingMaxLifetimeDays, from);
 
-    private void AddItems(PipelineShare share, IReadOnlyList<ShareItemDraft> items)
+    private List<PipelineShareItem> AddItems(PipelineShare share, IReadOnlyList<ShareItemDraft> items)
     {
         short position = 0;
+        var made = new List<PipelineShareItem>(items.Count);
         foreach (var item in items)
         {
-            db.PipelineShareItems.Add(new PipelineShareItem
+            var row = new PipelineShareItem
             {
                 PipelineShareId = share.Id,
                 Slug = string.IsNullOrWhiteSpace(item.Slug) ? PipelineShareRules.DefaultSlug(item.TargetId, item.OutputId) : item.Slug,
@@ -493,9 +545,25 @@ public sealed class PipelineShares(
                 Label = string.IsNullOrWhiteSpace(item.Label) ? null : item.Label.Trim(),
                 TargetId = item.TargetId,
                 OutputId = item.OutputId,
-            });
+            };
+            db.PipelineShareItems.Add(row);
+            made.Add(row);
         }
+
+        return made;
     }
+
+    /// <summary>
+    /// Whether the administrator was shown the share as it is now: its last change, and each item
+    /// with the file it serves now — no item more or fewer, and no file other than the one shown.
+    /// </summary>
+    private static bool Saw(PipelineShare share, ShareJudgement judgement, ShareSeen seen) =>
+        share.UpdatedAt == seen.UpdatedAt
+        && judgement.Items.Count == seen.Files.Count
+        && judgement.Items.All(i => seen.Files.TryGetValue(i.Item.Slug, out var shown)
+            && (shown is null
+                ? i.Resolved is null
+                : PipelineShareRules.SameFile(i.Resolved?.File.Sha256, shown)));
 
     /// <summary>
     /// One audit row for making, or changing and confirming: who, the title, the end date, the files,

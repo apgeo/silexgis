@@ -144,6 +144,13 @@ public static class DataOutTestData
             CreatedBy = createdBy,
         };
         db.PipelineShares.Add(share);
+
+        // An opened share records what its opener looked at: the file of each item in this publication.
+        var looked = openedBy is null
+            ? new Dictionary<(string TargetId, string OutputId), string>()
+            : await db.PipelineReleaseOutputs.AsNoTracking()
+                .Where(o => o.PipelineReleaseId == publication.PipelineReleaseId && o.Part == 0)
+                .ToDictionaryAsync(o => (o.TargetId, o.OutputId), o => o.Sha256);
         short position = 0;
         foreach (var (targetId, outputId) in files)
         {
@@ -155,6 +162,7 @@ public static class DataOutTestData
                 TargetId = targetId,
                 OutputId = outputId,
                 PipelinePublicationId = pinned ? publication.Id : null,
+                OpenedSha256 = looked.GetValueOrDefault((targetId, outputId)),
             });
         }
 

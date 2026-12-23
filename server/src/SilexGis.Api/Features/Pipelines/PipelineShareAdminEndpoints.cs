@@ -68,10 +68,12 @@ internal static class PipelineShareAdminEndpoints
             .WithSummary("Every public share of a repository's files that is neither withdrawn nor ended, those waiting to be opened first, and whether this server shares at all. Full administrators only. A share's repository and files are named only where the caller may see the repository.");
         admin.MapPost("/{shareId:guid}/open", OpenAsync)
             .WithName("openPipelineShare")
+            .WithValidation<PipelineShareOpenRequest>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .WithSummary("Opens a share to the public after a full administrator has looked at its files. Refused while it would stay closed for another reason (409 pipeline_share.not_openable, carrying that state), and for a withdrawn or ended share (pipeline_share.closed). Full administrators only.");
+            .WithSummary("Opens a share to the public after a full administrator has looked at its files, or records that they looked again at an open share marked as changed since its opening, which stays open. The request names the share's last change and each file's hash as the page showed them; a share or a file that changed since is refused (409 pipeline_share.changed_since_seen). Refused too while it would stay closed for another reason (409 pipeline_share.not_openable, carrying that state), and for a withdrawn or ended share (pipeline_share.closed). Full administrators only.");
         admin.MapPost("/revoke-all", RevokeAllAsync)
             .WithName("revokeAllPipelineShares")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -138,6 +140,7 @@ internal static class PipelineShareAdminEndpoints
 
     private static async Task<Results<Ok<PipelineShareAdminItemDto>, UnauthorizedHttpResult, ProblemHttpResult>> OpenAsync(
         Guid shareId,
+        PipelineShareOpenRequest request,
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
@@ -169,7 +172,8 @@ internal static class PipelineShareAdminEndpoints
             return ApiProblems.NotFound(DataOutCodes.Share.NotFound);
         }
 
-        var refusal = await shares.OpenAsync(ctx.UserId, share, ct);
+        var seen = new ShareSeen(request.UpdatedAt, request.Items.ToDictionary(i => i.Slug, i => i.Sha256, StringComparer.Ordinal));
+        var refusal = await shares.OpenAsync(ctx.UserId, share, seen, ct);
         if (refusal is { State: { } closedBy })
         {
             return ApiProblems.Conflict(refusal.Code, null, "state", closedBy);

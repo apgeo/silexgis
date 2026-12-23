@@ -6194,6 +6194,7 @@
       "name_notify_pipeline_model_unreadable": "A published 3D model of a repository linked to a cave could not be read",
       "name_notify_pipeline_publish_failed": "Publishing a repository linked to a cave failed",
       "name_notify_pipeline_share_made": "A public share of a repository linked to a cave waits to be opened",
+      "name_notify_pipeline_share_published": "A publication changed a file of an open public share",
       "name_notify_survey_upload_failed": "A survey you sent could not be processed",
       "name_notify_security_password_changed": "Password changed",
       "name_notify_security_email_changed": "Email address changed",
