@@ -152,6 +152,11 @@ public static class TestDataTables
         // Never.
         ["app_settings"] = X("the installation's configuration: generating data must not change how the installation behaves"),
         ["storage_alert_states"] = X("written by the scheduled storage check whatever the data"),
+        ["git_accounts"] = X("an account on the installation's git server, made only when a person asks and mirrored on that server; generated data must not make the installation reach out"),
+        ["git_tokens"] = X("a token on the installation's git server, made only when a person asks; a row without its token there would be swept"),
+        ["git_hosted_repositories"] = X("a repository on the installation's git server, made only when a person asks; generated data must not make the installation reach out"),
+        ["git_hosted_repository_caves"] = X("the caves a hosted repository is held to, written with the repository"),
+        ["git_server_state"] = X("written by the reconciliation with the installation's git server whatever the data"),
         ["pipeline_project_store_states"] = X("written by the scheduled storage check whatever the data"),
         ["storage_report_snapshots"] = X("written by the scheduled storage report whatever the data"),
         ["render_nodes"] = X("machines an administrator admits to render flybys; the installation's configuration, not data"),

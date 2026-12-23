@@ -242,6 +242,11 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<PipelineReleaseOutput> PipelineReleaseOutputs => Set<PipelineReleaseOutput>();
     public DbSet<PipelineStage> PipelineStages => Set<PipelineStage>();
     public DbSet<PipelinePublication> PipelinePublications => Set<PipelinePublication>();
+    public DbSet<GitAccount> GitAccounts => Set<GitAccount>();
+    public DbSet<GitToken> GitTokens => Set<GitToken>();
+    public DbSet<GitHostedRepository> GitHostedRepositories => Set<GitHostedRepository>();
+    public DbSet<GitHostedRepositoryCave> GitHostedRepositoryCaves => Set<GitHostedRepositoryCave>();
+    public DbSet<GitServerState> GitServerStates => Set<GitServerState>();
     public DbSet<PipelinePublicationOutput> PipelinePublicationOutputs => Set<PipelinePublicationOutput>();
     public DbSet<PipelineSlot> PipelineSlots => Set<PipelineSlot>();
     public DbSet<PipelineProjectTarget> PipelineProjectTargets => Set<PipelineProjectTarget>();

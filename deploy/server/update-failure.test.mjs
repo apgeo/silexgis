@@ -66,6 +66,11 @@ case "$1 $2" in
 	if fails_at "$STANDIN_UP_FAIL"; then echo "stand-in docker: dependency failed to start: container api is unhealthy" >&2; exit 1; fi
 	exit 0 ;;
 "compose logs") echo "stand-in api log line"; exit 0 ;;
+"compose exec")
+	# Only the git server's queue flush is asked for here; STANDIN_EXEC_FAIL makes it fail.
+	echo "exec $*" >> "$state/events"
+	[ -z "$STANDIN_EXEC_FAIL" ] || exit 1
+	exit 0 ;;
 "image prune"|"builder prune") exit 0 ;;
 esac
 echo "stand-in docker: unexpected call: $*" >&2
@@ -139,6 +144,7 @@ function run(box, env = {}, { script = join(here, 'update.sh'), args = [] } = {}
       STANDIN_BUILD_KILL: '',
       STANDIN_UP_FAIL: '',
       STANDIN_UNHEALTHY: '',
+      STANDIN_EXEC_FAIL: '',
       ...env,
     },
   });
@@ -376,5 +382,74 @@ describe('update.sh and the survey compiler secret', { skip: SKIP_ON_WINDOWS }, 
       assert.equal(envOf(box), missing);
       assert.match(r.stdout, /the next update adds one/);
     });
+  });
+});
+
+describe('update.sh and the git server\'s version', { skip: SKIP_ON_WINDOWS }, () => {
+  const overlay = (tag) => `services:\n  git:\n    image: codeberg.org/forgejo/forgejo:\${SILEXGIS_GIT_IMAGE_TAG:-${tag}}\n`;
+
+  /** The ordinary sandbox, with the git overlay pinning `from` at the deployed commit and `to` at the next. */
+  function withGitBox(from, to, env, fn) {
+    withBox((box) => {
+      const origin = join(box.root, 'origin');
+      mkdirSync(join(origin, 'deploy'), { recursive: true });
+      writeFileSync(join(origin, 'deploy', 'docker-compose.git.yml'), overlay(from));
+      git(origin, 'add', 'deploy');
+      git(origin, 'commit', '-q', '-m', 'pinned');
+      git(box.app, 'pull', '-q', '--ff-only');
+      box.old = git(box.app, 'rev-parse', 'HEAD');
+      writeFileSync(join(origin, 'deploy', 'docker-compose.git.yml'), overlay(to));
+      git(origin, 'commit', '-q', '--allow-empty', '-am', 'raised');
+      box.next = git(origin, 'rev-parse', 'HEAD');
+      writeFileSync(join(box.state, 'built'), `${box.old}\n`);
+      writeFileSync(join(box.state, 'running'), `${box.old}\n`);
+      writeFileSync(join(box.app, 'deploy', '.env'), `SILEXGIS_PUBLIC_URL=http://127.0.0.1:9\n${env}`);
+      fn(box);
+    });
+  }
+  const IN_USE = 'COMPOSE_FILE=docker-compose.yml:docker-compose.git.yml\n';
+
+  it('says, before anything is done, that a new patch version cannot be rolled back but by the backup', () => {
+    withGitBox('15.0.14-rootless', '15.0.15-rootless', IN_USE, (box) => {
+      const check = run(box, {}, { args: ['--check'] });
+      assert.equal(check.status, 0, check.out);
+      assert.match(check.stdout, /git server: 15\.0\.14-rootless -> 15\.0\.15-rootless\n/);
+      assert.match(check.stdout, /cannot go back to 15\.0\.14-rootless/);
+      const r = run(box);
+      assert.equal(r.status, 0, r.out);
+      assert.ok(r.stdout.indexOf('git server: 15.0.14') < r.stdout.indexOf('Backup ->'), r.out);
+      assert.doesNotMatch(r.events, /flush-queues/, 'nothing to flush between patch versions');
+    });
+  });
+
+  it('empties the queues after the backup across a major version, and names the git server in a failure', () => {
+    withGitBox('15.0.14-rootless', '16.0.1-rootless', IN_USE, (box) => {
+      const r = run(box, { STANDIN_UP_FAIL: box.next });
+      assert.notEqual(r.status, 0, r.out);
+      assert.match(r.stdout, /\(a new major version\)/);
+      assert.match(r.events, /^exec compose exec -T git forgejo manager flush-queues$/m);
+      assert.ok(r.stdout.indexOf('Backup ->') < r.stdout.indexOf('Emptying the git server'), r.out);
+      assert.match(r.stderr, /the git server too: if 16\.0\.1-rootless has started, 15\.0\.14-rootless will not start/);
+    });
+    withGitBox('15.0.14-rootless', '16.0.1-rootless', IN_USE, (box) => {
+      const r = run(box, { STANDIN_EXEC_FAIL: '1' });
+      assert.equal(r.status, 0, r.out);
+      assert.match(r.stdout, /queues could not be emptied/);
+    });
+  });
+
+  it('says nothing without the overlay, with a tag pinned in .env, or when the pin does not move', () => {
+    for (const [from, to, env] of [
+      ['15.0.14-rootless', '16.0.1-rootless', ''],
+      ['15.0.14-rootless', '16.0.1-rootless', `${IN_USE}SILEXGIS_GIT_IMAGE_TAG=15.0.14-rootless\n`],
+      ['15.0.14-rootless', '15.0.14-rootless', IN_USE],
+    ]) {
+      withGitBox(from, to, env, (box) => {
+        const r = run(box, {}, { args: ['--force'] });
+        assert.equal(r.status, 0, r.out);
+        assert.doesNotMatch(r.out, /git server/);
+        assert.doesNotMatch(r.events, /flush-queues/);
+      });
+    }
   });
 });

@@ -13,6 +13,7 @@ using SilexGis.Domain.Json;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Publishing;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Domain.Settings;
@@ -78,7 +79,7 @@ public static class PipelineEndpoints
         caves.MapGet("/link-options", LinkOptionsAsync)
             .WithName("getPipelineLinkOptions")
             .ProducesProblem(StatusCodes.Status404NotFound)
-            .WithSummary("Whether the caller may link a repository to this cave, and the caving groups they may bind one to.");
+            .WithSummary("Whether the caller may link a repository to this cave, the caving groups they may bind one to, and what the installation's own git server offers; name, when given, is the link's name, from which a repository name is proposed.");
         caves.MapPost("/", CreateAsync)
             .WithName("createPipelineProject")
             .WithValidation<PipelineProjectRequest>()
@@ -103,6 +104,13 @@ public static class PipelineEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Unlinks a repository. The survey it built, and every version of it, stay with the cave; its builds go, kept ones too. Refused while a build of it has not ended: stop the build first. Refused with pipeline_publish.in_progress while a publication of it is being applied. Refused with pipeline_project.kept_builds (409, carrying count) while builds of it are kept, unless deleteKept is true.");
+        projects.MapPut("/{id:guid}/draft-settings", PipelineHostedSource.DraftSettingsAsync)
+            .WithName("setPipelineDraftSettings")
+            .WithValidation<PipelineDraftSettingsRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Who may push a link's branch on the installation's own git server. Needs the right to change where the link fetches from. Answered git_server.not_enabled (409) on an installation without a git server, pipeline_project.not_hosted (409) for a link to an address.");
         projects.MapPost("/{id:guid}/builds", BuildAsync)
             .WithName("buildPipelineProject")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -227,6 +235,7 @@ public static class PipelineEndpoints
                     ToDto(project, own, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)) with
                     {
                         Webhooks = await PipelineLinkWebhookEndpoints.CountsAsync(db, protection, project, rights.Edit, ct),
+                        Hosted = await PipelineHostedSource.HostedOfAsync(db, project, ct),
                     },
                     own, floor, ct),
                 access, ctx, project, shares, ct));
@@ -237,10 +246,12 @@ public static class PipelineEndpoints
 
     private static async Task<Results<Ok<PipelineLinkOptionsDto>, UnauthorizedHttpResult, ProblemHttpResult>> LinkOptionsAsync(
         Guid caveId,
+        string? name,
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
+        IOptions<GitServerOptions> gitServer,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -267,7 +278,9 @@ public static class PipelineEndpoints
             .Select(g => new PipelineCavingGroupDto(g.Id, g.Name))
             .ToListAsync(ct);
         return TypedResults.Ok(new PipelineLinkOptionsDto(
-            await PipelineAccess.CaveWritableAsync(access, ctx, found.Cave!, ct), groups));
+            await PipelineAccess.CaveWritableAsync(access, ctx, found.Cave!, ct),
+            groups,
+            await PipelineHostedSource.LinkOptionsAsync(name, ctx, db, access, protection, gitServer.Value, ct)));
     }
 
     private static async Task<Results<Created<PipelineProjectDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreateAsync(
@@ -282,6 +295,11 @@ public static class PipelineEndpoints
         PipelineTemplateStore templates,
         IAppSettingsService settings,
         Infrastructure.Pipelines.Sharing.PipelineShares shares,
+        IOptions<GitServerOptions> gitServer,
+        GitServerBootstrap gitBootstrap,
+        HostedRepositories hostedRepositories,
+        IGitServer gitServerClient,
+        GitServerSyncQueue gitSync,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -298,6 +316,10 @@ public static class PipelineEndpoints
         }
 
         var cave = found.Cave!;
+        if (PipelineHostedSource.Refusal(request, gitServer.Value) is { } hosted)
+        {
+            return hosted;
+        }
 
         // Given nothing, a link is shown to whom its cave is shown and bound to its cave's club, so
         // whoever works with the cave works with its repository as before. A club named by the
@@ -328,7 +350,7 @@ public static class PipelineEndpoints
         {
             CaveFeatureId = caveId,
             Name = request.Name.Trim(),
-            RepositoryUrl = request.RepositoryUrl.Trim(),
+            RepositoryUrl = (request.RepositoryUrl ?? string.Empty).Trim(),
             Branch = request.Branch.Trim(),
             CreatedBy = ctx.UserId,
             OwnerUserId = ctx.UserId,
@@ -338,12 +360,38 @@ public static class PipelineEndpoints
             Template = settled.Template,
         };
         Apply(project, request, tokens);
+
+        // A repository on the installation's own git server is made, or attached, before the link
+        // is written, and a repository made for it is taken back if writing the link fails.
+        var madeRepository = false;
+        if (request.Hosted is { } wanted)
+        {
+            var (refused, made) = await PipelineHostedSource.PrepareAsync(
+                project, wanted, ctx, db, access, protection, gitBootstrap, hostedRepositories, gitServer.Value, ct);
+            if (refused is not null)
+            {
+                return refused;
+            }
+
+            madeRepository = made;
+        }
+
         db.PipelineProjects.Add(project);
         // The outside addresses the definition names are wired, and those a person may allow allowed;
         // the survey data it reads is allowed by the save that keeps it.
         await SilexGis.Infrastructure.Pipelines.Events.LinkWiring.SettingsSavedAsync(db, project, settled.Definition, ctx.UserId, ct);
         await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception) when (madeRepository)
+        {
+            await hostedRepositories.UndoAsync(project.HostedRepository!, CancellationToken.None);
+            throw;
+        }
+
+        await PipelineHostedSource.LinkedAsync(project, db, gitServerClient, gitSync, clock, ct);
         return TypedResults.Created(
             $"/api/v1/pipeline-projects/{project.Id}",
             await AnswerAsync(db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, shares, ct));
@@ -364,6 +412,9 @@ public static class PipelineEndpoints
         PipelineAutoPublish autoPublish,
         TimeProvider clock,
         Infrastructure.Pipelines.Sharing.PipelineShares shares,
+        IOptions<GitServerOptions> gitServer,
+        HostedRepositories hostedRepositories,
+        GitServerSyncQueue gitSync,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -376,6 +427,11 @@ public static class PipelineEndpoints
         if (found.Problem is { } problem)
         {
             return problem;
+        }
+
+        if (PipelineHostedSource.Refusal(request, gitServer.Value, found.Value) is { } hosted)
+        {
+            return hosted;
         }
 
         // The link's row is held to the end of the save, as the mode route and a publication's apply
@@ -395,8 +451,13 @@ public static class PipelineEndpoints
         var project = found.Value!;
         var cave = found.Cave!;
         var branch = request.Branch.Trim();
-        var url = request.RepositoryUrl.Trim();
-        var username = NormalisedUsername(request.Username);
+
+        // A hosted link keeps the server's address and carries no user name and no token: the
+        // request was refused above if it asked otherwise.
+        var hostedLink = project.HostedRepository is not null;
+        var url = hostedLink ? project.RepositoryUrl : (request.RepositoryUrl ?? string.Empty).Trim();
+        var username = hostedLink ? null : NormalisedUsername(request.Username);
+        var oldBranch = project.Branch;
 
         // Which right a save needs is decided by what it changes. The address, the branch, the
         // user name and the token choose which repository is trusted and built in the owner's
@@ -520,6 +581,17 @@ public static class PipelineEndpoints
         await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
+        if (hostedLink)
+        {
+            // Its branch's rule follows the branch; who may reach it follows its audience and club.
+            if (anotherBranch)
+            {
+                await hostedRepositories.BranchChangedAsync(project, oldBranch, ct);
+            }
+
+            await gitSync.NowAsync(ct);
+        }
+
         return TypedResults.Ok(await AnswerAsync(
             db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, shares, ct, PipelineAutoPublish.Word(published)));
     }
@@ -532,6 +604,7 @@ public static class PipelineEndpoints
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
         PublicationCleanup cleanup,
+        HostedRepositories hostedRepositories,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -604,6 +677,13 @@ public static class PipelineEndpoints
 
         await transaction.CommitAsync(ct);
         await cleanup.DeleteAsync(leftOver, ct);
+
+        // Its caves stay in its repository's set; the repository is archived when it was the last link.
+        if (found.Value!.HostedRepository is { } repository)
+        {
+            await hostedRepositories.UnlinkedAsync(repository, found.Value.Branch, ct);
+        }
+
         return TypedResults.NoContent();
     }
 
@@ -788,6 +868,7 @@ public static class PipelineEndpoints
             {
                 AutoPublish = autoPublish,
                 Webhooks = await PipelineLinkWebhookEndpoints.CountsAsync(db, protection, project, rights.Edit, ct),
+                Hosted = await PipelineHostedSource.HostedOfAsync(db, project, ct),
             },
             cave, floor, ct);
         return await PipelineShareEndpoints.WithSharesAsync(answer, access, ctx, project, shares, ct);

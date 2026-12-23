@@ -33,7 +33,7 @@ namespace SilexGis.Infrastructure.Pipelines.Steps;
 public sealed class GitFetchStep(
     SilexGisDbContext db,
     GitRemote git,
-    IPipelineTokenProtector tokens,
+    PipelineSources sources,
     PipelineArtefactStore store,
     IOptions<PipelineOptions> options) : IApiStep
 {
@@ -70,7 +70,7 @@ public sealed class GitFetchStep(
         var shortCut = false;
         try
         {
-            var source = Source(project);
+            var source = await sources.OfAsync(project, token);
             var wanted = asked ?? await git.HeadAsync(source, work, token);
             context.Progress.Report(new StepProgress(request.AttemptId, 0.1, "Fetching the commit.", DateTimeOffset.UtcNow));
             if (run.RetryFromStep != PipelineEngine.FetchStepId && await StoredSnapshotAsync(project.Id, run.Id, wanted, token) is { } stored)
@@ -169,17 +169,6 @@ public sealed class GitFetchStep(
             JsonSerializer.SerializeToElement(data, JsonSerializerOptions.Web));
     }
 
-    private GitSource Source(PipelineProject project)
-    {
-        string? token = null;
-        if (project.ProtectedToken is { } stored)
-        {
-            token = tokens.Unprotect(stored)
-                ?? throw new PipelineGitException(TokenUnreadableCode, "The project's token can no longer be read on this server; enter it again.");
-        }
-
-        return new GitSource(project.RepositoryUrl, project.Branch, project.Username, token);
-    }
 
     /// <summary>The stored snapshot of <paramref name="commit"/> from one of the project's recent fetches, when it is still in the store.</summary>
     private async Task<PipelineArtefact?> StoredSnapshotAsync(Guid projectId, Guid runId, string commit, CancellationToken ct)

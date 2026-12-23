@@ -933,6 +933,7 @@ public sealed class PipelineSeveralCavesTests(PostgresFixture postgres) : IAsync
             new("POST", R + "/scale-change", r + "/scale-change"),
             new("POST", P + "/publications", p + "/publications", new { release = 1 }),
             new("PUT", P + "/publish-mode", p + "/publish-mode", new { mode = "manual" }),
+            new("PUT", P + "/draft-settings", p + "/draft-settings", new { protectBranch = false }),
             new("PUT", P + "/targets/{targetId}/cave", p + "/targets/main/cave", new { caveId = caveB }),
             new("DELETE", P + "/targets/{targetId}/cave", p + "/targets/" + Second + "/cave"),
             // The outside addresses the link may name, and allowing or withdrawing one.

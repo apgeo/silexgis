@@ -75,6 +75,53 @@ export const FLYBY_BUNDLE_MAX_MARKERS = 1000;
 export const FLYBY_BUNDLE_PHOTOS_LAYER: FlybyLayerKey = 'photos';
 
 /**
+ * How a bundle shows the photographs taken at stations. Every member left out is the server's
+ * default — the bundle as it was always made: 40 photographs at most, the ones the camera passes
+ * nearest; JPEG files no longer than 2,000 pixels on a side; each as wide as a fifth of the nearest
+ * the camera comes to it, up while the camera is within twelve and a half of its widths and for
+ * two seconds at the least, fading in and out over half a second; and no title.
+ */
+export interface FlybyBundlePhotoSettings {
+  /** How many photographs the bundle shows at most. */
+  maxPhotos: number;
+  /** The longest side of a photograph's file, in pixels. */
+  longestSidePx: number;
+  /** How near the camera is while a photograph is shown, in widths of the photograph. */
+  nearWidths: number;
+  /** How long every photograph is up at the least, in seconds. */
+  minSeconds: number;
+  /** How long a photograph takes to appear and to go, in seconds. */
+  fadeSeconds: number;
+  /** How wide a photograph is, as a share of the nearest the camera comes to it. */
+  widthShare: number;
+  /** Whether each photograph's title is written above it. */
+  titles: boolean;
+}
+
+/** The settings a bundle shows its photographs by when the request says none: the server's own defaults. */
+export const FLYBY_BUNDLE_PHOTO_DEFAULTS: Readonly<FlybyBundlePhotoSettings> = Object.freeze({
+  maxPhotos: 40,
+  longestSidePx: 2000,
+  nearWidths: 12.5,
+  minSeconds: 2,
+  fadeSeconds: 0.5,
+  widthShare: 0.2,
+  titles: false,
+});
+
+/** The bounds the server holds each number of the photographs' settings to, both ends taken. */
+export const FLYBY_BUNDLE_PHOTO_BOUNDS: Readonly<
+  Record<Exclude<keyof FlybyBundlePhotoSettings, 'titles'>, { min: number; max: number }>
+> = Object.freeze({
+  maxPhotos: { min: 1, max: 100 },
+  longestSidePx: { min: 320, max: 2400 },
+  nearWidths: { min: 2, max: 50 },
+  minSeconds: { min: 0, max: 30 },
+  fadeSeconds: { min: 0, max: 5 },
+  widthShare: { min: 0.05, max: 1 },
+});
+
+/**
  * The share of the flight a reveal takes: the caves have all appeared when four fifths of it are
  * over, and stand whole for the rest.
  */
@@ -399,6 +446,8 @@ export interface FlybyBundleAsk {
   reveal?: FlybyBundleRevealBy | null;
   /** By date, what the counter shows and how the time is shared out; not used by distance. */
   revealDate?: FlybyBundleRevealDateOptions;
+  /** How the photographs taken at stations are shown; left out, or any member of it, the defaults. */
+  photoSettings?: Partial<FlybyBundlePhotoSettings>;
 }
 
 /** Why a bundle cannot be made of a flyby as it stands; null when it can. */
@@ -530,6 +579,7 @@ export function flybyBundleRequest(ask: FlybyBundleAsk): {
       ? {
           caves: photoCaves,
           shown: switchedAtOnce(pictures.shown, last),
+          ...photoSettingsAsked(ask.photoSettings),
         }
       : null;
   const reveal = ask.reveal && !tooLong ? revealOver(ask.reveal, texts(), schedule, ask.revealDate) : null;
@@ -558,6 +608,21 @@ export function flybyBundleRequest(ask: FlybyBundleAsk): {
     omissions: FLYBY_BUNDLE_OMISSIONS.filter((omission) => omissions.has(omission)),
     refusal,
   };
+}
+
+/**
+ * The photographs' settings as the request says them: only those that differ from the server's
+ * defaults, so a request with none chosen reads as it always did.
+ */
+function photoSettingsAsked(chosen: Partial<FlybyBundlePhotoSettings> | undefined): Partial<FlybyBundlePhotoSettings> {
+  const asked: Partial<FlybyBundlePhotoSettings> = {};
+  for (const key of Object.keys(FLYBY_BUNDLE_PHOTO_DEFAULTS) as (keyof FlybyBundlePhotoSettings)[]) {
+    const value = chosen?.[key];
+    if (value !== undefined && value !== FLYBY_BUNDLE_PHOTO_DEFAULTS[key]) {
+      Object.assign(asked, { [key]: value });
+    }
+  }
+  return asked;
 }
 
 /**

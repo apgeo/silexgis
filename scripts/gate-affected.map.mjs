@@ -314,6 +314,8 @@ export const groups = {
     'AuthFlowTests', 'CredentialRevocationTests', 'EmailVerificationTests', 'ExternalAuthTests',
     'MfaAndRateLimitTests', 'PerMinuteLimitTests', 'ProfileVisibilityTests', 'ProxyHopsCheckTests',
     'SignInProtectionTests', 'StartupSettingsTests', 'TestLoginTests', 'TestLoginRealDataGuardTests', 'TrustedProxyTests', 'TwoFactorChannelTests',
+    // A lock or a deletion queues the git server's reconciliation, which suspends or closes the git account.
+    'AccountStandingGitTests',
     // Walks the endpoint table: every route reading a JSON body runs a registered validator.
     'RequestValidationCoverageTests',
     // Bodies past a column, an undefined audience, null members, unbounded lists, wildcard search.
@@ -582,6 +584,8 @@ export const groups = {
     // Public shares of published files: the gate every public read passes, the anonymous page and
     // file routes, making, changing and withdrawing a share, and the full administrators' part.
     'PipelineShareGateTests', 'PipelinePublicShareRouteTests', 'PipelineShareTests', 'PipelineShareAdminTests',
+    // What a full administrator looked at: a later publication or a change of words marks an open share.
+    'PipelineShareLookTests',
     // A repository's survey data: the update that holds the outbox, the addresses, the shares and it, its export read once allowed, the
     // names and sessions it gives bound to the roster and to trips, and its model's entrance and
     // continuation stations bound to the cave's entrances and leads, with no position leaving.
@@ -592,6 +596,28 @@ export const groups = {
     // The three together through the whole server: read, bound, told and shared, and none of it
     // leaving once the cave is protected.
     'PipelineDataOutEndToEndTests',
+    'GitRemoteTrustTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineGitServerMigrationTests',
+  ],
+  // The installation's own git server: its settings, the client against a running one, the
+  // accounts and tokens made through it and kept in step with the rows, a person's standing
+  // reaching their git account, and the routes answering while it is switched off.
+  gitServer: [
+    // The overlay's own image: what it closes, what an ordinary account can reach on it, its quota.
+    'GitServerHardeningTests', 'GitServerOrdinaryAccountTests', 'GitServerQuotaTests',
+    'GitServerContainerTests', 'GitServerOptionsTests', 'PipelineGitServerMigrationTests',
+    'GitAccessNotEnabledTests', 'GitAccountEndpointsTests', 'GitTokenEndpointsTests',
+    'GitTokenReconcileTests', 'AccountStandingGitTests', 'ForgejoGitServerAccountTests',
+    'OptionsDocumentationTests', 'EnumBindingTests',
+    // A hosted link's source while the server is off, and what git is allowed to reach.
+    'PipelineHostedSourceNotEnabledTests', 'GitRemoteTrustTests',
+    // Hosted repositories and who may read, write and push them.
+    'HostedLinkTests', 'HostedRepositoryCavesTests', 'GitServerAccessSyncTests', 'GitServerInventoryTests',
+    'GitServerBootstrapTests', 'GitServerStalenessTests', 'GitServerAdminEndpointsTests', 'PipelineLinkRightsParityTests',
+    'HostedFetchClassificationTests', 'ForgejoGitServerRepositoryTests', 'GitServerContractTests', 'GitServerAccessEndToEndTests',
+    // A hosted link's builds held to the repository's caves, the run's repairs, the live-token rule,
+    // a refused service sign-in, a leftover account, and the surface the server's client shows.
+    'HostedLinkFloorTests', 'HostedRepositoryRepairTests', 'GitTokenLiveRuleTests', 'GitServerSignInRefusedTests',
+    'GitAccountLeftoverTests', 'GitServerSurfaceTests',
   ],
   // The survey compiler, for a device's upload and a build's compile alike: what confines a compile
   // (Landlock through setpriv or the launcher, bubblewrap), the launcher, the turns at it, the time
@@ -699,6 +725,7 @@ export const areas = {
   'server/src/SilexGis.Api/Features/Filters/': 'filters',
   'server/src/SilexGis.Api/Features/Geofiles/': 'geofiles',
   'server/src/SilexGis.Api/Features/GeoreferencedMaps/': 'georeferencedMaps',
+  'server/src/SilexGis.Api/Features/GitAccess/': 'gitServer',
   'server/src/SilexGis.Api/Features/Graph/': 'graph',
   'server/src/SilexGis.Api/Features/History/': 'history',
   'server/src/SilexGis.Api/Features/Import/': 'imports',
@@ -741,6 +768,7 @@ export const areas = {
   'server/src/SilexGis.Domain/Calendar/': 'calendar',
   'server/src/SilexGis.Domain/Catalogue/': 'catalogue',
   'server/src/SilexGis.Domain/Documents/': 'documents',
+  'server/src/SilexGis.Domain/GitAccess/': 'gitServer',
   'server/src/SilexGis.Domain/Pipelines/': 'pipelines',
   // The one canonical JSON form: a build step's reuse key and a point-cloud recipe's parameter hash.
   'server/src/SilexGis.Domain/Json/': [...groups.pipelines, ...groups.surveys],
@@ -774,6 +802,7 @@ export const areas = {
   // Infrastructure areas
   'server/src/SilexGis.Infrastructure/Catalogue/': 'catalogue',
   'server/src/SilexGis.Infrastructure/Documents/': 'documents',
+  'server/src/SilexGis.Infrastructure/GitServer/': 'gitServer',
   'server/src/SilexGis.Infrastructure/Pipelines/': 'pipelines',
   // The pipeline file's reader and validator and the template check: a library of their own, which
   // the infrastructure layer and the command-line checker both reference.
@@ -801,6 +830,8 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Import/': 'imports',
   'server/src/SilexGis.Infrastructure/Import/ProximitySql.cs': 'proximity',
   'server/src/SilexGis.Infrastructure/Jobs/': 'jobs',
+  // The account export carries the git account and its tokens' names.
+  'server/src/SilexGis.Infrastructure/Jobs/AccountDataExportHandler.cs': [...groups.jobs, 'GitAccountEndpointsTests'],
   'server/src/SilexGis.Infrastructure/Jobs/CavePotentialRunHandler.cs': 'cavePotential',
   // The two jobs that belong to terrain: running a build, and sweeping the rasters no build names.
   'server/src/SilexGis.Infrastructure/Jobs/TerrainBuildHandler.cs': 'terrain',
@@ -938,12 +969,14 @@ export const crossCutting = {
     'FeatureSetTests', 'FeatureShareTests', 'FeatureTests', 'FeatureTypeWriteTests',
     'FileAttachmentTests', 'FileImportReviewHoldTests', 'FlybyBlenderBundleApiTests',
     'GeofileCaveLinkTests', 'GeofileTests', 'GeoreferencedMapCaveLinkTests',
-    'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GraphSearchTests',
-    'HistoryRestoreTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
-    'MaintenanceSweepTests', 'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests',
-    'MapPassageDepthTests', 'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
-    'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
-    'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
+    'GeoreferencedMapSourceTests', 'GeoreferencedMapTests', 'GitAccessNotEnabledTests',
+    'GitServerAdminEndpointsTests', 'GitServerContainerTests', 'GitServerHardeningTests',
+    'GitServerOrdinaryAccountTests', 'GitTokenReconcileTests', 'GraphSearchTests',
+    'HistoryRestoreTests', 'HostedLinkTests', 'HostedRepositoryCavesTests', 'HypsometryTests',
+    'ImmichPhotoLibraryTests', 'MaintenanceSweepTests', 'MapBackgroundDocumentChoiceTests',
+    'MapLayerKindTests', 'MapPassageDepthTests', 'MapSymbolSettingsTests', 'MapViewTests',
+    'NotificationHealthTests', 'PermissionGroupCrudTests', 'PhotoGalleryTests',
+    'PhotoImportTests', 'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
     'PhotoLibraryEndpointTests', 'PhotoLibrarySearchEndpointTests', 'PhotoLibraryTests',
     'PipelineAdminRouteTests', 'PipelineArtefactRouteTests', 'PipelineAutoPublishTests',
     'PipelineDataPublishTests', 'PipelineDataRightsTests', 'PipelineKeptBuildTests',
@@ -1010,29 +1043,30 @@ export const crossCutting = {
     'FilterWorldListParityTests', 'FlybyBlenderBundleApiTests', 'GeofileCaveLinkTests',
     'GeofileReplaceTests', 'GeofileTests', 'GeoreferencedMapCaveLinkTests',
     'GeoreferencedMapSheetTests', 'GeoreferencedMapSourceTests',
-    'GeoreferencedMapStationPointTests', 'GeoreferencedMapTests', 'GraphDisclosureTests',
-    'GraphParityTests', 'GraphRelationParityTests', 'HiddenRowCapTests', 'HistoryRestoreTests',
-    'HistoryTests', 'HypsometryTests', 'KarstLinkExportTests', 'MapClusterConfigurationTests',
-    'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests', 'MapPassageDepthTests',
-    'MapPointPatternTests', 'MapWindowMembershipTests', 'PhotoBytesProtectionTests',
-    'PhotoImportTests', 'PhotoLibraryEndpointTests', 'PipelineAdminRouteTests',
-    'PipelineAdoptionTests', 'PipelineArtefactRouteTests', 'PipelineCaveRecordTests',
-    'PipelineDataOutEndToEndTests', 'PipelineDataRightsTests', 'PipelineEndToEndPublishTests',
-    'PipelineFileBuildTests', 'PipelineKeptBuildTests', 'PipelineLatestPerTargetTests',
-    'PipelineLatestRouteTests', 'PipelineLeadBindingTests', 'PipelineLeadProtectionTests',
-    'PipelineLinkWiringTests', 'PipelineModelUnreadableTests', 'PipelineOwnerTests',
-    'PipelineProjectTests', 'PipelinePublicShareRouteTests', 'PipelinePublishTests',
-    'PipelinePublishedVersionTests', 'PipelineReleaseCompareTests', 'PipelineReleaseTests',
-    'PipelineRetentionReleaseTests', 'PipelineRightsTests', 'PipelineRunTests',
-    'PipelineSeveralCavesTests', 'PipelineSeveralTargetsTests', 'PipelineShareAdminTests',
-    'PipelineShareGateTests', 'PipelineShareTests', 'PipelineSlotDocumentTests',
-    'PipelineSlotLayerTests', 'PipelineSlotModelTests', 'PipelineSlotProvenanceTests',
-    'PipelineSlotSheetTests', 'PipelineTemplateTests', 'PipelineTherionBuildTests',
-    'PipelineTrialBuildTests', 'PipelineWebhookProtectionTests', 'PlacePointProtectionTests',
-    'PlacePointWriteTests', 'PlaceStationProtectionTests', 'PlaceStationTests',
-    'PolygonMorphometryTests', 'ProcessingProfileUseTests', 'ProtectedCaveSlotDocumentTests',
-    'ProtectionDepthTests', 'PublicTripCachingTests', 'PublicTripDepthPlacesTests',
-    'PublicTripDiagnosticsTests', 'PublicTripMomentPicturesTests',
+    'GeoreferencedMapStationPointTests', 'GeoreferencedMapTests', 'GitServerAccessSyncTests',
+    'GraphDisclosureTests', 'GraphParityTests', 'GraphRelationParityTests', 'HiddenRowCapTests',
+    'HistoryRestoreTests', 'HistoryTests', 'HostedRepositoryCavesTests', 'HypsometryTests',
+    'KarstLinkExportTests', 'MapClusterConfigurationTests', 'MapDensityTests', 'MapFilterTests',
+    'MapKarstIndexTests', 'MapPassageDepthTests', 'MapPointPatternTests',
+    'MapWindowMembershipTests', 'PhotoBytesProtectionTests', 'PhotoImportTests',
+    'PhotoLibraryEndpointTests', 'PipelineAdminRouteTests', 'PipelineAdoptionTests',
+    'PipelineArtefactRouteTests', 'PipelineCaveRecordTests', 'PipelineDataOutEndToEndTests',
+    'PipelineDataRightsTests', 'PipelineEndToEndPublishTests', 'PipelineFileBuildTests',
+    'PipelineHostedSourceNotEnabledTests', 'PipelineKeptBuildTests',
+    'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests', 'PipelineLeadBindingTests',
+    'PipelineLeadProtectionTests', 'PipelineLinkWiringTests', 'PipelineModelUnreadableTests',
+    'PipelineOwnerTests', 'PipelineProjectTests', 'PipelinePublicShareRouteTests',
+    'PipelinePublishTests', 'PipelinePublishedVersionTests', 'PipelineReleaseCompareTests',
+    'PipelineReleaseTests', 'PipelineRetentionReleaseTests', 'PipelineRightsTests',
+    'PipelineRunTests', 'PipelineSeveralCavesTests', 'PipelineSeveralTargetsTests',
+    'PipelineShareAdminTests', 'PipelineShareGateTests', 'PipelineShareTests',
+    'PipelineSlotDocumentTests', 'PipelineSlotLayerTests', 'PipelineSlotModelTests',
+    'PipelineSlotProvenanceTests', 'PipelineSlotSheetTests', 'PipelineTemplateTests',
+    'PipelineTherionBuildTests', 'PipelineTrialBuildTests', 'PipelineWebhookProtectionTests',
+    'PlacePointProtectionTests', 'PlacePointWriteTests', 'PlaceStationProtectionTests',
+    'PlaceStationTests', 'PolygonMorphometryTests', 'ProcessingProfileUseTests',
+    'ProtectedCaveSlotDocumentTests', 'ProtectionDepthTests', 'PublicTripCachingTests',
+    'PublicTripDepthPlacesTests', 'PublicTripDiagnosticsTests', 'PublicTripMomentPicturesTests',
     'PublicTripPlannedReturnTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
     'PublishedNamesNowhereTests', 'PublishedSurveyBoundsTests', 'RegistryStatisticsTests',
     'RelativeAltitudeTests', 'RequestValidationGapTests', 'ResLinkApiTests',

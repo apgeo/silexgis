@@ -205,6 +205,7 @@ public sealed class AccountDataExportHandler(SilexGisDbContext db, IFileStore fi
                 }, ct);
             }
 
+            await WriteEntryAsync(archive, "git-access.json", await GitAccessAsync(userId, ct), ct);
             await WriteEntryAsync(archive, "content.json", await ContentInventoryAsync(userId, ct), ct);
             await WriteEntryAsync(archive, "reading.json", await ReadingHistoryAsync(userId, ct), ct);
             await WriteReadmeAsync(archive, ct);
@@ -264,6 +265,24 @@ public sealed class AccountDataExportHandler(SilexGisDbContext db, IFileStore fi
                            on file.DocumentVersionId equals version.Id
                        where version.UploadedBy == userId
                        select new { file.Id, file.OriginalName, file.SizeBytes, file.CreatedAt })
+            .ToListAsync(ct),
+    };
+
+    /// <summary>
+    /// The person's account on the installation's git server and their tokens for it: the name they
+    /// chose, the labels they gave, and the dates. Never a token — none is kept to give — and nothing
+    /// of the git server's own numbers.
+    /// </summary>
+    private async Task<object> GitAccessAsync(Guid userId, CancellationToken ct) => new
+    {
+        Account = await db.GitAccounts.AsNoTracking()
+            .Where(a => a.UserId == userId)
+            .Select(a => new { a.Username, State = a.State.ToString(), a.CreatedAt })
+            .FirstOrDefaultAsync(ct),
+        Tokens = await db.GitTokens.AsNoTracking()
+            .Where(t => t.UserId == userId)
+            .OrderBy(t => t.CreatedAt)
+            .Select(t => new { t.Name, Access = t.Access.ToString(), t.LastEight, t.CreatedAt, t.ExpiresAt, t.RevokedAt })
             .ToListAsync(ct),
     };
 
@@ -347,6 +366,8 @@ public sealed class AccountDataExportHandler(SilexGisDbContext db, IFileStore fi
               preferences.json  notification and interface settings, and the caves you watch
               caver.json          your entry in the roster of people
               caving-groups.json  the caving groups you belong to
+              git-access.json   your account on this installation's git server and your
+                                git tokens' names and dates (never a token itself)
               content.json      what you have authored: identifiers, names and dates, and
                                 your saved filters in full
               reading.json      when you took a copy of a document, and which one

@@ -166,6 +166,20 @@ public class PipelineProject : ITimestamped, IProtectedEntity
     /// </remarks>
     public string? EventEndpoints { get; set; }
 
+    /// <summary>
+    /// The repository on the installation's own git server this link builds, or null for a
+    /// repository at an address somebody typed. A hosted link stores no token: it is fetched from the
+    /// server's internal address with a credential only the server's administration holds.
+    /// </summary>
+    public string? HostedRepository { get; set; }
+
+    /// <summary>
+    /// Who may push the link's branch on the installation's git server, where the branch is always
+    /// protected: false, SilexGIS and the people who may change what the link builds; true, SilexGIS
+    /// alone.
+    /// </summary>
+    public bool ProtectBranch { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

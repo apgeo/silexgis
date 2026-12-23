@@ -7,9 +7,11 @@
 //   - the application and the web server report whether they are healthy, and the web server waits
 //     for the application, so `docker compose up` does not announce success over a front that has
 //     nothing behind it;
-//   - the compose files still resolve together, for the combinations an installation uses.
+//   - the compose files still resolve together, for the combinations an installation uses;
+//   - the installation's own git server publishes nothing and reaches nothing by default, runs with
+//     no capability and within limits, and the web server in front of it refuses its administration.
 //
-// The last group runs `docker compose config` and is skipped on a machine that has no compose.
+// The groups that run `docker compose config` are skipped on a machine that has no compose.
 //
 // Run with the rest: `node --test "deploy/**/*.test.mjs"`.
 import assert from 'node:assert/strict';
@@ -97,32 +99,35 @@ describe('the application and the web server report their health', () => {
   });
 });
 
+// Values for the settings the files insist on (`${NAME:?…}`); none is used for anything but
+// letting the file resolve.
+const required = {
+  SILEXGIS_DB_PASSWORD: 'x',
+  SILEXGIS_DOMAIN: 'caves.example.org',
+  SILEXGIS_TLS_EMAIL: 'admin@example.org',
+  SILEXGIS_TERRAIN_DIR: '/srv/terrain-tiles',
+  SILEXGIS__Terrain__BakeEnabled: 'true',
+  SILEXGIS__SurveyCompiler__Mode: 'service',
+  SILEXGIS__SurveyCompiler__ServiceSecret: 'x',
+  SILEXGIS__Analysis__Whitebox__Mode: 'service',
+  SILEXGIS__Scans__ProcessingEnabled: 'true',
+  SILEXGIS_PGADMIN_PASSWORD: 'x',
+  SILEXGIS_PGADMIN_EMAIL: 'admin@example.org',
+  SILEXGIS_OTEL_API_KEY: 'x',
+  SILEXGIS_IMMICH_VERSION: 'v3.0.0',
+  SILEXGIS_IMMICH_DB_PASSWORD: 'x',
+  SILEXGIS_IMMICH_LIBRARY_DIR: '/srv/photos',
+  SILEXGIS_PHOTOPRISM_VERSION: '260101',
+  SILEXGIS_PHOTOPRISM_ADMIN_PASSWORD: 'long-enough-password',
+  SILEXGIS_PHOTOPRISM_LIBRARY_DIR: '/srv/photos',
+  SILEXGIS_GIT_PUBLIC_URL: 'https://git.caves.example.org',
+  SILEXGIS_GIT_SERVICE_PASSWORD: 'x',
+  SILEXGIS_GIT_DOMAIN: 'git.caves.example.org',
+};
+
 describe('the compose files resolve together', () => {
   const compose = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' });
   const available = compose.status === 0;
-
-  // Values for the settings the files insist on (`${NAME:?…}`); none is used for anything but
-  // letting the file resolve.
-  const required = {
-    SILEXGIS_DB_PASSWORD: 'x',
-    SILEXGIS_DOMAIN: 'caves.example.org',
-    SILEXGIS_TLS_EMAIL: 'admin@example.org',
-    SILEXGIS_TERRAIN_DIR: '/srv/terrain-tiles',
-    SILEXGIS__Terrain__BakeEnabled: 'true',
-    SILEXGIS__SurveyCompiler__Mode: 'service',
-    SILEXGIS__SurveyCompiler__ServiceSecret: 'x',
-    SILEXGIS__Analysis__Whitebox__Mode: 'service',
-    SILEXGIS__Scans__ProcessingEnabled: 'true',
-    SILEXGIS_PGADMIN_PASSWORD: 'x',
-    SILEXGIS_PGADMIN_EMAIL: 'admin@example.org',
-    SILEXGIS_OTEL_API_KEY: 'x',
-    SILEXGIS_IMMICH_VERSION: 'v3.0.0',
-    SILEXGIS_IMMICH_DB_PASSWORD: 'x',
-    SILEXGIS_IMMICH_LIBRARY_DIR: '/srv/photos',
-    SILEXGIS_PHOTOPRISM_VERSION: '260101',
-    SILEXGIS_PHOTOPRISM_ADMIN_PASSWORD: 'long-enough-password',
-    SILEXGIS_PHOTOPRISM_LIBRARY_DIR: '/srv/photos',
-  };
 
   const combinations = {
     'the base file alone': ['docker-compose.yml'],
@@ -140,35 +145,153 @@ describe('the compose files resolve together', () => {
       'docker-compose.otel.yml',
       'docker-compose.dbport.yml',
       'docker-compose.tls.yml',
+      'docker-compose.git.yml',
+      'docker-compose.git-tls.yml',
     ],
     'with telemetry': ['docker-compose.yml', 'docker-compose.otel.yml'],
     'with Immich': ['docker-compose.yml', 'docker-compose.immich.yml'],
     'with PhotoPrism': ['docker-compose.yml', 'docker-compose.photoprism.yml'],
+    'with the git server': ['docker-compose.yml', 'docker-compose.git.yml'],
+    'with the git server on a port': ['docker-compose.yml', 'docker-compose.git.yml', 'docker-compose.git-port.yml'],
+    'with the git server behind TLS': [
+      'docker-compose.yml',
+      'docker-compose.tls.yml',
+      'docker-compose.git.yml',
+      'docker-compose.git-tls.yml',
+    ],
   };
 
   for (const [name, files] of Object.entries(combinations)) {
     it(name, { skip: available ? false : 'docker compose is not installed' }, () => {
-      // The files name `.env` as an env_file, so it must exist beside them; a scratch copy keeps the
-      // working tree clean. Build contexts are not read by `config`.
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sx-compose-'));
-      try {
-        for (const file of composeFiles) fs.copyFileSync(path.join(deployDir, file), path.join(dir, file));
-        fs.copyFileSync(path.join(deployDir, '.env.example'), path.join(dir, '.env'));
-        const result = spawnSync('docker', ['compose', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'], {
-          cwd: dir,
-          encoding: 'utf8',
-          env: { ...process.env, ...required, COMPOSE_FILE: '' },
-          maxBuffer: 16 * 1024 * 1024,
-        });
-        assert.equal(result.status, 0, result.stderr);
-        // The API parses uploaded files of many kinds; whichever overlays run, it keeps no Linux
-        // capability and cannot gain privileges, as resolved rather than as written in one file.
-        const api = JSON.parse(result.stdout).services.api;
-        assert.deepEqual(api.cap_drop, ['ALL'], 'the api service drops every capability');
-        assert.ok(api.security_opt?.includes('no-new-privileges:true'), 'the api service may not gain privileges');
-      } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
+      // The API parses uploaded files of many kinds; whichever overlays run, it keeps no Linux
+      // capability and cannot gain privileges, as resolved rather than as written in one file.
+      const api = resolve(files).services.api;
+      assert.deepEqual(api.cap_drop, ['ALL'], 'the api service drops every capability');
+      assert.ok(api.security_opt?.includes('no-new-privileges:true'), 'the api service may not gain privileges');
     });
   }
+});
+
+/**
+ * The configuration `docker compose config` resolves from the files, in a scratch copy of the
+ * deployment folder: the files name `.env` as an env_file, so it must exist beside them, and the
+ * working tree stays clean. Build contexts are not read by `config`.
+ */
+function resolve(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sx-compose-'));
+  try {
+    for (const file of composeFiles) fs.copyFileSync(path.join(deployDir, file), path.join(dir, file));
+    fs.copyFileSync(path.join(deployDir, '.env.example'), path.join(dir, '.env'));
+    const result = spawnSync('docker', ['compose', ...files.flatMap((f) => ['-f', f]), 'config', '--format', 'json'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...required, COMPOSE_FILE: '' },
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const composeAvailable = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
+
+// The git server holds survey sources with fixed points and accepts pushes from every member who has
+// an account on it. As written, then as resolved with each way of reaching it.
+describe('the git server overlay', () => {
+  const git = servicesOf(read('docker-compose.git.yml')).git;
+  const port = servicesOf(read('docker-compose.git-port.yml')).git;
+
+  it('publishes no port of its own', () => {
+    assert.ok(!/^    ports:/m.test(git), 'the git service publishes a port in the base overlay');
+    assert.ok(!/^\s+expose:/m.test(git), 'the git service exposes a port in the base overlay');
+  });
+
+  it('sits on an internal network only', () => {
+    assert.match(git, /^    networks: \[git\]\s*$/m);
+    assert.match(read('docker-compose.git.yml'), /^networks:\n  git:\n(?:    #.*\n)*    internal: true\s*$/m);
+  });
+
+  it('runs with no capability, no new privileges, a memory and a process limit and a health check', () => {
+    assert.match(git, /^    cap_drop: \[ALL\]\s*$/m);
+    assert.match(git, /^    security_opt: \["no-new-privileges:true"\]\s*$/m);
+    assert.match(git, /^    mem_limit: \$\{SILEXGIS_GIT_MEMORY:-\d+[mg]\}\s*$/m, 'a fixed memory limit, never a share of the machine');
+    assert.match(git, /^    pids_limit: \d+\s*$/m);
+    assert.match(git, /^    healthcheck:\s*$/m);
+    assert.match(git, /\/api\/healthz/);
+  });
+
+  it('pins the image to an exact version', () => {
+    assert.match(git, /^    image: codeberg\.org\/forgejo\/forgejo:\$\{SILEXGIS_GIT_IMAGE_TAG:-\d+\.\d+\.\d+-rootless\}\s*$/m);
+  });
+
+  it('publishes on this machine only, unless told otherwise, in the port overlay', () => {
+    assert.match(port, /"\$\{SILEXGIS_GIT_BIND:-127\.0\.0\.1\}:\$\{SILEXGIS_GIT_PORT:-\d+\}:3000"/);
+  });
+
+  it('is refused its administration by the TLS site', () => {
+    const site = read('caddy/git.caddy').replace(/^\s*#.*$/gm, '');
+    assert.match(site, /^import \/etc\/caddy\/Caddyfile\.app\s*$/m, 'the application\'s site is taken in unchanged');
+    const matcher = /^\s*@administration path (.+)$/m.exec(site);
+    assert.ok(matcher, 'a matcher for the administration routes');
+    const paths = matcher[1].trim().split(/\s+/);
+    for (const prefix of ['/api/v1/admin', '/admin', '/-/admin']) {
+      assert.ok(paths.includes(prefix) && paths.includes(`${prefix}/*`), `${prefix} is not refused`);
+    }
+    assert.match(site, /^\s*respond @administration 404\s*$/m);
+    assert.ok(site.indexOf('respond @administration') < site.indexOf('reverse_proxy git:3000'), 'refused before it is proxied');
+  });
+
+  it('refuses the git server\'s internal routes too, which nobody outside needs', () => {
+    // Forgejo serves its internal routes on the same port, guarded by a token every copy of its
+    // volume holds; from outside they are refused like the administration.
+    const site = read('caddy/git.caddy').replace(/^\s*#.*$/gm, '');
+    const paths = /^\s*@administration path (.+)$/m.exec(site)[1].trim().split(/\s+/);
+    assert.ok(paths.includes('/api/internal') && paths.includes('/api/internal/*'), '/api/internal is not refused');
+    const install = fs.readFileSync(path.join(deployDir, '..', 'docs', 'INSTALL.md'), 'utf8');
+    assert.match(install, /`\/api\/internal`/, 'the guide names it for a proxy of one\'s own');
+  });
+
+  const resolved = { skip: composeAvailable ? false : 'docker compose is not installed' };
+
+  it('resolves with nothing published and the application on both networks', resolved, () => {
+    const config = resolve(['docker-compose.yml', 'docker-compose.git.yml']);
+    assert.equal(config.services.git.ports, undefined, 'the git service publishes a port');
+    assert.deepEqual(Object.keys(config.services.git.networks), ['git']);
+    assert.equal(config.networks.git.internal, true);
+    assert.deepEqual(Object.keys(config.services.api.networks).sort(), ['default', 'git']);
+    assert.equal(config.services.api.environment.SILEXGIS__Pipeline__GitServer__Enabled, 'true');
+    assert.equal(config.services.api.environment.SILEXGIS__Pipeline__GitServer__InternalUrl, 'http://git:3000');
+    assert.deepEqual(config.services.git.cap_drop, ['ALL']);
+  });
+
+  it('resolves on a port of this machine only, with the port overlay', resolved, () => {
+    const config = resolve(['docker-compose.yml', 'docker-compose.git.yml', 'docker-compose.git-port.yml']);
+    const ports = config.services.git.ports;
+    assert.equal(ports.length, 1);
+    assert.equal(ports[0].host_ip, '127.0.0.1');
+    assert.equal(ports[0].target, 3000);
+    assert.equal(config.networks.git.internal, true, 'the internal network stays internal');
+  });
+
+  it('resolves behind the TLS proxy with the application\'s site unchanged', resolved, () => {
+    const config = resolve(['docker-compose.yml', 'docker-compose.tls.yml', 'docker-compose.git.yml', 'docker-compose.git-tls.yml']);
+    const caddy = config.services.caddy;
+    assert.deepEqual(Object.keys(caddy.networks).sort(), ['default', 'git']);
+    const mounts = Object.fromEntries(caddy.volumes.filter((v) => v.type === 'bind').map((v) => [v.target, path.basename(v.source)]));
+    assert.equal(mounts['/etc/caddy/Caddyfile'], 'git.caddy');
+    assert.equal(mounts['/etc/caddy/Caddyfile.app'], 'Caddyfile');
+    assert.equal(config.services.git.ports, undefined, 'the git service publishes a port');
+  });
+
+  it('leaves the stack without it exactly as it was', resolved, () => {
+    const config = resolve(['docker-compose.yml']);
+    assert.equal(config.services.git, undefined);
+    assert.equal(config.networks?.git, undefined);
+    assert.ok(!Object.keys(config.services.api.environment).some((k) => k.startsWith('SILEXGIS__Pipeline__GitServer__')));
+    const tls = resolve(['docker-compose.yml', 'docker-compose.tls.yml']).services.caddy;
+    const mounts = Object.fromEntries(tls.volumes.filter((v) => v.type === 'bind').map((v) => [v.target, path.basename(v.source)]));
+    assert.deepEqual(mounts, { '/etc/caddy/Caddyfile': 'Caddyfile' });
+  });
 });

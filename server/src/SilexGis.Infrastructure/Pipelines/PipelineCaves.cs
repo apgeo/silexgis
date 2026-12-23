@@ -13,7 +13,9 @@ namespace SilexGis.Infrastructure.Pipelines;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A link covers its own cave and every cave one of its targets is bound to. A Therion project
+/// A link covers its own cave and every cave one of its targets is bound to — and a link to a
+/// repository on the installation's own git server every cave that repository is held to as well.
+/// A Therion project
 /// holds the fixed points of each, and a build's log and files can quote any of them, so whoever
 /// opens the link, a build or a file must be able to place every one exactly — a person who places
 /// one and not another is told there is nothing there.
@@ -254,17 +256,56 @@ public static class PipelineCaves
             .Select(t => new Binding(t.TargetId, t.CaveFeatureId))
             .ToListAsync(ct);
 
-    /// <summary>The link's own cave, then the caves of <paramref name="bindings"/> that are caves now — read through the bin's filter.</summary>
+    /// <summary>
+    /// The link's own cave, then the caves of <paramref name="bindings"/> that are caves now — read
+    /// through the bin's filter — then, for a link to a repository on the installation's own git
+    /// server, every other cave that repository is held to.
+    /// </summary>
     private static async Task<IReadOnlyList<Guid>> CountedAsync(
         SilexGisDbContext db, PipelineProject project, IEnumerable<Binding> bindings, CancellationToken ct)
     {
         var bound = bindings.Select(b => b.CaveId).OfType<Guid>().Where(id => id != project.CaveFeatureId).Distinct().ToArray();
-        if (bound.Length == 0)
+        IReadOnlyList<Guid> covered = [project.CaveFeatureId];
+        if (bound.Length > 0)
         {
-            return [project.CaveFeatureId];
+            var present = await db.Features.AsNoTracking().Where(f => bound.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct);
+            covered = [project.CaveFeatureId, .. bound.Where(present.Contains)];
         }
 
-        var present = await db.Features.AsNoTracking().Where(f => bound.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct);
-        return [project.CaveFeatureId, .. bound.Where(present.Contains)];
+        return await WithRepositoryAsync(db, project, covered, ct);
+    }
+
+    /// <summary>
+    /// <paramref name="covered"/>, then — for a link to a repository on the installation's own git
+    /// server — every cave of that repository's set not on it already.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A hosted repository's history keeps every survey any of its links ever pushed, so every link
+    /// that builds it — and every build, log and file it makes — holds all of them: the clone and
+    /// SilexGIS's own copy of the same tree are refused to the same people. The set only grows; the
+    /// link that brought a cave in may be gone, and its cave still counts here.
+    /// </para>
+    /// <para>
+    /// Every cave of the set counts as it stands, the bin included: one in the bin is placed by
+    /// nobody, so the link and what it made stay closed until the cave is restored; one purged for
+    /// good is placed by full administrators alone, until one of them takes it out of the set. A
+    /// link to a typed address keeps the list of its own caves.
+    /// </para>
+    /// </remarks>
+    private static async Task<IReadOnlyList<Guid>> WithRepositoryAsync(
+        SilexGisDbContext db, PipelineProject project, IReadOnlyList<Guid> covered, CancellationToken ct)
+    {
+        if (project.HostedRepository is not { } name)
+        {
+            return covered;
+        }
+
+        var held = await db.GitHostedRepositoryCaves.AsNoTracking()
+            .Where(c => c.RepositoryName == name)
+            .OrderBy(c => c.AddedAt).ThenBy(c => c.CaveFeatureId)
+            .Select(c => c.CaveFeatureId)
+            .ToListAsync(ct);
+        return [.. covered, .. Beyond(covered, held)];
     }
 }

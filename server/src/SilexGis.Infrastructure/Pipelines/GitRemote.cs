@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using SilexGis.Domain.Settings;
 
 namespace SilexGis.Infrastructure.Pipelines;
 
@@ -15,7 +16,23 @@ namespace SilexGis.Infrastructure.Pipelines;
 /// <param name="Branch">The branch read.</param>
 /// <param name="Username">The user name sent with the token, or null for a placeholder.</param>
 /// <param name="Token">The read token, or null for none.</param>
-public sealed record GitSource(string Url, string Branch, string? Username, string? Token);
+/// <remarks>
+/// A source is <see cref="Trusted"/> only when the installation itself made it for its own git
+/// server, which is reached over http on the server's own network. Nothing a request or a row holds
+/// can make one: the mark has no public setter and is no parameter, and it holds only for the
+/// address it was made for, so a copy pointed elsewhere is an ordinary source again.
+/// </remarks>
+public sealed record GitSource(string Url, string Branch, string? Username, string? Token)
+{
+    private string? trustedFor;
+
+    /// <summary>Whether this is a source of the installation's own git server: allowed http, and its own network.</summary>
+    public bool Trusted => trustedFor is not null && string.Equals(trustedFor, Url, StringComparison.Ordinal);
+
+    /// <summary>A source of the installation's own git server; made only where hosted repositories are reached.</summary>
+    internal static GitSource MadeTrusted(string url, string branch, string? username, string? token) =>
+        new(url, branch, username, token) { trustedFor = url };
+}
 
 /// <summary>Why git could not do what it was asked, as a stable code and a sentence for the reader.</summary>
 public sealed class PipelineGitException(string code, string message) : Exception(message)
@@ -57,6 +74,9 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
 
     private const int MaxErrorBytes = 64 * 1024;
 
+    /// <summary>How a host's name is turned into the addresses that are checked; the system's resolver but in tests.</summary>
+    internal Func<string, CancellationToken, Task<IPAddress[]>> Resolve { get; init; } = Dns.GetHostAddressesAsync;
+
     /// <summary>The placeholder user name sent with a token when the project names none; hosts that read only the token accept any.</summary>
     public const string PlaceholderUsername = "silexgis";
 
@@ -97,12 +117,12 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
     /// <summary>The commit at the head of the source's branch.</summary>
     public async Task<string> HeadAsync(GitSource source, string workRoot, CancellationToken ct)
     {
-        await RefusePrivateAddressAsync(source.Url, ct);
+        var pin = await CheckAddressAsync(source, ct);
         var home = NewDirectory(workRoot);
         try
         {
             var output = new StringBuilder();
-            await RunAsync(["ls-remote", "--heads", source.Url, RefOf(source.Branch)], source, home, null, output, ct);
+            await RunAsync(["ls-remote", "--heads", source.Url, RefOf(source.Branch)], source, home, null, output, ct, pin: pin);
             foreach (var line in output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = line.Split('\t');
@@ -128,7 +148,7 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
     public async Task<string> ArchiveAsync(GitSource source, string workRoot, Stream destination, CancellationToken ct)
     {
         var settings = options.Value;
-        await RefusePrivateAddressAsync(source.Url, ct);
+        var pin = await CheckAddressAsync(source, ct);
         var home = NewDirectory(workRoot);
         try
         {
@@ -136,7 +156,7 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
             await RunAsync(["init", "--bare", "--quiet", repository], source, home, null, null, ct);
             await RunAsync(
                 ["-C", repository, "fetch", "--quiet", "--depth", "1", "--no-tags", "--no-recurse-submodules", source.Url, RefOf(source.Branch)],
-                source, home, null, null, ct, watch: repository);
+                source, home, null, null, ct, watch: repository, pin: pin);
 
             // A shallow fetch of one commit is about the size of its files, compressed; a
             // repository whose fetch is already past the bound is refused before it is unpacked.
@@ -181,9 +201,10 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         new(TooLargeCode, $"The repository is larger than this server builds ({max / (1024 * 1024)} MB).");
 
     /// <param name="watch">A directory git writes into whose size is kept under the repository bound while it runs.</param>
+    /// <param name="pin">The addresses git is to connect to for the address's host, as the check found them; null to let it resolve.</param>
     private async Task RunAsync(
         IReadOnlyList<string> arguments, GitSource source, string home, Stream? stdout, StringBuilder? text, CancellationToken ct,
-        string? watch = null)
+        string? watch = null, string? pin = null)
     {
         var settings = options.Value;
         var info = new ProcessStartInfo("git")
@@ -200,6 +221,14 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         // server's own network included.
         info.ArgumentList.Add("-c");
         info.ArgumentList.Add("http.followRedirects=false");
+        // The host is resolved once, by the check, and git connects to what the check saw: asked
+        // again, a name may answer an address on this server's own network.
+        if (pin is not null)
+        {
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add("http.curloptResolve=" + pin);
+        }
+
         foreach (var argument in arguments)
         {
             info.ArgumentList.Add(argument);
@@ -215,7 +244,7 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         info.Environment["GIT_TERMINAL_PROMPT"] = "0";
         info.Environment["GIT_ASKPASS"] = "";
         info.Environment["SSH_ASKPASS"] = "";
-        info.Environment["GIT_ALLOW_PROTOCOL"] = settings.AllowLocalRepositories ? "https:file" : "https";
+        info.Environment["GIT_ALLOW_PROTOCOL"] = source.Trusted ? "http:https" : settings.AllowLocalRepositories ? "https:file" : "https";
         if (!string.IsNullOrEmpty(source.Token))
         {
             var pair = $"{(string.IsNullOrWhiteSpace(source.Username) ? PlaceholderUsername : source.Username)}:{source.Token}";
@@ -293,8 +322,17 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         }
     }
 
-    private static PipelineGitException Classify(string said, GitSource source)
+    internal static PipelineGitException Classify(string said, GitSource source)
     {
+        // The installation's own git server answers a sign-in it forbids with a page that is no
+        // repository, and git says it could not tell the hash algorithm. From an address somebody
+        // typed that means nothing in particular; from the server SilexGIS runs, the one account it
+        // reads with is refused — the credential, not the repository.
+        if (source.Trusted && said.Contains("could not determine hash algorithm", StringComparison.OrdinalIgnoreCase))
+        {
+            return new PipelineGitException(AuthCode, "The installation's own git server refused SilexGIS's sign-in.");
+        }
+
         if (said.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase)
             || said.Contains("could not read Username", StringComparison.OrdinalIgnoreCase)
             || said.Contains("403", StringComparison.Ordinal) || said.Contains("401", StringComparison.Ordinal))
@@ -423,18 +461,33 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
     }
 
     /// <summary>
-    /// Refuses an https address whose host is, or resolves to, an address of this server's own
-    /// networks — loopback, private, link-local, shared (carrier-grade and tailnet) — unless the
-    /// installation allows them. A first wall against using a build to probe the inside of the
-    /// network; a name that resolves differently when git asks again is not caught by it.
+    /// Holds a source to what the installation lets a build reach, before git runs. An address
+    /// somebody typed must be one the installation accepts — https, or a local path where those are
+    /// allowed — and an https address whose host is, or resolves to, an address of this server's own
+    /// networks — loopback, private, link-local, shared (carrier-grade and tailnet), multicast, or one
+    /// that carries such an address inside it — is refused unless the installation allows them.
+    /// Answers how git is to connect: to exactly the addresses checked, so that a name answering
+    /// differently when git asks again reaches nothing the check did not see. A trusted source is the
+    /// installation's own git server and is not held to any of this.
     /// </summary>
-    private async Task RefusePrivateAddressAsync(string url, CancellationToken ct)
+    private async Task<string?> CheckAddressAsync(GitSource source, CancellationToken ct)
     {
-        if (options.Value.AllowPrivateAddresses
-            || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            || uri.Scheme != Uri.UriSchemeHttps)
+        if (source.Trusted)
         {
-            return;
+            return null;
+        }
+
+        var settings = options.Value;
+        if (!AllowedUrl(source.Url, settings.AllowLocalRepositories))
+        {
+            // Answered as git answers a transport it is not allowed, which this would otherwise reach.
+            throw new PipelineGitException(NotFoundCode, "This server does not read repositories at addresses of that kind.");
+        }
+
+        var uri = new Uri(source.Url);
+        if (settings.AllowPrivateAddresses || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return null;
         }
 
         IPAddress[] addresses;
@@ -446,12 +499,12 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         {
             try
             {
-                addresses = await Dns.GetHostAddressesAsync(uri.IdnHost, ct);
+                addresses = await Resolve(uri.IdnHost, ct);
             }
             catch (SocketException)
             {
                 // A name that does not resolve is git's to report, as unreachable.
-                return;
+                return null;
             }
         }
 
@@ -459,35 +512,21 @@ public sealed partial class GitRemote(IOptions<PipelineOptions> options, ILogger
         {
             throw new PipelineGitException(PrivateAddressCode, "The repository's address is on this server's own network, which builds do not reach.");
         }
+
+        if (literal is not null || addresses.Length == 0)
+        {
+            return null;
+        }
+
+        var listed = string.Join(',', addresses.Select(a => a.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{a}]" : a.ToString()));
+        return string.Create(CultureInfo.InvariantCulture, $"{uri.IdnHost}:{uri.Port}:{listed}");
     }
 
-    /// <summary>Whether an address belongs to a network a server's neighbours sit on rather than the internet.</summary>
-    public static bool Internal(IPAddress address)
-    {
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
-        {
-            return true;
-        }
-
-        if (address.AddressFamily == AddressFamily.InterNetwork)
-        {
-            var b = address.GetAddressBytes();
-            return b[0] == 10
-                || b[0] == 0
-                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
-                || (b[0] == 192 && b[1] == 168)
-                || (b[0] == 169 && b[1] == 254)
-                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
-        }
-
-        var v6 = address.GetAddressBytes();
-        return address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || (v6[0] & 0xFE) == 0xFC;
-    }
+    /// <summary>
+    /// Whether an address belongs to a network a server's neighbours sit on rather than the internet:
+    /// the one rule every call this server makes outward is held to.
+    /// </summary>
+    public static bool Internal(IPAddress address) => MessagingEndpointRules.IsInternal(address);
 
     private static long SizeOf(string directory) =>
         new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);

@@ -45,6 +45,7 @@ export * from './hooks/phoneUsers.ts';
 export * from './hooks/recordings.ts';
 export * from './hooks/testData.ts';
 export * from './hooks/accessKeys.ts';
+export * from './hooks/gitAccess.ts';
 export * from './hooks/scanProfiles.ts';
 export * from './hooks/scanRecordings.ts';
 export * from './hooks/surveyUploads.ts';

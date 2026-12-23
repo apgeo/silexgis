@@ -48,6 +48,17 @@ public static class NotificationTargetPolicy
                 + "the mailbox that was taken away.",
             [MessageTemplateCatalog.NotifySecurityTwoFactorDisabled] =
                 "About the account itself: there is no object with a page to open.",
+            [MessageTemplateCatalog.NotifyGitTokenCreated] =
+                "About the account itself: a token has no page to open.",
+            [MessageTemplateCatalog.NotifyGitTokenRevoked] =
+                "About the account itself: a token has no page to open.",
+            [MessageTemplateCatalog.NotifyGitServerStale] =
+                "About the installation's git server as a whole, sent to full administrators: there is no "
+                + "protected row it is about. It names a time only, and links to an administrators' page.",
+            [MessageTemplateCatalog.NotifyGitServerUnowned] =
+                "About the installation's git server as a whole, sent to full administrators: what it is "
+                + "about is on the git server, not a row here. It names a count only, and links to an "
+                + "administrators' page.",
             [MessageTemplateCatalog.NotifyJobCompleted] =
                 "Temporary. A geofile import and a raster conversion name their geofile or map, but "
                 + "the other kinds of job (a terrain build, an account export, a basemap extract, "

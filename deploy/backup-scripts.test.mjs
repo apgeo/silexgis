@@ -108,7 +108,7 @@ describe('computed cave-potential maps are in the backup', () => {
 
   it('is written by the Docker backup from its own folder alone, under one name', () => {
     assert.match(backupSh, /cave-potential\.tar\.gz -C \/data builds\/cave-potential/);
-    assert.match(backupSh, /for name in files\.tar\.gz terrain-uploads\.tar\.gz cave-potential\.tar\.gz db\.sql\.gz/);
+    assert.match(backupSh, /for name in files\.tar\.gz terrain-uploads\.tar\.gz cave-potential\.tar\.gz git\.tar\.gz db\.sql\.gz/);
   });
 
   it('is restored when present, replacing that folder alone, and is not required when absent', () => {
@@ -170,6 +170,47 @@ describe('computed cave-potential maps are in the backup', () => {
 
   it('is named in the install guide among what is backed up', () => {
     assert.match(install, /cave-potential\.tar\.gz/);
+  });
+});
+
+describe("the git server's volume is in the backup and never in a bundle", () => {
+  // A bundle is served over plain HTTPS to be imported elsewhere; the git server's volume holds every
+  // repository, protected caves' surveys included, the hashes of everybody's git tokens and the
+  // server's own secret key, and belongs to one installation's git server alone.
+  it('never goes into an exported bundle, and the manifest says so', () => {
+    const exportSh = read('deploy', 'scripts', 'export-bundle.sh');
+    assert.match(exportSh, /rm -f "\$OUT_ABS\/git\.tar\.gz"/);
+    assert.match(exportSh, /echo "git_server=excluded"/);
+    assert.ok(!/SHA256SUMS[^\n]*git\.tar/.test(exportSh));
+  });
+
+  it('is never even copied for a bundle: the git server is not stopped, and its volume never lands in the bundle folder', () => {
+    const exportSh = read('deploy', 'scripts', 'export-bundle.sh');
+    assert.match(exportSh, /SILEXGIS_BACKUP_SKIP_GIT=1 sh "\$HERE\/backup\.sh"/);
+    assert.match(backupSh, /if \[ -n "\$GIT_SERVER" \] && \[ "\$\{SILEXGIS_BACKUP_SKIP_GIT:-\}" != 1 \]; then/);
+  });
+});
+
+describe("the git server's volume and the database are never restored from two moments the dangerous way round", () => {
+  // The set of caves a hosted repository is held to lives only in the database. A database older
+  // than the git server's volume has lost the caves a repository gained in between, while the
+  // repository still holds their surveys, and its first check would let in readers who cannot
+  // place them. A database newer than the volume is the safe way round: the application closes
+  // what it does not know of and makes access what the database says.
+  it('copies the git server before it dumps the database, so the dump is never the older', () => {
+    const copied = backupSh.indexOf('alpine tar czf /backup/git.tar.gz');
+    const dumped = backupSh.indexOf('pg_dump -U silexgis');
+    assert.ok(copied > 0 && dumped > 0, 'the fixture: both steps are there');
+    assert.ok(copied < dumped, 'the git volume is archived before the database is dumped');
+  });
+
+  it('refuses a database without the git server of the same backup unless told the volume is to stay, and says what can open', () => {
+    assert.ok(!/brought into line by the application itself/.test(restoreSh), 'it does not claim the two are reconciled');
+    assert.match(restoreSh, /SILEXGIS_RESTORE_KEEP_GIT/);
+    assert.match(restoreSh, /fail "this backup holds no git\.tar\.gz/);
+    assert.match(restoreSh, /git-server-init\.sh/);
+    assert.match(install, /SILEXGIS_RESTORE_KEEP_GIT/);
+    assert.match(install, /git-server-init\.sh` again/);
   });
 });
 

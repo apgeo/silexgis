@@ -33,7 +33,7 @@ export const NAV_SECTIONS = [
   'admin/published-trips', 'admin/test-data',
   'admin/permission-groups', 'admin/users',
   'admin/feature-sets', 'admin/document-types', 'admin/feature-types', 'admin/relation-types', 'admin/term-rules',
-  'admin/terrain', 'admin/pipelines',
+  'admin/terrain', 'admin/pipelines', 'admin/git-server',
   // The three the rail offers under configuration. Missing here, they matched nothing and
   // fell through to the map, so opening trip purposes lit the map item instead.
   'admin/trip-types', 'admin/participant-roles', 'admin/camp-roster-roles', 'admin/report-templates',

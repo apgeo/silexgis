@@ -32,7 +32,7 @@ namespace SilexGis.Infrastructure.Pipelines;
 public sealed class PipelinePollHandler(
     SilexGisDbContext db,
     GitRemote git,
-    IPipelineTokenProtector tokens,
+    PipelineSources sources,
     IOptions<PipelineOptions> options,
     IOptions<FilesOptions> filesOptions,
     IOptions<Surveys.SurveyCompilerOptions> compilerOptions,
@@ -93,14 +93,7 @@ public sealed class PipelinePollHandler(
             project.WatchPausedSince = null;
             try
             {
-                string? token = null;
-                if (project.ProtectedToken is { } stored)
-                {
-                    token = tokens.Unprotect(stored)
-                        ?? throw new PipelineGitException(Steps.GitFetchStep.TokenUnreadableCode, "The token can no longer be read.");
-                }
-
-                var head = await git.HeadAsync(new GitSource(project.RepositoryUrl, project.Branch, project.Username, token), work, ct);
+                var head = await git.HeadAsync(await sources.OfAsync(project, ct), work, ct);
                 project.PollErrorCode = null;
                 if (!string.Equals(head, project.LastSeenCommit, StringComparison.Ordinal))
                 {

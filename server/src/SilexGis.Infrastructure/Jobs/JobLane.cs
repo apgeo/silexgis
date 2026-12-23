@@ -24,7 +24,7 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
 {
     /// <summary>Everything except the kinds that have a worker of their own.</summary>
     public static JobLane General { get; } =
-        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane], Excluded: true);
+        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane], Excluded: true);
 
     /// <summary>Terrain builds, and nothing else.</summary>
     public static JobLane Terrain { get; } = new(ProcessingJobKinds.TerrainLane, Excluded: false);
@@ -46,15 +46,21 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
     public static JobLane Publish { get; } = new(ProcessingJobKinds.PublishLane, Excluded: false);
 
     /// <summary>
+    /// The git server's reconciliation and token sweep, and nothing else: the reconciliation takes
+    /// access away there, and must wait behind nothing but the sweep.
+    /// </summary>
+    public static JobLane GitServer { get; } = new(ProcessingJobKinds.GitServerLane, Excluded: false);
+
+    /// <summary>
     /// The general lane as this installation configures it: map-sheet drawing moves to the heavy
     /// lane when <c>GeoreferencedMaps:SheetJobsOnHeavyLane</c> is set.
     /// </summary>
     public static JobLane GeneralFor(IConfiguration configuration) =>
-        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane], Excluded: true);
+        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane], Excluded: true);
 
     /// <summary>
     /// The heavy lane as this installation configures it; with <see cref="RenderNode"/>,
-    /// <see cref="Pipeline"/> and <see cref="Publish"/>, the complement of <see cref="GeneralFor"/>.
+    /// <see cref="Pipeline"/>, <see cref="Publish"/> and <see cref="GitServer"/>, the complement of <see cref="GeneralFor"/>.
     /// </summary>
     public static JobLane TerrainFor(IConfiguration configuration) => new(HeavyKinds(configuration), Excluded: false);
 

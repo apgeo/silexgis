@@ -8,6 +8,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Settings;
+using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -50,6 +51,7 @@ public static class PipelineAdminEndpoints
     public const string LaneRenderNode = "render-node";
     public const string LanePipeline = "pipeline";
     public const string LanePublish = "publish";
+    public const string LaneGitServer = "git-server";
 
     public static RouteGroupBuilder MapPipelineAdminEndpoints(this RouteGroupBuilder api)
     {
@@ -166,6 +168,13 @@ public static class PipelineAdminEndpoints
             (LanePipeline, JobLane.Pipeline),
             (LanePublish, JobLane.Publish),
         ];
+
+        // The git server's lane is shown only on an installation that has one.
+        if (configuration.GetSection(GitServerOptions.SectionName).GetValue<bool>(nameof(GitServerOptions.Enabled)))
+        {
+            lanes = [.. lanes, (LaneGitServer, JobLane.GitServer)];
+        }
+
         return [.. lanes.Select(l =>
         {
             var mine = counts.Where(c => l.Lane.Kinds.Contains(c.Kind) != l.Lane.Excluded).ToList();

@@ -18,6 +18,7 @@ import {
   CloudServerOutlined,
   CloudUploadOutlined,
   ClusterOutlined,
+  CodeOutlined,
   CodeSandboxOutlined,
   CompassOutlined,
   ContactsOutlined,
@@ -103,6 +104,11 @@ export type NavGates = {
    * answer "not here".
    */
   testDataGenerator: boolean;
+  /**
+   * Whether this installation runs a git server of its own. Its page is a full administrator's,
+   * and offered only where there is something behind it.
+   */
+  gitServer?: boolean;
 };
 
 export function isNavGroup(entry: NavEntry): entry is NavGroup {
@@ -202,6 +208,11 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
     // repository; the builds across every cave on it are a full administrator's, as the server answers.
     ...(gates.can('jobs')
       ? [{ key: 'admin/pipelines', icon: <ApartmentOutlined />, label: t('nav.pipelineQueue') }]
+      : []),
+    // The installation's own git server: what it holds and who it lets in, across every cave, so a
+    // full administrator's, as the server answers it; and only where the installation runs one.
+    ...(gates.isFullAdmin && gates.gitServer
+      ? [{ key: 'admin/git-server', icon: <CodeOutlined />, label: t('nav.gitServer') }]
       : []),
     // The elevation surface is one installation-wide asset, not content anybody
     // owns, so the right to see the builds is held over the domain and read is

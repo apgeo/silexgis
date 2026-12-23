@@ -361,6 +361,19 @@ public static class ProcessingJobKinds
     public const string PipelineDataRead = "pipeline-data-read";
 
     /// <summary>
+    /// Reconcile the installation's git server with what SilexGIS says: everything on it, its
+    /// accounts, its repositories and who may read and push them. No payload. Queued on a timer and
+    /// after the changes that move access, deduplicated while one is queued.
+    /// </summary>
+    public const string GitServerSync = "git-server-sync";
+
+    /// <summary>
+    /// Sweep the tokens of the installation's git server against their rows: delete there every token
+    /// whose date has come, that was revoked, or that no live row names. No payload. Hourly.
+    /// </summary>
+    public const string GitTokenSweep = "git-token-sweep";
+
+    /// <summary>
     /// The kinds only a render node claims, through its own routes. Neither in-process worker
     /// takes them: the general lane excludes them beside the heavy lane's kinds, and the heavy lane
     /// names only its own.
@@ -385,6 +398,13 @@ public static class ProcessingJobKinds
     /// publication would wait behind any long job, holding its link's "one at a time" meanwhile.
     /// </summary>
     public static readonly IReadOnlyList<string> PublishLane = [PipelinePublish, PipelineReleaseFollowUp];
+
+    /// <summary>
+    /// The git server's reconciliation and its token sweep, which a worker of their own claims: the
+    /// reconciliation is what takes a person's access away there, and behind a long job on a shared
+    /// lane "within minutes" would become "within the hour".
+    /// </summary>
+    public static readonly IReadOnlyList<string> GitServerLane = [GitServerSync, GitTokenSweep];
 
     /// <summary>
     /// The kinds that run on a worker of their own rather than on the general one.

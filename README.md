@@ -114,6 +114,11 @@ SilexGIS stores uploaded files and database rows unencrypted, and expects the op
 encrypt the volume or disk beneath them. What that protects against, what it does not, and how
 to set it up is in [Encryption at rest](docs/INSTALL.md#encryption-at-rest).
 
+An installation can also run a git server of its own (optional, experimental, off by default):
+people get git accounts and tokens from their settings, and a cave's repository can be made there,
+readable only by those who may see the cave. See
+[A git server of your own](docs/INSTALL.md#a-git-server-of-your-own-optional-experimental).
+
 ## Repository layout
 
 ```

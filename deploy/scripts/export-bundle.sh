@@ -30,7 +30,10 @@ done
 [ -n "$OUT" ] || OUT="./exports/$(date -u +%Y%m%dT%H%M%SZ)"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-sh "$HERE/backup.sh" "$OUT"
+# A bundle never carries the git server's volume, so backup.sh is told not to copy it: the server is
+# not stopped for a copy that would be thrown away, and the repositories, token hashes and the
+# server's keys never pass through a folder meant to be served. The removal below stays as a second wall.
+SILEXGIS_BACKUP_SKIP_GIT=1 sh "$HERE/backup.sh" "$OUT"
 OUT_ABS=$(cd "$OUT" && pwd)
 
 if [ -z "$WITH_TERRAIN" ]; then
@@ -43,11 +46,18 @@ fi
 # computed again.
 rm -f "$OUT_ABS/cave-potential.tar.gz"
 
+# The installation's own git server's volume is in the backup for a restore here, and never in a
+# bundle: it holds every repository on it, the surveys of protected caves included, the hashes of
+# everybody's git tokens and the server's own secret key, and it belongs to this installation's git
+# server alone. The importing installation's repositories are not touched.
+rm -f "$OUT_ABS/git.tar.gz"
+
 {
 	echo "exported_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	echo "source_commit=$(git -C "$HERE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 	echo "migrations=$(docker compose exec -T db psql -U silexgis -d silexgis -tAc 'select count(*) from "__EFMigrationsHistory"' 2>/dev/null | tr -d '\r' || echo unknown)"
 	echo "cave_potential=excluded"
+	echo "git_server=excluded"
 	echo "terrain_uploads=$([ -f "$OUT_ABS/terrain-uploads.tar.gz" ] && echo included || echo excluded)"
 } > "$OUT_ABS/MANIFEST.txt"
 

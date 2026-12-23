@@ -45,7 +45,7 @@ peșteri sunt se află abia când survolul este redat, pentru cine îl redă: al
 deschide survolul vizitează peșterile pe care filtrul le păstrează pentru *el*, iar un filtru
 modificat între timp este urmat. Un filtru care nu păstrează nicio peșteră pe care cel care
 redă o poate vedea, sau care nu mai poate fi rulat, este semnalat înainte să se miște ceva.
-*Turul peșterilor* unui filtru este scris o singură dată pentru toate peșterile lui — lista
+*Parcursul peșterilor* unui filtru este scris o singură dată pentru toate peșterile lui — lista
 secțiunilor spune „fiecare dintre peșterile din …” — și este parcurs o dată pentru fiecare peșteră.
 
 O peșteră este găsită din ce desenează scena din ea: drumuirile ei când sunt încărcate, altfel
@@ -57,7 +57,7 @@ pentru ca scena să o încarce, iar zborul este construit din ce este desenat ap
 | Presetare | Ce face camera |
 |---|---|
 | **În jurul unei peșteri** | Se apropie, dă ocol peșterii și, dacă i se cere, coboară sub pământ până în punctul ei cel mai de jos și înapoi |
-| **Turul peșterilor** | Vizitează pe rând fiecare peșteră — până la ea, în jurul ei — și se încheie deasupra tuturor |
+| **Parcursul peșterilor** | Vizitează pe rând fiecare peșteră — până la ea, în jurul ei — și se încheie deasupra tuturor |
 | **În jurul mai multor peșteri** | Un singur ocol, destul de larg cât să le cuprindă pe toate |
 | **În jurul unui munte** | Dă ocol zonei de deasupra crestelor, privind spre interior |
 | **Din plan în profil** | Pornește de deasupra, ca în planul topografiei, se înclină până la vederea din lateral și se rotește |
@@ -65,7 +65,7 @@ pentru ca scena să o încarce, iar zborul este construit din ce este desenat ap
 | **De-a lungul unei linii** | Coboară la începutul traseului unui fișier importat și îl urmează la o înălțime deasupra terenului, privind înainte, apoi se ridică pentru a-l arăta întreg |
 | **Vederile mele** | Zboară prin vederi pe care le salvezi singur din scenă, în ordinea din listă — vezi [Vederile mele](#vederile-mele) |
 
-Sunt oferite doar presetările care se potrivesc cu ce ai ales: un tur are nevoie de cel puțin
+Sunt oferite doar presetările care se potrivesc cu ce ai ales: un parcurs are nevoie de cel puțin
 două peșteri, o coborâre de o peșteră, un zbor de-a lungul unei linii de un fișier importat.
 *Vederile mele* este oferită mereu.
 
@@ -83,9 +83,9 @@ punct, iar panoul spune asta după ce survolul a fost pregătit.
 | **Ocoluri în jurul fiecăreia** | De câte ori dă camera ocol |
 | **Secunde pe ocol** | Cât durează un ocol complet |
 | **Sens** | În sensul acelor de ceasornic sau invers, văzut de sus |
-| **Coboară sub pământ până în punctul cel mai de jos al peșterii** | Adaugă o coborâre sub suprafață și drumul înapoi (pentru *În jurul unei peșteri* și *Turul peșterilor*) |
-| **Oprire la fiecare peșteră timp de** | *Turul peșterilor* se oprește nemișcat deasupra fiecărei peșteri atâtea secunde după ce îi dă ocol (0: fără oprire) |
-| **Scrie peste imagine** | Cât timp turul stă la o peșteră: nimic (implicit), numele peșterii sau numele cu lungimea și adâncimea ei. Numele și cifrele sunt citite de pe server când survolul este pregătit, așa cum ai voie să le vezi; nu sunt scrise în survol |
+| **Coboară sub pământ până în punctul cel mai de jos al peșterii** | Adaugă o coborâre sub suprafață și drumul înapoi (pentru *În jurul unei peșteri* și *Parcursul peșterilor*) |
+| **Oprire la fiecare peșteră timp de** | *Parcursul peșterilor* se oprește nemișcat deasupra fiecărei peșteri atâtea secunde după ce îi dă ocol (0: fără oprire) |
+| **Scrie peste imagine** | Cât timp parcursul stă la o peșteră: nimic (implicit), numele peșterii sau numele cu lungimea și adâncimea ei. Numele și cifrele sunt citite de pe server când survolul este pregătit, așa cum ai voie să le vezi; nu sunt scrise în survol |
 | **Pornește de departe, la scara țării** | Orice zbor gata făcut începe sus de tot — toată țara în imagine — și coboară până unde ar fi început altfel, privind drept în jos cât este departe și înclinându-se doar când este aproape |
 | **Viteza întregului survol** | De la ×0,25 la ×4: același zbor în mai mult sau mai puțin timp |
 | **Încarcă mai întâi traseul** | Înainte de redare, camera vizitează punctele-cheie ale zborului și așteaptă la fiecare să se încarce harta și peșterile, astfel încât zborul însuși să nu le arate sosind. Durează puțin și merită; oprește opțiunea pentru o privire rapidă |
@@ -173,7 +173,7 @@ un set îl înlocuiește pe cel adăugat înainte, nu îl dublează.
 | **Prin teren în timpul ocolului** | În timpul fiecărui ocol harta de bază se estompează până la intensitatea aleasă și revine |
 | **Colorează peșterile** | De la începutul secțiunii alese, pereții și drumuirile într-o singură culoare |
 | **Hartă veche, hartă nouă** | O hartă georeferențiată apare treptat peste harta de bază în timpul unei secțiuni și dispare din nou |
-| **Luminează peștera vizitată** | Toate peșterile încep estompate — pereții și drumuirile în a doua culoare — iar la fiecare oprire a unui tur peștera vizitată se luminează în prima culoare când camera se îndreaptă spre ea și se estompează din nou când camera pleacă. Într-un tur al peșterilor unui filtru salvat, fiecare dintre ele pe rând |
+| **Luminează peștera vizitată** | Toate peșterile încep estompate — pereții și drumuirile în a doua culoare — iar la fiecare oprire a unui parcurs peștera vizitată se luminează în prima culoare când camera se îndreaptă spre ea și se estompează din nou când camera pleacă. Într-un parcurs al peșterilor unui filtru salvat, fiecare dintre ele pe rând |
 | **Obiecte pe rând** | Straturi de obiecte arătate unul după altul: straturile din filtre aflate în lista hărții și cele ale survolului (mai jos). Toate sunt ascunse când începe survolul |
 | **Relieful crește** | În timpul fiecărui ocol — sau al secțiunii pe care o alegi — relieful crește până la factorul dat și revine înainte de sfârșitul secțiunii, la factorul cu care a început survolul: al lui, dacă i-ai stabilit unul, altfel cel pe care îl folosește cine redă survolul |
 
@@ -367,7 +367,8 @@ Ce intră în el:
   acolo unde survolul afișează acel strat. Fiecare intră **ca imaginea însăși**, stând deasupra
   stației ei, cu o linie până la ea, și se vede **cât timp camera este aproape**. O fotografie
   de stație (prima din cea mai nouă legătură), cel mult 40 într-un pachet — cele de care camera
-  trece cel mai aproape.
+  trece cel mai aproape. Câte, cât de mari și cât timp se pot schimba la *Fotografiile din
+  stații*; vezi mai jos.
 - **Peșterile apărând parte cu parte**, dacă bifezi *Peșterile apar parte cu parte* — de la
   intrări sau după data ridicării; vezi mai jos.
 
@@ -416,7 +417,8 @@ Câteva lucruri ajung puțin altfel decât le desenează vizualizarea 3D:
   intrare plutește la înălțimea pe care o are terenul acolo, lângă peșteră. Unde terenul și
   ridicarea nu se potrivesc asupra înălțimii intrării, marcajul nu este la gura peșterii cu acea
   diferență — ca pe ecran.
-- **O fotografie este o imagine, nu o pictogramă.** Este lată cât o cincime din cea mai mică
+- **O fotografie este o imagine, nu o pictogramă.** Cu setările așa cum vin, este lată cât o
+  cincime din cea mai mică
   distanță la care ajunge camera de stația ei, apare treptat când camera este la cel mult
   douăsprezece lățimi și jumătate de ea (de două ori și jumătate acea distanță minimă) și
   dispare când este mai departe. Acolo unde camera trece în zbor pe lângă o stație, fotografia
@@ -428,11 +430,35 @@ Câteva lucruri ajung puțin altfel decât le desenează vizualizarea 3D:
   dată, ca în vizualizare. Imaginile sunt în dosarul `photos` al pachetului, ca fișiere JPEG de
   cel mult 2.000 de pixeli pe latură, făcute din redarea pe care o afișează SilexGIS — **fără
   datele aparatului, inclusiv poziția** — și numite `photo-001.jpg` și așa mai departe: nici
-  titlul fotografiei, nici numele fișierului ei nu intră.
+  titlul fotografiei, nici numele fișierului ei nu intră, decât dacă ceri titlurile (mai jos).
 - Ciorna rapidă (`--draft`) nu desenează materiale: arată o culoare de pe pereți în culorile ei
   plate, o estompare prin mai puține fețe ale pereților, o fotografie ca un mozaic al culorilor
   ei și o apariție treptată ca o tăietură de-a lungul fețelor. Randarea completă le arată așa
   cum sunt.
+
+#### Cum sunt arătate fotografiile din stații
+
+La **Fotografiile din stații**, strânse sub apariția treptată, sunt numerele după care pachetul
+arată fotografiile. Așa cum vin, pachetul este făcut ca până acum; **Înapoi la valorile
+implicite** le readuce. Se aleg pentru fiecare pachet și nu sunt păstrate cu survolul, și contează
+doar acolo unde survolul afișează stratul *Fotografii din stații*.
+
+| Setare | Cum vine | De la – până la | Ce face |
+|---|---|---|---|
+| Cel mult atâtea fotografii (cele mai apropiate întâi) | 40 | 1 – 100 | Câte intră cel mult: una de stație, întâi cele de care camera trece cel mai aproape. |
+| Latura cea mai lungă a unei imagini (px) | 2.000 | 320 – 2.400 | Cât de mare este fiecare fișier JPEG. 2.400 este cea mai mare redare pe care o face SilexGIS unei imagini. |
+| Vizibilă cât camera este la cel mult (lățimi ale imaginii) | 12,5 | 2 – 50 | Cât de aproape este camera cât timp se vede o fotografie, în lățimi ale acelei fotografii. |
+| Vizibilă cel puțin (s) | 2 | 0 – 30 | Cel mai scurt timp cât se vede fiecare: una pe lângă care camera trece în zbor este făcută mai mare, ca să fie destul de aproape atâta timp. |
+| Apariție și dispariție (s) | 0,5 | 0 – 5 | Cât îi ia unei fotografii să apară și să dispară; 0 înseamnă dintr-o dată. |
+| Lățime (% din cea mai mică distanță) | 20 | 5 – 100 | Cât de lată este o fotografie, ca parte din cea mai mică distanță la care ajunge camera de ea. |
+| Scrie titlul fiecărei fotografii deasupra ei | nu | | Titlul ei, pe un rând și tăiat la 80 de caractere, chiar deasupra imaginii, apărând și dispărând cu ea. |
+
+O lățime mai mare, la aceeași apropiere, face o fotografie vizibilă de mai departe, iar un timp
+minim mai lung face și mai mare o fotografie pe lângă care camera trece în zbor. O fotografie nu
+este niciodată mai îngustă de 30 cm sau mai lată de 150 m, oricare ar fi setările. **Un titlu
+poate numi un loc**: cu titlurile scrise, pachetul spune ce spun titlurile. Fișierul `README.txt`
+al pachetului dă numerele cu care a fost făcut, iar titlurile au în planul scenei rolul lor,
+`station-photo-title`, ca să le poți ascunde sau schimba pe toate deodată.
 
 #### Peșterile apărând parte cu parte
 
@@ -572,7 +598,7 @@ datelor browserului pentru acest site le elimină — pentru asta există fișie
 ## De știut
 
 - **Pereții.** Pereții arătați sunt cei pe care scena i-ar arăta oricum: ai peșterii selectate
-  sau ai fiecărei peșteri din vedere, dacă asta este aprins în straturi. Un tur al unor peșteri
+  sau ai fiecărei peșteri din vedere, dacă asta este aprins în straturi. Un parcurs al unor peșteri
   pe care nu le-ai selectat le arată drumuirile. Un survol poate arăta sau ascunde pereții,
   scanările și fotografiile din stații, dar nu le poate estompa: apar și dispar dintr-o dată.
 - **O culoare pentru o singură peșteră.** *Colorează peșterile* dă tuturor peșterilor din scenă o
@@ -593,7 +619,7 @@ datelor browserului pentru acest site le elimină — pentru asta există fișie
   fără ea; o scenă plină de topografii mari poate desena mai puține cât timp relieful se schimbă.
   Un film nu este afectat: fiecare cadru al lui este desenat pentru momentul lui. Când survolul se
   oprește, relieful revine la setarea ta — survolul nu o schimbă niciodată.
-- **Un tur lung.** Pregătirea vizitează fiecare peșteră care nu este încă desenată, apoi traseul.
+- **Un parcurs lung.** Pregătirea vizitează fiecare peșteră care nu este încă desenată, apoi traseul.
   Douăsprezece peșteri cu traseul încărcat pot lua câteva minute înainte de primul cadru.
 - **Urmarea unei linii.** O secțiune care urmează o drumuire sau un traseu zboară mai întâi la
   începutul liniei, apoi pornește de-a lungul ei, prinzând viteză, și încetinește până se oprește

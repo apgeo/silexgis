@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The installation's own git server on a name of its own, through the TLS overlay's proxy. Used
+# with docker-compose.tls.yml and docker-compose.git.yml, after both in COMPOSE_FILE:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml:docker-compose.git.yml:docker-compose.git-tls.yml
+#
+# Requires in .env:
+#   SILEXGIS_GIT_DOMAIN=git.caves.example.org        # DNS pointed at this host, as SILEXGIS_DOMAIN is
+#   SILEXGIS_GIT_PUBLIC_URL=https://git.caves.example.org
+#
+# The proxy joins the git server's internal network and serves one more site, caddy/git.caddy,
+# which refuses the git server's administration pages and routes from outside: the application
+# administers the server over the internal network, and nobody else needs them. The proxy's own
+# file is read from caddy/git.caddy, which takes in the Caddyfile beside it unchanged, so the
+# application's site is exactly what it is without this overlay. Caddy obtains the second
+# certificate as it does the first.
+services:
+  caddy:
+    environment:
+      SILEXGIS_GIT_DOMAIN: ${SILEXGIS_GIT_DOMAIN:?set SILEXGIS_GIT_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile.app:ro
+      - ./caddy/git.caddy:/etc/caddy/Caddyfile:ro
+    networks: [default, git]

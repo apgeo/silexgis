@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The installation's own git server, optional: Forgejo, unmodified, configured entirely from the
+# environment below, on a network of its own that reaches nothing outside. Nothing is published:
+# the application reaches it over that internal network, and people reach it through a web server
+# in front of it -- docker-compose.git-tls.yml adds a site to the TLS overlay's proxy, and
+# docker-compose.git-port.yml publishes a port on this machine's loopback for a proxy of your own.
+#
+# It must be a git server of this installation's own and used for nothing else: the application
+# closes every account and repository on it that it did not make. A server that already holds
+# such things is refused at the first start, and nothing is changed there.
+#
+# Set up, and switched on, by the set-up script, which is also how its password is changed:
+#   sh scripts/git-server-init.sh --public-url https://git.caves.example.org
+# It adds this file to COMPOSE_FILE in .env, makes the server's own secret key before its first
+# start, makes the application's administrator account on it with a password nobody sees, writes
+# that password into .env (mode 600) and restarts the application. See "A git server of your own"
+# in docs/INSTALL.md.
+#
+# Requires in .env (the set-up script writes both):
+#   SILEXGIS_GIT_PUBLIC_URL=https://git.caves.example.org   # where people clone from
+#   SILEXGIS_GIT_SERVICE_PASSWORD=...                       # the application's account on it
+#
+# Optional in .env:
+#   SILEXGIS_GIT_IMAGE_TAG=15.0.14-rootless   # the version tested with this release; see the guide before changing it
+#   SILEXGIS_GIT_MAX_BYTES=21474836480        # the most the server as a whole may hold (20 GB)
+#   SILEXGIS_GIT_MEMORY=1g                    # about 140 MB at rest, about 650 MB while a 250 MB repository is pushed and cloned
+#
+# One named volume holds everything: the repositories, the server's own database (SQLite), its
+# configuration and the secrets it keeps for itself. backup.sh stops the server, archives the
+# volume and starts it again; restore.sh puts it back.
+#
+# The image tag is pinned; the test suite starts the same image with the same environment, read
+# from this file, so what is tested is what ships.
+#
+# What each closure is for:
+#   - no sign-up, no SSH, no mirrors, no migrations, no forks, no Actions, no packages, no
+#     federation, no mail, no outside sign-in: an account exists only because SilexGIS made it, and a
+#     repository holds only what was pushed to it;
+#   - every page needs a signed-in account, every repository is private, and an ordinary account may
+#     create neither repositories nor organisations;
+#   - webhooks may reach only an address that answers nothing, and never the local network;
+#   - the quota bounds what the server as a whole may hold.
+services:
+  git:
+    image: codeberg.org/forgejo/forgejo:${SILEXGIS_GIT_IMAGE_TAG:-15.0.14-rootless}
+    restart: unless-stopped
+    environment:
+      FORGEJO__server__ROOT_URL: ${SILEXGIS_GIT_PUBLIC_URL:?set SILEXGIS_GIT_PUBLIC_URL}
+      FORGEJO__server__DISABLE_SSH: "true"
+      FORGEJO__server__START_SSH_SERVER: "false"
+      FORGEJO__server__OFFLINE_MODE: "true"
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__security__DISABLE_GIT_HOOKS: "true"
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__DEFAULT_ALLOW_CREATE_ORGANIZATION: "false"
+      FORGEJO__service__ENABLE_BASIC_AUTHENTICATION: "true"
+      FORGEJO__service__ENABLE_REVERSE_PROXY_AUTHENTICATION: "false"
+      FORGEJO__service__DEFAULT_USER_VISIBILITY: private
+      FORGEJO__service__ALLOWED_USER_VISIBILITY_MODES: private
+      FORGEJO__service__USERNAME_COOLDOWN_PERIOD: "3650"
+      FORGEJO__service.explore__DISABLE_USERS_PAGE: "true"
+      FORGEJO__admin__DISABLE_REGULAR_ORG_CREATION: "true"
+      FORGEJO__admin__USER_DISABLED_FEATURES: deletion,manage_ssh_keys,manage_gpg_keys,manage_password
+      FORGEJO__repository__DISABLE_FORKS: "true"
+      FORGEJO__repository__MAX_CREATION_LIMIT: "0"
+      FORGEJO__repository__FORCE_PRIVATE: "true"
+      FORGEJO__repository__DEFAULT_PRIVATE: private
+      FORGEJO__repository__DISABLE_MIGRATIONS: "true"
+      FORGEJO__repository__DEFAULT_REPO_UNITS: repo.code
+      FORGEJO__repository__DISABLED_REPO_UNITS: repo.issues,repo.ext_issues,repo.pulls,repo.wiki,repo.ext_wiki,repo.projects,repo.packages,repo.actions,repo.releases
+      FORGEJO__quota__ENABLED: "true"
+      FORGEJO__quota.default__TOTAL: ${SILEXGIS_GIT_MAX_BYTES:-21474836480}
+      FORGEJO__mirror__ENABLED: "false"
+      FORGEJO__actions__ENABLED: "false"
+      FORGEJO__packages__ENABLED: "false"
+      FORGEJO__federation__ENABLED: "false"
+      FORGEJO__mailer__ENABLED: "false"
+      FORGEJO__openid__ENABLE_OPENID_SIGNIN: "false"
+      FORGEJO__openid__ENABLE_OPENID_SIGNUP: "false"
+      FORGEJO__oauth2__ENABLED: "false"
+      FORGEJO__api__ENABLE_SWAGGER: "false"
+      FORGEJO__webhook__ALLOWED_HOST_LIST: "192.0.2.0/32"
+      FORGEJO__migrations__ALLOW_LOCALNETWORKS: "false"
+      FORGEJO__cron.update_checker__ENABLED: "false"
+      FORGEJO__picture__DISABLE_GRAVATAR: "true"
+      FORGEJO__picture__ENABLE_FEDERATED_AVATAR: "false"
+    volumes:
+      - git-data:/var/lib/gitea
+    networks: [git]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${SILEXGIS_GIT_MEMORY:-1g}
+    pids_limit: 512
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+  api:
+    environment:
+      SILEXGIS__Pipeline__GitServer__Enabled: "true"
+      SILEXGIS__Pipeline__GitServer__InternalUrl: http://git:3000
+      SILEXGIS__Pipeline__GitServer__PublicUrl: ${SILEXGIS_GIT_PUBLIC_URL:?set SILEXGIS_GIT_PUBLIC_URL}
+      SILEXGIS__Pipeline__GitServer__ServicePassword: ${SILEXGIS_GIT_SERVICE_PASSWORD:?run scripts/git-server-init.sh}
+      SILEXGIS__Pipeline__GitServer__MaxServerBytes: ${SILEXGIS_GIT_MAX_BYTES:-21474836480}
+    # The application keeps its own network, which reaches the database, and joins the git server's.
+    networks: [default, git]
+networks:
+  git:
+    # No way out: the git server reaches neither the internet nor the database, whatever a setting
+    # of its own would ask.
+    internal: true
+volumes:
+  git-data: {}

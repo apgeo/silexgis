@@ -91,9 +91,9 @@ public class NotificationTargetPolicyTests
     public void The_messages_that_still_name_nothing_are_exactly_these()
     {
         // The list is meant to shrink, so it is pinned: filling a target in on a producer is a
-        // deliberate deletion from here, and nothing drifts onto it unnoticed. Of the thirteen,
-        // eight are permanent — a warning about the account itself, about the installation's own
-        // storage, or about one of its outside addresses, has nothing to open — two are
+        // deliberate deletion from here, and nothing drifts onto it unnoticed. Of the eighteen,
+        // twelve are permanent — a warning about the account itself, a git token made or revoked, or about the
+        // installation's own storage, git server or one of its outside addresses, has nothing to open — two are
         // job notices that are targeted only for the kinds whose subject is a protected row, one is composed at send time, and the two upload
         // notices are named as temporary in the policy's own reasons.
         NotificationTargetPolicy.Exemptions.Keys.ShouldBe(
@@ -101,6 +101,10 @@ public class NotificationTargetPolicyTests
                 MessageTemplateCatalog.NotifySecurityPasswordChanged,
                 MessageTemplateCatalog.NotifySecurityEmailChanged,
                 MessageTemplateCatalog.NotifySecurityTwoFactorDisabled,
+                MessageTemplateCatalog.NotifyGitTokenCreated,
+                MessageTemplateCatalog.NotifyGitTokenRevoked,
+                MessageTemplateCatalog.NotifyGitServerStale,
+                MessageTemplateCatalog.NotifyGitServerUnowned,
                 MessageTemplateCatalog.NotifyJobCompleted,
                 MessageTemplateCatalog.NotifyJobFailed,
                 MessageTemplateCatalog.NotifyDigest,

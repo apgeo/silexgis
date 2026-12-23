@@ -1169,3 +1169,89 @@ describe("the cave repositories section's publishing", () => {
     expect(screen.queryByTestId('pipeline-auto-publish-warning')).toBeNull();
   });
 });
+
+describe('a repository on the installation’s own git server, on the card', () => {
+  const hosted = (over: Partial<NonNullable<PipelineProject['hosted']>> = {}) => ({
+    name: 'invented-cave',
+    cloneUrl: 'https://git.example.invalid/silexgis/invented-cave.git',
+    protectBranch: false,
+    pushers: 2,
+    ...over,
+  });
+
+  it('shows where to clone it from, and who can change its branch by name and number', () => {
+    projects = [project({ hosted: hosted() })];
+    show();
+    expect(screen.getByTestId('pipeline-clone-url-p1')).toHaveTextContent('https://git.example.invalid/silexgis/invented-cave.git');
+    expect(screen.getByTestId('pipeline-branch-pushers-p1')).toHaveTextContent('SilexGIS, and 2 people who manage this link, can change main');
+  });
+
+  it('says only SilexGIS changes a protected branch', () => {
+    projects = [project({ hosted: hosted({ protectBranch: true, pushers: 0 }) })];
+    show();
+    expect(screen.getByTestId('pipeline-branch-pushers-p1')).toHaveTextContent('Only SilexGIS can change main');
+  });
+
+  it('says who can clone it: that a clone is kept, and the rule ending with the caves it once held', async () => {
+    projects = [project({ hosted: hosted() })];
+    show();
+    fireEvent.click(screen.getByTestId('pipeline-who-can-clone-open-p1'));
+    const rule = await screen.findByTestId('pipeline-who-can-clone-p1');
+    expect(rule).toHaveTextContent('Taking access away later does not take that copy back.');
+    const lines = Array.from(rule.children, (line) => line.textContent);
+    expect(lines.at(-1)).toBe('and it stays closed to people who may not see a cave this repository once held.');
+    expect(lines).toHaveLength(6);
+  });
+
+  it('gives the two git lines that fill an empty repository, and not once something has been pushed', () => {
+    projects = [project({ hosted: hosted(), lastSeenCommit: null, pollErrorCode: 'pipeline.branch_missing' })];
+    show();
+    const empty = screen.getByTestId('pipeline-hosted-empty-p1');
+    expect(empty).toHaveTextContent('This repository is empty. Push your project to it:');
+    expect(empty).toHaveTextContent('git remote add silexgis https://git.example.invalid/silexgis/invented-cave.git');
+    expect(empty).toHaveTextContent('git push silexgis main');
+    cleanup();
+
+    projects = [project({ hosted: hosted() })];
+    show();
+    expect(screen.queryByTestId('pipeline-hosted-empty-p1')).toBeNull();
+  });
+
+  it('shows a link to an address as before, with none of this', () => {
+    show();
+    expect(screen.getByText('https://git.example.invalid/club/cave.git')).toBeInTheDocument();
+    expect(screen.queryByTestId('pipeline-hosted-p1')).toBeNull();
+  });
+
+  // A private repository whose sign-in is refused answers the look as a refused sign-in. On a link
+  // to an address that is the user name or token typed for it; on a hosted link there is none to
+  // correct, so the card sends the reader to an administrator instead.
+  it('says a refused sign-in in words that fit the link: its own token for an address, an administrator for a hosted one', async () => {
+    const tooltipOf = async (id: string) => {
+      fireEvent.mouseOver(screen.getByTestId(id));
+      return (await screen.findByRole('tooltip')).textContent;
+    };
+    projects = [project({ hosted: hosted(), lastSeenCommit: 'a'.repeat(40), pollErrorCode: 'pipeline.git_auth' })];
+    show();
+    expect(screen.queryByTestId('pipeline-hosted-empty-p1')).toBeNull();
+    expect(await tooltipOf('pipeline-poll-error-p1')).toBe(
+      "This installation's git server refused SilexGIS's own sign-in. An administrator can see why on the git server's page.",
+    );
+    cleanup();
+
+    projects = [project({ pollErrorCode: 'pipeline.git_auth' })];
+    show();
+    expect(await tooltipOf('pipeline-poll-error-p1')).toBe('The repository refused the user name or token.');
+  });
+
+  it('has the hosted sentences in both languages', async () => {
+    const { HOSTED_POLL_ERROR_KEYS } = await import('./hostedLink.ts');
+    expect(Object.keys(HOSTED_POLL_ERROR_KEYS)).toEqual(['pipeline.git_auth']);
+    for (const key of Object.values(HOSTED_POLL_ERROR_KEYS)) {
+      for (const language of ['en', 'ro']) {
+        const text = i18n.getFixedT(language)(key);
+        expect(text, `${language} ${key}`).not.toBe(key);
+      }
+    }
+  });
+});

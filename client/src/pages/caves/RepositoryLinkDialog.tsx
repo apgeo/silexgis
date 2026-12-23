@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DownloadOutlined } from '@ant-design/icons';
 import { Alert, App, Checkbox, Flex, Form, Input, Modal, Radio, Segmented, Select, Switch, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -48,10 +48,16 @@ import {
   type TargetFields,
 } from '../../components/pipelines/pipelineDefinition.ts';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
+import { hostedCloneAddress, sourceRequest, type LinkSource } from './hostedLink.ts';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { pipelineErrorText, pipelineRequestErrorText } from '../../components/pipelines/pipelineProblems.ts';
 
 interface SourceForm {
   name: string;
+  /** The repository's name on the installation's own git server, for a new hosted one. */
+  hostedName?: string;
+  /** The hosted repository another link already builds, for one attached. */
+  hostedExisting?: string;
   repositoryUrl: string;
   branch: string;
   username?: string;
@@ -63,6 +69,12 @@ interface SourceForm {
 const LEVELS: readonly DefinitionLevel[] = ['simple', 'all', 'text'];
 
 const SOURCE_FIELDS: readonly string[] = ['name', 'repositoryUrl', 'branch', 'username', 'token'];
+
+/** The refusals that are about the repository name typed for a new hosted repository, said beside that field. */
+const HOSTED_NAME_CODES: readonly string[] = [
+  'pipeline_project.repository_name_unavailable',
+  'pipeline_project.repository_name_invalid',
+];
 
 /** What a template's inputs schema declares, by name; null while the schema is not known. */
 function declaredInputs(schema: unknown): Set<string> | null {
@@ -116,6 +128,32 @@ export default function RepositoryLinkDialog({
   const { data: runs } = usePipelineRuns(project?.id ?? '', project !== null);
   const fromFile = latestFromFile(runs);
   const mayChangeSource = project === null || project.can.editSource;
+  // The installation's own git server, where it has one: a new link may have a repository made
+  // there or attach one another link builds; a hosted link keeps its repository.
+  const gitServer = project === null && linkOptions?.gitServer?.available ? linkOptions.gitServer : null;
+  const attachable = gitServer?.attachable ?? [];
+  const hostedProject = project?.hosted ?? null;
+  const [chosenSource, setSource] = useState<LinkSource | null>(null);
+  const source: LinkSource = gitServer ? (chosenSource ?? 'hostedNew') : 'external';
+  // The proposal follows the link's name until the person types a name of their own. The server
+  // proposes it, from the name as typed, so the dialog never offers a name the server would refuse.
+  const [hostedNameTouched, setHostedNameTouched] = useState(false);
+  const typedName = Form.useWatch('name', form) ?? '';
+  const askedName = useDebouncedValue(typedName.trim());
+  const { data: proposal, isPlaceholderData: proposalStale } = usePipelineLinkOptions(
+    caveId,
+    gitServer !== null && source === 'hostedNew' && !hostedNameTouched,
+    askedName,
+  );
+  const proposedName = proposal && !proposalStale ? (proposal.gitServer?.proposedName ?? '') : null;
+  useEffect(() => {
+    if (proposedName !== null && !hostedNameTouched) form.setFieldValue('hostedName', proposedName);
+  }, [form, proposedName, hostedNameTouched]);
+  const hostedName = Form.useWatch('hostedName', form);
+  const hostedExisting = Form.useWatch('hostedExisting', form);
+  const cloneAddress = gitServer
+    ? hostedCloneAddress(gitServer.cloneUrlPrefix, source === 'hostedNew' ? hostedName : source === 'hostedExisting' ? hostedExisting : undefined)
+    : null;
   // Who the link is shown to and which club's entry covers it decide what other people hold on
   // it, so changing either is a grant, and asks the right to manage the link.
   const mayChangeAudience = project === null || project.can.manage;
@@ -260,11 +298,8 @@ export default function RepositoryLinkDialog({
     setProblems([]);
     const body: PipelineProjectRequest = {
       name: values.name.trim(),
-      repositoryUrl: values.repositoryUrl.trim(),
+      ...sourceRequest(source, values, hostedProject?.name ?? null),
       branch: values.branch.trim(),
-      username: values.username?.trim() || null,
-      token: values.token?.trim() || null,
-      clearToken: values.clearToken,
       watching: values.watching,
       ...(level === 'text' ? { definitionText: text } : { definition: formDocument() }),
       ...(audience ? audienceRequest(audience.choice, audience.club) : {}),
@@ -279,12 +314,19 @@ export default function RepositoryLinkDialog({
       onClose();
       onSaved?.(answer);
     } catch (error) {
+      if (error instanceof ApiError && error.code && HOSTED_NAME_CODES.includes(error.code) && source === 'hostedNew') {
+        form.setFields([{ name: 'hostedName', errors: [pipelineRequestErrorText(error, t)] }]);
+        return;
+      }
       if (error instanceof ApiError && error.status === 400) {
         // The server names each field it refused; the same fields carry the sentence here.
         const errors = (error.problem?.errors ?? {}) as Record<string, string[]>;
         const fields = Object.entries(errors)
-          .map(([name, messages]) => ({ name: (name.charAt(0).toLowerCase() + name.slice(1)) as keyof SourceForm, errors: messages }))
-          .filter((field) => SOURCE_FIELDS.includes(field.name));
+          .map(([name, messages]) => ({
+            name: (name.toLowerCase() === 'hosted.name' ? 'hostedName' : name.charAt(0).toLowerCase() + name.slice(1)) as keyof SourceForm,
+            errors: messages,
+          }))
+          .filter((field) => SOURCE_FIELDS.includes(field.name) || field.name === 'hostedName');
         if (fields.length > 0) {
           form.setFields(fields);
           return;
@@ -361,6 +403,8 @@ export default function RepositoryLinkDialog({
         layout="vertical"
         initialValues={{
           name: project?.name ?? '',
+          hostedName: '',
+          hostedExisting: linkOptions?.gitServer?.attachable[0]?.name,
           repositoryUrl: project?.repositoryUrl ?? '',
           branch: project?.branch ?? 'main',
           username: project?.username ?? '',
@@ -369,43 +413,109 @@ export default function RepositoryLinkDialog({
           watching: project?.watching ?? true,
         }}
         data-testid="pipeline-form"
+        onValuesChange={(changed: Partial<SourceForm>) => {
+          if (changed.hostedName !== undefined) setHostedNameTouched(true);
+        }}
       >
         <Form.Item name="name" label={t('pipelines.name')} rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={200} />
         </Form.Item>
+        {gitServer && (
+          <Form.Item label={t('pipelines.link.source.label')}>
+            <Radio.Group value={source} onChange={(event) => setSource(event.target.value as LinkSource)} data-testid="pipeline-source">
+              <Flex vertical gap={4}>
+                <Radio value="hostedNew" data-testid="pipeline-source-hosted-new">
+                  {t('pipelines.link.source.hostedNew')}
+                </Radio>
+                {attachable.length > 0 && (
+                  <Radio value="hostedExisting" data-testid="pipeline-source-hosted-existing">
+                    {t('pipelines.link.source.hostedExisting')}
+                  </Radio>
+                )}
+                <Radio value="external" data-testid="pipeline-source-external">
+                  {t('pipelines.link.source.external')}
+                </Radio>
+              </Flex>
+            </Radio.Group>
+          </Form.Item>
+        )}
+        {source === 'hostedNew' && (
+          <Form.Item
+            name="hostedName"
+            label={t('pipelines.link.repositoryName')}
+            rules={[{ required: true, whitespace: true }]}
+            extra={
+              <>
+                <div>{t('pipelines.link.repositoryNameHelp')}</div>
+                <div>{t('pipelines.link.repositoryNamePattern')}</div>
+                {cloneAddress && <CloneAddressLine address={cloneAddress} />}
+              </>
+            }
+          >
+            <Input maxLength={60} autoComplete="off" style={{ maxWidth: 320 }} data-testid="pipeline-hosted-name" />
+          </Form.Item>
+        )}
+        {source === 'hostedExisting' && (
+          <Form.Item
+            name="hostedExisting"
+            label={t('pipelines.link.existingRepository')}
+            rules={[{ required: true }]}
+            extra={cloneAddress && <CloneAddressLine address={cloneAddress} />}
+          >
+            <Select
+              options={attachable.map((repository) => ({ value: repository.name, label: repository.name }))}
+              style={{ maxWidth: 320 }}
+              data-testid="pipeline-hosted-existing"
+            />
+          </Form.Item>
+        )}
+        {hostedProject && (
+          <Form.Item label={t('pipelines.link.hostedOn')}>
+            <Flex vertical gap={2} data-testid="pipeline-hosted-source">
+              <Typography.Text strong>{hostedProject.name}</Typography.Text>
+              <Typography.Text code copyable={{ text: hostedProject.cloneUrl }}>
+                {hostedProject.cloneUrl}
+              </Typography.Text>
+            </Flex>
+          </Form.Item>
+        )}
         {!mayChangeSource && (
           <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('pipelines.rights.sourceLocked')} data-testid="pipeline-source-locked" />
         )}
-        <Form.Item
-          name="repositoryUrl"
-          label={t('pipelines.repositoryUrl')}
-          extra={
-            <>
-              {localRepositories ? t('pipelines.repositoryUrlHintLocal') : t('pipelines.repositoryUrlHint')}
-              {project && <div>{t('pipelines.rights.addressNeedsToken')}</div>}
-            </>
-          }
-          rules={[{ required: true, whitespace: true }]}
-        >
-          <Input placeholder="https://git.example.org/club/cave.git" disabled={!mayChangeSource} />
-        </Form.Item>
+        {source === 'external' && !hostedProject && (
+          <Form.Item
+            name="repositoryUrl"
+            label={t('pipelines.repositoryUrl')}
+            extra={
+              <>
+                {localRepositories ? t('pipelines.repositoryUrlHintLocal') : t('pipelines.repositoryUrlHint')}
+                {project && <div>{t('pipelines.rights.addressNeedsToken')}</div>}
+              </>
+            }
+            rules={[{ required: true, whitespace: true }]}
+          >
+            <Input placeholder="https://git.example.org/club/cave.git" disabled={!mayChangeSource} />
+          </Form.Item>
+        )}
         <Form.Item name="branch" label={t('pipelines.branch')} rules={[{ required: true, whitespace: true }]}>
           <Input disabled={!mayChangeSource} style={{ maxWidth: 260 }} />
         </Form.Item>
-        <Flex gap={12} wrap>
-          <Form.Item name="username" label={t('pipelines.username')} style={{ flex: 1, minWidth: 160 }}>
-            <Input autoComplete="off" disabled={!mayChangeSource} />
-          </Form.Item>
-          <Form.Item
-            name="token"
-            label={t('pipelines.token')}
-            extra={project?.hasToken ? t('pipelines.tokenKept') : t('pipelines.tokenHint')}
-            style={{ flex: 2, minWidth: 220 }}
-          >
-            <Input.Password autoComplete="new-password" disabled={!mayChangeSource} />
-          </Form.Item>
-        </Flex>
-        {project?.hasToken && (
+        {source === 'external' && !hostedProject && (
+          <Flex gap={12} wrap>
+            <Form.Item name="username" label={t('pipelines.username')} style={{ flex: 1, minWidth: 160 }}>
+              <Input autoComplete="off" disabled={!mayChangeSource} />
+            </Form.Item>
+            <Form.Item
+              name="token"
+              label={t('pipelines.token')}
+              extra={project?.hasToken ? t('pipelines.tokenKept') : t('pipelines.tokenHint')}
+              style={{ flex: 2, minWidth: 220 }}
+            >
+              <Input.Password autoComplete="new-password" disabled={!mayChangeSource} />
+            </Form.Item>
+          </Flex>
+        )}
+        {project?.hasToken && !hostedProject && (
           <Form.Item name="clearToken" valuePropName="checked">
             <Checkbox disabled={!mayChangeSource}>{t('pipelines.clearToken')}</Checkbox>
           </Form.Item>
@@ -413,6 +523,18 @@ export default function RepositoryLinkDialog({
         <Form.Item name="watching" valuePropName="checked" label={t('pipelines.watching')} extra={t('pipelines.watchingHint')}>
           <Switch />
         </Form.Item>
+        {hostedProject && mayChangeSource && (
+          // Who may push the link's branch. Only SilexGIS pushing it means changes arrive through an
+          // approval made here, which this installation cannot do yet: shown so the choice is known,
+          // and not offered.
+          <Form.Item
+            label={t('pipelines.link.protectBranch')}
+            extra={t('pipelines.link.protectBranchLater')}
+            data-testid="pipeline-protect-branch"
+          >
+            <Switch checked={hostedProject.protectBranch} disabled aria-label={t('pipelines.link.protectBranch')} />
+          </Form.Item>
+        )}
       </Form>
 
       <Flex vertical gap={6} style={{ marginBottom: 16 }} data-testid="pipeline-audience">
@@ -564,5 +686,15 @@ export default function RepositoryLinkDialog({
         )}
       </Flex>
     </Modal>
+  );
+}
+
+/** The exact address the repository will be cloned from, as the server will give it once the link is saved. */
+function CloneAddressLine({ address }: { address: string }) {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="pipeline-hosted-clone-address">
+      {t('pipelines.link.cloneAddressWillBe')} <Typography.Text code>{address}</Typography.Text>
+    </div>
   );
 }

@@ -57,7 +57,11 @@ if [ "$1 $2" = "compose exec" ]; then
 	exit 0
 fi
 if [ "$1 $2 $3 $4" = "compose config --format json" ]; then
-	echo '{"name":"standin","services":{}}'
+	if [ -n "$STANDIN_GIT" ]; then echo '{"name":"standin","services":{"git":{}}}'; else echo '{"name":"standin","services":{}}'; fi
+	exit 0
+fi
+if [ "$1 $2 $3" = "compose stop git" ]; then
+	echo "stop git" >> "$STANDIN_LOG/calls"
 	exit 0
 fi
 if [ "$1" = run ]; then
@@ -107,7 +111,7 @@ function tarGz(dir, archive, member = '.') {
   assert.equal(r.status, 0, r.stderr);
 }
 
-function sandbox({ dump = gzipSync(DUMP), filesArchive, failingGunzip = false, cavePotential = true } = {}) {
+function sandbox({ dump = gzipSync(DUMP), filesArchive, failingGunzip = false, cavePotential = true, gitArchive } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'silexgis-restore-'));
   const bin = join(root, 'bin');
   const log = join(root, 'log');
@@ -142,6 +146,16 @@ function sandbox({ dump = gzipSync(DUMP), filesArchive, failingGunzip = false, c
     tarGz(archivedMaps, join(src, 'cave-potential.tar.gz'), 'builds/cave-potential');
   }
 
+  // The git server's volume as backup.sh archives it, or bytes that are no archive at all.
+  if (gitArchive === 'good') {
+    const archivedGit = join(root, 'archived-git');
+    mkdirSync(join(archivedGit, 'git', 'repositories', 'silexgis', 'invented.git'), { recursive: true });
+    writeFileSync(join(archivedGit, 'git', 'repositories', 'silexgis', 'invented.git', 'HEAD'), 'ref: refs/heads/main\n');
+    tarGz(archivedGit, join(src, 'git.tar.gz'));
+  } else if (gitArchive) {
+    writeFileSync(join(src, 'git.tar.gz'), gitArchive);
+  }
+
   // What the installation holds now, which a refused restore must leave exactly as it is.
   const volumes = join(root, 'volumes');
   const files = join(volumes, 'standin_silexgis-files');
@@ -152,14 +166,17 @@ function sandbox({ dump = gzipSync(DUMP), filesArchive, failingGunzip = false, c
   mkdirSync(join(volumes, 'standin_silexgis-terrain', 'builds', 'cave-potential', 'zzzz'), { recursive: true });
   // A build beside them, which a restore must never touch.
   mkdirSync(join(volumes, 'standin_silexgis-terrain', 'builds', 'b1'), { recursive: true });
+  // The git server's volume now: a repository the backup does not hold, and a hidden file.
+  mkdirSync(join(volumes, 'standin_git-data', 'git', 'repositories', 'silexgis', 'later.git'), { recursive: true });
+  writeFileSync(join(volumes, 'standin_git-data', '.hidden'), 'x');
   return { root, bin, log, src, volumes, files };
 }
 
-function restore(box) {
+function restore(box, env = {}) {
   return spawnSync('sh', [join(here, 'restore.sh'), box.src], {
     encoding: 'utf8',
     cwd: box.root,
-    env: { ...process.env, PATH: `${box.bin}:${process.env.PATH}`, STANDIN_LOG: box.log, STANDIN_VOLUMES: box.volumes },
+    env: { ...process.env, PATH: `${box.bin}:${process.env.PATH}`, STANDIN_LOG: box.log, STANDIN_VOLUMES: box.volumes, STANDIN_GIT: '', ...env },
   });
 }
 
@@ -195,6 +212,45 @@ describe('restore.sh', { skip: SKIP_ON_WINDOWS }, () => {
       assert.deepEqual(readdirSync(maps, { recursive: true }).sort(), ['aaaa', 'aaaa/favourability.tif']);
       assert.ok(seen.includes(`chown -R 1654:1654 ${maps}`), 'the restored maps are handed to the app user');
       assert.ok(existsSync(join(box.volumes, 'standin_silexgis-terrain', 'builds', 'b1')), 'a build beside them is left alone');
+    } finally {
+      cleanUp(box);
+    }
+  });
+
+  it("puts the git server's volume back whole, with the server stopped, owned by the image's user", () => {
+    const box = sandbox({ gitArchive: 'good' });
+    try {
+      const result = restore(box, { STANDIN_GIT: 'yes' });
+      assert.equal(result.status, 0, result.stderr);
+      const volume = join(box.volumes, 'standin_git-data');
+      assert.deepEqual(readdirSync(volume, { recursive: true }).sort(),
+        ['git', 'git/repositories', 'git/repositories/silexgis', 'git/repositories/silexgis/invented.git', 'git/repositories/silexgis/invented.git/HEAD']);
+      const seen = calls(box);
+      assert.ok(seen.indexOf('stop git') >= 0 && seen.indexOf('stop git') < seen.indexOf('run standin_git-data'), seen.join('\n'));
+      assert.ok(seen.includes(`chown -R 1000:1000 ${volume}`), 'the volume is handed to the git server\'s user');
+      assert.match(result.stdout, /Check now/);
+    } finally {
+      cleanUp(box);
+    }
+  });
+
+  it('leaves the git server alone when the overlay is not in use, and says so', () => {
+    const box = sandbox({ gitArchive: 'good' });
+    try {
+      const result = restore(box);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /git server is not in COMPOSE_FILE -- it was not restored/);
+      assert.ok(!calls(box).includes('run standin_git-data'));
+      assert.ok(existsSync(join(box.volumes, 'standin_git-data', 'git', 'repositories', 'silexgis', 'later.git')));
+    } finally {
+      cleanUp(box);
+    }
+  });
+
+  it('refuses a git archive that does not read back, before anything is changed', () => {
+    const box = sandbox({ gitArchive: Buffer.from('not an archive') });
+    try {
+      assertUntouched(box, restore(box, { STANDIN_GIT: 'yes' }), 'broken git archive');
     } finally {
       cleanUp(box);
     }
