@@ -108,9 +108,10 @@ function station(id: string, kind: 'entrance' | 'lead', name: string, extra: Rec
   };
 }
 
+const NEAREST_ENTRANCE = { id: '00000000-0000-4000-8000-0000000000e1', name: 'Invented entrance' };
 const ENTRANCE = station('00000000-0000-4000-8000-000000000003', 'entrance', 'ent.1', {
   verdict: 'near',
-  nearest: { id: '00000000-0000-4000-8000-0000000000e1', name: 'Invented entrance' },
+  nearest: NEAREST_ENTRANCE,
   distanceM: 111,
   caveDistanceM: 111,
 });
@@ -222,7 +223,7 @@ test("a repository's survey data is bound through its four tabs", async ({ page 
   await expect.poll(() => acts.length).toBe(2);
   expect(acts[1]).toEqual({
     path: `/stations/${ENTRANCE.id}`,
-    body: { action: 'bind', featureId: ENTRANCE.nearest.id, name: null, confirmFar: null },
+    body: { action: 'bind', featureId: NEAREST_ENTRANCE.id, name: null, confirmFar: null },
   });
 
   // Leads: added behind a confirm that says whose it is, who sees it and how far from the cave.
