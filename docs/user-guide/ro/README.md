@@ -98,7 +98,8 @@ până la sfârșit, trimițând la paginile de referință pentru detalii.
 [Încărcarea topografiilor din TopoDroid](features/topodroid-uploads.md) ·
 [Fișierul de pipeline al unui depozit legat](features/pipeline-file.md) ·
 [Șabloane de pipeline](features/pipeline-templates.md) ·
-[Verificarea fișierului de pipeline în propriul CI](features/pipeline-file-ci.md)
+[Verificarea fișierului de pipeline în propriul CI](features/pipeline-file-ci.md) ·
+[Datele topografiei, alte sisteme și partajările publice ale unui depozit legat](features/repository-data-and-sharing.md)
 
 **Păstrarea unei evidențe corecte**
 [Istoric și modificări](features/history-and-audit.md) ·
@@ -119,6 +120,7 @@ instalarea propriu-zisă se află în [INSTALL.md](../../INSTALL.md) și
 - [Generarea reliefului](admin/terrain-builds.md)
 - [Spațiu de stocare](admin/storage.md)
 - [Operațiuni de întreținere](admin/maintenance.md)
+- [Adrese externe și partajări publice](admin/outside-addresses-and-public-shares.md)
 
 ---
 

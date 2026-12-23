@@ -7,7 +7,7 @@
 
 ---
 
-Every surface a visitor **without an account** can reach. There are seven, and that is the
+Every surface a visitor **without an account** can reach. There are nine, and that is the
 complete list.
 
 | Surface | What a visitor gets |
@@ -19,6 +19,8 @@ complete list.
 | **A printed QR code** | Confirmation that the code is registered. Nothing else |
 | **The unsubscribe page** | Opened from a mail client |
 | **A published trip** | A party being followed underground, drawn on the cave's survey — and that cave's other parties being followed now and its finished published trips. See [Live tracking and published trips](live-tracking.md) |
+| **A survey upload's public link** | One upload's page: its progress, its results and the compiler's log. See [The public link](topodroid-uploads.md#the-public-link) |
+| **A public share of a linked repository** | A title, a text and up to twenty of the repository's published drawings and models to download. See [Public shares](#public-shares-of-a-linked-repository) |
 
 An installation that publishes nothing shows a visitor **the sign-in page** and nothing more.
 
@@ -135,6 +137,20 @@ whose coordinates are protected cannot be published at all. Everything about it 
 administrator sees [every link the installation has handed
 out](live-tracking.md#everything-published-for-full-administrators), replaces one, or takes
 them back.
+
+---
+
+## Public shares of a linked repository
+
+A repository linked to a cave can hand its published drawings and models — never its data exports —
+to anybody with an address: `…/p/builds/…`, a page with a title, a text and up to twenty files, each
+with **Download**, always the newest published. It exists only where the installation's operator has
+switched public sharing on, and a share opens only after a full administrator has looked at its
+files. **Everything a repository draws becomes public**, including any other cave its Therion
+project happens to hold — SilexGIS checks the caves the repository is linked to, not what the drawings
+show. Everything about it is in [Public sharing](repository-data-and-sharing.md#public-sharing), and
+the full administrators' side in
+[Outside addresses and public shares](../admin/outside-addresses-and-public-shares.md#public-shares).
 
 ---
 

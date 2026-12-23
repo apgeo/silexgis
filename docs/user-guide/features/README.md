@@ -82,6 +82,7 @@ detail those walkthroughs link into.
 | [The pipeline file of a linked repository](pipeline-file.md) | `silexgis.pipeline.yaml`: every key, two examples, `local/…` templates, what is refused and why |
 | [Pipeline templates](pipeline-templates.md) | The shipped templates and the installation's own: reading, copying, publishing, retiring; who may |
 | [Checking a pipeline file in your own CI](pipeline-file-ci.md) | The `silexgis-pipeline-lint` checker, and ready jobs for GitHub Actions, GitLab CI and Forgejo Actions |
+| [Survey data, other systems and public shares of a linked repository](repository-data-and-sharing.md) | Surveyors' names, sessions, entrances and leads read from a published survey and bound by a person; telling a club's website after a build or a publication; a public page of the newest published files |
 
 ## Keeping the record honest
 

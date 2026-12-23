@@ -73,7 +73,9 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 | `kind` | da | `therion-project` | Tipul de proiect descris. Se construiesc doar proiecte Therion. |
 | `extends` | nu | `proprietar/nume@versiune`, de pildă `silexgis/default@1` | Un șablon păstrat în SilexGIS. Lipsind, fără `targets`: `silexgis/default@1`. |
 | `inputs` | nu | o listă de cel mult 32 de nume cu valori | Valorile de intrare ale șablonului. Care sunt permise spune șablonul. |
-| `targets` | nu | o listă cu exact o țintă | Ce se construiește. O singură țintă în această versiune SilexGIS. Dată aici, o înlocuiește pe a șablonului. |
+| `targets` | nu | o listă de 1 până la 16 ținte | Ce se construiește: fiecare țintă, o configurație Therion. Un server poate construi mai puțin de șaisprezece dintr-un depozit. Dată aici, o înlocuiește pe a șablonului. |
+| `after-build` | nu | o listă de cel mult 8 pași (vezi [După o construire, după o publicare](#după-o-construire-după-o-publicare)) | Adresele externe anunțate după fiecare construire a ramurii proprii a depozitului, reușită, eșuată sau oprită. Dată aici, o înlocuiește pe a șablonului. |
+| `after-publish` | nu | la fel | Adresele externe anunțate după fiecare publicare a unei ediții. Dată aici, o înlocuiește pe a șablonului. |
 
 ### O țintă
 
@@ -84,10 +86,12 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 | `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: valoarea implicită a instalării. |
 | `outputs` | nu | o listă de 1 până la 32 de rezultate | Ce i se cere lui Therion să exporte. Lipsind: rezultatele implicite ale instalării. |
 | `everyCommit` | nu | `true` sau `false` | `true`: fiecare commit nou este compilat și face o versiune nouă, chiar și unul care nu schimbă nimic din ce citește topografia. Lipsind sau `false`: un astfel de commit nu face o versiune nouă, decât dacă instalarea compilează fiecare commit. |
+| `ownExports` | nu | `true` sau `false` | Păstrează comenzile de export ale configurației Therion înseși. Lipsind: sunt oprite și rulează doar cele ale SilexGIS. |
+| `caveRecord` | nu | `length` și `depth`, fiecare `keep` sau `update` | Dacă publicarea scrie lungimea și adâncimea topografiei în fișa peșterii. Lipsind: `keep`. |
 
 ### Un rezultat
 
-Un rezultat se scrie în unul din două feluri.
+Un rezultat se scrie în unul din trei feluri.
 
 **Prin numele lui scurt** — numele este și identificatorul rezultatului:
 
@@ -113,6 +117,7 @@ Un rezultat se scrie în unul din două feluri.
 |---|---|---|---|
 | `id` | da | un nume | Un nume stabil pentru rezultat. Dacă îl redenumești, devine un rezultat nou. |
 | `export` | da | `type`, `format` și, pentru hărți, `projection` | Ce export, dintre combinațiile de mai jos. |
+| `publish` | nu | vezi [Publicarea unui rezultat](#publicarea-unui-rezultat) | Ce face publicarea cu rezultatul. |
 
 | `type` | `format` | `projection` | Este același export ca |
 |---|---|---|---|
@@ -125,7 +130,29 @@ Un rezultat se scrie în unul din două feluri.
 
 Orice altă combinație — o hartă fără proiecție, un model cu proiecție, o hartă ca shapefile — este refuzată.
 Fișierul poate cere doar exporturi pe care SilexGIS le cunoaște; nu poate scrie o comandă `export` Therion
-proprie. Liniile `export` proprii ale depozitului sunt lăsate deoparte la construire, ca și fără fișier.
+proprie. Liniile `export` proprii ale depozitului sunt lăsate deoparte la construire, ca și fără fișier — dacă
+ținta nu le păstrează cu `ownExports: true`.
+
+**Ca fișier al proiectului**, scris de liniile `export` proprii ale configurației:
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `id` | da | un nume | Un nume stabil pentru rezultat. Dacă îl redenumești, devine un rezultat nou. |
+| `from-thconfig` | da | o cale care se termină în `.pdf`, `.svg`, `.lox`, `.3d`, `.kml`, `.csv`, `.sql` sau `.html` | Un fișier scris de exporturile proprii ale configurației, relativ la rădăcina depozitului. Therion scrie o cale relativă de ieșire lângă configurația care o numește. Cere `ownExports: true` pe țintă. |
+| `publish` | nu | vezi mai jos | Ce face publicarea cu rezultatul. |
+
+### Publicarea unui rezultat
+
+`publish` spune ce face o publicare din rezultat. Lipsind: un model ajunge modelul topografic al peșterii, un
+desen devine document, orice altceva este doar de descărcat.
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `to` | da | `none`, `survey-model`, `document`, `vector-layer` sau `data` | `none`: doar de descărcat. `survey-model`: doar un model. `vector-layer`: doar KML-ul. `data`: doar exportul SQL — citit pentru [datele topografiei](repository-data-and-sharing.md#datele-topografiei), cel mult un rezultat al unei ținte. |
+| `title` | nu | text, 1–200 de caractere | Numele lucrului făcut. Lipsind: numele depozitului și al rezultatului. |
+| `current` | nu | `true` sau `false` | Doar `survey-model`: cere marcajul de model curent al peșterii. |
+| `overlay` | nu | `{ kind: map-sheet, placement: manual }` | Doar `document`, un plan în PDF: îl pune și pe hartă ca planșă, poziționată după propria georeferențiere sau o dată, manual. |
+| `bind` | nu | `persons`, `sessions`, `entrances`, `leads`, fiecare `off` sau `review` | Doar `data`: ce se citește din topografie ca să lege oamenii. Lipsind: toate patru, `review`. |
 
 ### Șablonul `silexgis/default@1`
 
@@ -164,6 +191,27 @@ fi numită doar o versiune publicată sau retrasă; o ciornă nu construiește n
 altul cu același nume, și refuză fișierul acolo. Verificarea (**Verifică** în setările depozitului și
 [verificatorul](pipeline-file-ci.md)) avertizează `pipeline.template_local` din acest motiv. Un fișier care
 trebuie construit pe mai multe instalări numește un șablon livrat sau își dă propriile `targets`.
+
+### După o construire, după o publicare
+
+`after-build` și `after-publish` au fiecare cel mult opt pași, iar `webhook` este singurul pas care există:
+
+```yaml
+after-publish:
+  - uses: webhook
+    with: { endpoint: example-club-site }
+```
+
+| Cheie | Obligatorie | Valoare | Ce înseamnă |
+|---|---|---|---|
+| `uses` | da | `webhook` | Anunță o adresă externă. |
+| `with.endpoint` | da | un [nume](#nume) | Id-ul unei adrese externe definite în SilexGIS de un administrator. Adresa și secretul ei nu sunt niciodată în acest fișier. |
+
+Un id care nu numește nicio adresă a instalării nu este o greșeală, așa că un fișier scris pentru o instalare se
+construiește și pe alta; setările depozitului îl arată ca indisponibil. O adresă numită de fișier nu trimite nimic
+până nu o permite cineva care poate modifica depozitul, o dată pentru fiecare dintre cele două liste. Niciuna
+dintre liste nu compilează nimic din nou și nu face o ediție nouă. Totul este în
+[Anunțarea altor sisteme](repository-data-and-sharing.md#anunțarea-altor-sisteme).
 
 ### Nume
 
@@ -211,7 +259,11 @@ Ce este refuzat și de ce:
 | Fișierul de pipeline nu respectă formatul unui fișier de pipeline. | Un tip greșit, o cheie necunoscută sau lipsă, o valoare în afara intervalului, un nume care nu este un [nume](#nume). Problema spune care. |
 | Fișierul de pipeline are o versiune pe care acest server nu o citește. | Se citește doar versiunea 1. |
 | Fișierul de pipeline descrie un tip de proiect pe care acest server nu îl construiește. | Doar `therion-project`. |
-| Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu (`checks`, `stages`, `steps`, `after-publish`, `publish`, `from-thconfig`, `needs`, `encoding`) sau o a doua țintă. |
+| Fișierul de pipeline folosește ceva ce nu există în această versiune SilexGIS. | O cheie plănuită pentru mai târziu — `checks`, `stages`, `steps` la început; `publish`, `from-thconfig`, `needs` pe o țintă; `needs` pe un rezultat; `visibility` în `publish`; `encoding` într-un `export` — și, cu propoziții proprii (în engleză): un pas altul decât `webhook` (*„Watchers are always told; remove this step."* pentru `notify.watchers`); `bind` cu `on` sau `propose` (*„Binding without review is not in this version of SilexGIS."*); `bind` cu `surveys` (*„Binding surveys is not in this version of SilexGIS."*). |
+| Fișierul de pipeline publică un rezultat ca ceva ce acesta nu poate fi. | `survey-model` pe altceva decât un model, `vector-layer` pe altceva decât un KML, `data` pe altceva decât un export SQL; `current`, `overlay` sau `bind` cu alt `to`. |
+| Fișierul de pipeline preia un fișier scris de exporturile proprii ale configurației, dar nu păstrează acele exporturi (ownExports: true). | Un rezultat `from-thconfig` într-o țintă fără `ownExports: true`. |
+| Fișierul de pipeline cere ca două rezultate ale aceleiași ținte să fie citite ca datele topografiei ei. | Doar un singur rezultat al unei ținte poate fi citit ca date. |
+| Fișierul de pipeline numește o adresă externă de două ori după o construcție sau de două ori după o publicare. | Id-ul aceleiași adrese de două ori în `after-build` sau de două ori în `after-publish`. |
 | Fișierul de pipeline numește o cale absolută, care iese din depozit sau care conține un caracter neacceptat. | O cale trebuie să rămână în depozit. Caracterele invizibile și cele care schimbă direcția textului sunt refuzate și ele, ca două căi care arată la fel să nu fie niciodată două fișiere diferite. |
 | Fișierul de pipeline dă același identificator la două elemente. | Două ținte, sau două rezultate ale aceleiași ținte, cu același identificator. |
 | Fișierul de pipeline cere un rezultat pe care acest server nu îl produce. | O combinație `export` care nu e în tabelul de mai sus. |
@@ -240,9 +292,11 @@ Două căi, amândouă cu regulile unei construiri:
 ## Ce nu face niciodată fișierul
 
 - Nu rulează nimic: nicio comandă, niciun script, niciun hook. Doar alege dintre ce construiește SilexGIS.
-- Nu cere un `export` Therion propriu, doar exporturile de mai sus.
+- Nu cere un `export` Therion propriu, doar exporturile de mai sus — o țintă care păstrează exporturile proprii ale
+  configurației ia fișierele lor așa cum sunt scrise.
 - Nu se amestecă cu setările cardului: cu fișierul, configurația și scara din card nu sunt folosite.
-- Nu construiește două ținte: această versiune construiește una.
+- Nu ține nicio adresă externă și niciun secret: `after-build` și `after-publish` numesc, după id, o adresă
+  definită de un administrator.
 
 ---
 

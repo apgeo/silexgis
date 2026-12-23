@@ -25,6 +25,7 @@ For installing, upgrading, backing up and TLS, see [INSTALL.md](../../INSTALL.md
 | [Test data](test-data.md) | Filling the installation with invented, realistic data to try or test it with, and taking it away again |
 | [Maintenance sweeps](maintenance.md) | Backfilling text, document pages and photo positions for files that arrived before those worked; where errors seen in members' browsers are recorded |
 | [Published trips](../features/live-tracking.md#everything-published-for-full-administrators) | Every follow link the installation has handed out and what each opens; replacing a link, unpublishing a trip or everything, and the "protected cave nearby?" warning |
+| [Outside addresses and public shares](outside-addresses-and-public-shares.md) | The addresses linked repositories tell after a build or a publication — their secret, checking a message's signature, retries and pauses; opening, watching and withdrawing public shares of build files |
 
 ---
 
@@ -58,6 +59,8 @@ change that would leave no active Full Administrator able to sign in.
 | [Storage](storage.md) | Full Administrators |
 | [Processing profiles](../features/point-clouds.md#processing-profiles) of a caving group or the installation | Rights over the **Scans · Processing profiles** domain (Create, Write, Delete to manage them; Read to see every group's). Personal profiles need no right |
 | [Maintenance sweeps](maintenance.md) | **Read** on the **jobs** domain to see them on **Administration → Maintenance**; **Run** to start one |
+| [Outside addresses](outside-addresses-and-public-shares.md#outside-addresses) | **Read** on **settings** to see them and what was sent; **Write** to add, change or delete one and to see its whole address; **Run** to send a test |
+| [Public shares](outside-addresses-and-public-shares.md#public-shares) of build files | Full Administrators — opening one is the second look before anything of a repository is public |
 
 ## Accounts
 

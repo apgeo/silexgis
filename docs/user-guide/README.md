@@ -94,7 +94,8 @@ linking out to the reference pages for detail.
 [Uploading surveys from TopoDroid](features/topodroid-uploads.md) ·
 [The pipeline file of a linked repository](features/pipeline-file.md) ·
 [Pipeline templates](features/pipeline-templates.md) ·
-[Checking a pipeline file in your own CI](features/pipeline-file-ci.md)
+[Checking a pipeline file in your own CI](features/pipeline-file-ci.md) ·
+[Survey data, other systems and public shares of a linked repository](features/repository-data-and-sharing.md)
 
 **Keeping the record honest**
 [History and audit](features/history-and-audit.md) ·
@@ -114,6 +115,7 @@ install is in [INSTALL.md](../INSTALL.md) and [DEPLOY-SERVER.md](../DEPLOY-SERVE
 - [Building terrain](admin/terrain-builds.md)
 - [Storage](admin/storage.md)
 - [Maintenance sweeps](admin/maintenance.md)
+- [Outside addresses and public shares](admin/outside-addresses-and-public-shares.md)
 
 ---
 

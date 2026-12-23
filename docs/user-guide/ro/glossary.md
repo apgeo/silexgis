@@ -14,6 +14,12 @@ mai îngust decât în vorbirea speologică obișnuită, se spune.
 **Administratori deplini** — Singurul grup al cărui *drept vine din apartenența însăși*, decis
 înaintea consultării oricărei reguli. Nu are reguli.
 
+**Adresă externă** — O adresă `https://` a altui sistem — site-ul unui club, un releu — pe care un
+administrator o definește, cu un secret, ca SilexGIS să-l anunțe când un depozit a fost construit
+sau publicat. Fișierul de pipeline al unui depozit o numește după id, iar cineva care poate modifica
+depozitul o permite înainte să se trimită ceva. Fiecare mesaj este semnat.
+→ [Adrese externe și partajări publice](admin/outside-addresses-and-public-shares.md#adrese-externe)
+
 **Cheie de acces** — Un text lung și secret pe care un dispozitiv de teren (TopoDroid pe un telefon) îl
 ține în loc de parola ta, bun doar să încarce topografii în numele tău. Se arată o singură dată, la
 creare, se poate revoca oricând și se gestionează doar când ești autentificat cu parola.
@@ -78,6 +84,13 @@ terenul de la celula cea mai favorabilă în jos, partea din intrări găsită f
 luată. **Rata de succes** este trasată față de intrările din care a învățat modelul și flatează
 întotdeauna; **rata de predicție** este trasată față de intrările păstrate și este cea de citit.
 Rezumată de *AUC*. → [Potențial speologic](features/cave-potential.md#cele-două-curbe-și-auc)
+
+**Datele topografiei** — Ce spune o ediție publicată a proiectului Therion al unui depozit legat
+despre topografia însăși: topografiile, sesiunile, datele și oamenii numiți de fiecare sesiune,
+citite din exportul SQL al proiectului, și stațiile marcate ca intrări și continuări, citite din
+modelul 3D publicat. Nimic din ce se
+citește nu se scrie în fișele peșterii până nu acceptă o persoană.
+→ [Datele topografiei](features/repository-data-and-sharing.md#datele-topografiei)
 
 **Drumuire** — Linia topografică a unei peșteri, proiectată pe hartă și desenată la adâncime în
 3D. Fie încărcată, fie extrasă dintr-o topografie compilată.
@@ -181,6 +194,12 @@ un jurnal de suprafață. Apare la turele publicate în locul numelui întreg ș
 **Obiect** — Modelul unic pe care îl împarte tot ce se află pe hartă. **Felul** lui este unul
 dintre *Obiect, Peșteră, Intrare de peșteră, Drumuire*.
 → [Noțiuni de bază](core-concepts.md#1-tot-ce-este-pe-hartă-este-un-obiect)
+
+**Partajare publică** — O pagină a unui depozit legat pe care o poate deschide fără cont oricine are
+adresa ei, cu până la douăzeci dintre desenele și modelele lui publicate de descărcat, mereu cele mai
+noi publicate. Doar unde operatorul a pornit partajarea publică, și deschisă doar după ce un
+administrator deplin s-a uitat la ea.
+→ [Partajarea publică](features/repository-data-and-sharing.md#partajarea-publică)
 
 **Ponderile dovezilor** — Un fel de a număra, din intrările cunoscute, ce spune fiecare clasă a
 unui strat de dovezi: o pondere pozitivă **W+**, una negativă **W−**, **contrastul** lor C și

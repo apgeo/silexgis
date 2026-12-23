@@ -169,6 +169,12 @@ the record readable. Its permission action is **Exact location**.
 somebody typed in (length, depth, volume…). On an **area feature**, the *measured shape*
 computed from the outline (area, circularity, long-axis bearing…).
 
+**Outside address** — An `https://` address of another system — a club's website, a relay — that an
+administrator defines, with a secret, so that SilexGIS can tell it when a repository was built or
+published. A repository's pipeline file names it by id, and somebody who may change the repository
+allows it before anything is sent. Every message is signed.
+→ [Outside addresses and public shares](admin/outside-addresses-and-public-shares.md#outside-addresses)
+
 **Own basemap** — The installation's own vector basemap: OpenStreetMap shapes of a region an
 administrator downloaded, served by the installation alone. → [Own basemap](admin/messaging.md#own-basemap)
 
@@ -201,6 +207,11 @@ odometry, thinning, tiling); personal, a caving group's or the installation's.
 → [Processing profiles](features/point-clouds.md#processing-profiles)
 
 **Protected location** — See *Location protection*.
+
+**Public share** — A page of a linked repository that anybody with its address can open without an
+account, with up to twenty of its published drawings and models to download, always the newest
+published. Only where the operator has switched public sharing on, and open only after a full
+administrator has looked at it. → [Public sharing](features/repository-data-and-sharing.md#public-sharing)
 
 **Quick filter** — A saved filter pinned as a one-click chip on the map, the cave registry and
 the feature list. Up to twelve; they follow your account.
@@ -265,6 +276,12 @@ of its plane (equal-area, lower hemisphere), shaded by how densely the poles cro
 **Structural measurement** — One reading of a plane taken at a point — bedding, a joint, a fault
 plane — stored as dip direction and dip, and enterable as strike and dip by the right-hand rule.
 → [Geology](features/geology.md#structural-measurements)
+
+**Survey data** — What a published release of a linked repository's Therion project says about the
+survey itself: its surveys, sessions, dates and the people each session names, read from the
+project's SQL export, and the stations it marks as entrances and continuations, read from its
+published 3D model. Nothing it reads is written into the cave's records
+until a person accepts it. → [Survey data](features/repository-data-and-sharing.md#survey-data)
 
 **Survey source** — The `.th`, `.svx`, `.thconfig`, `.log` or survey-app `.zip` a compiled
 survey was made from. Archived, never read.

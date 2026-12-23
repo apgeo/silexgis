@@ -25,6 +25,7 @@ Pentru instalare, actualizare, copii de siguranță și TLS, vezi
 | [Date de test](test-data.md) | Umplerea instalării cu date inventate, realiste, pentru încercare sau testare, și ștergerea lor la loc |
 | [Operațiuni de întreținere](maintenance.md) | Recuperarea textului, a paginilor de document și a pozițiilor fotografiilor pentru fișiere sosite înainte ca acestea să funcționeze; unde se înregistrează erorile văzute în browserele membrilor |
 | [Ture publicate](../features/live-tracking.md#tot-ce-este-publicat-pentru-administratorii-deplini) | Toate linkurile de urmărire date de instalare și ce deschide fiecare; înlocuirea unui link, retragerea publicării unei ture sau a tot ce este publicat și avertismentul „peșteră protejată în apropiere?" |
+| [Adrese externe și partajări publice](outside-addresses-and-public-shares.md) | Adresele pe care le anunță depozitele legate după o construire sau o publicare — secretul lor, verificarea semnăturii unui mesaj, reîncercările și pauzele; deschiderea, urmărirea și retragerea partajărilor publice ale fișierelor construite |
 
 ---
 
@@ -58,6 +59,8 @@ orice modificare care ar lăsa niciun administrator deplin activ capabil să se 
 | [Spațiu de stocare](storage.md) | Administratori deplini |
 | [Profilurile de procesare](../features/point-clouds.md#profiluri-de-procesare) ale unui grup de speologie sau ale instalării | Drepturi pe **scan-profiles** (Creare, Scriere, Ștergere pentru a le administra; Citire pentru a le vedea pe ale tuturor grupurilor). Profilurile personale nu cer niciun drept |
 | [Operațiuni de întreținere](maintenance.md) | **Citire** pe domeniul **jobs** pentru a le vedea în **Administrare → Întreținere**; **Rulare** pentru a porni una |
+| [Adrese externe](outside-addresses-and-public-shares.md#adrese-externe) | **Citire** pe **settings** ca să le vezi și ce li s-a trimis; **Scriere** ca să adaugi, modifici sau ștergi una și să-i vezi adresa întreagă; **Rulare** ca să trimiți un test |
+| [Partajări publice](outside-addresses-and-public-shares.md#partajări-publice) ale fișierelor construite | Administratori deplini — deschiderea uneia este a doua privire înainte ca ceva dintr-un depozit să devină public |
 
 ## Conturi
 
