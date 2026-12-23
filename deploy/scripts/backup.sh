@@ -126,8 +126,10 @@ rmdir "$STAGE" || fail "unexpected files left in $STAGE"
 complete=1
 
 echo "==> Done: $OUT_ABS"
-echo "    (data-protection keys and token certificates are NOT backed up; losing them only invalidates"
-echo "     outstanding file links and sessions, not stored data.)"
+echo "    (data-protection keys and token certificates are NOT backed up; losing them invalidates"
+echo "     outstanding file links and sessions, and makes repository access tokens, webhook signing"
+echo "     secrets and the shown addresses of public shares unreadable until they are set again;"
+echo "     no stored data is lost. See 'Two things stored in the clear' in docs/INSTALL.md.)"
 echo "    (baked terrain is NOT backed up beyond the rasters uploaded through the browser and the"
 echo "     computed cave-potential maps: the"
 echo "     rest is derived data whose recipe is in the database, it is the largest and least"

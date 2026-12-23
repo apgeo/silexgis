@@ -551,7 +551,13 @@ It protects against none of the following, and nothing at the storage layer can:
   `token-encryption.pfx`, written readable by their owner only), unless you configure your own.
   They protect sign-in cookies, tokens, file-download links and confirmation e-mails — all
   short-lived or renewable — so losing them logs everyone out and invalidates outstanding
-  download links, and nothing more. They are deliberately excluded from backups for that reason.
+  download links. They also hold three things an administrator has to set again by hand: a
+  build repository's access token (its next fetch fails until the token is entered again), an
+  outgoing webhook's signing secret (its deliveries stop with "The secret can no longer be read" until a new
+  secret is generated and given to the receiver) and the shown address of a public share (the
+  share keeps working for whoever holds its link, but it can no longer be shown again — withdraw
+  it and make a new one to hand out a fresh link). Nothing stored in the database is lost. They
+  are deliberately excluded from backups for that reason.
   Anyone who can read them can forge a download link, a session or a token, so the directory
   deserves the same care as the files themselves.
 - **Secrets saved through the admin settings pages** — the outgoing-mail password and the SMS
