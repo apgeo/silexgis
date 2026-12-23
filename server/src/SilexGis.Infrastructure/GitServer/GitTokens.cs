@@ -334,7 +334,11 @@ public sealed class GitTokens(
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
     }
 
-    /// <summary>Removes pending rows older than a minute and the rows of tokens ended long ago.</summary>
+    /// <summary>
+    /// Removes pending rows older than a minute and the rows of tokens ended long ago — ended by
+    /// revocation or by their date, whichever came first: a row retired on its date carries that date
+    /// as its revocation, and either says when the token stopped working.
+    /// </summary>
     public async Task PruneRowsAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -343,7 +347,7 @@ public sealed class GitTokens(
         var stale = await db.GitTokens
             .Where(t => (t.RemoteId == null && t.CreatedAt < pendingBefore)
                 || (t.RevokedAt != null && t.RevokedAt < endedBefore)
-                || (t.RevokedAt == null && t.ExpiresAt < endedBefore))
+                || t.ExpiresAt < endedBefore)
             .ToListAsync(ct);
         db.GitTokens.RemoveRange(stale);
         await db.SaveChangesAsync(ct);
