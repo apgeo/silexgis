@@ -1082,9 +1082,10 @@ network to administer it. People reach it one of three ways:
 - **Neither**: only the application reaches it. Useful to set the server up before deciding.
 
 Either way, **the git server's administration is refused from outside**: the TLS site answers `404`
-to every path starting `/api/v1/admin`, `/admin` or `/-/admin` (repeated slashes and other letter
-cases included), and a proxy of your own must do the same. Nobody needs them — the application
-administers the server over the internal network. Neither proxy may limit the size of a request
+to every path starting `/api/v1/admin`, `/admin`, `/-/admin` or `/api/internal` (repeated slashes
+and other letter cases included), and a proxy of your own must do the same. Nobody needs them — the
+application administers the server over the internal network, and `/api/internal` is the server's
+own, guarded only by a token every copy of its volume holds. Neither proxy may limit the size of a request
 below the largest push you accept: a push is one request, and the git server's quota is what bounds
 it.
 
@@ -1125,10 +1126,29 @@ server it does not know; no repository is deleted.
 `COMPOSE_FILE`: the repositories, the server's own database, its configuration and the secret key it
 keeps there. The server is stopped while its volume is copied — a few seconds for a small one,
 during which a push or a clone fails and the application tries its own work again later — and
-started again whatever happens. `restore.sh` puts the volume back while the server is stopped;
-`docker compose up -d` starts it with the rest. **Then open the administration's git server page and
-press *Check now***: a database and a git server restored from two moments are brought into line by
-the application, and that page says what it found. `restore-drill.sh` also rehearses the archive:
+started again whatever happens. The volume is copied **before** the database is dumped, so the
+database in a backup is never the older of the two. `restore.sh` puts the volume back while the
+server is stopped; `docker compose up -d` starts it with the rest. **Then open the administration's
+git server page and press *Check now***: the application closes on the server what the restored
+database does not know of — repositories, accounts and tokens made after the copy — makes access
+what the database says, and that page says what it found.
+
+**The other way round is not safe, and is refused.** Which caves each hosted repository is held to
+is recorded only in the application's database. A database restored from an earlier moment than the
+git server's volume has lost every cave a repository gained in between, while the repository still
+holds those caves' surveys, and its first check would give a clone to everybody who places the
+older caves; rights narrowed in between come back wider the same way. So `restore.sh` stops, before
+it changes anything, when the git server is in `COMPOSE_FILE` and the backup holds no `git.tar.gz`.
+Restore a backup that holds it; or, having checked that no hosted repository was linked to another
+cave and no target of a hosted link bound to another cave since the backup was taken, run it again
+with `SILEXGIS_RESTORE_KEEP_GIT=1` to leave the volume as it is.
+
+If the administration's page says, after a restore, that **the git server refused SilexGIS's own
+account**, the service password in `.env` was changed after the backup was taken (`.env` is not part
+of a backup, and the restored volume holds the older password): run `sh scripts/git-server-init.sh` again
+to set the server's password to the one in `.env`. Until then nothing on the server is checked or
+changed, every request about it answers that it refused SilexGIS's account, and the reconciliation
+is tried again on its own. `restore-drill.sh` also rehearses the archive:
 it starts a throwaway git server of the same image on a copy of it, with no network, and compares how
 many accounts it holds and what every branch of every repository points at with the running one,
 printing counts only.
@@ -1214,7 +1234,7 @@ ENABLE_FEDERATED_AVATAR = false
 
 Make the administrator account with `forgejo admin user create --admin --random-password` and set its
 password through the API rather than on a command line, as the set-up script does; keep the web
-server in front refusing `/api/v1/admin`, `/admin` and `/-/admin`; and bind Forgejo to an address
+server in front refusing `/api/v1/admin`, `/admin`, `/-/admin` and `/api/internal`; and bind Forgejo to an address
 only the API and that web server reach. **A Forgejo that already serves something else is refused**,
 and should be: SilexGIS closes what it does not know, so on a shared server it would lock out every
 account and repository that is not its own.
@@ -2218,7 +2238,10 @@ restores as before and leaves that folder of the terrain volume as it is.
 With the installation's own git server switched on, the backup also holds its whole volume as
 `git.tar.gz`, copied while the server is stopped for a moment, and the restore puts it back; see
 [Backups, restoring and updating](#backups-restoring-and-updating) under its chapter. A backup
-without that file leaves the git server's volume as it is.
+without that file is refused while the git server is in `COMPOSE_FILE`, because a database older
+than the git server's volume can open repositories to people who may not place their caves; that
+section says when `SILEXGIS_RESTORE_KEEP_GIT=1` leaves the volume as it is, and when to run
+`scripts/git-server-init.sh` again after a restore.
 
 ### Copying an installation's data to another installation
 

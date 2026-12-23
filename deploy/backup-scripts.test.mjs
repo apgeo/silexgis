@@ -183,6 +183,35 @@ describe("the git server's volume is in the backup and never in a bundle", () =>
     assert.match(exportSh, /echo "git_server=excluded"/);
     assert.ok(!/SHA256SUMS[^\n]*git\.tar/.test(exportSh));
   });
+
+  it('is never even copied for a bundle: the git server is not stopped, and its volume never lands in the bundle folder', () => {
+    const exportSh = read('deploy', 'scripts', 'export-bundle.sh');
+    assert.match(exportSh, /SILEXGIS_BACKUP_SKIP_GIT=1 sh "\$HERE\/backup\.sh"/);
+    assert.match(backupSh, /if \[ -n "\$GIT_SERVER" \] && \[ "\$\{SILEXGIS_BACKUP_SKIP_GIT:-\}" != 1 \]; then/);
+  });
+});
+
+describe("the git server's volume and the database are never restored from two moments the dangerous way round", () => {
+  // The set of caves a hosted repository is held to lives only in the database. A database older
+  // than the git server's volume has lost the caves a repository gained in between, while the
+  // repository still holds their surveys, and its first check would let in readers who cannot
+  // place them. A database newer than the volume is the safe way round: the application closes
+  // what it does not know of and makes access what the database says.
+  it('copies the git server before it dumps the database, so the dump is never the older', () => {
+    const copied = backupSh.indexOf('alpine tar czf /backup/git.tar.gz');
+    const dumped = backupSh.indexOf('pg_dump -U silexgis');
+    assert.ok(copied > 0 && dumped > 0, 'the fixture: both steps are there');
+    assert.ok(copied < dumped, 'the git volume is archived before the database is dumped');
+  });
+
+  it('refuses a database without the git server of the same backup unless told the volume is to stay, and says what can open', () => {
+    assert.ok(!/brought into line by the application itself/.test(restoreSh), 'it does not claim the two are reconciled');
+    assert.match(restoreSh, /SILEXGIS_RESTORE_KEEP_GIT/);
+    assert.match(restoreSh, /fail "this backup holds no git\.tar\.gz/);
+    assert.match(restoreSh, /git-server-init\.sh/);
+    assert.match(install, /SILEXGIS_RESTORE_KEEP_GIT/);
+    assert.match(install, /git-server-init\.sh` again/);
+  });
 });
 
 describe('the restore rehearsal checks contents, not only counts', () => {
