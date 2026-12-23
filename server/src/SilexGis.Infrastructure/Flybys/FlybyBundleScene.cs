@@ -228,6 +228,10 @@ public sealed record FlybyBundleMarkerLayer(
 /// <param name="Cave">Which cave of the scene it belongs to, counted from 0 in the order the scene lists them.</param>
 /// <param name="AltitudeM">The station's surveyed altitude; the cave's own shift puts it where the scene drew the cave.</param>
 /// <param name="WidthPx">How wide the picture is, in pixels; with <paramref name="HeightPx"/>, its shape.</param>
+/// <param name="Title">
+/// What the photograph is called, where the bundle writes titles above its photographs; null
+/// otherwise, and for one called nothing.
+/// </param>
 public sealed record FlybyBundlePhoto(
     int Cave,
     double Longitude,
@@ -235,7 +239,8 @@ public sealed record FlybyBundlePhoto(
     double AltitudeM,
     byte[] Jpeg,
     int WidthPx,
-    int HeightPx);
+    int HeightPx,
+    string? Title = null);
 
 /// <summary>The photographs of a scene, and when their layer is shown.</summary>
 /// <param name="Shown">
@@ -255,6 +260,9 @@ public sealed record FlybyBundlePhotos(
     /// bundle does not show of them is said in its notes, as a count.
     /// </summary>
     public int Found { get; init; }
+
+    /// <summary>How many are shown at most, when and how wide; left out, as a bundle always showed them.</summary>
+    public FlybyBundlePhotoSettings Settings { get; init; } = FlybyBundlePhotoSettings.Defaults;
 }
 
 /// <summary>

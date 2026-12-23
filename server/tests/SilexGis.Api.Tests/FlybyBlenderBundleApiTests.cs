@@ -13,6 +13,7 @@ using SilexGis.Api.Features.Flybys;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Export;
 using SilexGis.Domain.Features;
 using SilexGis.Infrastructure.Flybys;
 using SilexGis.Infrastructure.Jobs;
@@ -849,7 +850,7 @@ public sealed class FlybyBlenderBundleApiTests : IAsyncLifetime, IDisposable, IC
             picture.Format.ShouldBe(MagickFormat.Jpeg);
             picture.GetExifProfile().ShouldBeNull($"{name} carries nothing the camera wrote");
             picture.GetXmpProfile().ShouldBeNull();
-            Math.Max(picture.Width, picture.Height).ShouldBeLessThanOrEqualTo((uint)FlybyBlenderBundleEndpoints.PhotoLongestSidePx);
+            Math.Max(picture.Width, picture.Height).ShouldBeLessThanOrEqualTo((uint)FlybyBundlePhotoSettings.DefaultLongestSidePx);
             sizes.Add((picture.Width, picture.Height));
         }
 
@@ -905,6 +906,72 @@ public sealed class FlybyBlenderBundleApiTests : IAsyncLifetime, IDisposable, IC
         var off = await owner.PostAsJsonAsync(Route, Request(
             spot, [Cave(cave, walls: true)], photos: new { caves = new[] { cave }, shown = new[] { new { frame = 0, shown = false } } }));
         Header(off, FlybyBlenderBundleEndpoints.PhotosHeader).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task How_many_photographs_go_in_how_large_and_whether_their_titles_are_written_are_the_askers_to_choose()
+    {
+        var spot = Spot.Somewhere();
+        var cave = await CreateSurveyedCaveAsync(spot, heightM: 900);
+        var modelId = await LinePlotOfAsync(cave);
+        var (near, _) = await UploadPictureAsync("near.jpg", PlainPicture(1600, 800, MagickFormat.Jpeg), "image/jpeg");
+        var (far, _) = await UploadPictureAsync("far.jpg", PlainPicture(1200, 1200, MagickFormat.Jpeg), "image/jpeg");
+        await LinkToStationAsync(modelId, "A", near);
+        await LinkToStationAsync(modelId, "C", far);
+        await RetitleDocumentAsync(near, "  An invented   chamber,  seen from the ledge ");
+        await RetitleDocumentAsync(far, "Another invented chamber");
+
+        object Asked(object? settings) => Request(
+            spot,
+            [Cave(cave, walls: true)],
+            photos: settings ?? new { caves = new[] { cave }, shown = (object?)null });
+
+        // Left out, they are what a bundle always had: both photographs, no larger than they are,
+        // no titles, and the record of the bundle names the defaults.
+        var plain = await Bundle.ReadAsync(await owner.PostAsJsonAsync(Route, Asked(null)));
+        plain.Files.Count(f => f.StartsWith("photos/", StringComparison.Ordinal)).ShouldBe(2);
+        plain.Plan.GetProperty("annotations").EnumerateArray().ShouldAllBe(a => a.GetProperty("kind").GetString() == "photo");
+        var readme = Encoding.UTF8.GetString(plain.Entries["README.txt"]);
+        readme.ShouldContain("12.5 of its widths");
+        readme.ShouldContain("2 s at least");
+
+        // One photograph, at most 800 pixels on a side, with its title written above it.
+        var chosen = await owner.PostAsJsonAsync(Route, Asked(new
+        {
+            caves = new[] { cave },
+            shown = (object?)null,
+            maxPhotos = 1,
+            longestSidePx = 800,
+            nearWidths = 30.0,
+            minSeconds = 4.0,
+            fadeSeconds = 0.0,
+            widthShare = 0.5,
+            titles = true,
+        }));
+        chosen.StatusCode.ShouldBe(HttpStatusCode.OK, await chosen.Content.ReadAsStringAsync());
+        Header(chosen, FlybyBlenderBundleEndpoints.PhotosHeader).ShouldBe(1);
+        var bundle = await Bundle.ReadAsync(chosen);
+        bundle.Files.Where(f => f.StartsWith("photos/", StringComparison.Ordinal)).ShouldBe(["photos/photo-001.jpg"]);
+        // Whichever of the two the camera passes nearer, cut down to 800 pixels on its longer side.
+        bool wide;
+        using (var picture = new MagickImage(bundle.Entries["photos/photo-001.jpg"]))
+        {
+            (picture.Width, picture.Height).ShouldBeOneOf((800u, 400u), (800u, 800u));
+            wide = picture.Height == 400;
+        }
+
+        var annotations = bundle.Plan.GetProperty("annotations").EnumerateArray().ToList();
+        annotations.Select(a => a.GetProperty("id").GetString()).ShouldBe(["photo-001", "photo-001-title"]);
+        var title = annotations[1];
+        title.GetProperty("kind").GetString().ShouldBe("callout");
+        title.GetProperty("role").GetString().ShouldBe(FlybyBlenderBundle.PhotoTitleRole);
+        title.GetProperty("text").GetString().ShouldBe(wide ? "An invented chamber, seen from the ledge" : "Another invented chamber");
+        title.GetProperty("offset")[2].GetDouble().ShouldBeGreaterThan(annotations[0].GetProperty("offset")[2].GetDouble());
+        var notes = Encoding.UTF8.GetString(bundle.Entries["README.txt"]);
+        notes.ShouldContain("30 of its widths");
+        notes.ShouldContain("4 s at least");
+        notes.ShouldContain("\"station-photo-title\"");
+        notes.ShouldContain("  - 1 photograph taken at a station");
     }
 
     [Fact]
@@ -1076,6 +1143,27 @@ public sealed class FlybyBlenderBundleApiTests : IAsyncLifetime, IDisposable, IC
             Request(spot, [Cave(caveId, walls: true)], photos: new { caves = new[] { caveId }, shown = new[] { new { frame = 2, shown = false, fadeFrames = 3 } } }),
             "photographs that fade");
 
+        // The settings of the photographs, each just past its bounds — and each just inside them taken.
+        object Photos(string member, object value) => Request(
+            spot,
+            [Cave(caveId, walls: true)],
+            photos: new Dictionary<string, object?> { ["caves"] = new[] { caveId }, [member] = value });
+        foreach (var (member, under, over) in new (string, object, object)[]
+                 {
+                     ("maxPhotos", 0, 101),
+                     ("longestSidePx", 319, 2401),
+                     ("nearWidths", 1.99, 50.01),
+                     ("minSeconds", -0.01, 30.01),
+                     ("fadeSeconds", -0.01, 5.01),
+                     ("widthShare", 0.049, 1.001),
+                 })
+        {
+            await Refused(Photos(member, under), $"{member} under its bounds");
+            await Refused(Photos(member, over), $"{member} over its bounds");
+        }
+
+        await Refused(Photos("titles", "yes"), "titles that are not a yes or a no", "request.body_invalid");
+
         await Refused(Request(spot, [cave], reveal: new { by = "distance", startS = 0.3, endS = 0.1 }), "a reveal that ends before it starts");
         await Refused(Request(spot, [cave], reveal: new { by = (string?)null, startS = 0d, endS = 0.2 }), "a reveal by nothing");
         await Refused(Request(spot, [cave], reveal: new { by = "order", startS = 0d, endS = 0.2 }), "a reveal by the order of the legs, which a bundle does not have", "validation.invalid_enum");
@@ -1169,6 +1257,23 @@ public sealed class FlybyBlenderBundleApiTests : IAsyncLifetime, IDisposable, IC
                 : (long?)null,
             metadata = (object?)null,
             visibility = "authenticated",
+            cavingGroupId = (Guid?)null,
+        });
+        updated.StatusCode.ShouldBe(HttpStatusCode.OK, await updated.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Gives a document another title, through the document's own write surface.</summary>
+    private async Task RetitleDocumentAsync(Guid documentId, string title)
+    {
+        var current = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/documents/{documentId}");
+        var updated = await owner.PutAsJsonAsync($"/api/v1/documents/{documentId}", new
+        {
+            title,
+            documentTypeId = current.GetProperty("documentTypeId").ValueKind == JsonValueKind.Number
+                ? current.GetProperty("documentTypeId").GetInt64()
+                : (long?)null,
+            metadata = (object?)null,
+            visibility = current.GetProperty("visibility").GetString(),
             cavingGroupId = (Guid?)null,
         });
         updated.StatusCode.ShouldBe(HttpStatusCode.OK, await updated.Content.ReadAsStringAsync());

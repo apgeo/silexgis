@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
+using SilexGis.Domain.Export;
 using SilexGis.Domain.Geo;
 using Therion.Blender;
 using Therion.Blender.Plan;
@@ -47,16 +48,13 @@ public static partial class FlybyBlenderBundle
     public const double NameLift = 4;
 
     /// <summary>
-    /// A photograph's width as a share of the distance it is made to be read from: about a sixth
-    /// of the picture's width there.
+    /// The settings a photograph is shown by when a request says none — how many, how wide, how
+    /// near the camera is while one is up, for how long at the least and how long its fades take.
     /// </summary>
-    public const double PhotoShare = 0.2;
+    public static FlybyBundlePhotoSettings PhotoDefaults => FlybyBundlePhotoSettings.Defaults;
 
-    /// <summary>
-    /// How long a photograph is in the picture at the least, in seconds. A camera that flies past
-    /// a station is near it for a few frames; nobody reads a picture in a fifth of a second.
-    /// </summary>
-    public const double PhotoLeastSeconds = 2;
+    /// <summary>What a photograph's title is called in the plan, for whoever wants to hide or change them all.</summary>
+    public const string PhotoTitleRole = "station-photo-title";
 
     /// <summary>The narrowest and the widest a photograph is made, in metres.</summary>
     public const double NarrowestPhotoM = 0.3;
@@ -64,24 +62,22 @@ public static partial class FlybyBlenderBundle
     /// <inheritdoc cref="NarrowestPhotoM"/>
     public const double WidestPhotoM = 150;
 
-    /// <summary>
-    /// How near the camera is while a photograph is shown, in widths of the photograph: two and a
-    /// half times the distance it is made to be read from, where it still takes a fifteenth of
-    /// the picture.
-    /// </summary>
-    public const double PhotoNearWidths = 12.5;
-
-    /// <summary>How long a photograph takes to appear and to go, in seconds.</summary>
-    public const double PhotoFadeSeconds = 0.5;
-
     /// <summary>The line from a photograph to its station and the border about it, as shares of its width — the survey library's own.</summary>
     private const double PhotoLineShare = 0.01;
 
     /// <inheritdoc cref="PhotoLineShare"/>
     private const double PhotoFrameShare = 0.02;
 
-    /// <summary>How many photographs one bundle shows: the ones the camera comes nearest to.</summary>
-    public const int MaxPhotos = 40;
+    /// <summary>The height of the letters of a photograph's title, as a share of the photograph's width.</summary>
+    private const double PhotoTitleLetters = 0.06;
+
+    /// <summary>
+    /// The line a title's callout draws to its station, as a share of the photograph's width. A
+    /// callout always has one, and this one would run up through the picture; at a ten-thousandth
+    /// of the picture's width it is far under a pixel of any frame, so the title stands on the
+    /// photograph's own line.
+    /// </summary>
+    private const double PhotoTitleLineShare = 0.0001;
 
     /// <param name="PhotosShown">Which of the scene's photographs are in the plan, counted from 0.</param>
     private sealed record Pointed(IReadOnlyList<PlanAnnotation> Annotations, IReadOnlyList<PlanChange> Changes, IReadOnlyList<int> PhotosShown);
@@ -133,6 +129,7 @@ public static partial class FlybyBlenderBundle
         PlanTimeline timeline,
         Action<string, byte[]> writePhoto)
     {
+        var settings = scene.Photos.Settings;
         var annotations = new List<PlanAnnotation>();
         var changes = new List<PlanChange>();
         var photosShown = new List<int>();
@@ -232,7 +229,7 @@ public static partial class FlybyBlenderBundle
         // A photograph is in the picture while its layer is shown and the camera is near its station.
         var layerShown = ShownAtEachFrame(scene.Photos.Shown, views.Count);
         var number = 0;
-        for (var p = 0; p < scene.Photos.Photos.Count && number < MaxPhotos; p++)
+        for (var p = 0; p < scene.Photos.Photos.Count && number < settings.MaxPhotos; p++)
         {
             var photo = scene.Photos.Photos[p];
             if (!ofCave.TryGetValue(photo.Cave, out var stand) || photo.WidthPx <= 0 || photo.HeightPx <= 0)
@@ -242,8 +239,8 @@ public static partial class FlybyBlenderBundle
 
             var pin = Pin(stand, photo.Longitude, photo.Latitude, photo.AltitudeM + scene.Caves[photo.Cave].AltitudeShiftM);
             var distances = Distances(stand, pin);
-            var width = Math.Clamp(ReadFrom(distances, fps) * PhotoShare, NarrowestPhotoM, WidestPhotoM);
-            var near = width * PhotoNearWidths;
+            var width = Math.Clamp(ReadFrom(distances, fps, settings) * settings.WidthShare, NarrowestPhotoM, WidestPhotoM);
+            var near = width * settings.NearWidths;
             var windows = Runs([.. distances.Select((distance, f) => layerShown[f] && distance <= near)], fps);
             if (windows.Count == 0)
             {
@@ -254,6 +251,7 @@ public static partial class FlybyBlenderBundle
             var id = $"photo-{(++number).ToString("000", CultureInfo.InvariantCulture)}";
             var path = $"{PhotosDirectory}/{id}.jpg";
             var height = width * photo.HeightPx / photo.WidthPx;
+            var rise = (height / 2) + (width / 4);
             annotations.Add(new PlanAnnotation
             {
                 Id = id,
@@ -265,13 +263,37 @@ public static partial class FlybyBlenderBundle
                 Width = Rounded(width),
 
                 // Above its station, clear of it by a quarter of its width, with a line down to it.
-                Offset = new CaveVector3(0, 0, Rounded((height / 2) + (width / 4))),
+                Offset = new CaveVector3(0, 0, Rounded(rise)),
                 LineWidth = Rounded(width * PhotoLineShare),
                 Frame = new PlanPhotoFrame { Width = Rounded(width * PhotoFrameShare) },
             });
-            if (AnnotationPlanner.Shown(id, windows, timeline, PhotoFadeSeconds, PhotoFadeSeconds) is { } shown)
+
+            // Its title, where one is asked for: just over the top of the picture and its border,
+            // up and down with it.
+            var title = settings.Titles ? FlybyBundlePhotoSettings.TitleText(photo.Title) : null;
+            if (title is not null)
+            {
+                annotations.Add(new PlanAnnotation
+                {
+                    Id = id + "-title",
+                    Role = PhotoTitleRole,
+                    Kind = PlanAnnotationKind.Callout,
+                    Model = stand.Id,
+                    At = pin,
+                    Text = title,
+                    Size = Rounded(width * PhotoTitleLetters),
+                    Offset = new CaveVector3(0, 0, Rounded(rise + (height / 2) + (width * PhotoFrameShare))),
+                    LineWidth = Rounded(width * PhotoTitleLineShare),
+                });
+            }
+
+            if (AnnotationPlanner.Shown(id, windows, timeline, settings.FadeSeconds, settings.FadeSeconds) is { } shown)
             {
                 changes.Add(shown);
+                if (title is not null)
+                {
+                    changes.Add(shown with { Target = new PlanChangeTarget { Id = id + "-title" } });
+                }
             }
 
             writePhoto(path, photo.Jpeg);
@@ -289,9 +311,11 @@ public static partial class FlybyBlenderBundle
     /// least time at least, and never smaller than a fifteenth of the picture's width while it is.
     /// </summary>
     /// <param name="distances">From the camera to the station, frame by frame.</param>
-    public static double ReadFrom(IReadOnlyList<double> distances, int fps)
+    /// <param name="settings">The least time, the width and the nearness; null is the defaults.</param>
+    public static double ReadFrom(IReadOnlyList<double> distances, int fps, FlybyBundlePhotoSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(distances);
+        settings ??= PhotoDefaults;
         var nearestAt = 0;
         for (var f = 1; f < distances.Count; f++)
         {
@@ -302,13 +326,14 @@ public static partial class FlybyBlenderBundle
         }
 
         // Half the least time to either side, as far as the clip goes.
-        var half = (int)Math.Round(PhotoLeastSeconds * fps / 2);
+        var half = (int)Math.Round(settings.MinSeconds * fps / 2);
         var before = distances[Math.Max(nearestAt - half, 0)];
         var after = distances[Math.Min(nearestAt + half, distances.Count - 1)];
 
-        // Near enough is the width times the widths near enough is counted in: two and a half
-        // times what is returned here. So the frames half the least time away are near enough.
-        return Math.Max(distances[nearestAt], Math.Max(before, after) / (PhotoShare * PhotoNearWidths));
+        // Near enough is the width times the widths near enough is counted in: by default two and
+        // a half times what is returned here. So the frames half the least time away are near
+        // enough — unless the narrowest or the widest a photograph is made overrules the width.
+        return Math.Max(distances[nearestAt], Math.Max(before, after) / (settings.WidthShare * settings.NearWidths));
     }
 
     /// <summary>What the names of a layer's markers are called in the plan.</summary>

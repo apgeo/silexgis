@@ -183,9 +183,35 @@ public sealed record FlybyBundleMarkerLayerRequest(
 /// When the layer of photographs is shown and hidden — at once; before the first key it is the
 /// other way round. Left out, it is shown throughout.
 /// </param>
+/// <param name="MaxPhotos">
+/// How many photographs the bundle shows at most, the ones the camera passes nearest first: 1 to
+/// 100; left out, 40.
+/// </param>
+/// <param name="LongestSidePx">The longest side of a photograph's JPEG file, in pixels: 320 to 2,400; left out, 2,000.</param>
+/// <param name="NearWidths">
+/// How near the camera is while a photograph is shown, in widths of the photograph: 2 to 50; left
+/// out, 12.5.
+/// </param>
+/// <param name="MinSeconds">
+/// How long every photograph is up at the least, in seconds — one the camera flies past is made
+/// larger for it: 0 to 30; left out, 2.
+/// </param>
+/// <param name="FadeSeconds">How long a photograph takes to appear and to go, in seconds: 0 to 5; left out, 0.5.</param>
+/// <param name="WidthShare">
+/// How wide a photograph is, as a share of the nearest the camera comes to it: 0.05 to 1; left
+/// out, 0.2.
+/// </param>
+/// <param name="Titles">Whether each photograph's title is written above it; left out, no.</param>
 public sealed record FlybyBundlePhotosRequest(
     IReadOnlyList<Guid>? Caves,
-    IReadOnlyList<FlybyBundleShownKeyRequest>? Shown = null);
+    IReadOnlyList<FlybyBundleShownKeyRequest>? Shown = null,
+    int? MaxPhotos = null,
+    int? LongestSidePx = null,
+    double? NearWidths = null,
+    double? MinSeconds = null,
+    double? FadeSeconds = null,
+    double? WidthShare = null,
+    bool? Titles = null);
 
 /// <summary>
 /// The caves appear part by part while the clip runs: from their entrances inwards, or in the
@@ -507,6 +533,18 @@ public sealed partial class FlybyBlenderBundleRequestValidator : AbstractValidat
                     "The photographs are shown and hidden at keys on frames of the clip, in rising order, each the opposite of the one "
                     + "before it, at once.")
                 .When(r => r.Photos!.Shown is not null);
+            RuleFor(r => r.Photos!.MaxPhotos)
+                .InclusiveBetween(FlybyBundlePhotoSettings.MinMaxPhotos, FlybyBundlePhotoSettings.MaxMaxPhotos);
+            RuleFor(r => r.Photos!.LongestSidePx)
+                .InclusiveBetween(FlybyBundlePhotoSettings.MinLongestSidePx, FlybyBundlePhotoSettings.MaxLongestSidePx);
+            RuleFor(r => r.Photos!.NearWidths)
+                .InclusiveBetween(FlybyBundlePhotoSettings.MinNearWidths, FlybyBundlePhotoSettings.MaxNearWidths);
+            RuleFor(r => r.Photos!.MinSeconds)
+                .InclusiveBetween(FlybyBundlePhotoSettings.MinMinSeconds, FlybyBundlePhotoSettings.MaxMinSeconds);
+            RuleFor(r => r.Photos!.FadeSeconds)
+                .InclusiveBetween(FlybyBundlePhotoSettings.MinFadeSeconds, FlybyBundlePhotoSettings.MaxFadeSeconds);
+            RuleFor(r => r.Photos!.WidthShare)
+                .InclusiveBetween(FlybyBundlePhotoSettings.MinWidthShare, FlybyBundlePhotoSettings.MaxWidthShare);
         });
 
         When(r => r.Reveal is not null, () =>

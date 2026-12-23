@@ -14586,6 +14586,19 @@ export interface components {
         FlybyBundlePhotosRequest: {
             caves: null | string[];
             shown?: null | components["schemas"]["FlybyBundleShownKeyRequest"][];
+            /** Format: int32 */
+            maxPhotos?: null | number;
+            /** Format: int32 */
+            longestSidePx?: null | number;
+            /** Format: double */
+            nearWidths?: null | number;
+            /** Format: double */
+            minSeconds?: null | number;
+            /** Format: double */
+            fadeSeconds?: null | number;
+            /** Format: double */
+            widthShare?: null | number;
+            titles?: null | boolean;
         };
         FlybyBundlePlacementRequest: {
             absolute: boolean;

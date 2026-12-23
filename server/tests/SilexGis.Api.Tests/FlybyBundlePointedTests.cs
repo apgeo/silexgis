@@ -157,7 +157,7 @@ public class FlybyBundlePointedTests
         var readFrom = Math.Max(From(49), From(24) / 2.5);
         readFrom.ShouldBeGreaterThan(From(49));
         var width = photo.GetProperty("width").GetDouble();
-        width.ShouldBe(readFrom * FlybyBlenderBundle.PhotoShare, 0.01);
+        width.ShouldBe(readFrom * FlybyBundlePhotoSettings.DefaultWidthShare, 0.01);
         FlybyBlenderBundle.ReadFrom([.. Enumerable.Range(0, 50).Select(From)], 25).ShouldBe(readFrom, 1e-9);
         // A camera that stays where it is reads from where it is.
         FlybyBlenderBundle.ReadFrom([40, 40, 40], 25).ShouldBe(40);
@@ -169,7 +169,7 @@ public class FlybyBundlePointedTests
 
         // In the picture from the frame the camera is within twelve and a half of its widths —
         // fading in over half a second — until its layer is switched off at frame 45.
-        var near = width * FlybyBlenderBundle.PhotoNearWidths;
+        var near = width * FlybyBundlePhotoSettings.DefaultNearWidths;
         var first = Enumerable.Range(0, 50).First(i => From(i) <= near);
         first.ShouldBeLessThanOrEqualTo(24, "a second before the camera is nearest, the photograph is up");
         first.ShouldBeGreaterThan(0);
@@ -198,13 +198,13 @@ public class FlybyBundlePointedTests
     public void A_bundle_shows_only_so_many_photographs_and_none_while_their_layer_is_off_throughout()
     {
         var picture = Picture(32, 32);
-        var many = Enumerable.Range(0, FlybyBlenderBundle.MaxPhotos + 5)
+        var many = Enumerable.Range(0, FlybyBundlePhotoSettings.DefaultMaxPhotos + 5)
             .Select(i => new FlybyBundlePhoto(0, Lon + (i * East), Lat, Top - 10, picture, 32, 32))
             .ToList();
         using var zip = new MemoryStream();
         var summary = FlybyBlenderBundle.Write(Scene() with { Photos = new FlybyBundlePhotos(many, []) { Found = many.Count } }, zip);
-        summary.Photos.ShouldBe(FlybyBlenderBundle.MaxPhotos);
-        summary.PhotosShown.ShouldBe(Enumerable.Range(0, FlybyBlenderBundle.MaxPhotos));
+        summary.Photos.ShouldBe(FlybyBundlePhotoSettings.DefaultMaxPhotos);
+        summary.PhotosShown.ShouldBe(Enumerable.Range(0, FlybyBundlePhotoSettings.DefaultMaxPhotos));
 
         using var none = new MemoryStream();
         var hidden = FlybyBlenderBundle.Write(
@@ -213,6 +213,94 @@ public class FlybyBundlePointedTests
         none.Position = 0;
         using var archive = new ZipArchive(none, ZipArchiveMode.Read);
         archive.Entries.ShouldAllBe(entry => !entry.FullName.Contains("photos/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_photographs_width_nearness_least_time_fade_count_and_title_are_the_settings_the_scene_carries()
+    {
+        var picture = Picture(200, 100);
+        FlybyBundlePhotos Photos(FlybyBundlePhotoSettings settings) => new(
+            [
+                new FlybyBundlePhoto(0, Lon, Lat, Top - 20, picture, 200, 100, "  An invented   hall "),
+                new FlybyBundlePhoto(0, Lon + (5 * East), Lat, Top - 20, picture, 200, 100, null),
+            ],
+            [])
+        {
+            Found = 2,
+            Settings = settings,
+        };
+        JsonElement Photo(JsonElement plan, string id) =>
+            plan.GetProperty("annotations").EnumerateArray().Single(a => a.GetProperty("id").GetString() == id);
+        double From(int i) => Math.Sqrt(Math.Pow(Away(i), 2) + Math.Pow(Up + 20, 2));
+        var distances = Enumerable.Range(0, 50).Select(From).ToList();
+
+        // The defaults are the bundle as it always was: no title, a fifth of the distance read from.
+        var plain = Bundle(Scene() with { Photos = Photos(FlybyBundlePhotoSettings.Defaults) }).Plan;
+        Photo(plain, "photo-001").GetProperty("width").GetDouble()
+            .ShouldBe(FlybyBlenderBundle.ReadFrom(distances, 25) * FlybyBundlePhotoSettings.DefaultWidthShare, 0.01);
+        plain.GetProperty("annotations").EnumerateArray().ShouldAllBe(a => a.GetProperty("kind").GetString() == "photo");
+
+        // Chosen: one photograph, half the distance wide, up while within four widths, for 2.4
+        // seconds at the least, at once — and its title above it, on one line.
+        var chosen = new FlybyBundlePhotoSettings { MaxPhotos = 1, WidthShare = 0.5, NearWidths = 4, MinSeconds = 2.4, FadeSeconds = 0, Titles = true };
+        var plan = Bundle(Scene() with { Photos = Photos(chosen) }).Plan;
+        var readFrom = FlybyBlenderBundle.ReadFrom(distances, 25, chosen);
+        // Nearest on the last frame, and flown towards fast: read from how far it is 1.2 s (30
+        // frames) before, over half the distance times four widths.
+        readFrom.ShouldBe(Math.Max(From(49), From(19) / (0.5 * 4)), 1e-9);
+        readFrom.ShouldBeGreaterThan(From(49));
+        var photo = Photo(plan, "photo-001");
+        var width = photo.GetProperty("width").GetDouble();
+        width.ShouldBe(readFrom * 0.5, 0.01);
+        plan.GetProperty("annotations").EnumerateArray().Count(a => a.GetProperty("kind").GetString() == "photo").ShouldBe(1);
+
+        var title = Photo(plan, "photo-001-title");
+        title.GetProperty("kind").GetString().ShouldBe("callout");
+        title.GetProperty("role").GetString().ShouldBe(FlybyBlenderBundle.PhotoTitleRole);
+        title.GetProperty("model").GetString().ShouldBe("cave-01-walls");
+        title.GetProperty("text").GetString().ShouldBe("An invented hall");
+        // Over the picture's top and its border: half its height and a quarter of its width up to
+        // the middle, half its height again and the border's width.
+        Numbers(title.GetProperty("offset")).ShouldBe([0, 0, (width * 100 / 200) + (width / 4) + (width * 0.02)], 1e-4);
+        title.GetProperty("size").GetDouble().ShouldBe(width * 0.06, 1e-5);
+        title.GetProperty("lineWidth").GetDouble().ShouldBeLessThan(width * 0.001);
+
+        // Up while the camera is within four widths — from 2.4 s before the end at the latest —,
+        // at once; its title with it, key for key.
+        var first = Enumerable.Range(0, 50).First(i => From(i) <= width * 4);
+        first.ShouldBeLessThanOrEqualTo(19);
+        first.ShouldBeGreaterThan(0);
+        var changes = plan.GetProperty("changes").EnumerateArray().ToList();
+        JsonElement Visible(string id) => changes
+            .Single(c => c.GetProperty("target").TryGetProperty("id", out var target) && target.GetString() == id)
+            .GetProperty("visible");
+        var shown = Visible("photo-001");
+        shown.GetArrayLength().ShouldBe(1);
+        shown[0].GetProperty("t").GetDouble().ShouldBe(first / 25.0, 1e-6);
+        (shown[0].TryGetProperty("fade", out var fade) ? fade.GetDouble() : 0).ShouldBe(0);
+        Visible("photo-001-title").GetRawText().ShouldBe(shown.GetRawText());
+
+        // A photograph whose title is nothing has none written; without the setting, none has.
+        var untitled = Bundle(Scene() with { Photos = Photos(chosen with { MaxPhotos = 2 }) }).Plan;
+        untitled.GetProperty("annotations").EnumerateArray().Count(a => a.GetProperty("kind").GetString() == "callout").ShouldBe(1);
+        Bundle(Scene() with { Photos = Photos(chosen with { Titles = false }) }).Plan
+            .GetProperty("annotations").EnumerateArray().ShouldAllBe(a => a.GetProperty("kind").GetString() == "photo");
+    }
+
+    [Fact]
+    public void A_title_is_written_on_one_line_and_cut_where_it_is_long()
+    {
+        FlybyBundlePhotoSettings.TitleText(null).ShouldBeNull();
+        FlybyBundlePhotoSettings.TitleText(" \t\n ").ShouldBeNull();
+        FlybyBundlePhotoSettings.TitleText(" A\n  hall\t ").ShouldBe("A hall");
+        var cut = FlybyBundlePhotoSettings.TitleText(new string('x', 200)).ShouldNotBeNull();
+        cut.Length.ShouldBe(FlybyBundlePhotoSettings.MaxTitleLength);
+        cut.ShouldEndWith("…");
+        FlybyBundlePhotoSettings.TitleText(new string('x', FlybyBundlePhotoSettings.MaxTitleLength)).ShouldNotEndWith("…");
+
+        // Never between the halves of a character outside the basic plane.
+        var stones = FlybyBundlePhotoSettings.TitleText(string.Concat(Enumerable.Repeat("x\U0001FAA8", 60))).ShouldNotBeNull();
+        char.IsHighSurrogate(stones[^2]).ShouldBeFalse();
     }
 
     [Fact]
@@ -330,6 +418,24 @@ public class FlybyBundlePointedTests
             FlybyBundleNotes.Sections(romanian, false, markers: 0, photos: 3)[2].Text
                 .ShouldContain(romanian ? "Scena are 3 fotografii," : "The scene has 3 photographs,");
             FlybyBundleNotes.Sections(romanian, false).Count.ShouldBe(2);
+
+            // What the photographs are shown by is said in the numbers they were asked with.
+            var said = FlybyBundleNotes.Sections(romanian, false, photos: 2)[2].Text;
+            said.ShouldContain(romanian ? "cel puțin 2 s" : "for 2 s at least");
+            said.ShouldContain(romanian ? "12,5 lățimi" : "12.5 of its widths");
+            said.ShouldContain("20%");
+            said.ShouldNotContain("station-photo-title");
+            var chosen = FlybyBundleNotes.Sections(
+                romanian,
+                false,
+                markers: 3,
+                photos: 2,
+                photoSettings: new FlybyBundlePhotoSettings { MinSeconds = 3.5, NearWidths = 20, WidthShare = 0.25, Titles = true })[2].Text;
+            chosen.ShouldContain(romanian ? "cel puțin 3,5 s" : "for 3.5 s at least");
+            chosen.ShouldContain(romanian ? "20 lățimi" : "20 of its widths");
+            chosen.ShouldContain("25%");
+            chosen.ShouldContain("\"station-photo-title\"");
+            chosen.Split('\n').ShouldAllBe(line => line.Length <= 96);
         }
 
         FlybyBundleOmissions.MarkersNotDrawn(1).ShouldStartWith("1 of the entrances and features asked for");

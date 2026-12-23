@@ -137,6 +137,11 @@ test('a flyby round a cave is downloaded as a Blender bundle, and the zip holds 
   );
   await expect(panel.getByTestId('flyby-bundle-daylight')).toContainText('survey lines keep their colours in any light');
   await expect(panel.getByTestId('flyby-movie-privacy')).toContainText('It holds no coordinates, no terrain and no map.');
+  // How the station photographs are shown: folded away, at the defaults a bundle always had.
+  await panel.getByTestId('flyby-bundle-photos').getByText('Station photographs').click();
+  await expect(panel.getByTestId('flyby-bundle-photos-maxPhotos')).toHaveValue('40');
+  await expect(panel.getByTestId('flyby-bundle-photos-nearWidths')).toHaveValue('12.5');
+  await expect(panel.getByTestId('flyby-bundle-photos-titles')).not.toBeChecked();
 
   // The whole of it — the approaches and the quarter circles the relief rises in.
   const summary = (await panel.getByTestId('flyby-movie-summary').textContent()) ?? '';

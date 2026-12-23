@@ -563,6 +563,46 @@ describe('a flyby as a bundle for Blender', () => {
     expect(server.asked[0].body.reveal).toMatchObject({ by: 'date', counter: 'month', pacing: 'perDate' });
   });
 
+  it('offers the station photographs\' settings at their defaults, asks for the ones changed, and goes back to the defaults', async () => {
+    renderFlyby(fakeScene({}, { layers: { walls: true, centerlines: true, photos: true } }));
+    await openBundle();
+
+    // Folded away until opened; then each at the server's default.
+    expect(screen.queryByTestId('flyby-bundle-photos-maxPhotos')).toBeNull();
+    fireEvent.click(screen.getByText('Station photographs'));
+    await pass(5);
+    expect(screen.getByTestId('flyby-bundle-photos-maxPhotos')).toHaveValue('40');
+    expect(screen.getByTestId('flyby-bundle-photos-longestSidePx')).toHaveValue('2000');
+    expect(screen.getByTestId('flyby-bundle-photos-nearWidths')).toHaveValue('12.5');
+    expect(screen.getByTestId('flyby-bundle-photos-minSeconds')).toHaveValue('2.0');
+    expect(screen.getByTestId('flyby-bundle-photos-fadeSeconds')).toHaveValue('0.5');
+    expect(screen.getByTestId('flyby-bundle-photos-widthShare')).toHaveValue('20');
+    expect(screen.getByTestId('flyby-bundle-photos-titles')).not.toBeChecked();
+
+    // Left as they are, the request says none of them.
+    await download();
+    expect(server.asked[0].body.photos).toEqual({ caves: ['a'], shown: null });
+
+    // Changed: the ones changed, the width as the share it is.
+    fireEvent.change(screen.getByTestId('flyby-bundle-photos-maxPhotos'), { target: { value: '12' } });
+    fireEvent.blur(screen.getByTestId('flyby-bundle-photos-maxPhotos'));
+    fireEvent.change(screen.getByTestId('flyby-bundle-photos-widthShare'), { target: { value: '35' } });
+    fireEvent.blur(screen.getByTestId('flyby-bundle-photos-widthShare'));
+    fireEvent.change(screen.getByTestId('flyby-bundle-photos-minSeconds'), { target: { value: '4' } });
+    fireEvent.blur(screen.getByTestId('flyby-bundle-photos-minSeconds'));
+    fireEvent.click(screen.getByTestId('flyby-bundle-photos-titles'));
+    await pass(5);
+    await download(2);
+    expect(server.asked[1].body.photos).toEqual({ caves: ['a'], shown: null, maxPhotos: 12, widthShare: 0.35, minSeconds: 4, titles: true });
+
+    // Back to the defaults, and the request says none of them again.
+    fireEvent.click(screen.getByTestId('flyby-bundle-photos-reset'));
+    await pass(5);
+    expect(screen.getByTestId('flyby-bundle-photos-maxPhotos')).toHaveValue('40');
+    await download(3);
+    expect(server.asked[2].body.photos).toEqual({ caves: ['a'], shown: null });
+  });
+
   it('says what the server left out of the bundle it made', async () => {
     server.answer = () =>
       new Headers({ 'X-SilexGis-Bundle-Walls': '0', 'X-SilexGis-Bundle-Lines': '1', 'X-SilexGis-Bundle-Not-Drawn': '1', 'X-SilexGis-Bundle-Walls-Left-Out': '1' });
