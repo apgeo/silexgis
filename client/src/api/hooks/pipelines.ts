@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '../client.ts';
 import type { components } from '../schema';
 import { queryKeys } from './queryKeys.ts';
@@ -237,14 +237,21 @@ export function useRetryPipelineRun(projectId: string) {
  * groups they may bind one to; null where the caller may not see the cave's survey. Asked only
  * where the installation offers repository builds. Kept under the cave's repositories, so whatever
  * asks those again asks this too.
+ *
+ * Given the name a new link is being given, the installation's git server also proposes a
+ * repository name from it — the server's rule, so the dialog never proposes a name it would refuse.
  */
-export function usePipelineLinkOptions(caveId: string, enabled: boolean) {
+export function usePipelineLinkOptions(caveId: string, enabled: boolean, linkName?: string) {
   return useQuery({
-    queryKey: queryKeys.pipelineLinkOptions(caveId),
+    // A name asked about is one more member under the same key, so whatever asks the options again
+    // asks the proposals too.
+    queryKey: linkName === undefined ? queryKeys.pipelineLinkOptions(caveId) : [...queryKeys.pipelineLinkOptions(caveId), linkName],
     queryFn: async () => {
       try {
         return await unwrap(
-          api.GET('/api/v1/caves/{caveId}/pipeline-projects/link-options', { params: { path: { caveId } } }),
+          api.GET('/api/v1/caves/{caveId}/pipeline-projects/link-options', {
+            params: { path: { caveId }, ...(linkName === undefined ? {} : { query: { name: linkName } }) },
+          }),
         );
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) {
@@ -254,6 +261,8 @@ export function usePipelineLinkOptions(caveId: string, enabled: boolean) {
       }
     },
     enabled,
+    // While the name is typed, the answer for the name before stays until the new one comes.
+    placeholderData: linkName === undefined ? undefined : keepPreviousData,
   });
 }
 

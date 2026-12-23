@@ -9412,10 +9412,10 @@
       "repositoryName": "Repository name",
       "repositoryNameHelp": "People who can read the repository, and this installation's administrators, will see this name.",
       "repositoryNamePattern": "Lower-case letters, digits and hyphens, 3 to 60 of them.",
-      "serverAt": "On the git server at {{url}}",
       "existingRepository": "Repository",
       "hostedOn": "On this installation's git server",
       "cloneAddress": "Clone address",
+      "cloneAddressWillBe": "Its clone address will be",
       "whoCanClone": "Who can clone this",
       "cloneRuleTitle": "A person can clone it when they",
       "cloneRuleAccount": "have a git account here,",
@@ -9437,6 +9437,9 @@
         "sourceAmbiguous": "Choose a repository on this server or an address, not both.",
         "notHosted": "This repository is not on this installation's git server.",
         "gitServerAddress": "That address is this installation's own git server. Choose the repository from the list above instead."
+      },
+      "pollErrors": {
+        "gitAuth": "This installation's git server refused SilexGIS's own sign-in. An administrator can see why on the git server's page."
       }
     }
   },

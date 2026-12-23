@@ -54,6 +54,8 @@ test('a hosted repository is linked, pushed to, built, and cloned only while its
   const repositoryName = `hosted-${stamp}`;
   await expect(dialog.getByTestId('pipeline-hosted-name')).toHaveValue(repositoryName);
   await expect(dialog.getByLabel('Repository address')).toHaveCount(0);
+  // The exact address it will be cloned from, before it exists.
+  const shownAddress = (await dialog.getByTestId('pipeline-hosted-clone-address').locator('code').textContent())?.trim();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
 
@@ -61,6 +63,7 @@ test('a hosted repository is linked, pushed to, built, and cloned only while its
   const project = projects.find((candidate) => candidate.hosted?.name === repositoryName);
   expect(project, 'the link names its hosted repository').toBeTruthy();
   const cloneUrl = project!.hosted!.cloneUrl;
+  expect(shownAddress, 'the dialog showed the address the link was given').toBe(cloneUrl);
 
   await expect(card.getByTestId(`pipeline-clone-url-${project!.id}`)).toContainText(cloneUrl);
   await expect(card.getByTestId(`pipeline-hosted-empty-${project!.id}`)).toContainText(`git remote add silexgis ${cloneUrl}`);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DownloadOutlined } from '@ant-design/icons';
 import { Alert, App, Checkbox, Flex, Form, Input, Modal, Radio, Segmented, Select, Switch, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -46,7 +46,8 @@ import {
   type TargetFields,
 } from '../../components/pipelines/pipelineDefinition.ts';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
-import { proposedRepositoryName, sourceRequest, type LinkSource } from './hostedLink.ts';
+import { hostedCloneAddress, sourceRequest, type LinkSource } from './hostedLink.ts';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { pipelineErrorText, pipelineRequestErrorText } from '../../components/pipelines/pipelineProblems.ts';
 
 interface SourceForm {
@@ -132,8 +133,25 @@ export default function RepositoryLinkDialog({
   const hostedProject = project?.hosted ?? null;
   const [chosenSource, setSource] = useState<LinkSource | null>(null);
   const source: LinkSource = gitServer ? (chosenSource ?? 'hostedNew') : 'external';
-  // The proposal follows the link's name until the person types a name of their own.
+  // The proposal follows the link's name until the person types a name of their own. The server
+  // proposes it, from the name as typed, so the dialog never offers a name the server would refuse.
   const [hostedNameTouched, setHostedNameTouched] = useState(false);
+  const typedName = Form.useWatch('name', form) ?? '';
+  const askedName = useDebouncedValue(typedName.trim());
+  const { data: proposal, isPlaceholderData: proposalStale } = usePipelineLinkOptions(
+    caveId,
+    gitServer !== null && source === 'hostedNew' && !hostedNameTouched,
+    askedName,
+  );
+  const proposedName = proposal && !proposalStale ? (proposal.gitServer?.proposedName ?? '') : null;
+  useEffect(() => {
+    if (proposedName !== null && !hostedNameTouched) form.setFieldValue('hostedName', proposedName);
+  }, [form, proposedName, hostedNameTouched]);
+  const hostedName = Form.useWatch('hostedName', form);
+  const hostedExisting = Form.useWatch('hostedExisting', form);
+  const cloneAddress = gitServer
+    ? hostedCloneAddress(gitServer.cloneUrlPrefix, source === 'hostedNew' ? hostedName : source === 'hostedExisting' ? hostedExisting : undefined)
+    : null;
   // Who the link is shown to and which club's entry covers it decide what other people hold on
   // it, so changing either is a grant, and asks the right to manage the link.
   const mayChangeAudience = project === null || project.can.manage;
@@ -380,7 +398,7 @@ export default function RepositoryLinkDialog({
         layout="vertical"
         initialValues={{
           name: project?.name ?? '',
-          hostedName: linkOptions?.gitServer?.proposedName ?? '',
+          hostedName: '',
           hostedExisting: linkOptions?.gitServer?.attachable[0]?.name,
           repositoryUrl: project?.repositoryUrl ?? '',
           branch: project?.branch ?? 'main',
@@ -392,7 +410,6 @@ export default function RepositoryLinkDialog({
         data-testid="pipeline-form"
         onValuesChange={(changed: Partial<SourceForm>) => {
           if (changed.hostedName !== undefined) setHostedNameTouched(true);
-          else if (changed.name !== undefined && !hostedNameTouched) form.setFieldValue('hostedName', proposedRepositoryName(changed.name));
         }}
       >
         <Form.Item name="name" label={t('pipelines.name')} rules={[{ required: true, whitespace: true }]}>
@@ -426,7 +443,7 @@ export default function RepositoryLinkDialog({
               <>
                 <div>{t('pipelines.link.repositoryNameHelp')}</div>
                 <div>{t('pipelines.link.repositoryNamePattern')}</div>
-                {gitServer?.publicUrl && <div data-testid="pipeline-hosted-server">{t('pipelines.link.serverAt', { url: gitServer.publicUrl })}</div>}
+                {cloneAddress && <CloneAddressLine address={cloneAddress} />}
               </>
             }
           >
@@ -434,7 +451,12 @@ export default function RepositoryLinkDialog({
           </Form.Item>
         )}
         {source === 'hostedExisting' && (
-          <Form.Item name="hostedExisting" label={t('pipelines.link.existingRepository')} rules={[{ required: true }]}>
+          <Form.Item
+            name="hostedExisting"
+            label={t('pipelines.link.existingRepository')}
+            rules={[{ required: true }]}
+            extra={cloneAddress && <CloneAddressLine address={cloneAddress} />}
+          >
             <Select
               options={attachable.map((repository) => ({ value: repository.name, label: repository.name }))}
               style={{ maxWidth: 320 }}
@@ -654,5 +676,15 @@ export default function RepositoryLinkDialog({
         )}
       </Flex>
     </Modal>
+  );
+}
+
+/** The exact address the repository will be cloned from, as the server will give it once the link is saved. */
+function CloneAddressLine({ address }: { address: string }) {
+  const { t } = useTranslation();
+  return (
+    <div data-testid="pipeline-hosted-clone-address">
+      {t('pipelines.link.cloneAddressWillBe')} <Typography.Text code>{address}</Typography.Text>
+    </div>
   );
 }

@@ -5,18 +5,13 @@ import type { PipelineProject, PipelineProjectRequest } from '../../api/hooks.ts
 export type LinkSource = 'hostedNew' | 'hostedExisting' | 'external';
 
 /**
- * A repository name proposed from the link's name as typed: lower case, digits and hyphens, at
- * most sixty. A proposal only — the person edits it, and the server decides what it takes.
+ * The address a repository on the installation's own git server is cloned from: what the server
+ * says every one of them starts with, the name, and `.git` — the address the link will build, so a
+ * person sees before saving exactly what they will clone. Nothing for a name not typed yet.
  */
-export function proposedRepositoryName(linkName: string): string {
-  return linkName
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-    .replace(/-+$/g, '');
+export function hostedCloneAddress(cloneUrlPrefix: string, name: string | undefined): string | null {
+  const trimmed = (name ?? '').trim();
+  return trimmed === '' ? null : `${cloneUrlPrefix}${encodeURIComponent(trimmed)}.git`;
 }
 
 /**
@@ -54,6 +49,15 @@ export function sourceRequest(
     clearToken: values.clearToken,
   };
 }
+
+/**
+ * What a hosted link's last look failed with, where the general sentence would send the reader the
+ * wrong way: a hosted link has no user name or token of its own to correct — SilexGIS signs in to
+ * the installation's own server — so a refused sign-in is for an administrator to look into.
+ */
+export const HOSTED_POLL_ERROR_KEYS: Readonly<Record<string, string>> = {
+  'pipeline.git_auth': 'pipelines.link.pollErrors.gitAuth',
+};
 
 /** How an empty repository answers a look at its branch: there is no branch there. */
 const BRANCH_MISSING_CODE = 'pipeline.branch_missing';

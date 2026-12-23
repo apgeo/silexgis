@@ -9412,10 +9412,10 @@
       "repositoryName": "Numele depozitului",
       "repositoryNameHelp": "Persoanele care pot citi depozitul și administratorii acestei instalări vor vedea acest nume.",
       "repositoryNamePattern": "Litere mici, cifre și cratime, între 3 și 60.",
-      "serverAt": "Pe serverul git de la {{url}}",
       "existingRepository": "Depozit",
       "hostedOn": "Pe serverul git al acestei instalări",
       "cloneAddress": "Adresa de clonare",
+      "cloneAddressWillBe": "Adresa lui de clonare va fi",
       "whoCanClone": "Cine poate clona",
       "cloneRuleTitle": "O persoană îl poate clona când",
       "cloneRuleAccount": "are un cont git aici,",
@@ -9437,6 +9437,9 @@
         "sourceAmbiguous": "Alege un depozit de pe acest server sau o adresă, nu ambele.",
         "notHosted": "Acest depozit nu este pe serverul git al acestei instalări.",
         "gitServerAddress": "Această adresă este serverul git al acestei instalări. Alege depozitul din lista de mai sus."
+      },
+      "pollErrors": {
+        "gitAuth": "Serverul git al acestei instalări a refuzat autentificarea SilexGIS. Un administrator poate vedea de ce pe pagina serverului git."
       }
     }
   },

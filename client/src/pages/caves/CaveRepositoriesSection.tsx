@@ -60,7 +60,7 @@ import { PipelineLinkedOn } from '../../components/pipelines/TargetCaveCell.tsx'
 import HandOverDialog from './HandOverDialog.tsx';
 import RepositoryLinkDialog from './RepositoryLinkDialog.tsx';
 import { PIPELINE_FILE_NAME, latestFromFile } from './pipelineFile.ts';
-import { hostedLooksEmpty } from './hostedLink.ts';
+import { HOSTED_POLL_ERROR_KEYS, hostedLooksEmpty } from './hostedLink.ts';
 import { configurationOf } from '../../components/pipelines/pipelineDefinition.ts';
 import {
   LARGE_FILE_BYTES,
@@ -256,7 +256,13 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
                 )}
                 {!project.watching && <Tag>{t('pipelines.notWatched')}</Tag>}
                 {project.pollErrorCode && (
-                  <Tooltip title={pipelineErrorText(project.pollErrorCode, null, t)}>
+                  <Tooltip
+                    title={
+                      project.hosted && HOSTED_POLL_ERROR_KEYS[project.pollErrorCode]
+                        ? t(HOSTED_POLL_ERROR_KEYS[project.pollErrorCode]!)
+                        : pipelineErrorText(project.pollErrorCode, null, t)
+                    }
+                  >
                     <Tag color="warning" data-testid={`pipeline-poll-error-${project.id}`}>
                       {t('pipelines.unreachable')}
                     </Tag>

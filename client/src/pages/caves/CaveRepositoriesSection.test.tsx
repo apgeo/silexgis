@@ -1222,4 +1222,36 @@ describe('a repository on the installation’s own git server, on the card', () 
     expect(screen.getByText('https://git.example.invalid/club/cave.git')).toBeInTheDocument();
     expect(screen.queryByTestId('pipeline-hosted-p1')).toBeNull();
   });
+
+  // A private repository whose sign-in is refused answers the look as a refused sign-in. On a link
+  // to an address that is the user name or token typed for it; on a hosted link there is none to
+  // correct, so the card sends the reader to an administrator instead.
+  it('says a refused sign-in in words that fit the link: its own token for an address, an administrator for a hosted one', async () => {
+    const tooltipOf = async (id: string) => {
+      fireEvent.mouseOver(screen.getByTestId(id));
+      return (await screen.findByRole('tooltip')).textContent;
+    };
+    projects = [project({ hosted: hosted(), lastSeenCommit: 'a'.repeat(40), pollErrorCode: 'pipeline.git_auth' })];
+    show();
+    expect(screen.queryByTestId('pipeline-hosted-empty-p1')).toBeNull();
+    expect(await tooltipOf('pipeline-poll-error-p1')).toBe(
+      "This installation's git server refused SilexGIS's own sign-in. An administrator can see why on the git server's page.",
+    );
+    cleanup();
+
+    projects = [project({ pollErrorCode: 'pipeline.git_auth' })];
+    show();
+    expect(await tooltipOf('pipeline-poll-error-p1')).toBe('The repository refused the user name or token.');
+  });
+
+  it('has the hosted sentences in both languages', async () => {
+    const { HOSTED_POLL_ERROR_KEYS } = await import('./hostedLink.ts');
+    expect(Object.keys(HOSTED_POLL_ERROR_KEYS)).toEqual(['pipeline.git_auth']);
+    for (const key of Object.values(HOSTED_POLL_ERROR_KEYS)) {
+      for (const language of ['en', 'ro']) {
+        const text = i18n.getFixedT(language)(key);
+        expect(text, `${language} ${key}`).not.toBe(key);
+      }
+    }
+  });
 });

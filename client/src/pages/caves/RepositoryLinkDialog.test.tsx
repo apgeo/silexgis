@@ -56,6 +56,10 @@ const summaries: PipelineTemplateSummary[] = [
 // What the server says a new link may be made with; with a git server of its own, its options.
 const plainOptions = { canLink: true, cavingGroups: [{ id: 'g1', name: 'Invented Club' }] };
 let linkOptions: Record<string, unknown> = plainOptions;
+// What the server proposes as a repository name for each link name asked about, standing in for
+// its rule; every name the dialog asked about, in order.
+let proposals: Record<string, string | null> = {};
+const askedNames: string[] = [];
 
 // The account signed in: automatic publishing is said to run as somebody else unless it is this one.
 let signedIn = 'u-me';
@@ -69,7 +73,15 @@ vi.mock('../../api/hooks.ts', async () => {
   return {
     ...actual,
     useCave: () => ({ data: { visibility: 'cavingGroup', cavingGroupId: 'g-cave' } }),
-    usePipelineLinkOptions: () => ({ data: linkOptions }),
+    usePipelineLinkOptions: (_caveId: string, enabled: boolean, name?: string) => {
+      if (name === undefined) return { data: linkOptions, isPlaceholderData: false };
+      if (enabled) askedNames.push(name);
+      const gitServer = linkOptions.gitServer as Record<string, unknown> | undefined;
+      return {
+        data: gitServer ? { ...linkOptions, gitServer: { ...gitServer, proposedName: proposals[name] ?? null } } : linkOptions,
+        isPlaceholderData: false,
+      };
+    },
     usePipelineRuns: () => ({ data: runs }),
     usePipelineTemplates: () => ({ data: summaries }),
     usePipelineTemplate: (reference: string | null) => ({ data: reference === 'silexgis/default@1' ? defaultTemplate : undefined }),
@@ -165,6 +177,8 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   runs = [];
   linkOptions = plainOptions;
+  proposals = {};
+  askedNames.length = 0;
   save.mockReset().mockResolvedValue({});
   validate.mockReset();
 });
@@ -428,9 +442,17 @@ describe('the repository dialog, where the installation runs a git server of its
   const withGitServer = (attachable: { name: string }[] = []) => {
     linkOptions = {
       ...plainOptions,
-      gitServer: { available: true, publicUrl: 'https://git.example.invalid', proposedName: 'invented-cave', attachable },
+      gitServer: {
+        available: true,
+        publicUrl: 'https://git.example.invalid',
+        cloneUrlPrefix: 'https://git.example.invalid/invented-org/',
+        proposedName: null,
+        attachable,
+      },
     };
+    proposals = { 'Invented link': 'invented-link', 'Peștera Invented 2': 'pestera-invented-2', 'Something else': 'something-else' };
   };
+  const hostedNameValue = () => (screen.getByTestId('pipeline-hosted-name') as HTMLInputElement).value;
   const radio = (name: string) => screen.getByRole('radio', { name });
 
   it('offers no choice of where the repository is when there is no git server, and sends the address as before', async () => {
@@ -450,14 +472,20 @@ describe('the repository dialog, where the installation runs a git server of its
     expect((radio('A new repository on this server') as HTMLInputElement).checked).toBe(true);
     // Attaching is offered only where there is something to attach.
     expect(screen.queryByRole('radio', { name: 'An existing repository on this server' })).toBeNull();
-    expect((screen.getByTestId('pipeline-hosted-name') as HTMLInputElement).value).toBe('invented-cave');
+    // No name typed yet: nothing proposed, and no address to show.
+    expect(hostedNameValue()).toBe('');
+    expect(screen.queryByTestId('pipeline-hosted-clone-address')).toBeNull();
     expect(screen.getByText("People who can read the repository, and this installation's administrators, will see this name.")).toBeInTheDocument();
-    expect(screen.getByTestId('pipeline-hosted-server')).toHaveTextContent('https://git.example.invalid');
     expect(screen.queryByLabelText('Repository address')).toBeNull();
     expect(screen.queryByLabelText('User name')).toBeNull();
     expect(screen.queryByLabelText('Access token')).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Invented link' } });
+    await waitFor(() => expect(hostedNameValue()).toBe('invented-link'));
+    // The exact address it will be cloned from, as the server builds it: its prefix, the name, .git.
+    expect(screen.getByTestId('pipeline-hosted-clone-address')).toHaveTextContent(
+      'Its clone address will be https://git.example.invalid/invented-org/invented-link.git',
+    );
     const { id, body } = await saveAndRead();
     expect(id).toBeUndefined();
     expect(body.hosted).toEqual({ name: 'invented-link', existing: false });
@@ -466,14 +494,36 @@ describe('the repository dialog, where the installation runs a git server of its
     expect(body.token).toBeNull();
   });
 
-  it('proposes the repository name from the link name until a name of its own is typed', () => {
+  it("takes the server's proposal for the link name as typed, until a name of its own is typed", async () => {
     withGitServer();
     open(null);
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Peștera Invented 2' } });
-    expect((screen.getByTestId('pipeline-hosted-name') as HTMLInputElement).value).toBe('pestera-invented-2');
+    await waitFor(() => expect(hostedNameValue()).toBe('pestera-invented-2'));
+    expect(askedNames).toContain('Peștera Invented 2');
     fireEvent.change(screen.getByTestId('pipeline-hosted-name'), { target: { value: 'my-own' } });
+    await waitFor(() =>
+      expect(screen.getByTestId('pipeline-hosted-clone-address')).toHaveTextContent('https://git.example.invalid/invented-org/my-own.git'),
+    );
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Something else' } });
-    expect((screen.getByTestId('pipeline-hosted-name') as HTMLInputElement).value).toBe('my-own');
+    // Typed by the person: no longer asked about, and never overwritten.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(askedNames).not.toContain('Something else');
+    expect(hostedNameValue()).toBe('my-own');
+  });
+
+  it('asks the server for no proposal where there is no git server', async () => {
+    open(null);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Invented link' } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(askedNames).toEqual([]);
+  });
+
+  it('leaves the field empty when nothing of the link name makes a name the server takes', async () => {
+    withGitServer();
+    open(null);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '***' } });
+    await waitFor(() => expect(askedNames).toContain('***'));
+    expect(hostedNameValue()).toBe('');
   });
 
   it('attaches a repository another link builds by its name', async () => {
@@ -481,6 +531,7 @@ describe('the repository dialog, where the installation runs a git server of its
     open(null);
     fireEvent.click(radio('An existing repository on this server'));
     expect(screen.queryByTestId('pipeline-hosted-name')).toBeNull();
+    expect(await screen.findByTestId('pipeline-hosted-clone-address')).toHaveTextContent('https://git.example.invalid/invented-org/shared-repo.git');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Second link' } });
     const { body } = await saveAndRead();
     expect(body.hosted).toEqual({ name: 'shared-repo', existing: true });
@@ -505,6 +556,7 @@ describe('the repository dialog, where the installation runs a git server of its
     save.mockRejectedValue(new ApiError(409, 'pipeline_project.repository_name_unavailable', 'x'));
     open(null);
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Invented link' } });
+    await waitFor(() => expect(hostedNameValue()).toBe('invented-link'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('That repository name cannot be used. Choose another.')).toBeInTheDocument();
   });
@@ -556,12 +608,12 @@ describe('the repository dialog, where the installation runs a git server of its
   });
 });
 
-describe('proposedRepositoryName', () => {
-  it('turns a link name into lower-case letters, digits and hyphens, at most sixty', async () => {
-    const { proposedRepositoryName } = await import('./hostedLink.ts');
-    expect(proposedRepositoryName('  Peștera Mare — Sector 2 ')).toBe('pestera-mare-sector-2');
-    expect(proposedRepositoryName('***')).toBe('');
-    expect(proposedRepositoryName('a'.repeat(70)).length).toBe(60);
+describe('hostedCloneAddress', () => {
+  it("is the server's prefix, the name and .git, and nothing before a name is typed", async () => {
+    const { hostedCloneAddress } = await import('./hostedLink.ts');
+    expect(hostedCloneAddress('https://git.example.invalid/invented-org/', ' cave-a ')).toBe('https://git.example.invalid/invented-org/cave-a.git');
+    expect(hostedCloneAddress('https://git.example.invalid/invented-org/', '  ')).toBeNull();
+    expect(hostedCloneAddress('https://git.example.invalid/invented-org/', undefined)).toBeNull();
   });
 });
 
