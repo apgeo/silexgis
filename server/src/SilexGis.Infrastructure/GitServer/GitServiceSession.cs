@@ -11,7 +11,7 @@ namespace SilexGis.Infrastructure.GitServer;
 /// without either reaching into the other. Forgotten when the server refuses it, so that a token
 /// deleted there is made again at the next run instead of failing every call until a restart.
 /// </remarks>
-public sealed class GitServiceSession
+public sealed class GitServiceSession : IDisposable
 {
     private volatile string? token;
 
@@ -25,4 +25,13 @@ public sealed class GitServiceSession
     }
 
     public void Forget() => token = null;
+
+    /// <summary>
+    /// Held while a token is being made: making one deletes every earlier one, so two made at once —
+    /// the scheduler's first look and a route's, in the first seconds after a start — would each
+    /// delete the other's, and the process would be left holding a deleted token.
+    /// </summary>
+    public SemaphoreSlim Making { get; } = new(1, 1);
+
+    public void Dispose() => Making.Dispose();
 }

@@ -83,6 +83,12 @@ public sealed class GitServerScheduler(
             using var scope = scopeFactory.CreateScope();
             await act(scope, stoppingToken);
         }
+        catch (GitServerException e) when (!stoppingToken.IsCancellationRequested)
+        {
+            // The git server's own answer — not there yet, or refusing — is no fault of the
+            // application's: the state row says it, and the next tick asks again.
+            logger.LogWarning("The git server's scheduler could not do its work this tick ({Failure}); it tries again at the next", e.Failure);
+        }
         catch (Exception e) when (!stoppingToken.IsCancellationRequested)
         {
             logger.LogError(e, "The git server's scheduler could not do its work this tick; it tries again at the next");

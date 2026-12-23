@@ -17,8 +17,9 @@ namespace SilexGis.Api.Features.GitAccess;
 /// <remarks>
 /// <para>
 /// None of these routes accepts a device key: a key can neither make a git account nor a token,
-/// nor list them. Behind the sign-in rate limit, like the other routes that hand out or change a
-/// credential.
+/// nor list them. The routes that hand out or change a credential are behind the sign-in rate limit,
+/// like the other such routes; the two that read are not — the client asks one on every page load to
+/// learn whether there is a git server at all, and that must not spend what a sign-in needs.
 /// </para>
 /// <para>
 /// There is no route that gives a person a password for the git server: its pages are not offered,
@@ -29,11 +30,12 @@ public static class GitAccessEndpoints
 {
     public static RouteGroupBuilder MapGitAccessEndpoints(this RouteGroupBuilder api)
     {
-        var account = api.MapGroup("/me/git-account").WithTags("Git access").RequireRateLimiting("auth");
+        var account = api.MapGroup("/me/git-account").WithTags("Git access");
         account.MapGet("/", AccountAsync)
             .WithName("getGitAccess")
             .WithSummary("Whether this installation has a git server, the caller's account there, and the repositories they would be let read.");
         account.MapPost("/", CreateAccountAsync)
+            .RequireRateLimiting("auth")
             .WithName("createGitAccount")
             .WithValidation<GitAccountCreateRequest>()
             .Produces<GitAccessDto>(StatusCodes.Status201Created)
@@ -42,17 +44,19 @@ public static class GitAccessEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Makes the caller an account on the git server under the name they chose. Refused with git_account.exists or git_account.name_taken (409), git_account.name_invalid (422) for a name the git server does not take, git_server.unreachable (503); git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own.");
         account.MapDelete("/", CloseAccountAsync)
+            .RequireRateLimiting("auth")
             .WithName("closeGitAccount")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Closes the caller's account on the git server; their tokens are revoked. git_account.not_found (404) for a caller with none; git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own.");
 
-        var tokens = api.MapGroup("/me/git-tokens").WithTags("Git access").RequireRateLimiting("auth");
+        var tokens = api.MapGroup("/me/git-tokens").WithTags("Git access");
         tokens.MapGet("/", TokensAsync)
             .WithName("listGitTokens")
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("The caller's git tokens — descriptions only, never a token — and the lifetimes a new one may have. git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own.");
         tokens.MapPost("/", CreateTokenAsync)
+            .RequireRateLimiting("auth")
             .WithName("createGitToken")
             .WithValidation<GitTokenCreateRequest>()
             .Produces<GitTokenCreatedDto>(StatusCodes.Status201Created)
@@ -62,6 +66,7 @@ public static class GitAccessEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Makes a git token for reading or for pushing; the token is answered once, never cached, and stored nowhere. git_account.not_found (404) without a git account; git_token.limit or git_token.name_taken (409); git_token.lifetime_invalid (422) for a lifetime not offered; git_server.unreachable (503); git_server.not_enabled or git_server.in_use (409) on an installation without a git server of its own.");
         tokens.MapDelete("/{id:guid}", RevokeTokenAsync)
+            .RequireRateLimiting("auth")
             .WithName("revokeGitToken")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)

@@ -45,6 +45,7 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'access.caving_group_binding_forbidden': 'pipelines.audience.bindingForbidden',
   // A repository on the installation's own git server, made or attached with a link.
   'pipeline_project.repository_name_unavailable': 'pipelines.link.refusals.repositoryNameUnavailable',
+  'pipeline_project.repository_limit': 'pipelines.link.refusals.repositoryLimit',
   'pipeline_project.repository_name_invalid': 'pipelines.link.refusals.repositoryNameInvalid',
   'pipeline_project.repository_not_found': 'pipelines.link.refusals.repositoryNotFound',
   'pipeline_project.hosted_source_fixed': 'pipelines.link.refusals.hostedSourceFixed',

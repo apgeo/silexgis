@@ -250,7 +250,14 @@ public sealed class GitAccounts(
             {
                 if (CarriesOwnDomain(user) && !owners.Contains(user.Username))
                 {
-                    // A leftover of SilexGIS's own: an account whose row went with its person.
+                    // A leftover of SilexGIS's own: an account whose row went with its person. Its
+                    // sign-in is forbidden first, so a deletion the server refuses still shuts it out,
+                    // its tokens with it, until a later run deletes it.
+                    if (user.SignInAllowed)
+                    {
+                        await server.SetSignInAllowedAsync(user.Id, false, ct);
+                    }
+
                     await server.DeleteUserAsync(user.Id, ct);
                     continue;
                 }

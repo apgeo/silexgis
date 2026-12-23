@@ -71,10 +71,15 @@ public sealed class GitServerAccessSync(
                 : null;
             if (row is null || repository.Fork)
             {
-                findings.UnownedRepository($"{repository.Owner}/{repository.Name}");
                 try
                 {
                     await server.CloseForeignRepositoryAsync(repository, ct);
+                }
+                catch (GitServerException e) when (e.Failure == GitServerFailure.NotFound)
+                {
+                    // Gone since the list was read — a repository a failed request made and undid
+                    // meanwhile: nothing to close, and nothing to tell anybody about.
+                    continue;
                 }
                 catch (GitServerException e) when (e.Failure != GitServerFailure.Unreachable)
                 {
@@ -82,6 +87,7 @@ public sealed class GitServerAccessSync(
                     done = false;
                 }
 
+                findings.UnownedRepository($"{repository.Owner}/{repository.Name}");
                 continue;
             }
 
@@ -223,17 +229,24 @@ public sealed class GitServerAccessSync(
             await HostedRepositoryCaves.RecordAsync(db, link, clock, ct);
         }
 
+        var removalsDone = true;
         if (links.Count > 0 && row.State == GitHostedRepositoryState.Archived)
         {
-            // A link uses it again: an archived repository takes no collaborator and no push.
-            await server.SetArchivedAsync(row.Name, false, ct);
-            row.State = GitHostedRepositoryState.Active;
-            row.ArchivedAt = null;
+            // A link uses it again: an archived repository takes no collaborator and no push. One
+            // the server will not unarchive now still has its removals made below, in this run.
+            if (await TryAsync(() => server.SetArchivedAsync(row.Name, false, ct), "unarchive a repository a link uses again"))
+            {
+                row.State = GitHostedRepositoryState.Active;
+                row.ArchivedAt = null;
+            }
+            else
+            {
+                removalsDone = false;
+            }
         }
 
         var desired = await DesiredAsync(row.Name, links, accountRows, ct);
         var current = await server.ListCollaboratorsAsync(row.Name, ct);
-        var removalsDone = true;
 
         // Removals first — and lowered levels with them — then additions and raised levels. A
         // collaborator no row names is removed, as is any level of administration somebody gave by hand.
@@ -274,8 +287,9 @@ public sealed class GitServerAccessSync(
 
         foreach (var (branch, wanted) in desired.PushLists.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            removalsDone &= await ProtectAsync(row.Name, branch, wanted, ct);
-            findings.PushList(row.Name, branch, wanted.Count);
+            var (protectedNow, pushers) = await ProtectAsync(row.Name, branch, wanted, ct);
+            removalsDone &= protectedNow;
+            findings.PushList(row.Name, branch, pushers);
         }
 
         return removalsDone;
@@ -285,28 +299,44 @@ public sealed class GitServerAccessSync(
     /// Step 3 for one branch: the rule exists, pushes only by its list, and its list is the rule's —
     /// entries removed before entries added. A rule somebody changed by hand is put back.
     /// </summary>
-    private async Task<bool> ProtectAsync(string name, string branch, IReadOnlyList<long> wanted, CancellationToken ct)
+    /// <returns>
+    /// Whether the rule, as the server holds it after the last call, protects the branch — it exists,
+    /// restricts pushes, lists the service account and nobody the rule does not let push — and how
+    /// many people besides SilexGIS it lets push. The server silently leaves off the list anybody
+    /// without write access at that moment, so the count is read back, never assumed. A branch
+    /// without its rule can be pushed, forced and deleted by every writer of the repository: that is
+    /// a removal not done, and the run is not complete.
+    /// </returns>
+    private async Task<(bool Protected, int Pushers)> ProtectAsync(string name, string branch, IReadOnlyList<long> wanted, CancellationToken ct)
     {
         var rule = await server.BranchRuleAsync(name, branch, ct);
-        if (rule is not null
-            && rule.PushRestricted
-            && rule.ServiceAccountListed
-            && rule.UnknownPushers.Count == 0
-            && rule.Pushers.Order().SequenceEqual(wanted.Order()))
+        if (Holds(rule, wanted) && rule!.Pushers.Order().SequenceEqual(wanted.Order()))
         {
-            return true;
+            return (true, rule.Pushers.Count);
         }
 
-        var removalsDone = true;
         if (rule is not null && (rule.Pushers.Except(wanted).Any() || rule.UnknownPushers.Count > 0 || !rule.PushRestricted))
         {
-            removalsDone = await TryAsync(
+            await TryAsync(
                 () => server.SetBranchRuleAsync(name, branch, [.. rule.Pushers.Intersect(wanted)], ct), "take people off a push list");
         }
 
         await TryAsync(() => server.SetBranchRuleAsync(name, branch, wanted, ct), "set a push list");
-        return removalsDone;
+        var after = await server.BranchRuleAsync(name, branch, ct);
+        if (!Holds(after, wanted))
+        {
+            logger.LogWarning("A branch a hosted link builds is not protected as it should be after the run; the next run tries again");
+            return (false, after?.Pushers.Count ?? 0);
+        }
+
+        return (true, after!.Pushers.Count);
     }
+
+    // A rule that protects the branch: it restricts pushes, SilexGIS may push, and nobody may whom
+    // the rule does not name. Fewer pushers than wanted is not a breach: nobody can push who should not.
+    private static bool Holds(GitBranchRule? rule, IReadOnlyList<long> wanted) =>
+        rule is { PushRestricted: true, ServiceAccountListed: true, UnknownPushers.Count: 0 }
+        && rule.Pushers.All(wanted.Contains);
 
     private Task<List<PipelineProject>> LinksOfAsync(string name, CancellationToken ct) =>
         db.PipelineProjects.AsNoTracking().Where(p => p.HostedRepository == name).OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).ToListAsync(ct);

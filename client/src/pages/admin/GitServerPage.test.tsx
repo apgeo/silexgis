@@ -222,6 +222,12 @@ describe('repositoryDeletable', () => {
     expect(repositoryDeletable(repository({ state: 'active', links: [] }))).toBe(false);
     expect(repositoryDeletable(repository({ state: 'archived' }))).toBe(false);
   });
+
+  it('holds as well for a repository gone from the git server that no link uses', () => {
+    expect(repositoryDeletable(repository({ state: 'missing', links: [] }))).toBe(true);
+    expect(repositoryDeletable(repository({ state: 'missing', links: [], hiddenLinks: 1 }))).toBe(false);
+    expect(repositoryDeletable(repository({ state: 'missing' }))).toBe(false);
+  });
 });
 
 describe('ageText', () => {

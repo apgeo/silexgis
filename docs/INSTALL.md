@@ -1056,7 +1056,13 @@ running, the script restarts the stack so it reads the new password; otherwise i
 
 **Run it again** to change the password: the account and the server's key are kept, a new password
 is made and written, and nothing else changes. That is also the answer to "the password may have
-been seen".
+been seen" — and, after a backup is restored, to "the git server refused SilexGIS's own account"
+(see [Backups, restoring and updating](#backups-restoring-and-updating)).
+
+**A git server started by hand, before the script ever ran, has no key of its own**: it runs on
+the image's built-in one, and nothing afterwards says so. Running the script once is what gives it
+its key — the script repairs an empty one when it finds it — so run it before anything else, and
+again if the overlay was ever started without it.
 
 ### How people reach it
 
@@ -3421,6 +3427,7 @@ the reasoning beside each one.
 | `SILEXGIS__Pipeline__GitServer__TokenDefaultDays` | `365` | how long a git token lasts when its maker names no lifetime; at most `SILEXGIS__Pipeline__GitServer__TokenMaxDays` |
 | `SILEXGIS__Pipeline__GitServer__TokenMaxDays` | `365` | the longest a git token may last, 1 to 365 days; the application deletes it on the git server when its day comes, since the git server's tokens carry no date |
 | `SILEXGIS__Pipeline__GitServer__MaxTokensPerAccount` | `10` | how many git tokens one person may hold at once |
+| `SILEXGIS__Pipeline__GitServer__MaxRepositoriesPerAccount` | `20` | how many repositories one person may make on the git server; archived ones count until a full administrator deletes them |
 | `SILEXGIS__Analysis__Whitebox__Mode` | `none` | whether and where WhiteboxTools runs the terrain analyses that need it (see *Terrain analysis with WhiteboxTools (optional)*). `none` runs nothing: those analyses are listed as not available. `local` starts the `whitebox_tools` program installed beside the API, inside a bubblewrap sandbox. `service` hands each run to the analysis container; a service that does not answer fails that run as not available, and the job queue tries it again. **Checked at start:** any other value stops the application with a message naming the setting |
 | `SILEXGIS__Analysis__Whitebox__Url` | *(empty)* | the analysis service's address in `service` mode. The overlay sets it to `http://whitebox:3200`. **Checked at start:** `service` without an `http` or `https` address stops the application |
 | `SILEXGIS__Analysis__Whitebox__WhiteboxPath` | *(empty)* | the WhiteboxTools program `local` mode runs. Empty, the first `whitebox_tools` on the search path. Its folder (which holds the program's `settings.json`) is made visible to the sandbox read-only |

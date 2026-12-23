@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.GitAccess;
@@ -33,6 +34,7 @@ public sealed class HostedRepositories(
     SilexGisDbContext db,
     IGitServer server,
     GitServerSyncQueue sync,
+    IOptions<GitServerOptions> options,
     TimeProvider clock,
     ILogger<HostedRepositories> logger)
 {
@@ -43,7 +45,7 @@ public sealed class HostedRepositories(
     /// trusted source may name an http address on the server's own network, which no address a
     /// person types may.
     /// </summary>
-    public static GitSource SourceOf(GitServerOptions options, string repository, string branch, string serviceToken)
+    internal static GitSource SourceOf(GitServerOptions options, string repository, string branch, string serviceToken)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrEmpty(repository);
@@ -94,11 +96,19 @@ public sealed class HostedRepositories(
     /// the caller writes next: the row and its first cave, the repository, its branch's rule.
     /// Refused with <c>pipeline_project.repository_name_unavailable</c> for a name that is taken or
     /// that the server does not allow — one code for both, so the answer does not say which names
-    /// exist — or <c>git_server.unreachable</c>.
+    /// exist — <c>pipeline_project.repository_limit</c> for a person who has made as many as one may,
+    /// or <c>git_server.unreachable</c>.
     /// </summary>
     public async Task<HostedRepositoryOutcome> CreateAsync(
         string name, string branch, Guid projectId, Guid caveId, Guid createdBy, CancellationToken ct)
     {
+        // Counted over every row the person made, archived ones included: unlinking leaves the
+        // repository and its name on the server until a full administrator deletes it.
+        if (await db.GitHostedRepositories.CountAsync(r => r.CreatedBy == createdBy, ct) >= options.Value.MaxRepositoriesPerAccount)
+        {
+            return new(null, GitAccessCodes.RepositoryLimit);
+        }
+
         if (await db.GitHostedRepositories.AnyAsync(r => r.Name == name, ct))
         {
             return new(null, GitAccessCodes.RepositoryNameUnavailable);
@@ -301,31 +311,10 @@ public static class HostedRepositoryCaves
             .Where(c => c.RepositoryName == name)
             .Select(c => c.CaveFeatureId)
             .ToListAsync(ct);
-        var added = false;
-        foreach (var cave in caves.Where(c => !known.Contains(c)))
-        {
-            db.GitHostedRepositoryCaves.Add(new GitHostedRepositoryCave
-            {
-                RepositoryName = name, CaveFeatureId = cave, AddedAt = clock.GetUtcNow(), AddedByProject = project.Id,
-            });
-            added = true;
-        }
-
-        if (added)
-        {
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
-            {
-                // Another request recorded the same cave meanwhile: the set holds it either way.
-                foreach (var entry in db.ChangeTracker.Entries<GitHostedRepositoryCave>().Where(x => x.State == EntityState.Added).ToList())
-                {
-                    entry.State = EntityState.Detached;
-                }
-            }
-        }
+        // Another request may record one of them meanwhile: the set holds it either way, and the
+        // others are recorded all the same.
+        await GitServerSql.AddRepositoryCavesAsync(
+            db, name, [.. caves.Where(c => !known.Contains(c))], project.Id, clock.GetUtcNow(), ct);
     }
 
     /// <summary>The caves a hosted repository is held to.</summary>

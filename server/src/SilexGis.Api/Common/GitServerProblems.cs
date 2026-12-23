@@ -17,6 +17,8 @@ public static class GitServerProblems
         null => null,
         GitAccessCodes.ServerNotEnabled => ApiProblems.Conflict(code, "This installation has no git server."),
         GitAccessCodes.ServerInUse => ApiProblems.Conflict(code, "This git server is already in use. SilexGIS needs a git server of its own."),
+        GitAccessCodes.SignInRefused => ApiProblems.ServiceUnavailable(
+            code, "The git server refused SilexGIS's own account. An administrator has to set it up again."),
         _ => ApiProblems.ServiceUnavailable(GitAccessCodes.ServerUnreachable, "The git server did not answer. Try again in a moment."),
     };
 }

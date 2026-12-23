@@ -14,7 +14,10 @@ export function ageText(seconds: number, language: string): string {
   return new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'long' }).format(amount);
 }
 
-/** Whether a repository may be deleted from here: archived, and no link uses it — none shown, none hidden. */
+/**
+ * Whether a repository may be deleted from here: archived, or gone from the git server, and no link
+ * uses it — none shown, none hidden.
+ */
 export function repositoryDeletable(repository: GitServerRepository): boolean {
-  return repository.state === 'archived' && repository.links.length === 0 && repository.hiddenLinks === 0;
+  return repository.state !== 'active' && repository.links.length === 0 && repository.hiddenLinks === 0;
 }

@@ -135,6 +135,9 @@ internal static class PipelineHostedSource
             null => (null, true),
             GitAccessCodes.RepositoryNameUnavailable => (ApiProblems.Conflict(
                 GitAccessCodes.RepositoryNameUnavailable, "That repository name cannot be used. Choose another."), false),
+            GitAccessCodes.RepositoryLimit => (ApiProblems.Conflict(
+                GitAccessCodes.RepositoryLimit,
+                "You have made as many repositories on the git server as one person may. An administrator can delete one you no longer use."), false),
             _ => (GitServerProblems.Of(GitAccessCodes.ServerUnreachable), false),
         };
     }
