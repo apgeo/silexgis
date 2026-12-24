@@ -1786,6 +1786,7 @@
     "deleteAlbum": "Delete album",
     "shareRevoked": "The album is no longer shared.",
     "shareForbidden": "You may not publish this album; sharing it takes the Share right on the album.",
+    "shareWithheldItems": "This album holds something you may not open, so you cannot share it. Take those items out, or ask somebody who can open them all to share it.",
     "albumsLoadFailed": "The albums could not be loaded.",
     "linkNotFound": "This link does not open anything. It may have been revoked.",
     "licences": {

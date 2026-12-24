@@ -167,6 +167,30 @@ public sealed class CaveDenyActionTests(PostgresFixture postgres) : IAsyncLifeti
         (await visitor.GetAsync($"/api/v1/shared/features/{otherLink}")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task An_album_holding_a_picture_kept_from_somebody_is_not_shared_by_them()
+    {
+        var ofCave = await world.AttachedPhotoAsync(world.Cave);
+        var album = await CaveDenyWorld.CreatedIdAsync(await world.Owner.PostAsJsonAsync("/api/v1/albums", new
+        {
+            title = $"Invented album {world.Marker}", visibility = "authenticated",
+        }));
+        (await world.Owner.PostAsJsonAsync($"/api/v1/albums/{album}/items", new[] { ofCave.DocumentId })).IsSuccessStatusCode.ShouldBeTrue();
+
+        // They read the album, which leaves the picture out; the link would not have.
+        (await world.DeniedEditor.GetAsync($"/api/v1/albums/{album}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var refused = await world.DeniedEditor.PostAsync($"/api/v1/albums/{album}/share", null);
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await CaveDenyWorld.CodeAsync(refused)).ShouldBe("album.share_withheld_items");
+
+        var minted = await world.Bystander.PostAsync($"/api/v1/albums/{album}/share", null);
+        minted.IsSuccessStatusCode.ShouldBeTrue(await minted.Content.ReadAsStringAsync());
+
+        // Without the picture, the album is theirs to share as before.
+        (await world.Owner.DeleteAsync($"/api/v1/albums/{album}/items/{ofCave.DocumentId}")).IsSuccessStatusCode.ShouldBeTrue();
+        (await world.DeniedEditor.PostAsync($"/api/v1/albums/{album}/share", null)).IsSuccessStatusCode.ShouldBeTrue();
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------
 
     private static Guid? IdOrNull(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetGuid();
