@@ -9,8 +9,8 @@ namespace SilexGis.Infrastructure.Permissions;
 /// <summary>
 /// Resolves, for the entries that reach one caller, the documents a cave deny among them
 /// withholds and for which actions — the storage half of <see cref="CaveDenyReach"/>, read once
-/// when the caller's context is built, so every decision, list and search of the request asks
-/// the same answer and none of them pays for it again.
+/// per context, by the first question it is asked about a document, so every decision, list and
+/// search of the request asks the same answer and none of them pays for it again.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -27,11 +27,11 @@ namespace SilexGis.Infrastructure.Permissions;
 /// keeps it by its ties, and one denied cave among the ones it names withholds it all the same.
 /// </para>
 /// <para>
-/// Costs nothing for a caller no cave deny reaches, which is nearly every caller. For one it does
-/// reach it costs one read of the features inside the denied caves, two reads of the ties —
-/// first the documents tied to one of those features, then every tie of those documents — and
-/// two of what reports name, in the same order. What it holds is bounded by what the denied caves
-/// hold and by the reports of the trips into them.
+/// Costs nothing for a caller no cave deny reaches, which is nearly every caller, nor for a
+/// request that asks about no document. Otherwise it costs one read of the features inside the
+/// denied caves, two reads of the ties — first the documents tied to one of those features, then
+/// every tie of those documents — and two of what reports name, in the same order. What it holds
+/// is bounded by what the denied caves hold and by the reports of the trips into them.
 /// </para>
 /// </remarks>
 internal static class CaveDeniedDocuments
@@ -44,21 +44,29 @@ internal static class CaveDeniedDocuments
         public Guid? FeatureId { get; init; }
     }
 
-    public static async Task<IReadOnlyDictionary<Guid, AccessAction>?> ResolveAsync(
-        SilexGisDbContext db, IReadOnlyList<AccessEntrySnapshot> entries, CancellationToken ct)
+    private static readonly Dictionary<Guid, AccessAction> None = [];
+
+    /// <remarks>
+    /// Not asynchronous on purpose. The rule is asked in places that cannot wait — a decision
+    /// about one row, a filter being composed — and making the caller prepare the answer first
+    /// would make forgetting to do so an open door. It is a handful of indexed reads, once per
+    /// request, for the few callers a cave deny reaches.
+    /// </remarks>
+    public static IReadOnlyDictionary<Guid, AccessAction> Resolve(
+        SilexGisDbContext db, IReadOnlyList<AccessEntrySnapshot> entries)
     {
         var caves = entries.Where(e => e.ReachesCaveContents).Select(e => e.ScopeFeatureId!.Value).Distinct().ToArray();
         if (caves.Length == 0)
         {
-            return null;
+            return None;
         }
 
         // A feature's ancestor array holds the feature itself, so this reads the caves as well as
         // what they contain. The bin is read too: a part in the bin is still the cave's.
-        var inside = await db.Features.AsNoTracking().IgnoreQueryFilters()
+        var inside = db.Features.AsNoTracking().IgnoreQueryFilters()
             .Where(f => f.AncestorIds.Any(a => caves.Contains(a)))
             .Select(f => new { f.Id, f.AncestorIds })
-            .ToListAsync(ct);
+            .ToList();
         var deniedOn = new Dictionary<Guid, AccessAction>();
         foreach (var feature in inside)
         {
@@ -71,7 +79,7 @@ internal static class CaveDeniedDocuments
 
         if (deniedOn.Count == 0)
         {
-            return null;
+            return None;
         }
 
         Guid[] deniedFeatures = [.. deniedOn.Keys];
@@ -79,17 +87,17 @@ internal static class CaveDeniedDocuments
             feature is { } id && deniedOn.TryGetValue(id, out var denied) ? denied : AccessAction.None;
 
         var withheld = new Dictionary<Guid, AccessAction>();
-        var candidates = await Ties(db)
+        var candidates = Ties(db)
             .Where(t => t.FeatureId != null && deniedFeatures.Contains(t.FeatureId.Value))
             .Select(t => t.DocumentId)
             .Distinct()
-            .ToListAsync(ct);
+            .ToList();
         if (candidates.Count > 0)
         {
-            var ties = await Ties(db)
+            var ties = Ties(db)
                 .Where(t => candidates.Contains(t.DocumentId))
                 .Select(t => new { t.DocumentId, t.FeatureId })
-                .ToListAsync(ct);
+                .ToList();
             foreach (var document in ties.GroupBy(t => t.DocumentId))
             {
                 var actions = CaveDenyReach.WithheldOverTies(document.Select(t => DeniedOn(t.FeatureId)));
@@ -102,18 +110,18 @@ internal static class CaveDeniedDocuments
 
         // The reports naming one of the denied features, then everything each of them names: a
         // report naming none of them is decided by its ties alone, above.
-        var reports = await Named(db)
+        var reports = Named(db)
             .Where(n => n.FeatureId != null && deniedFeatures.Contains(n.FeatureId.Value))
             .Select(n => n.DocumentId)
             .Distinct()
-            .ToListAsync(ct);
+            .ToList();
         var named = reports.Count == 0
             ? []
-            : await Named(db)
+            : Named(db)
                 .Where(n => reports.Contains(n.DocumentId))
                 .Select(n => new { n.DocumentId, n.FeatureId })
                 .Distinct()
-                .ToListAsync(ct);
+                .ToList();
         foreach (var report in named.GroupBy(n => n.DocumentId))
         {
             var actions = CaveDenyReach.WithheldOverNamed(report.Select(n => DeniedOn(n.FeatureId)));
@@ -123,7 +131,7 @@ internal static class CaveDeniedDocuments
             }
         }
 
-        return withheld.Count == 0 ? null : withheld;
+        return withheld;
     }
 
     /// <summary>

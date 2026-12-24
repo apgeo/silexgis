@@ -14,8 +14,11 @@ public sealed class AccessContext(
     bool isFullAdmin,
     IReadOnlyList<Guid> cavingGroupIds,
     IReadOnlyList<AccessEntrySnapshot> entries,
-    IReadOnlyDictionary<Guid, AccessAction>? documentsWithheldByCaveDeny = null)
+    Func<IReadOnlyDictionary<Guid, AccessAction>>? documentsWithheldByCaveDeny = null)
 {
+    private readonly Lazy<IReadOnlyDictionary<Guid, AccessAction>>? withheldDocuments =
+        documentsWithheldByCaveDeny is null ? null : new(documentsWithheldByCaveDeny);
+
     private readonly ConcurrentDictionary<(AccessDomain Domain, AccessAction Action), AccessFilterSet> filterSets = new();
 
     public Guid UserId { get; } = userId;
@@ -37,12 +40,14 @@ public sealed class AccessContext(
 
     /// <summary>
     /// The documents that belong only to caves a deny reaching the caller covers, each with the
-    /// actions it is withheld for (the rule: <see cref="CaveDenyReach"/>). Resolved with the
-    /// entries, because which documents those are is a fact of storage the pure rule cannot read;
-    /// empty for every caller no cave deny reaches, which is nearly all of them.
+    /// actions it is withheld for (the rule: <see cref="CaveDenyReach"/>). Which documents those
+    /// are is a fact of storage the pure rule cannot read, so whoever builds the context hands it
+    /// the way to find out; it is asked once, by the first question about a document, and a
+    /// request that asks none — a map tile, a list of caves — never pays for it. Empty for every
+    /// caller no cave deny reaches, which is nearly all of them.
     /// </summary>
-    public IReadOnlyDictionary<Guid, AccessAction> DocumentsWithheldByCaveDeny { get; } =
-        documentsWithheldByCaveDeny ?? new Dictionary<Guid, AccessAction>();
+    public IReadOnlyDictionary<Guid, AccessAction> DocumentsWithheldByCaveDeny =>
+        withheldDocuments?.Value ?? System.Collections.ObjectModel.ReadOnlyDictionary<Guid, AccessAction>.Empty;
 
     /// <summary>Whether a cave deny withholds this document from the caller for this action.</summary>
     public bool WithholdsDocument(Guid documentId, AccessAction action) =>

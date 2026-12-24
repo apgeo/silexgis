@@ -45,7 +45,7 @@ public class CaveDenyDocumentReachTests
     };
 
     private static AccessContext Withholding(AccessAction actions, bool fullAdmin, params AccessEntrySnapshot[] entries) =>
-        new(CallerId, fullAdmin, [], entries, new Dictionary<Guid, AccessAction> { [DocumentId] = actions });
+        new(CallerId, fullAdmin, [], entries, () => new Dictionary<Guid, AccessAction> { [DocumentId] = actions });
 
     [Fact]
     public void A_cave_deny_denies_the_cave_and_whatever_is_inside_it_for_the_actions_it_carries()
@@ -117,8 +117,52 @@ public class CaveDenyDocumentReachTests
         decision.Level.ShouldBe(AccessLevel.Collection);
         decision.DecidingEntries.ShouldBe([caveDeny]);
 
-        // Only for the actions withheld: the same document is still the caller's to write.
-        AccessEvaluator.Decide(ctx, AccessDomain.Documents, AccessAction.Write, Document).Allowed.ShouldBeTrue();
+        // What may not be read may not be changed either, by the same deny.
+        var write = AccessEvaluator.Decide(ctx, AccessDomain.Documents, AccessAction.Write, Document);
+        write.Allowed.ShouldBeFalse();
+        write.DecidingEntries.ShouldBe([caveDeny]);
+    }
+
+    [Fact]
+    public void A_document_withheld_for_one_action_other_than_read_is_still_read()
+    {
+        var ctx = Withholding(
+            AccessAction.Write,
+            false,
+            OnFeature(AccessEffect.Deny, CaveId, anchorIsCave: true, AccessAction.Write),
+            AllDocuments(AccessEffect.Allow));
+
+        AccessEvaluator.Decide(ctx, AccessDomain.Documents, AccessAction.Write, Document).Allowed.ShouldBeFalse();
+        AccessEvaluator.Decide(ctx, AccessDomain.Documents, AccessAction.Read, Document).Allowed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Which_documents_are_withheld_is_asked_by_the_first_question_about_one_and_once()
+    {
+        var asked = 0;
+        var ctx = new AccessContext(
+            CallerId,
+            false,
+            [],
+            [OnFeature(AccessEffect.Deny, CaveId, anchorIsCave: true), AllDocuments(AccessEffect.Allow)],
+            () =>
+            {
+                asked++;
+                return new Dictionary<Guid, AccessAction> { [DocumentId] = AccessAction.Read };
+            });
+
+        // Every other domain, and every slice of one, is answered without it.
+        AccessEvaluator.Decide(ctx, AccessDomain.Features, AccessAction.Write, Document);
+        AccessEvaluator.Decide(ctx, AccessDomain.TripLogs, AccessAction.Read, Document);
+        ctx.For(AccessDomain.Features, AccessAction.Read);
+        ctx.For(AccessDomain.Features, AccessAction.ViewExactLocation);
+        ctx.For(AccessDomain.TripLogs, AccessAction.Read);
+        asked.ShouldBe(0);
+
+        AccessEvaluator.Decide(ctx, AccessDomain.Documents, AccessAction.Read, Document).Allowed.ShouldBeFalse();
+        AccessEvaluator.Decide(ctx, AccessDomain.Documents, AccessAction.Share, Document).Allowed.ShouldBeFalse();
+        ctx.For(AccessDomain.Documents, AccessAction.Write).WithheldByRead!.WithheldObjectIds.ShouldBe([DocumentId]);
+        asked.ShouldBe(1);
     }
 
     [Fact]
@@ -159,6 +203,12 @@ public class CaveDenyDocumentReachTests
         var read = ctx.For(AccessDomain.Documents, AccessAction.Read);
         read.WithheldObjectIds.ShouldBe([DocumentId]);
         read.IsEmpty.ShouldBeFalse();
-        ctx.For(AccessDomain.Documents, AccessAction.Write).WithheldObjectIds.ShouldBeEmpty();
+
+        // The write slice carries the read slice beside its own bands, because what a deny of
+        // Read withholds is withheld whole; the read slice has nothing to carry.
+        var write = ctx.For(AccessDomain.Documents, AccessAction.Write);
+        write.WithheldObjectIds.ShouldBeEmpty();
+        write.WithheldByRead.ShouldBe(read);
+        read.WithheldByRead.ShouldBeNull();
     }
 }
