@@ -418,9 +418,10 @@ public sealed class SpeologieImportService(
     {
         if (!(await access.DecideAsync(ctx, AccessAction.Write, feature, ct)).Allowed)
         {
+            // Said without the cave's name: whoever may not change it may not be able to read it either.
             throw new SpeologieImportException(
                 "speologie.update_forbidden",
-                $"You may not change '{feature.Name}', which is where this cave was imported before.");
+                "You may not change the cave this catalogue entry was imported as before.");
         }
 
         var cave = feature.Cave
