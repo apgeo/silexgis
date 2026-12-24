@@ -269,6 +269,59 @@ public sealed class TripTrackingPublicationTests : IAsyncLifetime, IDisposable, 
     }
 
     /// <summary>
+    /// The right to share a cave is not the right to read it: a person a cave is denied to may
+    /// still hold the share right their role gives over every cave. A published page shows the
+    /// trip's cave and the station a report placed somebody at in any other cave, so publishing
+    /// asks Read of each of them as well — refused with the same answer a missing share right
+    /// gets, and the same trip publishes the moment the deny is gone.
+    /// </summary>
+    [Fact]
+    public async Task Publishing_takes_the_right_to_read_every_cave_the_page_shows()
+    {
+        var cave = await CreateCaveAsync(locationProtected: false);
+        var model = await SeedModelWithStationsAsync(cave);
+        var earlierCave = await CreateCaveAsync(locationProtected: false);
+        var earlierModel = await SeedModelWithStationsAsync(earlierCave);
+
+        var email = $"pub-reader-{Guid.NewGuid():N}"[..20] + "@t.local";
+        var guideId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, email);
+        var guide = await AuthHelper.BearerClientAsync(factory, email);
+
+        // A report placed on the earlier cave's survey, then the watch closed, moved to the trip's
+        // cave and armed again: the page shows the earlier cave's station beside the trip's cave.
+        var (trip, cavers, _) = await CreateTripAsync("Read", guests: 1, client: guide);
+        (await PutConfigAsync(guide, trip, new { state = "armed", surveyModelId = earlierModel }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await guide.PostAsJsonAsync($"/api/v1/trip-logs/{trip}/tracking/events", new
+        {
+            caverIds = new[] { cavers[0] },
+            kind = "atStation",
+            stationName = "cave.upper.2",
+        })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PutConfigAsync(guide, trip, new { state = "closed", surveyModelId = model }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PutConfigAsync(guide, trip, new { state = "armed" })).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        foreach (var denied in new[] { cave, earlierCave })
+        {
+            await SetCaveReadDenyAsync(guideId, denied, deny: true);
+            var refused = await guide.PostAsync(Shares(trip), null);
+            var body = await refused.Content.ReadAsStringAsync();
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden, body);
+            body.ShouldContain("tracking.publication_refused_cave");
+            (await BodyAsync(await guide.GetAsync(Shares(trip)))).GetArrayLength().ShouldBe(0);
+            await SetCaveReadDenyAsync(guideId, denied, deny: false);
+        }
+
+        var (shareId, _) = await PublishAsync(trip, guide);
+
+        // Replacing a link publishes it again, and is asked the same.
+        await SetCaveReadDenyAsync(guideId, earlierCave, deny: true);
+        var replaced = await guide.PostAsync($"{Shares(trip)}/{shareId}/replace", null);
+        replaced.StatusCode.ShouldBe(HttpStatusCode.Forbidden, await replaced.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
     /// The publication refusal does not rest on the derived protection column alone. A cave
     /// whose root flag is set while that column still says otherwise is refused — and the same
     /// trip through the same link was being followed a moment earlier, which is what says the
@@ -2468,6 +2521,35 @@ public sealed class TripTrackingPublicationTests : IAsyncLifetime, IDisposable, 
         else if (!denied && existing is not null)
         {
             db.AccessEntries.Remove(existing);
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Denies (or stops denying) one account Read on one cave, the rule a cave's permissions tab writes.</summary>
+    private async Task SetCaveReadDenyAsync(Guid userId, Guid caveFeatureId, bool deny)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        if (deny)
+        {
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = userId,
+                Domain = AccessDomain.Features,
+                Actions = AccessAction.Read,
+                Effect = AccessEffect.Deny,
+                ScopeKind = AccessScopeKind.Object,
+                ScopeFeatureId = caveFeatureId,
+            });
+        }
+        else
+        {
+            db.AccessEntries.RemoveRange(await db.AccessEntries.Where(e =>
+                e.SubjectKind == AccessSubjectKind.User && e.SubjectId == userId
+                && e.Domain == AccessDomain.Features && e.ScopeFeatureId == caveFeatureId
+                && e.Actions == AccessAction.Read).ToListAsync());
         }
 
         await db.SaveChangesAsync();
