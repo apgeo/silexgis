@@ -55,12 +55,20 @@ public sealed class TripPurgeHandler(
     TimeProvider clock,
     ILogger<TripPurgeHandler> logger) : IProcessingJobHandler
 {
-    /// <summary>
-    /// How many trips one pass takes. An undone import can leave thousands at once, and the pass
-    /// shares its worker with every conversion and reading queued behind it; the schedule runs
-    /// often enough to catch up.
-    /// </summary>
+    /// <summary>How many trips are looked up at once. A pass goes on to the next batch until none is due.</summary>
     private const int BatchSize = 100;
+
+    /// <summary>
+    /// How many batches one pass takes at most: ten thousand trips, more than an undone import of
+    /// a club's whole history leaves. It is here so that a pass ends whatever it meets.
+    /// </summary>
+    private const int MaxBatches = 100;
+
+    /// <summary>
+    /// How long one pass goes on. It shares its worker with every conversion and reading queued
+    /// behind it, and what it leaves waits for the next pass.
+    /// </summary>
+    private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(10);
 
     public string Kind => ProcessingJobKinds.TripPurge;
 
@@ -79,36 +87,66 @@ public sealed class TripPurgeHandler(
             return;
         }
 
-        // An indexed comparison over the filtered index, through the filter that hides exactly
-        // the rows this exists to collect.
-        var due = await db.TripLogs.AsNoTracking().IgnoreQueryFilters()
-            .Where(t => t.DeletedAt != null && t.DeletedAt <= cutoff)
-            .OrderBy(t => t.DeletedAt)
-            .Select(t => t.Id)
-            .Take(BatchSize)
-            .ToListAsync(ct);
-
+        // The cutoff is the pass's own, taken once: a trip whose window ends while the pass is
+        // running waits for the next one.
+        var started = clock.GetTimestamp();
         var removed = 0;
-        foreach (var tripId in due)
+        try
         {
-            try
+            // Trips this pass could not remove. They stay due, so without being passed over they
+            // would fill every batch after them.
+            var failed = new List<Guid>();
+            for (var batch = 0; batch < MaxBatches; batch++)
             {
-                if (await PurgeAsync(tripId, cutoff, ct))
+                // An indexed comparison over the filtered index, through the filter that hides
+                // exactly the rows this exists to collect.
+                var due = await db.TripLogs.AsNoTracking().IgnoreQueryFilters()
+                    .Where(t => t.DeletedAt != null && t.DeletedAt <= cutoff && !failed.Contains(t.Id))
+                    .OrderBy(t => t.DeletedAt)
+                    .Select(t => t.Id)
+                    .Take(BatchSize)
+                    .ToListAsync(ct);
+
+                foreach (var tripId in due)
                 {
-                    removed++;
+                    // Between two trips, where nothing is half done: what is removed stays
+                    // removed, and the rest is still due on the next pass.
+                    ct.ThrowIfCancellationRequested();
+                    if (clock.GetElapsedTime(started) >= MaxDuration)
+                    {
+                        logger.LogInformation(
+                            "Stopped removing deleted trips after {Limit}; the next pass goes on", MaxDuration);
+                        return;
+                    }
+
+                    try
+                    {
+                        if (await PurgeAsync(tripId, cutoff, ct))
+                        {
+                            removed++;
+                        }
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // One trip that will not go is a fact about that trip. The pass carries
+                        // on; the row stays marked and is tried again next time.
+                        failed.Add(tripId);
+                        logger.LogWarning(e, "Could not remove deleted trip {TripLogId}", tripId);
+                    }
+                }
+
+                if (due.Count < BatchSize)
+                {
+                    return;
                 }
             }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                // One trip that will not go is a fact about that trip. The pass carries on; the
-                // row stays marked and is tried again next time.
-                logger.LogWarning(e, "Could not remove deleted trip {TripLogId}", tripId);
-            }
         }
-
-        if (removed > 0)
+        finally
         {
-            logger.LogInformation("Removed {Count} deleted trips past their restore window", removed);
+            if (removed > 0)
+            {
+                logger.LogInformation("Removed {Count} deleted trips past their restore window", removed);
+            }
         }
     }
 
