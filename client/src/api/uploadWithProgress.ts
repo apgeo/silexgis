@@ -3,6 +3,7 @@ import { userManager } from '../auth/auth.tsx';
 import { recordBreadcrumb } from '../diagnostics/breadcrumbs.ts';
 import i18n from '../i18n';
 import { ApiError, renewingALapsedSignInOnce, retryAfterOf } from './client.ts';
+import { noteFailure } from './errorReference.ts';
 
 /** How much of a file has gone up so far. */
 export interface UploadProgress {
@@ -37,6 +38,7 @@ export async function uploadWithProgress<T>(
   if (answer.status >= 200 && answer.status < 300) {
     return answer.body as T;
   }
+  noteFailure(answer.status, answer.body);
   const problem =
     answer.body && typeof answer.body === 'object' ? (answer.body as Record<string, unknown>) : undefined;
   throw new ApiError(
