@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Surveys;
+using SilexGis.TherionService.Worker;
 
 namespace SilexGis.TherionService;
 
@@ -95,6 +96,13 @@ public static partial class TherionServiceHost
             await Console.Error.WriteLineAsync(
                 "silexgis therion service: could not keep its process files from other programs of its account (errno "
                 + Marshal.GetLastPInvokeError() + "); a compile no confinement holds can read the shared secret from its environment");
+        }
+
+        // The same program is a build worker when it is asked to be: it serves nothing then, and calls
+        // an installation for steps to run.
+        if (args is ["worker", .. var worker])
+        {
+            return await WorkerCommand.RunAsync(worker);
         }
 
         WebApplication app;

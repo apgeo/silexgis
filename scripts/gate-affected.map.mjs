@@ -633,6 +633,13 @@ export const groups = {
     'TherionServiceTests', 'TherionServicePathModeTests', 'TherionServiceSecretTests', 'ServiceSurveyCompilerTests',
     'ServiceSurveyCompilerPathModeTests', 'PipelineSharedSweepTests', 'OptionsDocumentationTests',
   ],
+  // The build worker's program, which the compile service's own becomes when it is asked to: its
+  // command line, its half of the protocol, the loop that runs a task, the directory it works in,
+  // and what it announces held against what the application plans.
+  buildWorker: [
+    'WorkerCommandTests', 'WorkerClientTests', 'WorkerLoopTests', 'WorkerStepLogTests', 'WorkerTaskFolderTests',
+    'WorkerAnnouncerTests', 'WorkerOptionsDocumentationTests', 'WorkerProtocolSchemaTests',
+  ],
   // Room in storage: the totals and caps, the checks that refuse an upload or a processing step
   // that does not fit, and the upload quotas those checks are measured beside.
   storage: [
@@ -772,7 +779,7 @@ export const areas = {
   'server/src/SilexGis.Domain/Catalogue/': 'catalogue',
   'server/src/SilexGis.Domain/Documents/': 'documents',
   'server/src/SilexGis.Domain/GitAccess/': 'gitServer',
-  'server/src/SilexGis.Domain/Pipelines/': 'pipelines',
+  'server/src/SilexGis.Domain/Pipelines/': [...groups.pipelines, ...groups.buildWorker],
   // The one canonical JSON form: a build step's reuse key and a point-cloud recipe's parameter hash.
   'server/src/SilexGis.Domain/Json/': [...groups.pipelines, ...groups.surveys],
   // The entry-count pre-check every reader of an uploaded archive runs before opening it:
@@ -806,7 +813,7 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Catalogue/': 'catalogue',
   'server/src/SilexGis.Infrastructure/Documents/': 'documents',
   'server/src/SilexGis.Infrastructure/GitServer/': 'gitServer',
-  'server/src/SilexGis.Infrastructure/Pipelines/': 'pipelines',
+  'server/src/SilexGis.Infrastructure/Pipelines/': [...groups.pipelines, ...groups.buildWorker],
   // The pipeline file's reader and validator and the template check: a library of their own, which
   // the infrastructure layer and the command-line checker both reference.
   'server/src/SilexGis.Pipelines.Files/': 'pipelines',
@@ -884,7 +891,8 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Scans/': 'surveyUploads',
   'server/src/SilexGis.Infrastructure/Storage/': 'storage',
   // The survey compiler service, which runs beside the application in a container of its own.
-  'server/src/SilexGis.TherionService/': [...groups.surveyUploads, ...groups.compiler],
+  'server/src/SilexGis.TherionService/': [...groups.surveyUploads, ...groups.compiler, ...groups.buildWorker],
+  'server/src/SilexGis.TherionService/Worker/': 'buildWorker',
   // The compile launcher's C source, which the launcher's tests build and run.
   'server/native/': 'compiler',
   'server/src/SilexGis.Infrastructure/TestData/': 'testData',
