@@ -89,7 +89,16 @@ public static class PhotoQueries
 
         if (query.FeatureId is { } featureId)
         {
-            photographs = photographs.Where(d => db.Attachments.Any(a =>
+            // Held to the feature being readable for the same reason as the cave above: a picture
+            // also hung on something the caller may read stays theirs to see, but that it hangs on
+            // a feature kept from them — a cave denied to them, one of its entrances — is the
+            // feature's fact, and asking would tell it.
+            var featureReadable = db.Features
+                .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+                .Where(f => f.Id == featureId)
+                .Select(f => f.Id);
+
+            photographs = photographs.Where(d => featureReadable.Any() && db.Attachments.Any(a =>
                 a.FeatureId == featureId
                 && db.StoredFiles.Any(f => f.Id == a.FileId
                     && db.DocumentVersions.Any(v =>

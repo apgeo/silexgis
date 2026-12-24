@@ -228,11 +228,45 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
             var gallery = await GalleryAsync(client);
             gallery.ShouldNotContain(ofCave.DocumentId, who);
             gallery.ShouldContain(ofBoth.DocumentId, who);
+
+            // Which visible pictures hang on the denied cave is the cave's fact.
+            (await GalleryAsync(client, $"featureId={cave}")).ShouldBeEmpty(who);
         }
 
         foreach (var (who, client) in Shown)
         {
             (await client.GetAsync($"/api/v1/photos/{ofCave.DocumentId}")).StatusCode.ShouldBe(HttpStatusCode.OK, who);
+            (await GalleryAsync(client, $"featureId={cave}"))
+                .Order().ToList().ShouldBe([.. new[] { ofCave.DocumentId, ofBoth.DocumentId }.Order()], who);
+        }
+    }
+
+    [Fact]
+    public async Task An_album_about_the_cave_stays_but_does_not_name_it()
+    {
+        var album = await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/albums", new
+        {
+            title = $"Invented album {marker}",
+            description = (string?)null,
+            visibility = "authenticated",
+            cavingGroupId = (Guid?)null,
+            subjectEntityType = "feature",
+            subjectEntityId = cave,
+        }));
+
+        foreach (var (who, client) in Denied)
+        {
+            var shown = await client.GetFromJsonAsync<JsonElement>($"/api/v1/albums/{album}");
+            shown.GetProperty("subjectEntityId").ValueKind.ShouldBe(JsonValueKind.Null, who);
+            shown.GetProperty("subjectEntityType").ValueKind.ShouldBe(JsonValueKind.Null, who);
+            (await AlbumsAboutAsync(client, cave)).ShouldNotContain(album, who);
+        }
+
+        foreach (var (who, client) in Shown)
+        {
+            (await client.GetFromJsonAsync<JsonElement>($"/api/v1/albums/{album}"))
+                .GetProperty("subjectEntityId").GetGuid().ShouldBe(cave, who);
+            (await AlbumsAboutAsync(client, cave)).ShouldContain(album, who);
         }
     }
 
@@ -410,6 +444,12 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         var url = query is null ? "/api/v1/photos?pageSize=100" : $"/api/v1/photos?pageSize=100&{query}";
         var page = await ReadJsonAsync(await client.GetAsync(url));
         return [.. page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("documentId").GetGuid())];
+    }
+
+    private static async Task<List<Guid>> AlbumsAboutAsync(HttpClient client, Guid subject)
+    {
+        var page = await ReadJsonAsync(await client.GetAsync($"/api/v1/albums?subjectEntityId={subject}"));
+        return [.. page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
     }
 
     private sealed record Found(IReadOnlyList<Guid> Ids, int Total);

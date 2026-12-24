@@ -189,7 +189,14 @@ public static class AlbumEndpoints
         var albums = db.Albums.AsNoTracking().VisibleTo(ctx, AccessDomain.Documents);
         if (subjectEntityId is { } subject)
         {
-            albums = albums.Where(a => a.SubjectEntityId == subject || a.SubjectFeatureId == subject);
+            // An album about a feature is found by that feature only when the caller may read it:
+            // which albums are about a cave kept from them is the cave's fact, not the albums'.
+            var subjectReadable = db.Features
+                .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+                .Where(f => f.Id == subject)
+                .Select(f => f.Id);
+            albums = albums.Where(a => a.SubjectEntityId == subject
+                || (a.SubjectFeatureId == subject && subjectReadable.Any()));
         }
 
         var (p, size) = Paging.Normalize(page, pageSize);
@@ -331,6 +338,15 @@ public static class AlbumEndpoints
         if (problem is not null)
         {
             return problem;
+        }
+
+        // A subject feature the caller may not read was never named to them, so a page saving the
+        // album sends no subject back; that is keeping what they were shown, not clearing it.
+        if (subjectType is null && subjectId is null && subjectFeatureId is null
+            && album.SubjectFeatureId is { } unnamed
+            && !await db.Features.VisibleTo(ctx, db.Features, db.FeatureSetMembers).AnyAsync(f => f.Id == unnamed, ct))
+        {
+            (subjectType, subjectId, subjectFeatureId) = (album.SubjectEntityType, album.SubjectEntityId, album.SubjectFeatureId);
         }
 
         // Asked only when the subject changes, for the reason the club binding is: re-saving an
@@ -693,6 +709,20 @@ public static class AlbumEndpoints
         var ids = albums.Select(a => a.Id).ToList();
         var photographs = await PhotographReads.VisiblePhotographsAsync(db, ctx, ct);
 
+        // The album stays the reader's to see, but its subject is a link to a feature, and a
+        // feature the reader may not read — a cave denied to them — is not named to them.
+        var subjectFeatures = albums.Where(a => a.SubjectFeatureId is not null)
+            .Select(a => a.SubjectFeatureId!.Value)
+            .Distinct()
+            .ToList();
+        var readableSubjects = subjectFeatures.Count == 0
+            ? []
+            : (await db.Features.AsNoTracking()
+                .Where(f => subjectFeatures.Contains(f.Id))
+                .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+                .Select(f => f.Id)
+                .ToListAsync(ct)).ToHashSet();
+
         // One grouped statement rather than a count per album: the access walk inside it would
         // otherwise become a correlated subplan run once per row of a page.
         var counts = await db.AlbumItems.AsNoTracking()
@@ -767,12 +797,14 @@ public static class AlbumEndpoints
                         ? null
                         : $"/api/v1/files/{coverFile}/thumbnail?size={PhotoMapping.ThumbnailSize}"
                           + $"&token={Uri.EscapeDataString(tokens.CreateToken(coverFile, FileDelivery.DerivativesOnly))}",
-                    a.SubjectFeatureId is not null
-                        ? AttachmentTargets.FeatureName
+                    a.SubjectFeatureId is { } subjectFeature
+                        ? readableSubjects.Contains(subjectFeature) ? AttachmentTargets.FeatureName : null
                         : a.SubjectEntityType is { } type
                             ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(type.ToString())
                             : null,
-                    a.SubjectFeatureId ?? a.SubjectEntityId,
+                    a.SubjectFeatureId is { } named
+                        ? readableSubjects.Contains(named) ? named : null
+                        : a.SubjectEntityId,
                     a.Visibility,
                     a.CavingGroupId,
                     a.OwnerUserId,
