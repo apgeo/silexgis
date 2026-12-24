@@ -70,6 +70,24 @@ public sealed record AccessFilterSet
 
     public Guid[] AllowCavingGroupIds { get; init; } = [];
 
+    /// <summary>
+    /// For an action other than Read, the caller's Read slice when it holds any deny: a row that
+    /// slice refuses by a deny is refused for this action too, before this slice's own bands are
+    /// asked (the rule: <see cref="AccessEvaluator"/>). Added by the context, not built from this
+    /// slice's entries, and null for Read itself and for a caller no deny of Read reaches. It is
+    /// deliberately not part of <see cref="IsEmpty"/>, which speaks of this slice alone.
+    /// </summary>
+    public AccessFilterSet? WithheldByRead { get; init; }
+
+    /// <summary>Whether any band of this slice can refuse a row by an explicit deny.</summary>
+    public bool HoldsDeny =>
+        DenyAll || DenyOwn
+        || DenyObjectIds.Length > 0 || WithheldObjectIds.Length > 0
+        || DenySubtreeRoots.Length > 0 || DenySetIds.Length > 0 || DenyCabinetIds.Length > 0
+        || DenyAllKinds.Length > 0 || DenyOwnKinds.Length > 0
+        || DenyAllTypeIds.Length > 0 || DenyOwnTypeIds.Length > 0
+        || DenyCavingGroupIds.Length > 0;
+
     /// <summary>True when no entry contributes to this slice — the filters can skip
     /// every entry arm and fall straight through to the built-ins.</summary>
     public bool IsEmpty =>

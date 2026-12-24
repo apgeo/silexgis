@@ -54,6 +54,12 @@ public sealed class AccessContext(
         filterSets.GetOrAdd((domain, action), key =>
         {
             var set = AccessFilterSet.Build(Entries, key.Domain, key.Action);
+            if (key.Action != AccessAction.Read
+                && For(key.Domain, AccessAction.Read) is { HoldsDeny: true } read)
+            {
+                set = set with { WithheldByRead = read };
+            }
+
             return key.Domain == AccessDomain.Documents && DocumentsWithheldByCaveDeny.Count > 0
                 ? set with
                 {
