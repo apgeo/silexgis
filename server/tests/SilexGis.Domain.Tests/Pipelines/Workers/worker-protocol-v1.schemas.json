@@ -1,0 +1,1260 @@
+{
+  "protocol": 1,
+  "schemas": {
+    "hello": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:hello:1",
+      "title": "A build worker's check-in",
+      "type": "object",
+      "required": [
+        "protocol",
+        "software",
+        "capabilities",
+        "steps",
+        "runner"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "software": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/capability"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "timeoutSeconds"
+            ],
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/stepType"
+              },
+              "toolVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "toolEnvironment": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 100
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 604800
+              }
+            }
+          }
+        },
+        "runner": {
+          "type": "object",
+          "required": [
+            "cancelStep",
+            "liveLogs",
+            "networkIsolation",
+            "resourceLimits",
+            "confined",
+            "perJobIsolation",
+            "resourceMetrics",
+            "inputProtection",
+            "maxInputBytes",
+            "maxOutputBytes"
+          ],
+          "properties": {
+            "cancelStep": {
+              "type": "boolean"
+            },
+            "liveLogs": {
+              "type": "boolean"
+            },
+            "networkIsolation": {
+              "type": "boolean"
+            },
+            "resourceLimits": {
+              "type": "boolean"
+            },
+            "confined": {
+              "type": "boolean"
+            },
+            "perJobIsolation": {
+              "type": "boolean"
+            },
+            "resourceMetrics": {
+              "type": "boolean"
+            },
+            "inputProtection": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            "maxInputBytes": {
+              "$ref": "#/$defs/bytes"
+            },
+            "maxOutputBytes": {
+              "$ref": "#/$defs/bytes"
+            }
+          }
+        },
+        "freeDiskBytes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/bytes"
+            }
+          ]
+        },
+        "once": {
+          "type": "boolean"
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "hello-answer": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:hello-answer:1",
+      "title": "What a check-in is answered",
+      "type": "object",
+      "required": [
+        "protocol",
+        "protocolMin",
+        "protocolMax",
+        "server",
+        "worker",
+        "offers",
+        "leaseSeconds",
+        "heartbeatSeconds",
+        "claimHoldSeconds"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "protocolMin": {
+          "$ref": "#/$defs/protocol"
+        },
+        "protocolMax": {
+          "$ref": "#/$defs/protocol"
+        },
+        "server": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "worker": {
+          "type": "object",
+          "required": [
+            "name",
+            "capabilities",
+            "maxConcurrent",
+            "onDemand"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "capabilities": {
+              "type": "array",
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/capability"
+              }
+            },
+            "maxConcurrent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            },
+            "onDemand": {
+              "type": "boolean"
+            }
+          }
+        },
+        "offers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "capability",
+              "offered"
+            ],
+            "properties": {
+              "capability": {
+                "$ref": "#/$defs/capability"
+              },
+              "offered": {
+                "type": "boolean"
+              },
+              "reason": {
+                "enum": [
+                  null,
+                  "disabled",
+                  "capability_not_allowed",
+                  "step_type_not_announced",
+                  "sandbox_not_attested",
+                  "sandbox_unmet",
+                  "operator_missing"
+                ]
+              }
+            }
+          }
+        },
+        "leaseSeconds": {
+          "$ref": "#/$defs/seconds"
+        },
+        "heartbeatSeconds": {
+          "$ref": "#/$defs/seconds"
+        },
+        "claimHoldSeconds": {
+          "$ref": "#/$defs/seconds"
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "claim": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:claim:1",
+      "title": "A build worker asking for a task",
+      "type": "object",
+      "required": [
+        "protocol",
+        "software",
+        "capabilities",
+        "steps",
+        "runner",
+        "waitSeconds"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "software": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/capability"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "timeoutSeconds"
+            ],
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/stepType"
+              },
+              "toolVersion": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "toolEnvironment": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 100
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 604800
+              }
+            }
+          }
+        },
+        "runner": {
+          "type": "object",
+          "required": [
+            "cancelStep",
+            "liveLogs",
+            "networkIsolation",
+            "resourceLimits",
+            "confined",
+            "perJobIsolation",
+            "resourceMetrics",
+            "inputProtection",
+            "maxInputBytes",
+            "maxOutputBytes"
+          ],
+          "properties": {
+            "cancelStep": {
+              "type": "boolean"
+            },
+            "liveLogs": {
+              "type": "boolean"
+            },
+            "networkIsolation": {
+              "type": "boolean"
+            },
+            "resourceLimits": {
+              "type": "boolean"
+            },
+            "confined": {
+              "type": "boolean"
+            },
+            "perJobIsolation": {
+              "type": "boolean"
+            },
+            "resourceMetrics": {
+              "type": "boolean"
+            },
+            "inputProtection": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            "maxInputBytes": {
+              "$ref": "#/$defs/bytes"
+            },
+            "maxOutputBytes": {
+              "$ref": "#/$defs/bytes"
+            }
+          }
+        },
+        "freeDiskBytes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/bytes"
+            }
+          ]
+        },
+        "once": {
+          "type": "boolean"
+        },
+        "waitSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "claim-answer": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:claim-answer:1",
+      "title": "A task given to a build worker",
+      "type": "object",
+      "required": [
+        "protocol",
+        "task"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "task": {
+          "type": "object",
+          "required": [
+            "id",
+            "lease",
+            "leaseSeconds",
+            "heartbeatSeconds",
+            "capability",
+            "stepType",
+            "request",
+            "inputs"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "lease": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}(?![\\s\\S])"
+            },
+            "leaseSeconds": {
+              "$ref": "#/$defs/seconds"
+            },
+            "heartbeatSeconds": {
+              "$ref": "#/$defs/seconds"
+            },
+            "capability": {
+              "$ref": "#/$defs/capability"
+            },
+            "stepType": {
+              "$ref": "#/$defs/stepType"
+            },
+            "request": {
+              "$ref": "urn:silexgis:schema:step-request:1"
+            },
+            "inputs": {
+              "type": "array",
+              "maxItems": 32000,
+              "items": {
+                "type": "object",
+                "required": [
+                  "port",
+                  "path",
+                  "sha256",
+                  "bytes"
+                ],
+                "properties": {
+                  "port": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+                  },
+                  "path": {
+                    "type": "string",
+                    "pattern": "^in/",
+                    "maxLength": 310
+                  },
+                  "sha256": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "bytes": {
+                    "$ref": "#/$defs/bytes"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        },
+        "stepRequest": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "urn:silexgis:schema:step-request:1",
+          "title": "SilexGIS step request, version 1",
+          "type": "object",
+          "required": [
+            "schema",
+            "attemptId",
+            "runId",
+            "stepId",
+            "type",
+            "attempt",
+            "parameters",
+            "inputs",
+            "outputs",
+            "timeoutSeconds",
+            "limits"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "schema": {
+              "const": "silexgis/step-request@1"
+            },
+            "attemptId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "runId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "stepId": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9._-]{0,98}[a-z0-9])?(?![\\s\\S])"
+            },
+            "type": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+            },
+            "attempt": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "parameters": {
+              "type": "object"
+            },
+            "inputs": {
+              "type": "array",
+              "maxItems": 32000,
+              "items": {
+                "type": "object",
+                "required": [
+                  "port",
+                  "kind",
+                  "path",
+                  "sha256",
+                  "sizeBytes"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "port": {
+                    "$ref": "#/$defs/portName"
+                  },
+                  "kind": {
+                    "$ref": "#/$defs/kind"
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 260
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+                  },
+                  "sizeBytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/portName"
+                  },
+                  "kind": {
+                    "$ref": "#/$defs/kind"
+                  },
+                  "many": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400
+            },
+            "sandbox": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "network",
+                    "inputs"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "network": {
+                      "enum": [
+                        "none",
+                        "egress"
+                      ]
+                    },
+                    "inputs": {
+                      "enum": [
+                        "read-only"
+                      ]
+                    },
+                    "isolation": {
+                      "enum": [
+                        null,
+                        "confined",
+                        "per-job"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "limits": {
+              "type": "object",
+              "required": [
+                "maxOutputBytes",
+                "maxOutputFileBytes",
+                "maxOutputFiles"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "maxOutputBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maxOutputFileBytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "maxOutputFiles": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2000
+                }
+              }
+            },
+            "sourceDateEpoch": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "$defs": {
+            "portName": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+            },
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+(?![\\s\\S])"
+            }
+          }
+        }
+      }
+    },
+    "heartbeat": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:heartbeat:1",
+      "title": "A build worker's sign of life for a task it holds",
+      "type": "object",
+      "required": [
+        "protocol",
+        "phase"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "phase": {
+          "enum": [
+            "fetching",
+            "running",
+            "uploading"
+          ]
+        },
+        "progress": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "fraction": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 60
+            }
+          }
+        },
+        "log": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "offset",
+            "parts"
+          ],
+          "properties": {
+            "offset": {
+              "$ref": "#/$defs/bytes"
+            },
+            "parts": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1000,
+              "items": {
+                "type": "object",
+                "required": [
+                  "stream",
+                  "text"
+                ],
+                "properties": {
+                  "stream": {
+                    "enum": [
+                      "engine",
+                      "tool"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 65536
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "heartbeat-answer": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:heartbeat-answer:1",
+      "title": "What a sign of life is answered",
+      "type": "object",
+      "required": [
+        "protocol",
+        "action"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "action": {
+          "enum": [
+            "continue",
+            "cancel"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "leaseSeconds": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/seconds"
+            }
+          ]
+        },
+        "logBytes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/bytes"
+            }
+          ]
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "output-answer": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:output-answer:1",
+      "title": "An uploaded output that is in place",
+      "type": "object",
+      "required": [
+        "protocol",
+        "path",
+        "sha256",
+        "bytes"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "bytes": {
+          "$ref": "#/$defs/bytes"
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "complete": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:complete:1",
+      "title": "A step that ended on a build worker",
+      "type": "object",
+      "required": [
+        "protocol",
+        "exitCode",
+        "timedOut",
+        "wallSeconds"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "exitCode": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "timedOut": {
+          "type": "boolean"
+        },
+        "wallSeconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 604800
+        },
+        "result": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "resources": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "fail": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:fail:1",
+      "title": "A step a build worker could not run",
+      "type": "object",
+      "required": [
+        "protocol",
+        "reason"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "reason": {
+          "enum": [
+            "transient",
+            "refused",
+            "unsettled",
+            "crashed"
+          ]
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "acknowledgement": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:acknowledgement:1",
+      "title": "A message that was taken",
+      "type": "object",
+      "required": [
+        "protocol"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    },
+    "waiting-answer": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "urn:silexgis:schema:worker:waiting-answer:1",
+      "title": "How many steps wait that a build worker could claim",
+      "type": "object",
+      "required": [
+        "protocol",
+        "waiting"
+      ],
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/protocol"
+        },
+        "waiting": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "capability",
+              "count"
+            ],
+            "properties": {
+              "capability": {
+                "$ref": "#/$defs/capability"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            }
+          }
+        }
+      },
+      "$defs": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,39}(?![\\s\\S])"
+        },
+        "stepType": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]{0,3}(?![\\s\\S])"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,297 @@
+{
+  "name": "cancelled",
+  "about": "A person stops the build: the worker hears it in the answer to a sign of life, stops the step, and sends nothing more for the task.",
+  "values": {
+    "task": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01",
+    "lease": "invented-lease-0123456789-0123456789-012345",
+    "attempt": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a02",
+    "run": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a03"
+  },
+  "exchanges": [
+    {
+      "what": "It checks in.",
+      "request": {
+        "method": "POST",
+        "path": "/hello",
+        "schema": "hello",
+        "body": {
+          "protocol": 1,
+          "software": "silexgis-worker 0.1.0",
+          "capabilities": [
+            "therion"
+          ],
+          "steps": [
+            {
+              "type": "therion.compile@4",
+              "toolVersion": "6.3.4",
+              "toolEnvironment": "9f2c61d0a7b34e58",
+              "timeoutSeconds": 1080
+            }
+          ],
+          "runner": {
+            "cancelStep": true,
+            "liveLogs": false,
+            "networkIsolation": true,
+            "resourceLimits": true,
+            "confined": true,
+            "perJobIsolation": true,
+            "resourceMetrics": true,
+            "inputProtection": "copy",
+            "maxInputBytes": 268435456,
+            "maxOutputBytes": 536870912
+          },
+          "freeDiskBytes": 41234567890,
+          "once": false
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "hello-answer",
+        "body": {
+          "protocol": 1,
+          "protocolMin": 1,
+          "protocolMax": 1,
+          "server": "SilexGIS 0.1.0",
+          "worker": {
+            "name": "invented-box",
+            "capabilities": [
+              "therion"
+            ],
+            "maxConcurrent": 1,
+            "onDemand": false
+          },
+          "offers": [
+            {
+              "capability": "therion",
+              "offered": true
+            }
+          ],
+          "leaseSeconds": 60,
+          "heartbeatSeconds": 10,
+          "claimHoldSeconds": 20
+        }
+      }
+    },
+    {
+      "what": "It asks for a task and is given one.",
+      "request": {
+        "method": "POST",
+        "path": "/claim",
+        "schema": "claim",
+        "body": {
+          "protocol": 1,
+          "software": "silexgis-worker 0.1.0",
+          "capabilities": [
+            "therion"
+          ],
+          "steps": [
+            {
+              "type": "therion.compile@4",
+              "toolVersion": "6.3.4",
+              "toolEnvironment": "9f2c61d0a7b34e58",
+              "timeoutSeconds": 1080
+            }
+          ],
+          "runner": {
+            "cancelStep": true,
+            "liveLogs": false,
+            "networkIsolation": true,
+            "resourceLimits": true,
+            "confined": true,
+            "perJobIsolation": true,
+            "resourceMetrics": true,
+            "inputProtection": "copy",
+            "maxInputBytes": 268435456,
+            "maxOutputBytes": 536870912
+          },
+          "freeDiskBytes": 41234567890,
+          "once": false,
+          "waitSeconds": 20
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "claim-answer",
+        "body": {
+          "protocol": 1,
+          "task": {
+            "id": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01",
+            "lease": "invented-lease-0123456789-0123456789-012345",
+            "leaseSeconds": 60,
+            "heartbeatSeconds": 10,
+            "capability": "therion",
+            "stepType": "therion.compile@4",
+            "request": {
+              "schema": "silexgis/step-request@1",
+              "attemptId": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a02",
+              "runId": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a03",
+              "stepId": "compile.main",
+              "type": "therion.compile@4",
+              "attempt": 1,
+              "parameters": {
+                "target": "main",
+                "thconfig": "thconfig",
+                "scale": 500,
+                "scaleGiven": false,
+                "exports": [
+                  "lox"
+                ],
+                "outputIds": {
+                  "lox": "lox"
+                },
+                "ownExports": false,
+                "take": []
+              },
+              "inputs": [
+                {
+                  "port": "source",
+                  "kind": "git.snapshot",
+                  "path": "source.tar",
+                  "sha256": "bd2127646cc9799c5a7eb297c38ca5b47494c379e047950b37cdcdef096fff2a",
+                  "sizeBytes": 44
+                },
+                {
+                  "port": "inputs",
+                  "kind": "therion.inputs",
+                  "path": "inputs.json",
+                  "sha256": "e082c9722638de9b441f06c43fcad0263fe7eaeb60a71e13783de03417346f07",
+                  "sizeBytes": 36
+                }
+              ],
+              "outputs": [
+                {
+                  "name": "config",
+                  "kind": "therion.config",
+                  "many": false
+                },
+                {
+                  "name": "outputs",
+                  "kind": "therion.output",
+                  "many": true
+                },
+                {
+                  "name": "log",
+                  "kind": "therion.log",
+                  "many": false
+                }
+              ],
+              "timeoutSeconds": 1080,
+              "sandbox": {
+                "network": "none",
+                "inputs": "read-only",
+                "isolation": "confined"
+              },
+              "limits": {
+                "maxOutputBytes": 536870912,
+                "maxOutputFileBytes": 536870912,
+                "maxOutputFiles": 2000
+              },
+              "sourceDateEpoch": 1766534400
+            },
+            "inputs": [
+              {
+                "port": "source",
+                "path": "in/source/source.tar",
+                "sha256": "bd2127646cc9799c5a7eb297c38ca5b47494c379e047950b37cdcdef096fff2a",
+                "bytes": 44
+              },
+              {
+                "port": "inputs",
+                "path": "in/inputs/inputs.json",
+                "sha256": "e082c9722638de9b441f06c43fcad0263fe7eaeb60a71e13783de03417346f07",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "what": "It downloads the commit's snapshot.",
+      "request": {
+        "method": "GET",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/inputs/bd2127646cc9799c5a7eb297c38ca5b47494c379e047950b37cdcdef096fff2a",
+        "lease": "invented-lease-0123456789-0123456789-012345"
+      },
+      "answer": {
+        "status": 200,
+        "content": "An invented snapshot of an invented commit.\n"
+      }
+    },
+    {
+      "what": "It downloads the list of what the build reads.",
+      "request": {
+        "method": "GET",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/inputs/e082c9722638de9b441f06c43fcad0263fe7eaeb60a71e13783de03417346f07",
+        "lease": "invented-lease-0123456789-0123456789-012345"
+      },
+      "answer": {
+        "status": 200,
+        "content": "{\"invented\":\"what the build reads\"}\n"
+      }
+    },
+    {
+      "what": "It says how far the step has got, with the log so far.",
+      "request": {
+        "method": "POST",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/heartbeat",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "schema": "heartbeat",
+        "body": {
+          "protocol": 1,
+          "phase": "running",
+          "progress": {
+            "fraction": 0.4,
+            "code": "compile.reading"
+          },
+          "log": {
+            "offset": 0,
+            "parts": [
+              {
+                "stream": "engine",
+                "text": "The repository was unpacked.\n"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "heartbeat-answer",
+        "body": {
+          "protocol": 1,
+          "action": "continue",
+          "leaseSeconds": 60,
+          "logBytes": 29
+        }
+      }
+    },
+    {
+      "what": "The next sign of life is answered with a stop. Nothing follows it.",
+      "meanwhile": "cancel_requested",
+      "request": {
+        "method": "POST",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/heartbeat",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "schema": "heartbeat",
+        "body": {
+          "protocol": 1,
+          "phase": "running",
+          "progress": {
+            "fraction": 0.5,
+            "code": "compile.calculating"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "heartbeat-answer",
+        "body": {
+          "protocol": 1,
+          "action": "cancel",
+          "reason": "cancelled"
+        }
+      }
+    }
+  ]
+}

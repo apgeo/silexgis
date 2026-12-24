@@ -1,0 +1,452 @@
+{
+  "name": "complete",
+  "about": "A task from the claim to its end: the step's files downloaded, its log sent in two pieces, its outputs uploaded, and the ending told last.",
+  "values": {
+    "task": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01",
+    "lease": "invented-lease-0123456789-0123456789-012345",
+    "attempt": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a02",
+    "run": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a03"
+  },
+  "exchanges": [
+    {
+      "what": "It checks in.",
+      "request": {
+        "method": "POST",
+        "path": "/hello",
+        "schema": "hello",
+        "body": {
+          "protocol": 1,
+          "software": "silexgis-worker 0.1.0",
+          "capabilities": [
+            "therion"
+          ],
+          "steps": [
+            {
+              "type": "therion.compile@4",
+              "toolVersion": "6.3.4",
+              "toolEnvironment": "9f2c61d0a7b34e58",
+              "timeoutSeconds": 1080
+            }
+          ],
+          "runner": {
+            "cancelStep": true,
+            "liveLogs": false,
+            "networkIsolation": true,
+            "resourceLimits": true,
+            "confined": true,
+            "perJobIsolation": true,
+            "resourceMetrics": true,
+            "inputProtection": "copy",
+            "maxInputBytes": 268435456,
+            "maxOutputBytes": 536870912
+          },
+          "freeDiskBytes": 41234567890,
+          "once": false
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "hello-answer",
+        "body": {
+          "protocol": 1,
+          "protocolMin": 1,
+          "protocolMax": 1,
+          "server": "SilexGIS 0.1.0",
+          "worker": {
+            "name": "invented-box",
+            "capabilities": [
+              "therion"
+            ],
+            "maxConcurrent": 1,
+            "onDemand": false
+          },
+          "offers": [
+            {
+              "capability": "therion",
+              "offered": true
+            }
+          ],
+          "leaseSeconds": 60,
+          "heartbeatSeconds": 10,
+          "claimHoldSeconds": 20
+        }
+      }
+    },
+    {
+      "what": "It asks for a task and is given one.",
+      "request": {
+        "method": "POST",
+        "path": "/claim",
+        "schema": "claim",
+        "body": {
+          "protocol": 1,
+          "software": "silexgis-worker 0.1.0",
+          "capabilities": [
+            "therion"
+          ],
+          "steps": [
+            {
+              "type": "therion.compile@4",
+              "toolVersion": "6.3.4",
+              "toolEnvironment": "9f2c61d0a7b34e58",
+              "timeoutSeconds": 1080
+            }
+          ],
+          "runner": {
+            "cancelStep": true,
+            "liveLogs": false,
+            "networkIsolation": true,
+            "resourceLimits": true,
+            "confined": true,
+            "perJobIsolation": true,
+            "resourceMetrics": true,
+            "inputProtection": "copy",
+            "maxInputBytes": 268435456,
+            "maxOutputBytes": 536870912
+          },
+          "freeDiskBytes": 41234567890,
+          "once": false,
+          "waitSeconds": 20
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "claim-answer",
+        "body": {
+          "protocol": 1,
+          "task": {
+            "id": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01",
+            "lease": "invented-lease-0123456789-0123456789-012345",
+            "leaseSeconds": 60,
+            "heartbeatSeconds": 10,
+            "capability": "therion",
+            "stepType": "therion.compile@4",
+            "request": {
+              "schema": "silexgis/step-request@1",
+              "attemptId": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a02",
+              "runId": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a03",
+              "stepId": "compile.main",
+              "type": "therion.compile@4",
+              "attempt": 1,
+              "parameters": {
+                "target": "main",
+                "thconfig": "thconfig",
+                "scale": 500,
+                "scaleGiven": false,
+                "exports": [
+                  "lox"
+                ],
+                "outputIds": {
+                  "lox": "lox"
+                },
+                "ownExports": false,
+                "take": []
+              },
+              "inputs": [
+                {
+                  "port": "source",
+                  "kind": "git.snapshot",
+                  "path": "source.tar",
+                  "sha256": "bd2127646cc9799c5a7eb297c38ca5b47494c379e047950b37cdcdef096fff2a",
+                  "sizeBytes": 44
+                },
+                {
+                  "port": "inputs",
+                  "kind": "therion.inputs",
+                  "path": "inputs.json",
+                  "sha256": "e082c9722638de9b441f06c43fcad0263fe7eaeb60a71e13783de03417346f07",
+                  "sizeBytes": 36
+                }
+              ],
+              "outputs": [
+                {
+                  "name": "config",
+                  "kind": "therion.config",
+                  "many": false
+                },
+                {
+                  "name": "outputs",
+                  "kind": "therion.output",
+                  "many": true
+                },
+                {
+                  "name": "log",
+                  "kind": "therion.log",
+                  "many": false
+                }
+              ],
+              "timeoutSeconds": 1080,
+              "sandbox": {
+                "network": "none",
+                "inputs": "read-only",
+                "isolation": "confined"
+              },
+              "limits": {
+                "maxOutputBytes": 536870912,
+                "maxOutputFileBytes": 536870912,
+                "maxOutputFiles": 2000
+              },
+              "sourceDateEpoch": 1766534400
+            },
+            "inputs": [
+              {
+                "port": "source",
+                "path": "in/source/source.tar",
+                "sha256": "bd2127646cc9799c5a7eb297c38ca5b47494c379e047950b37cdcdef096fff2a",
+                "bytes": 44
+              },
+              {
+                "port": "inputs",
+                "path": "in/inputs/inputs.json",
+                "sha256": "e082c9722638de9b441f06c43fcad0263fe7eaeb60a71e13783de03417346f07",
+                "bytes": 36
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "what": "It says it is fetching, as often as it was told to.",
+      "repeats": true,
+      "request": {
+        "method": "POST",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/heartbeat",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "schema": "heartbeat",
+        "body": {
+          "protocol": 1,
+          "phase": "fetching",
+          "progress": {
+            "code": "worker.fetching"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "heartbeat-answer",
+        "body": {
+          "protocol": 1,
+          "action": "continue",
+          "leaseSeconds": 60,
+          "logBytes": 0
+        }
+      }
+    },
+    {
+      "what": "It downloads the commit's snapshot.",
+      "request": {
+        "method": "GET",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/inputs/bd2127646cc9799c5a7eb297c38ca5b47494c379e047950b37cdcdef096fff2a",
+        "lease": "invented-lease-0123456789-0123456789-012345"
+      },
+      "answer": {
+        "status": 200,
+        "content": "An invented snapshot of an invented commit.\n"
+      }
+    },
+    {
+      "what": "It downloads the list of what the build reads.",
+      "request": {
+        "method": "GET",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/inputs/e082c9722638de9b441f06c43fcad0263fe7eaeb60a71e13783de03417346f07",
+        "lease": "invented-lease-0123456789-0123456789-012345"
+      },
+      "answer": {
+        "status": 200,
+        "content": "{\"invented\":\"what the build reads\"}\n"
+      }
+    },
+    {
+      "what": "It says how far the step has got, with the log so far.",
+      "request": {
+        "method": "POST",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/heartbeat",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "schema": "heartbeat",
+        "body": {
+          "protocol": 1,
+          "phase": "running",
+          "progress": {
+            "fraction": 0.4,
+            "code": "compile.reading"
+          },
+          "log": {
+            "offset": 0,
+            "parts": [
+              {
+                "stream": "engine",
+                "text": "The repository was unpacked.\n"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "heartbeat-answer",
+        "body": {
+          "protocol": 1,
+          "action": "continue",
+          "leaseSeconds": 60,
+          "logBytes": 29
+        }
+      }
+    },
+    {
+      "what": "Once the step has ended, one more sign of life carries what is left of the log.",
+      "request": {
+        "method": "POST",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/heartbeat",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "schema": "heartbeat",
+        "body": {
+          "protocol": 1,
+          "phase": "uploading",
+          "log": {
+            "offset": 29,
+            "parts": [
+              {
+                "stream": "tool",
+                "text": "invented log line\n"
+              },
+              {
+                "stream": "engine",
+                "text": "Therion wrote 1 of 1 outputs — done.\n"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "heartbeat-answer",
+        "body": {
+          "protocol": 1,
+          "action": "continue",
+          "leaseSeconds": 60,
+          "logBytes": 86
+        }
+      }
+    },
+    {
+      "what": "It uploads config/silexgis-build.thconfig.",
+      "request": {
+        "method": "PUT",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/outputs?path=config%2Fsilexgis-build.thconfig",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "contentSha256": "ce8cab0ce60e614dcdb3ee7b706fdfce59202314db715df660c21339d42c2682",
+        "content": "encoding utf-8\nsource invented.th\nexport model -o invented.lox\n"
+      },
+      "answer": {
+        "status": 200,
+        "schema": "output-answer",
+        "body": {
+          "protocol": 1,
+          "path": "config/silexgis-build.thconfig",
+          "sha256": "ce8cab0ce60e614dcdb3ee7b706fdfce59202314db715df660c21339d42c2682",
+          "bytes": 63
+        }
+      }
+    },
+    {
+      "what": "It uploads files/invented.lox.",
+      "request": {
+        "method": "PUT",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/outputs?path=files%2Finvented.lox",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "contentSha256": "1aa290186bce43befb215520b10891e806695e915840514227dd7b82d533d5d7",
+        "content": "An invented model.\n"
+      },
+      "answer": {
+        "status": 200,
+        "schema": "output-answer",
+        "body": {
+          "protocol": 1,
+          "path": "files/invented.lox",
+          "sha256": "1aa290186bce43befb215520b10891e806695e915840514227dd7b82d533d5d7",
+          "bytes": 19
+        }
+      }
+    },
+    {
+      "what": "It uploads therion.log.",
+      "request": {
+        "method": "PUT",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/outputs?path=therion.log",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "contentSha256": "de3e54228cc6b6046c4356c29e2a1044c38af6e33b8283a5c163e6e8ac58174e",
+        "content": "therion 6.3.4\ninvented log line\n"
+      },
+      "answer": {
+        "status": 200,
+        "schema": "output-answer",
+        "body": {
+          "protocol": 1,
+          "path": "therion.log",
+          "sha256": "de3e54228cc6b6046c4356c29e2a1044c38af6e33b8283a5c163e6e8ac58174e",
+          "bytes": 32
+        }
+      }
+    },
+    {
+      "what": "It says the step ended, with its result.",
+      "request": {
+        "method": "POST",
+        "path": "/tasks/0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a01/complete",
+        "lease": "invented-lease-0123456789-0123456789-012345",
+        "schema": "complete",
+        "body": {
+          "protocol": 1,
+          "exitCode": 0,
+          "timedOut": false,
+          "wallSeconds": 41.8,
+          "result": {
+            "schema": "silexgis/step-result@1",
+            "attemptId": "0193f0a2-5c1e-7a10-9b3a-6d1f0c2e4a02",
+            "status": "ok",
+            "outputs": [
+              {
+                "port": "config",
+                "path": "config/silexgis-build.thconfig",
+                "sha256": "ce8cab0ce60e614dcdb3ee7b706fdfce59202314db715df660c21339d42c2682",
+                "sizeBytes": 63
+              },
+              {
+                "port": "outputs",
+                "path": "files/invented.lox",
+                "sha256": "1aa290186bce43befb215520b10891e806695e915840514227dd7b82d533d5d7",
+                "sizeBytes": 19,
+                "outputId": "lox"
+              },
+              {
+                "port": "log",
+                "path": "therion.log",
+                "sha256": "de3e54228cc6b6046c4356c29e2a1044c38af6e33b8283a5c163e6e8ac58174e",
+                "sizeBytes": 32
+              }
+            ],
+            "tool": {
+              "name": "therion",
+              "version": "6.3.4",
+              "environment": "9f2c61d0a7b34e58"
+            }
+          },
+          "resources": {
+            "schema": "silexgis/step-resources@1",
+            "source": "wait4",
+            "wallMs": 41800,
+            "exitCode": 0
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "schema": "acknowledgement",
+        "body": {
+          "protocol": 1
+        }
+      }
+    }
+  ]
+}

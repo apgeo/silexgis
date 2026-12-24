@@ -55,6 +55,11 @@
     <None Include="..\..\..\client\e2e\fixtures\P8_Master.3d"
           Link="Fixtures\P8_Master.3d"
           CopyToOutputDirectory="PreserveNewest" />
+    <!-- The build workers' recorded conversations, kept beside the protocol's own tests: the routes'
+         tests play the worker's half of each, the worker program's tests the server's half. -->
+    <None Include="..\SilexGis.Domain.Tests\Pipelines\Workers\conversations\*.json"
+          LinkBase="WorkerConversations"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
