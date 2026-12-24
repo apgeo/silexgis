@@ -51,6 +51,7 @@ public sealed class PipelineStepJobHandler(
     IServiceScopeFactory scopes,
     IStepCatalogue catalogue,
     IEnumerable<IStepRunner> runners,
+    StepRouter router,
     PipelineArtefactStore store,
     IOptions<PipelineOptions> options,
     IOptions<FilesOptions> files,
@@ -64,8 +65,6 @@ public sealed class PipelineStepJobHandler(
 
     /// <summary>Added to a step's own timeout before the engine stops waiting: the runner's own timeout fires first.</summary>
     public static readonly TimeSpan TimeoutGrace = TimeSpan.FromSeconds(30);
-
-    private readonly IReadOnlyList<IStepRunner> runnerList = [.. runners];
 
     public string Kind => ProcessingJobKinds.PipelineStep;
 
@@ -108,7 +107,7 @@ public sealed class PipelineStepJobHandler(
             // The time an honest holder of the step can take: its own limit — the step's own setting
             // or else its type's, as the attempt would be opened with — and the engine's grace.
             var seconds = seen.TimeoutSeconds ?? (int)(catalogue.Find(seen.StepType)?.DefaultTimeout.TotalSeconds ?? 600);
-            longestHold = LongestHold(TimeSpan.FromSeconds(seconds));
+            longestHold = LongestHold(TimeSpan.FromSeconds(seconds), Grace, observer?.FenceSettle ?? StepFenceSql.Settle, options.Value, runners, router.RemoteHold);
         }
 
         if (observer?.AfterRead is { } afterRead)
@@ -288,21 +287,26 @@ public sealed class PipelineStepJobHandler(
     /// How long an honest holder of a step with this time limit can keep its fence: the limit and the
     /// engine's grace, which start only once the step has begun; before that, a compile's wait for a
     /// turn at the compiler and the settle a holder that took the step over waited before opening;
-    /// after them, the grace a cancelled step is given before the engine stops waiting for it.
+    /// after them, the grace a cancelled step is given before the engine stops waiting for it. A
+    /// step that may go to another machine can wait for one instead, be stopped through that runner,
+    /// and take the transfers beside its limit (<paramref name="remote"/>, all zero when none can).
     /// </summary>
     /// <remarks>
-    /// Any step is given the compile's wait, and the longest stop any runner here can take: which
+    /// Any step is given the longest of the waits and the longest stop any runner can take: which
     /// runner a step goes to is known only once its attempt is opened, and waiting too little is the
     /// costly mistake — on the queue's last attempt the claimant gives up and the honest holder's work
     /// is thrown away with the step.
     /// </remarks>
-    private TimeSpan LongestHold(TimeSpan timeLimit)
+    internal static TimeSpan LongestHold(
+        TimeSpan timeLimit, TimeSpan grace, TimeSpan settle, PipelineOptions settings, IEnumerable<IStepRunner> localRunners,
+        (TimeSpan Wait, TimeSpan Stop, TimeSpan Transfer) remote)
     {
-        var settings = options.Value;
-        var longestStop = runnerList.Count == 0 ? TimeSpan.Zero : runnerList.Max(r => StopAllowanceOf(r));
-        return timeLimit + Grace + settings.EffectiveCompileQueueWait + (observer?.FenceSettle ?? StepFenceSql.Settle)
-            + CancelGraceFor(settings, longestStop) + longestStop;
+        var longestWait = Longer(settings.EffectiveCompileQueueWait, remote.Wait);
+        var longestStop = localRunners.Select(StopAllowanceOf).Aggregate(remote.Stop, Longer);
+        return timeLimit + grace + remote.Transfer + longestWait + settle + CancelGraceFor(settings, longestStop) + longestStop;
     }
+
+    private static TimeSpan Longer(TimeSpan one, TimeSpan other) => one > other ? one : other;
 
     /// <summary>
     /// How long a step asked to stop is given before the engine stops waiting for it: the
@@ -312,7 +316,7 @@ public sealed class PipelineStepJobHandler(
     private static TimeSpan CancelGraceFor(PipelineOptions settings, TimeSpan stopAllowance)
     {
         var grace = settings.CancelGrace < TimeSpan.Zero ? TimeSpan.Zero : settings.CancelGrace;
-        return grace > stopAllowance ? grace : stopAllowance;
+        return Longer(grace, stopAllowance);
     }
 
     private static TimeSpan StopAllowanceOf(IStepRunner runner) =>
@@ -388,15 +392,31 @@ public sealed class PipelineStepJobHandler(
             return AttemptClosing.Failed(PipelineFailureSentences.StepTypeUnknown);
         }
 
-        var runner = runnerList.FirstOrDefault(r => r.Serves(opened.Placement));
-        if (runner is null)
+        var settings = options.Value;
+        var sandbox = opened.PlanStep?.Sandbox ?? type.Sandbox;
+        var limits = LimitsFor(opened.StepType, settings);
+        var route = await router.RouteAsync(
+            new StepRouteQuestion(
+                StepRouter.FactsOf(
+                    type, opened.RunId, opened.Placement, sandbox, opened.TimeoutSeconds, opened.Inputs.Sum(i => i.SizeBytes), limits.MaxOutputBytes),
+                opened.Placement,
+                opened.Attempt,
+                PreviousFailureCode: null),
+            ct);
+        if (route is not { Runner: { } runner, Capabilities: { } capabilities })
         {
-            log.Write(StepLogStreams.Engine, $"Nothing here runs steps placed on '{opened.Placement}'.\n");
-            return AttemptClosing.Failed(PipelineFailureSentences.CapabilityMissing);
+            var code = route.FailureCode ?? PipelineFailureSentences.CapabilityMissing;
+            log.Write(
+                StepLogStreams.Engine,
+                code == PipelineFailureSentences.CapabilityMissing
+                    ? $"Nothing here runs steps placed on '{opened.Placement}'.\n"
+                    : PipelineFailureSentences.For(code) + "\n");
+            return route.Passing
+                ? throw new StepTransientException(code, $"Pipeline step {opened.StepRunId}: nothing could take it now ({code}).")
+                : AttemptClosing.Failed(code);
         }
 
-        var sandbox = opened.PlanStep?.Sandbox ?? type.Sandbox;
-        var unmet = SandboxRequirements.Unmet(sandbox, runner.Capabilities);
+        var unmet = SandboxRequirements.Unmet(sandbox, capabilities);
         if (unmet.Count > 0)
         {
             log.Write(StepLogStreams.Engine, $"The runner cannot hold the step to: {string.Join(", ", unmet)}.\n");
@@ -421,7 +441,6 @@ public sealed class PipelineStepJobHandler(
 
         // Short of free space: a clean-up that frees space sooner than the daily one is queued, and
         // the queue tries the step again; on its last attempt it fails as the store being full.
-        var settings = options.Value;
         if ((observer?.FreeBytes ?? store.FreeBytes)() < settings.StoreMinFreeBytes)
         {
             log.Write(StepLogStreams.Engine, "There is too little free space beside the pipeline's store to start the step.\n");
@@ -446,7 +465,6 @@ public sealed class PipelineStepJobHandler(
         observer?.AfterInputs?.Invoke(opened.StepId, folders);
         StepFolders.AssertNoLinks(folders.Input);
 
-        var limits = LimitsFor(opened.StepType, settings);
         var request = new StepRequest(
             StepContract.RequestSchema,
             opened.AttemptId,
@@ -481,7 +499,7 @@ public sealed class PipelineStepJobHandler(
             throw FenceLost(opened);
         }
 
-        ArmWhenStarted(execution.Started, timeout, TimeSpan.FromSeconds(opened.TimeoutSeconds) + Grace);
+        ArmWhenStarted(execution.Started, timeout, TimeSpan.FromSeconds(opened.TimeoutSeconds) + Grace + route.TransferAllowance);
 
         var cancelDelivered = false;
         using var watching = new CancellationTokenSource();
