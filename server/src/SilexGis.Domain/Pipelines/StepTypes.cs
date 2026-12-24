@@ -116,6 +116,13 @@ public interface IStepType
     /// <summary>What it is allowed; null for a step that runs nothing of the repository's.</summary>
     StepSandbox? Sandbox { get; }
 
+    /// <summary>
+    /// Whether what the step is handed tells exactly where a cave is, as a repository's commit does
+    /// with its fixed points. Asked before a step of a protected cave leaves this server: a type
+    /// that says no may go where one that says yes may not. True unless a type says otherwise.
+    /// </summary>
+    bool DisclosesExactLocation => true;
+
     /// <summary>Named by old runs only; never planned, never dispatched.</summary>
     bool Retired => false;
 

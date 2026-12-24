@@ -28,6 +28,15 @@ public class PipelineStepsTests
         PipelineSteps.Find("therion.compile@9").ShouldBeNull();
     }
 
+    [Fact]
+    public void Every_type_says_that_what_it_is_handed_tells_where_the_cave_is()
+    {
+        // Each is handed the commit, or files made from it. A type that says otherwise lets a step of
+        // a protected cave go to a machine nobody trusted with where it is: it names itself here,
+        // with why.
+        PipelineSteps.All.Where(t => !t.DisclosesExactLocation).ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("result.json", true)]
     [InlineData("Result.JSON", true)]
