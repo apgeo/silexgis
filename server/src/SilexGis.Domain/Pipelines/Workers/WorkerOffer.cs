@@ -168,6 +168,56 @@ public static class WorkerOffer
 
         return worker.HasOperator ? WorkerRefusal.None : WorkerRefusal.OperatorMissing;
     }
+
+    /// <summary>What workers can be asked for: the capabilities the step types that are planned today name.</summary>
+    public static IReadOnlyList<string> KnownCapabilities { get; } =
+        [.. Planned.Select(s => s.Capability).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// For each capability of a worker, allowed or announced, whether it can be offered any step at
+    /// all, and if not why: always a reason about the worker itself, so that the worker may be told.
+    /// Whether some build waits for it, or is kept from it, is not said.
+    /// </summary>
+    public static IReadOnlyList<WorkerCapabilityOffer> Offers(WorkerFacts worker, WorkerAnnouncement? announcement)
+    {
+        ArgumentNullException.ThrowIfNull(worker);
+        return
+        [
+            .. worker.Capabilities.Concat(announcement?.Capabilities ?? [])
+                .Distinct(StringComparer.Ordinal)
+                .Take(MaxOffers)
+                .Select(capability => Offer(worker, announcement, capability)),
+        ];
+    }
+
+    /// <summary>The most capabilities an answer speaks of, as its schema bounds them.</summary>
+    private const int MaxOffers = 16;
+
+    private static IEnumerable<(string Capability, IStepType Type)> Planned =>
+        from type in PipelineSteps.All
+        where !type.Retired
+        let capability = StepPlacements.CapabilityOf(type.Placement)
+        where capability is not null
+        select (capability, type);
+
+    private static WorkerCapabilityOffer Offer(WorkerFacts worker, WorkerAnnouncement? announcement, string capability)
+    {
+        // A step of no size and no length: what a worker's own limits would cut short is a build's
+        // matter, and never a reason given here.
+        var refusals = Planned.Where(p => p.Capability == capability)
+            .Select(p => Refusal(worker, announcement, new WorkerTaskFacts(
+                Guid.Empty, capability, StepTypeName.Of(p.Type), p.Type.Sandbox, p.Type.DisclosesExactLocation, 0, 0, 0)))
+            .ToList();
+        if (refusals.Contains(WorkerRefusal.None))
+        {
+            return new WorkerCapabilityOffer(capability, Offered: true);
+        }
+
+        // Several types of one capability: the one that got furthest says what is left to put right.
+        // A capability no step asks for has none, and is not one this worker is let have.
+        var reason = refusals.Count > 0 ? refusals.Max() : WorkerRefusal.CapabilityNotAllowed;
+        return new WorkerCapabilityOffer(capability, Offered: false, WorkerRefusals.Code(reason));
+    }
 }
 
 /// <summary>How a task ended, as its row says, and what that means to the attempt after it.</summary>
