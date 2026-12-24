@@ -40,8 +40,8 @@ describe('the packaged web server answers with the intended headers', { skip: av
     for (let dir = library; dir !== site; dir = path.dirname(dir)) fs.chmodSync(dir, 0o755);
     fs.writeFileSync(path.join(library, '..', 'lochviewer.js'), 'export const API_VERSION = 1;');
     fs.writeFileSync(path.join(library, 'font.woff2'), 'wOF2');
-    fs.writeFileSync(path.join(library, 'texture.png'), 'png');
-    const files = ['index.html', 'assets/a.js', 'dankez-caveview/lib/v1/lochviewer.js', 'dankez-caveview/lib/v1/assets/font.woff2', 'dankez-caveview/lib/v1/assets/texture.png'];
+    fs.writeFileSync(path.join(library, 'texture.webp'), 'webp');
+    const files = ['index.html', 'assets/a.js', 'dankez-caveview/lib/v1/lochviewer.js', 'dankez-caveview/lib/v1/assets/font.woff2', 'dankez-caveview/lib/v1/assets/texture.webp'];
     for (const file of files) fs.chmodSync(path.join(site, file), 0o644);
     const started = docker(
       'run', '-d', '--name', name, '-p', '127.0.0.1::80',
@@ -106,7 +106,7 @@ describe('the packaged web server answers with the intended headers', { skip: av
 
   it('serves the second viewer\'s library with the types a module, its workers and its fonts need', async () => {
     // A module script or a module worker of any other type is refused by the browser outright.
-    for (const [file, type] of [['lochviewer.js', /^(application|text)\/javascript\b/], ['assets/font.woff2', /^font\/woff2$/], ['assets/texture.png', /^image\/png$/]]) {
+    for (const [file, type] of [['lochviewer.js', /^(application|text)\/javascript\b/], ['assets/font.woff2', /^font\/woff2$/], ['assets/texture.webp', /^image\/webp$/]]) {
       const response = await fetch(`${base}/dankez-caveview/lib/v1/${file}`);
       assert.equal(response.status, 200, file);
       assert.match(response.headers.get('content-type') ?? '', type, file);
