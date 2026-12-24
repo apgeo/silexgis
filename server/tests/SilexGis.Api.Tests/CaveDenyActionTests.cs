@@ -118,6 +118,40 @@ public sealed class CaveDenyActionTests(PostgresFixture postgres) : IAsyncLifeti
         }
     }
 
+    /// <summary>
+    /// What a trip names is a link like any other, and whoever may write the trip may change it —
+    /// but not one that names the cave kept from them, which would take the cave off the trip and
+    /// hand them its report. A link of the same trip naming nothing kept from them stays theirs.
+    /// </summary>
+    [Fact]
+    public async Task The_link_that_names_the_cave_on_a_trip_is_not_theirs_to_change_or_remove()
+    {
+        var trip = await world.TripAsync("Invented trip", world.Cave);
+        var other = await world.TripAsync("Invented second trip", world.OtherCave);
+        var report = await world.FiledReportAsync($"/api/v1/trip-logs/{trip}/report");
+        foreach (var written in new[] { trip, other })
+        {
+            await world.EntryAsync(world.DeniedEditorId, AccessEffect.Allow, AccessDomain.TripLogs, AccessAction.Read | AccessAction.Write, written);
+        }
+
+        var (link, member) = await LinkNamingAsync(trip, world.Cave);
+        var (otherLink, _) = await LinkNamingAsync(other, world.OtherCave);
+        HttpResponseMessage[] answers =
+        [
+            await world.DeniedEditor.DeleteAsync($"/api/v1/reslinks/{link}/members/{member}"),
+            await world.DeniedEditor.PatchAsJsonAsync($"/api/v1/reslinks/{link}", new { description = "x", relationTypeId = (long?)null, mainMemberId = (Guid?)null }),
+            await world.DeniedEditor.DeleteAsync($"/api/v1/reslinks/{link}"),
+        ];
+        foreach (var answer in answers)
+        {
+            answer.StatusCode.ShouldBe(HttpStatusCode.Forbidden, answer.RequestMessage?.RequestUri?.ToString());
+        }
+
+        (await world.DeniedEditor.GetAsync($"/api/v1/documents/{report.DocumentId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await world.DeniedEditor.DeleteAsync($"/api/v1/reslinks/{otherLink}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await world.Owner.DeleteAsync($"/api/v1/reslinks/{link}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
     private Task<(Guid Link, Guid Member)> LinkNamingAsync(Guid trip, Guid cave) => world.DbAsync(async db =>
     {
         var named = await db.ResLinkMembers
