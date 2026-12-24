@@ -212,7 +212,7 @@ public static partial class FileEndpoints
     private static async Task<Results<Ok<FileConfigDto>, UnauthorizedHttpResult>> ConfigAsync(
         UploadAllowanceService allowances,
         IAccessContextAccessor accessAccessor,
-        IDocumentConverter converter,
+        WriteUpPdfConverter pdf,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -232,7 +232,7 @@ public static partial class FileEndpoints
             UploadSessionRules.SuggestedChunkBytes,
             ResumableThresholdBytes,
             ArchiveExpansionRules.Extensions,
-            converter.IsConfigured));
+            await pdf.IsAnsweringAsync(ct)));
     }
 
     /// <summary>

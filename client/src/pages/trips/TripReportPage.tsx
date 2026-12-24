@@ -174,10 +174,11 @@ export default function TripReportPage() {
   const canKeep = held ? held.has('write') : domainFallback;
   const [templateId, setTemplateId] = useState<string | undefined>(undefined);
   const report = useTripReportDownload();
-  // Whether this installation can lay a write-up out as a PDF is a fact about the installation,
-  // read from what it says about itself. Where it cannot, the choice is not offered: a button
-  // that can only be refused is worse than no button, and printing to PDF is still on this page.
-  const { data: fileConfig } = useFileConfig();
+  // Whether a write-up can be had as a PDF is read from what the installation says about itself:
+  // it runs the service that makes one, and that service is answering. Where not, the choice is
+  // not offered: a button that can only be refused is worse than no button, and printing to PDF
+  // is still on this page. Asked again when the page is opened, since a service comes and goes.
+  const { data: fileConfig } = useFileConfig(30_000);
   const pdfOffered = fileConfig?.conversionAvailable === true;
   const keepReport = useKeepTripReport();
   const { message } = App.useApp();

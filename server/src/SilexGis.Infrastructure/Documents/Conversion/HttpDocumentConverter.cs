@@ -37,9 +37,37 @@ public sealed class HttpDocumentConverter(
     /// </summary>
     private const string ConvertPath = "forms/libreoffice/convert";
 
+    /// <summary>Where the service says whether it is well, relative to the same base address.</summary>
+    private const string HealthPath = "health";
+
     private readonly ConversionOptions options = options.Value;
 
     public bool IsConfigured => options.Enabled && !string.IsNullOrWhiteSpace(options.Url);
+
+    /// <remarks>
+    /// Any answer short of a server error counts. A service that has no such address answers that
+    /// it does not know it, and is there; one whose office suite has fallen over, or a proxy in
+    /// front of a container that is gone, answers with a server error, and is not.
+    /// </remarks>
+    public async Task<bool> AnswersAsync(CancellationToken ct = default)
+    {
+        if (!IsConfigured)
+        {
+            return false;
+        }
+
+        try
+        {
+            var client = httpClientFactory.CreateClient(HttpClientName);
+            using var response = await client.GetAsync(
+                new Uri(BaseAddress(), HealthPath), HttpCompletionOption.ResponseHeadersRead, ct);
+            return (int)response.StatusCode < 500;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or UriFormatException)
+        {
+            return false;
+        }
+    }
 
     public async Task ConvertToPortableAsync(
         Stream source, string originalName, Stream destination, CancellationToken ct = default)

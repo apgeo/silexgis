@@ -58,8 +58,26 @@ public readonly record struct WriteUpPdf(WriteUpPdfOutcome Outcome, byte[]? Byte
 /// service from memory and the answer goes to the caller from memory.
 /// </para>
 /// </remarks>
-public sealed class WriteUpPdfConverter(IDocumentConverter converter, IOptions<ReportOptions> options)
+public sealed class WriteUpPdfConverter(
+    IDocumentConverter converter, IOptions<ReportOptions> options, TimeProvider clock)
 {
+    /// <summary>
+    /// How long one look at the conversion service is believed. Short enough that a service that
+    /// came back, or went, is noticed by the next page or two; long enough that a club opening
+    /// its write-ups all evening asks the service twice a minute at most.
+    /// </summary>
+    public static readonly TimeSpan LookKeptFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How long one look may take. A healthy service on the internal network answers in
+    /// milliseconds, so one that has not answered by now is not one to offer.
+    /// </summary>
+    public static readonly TimeSpan LookWait = TimeSpan.FromSeconds(1);
+
+    private readonly Lock looking = new();
+    private Task<bool>? lastLook;
+    private DateTimeOffset lastLookedAt;
+
     /// <summary>The media type a portable document is served as.</summary>
     public const string ContentType = "application/pdf";
 
@@ -70,10 +88,61 @@ public sealed class WriteUpPdfConverter(IDocumentConverter converter, IOptions<R
     private static readonly byte[] Signature = "%PDF-"u8.ToArray();
 
     /// <summary>
-    /// Whether this installation can produce a portable copy at all. What a page reads to decide
-    /// whether to offer one.
+    /// Whether this installation runs a conversion service at all. A standing fact, and what a
+    /// request for a portable copy is refused on before any work is done for it. Whether the
+    /// service is up is not asked here: a download that was asked for is attempted.
     /// </summary>
     public bool IsAvailable => converter.IsConfigured;
+
+    /// <summary>
+    /// Whether a page should offer a portable copy: a conversion service is configured and
+    /// answered when it was last looked at.
+    /// </summary>
+    /// <remarks>
+    /// Advice, and never more than a second's wait: one look is shared by everybody who asks
+    /// while it is being made and for a short while after, and a service that is slow to say it
+    /// is well counts as one that is not.
+    /// </remarks>
+    public Task<bool> IsAnsweringAsync(CancellationToken ct)
+    {
+        if (!converter.IsConfigured)
+        {
+            return Task.FromResult(false);
+        }
+
+        Task<bool> look;
+        lock (looking)
+        {
+            if (lastLook is null || (lastLook.IsCompleted && clock.GetUtcNow() - lastLookedAt >= LookKeptFor))
+            {
+                lastLookedAt = clock.GetUtcNow();
+                lastLook = LookAsync();
+            }
+
+            look = lastLook;
+        }
+
+        // The look belongs to everybody waiting on it, so one caller going away abandons only
+        // their own wait.
+        return look.WaitAsync(ct);
+    }
+
+    private async Task<bool> LookAsync()
+    {
+        using var bound = new CancellationTokenSource(LookWait);
+        try
+        {
+            // WaitAsync as well as the token, so the bound holds whatever the converter does
+            // with the token it is given.
+            return await converter.AnswersAsync(bound.Token).WaitAsync(bound.Token);
+        }
+        catch (Exception)
+        {
+            // Whatever went wrong went wrong with asking, and this answer is only ever whether
+            // to show a button: the page it is asked for must not fail over it.
+            return false;
+        }
+    }
 
     /// <summary>Converts one generated write-up.</summary>
     /// <param name="document">The word-processor document, whole.</param>
