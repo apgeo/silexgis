@@ -182,6 +182,7 @@ public static partial class SurveyUploadEndpoints
 
         MapExternalStepEndpoints(uploads, fileCap);
         MapSurfaceEndpoints(uploads);
+        MapStopEndpoint(uploads);
         MapPublicLinkEndpoints(api);
         MapViewerEndpoints(api);
         return api;
@@ -1029,7 +1030,9 @@ public static partial class SurveyUploadEndpoints
             upload.FinishedAt,
             writable ? await ExternalWaitDtoAsync(db, upload, ct) : null,
             IsRepositoryBuild(upload) ? true : null,
-            await ModelTakenOverAsync(db, upload, ct) ? true : null);
+            await ModelTakenOverAsync(db, upload, ct) ? true : null,
+            StopIsAsked(upload) ? true : null,
+            await StepsOfLastRunAsync(db, upload, ct));
     }
 
     /// <summary>

@@ -28,6 +28,13 @@ public sealed class ScanRunTakenOverException(ScanRun run)
     : Exception($"Job {run.JobId} is no longer on attempt {run.Claim}, which this process was running.");
 
 /// <summary>
+/// Somebody asked for the run to stop. It is no failure of anything and is caught where the run is
+/// ended as stopped; it is never one of the failures a wait lets pass.
+/// </summary>
+public sealed class ScanRunStoppedException(ScanRun run)
+    : Exception($"The run of survey upload {run.UploadId} was asked to stop.");
+
+/// <summary>
 /// Every write of <see cref="ScanStepRun"/>, and with each the rule that only the process holding
 /// the run's job makes it.
 /// </summary>
@@ -214,9 +221,13 @@ public sealed class ScanStepRuns(
 
     /// <summary>
     /// Ends whatever step the run still has open, calling its job off: the run has ended, or the
-    /// step it left behind is not the one it needs now. Lost, unless a code says what the run failed with.
+    /// step it left behind is not the one it needs now.
     /// </summary>
-    public async Task DropOpenAsync(ScanRun run, string? failure, CancellationToken ct)
+    /// <param name="run">The run.</param>
+    /// <param name="ending">How the step ended: lost, stopped, or failed.</param>
+    /// <param name="failure">The code the run failed with, when it did.</param>
+    /// <param name="ct">The host's stopping.</param>
+    public async Task DropOpenAsync(ScanRun run, ScanStepRunStatus ending, string? failure, CancellationToken ct)
     {
         var open = await db.ScanStepRuns.AsNoTracking()
             .Where(r => r.SurveyUploadId == run.UploadId && r.JobId == run.JobId && r.Status == ScanStepRunStatus.Running)
@@ -230,8 +241,7 @@ public sealed class ScanStepRuns(
                 await handoff.DiscardAsync(handoff.JobDirectory(row.StepId, directory), ct);
             }
 
-            await HeldAsync(
-                run, token => CloseAsync(row, failure is null ? ScanStepRunStatus.Lost : ScanStepRunStatus.Failed, failure, null, token), ct);
+            await HeldAsync(run, token => CloseAsync(row, ending, failure, null, token), ct);
         }
     }
 
@@ -284,6 +294,19 @@ public sealed class ScanStepRuns(
         if (!await StillOursAsync(run, ct))
         {
             throw new ScanRunTakenOverException(run);
+        }
+    }
+
+    /// <summary>
+    /// Throws when the run is not to go on: its job is another's, or somebody asked for it to stop.
+    /// Whose job it is comes first, because a run taken over is the other's to stop.
+    /// </summary>
+    public async Task RequireGoingOnAsync(ScanRun run, CancellationToken ct)
+    {
+        await RequireOursAsync(run, ct);
+        if (await db.SurveyUploads.AsNoTracking().AnyAsync(u => u.Id == run.UploadId && u.StopRequestedAt != null, ct))
+        {
+            throw new ScanRunStoppedException(run);
         }
     }
 

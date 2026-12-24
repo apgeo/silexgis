@@ -107,8 +107,21 @@ public sealed class PointCloudProcessing(
     public async Task EndRunAsync(ScanRun run, string? failure, CancellationToken ct)
     {
         await steps.RequireOursAsync(run, ct);
-        await steps.DropOpenAsync(run, failure, ct);
+        await steps.DropOpenAsync(run, failure is null ? ScanStepRunStatus.Lost : ScanStepRunStatus.Failed, failure, ct);
     }
+
+    /// <summary>
+    /// Ends a run somebody asked to stop: the step it was in is called off, its directory removed and
+    /// its row closed as stopped. Everything the finished steps made stays, for the next run to reuse.
+    /// </summary>
+    public async Task StopRunAsync(ScanRun run, CancellationToken ct)
+    {
+        await steps.RequireOursAsync(run, ct);
+        await steps.DropOpenAsync(run, ScanStepRunStatus.Stopped, failure: null, ct);
+    }
+
+    /// <summary>Makes writes that say how a run ended, refusing when the run is another process's by now.</summary>
+    public Task HeldAsync(ScanRun run, Func<CancellationToken, Task> writes, CancellationToken ct) => steps.HeldAsync(run, writes, ct);
 
     /// <summary>
     /// Runs the recipe's worker steps for a cloud whose header has been read and recorded. Reports
@@ -173,7 +186,8 @@ public sealed class PointCloudProcessing(
 
         // A worker announces itself when it starts; after a restart of the whole stack this run
         // may be taken up before it has, so the announcement is waited for as a job would be.
-        var capabilities = await handoff.AwaitCapabilitiesAsync(ct)
+        var watch = new ScanRunWatch(steps, run, clock, logger);
+        var capabilities = await handoff.AwaitCapabilitiesAsync(watch.WhileWaitingAsync, ct)
             ?? throw new SurveyPipelineException(
                 SurveyPipelineFailures.WorkerUnavailable,
                 $"Point-cloud processing is switched on, but no worker announced itself in {(int)options.Value.PickupWait.TotalSeconds} seconds. Start the scans worker, then run the upload again.");
@@ -192,8 +206,6 @@ public sealed class PointCloudProcessing(
             // The whole cloud is tiled: whatever an earlier run thinned is not what is shown.
             facts = facts with { DisplayVoxelM = null, DisplayPointCount = null, DisplayEveryNth = null };
         }
-
-        var watch = new ScanRunWatch(steps, run, clock, logger);
 
         // The whole run's need is checked once, before the first step that writes more than a
         // report: by then the estimate is known, and the run is refused there rather than after a
@@ -274,7 +286,7 @@ public sealed class PointCloudProcessing(
             {
                 // The step the run left with a worker is not the one it needs now, or not with these
                 // inputs or parameters.
-                await steps.DropOpenAsync(run, failure: null, ct);
+                await steps.DropOpenAsync(run, ScanStepRunStatus.Lost, failure: null, ct);
             }
 
             if (definition.WhereItRuns == ScanStepLocation.Api)
@@ -892,7 +904,7 @@ public sealed class PointCloudProcessing(
                         $"The point-cloud worker could not {definition.DisplayName.ToLowerInvariant()}: the worker was stopped while it ran, more than once.");
                 }
 
-                row = await IssueStepAsync(run, step, inputs, inputIds, attempt, parameters, ct);
+                row = await IssueStepAsync(run, watch, step, inputs, inputIds, attempt, parameters, ct);
             }
 
             ScanJobResult result;
@@ -917,8 +929,16 @@ public sealed class PointCloudProcessing(
                 throw new SurveyPipelineException(e.Code, e.Message);
             }
 
-            // Another process may have taken the run up and be reading the same answer.
-            await watch.RequireGoingOnAsync(ct);
+            // Another process may have taken the run up and be reading the same answer. A stop asked
+            // for meanwhile does not throw a finished step away: it is stored, and the run stops
+            // before the next. A step that was cut short has nothing to keep, and is not tried again
+            // for somebody who asked for the run to stop.
+            await watch.RequireOursAsync(ct);
+            if (result.Status is ScanJobStatus.Interrupted or ScanJobStatus.Cancelled)
+            {
+                await watch.RequireGoingOnAsync(ct);
+            }
+
             await SurveyUploadWrites.RecordCompileAsync(
                 db, upload.Id, string.IsNullOrEmpty(result.Tool) ? null : $"{result.Tool} {result.ToolVersion}".Trim(),
                 result.LogTail.Count == 0 ? null : string.Join('\n', result.LogTail), ct);
@@ -941,20 +961,32 @@ public sealed class PointCloudProcessing(
         }
     }
 
-    /// <summary>Opens the step's row, copies its inputs into a job directory of its own, and leaves the request for the worker.</summary>
+    /// <summary>
+    /// Opens the step's row, copies its inputs into a job directory of its own, and leaves the request
+    /// for the worker. Many gigabytes may be copied, so a stop is looked for between two files, and
+    /// once more before the request: a worker is not given a step nobody wants.
+    /// </summary>
     private async Task<ScanStepRun> IssueStepAsync(
-        ScanRun run, ScanRecipeStep step, ScanArtifact[] inputs, Guid[] inputIds, int attempt, JsonElement parameters, CancellationToken ct)
+        ScanRun run,
+        ScanRunWatch watch,
+        ScanRecipeStep step,
+        ScanArtifact[] inputs,
+        Guid[] inputIds,
+        int attempt,
+        JsonElement parameters,
+        CancellationToken ct)
     {
         var (row, directory) = await steps.OpenAsync(run, step, inputIds, attempt, ct);
         var named = new Dictionary<string, string>(StringComparer.Ordinal);
         if (step.StepId == HdmappingOdometryStep.StepId)
         {
-            await CopyRecordingInAsync(directory, inputs, named, ct);
+            await CopyRecordingInAsync(watch, directory, inputs, named, ct);
             inputs = [];
         }
 
         foreach (var input in inputs)
         {
+            await watch.WhileWaitingAsync(ct);
             var path = await db.StoredFiles.AsNoTracking()
                 .Where(f => f.Id == input.FileId).Select(f => f.StoragePath).FirstOrDefaultAsync(ct)
                 ?? throw new SurveyPipelineException(SurveyPipelineFailures.FilesMissing, "A file this step needs can no longer be found in the file store.");
@@ -963,6 +995,7 @@ public sealed class PointCloudProcessing(
             named[InputName(input.Kind)] = fileName;
         }
 
+        await watch.RequireGoingOnAsync(ct);
         await steps.IssuingAsync(run, row, options.Value.JobTimeout, ct);
         await ScanWorkerHandoff.IssueAsync(directory, step.StepId, parameters, named, options.Value.JobTimeout, ct);
         return row;
@@ -976,7 +1009,7 @@ public sealed class PointCloudProcessing(
     /// the recording.
     /// </summary>
     private async Task CopyRecordingInAsync(
-        string directory, ScanArtifact[] files, Dictionary<string, string> named, CancellationToken ct)
+        ScanRunWatch watch, string directory, ScanArtifact[] files, Dictionary<string, string> named, CancellationToken ct)
     {
         var ids = files.Select(a => a.FileId).ToList();
         var stored = await db.StoredFiles.AsNoTracking()
@@ -987,6 +1020,7 @@ public sealed class PointCloudProcessing(
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files)
         {
+            await watch.WhileWaitingAsync(ct);
             if (!stored.TryGetValue(file.FileId, out var found))
             {
                 throw new SurveyPipelineException(SurveyPipelineFailures.FilesMissing, "A file of the recording can no longer be found in the file store.");

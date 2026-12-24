@@ -184,6 +184,14 @@ internal sealed class ScanBench : IAsyncDisposable
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
     }
 
+    /// <summary>Asks the upload's run to stop, as the bench's own account unless another is given, and answers the upload.</summary>
+    public async Task<JsonElement> StopAsync(Guid uploadId, HttpClient? by = null)
+    {
+        var response = await (by ?? Owner).PostAsync($"/api/v1/survey-uploads/{uploadId}/stop", null);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
     /// <summary>Sends the session of an odometry done on another computer, which queues the run that waited for it.</summary>
     public async Task SendSessionAsync(Guid uploadId)
     {
@@ -258,6 +266,17 @@ internal sealed class ScanBench : IAsyncDisposable
         await RestartAsync(new StartedRun(jobId, run, watched.Stopping));
         return watched.StoppedAt;
     }
+
+    /// <summary>
+    /// Runs an upload's job to its end, telling of each statement of its own as it is about to be
+    /// sent, so that something else can happen at that very moment.
+    /// </summary>
+    public async Task RunWatchedAsync(Guid uploadId, Action<string, int> before) =>
+        (await RunUntilAsync(uploadId, (statement, number) =>
+        {
+            before(statement, number);
+            return false;
+        })).ShouldBeNull();
 
     /// <summary>
     /// The application restarts: the run is cut short the way a stopping host cuts it, and the queue

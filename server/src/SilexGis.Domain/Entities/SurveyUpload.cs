@@ -187,7 +187,8 @@ public class SurveyUpload : ITimestamped, IAuditable, IAuditChild
 
     /// <summary>
     /// When somebody asked for the run to stop; null when nobody has, and again once another run is
-    /// queued. Written by a direct statement, like the run's own columns.
+    /// queued. Written by a tracked save, unlike the run's own columns: that somebody stopped a run
+    /// is a person's act, and belongs in the cave's history.
     /// </summary>
     public DateTimeOffset? StopRequestedAt { get; set; }
 

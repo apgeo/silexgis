@@ -26,6 +26,11 @@ public sealed class ScanRunWatchTests
             watch.ToleratingAsync(_ => throw new ScanRunTakenOverException(Run), CancellationToken.None));
 
     [Fact]
+    public async Task A_stop_somebody_asked_for_ends_it() =>
+        await Should.ThrowAsync<ScanRunStoppedException>(
+            watch.ToleratingAsync(_ => throw new ScanRunStoppedException(Run), CancellationToken.None));
+
+    [Fact]
     public async Task A_defect_ends_it() =>
         await Should.ThrowAsync<InvalidOperationException>(
             watch.ToleratingAsync(_ => throw new InvalidOperationException("a defect"), CancellationToken.None));

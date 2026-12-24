@@ -6,13 +6,20 @@ namespace SilexGis.Infrastructure.Scans;
 
 /// <summary>
 /// What a run looks at, besides the worker's answer, to know whether to go on: whether its job is
-/// still this process's. Asked before every step, and while a worker is waited for every couple of
-/// seconds. It ends the run by throwing.
+/// still this process's, and whether somebody asked for it to stop. Asked before every step, and
+/// every couple of seconds while a worker is waited for or a step's inputs are copied to it. It ends
+/// the run by throwing: <see cref="ScanRunTakenOverException"/> or <see cref="ScanRunStoppedException"/>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A wait lasts hours, and the database may be restarted in the middle of one without the worker
 /// noticing. While waiting, a question the database does not answer for the moment is therefore
 /// asked again later and never ends the run.
+/// </para>
+/// <para>
+/// A stop is not looked at once a worker has answered that its step is done: the step is stored and
+/// closed first, and the run stops before the next one. Hours of work that are finished are kept.
+/// </para>
 /// </remarks>
 public sealed class ScanRunWatch(ScanStepRuns steps, ScanRun run, TimeProvider clock, ILogger logger)
 {
@@ -21,10 +28,13 @@ public sealed class ScanRunWatch(ScanStepRuns steps, ScanRun run, TimeProvider c
 
     private DateTimeOffset next = DateTimeOffset.MinValue;
 
-    /// <summary>Asked before a step: throws when the run is not to go on.</summary>
-    public Task RequireGoingOnAsync(CancellationToken ct) => steps.RequireOursAsync(run, ct);
+    /// <summary>Asked where a stop costs nothing that is finished, before a step above all: throws when the run is not to go on.</summary>
+    public Task RequireGoingOnAsync(CancellationToken ct) => steps.RequireGoingOnAsync(run, ct);
 
-    /// <summary>Asked on every look of a wait; asks the database only when the interval has passed.</summary>
+    /// <summary>Asked where the work in hand is finished whether or not a stop was asked for: throws when the run is another's.</summary>
+    public Task RequireOursAsync(CancellationToken ct) => steps.RequireOursAsync(run, ct);
+
+    /// <summary>Asked on every look of a wait and between two files copied; asks the database only when the interval has passed.</summary>
     public async Task WhileWaitingAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();

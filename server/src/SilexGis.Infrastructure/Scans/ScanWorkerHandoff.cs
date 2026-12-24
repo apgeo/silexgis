@@ -291,7 +291,9 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
     /// come before that; so an absent announcement is given the same grace a job nothing has
     /// taken yet gets, re-read at the poll interval, and is null only once that has passed.
     /// </summary>
-    public async Task<ScanWorkerCapabilities?> AwaitCapabilitiesAsync(CancellationToken ct)
+    /// <param name="watch">Asked on every look that found nothing, for a reason to stop waiting; it ends the wait by throwing.</param>
+    /// <param name="ct">The host's stopping.</param>
+    public async Task<ScanWorkerCapabilities?> AwaitCapabilitiesAsync(Func<CancellationToken, Task> watch, CancellationToken ct)
     {
         var by = clock.GetUtcNow() + options.Value.PickupWait;
         while (true)
@@ -302,6 +304,7 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
                 return announced;
             }
 
+            await watch(ct);
             if (clock.GetUtcNow() >= by)
             {
                 return null;

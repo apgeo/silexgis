@@ -507,6 +507,8 @@ export const groups = {
     'SurveyUploadPipelineTests', 'TopoDroidArchiveReaderTests', 'SurveyUploadContractTests',
     'SurveyUploadPointCloudTests', 'SurveyUploadMandeyeTests', 'SurveyUploadMandeyeWorkerTests', 'SurveyUploadExternalStepTests', 'ScanStepSchemaTests',
     'ProcessingProfileUseTests', 'ScanExternalOutputCheckTests', 'ScanWorkerHandoffFilesTests', 'ScanWorkerHandoffRootsTests',
+    // A scan's run across a restart of the application, asked to stop, and what its worker is sent.
+    'ScanRunResumeTests', 'ScanRunStopTests', 'ScanRunWatchTests', 'ScanRequestParityTests',
     // The real compiler in its sandbox, where the machine has it.
     'SurveyUploadTherionTests',
     // A version's page saying a repository's publication took its model over.
@@ -991,7 +993,7 @@ export const crossCutting = {
     'ProcessingProfileUseTests', 'PublicTripMomentPicturesTests',
     'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests', 'RenderNodeApiTests',
     'ReportTemplateTests', 'ResLinkApiTests', 'RosterFullAdministratorsGuardTests',
-    'RosterTrusteeRightsBoundTests', 'SavedFilterTests', 'SpeleolocTripImportTests',
+    'RosterTrusteeRightsBoundTests', 'SavedFilterTests', 'ScanRunStopTests', 'SpeleolocTripImportTests',
     'SpeologieCatalogueTests', 'StagedImportTests', 'StorageReportTests',
     'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelTests',
     'SurveySourceTests', 'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',

@@ -77,6 +77,14 @@ public class SurveyUploadPipelineHandler(
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
     /// <summary>
+    /// How often, and how long apart, a stopped scan's end is written when the database does not
+    /// answer: about as long as a database takes to restart.
+    /// </summary>
+    private const int StopAttempts = 15;
+
+    private static readonly TimeSpan StopRetryDelay = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// What the uploader is told when the queue gave the run up: its runner was lost on every
     /// attempt it was allowed, so nothing about the survey was decided.
     /// </summary>
@@ -125,13 +133,22 @@ public class SurveyUploadPipelineHandler(
             return;
         }
 
-        if (!await SurveyUploadWrites.GiveUpAsync(db, payload.SurveyUploadId, SurveyPipelineFailures.Unexpected, GivenUpMessage, ct))
+        // A run somebody had asked to stop, and whose runner was lost before it did, has stopped.
+        var stopping = await db.SurveyUploads.AsNoTracking()
+            .AnyAsync(u => u.Id == payload.SurveyUploadId && u.StopRequestedAt != null, ct);
+        var (code, words) = stopping
+            ? (SurveyPipelineFailures.Stopped, SurveyPipelineNotes.Stopped)
+            : (SurveyPipelineFailures.Unexpected, GivenUpMessage);
+        if (!await SurveyUploadWrites.GiveUpAsync(db, payload.SurveyUploadId, code, words, ct))
         {
             return;
         }
 
         var upload = await db.SurveyUploads.AsNoTracking().FirstAsync(u => u.Id == payload.SurveyUploadId, ct);
-        await SurveyUploadNotices.QueueAsync(db, upload, succeeded: false, ct);
+        if (!stopping || SurveyUploadNotices.TellsOfStop(upload, upload.StopRequestedBy))
+        {
+            await SurveyUploadNotices.QueueAsync(db, upload, succeeded: false, ct);
+        }
     }
 
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
@@ -140,6 +157,15 @@ public class SurveyUploadPipelineHandler(
             ?? throw new InvalidOperationException("The survey upload job names no upload.");
 
         var upload = await db.SurveyUploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == payload.SurveyUploadId, ct);
+        var scan = upload is not null && ScanOrigins.IsScan(upload.Source) ? ScanRun.Of(upload.Id, job) : null;
+        if (scan is not null && upload is { Status: SurveyUploadStatus.Running, StopRequestedAt: not null })
+        {
+            // Asked to stop, and the application restarted before it had: the run is ended where it
+            // was, and not started over to find that out.
+            await StopScanAsync(scan, upload, upload.Stage ?? SurveyUploadStage.Archive, ct);
+            return;
+        }
+
         if (upload is null || !await SurveyUploadWrites.StartAsync(db, upload.Id, ct))
         {
             // Deleted, or no longer waiting for a run: a job left over from a state the upload has
@@ -151,7 +177,6 @@ public class SurveyUploadPipelineHandler(
         var stage = SurveyUploadStage.Archive;
         string? runDirectory = null;
         var keepRunDirectory = false;
-        var scan = ScanOrigins.IsScan(upload.Source) ? ScanRun.Of(upload.Id, job) : null;
         try
         {
             if (scan is not null)
@@ -263,6 +288,11 @@ public class SurveyUploadPipelineHandler(
         {
             LogTakenOver(e);
         }
+        catch (ScanRunStoppedException)
+        {
+            // The job did what was asked of it, so it ends as done and not as failed.
+            await StopScanAsync(scan!, upload, stage, ct);
+        }
         catch (SurveyPipelineException e)
         {
             // Not given up because the host is stopping: a verdict that is lost is hours of work
@@ -338,6 +368,53 @@ public class SurveyUploadPipelineHandler(
             // closed by the next run of the scan.
             logger.LogWarning(e, "The step survey upload {UploadId} was in could not be closed", scan.UploadId);
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Ends a scan's run that somebody asked to stop: the step it was in is called off, and the
+    /// upload says that it was stopped, and where. What the finished steps made is not touched.
+    /// </summary>
+    /// <remarks>
+    /// The upload is told last. Until then nobody can ask for another run, so none finds this one's
+    /// step still open or its job still with the worker. A database that is out of reach for the
+    /// moment is asked again for a while: the run is over, and an upload left saying that it runs is
+    /// one nobody could ever start again. If the application is stopped in the middle of this, the
+    /// request to stop still stands on the row, and the run taken up again comes straight here.
+    /// </remarks>
+    private async Task StopScanAsync(ScanRun scan, SurveyUpload upload, SurveyUploadStage stage, CancellationToken ct)
+    {
+        Guid? stoppedBy;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                stoppedBy = await db.SurveyUploads.AsNoTracking()
+                    .Where(u => u.Id == upload.Id).Select(u => u.StopRequestedBy).FirstOrDefaultAsync(ct);
+                await pointClouds.StopRunAsync(scan, ct);
+                await pointClouds.HeldAsync(
+                    scan,
+                    token => SurveyUploadWrites.FailAsync(
+                        db, upload.Id, stage, SurveyPipelineFailures.Stopped, SurveyPipelineNotes.Stopped, token),
+                    ct);
+                break;
+            }
+            catch (ScanRunTakenOverException e)
+            {
+                LogTakenOver(e);
+                return;
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && attempt < StopAttempts && JobRetry.IsPassing(e))
+            {
+                logger.LogWarning(e, "The run of survey upload {UploadId} could not be ended as stopped yet", upload.Id);
+                await Task.Delay(StopRetryDelay, ct);
+            }
+        }
+
+        logger.LogInformation("Survey upload {UploadId} was stopped at {Stage}, as asked", upload.Id, stage);
+        if (SurveyUploadNotices.TellsOfStop(upload, stoppedBy))
+        {
+            await NotifyAsync(upload, succeeded: false);
         }
     }
 
