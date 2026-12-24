@@ -67,6 +67,7 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         {
             ["Files:Root"] = filesRoot,
             ["Keys:Path"] = Path.Combine(filesRoot, "keys"),
+            ["Pipeline:Enabled"] = "true",
         });
     }
 
@@ -382,6 +383,47 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         }
 
         await ExpectWithheldAsync(published, picture);
+    }
+
+    /// <summary>
+    /// A linked repository's shares list the documents it published into the cave, and its data
+    /// routes name the cave's stations and the features they are bound to; both are signed-in
+    /// routes, so the person the cave is denied to is told there is no such repository.
+    /// </summary>
+    [Fact]
+    public async Task The_signed_in_routes_of_a_repository_linked_to_the_cave_answer_not_found()
+    {
+        Guid projectId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var project = new PipelineProject
+            {
+                CaveFeatureId = cave,
+                Name = $"invented-{marker}",
+                RepositoryUrl = $"https://git.invalid/invented-{marker}.git",
+                Branch = "main",
+                Watching = false,
+                CreatedBy = ownerId,
+                OwnerUserId = ownerId,
+                Visibility = Visibility.Authenticated,
+            };
+            db.PipelineProjects.Add(project);
+            await db.SaveChangesAsync();
+            projectId = project.Id;
+        }
+
+        string[] routes = [$"/api/v1/pipeline-projects/{projectId}/shares", $"/api/v1/pipeline-projects/{projectId}/data/stations?kind=entrance"];
+        foreach (var route in routes)
+        {
+            foreach (var (who, client) in Denied)
+            {
+                (await client.GetAsync(route)).StatusCode.ShouldBe(HttpStatusCode.NotFound, $"{who} {route}");
+            }
+
+            var answered = await owner.GetAsync(route);
+            answered.StatusCode.ShouldBe(HttpStatusCode.OK, $"{route} {await answered.Content.ReadAsStringAsync()}");
+        }
     }
 
     // ---- reports filed on a trip or a camp ----------------------------------------------------
