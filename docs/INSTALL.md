@@ -994,6 +994,183 @@ To check the compiler is there, open the device capabilities the phone reads,
 service and set the mode back to `none`; runs that fail meanwhile say the compiler is not available
 and can be run again with *Rerun*.
 
+## Build workers on other machines (optional)
+
+The compile of a linked repository's build can run on another machine: a **build worker**. That is
+for a server too small for Therion, or one that holds more surveys than it can compile in good time.
+The worker calls `https://<this site>/api/v1/pipeline-workers/` with a token of its own, asks for a
+build, downloads the commit, compiles it on its machine and sends back what came out. **The server
+never connects to a worker**, so one behind a home router needs nothing opened, and nothing on it
+listens. Only the compile moves: fetching the repository, reading the results and making survey
+versions of them stay on the server. Uploads from TopoDroid are compiled by the server's own
+compiler as before.
+
+It is off as installed. `SILEXGIS__Pipeline__Workers__Enabled=true` on the server switches it on;
+the other settings of that group are in the [configuration reference](#configuration-reference), and
+`SILEXGIS__Pipeline__Workers__Prefer` says which side compiles when both could. A build that waits
+for a worker occupies one of the server's `SILEXGIS__Pipeline__StepWorkers` (2 as installed)
+meanwhile: with two or more workers, raise that to the number of builds you want running at once, up
+to 8.
+
+### What a worker is sent, and what that means
+
+A worker is sent **the whole repository at the commit it builds**: the survey, the fixed points —
+the **exact position of the cave** — the drawings, the names of the surveyors, and whatever else
+somebody committed. It makes the models and drawings from them, so it holds those too. It is not
+sent the repository's address or its access token, any other build, anything of the cave's record,
+or an account.
+
+**A machine that was sent a file has been sent it.** Withdrawing a worker stops the next build and
+takes nothing back. So give a token only to a machine whose owner may have the files, and note what
+the server does and does not check:
+
+- Each worker has a **responsible person**, an account of the installation. The worker is sent a
+  build only if that person could download the commit's files themselves, asked again at every claim
+  and every download. An account that is locked or gone ends it.
+- A build that feeds a cave **whose location is protected** goes only to a worker for which a full
+  administrator has switched on *protected caves*. As issued it is off.
+- An administrator states that the machine **runs the set-up shipped with SilexGIS, unchanged**.
+  Until then the worker is offered nothing. This is a statement and not a test: a worker reports how
+  it confines its compiles, and the server refuses one that says it does not, but it cannot look at
+  the machine. Nor can it tell whether a result is what Therion really makes of the survey.
+- Every download is recorded in the audit view, under each cave it concerns.
+
+Who may do what: an administrator who may change settings can issue and manage workers that they are
+responsible for themselves, without protected caves. Everything that would give a machine more than
+that needs a **full administrator**: naming somebody else responsible, switching protected caves on,
+and any change to a worker that somebody else is responsible for or that has protected caves on —
+**a new token included**, since whoever holds the token is sent what the worker is sent. Switching a
+worker off, or withdrawing it, is open to every administrator who may change settings.
+
+### Setting one up
+
+Issue the worker on the server, under **Administration → Build workers**. Its token starts with
+`sgw_` and is shown once. The worker's machine needs Docker with the Compose plugin, a Linux with
+Landlock (5.13 or later; 6.12 or later for all of it, see [Survey
+compiler](#survey-compiler-optional)), about 4 GB of disk for the image and its building, and memory
+for Therion, whose container may take 8 GB (`SILEXGIS_THERION_MEMORY`). There, in a checkout of
+SilexGIS **at the version the server runs**:
+
+```bash
+# paste the token, press Enter, then Ctrl+D: typed this way it is in no history and no command line
+sudo sh -c 'umask 077 && cat > deploy/worker-token && chown 1654:1654 deploy/worker-token'
+
+cat > deploy/.env.worker <<END
+SILEXGIS__Worker__Server=https://caves.example.org
+SILEXGIS__SurveyCompiler__Mode=service
+SILEXGIS__SurveyCompiler__ServiceSecret=$(openssl rand -hex 32)
+END
+
+docker compose -f deploy/docker-compose.worker.yml --env-file deploy/.env.worker up -d --build
+docker compose -f deploy/docker-compose.worker.yml --env-file deploy/.env.worker exec worker silexgis-worker check
+```
+
+`1654` is the account the containers run as: the token's file must be readable by it, and is left
+readable by nobody else. The secret is made here and used here, between the two containers; it is
+not the server's. `check` prints the machine's limits, what it announces, and whether the server
+offers it work, or why not: a new worker is "not offered" until an administrator states what the
+paragraph above says.
+
+The file starts **two containers of one image**. `worker` holds the token, talks to the server and
+compiles nothing. `therion` compiles, on a network with no way out, and never sees the token: a
+survey can name any file to read and makes TeX run over text derived from it, so whatever is in the
+container that compiles has to be taken as readable. Neither publishes a port. `docker ps` shows
+`worker` as *unhealthy* when the server has not answered it, or its compiler is away, for two
+minutes; it goes on trying by itself.
+
+**The limits are the server's own settings**, with the same names and defaults, set in
+`deploy/.env.worker`. Where you raised one on the server, raise it here too, or the server stops
+offering this worker the larger builds and says that its limits are too small:
+
+| Setting | Default | |
+|---|---|---|
+| `SILEXGIS__SurveyCompiler__TimeoutSeconds` | 600 | the longest compile |
+| `SILEXGIS__SurveyCompiler__MaxOutputBytes` | 536870912 | the most a compile may write |
+| `SILEXGIS__Pipeline__MaxRepositoryBytes` | 268435456 | the largest repository; raise `SILEXGIS__TherionService__MaxProjectBytes` with it |
+| `SILEXGIS__Pipeline__MaxRepositoryFiles` | 20000 | the most files in one |
+| `SILEXGIS__Pipeline__CompileQueueWait` | 00:10:00 | how long a build waits for a turn at this machine's compiler |
+
+The worker's own settings, `SILEXGIS__Worker__…`, are in the
+[configuration reference](#configuration-reference); the set-up above needs none but the address.
+
+### Starting one only when there is work
+
+`silexgis-worker --once` takes one build, runs it and leaves; `--wait 30` waits up to that many
+seconds for one (at most 60). `silexgis-worker waiting` says how much waits that this worker may
+have, and ends with 0 when something does and 10 when nothing does, so whatever starts machines for
+you needs one line:
+
+```bash
+silexgis-worker waiting && start-a-machine-that-runs silexgis-worker --once
+```
+
+On a machine with the set-up above that is, from a timer:
+
+```bash
+c="docker compose -f deploy/docker-compose.worker.yml --env-file deploy/.env.worker"
+$c run --rm worker waiting && $c run --rm worker --once
+```
+
+The first of the two starts the compiler as well, which stays up, idle, until it is stopped.
+
+The compiler has to be beside the worker wherever `--once` runs, and the token has to reach the job
+as a secret of whatever starts it. Several may share one token: the record's *at most* bounds how
+many builds they hold together. `silexgis-worker help` lists what each command ends with.
+
+### Without Docker, or in one container
+
+| Set-up | Offered builds |
+|---|---|
+| The two containers above | yes |
+| One process on a machine with Therion, its TeX programs and **bubblewrap** | yes |
+| One container by itself, or a machine without bubblewrap | **no**: nothing keeps a compile from the token or from the network, and `check` says so |
+
+For the second, install what [Survey compiler](#survey-compiler-optional) lists for a native
+installation and the ASP.NET Core 10 runtime, build the program with `dotnet publish
+server/src/SilexGis.TherionService -c Release -o /opt/silexgis-worker`, and start it with a unit
+whose `[Service]` section has these lines:
+
+```ini
+User=silexgis-worker
+StateDirectory=silexgis-worker
+EnvironmentFile=/etc/silexgis-worker.env
+ExecStart=/usr/bin/dotnet /opt/silexgis-worker/SilexGis.TherionService.dll worker
+Restart=on-failure
+```
+
+with `SILEXGIS__SurveyCompiler__Mode=local`, `SILEXGIS__Worker__WorkDir=/var/lib/silexgis-worker`,
+an empty `SILEXGIS__Worker__AliveFile=`, the server's address and `SILEXGIS__Worker__TokenFile` in
+the environment file. A compile then has no limit on memory or processes but the unit's own
+(`MemoryMax=`, `TasksMax=`). This way is less tried than the containers. Windows is not supported by
+itself; the containers under WSL 2 have not been tried.
+
+### Keeping one up to date
+
+**Update the server first, then its workers, to the same version**: `git pull` (or check out the
+server's version) and the `up -d --build` line again. In between, a worker that does not know the
+new version of a step is not offered it; the build is compiled by the server, or waits, and fails
+saying that no worker is there. The page of workers shows each one's version and what it is not
+offered, and why. A worker started only on demand has to be rebuilt **with** the server: nothing
+starts it but work it can take, and it can take none until it was updated.
+
+**Replacing a token:** issue a new one on the page, write it to `deploy/worker-token` as above and
+restart the worker (`… restart worker`). The old one stops at once; what the machine was building is
+tried again.
+
+### What stays on the machine
+
+Nothing of a build that ended: done, failed, stopped or taken away, its files are deleted. Three
+exceptions. A compile that could not be confirmed stopped keeps its files until they are old enough
+that nothing can be working on them, a few hours. After a power cut, or containers that were killed,
+whatever was there stays until a worker is next started on the same volumes, and is deleted then.
+And the image and the logs stay; the logs name builds by their ids and hold no survey. To retire a
+machine, withdraw the worker on the server and remove its containers **with their volumes**, then
+delete the token's file:
+
+```bash
+docker compose -f deploy/docker-compose.worker.yml --env-file deploy/.env.worker down -v
+```
+
 ## A git server of your own (optional, experimental)
 
 Linked repositories can live anywhere SilexGIS can clone from. An installation can also run a git
@@ -2549,6 +2726,9 @@ release notes: a manual step that a particular upgrade needs is written up in th
 this page headed "Upgrading across …" below, so read those that fall between the version you run
 and the one you are moving to. An installation without Docker updates with `deploy/native/update.mjs`, which
 backs up first and rolls back a build that does not come up — see [Updating](#updating).
+
+Build workers on other machines are updated after the server, to the same version: see
+[Keeping one up to date](#keeping-one-up-to-date).
 
 ### Upgrading across the document text-reading release
 
