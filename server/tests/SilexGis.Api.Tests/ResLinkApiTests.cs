@@ -1726,6 +1726,66 @@ public sealed class ResLinkApiTests : IAsyncLifetime, IDisposable, IClassFixture
             .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    /// <summary>
+    /// A page that draws several relations asks for them at once, and asks for the rest without
+    /// them, so between the two answers every link stands exactly once.
+    /// </summary>
+    [Fact]
+    public async Task The_panel_answers_for_several_relations_and_for_all_but_some()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var caveId = await CreateCaveAsync(owner, "Several Roles Cave", "authenticated");
+        var tripId = await CreateTripLogAsync($"Several roles {suffix}", caveId: null, "authenticated");
+        async Task<Guid> RoleAsync(string code) => await CreateTypedLinkAsync(
+            owner,
+            await RelationIdAsync(code),
+            Member("tripLog", tripId, isMain: true),
+            Member("feature", caveId, sortOrder: 1));
+        var visited = await RoleAsync("trip-visited");
+        var dug = await RoleAsync("trip-dug");
+        var surveyed = await RoleAsync("trip-surveyed");
+        var untyped = await CreateLinkAsync(
+            owner, Member("tripLog", tripId), Member("feature", caveId, sortOrder: 1));
+
+        // From the trip the answer is paged by the database and from the cave it is cut in memory;
+        // the helper checks the total against the rows on both.
+        foreach (var (type, id) in new[] { ("tripLog", tripId), ("feature", caveId) })
+        {
+            Task<List<Guid>> AskAsync(string query) => PanelLinkIdsAskedAsync(owner, type, id, query);
+
+            (await AskAsync("&relation=trip-visited&relation=trip-dug"))
+                .ShouldBe([visited, dug], ignoreOrder: true);
+            // The link that names no relation is in no set, so leaving a set out keeps it.
+            (await AskAsync("&notRelation=trip-visited&notRelation=trip-dug"))
+                .ShouldBe([surveyed, untyped], ignoreOrder: true);
+            (await AskAsync("&relation=trip-visited&relation=trip-dug&notRelation=trip-dug"))
+                .ShouldBe([visited]);
+            // Blanks ask nothing, and naming a relation twice is naming it once.
+            (await AskAsync("&relation=&notRelation=%20")).Count.ShouldBe(4);
+            (await AskAsync("&relation=trip-dug&relation=trip-dug&relation=")).ShouldBe([dug]);
+        }
+
+        // One page of the narrowed answer still counts the whole of it.
+        var firstOnly = await owner.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/reslinks/for-target?type=tripLog&id={tripId}&notRelation=trip-visited&pageSize=1");
+        firstOnly.GetProperty("items").GetArrayLength().ShouldBe(1);
+        firstOnly.GetProperty("totalItems").GetInt32().ShouldBe(3);
+
+        // A code nobody defined is refused in either place, beside good ones too: left out quietly
+        // it would answer another question than the one asked.
+        foreach (var query in new[]
+        {
+            "relation=trip-visited&relation=trip-abseiled",
+            "notRelation=trip-abseiled",
+            "relation=trip-visited&notRelation=trip-abseiled",
+        })
+        {
+            var refused = await owner.GetAsync($"/api/v1/reslinks/for-target?type=tripLog&id={tripId}&{query}");
+            refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest, query);
+            (await ReadCodeAsync(refused)).ShouldBe("reslink.relation.not_found", query);
+        }
+    }
+
     // ---- target deletion cleans the membership ----------------------------------------
 
     [Fact]
@@ -2583,11 +2643,17 @@ public sealed class ResLinkApiTests : IAsyncLifetime, IDisposable, IClassFixture
     /// reported total asserted against the rows actually returned — the total doubles as
     /// the badge count, so the two agreeing is part of every answer.
     /// </summary>
-    private static async Task<List<Guid>> PanelLinkIdsAsync(
-        HttpClient client, string targetType, Guid targetId, string? relation = null)
+    private static Task<List<Guid>> PanelLinkIdsAsync(
+        HttpClient client, string targetType, Guid targetId, string? relation = null) =>
+        PanelLinkIdsAskedAsync(
+            client, targetType, targetId,
+            relation is null ? string.Empty : $"&relation={Uri.EscapeDataString(relation)}");
+
+    /// <summary>The same, with the narrowing written as the query it is sent as.</summary>
+    private static async Task<List<Guid>> PanelLinkIdsAskedAsync(
+        HttpClient client, string targetType, Guid targetId, string narrowing)
     {
-        var route = $"/api/v1/reslinks/for-target?type={targetType}&id={targetId}"
-            + (relation is null ? string.Empty : $"&relation={Uri.EscapeDataString(relation)}");
+        var route = $"/api/v1/reslinks/for-target?type={targetType}&id={targetId}{narrowing}";
         var response = await client.GetAsync(route);
         var payload = await response.Content.ReadAsStringAsync();
         response.StatusCode.ShouldBe(HttpStatusCode.OK, payload);

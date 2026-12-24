@@ -6232,7 +6232,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Links incident to one target, sibling members resolved, optionally narrowed to one relation code; the total doubles as the badge count. */
+        /** Links incident to one target, sibling members resolved, optionally narrowed to some relation codes or to all but some; the total doubles as the badge count. */
         get: operations["resLinkForTarget"];
         put?: never;
         post?: never;
@@ -40942,7 +40942,8 @@ export interface operations {
                 id: string;
                 page?: number;
                 pageSize?: number;
-                relation?: string;
+                relation?: string[];
+                notRelation?: string[];
             };
             header?: never;
             path?: never;

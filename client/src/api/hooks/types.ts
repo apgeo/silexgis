@@ -373,12 +373,17 @@ export interface ResLinkPageParams {
   page?: number;
   pageSize?: number;
   /**
-   * A relation code, narrowing the panel to links of that one relation — how a page asks
-   * for a single role rather than reading every link and sorting them itself. Omitted or
-   * blank means every relation, untyped links included; a code no relation type carries is
-   * refused by the server rather than answered with an empty page.
+   * Relation codes, narrowing the panel to links of any of them — how a page asks for the
+   * roles it draws rather than reading every link and sorting them itself. Omitted or empty
+   * means every relation, untyped links included; a code no relation type carries is refused
+   * by the server rather than answered with an empty page.
    */
-  relation?: string;
+  relation?: string[];
+  /**
+   * Relation codes to leave out, of the rows and of the total alike, for a page that draws
+   * them elsewhere. Links that name no relation stay.
+   */
+  notRelation?: string[];
 }
 
 export interface ImportBatchListParams {
