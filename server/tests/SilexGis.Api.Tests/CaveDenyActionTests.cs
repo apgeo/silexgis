@@ -300,6 +300,26 @@ public sealed class CaveDenyActionTests(PostgresFixture postgres) : IAsyncLifeti
         (await world.DeniedEditor.PostAsync($"/api/v1/albums/{album}/share", null)).IsSuccessStatusCode.ShouldBeTrue();
     }
 
+    // ---- a part readable by a rule of its own ---------------------------------------------------------
+
+    /// <summary>An allow on the entrance answers for the entrance alone: nothing on it names the cave.</summary>
+    [Fact]
+    public async Task An_entrance_allowed_under_a_denied_cave_does_not_name_the_cave()
+    {
+        await world.EntryAsync(world.DeniedViewerId, AccessEffect.Allow, AccessDomain.Features, AccessAction.Read, world.Entrance);
+
+        foreach (var (client, cave) in new[] { (world.DeniedViewer, (Guid?)null), (world.Bystander, world.Cave) })
+        {
+            var envelope = await CaveDenyWorld.ReadJsonAsync(await client.GetAsync($"/api/v1/features/{world.Entrance}"));
+            IdOrNull(envelope.GetProperty("entrance").GetProperty("caveFeatureId")).ShouldBe(cave);
+
+            var drawn = await CaveDenyWorld.ReadJsonAsync(await client.GetAsync("/api/v1/map/cave-entrances?bbox=25.5,45.5,25.7,45.7&zoom=14"));
+            var point = drawn.GetProperty("features").EnumerateArray().Select(f => f.GetProperty("properties"))
+                .Single(p => p.GetProperty("id").GetGuid() == world.Entrance);
+            IdOrNull(point.GetProperty("caveId")).ShouldBe(cave);
+        }
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------
 
     private static Guid? IdOrNull(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetGuid();

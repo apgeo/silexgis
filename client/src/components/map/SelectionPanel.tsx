@@ -27,6 +27,7 @@ import { useFeatureRights } from '../../api/hooks/objectRights.ts';
 import { useCoordinateFormatter } from '../../hooks/useCoordinateFormat.ts';
 import OtherFormats from '../coordinates/OtherFormats.tsx';
 import { mapFilterParams } from '../../map/mapFilters.ts';
+import { entranceSelection } from '../../map/selectionUrl.ts';
 import { surfaceFeaturesChanged } from '../../workspace/surfaceFeatureRefresh.ts';
 import { viewFitGeometry, viewFlyTo } from '../../workspace/viewCamera.ts';
 import {
@@ -171,14 +172,14 @@ function ClusterCard({ selection }: { selection: ClusterSelection }) {
         const coords = (feature.geometry as { coordinates?: number[] }).coordinates ?? [];
         return {
           id: String(props.id ?? ''),
-          caveId: String(props.caveId ?? ''),
+          caveId: typeof props.caveId === 'string' ? props.caveId : null,
           name: typeof props.name === 'string' && props.name ? props.name : null,
           approximate: props.approximate === true,
           lon: Number(coords[0]),
           lat: Number(coords[1]),
         };
       })
-      .filter((e) => e.id && e.caveId)
+      .filter((e) => e.id)
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
   }, [data]);
 
@@ -224,7 +225,7 @@ function ClusterCard({ selection }: { selection: ClusterSelection }) {
             size="small"
             style={{ justifyContent: 'flex-start' }}
             onClick={() => {
-              setSelection({ kind: 'entrance', entranceId: entrance.id, caveId: entrance.caveId });
+              setSelection(entranceSelection(entrance.id, entrance.caveId));
               viewFlyTo(entrance.lon, entrance.lat, 15);
             }}
           >
@@ -533,7 +534,8 @@ function FeatureCard({ selection, scope }: { selection: FeatureSelection; scope:
   if (envelope.kind === 'cave') {
     return <CaveCard selection={{ kind: 'cave', caveId: feature.id }} scope={scope} />;
   }
-  if (envelope.kind === 'caveEntrance' && envelope.entrance) {
+  // An entrance that names no cave — its cave is not this reader's to open — stays on this card.
+  if (envelope.kind === 'caveEntrance' && envelope.entrance?.caveFeatureId) {
     return (
       <CaveCard
         selection={{ kind: 'entrance', entranceId: feature.id, caveId: envelope.entrance.caveFeatureId }}

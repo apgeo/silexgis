@@ -86,6 +86,14 @@ describe('entranceMarkers', () => {
     expect((markers[0].id as { anchor: { height: number } }).anchor.height).toBe(0);
   });
 
+  it('picks an entrance as itself when no cave was named, for a reader the cave is kept from', () => {
+    const markers = entranceMarkers(collection([point(25, 45, { id: 'e', caveId: null })]), 14);
+
+    expect(markers).toHaveLength(1);
+    expect(markers[0].id).toMatchObject({ kind: 'feature', featureId: 'e' });
+    expect(markers[0].id).not.toHaveProperty('caveId');
+  });
+
   it('leaves the name off an entrance that has none rather than carrying an empty one', () => {
     const markers = entranceMarkers(
       collection([point(25, 45, { id: 'e', caveId: 'c' })]),

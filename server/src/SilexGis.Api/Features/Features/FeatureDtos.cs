@@ -86,16 +86,18 @@ public sealed record FeatureCaveDto(
     string? Discoverer,
     int EntranceCount);
 
+/// <param name="CaveFeatureId">The entrance's cave; null when the caller may not read that cave.</param>
 public sealed record FeatureEntranceDto(
-    Guid CaveFeatureId,
+    Guid? CaveFeatureId,
     long EntranceTypeId,
     bool IsMain,
     decimal? Altitude,
     PositionQuality PositionQuality,
     DateOnly? SurveyedAt);
 
+/// <param name="CaveFeatureId">The survey's cave; null when the caller may not read that cave.</param>
 public sealed record FeatureCenterlineDto(
-    Guid CaveFeatureId,
+    Guid? CaveFeatureId,
     Guid? SurveyModelId,
     bool IsDefault,
     decimal? LengthM,
@@ -283,17 +285,21 @@ internal static class FeatureMapping
         c.Discoverer,
         c.EntranceCount);
 
-    /// <summary>Without exact view the altitude and position quality are redacted (they refine the snapped point).</summary>
-    public static FeatureEntranceDto ToEntranceDto(this CaveEntrance e, bool exact) => new(
-        e.CaveFeatureId,
+    /// <summary>
+    /// Without exact view the altitude and position quality are redacted (they refine the snapped
+    /// point), and without <paramref name="caveReadable"/> the cave is not named: a person may be
+    /// allowed one entrance of a cave they are kept from.
+    /// </summary>
+    public static FeatureEntranceDto ToEntranceDto(this CaveEntrance e, bool exact, bool caveReadable) => new(
+        caveReadable ? e.CaveFeatureId : null,
         e.EntranceTypeId,
         e.IsMain,
         exact ? e.Altitude : null,
         exact ? e.PositionQuality : PositionQuality.Unknown,
         e.SurveyedAt);
 
-    public static FeatureCenterlineDto ToCenterlineDto(this Centerline c) => new(
-        c.CaveFeatureId,
+    public static FeatureCenterlineDto ToCenterlineDto(this Centerline c, bool caveReadable) => new(
+        caveReadable ? c.CaveFeatureId : null,
         c.SurveyModelId,
         c.IsDefault,
         c.LengthM,

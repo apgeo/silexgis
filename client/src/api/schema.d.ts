@@ -14456,7 +14456,7 @@ export interface components {
         };
         FeatureCenterlineDto: {
             /** Format: uuid */
-            caveFeatureId: string;
+            caveFeatureId: null | string;
             /** Format: uuid */
             surveyModelId: null | string;
             isDefault: boolean;
@@ -14519,7 +14519,7 @@ export interface components {
         };
         FeatureEntranceDto: {
             /** Format: uuid */
-            caveFeatureId: string;
+            caveFeatureId: null | string;
             /** Format: int64 */
             entranceTypeId: number;
             isMain: boolean;

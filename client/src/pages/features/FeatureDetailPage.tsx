@@ -149,9 +149,9 @@ export default function FeatureDetailPage() {
   const typedPagePath =
     envelope.kind === 'cave'
       ? `/caves/${feature.id}`
-      : envelope.kind === 'caveEntrance' && envelope.entrance
+      : envelope.kind === 'caveEntrance' && envelope.entrance?.caveFeatureId
         ? `/caves/${envelope.entrance.caveFeatureId}`
-        : envelope.kind === 'centerline' && envelope.centerline
+        : envelope.kind === 'centerline' && envelope.centerline?.caveFeatureId
           ? `/caves/${envelope.centerline.caveFeatureId}`
           : null;
 

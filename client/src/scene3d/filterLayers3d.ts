@@ -9,6 +9,7 @@ import { featuresOf, lineStrings, pointPositions, propertiesOf, stringProperty }
 import { filterLayerIcon } from './markerIcons3d.ts';
 import { mapZoomFor } from './pseudoZoom.ts';
 import {
+  entrancePicked,
   pickPayload,
   samePickTarget,
   type ClusterPick,
@@ -369,17 +370,15 @@ export function filterLayerEntranceMarkers(
     }
     const entranceId = stringProperty(properties, 'id');
     const caveId = stringProperty(properties, 'caveId');
-    if (!entranceId || !caveId) {
+    if (!entranceId) {
       continue;
     }
     const icon = filterLayerIcon(fill, symbol, { approximate: properties.approximate === true });
     const label = entranceLabel(properties);
     const names = entranceNames(properties);
     for (const position of positions) {
-      const id: EntrancePick = {
-        kind: 'entrance',
-        entranceId,
-        caveId,
+      const id: EntrancePick | FeaturePick = {
+        ...entrancePicked(entranceId, caveId),
         anchor: onTheGround(position),
         ...(label ? { label } : {}),
         ...names,
