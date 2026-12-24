@@ -50,11 +50,12 @@ public static class CenterlineSegmentSql
     /// </para>
     /// </summary>
     public static async Task<IReadOnlyList<SurveySegmentRow>> ForCaveAsync(
-        SilexGisDbContext db, AccessContext ctx, Guid caveFeatureId, CancellationToken ct)
+        SilexGisDbContext db, AccessContext ctx, Guid caveFeatureId, CancellationToken ct,
+        LineWorkTerms terms = LineWorkTerms.ExactPlacement)
     {
         var connection = db.Database.GetDbConnection();
 
-        var (sourceSql, parameters) = BuildSourceQuery(ctx, caveFeatureId);
+        var (sourceSql, parameters) = BuildSourceQuery(ctx, caveFeatureId, terms);
 
         var source = await connection.QuerySingleOrDefaultAsync<CenterlineSourceRow>(
             new CommandDefinition(sourceSql, parameters, cancellationToken: ct));
@@ -152,7 +153,7 @@ public static class CenterlineSegmentSql
     /// whose access path is worth pinning against a planner that decides to scan instead.
     /// </summary>
     public static (string Sql, DynamicParameters Parameters) BuildSourceQuery(
-        AccessContext ctx, Guid caveFeatureId)
+        AccessContext ctx, Guid caveFeatureId, LineWorkTerms terms = LineWorkTerms.ExactPlacement)
     {
         var (visibleSql, exactSql, parameters) = AccessSql.FeatureLayerFragments(ctx, "f");
         parameters.Add("seg_cave_id", caveFeatureId);
@@ -170,7 +171,7 @@ public static class CenterlineSegmentSql
               AND c.is_default
               AND f.deleted_at IS NULL
               AND {visibleSql}
-              AND {exactSql}
+              {(terms == LineWorkTerms.ExactPlacement ? $"AND {exactSql}" : string.Empty)}
             LIMIT 1
             """;
 

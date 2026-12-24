@@ -208,7 +208,9 @@ contopit stații; traseul nu conține altitudini, deci regulile despre profil nu
 nicio stație nu a măsurat o secțiune completă; sau rețeaua de galerii nu a fost niciodată măsurată.
 
 **Ce nu face niciodată:** nu afirmă că peștera *este* un anumit tipar și nu apare pentru o peșteră
-al cărei răspuns îți este refuzat, cum este una pe care o poți citi, dar nu o poți localiza exact.
+pe care nu o poți citi. Apare însă pentru o peșteră pe care o poți citi, dar nu o poți localiza
+exact, cu aceleași reguli și valori pe care le vede proprietarul ei: sunt numărători, uniformități,
+înclinări și forme de galerie luate pe întreaga peșteră, și niciuna nu spune unde se află o galerie.
 
 ---
 

@@ -30,8 +30,10 @@ namespace SilexGis.Infrastructure.Surveys;
 /// </para>
 /// <para>
 /// <b>The access walk is spliced in rather than assumed from a caller-side check.</b> Both arms
-/// apply — the caller must be able to read the cave and to place it exactly — because how wide a
-/// passage is at a station is a measurement taken at a cave coordinate.
+/// apply by default — the caller must be able to read the cave and to place it exactly — because
+/// how wide a passage is at a station is a measurement taken at a cave coordinate. A route that
+/// sends only a summary over every station drops the second arm by asking for
+/// <see cref="LineWorkTerms.ShapeOnly"/>.
 /// </para>
 /// </summary>
 public static class SurveyLrudSql
@@ -43,9 +45,10 @@ public static class SurveyLrudSql
     /// cave whose passages have no size.
     /// </summary>
     public static async Task<IReadOnlyList<CrossSectionReading>> ForCaveAsync(
-        SilexGisDbContext db, AccessContext ctx, Guid caveFeatureId, CancellationToken ct)
+        SilexGisDbContext db, AccessContext ctx, Guid caveFeatureId, CancellationToken ct,
+        LineWorkTerms terms = LineWorkTerms.ExactPlacement)
     {
-        var (sql, parameters) = BuildForCave(ctx, caveFeatureId);
+        var (sql, parameters) = BuildForCave(ctx, caveFeatureId, terms);
         var connection = db.Database.GetDbConnection();
         var rows = await connection.QueryAsync<CrossSectionReading>(
             new CommandDefinition(sql, parameters, cancellationToken: ct));
@@ -59,7 +62,7 @@ public static class SurveyLrudSql
     /// scan.
     /// </summary>
     public static (string Sql, DynamicParameters Parameters) BuildForCave(
-        AccessContext ctx, Guid caveFeatureId)
+        AccessContext ctx, Guid caveFeatureId, LineWorkTerms terms = LineWorkTerms.ExactPlacement)
     {
         var (visibleSql, exactSql, parameters) = AccessSql.FeatureLayerFragments(ctx, "f");
         parameters.Add("lrud_cave_id", caveFeatureId);
@@ -88,7 +91,7 @@ public static class SurveyLrudSql
               AND f.kind = {(short)FeatureKind.Cave}
               AND f.deleted_at IS NULL
               AND {visibleSql}
-              AND {exactSql}
+              {(terms == LineWorkTerms.ExactPlacement ? $"AND {exactSql}" : string.Empty)}
             ORDER BY l.station_name, l.id
             """;
 
