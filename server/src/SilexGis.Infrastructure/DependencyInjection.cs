@@ -20,6 +20,7 @@ using SilexGis.Infrastructure.Pipelines.Data;
 using SilexGis.Infrastructure.Pipelines.Events;
 using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Sharing;
+using SilexGis.Infrastructure.Pipelines.Workers;
 using SilexGis.Infrastructure.Settings;
 using SilexGis.Infrastructure.Sms;
 
@@ -482,6 +483,7 @@ public static class DependencyInjection
         services.AddPipelineData();
         services.AddPipelineEvents();
         services.AddPipelineSharing();
+        services.AddPipelineWorkers();
 
         // The installation's own git server, off unless switched on: one registration per part, each
         // in a file of its own.
