@@ -13,7 +13,12 @@ the reference implementation settles and prose does not:
     the observed values, and a single branch yields 0 rather than an undefined value;
   * orientation entropy is length-weighted over eighteen bins spanning the fixed range
     0..180, and it is computed over the COMPLETE graph's edges while every other metric
-    here is computed over the reduced graph.
+    here is computed over the reduced graph;
+  * the three-dimensional orientation entropy is a third: each edge is read as a line
+    (both of its directions are the same line), turned so it points down, and binned by
+    compass bearing (36 bins over 0..360) inside dip bands of equal area on the
+    hemisphere, with one more bin for the steepest lines — 1 + 36 x 5 = 181 bins, the
+    entropy normalised by that count and weighted by the edge's 3D length.
 
 Everything reported is read back off the reference objects rather than recomputed, except
 the counts and ratios the reference only prints (they are recomputed here from the same
@@ -117,6 +122,10 @@ def measure(basename):
             "lengthCoefficientOfVariation": _finite(graph.coef_variation_length()),
             "lengthEntropy": _finite(graph.length_entropy()),
             "orientationEntropy": _finite(graph.orientation_entropy()),
+            # Over the complete graph's edges like the flat one, length-weighted, with the
+            # reference's defaults: 36 compass bins times five equal-area dip bands plus one
+            # cap for the near-vertical, 181 bins in all.
+            "orientation3dEntropy": _finite(graph.orientation3d_entropy()),
             "meanTortuosity": _finite(graph.mean_tortuosity()),
             "averageShortestPathLength": _finite(graph.average_SPL()),
             "centralPointDominance": _finite(graph.central_point_dominance()),

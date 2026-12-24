@@ -3943,6 +3943,8 @@
       "lengthEntropyGloss": "De la zero la unu. Mare înseamnă tronsoane de toate lungimile în egală măsură; mic înseamnă că sunt mai toate de o singură lungime.",
       "orientationEntropy": "Uniformitatea direcțiilor galeriilor",
       "orientationEntropyGloss": "De la zero la unu, ponderată cu lungimea galeriilor. Mic înseamnă că peștera urmează una sau două direcții, de obicei diaclazele din rocă; mare înseamnă că merge în toate direcțiile.",
+      "orientationEntropy3D": "Uniformitatea direcțiilor galeriilor în spațiu",
+      "orientationEntropy3DGloss": "De la zero la unu, ponderată cu lungimea galeriilor, ținând seama și de înclinare, nu doar de direcție, așa că puțurile și rampele contează. Mic înseamnă că galeriile urmează o singură linie; mare înseamnă că merg în toate direcțiile, inclusiv în sus și în jos.",
       "tortuosity": "Sinuozitate",
       "tortuosityGloss": "Cât de lung este un tronson de galerie față de linia dreaptă dintre capetele lui. Unu înseamnă perfect drept.",
       "averagePath": "Tronsoane între două locuri",

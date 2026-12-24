@@ -186,7 +186,7 @@ public sealed class CavePassageShapeTests : IAsyncLifetime, IDisposable, IClassF
         // Two definitions of a node or a loop would show up here as one cave with two answers.
         foreach (var (cave, answer) in new[] { (mazeCave, maze), (branchCave, branchwork) })
         {
-            var topology = await OkAsync(owner, $"/api/v1/caves/{cave}/topology");
+            var topology = (await OkAsync(owner, $"/api/v1/caves/{cave}/topology")).GetProperty("topology");
             var network = answer.GetProperty("network");
             foreach (var figure in new[] { "nodeCount", "edgeCount", "componentCount", "cyclomaticNumber", "extremityCount" })
             {

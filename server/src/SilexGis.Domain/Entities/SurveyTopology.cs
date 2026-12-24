@@ -13,8 +13,8 @@ namespace SilexGis.Domain.Entities;
 /// remains is only the places passages meet or end: counting a survey's intermediate stations
 /// would make a finely surveyed cave look more complex than a coarsely surveyed one of the same
 /// shape. Every count, ratio and degree figure below is over the reduced graph; the length
-/// figures are over the branches; <see cref="OrientationEntropy"/> alone is over the complete
-/// graph, because folding a passage into one branch throws away the bearings it was walked on.
+/// figures are over the branches; <see cref="OrientationEntropy"/> and
+/// <see cref="OrientationEntropy3D"/> alone are over the complete graph, because folding a passage into one branch throws away the bearings it was walked on.
 /// </para>
 /// <para>
 /// Stored rather than recomputed on demand, for one reason and with one obligation. The reason
@@ -119,6 +119,14 @@ public class SurveyTopology
     /// much passage runs on each: near zero when the cave follows one direction, near one when it
     /// runs equally in all. Vertical legs have no bearing and take no part.</summary>
     public double? OrientationEntropy { get; set; }
+
+    /// <summary>How evenly the passages are spread over every direction in space — compass bearing
+    /// and slope together — weighted by how much passage runs each way, on a nought-to-one scale:
+    /// near zero when the cave follows one line, near one when it runs equally in all directions,
+    /// steep ones included. Where <see cref="OrientationEntropy"/> leaves out vertical legs and
+    /// cannot tell a level gallery from a ramp on the same bearing, this counts both. Over the
+    /// complete graph, like the flat one.</summary>
+    public double? OrientationEntropy3D { get; set; }
 
     /// <summary>Mean of branch length over the straight distance between the branch's ends: 1 for
     /// straight passage, more for winding.</summary>

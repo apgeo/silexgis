@@ -16,12 +16,19 @@ namespace SilexGis.Api.Features.Caves;
 /// another.
 ///
 /// <para>
-/// <b>Withheld entirely from a caller who may read the cave but not place it exactly</b>, and the
-/// refusal is answered as "no such cave" rather than as "you may not". The figures are shape rather
-/// than position, but they are measured from a survey the caller may not be entitled to know
-/// exists, and a 403 would confirm both that the cave exists and that it has been surveyed. It is
-/// the same gate the survey files themselves are behind, on purpose: "it is only a number" is not a
-/// reason to open a door that the drawing it was measured from keeps shut.
+/// <b>Answered to everyone who may read the cave, whether or not they may place it exactly.</b>
+/// The figures say how the passages are joined and how evenly they run, never where they lie, so a
+/// reader kept from a protected cave's position may still learn what kind of network it is — and
+/// with it that the cave has been surveyed, which the installation's owner accepted. A cave the
+/// caller may not read is "no such cave", never "you may not". Anything positional — the survey
+/// drawn, altitudes, the ground above, the distance to another cave — stays behind the
+/// exact-location gate on its own routes.
+/// </para>
+/// <para>
+/// <b>A cave with no measured network is answered, not refused.</b> That is the ordinary state of
+/// most caves, and a reader without exact location cannot see the uploads that would tell the page
+/// whether to ask, so the page asks every readable cave and is told "nothing measured" as a 200 with
+/// no figures rather than as an error on every such page's console.
 /// </para>
 /// <para>
 /// <b>Read back rather than computed on demand.</b> The contraction and the betweenness behind
@@ -45,19 +52,18 @@ public static class CaveTopologyEndpoints
         caves.MapGet("/{id:guid}/topology", TopologyAsync)
             .WithValidation<CaveTopologyRequest>()
             .WithSummary(
-                "The shape of one cave's passage network. Withheld from a caller who may not place "
-                + "the cave exactly.");
+                "The shape of one cave's passage network, for everyone who may read the cave; no "
+                + "figures when the network was never measured.");
 
         return api;
     }
 
-    private static async Task<Results<Ok<CaveTopologyDto>, UnauthorizedHttpResult, ProblemHttpResult>>
+    private static async Task<Results<Ok<CaveTopologyAnswerDto>, UnauthorizedHttpResult, ProblemHttpResult>>
         TopologyAsync(
             [AsParameters] CaveTopologyRequest request,
             SilexGisDbContext db,
             IAccessContextAccessor accessAccessor,
             IAccessService access,
-            FeatureProtection protection,
             CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -66,7 +72,7 @@ public static class CaveTopologyEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, request.Id, ct) is null)
+        if (await SurveyModelAccess.ShapeReadableCaveAsync(db, access, ctx, request.Id, ct) is null)
         {
             return ApiProblems.NotFound("cave.not_found");
         }
@@ -74,14 +80,13 @@ public static class CaveTopologyEndpoints
         var row = await SurveyTopologySql.ForCaveAsync(db, ctx, request.Id, ct);
         if (row is null)
         {
-            // A cave that exists and that the caller may see, but whose passage network has never
-            // been measured — no survey file uploaded, or one holding nothing that joins up. That
-            // is a different answer from "no such cave" and gets its own code, because a reader
-            // that showed "not found" here would say the cave had gone.
-            return ApiProblems.NotFound("cave_topology.not_measured");
+            // A cave that exists and that the caller may read, but whose passage network has never
+            // been measured — no survey file uploaded, or one holding nothing that joins up. Not
+            // "not found": that would say the cave had gone.
+            return TypedResults.Ok(new CaveTopologyAnswerDto(request.Id, null));
         }
 
-        return TypedResults.Ok(new CaveTopologyDto(
+        return TypedResults.Ok(new CaveTopologyAnswerDto(request.Id, new CaveTopologyDto(
             request.Id,
             row.SurveyModelId,
             row.DroppedShotCount,
@@ -110,11 +115,12 @@ public static class CaveTopologyEndpoints
             row.MaxBranchLengthM,
             row.LengthEntropy,
             row.OrientationEntropy,
+            row.OrientationEntropy3D,
             row.MeanTortuosity,
             row.AverageShortestPathLength,
             row.CentralPointDominance,
             row.AverageClusteringCoefficient,
-            row.ComputedAt));
+            row.ComputedAt)));
     }
 
 }

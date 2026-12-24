@@ -3502,7 +3502,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The shape of one cave's passage network. Withheld from a caller who may not place the cave exactly. */
+        /** The shape of one cave's passage network, for everyone who may read the cave; no figures when the network was never measured. */
         get: operations["caveTopologyTopology"];
         put?: never;
         post?: never;
@@ -13112,6 +13112,11 @@ export interface components {
             /** Format: double */
             potentialDepthM: null | number;
         };
+        CaveTopologyAnswerDto: {
+            /** Format: uuid */
+            caveId: string;
+            topology: null | components["schemas"]["CaveTopologyDto"];
+        };
         CaveTopologyDto: {
             /** Format: uuid */
             caveId: string;
@@ -13169,6 +13174,8 @@ export interface components {
             lengthEntropy: null | number;
             /** Format: double */
             orientationEntropy: null | number;
+            /** Format: double */
+            orientationEntropy3D: null | number;
             /** Format: double */
             meanTortuosity: null | number;
             /** Format: double */
@@ -21344,6 +21351,8 @@ export interface components {
             lengthEntropy: null | number;
             /** Format: double */
             orientationEntropy: null | number;
+            /** Format: double */
+            orientationEntropy3D: null | number;
             /** Format: double */
             meanTortuosity: null | number;
             /** Format: double */
@@ -33541,7 +33550,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaveTopologyDto"];
+                    "application/json": components["schemas"]["CaveTopologyAnswerDto"];
                 };
             };
             /** @description Bad Request */

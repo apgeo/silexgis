@@ -53,6 +53,8 @@ namespace SilexGis.Api.Features.Caves;
 /// <param name="LengthEntropy">How evenly the branch lengths are spread, nought to one.</param>
 /// <param name="OrientationEntropy">How evenly the passage bearings are spread over the
 /// half-circle, weighted by passage length, nought to one.</param>
+/// <param name="OrientationEntropy3D">How evenly the passages are spread over every direction in
+/// space, bearing and slope together, weighted by passage length, nought to one.</param>
 /// <param name="MeanTortuosity">Branch length over the straight line between its ends.</param>
 /// <param name="AverageShortestPathLength">Branches between two places, on average.</param>
 /// <param name="CentralPointDominance">How far one junction dominates the routes through the
@@ -89,11 +91,18 @@ public sealed record CaveTopologyDto(
     double? MaxBranchLengthM,
     double? LengthEntropy,
     double? OrientationEntropy,
+    double? OrientationEntropy3D,
     double? MeanTortuosity,
     double? AverageShortestPathLength,
     double? CentralPointDominance,
     double? AverageClusteringCoefficient,
     DateTime ComputedAt);
+
+/// <summary>The topology route's answer: the figures, or none when the network was never measured.</summary>
+/// <param name="CaveId">The cave asked about.</param>
+/// <param name="Topology">The measured figures; null when no survey of the cave holds a network
+/// that has been read — the ordinary state of most caves, and not the same as a refusal.</param>
+public sealed record CaveTopologyAnswerDto(Guid CaveId, CaveTopologyDto? Topology);
 
 /// <summary>What the topology route is asked: a cave, and nothing else.</summary>
 /// <param name="Id">The cave.</param>

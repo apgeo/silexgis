@@ -365,16 +365,16 @@ public sealed class CaveSurveyStatisticsTests : IAsyncLifetime, IDisposable, ICl
         absent.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await Code(absent)).ShouldBe("cave.not_found");
 
-        // The shape of the network is behind the same door as the length and the bearings. It is
-        // only a set of counts, but it was measured from a drawing of where the passages are, and
-        // answering it to somebody kept from the position would say the cave exists and has been
-        // surveyed.
+        // The shape of the network is not behind that door. It says how the passages are joined,
+        // never where they lie, so a reader kept from the position is still told what kind of
+        // network the cave is — the same figures its owner reads, from the same reading.
         var mineTopology = await TopologyAsync(owner, caveId);
         mineTopology.GetProperty("nodeCount").GetInt32().ShouldBe(TraverseLegs + 1);
 
-        var topology = await viewer.GetAsync($"/api/v1/caves/{caveId}/topology");
-        topology.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await Code(topology)).ShouldBe("cave.not_found");
+        var theirs = await TopologyAsync(viewer, caveId);
+        theirs.GetProperty("nodeCount").GetInt32().ShouldBe(TraverseLegs + 1);
+        theirs.GetProperty("surveyModelId").GetGuid()
+            .ShouldBe(mineTopology.GetProperty("surveyModelId").GetGuid());
 
         var absentTopology = await viewer.GetAsync($"/api/v1/caves/{Guid.NewGuid()}/topology");
         absentTopology.StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -385,8 +385,9 @@ public sealed class CaveSurveyStatisticsTests : IAsyncLifetime, IDisposable, ICl
     public async Task A_cave_the_caller_may_not_read_answers_neither_route()
     {
         // A different refusal from the one above: there the Viewer could read the cave and only its
-        // position was closed, here the cave itself is. Both routes filter on both, and each arm
-        // needs a case of its own or half of the filtering is never exercised negatively.
+        // position was closed, here the cave itself is. The statistics routes filter on both arms,
+        // the topology route on this one alone, and each arm needs a case of its own or half of the
+        // filtering is never exercised negatively.
         var caveId = await CreateCaveAsync(visibility: "private");
         var modelId = await UploadLocalLoxAsync(caveId, SplayedSurveyFile());
         await RunQueuedGraphJobAsync(modelId);
@@ -439,12 +440,15 @@ public sealed class CaveSurveyStatisticsTests : IAsyncLifetime, IDisposable, ICl
         emptyTopology.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await Code(emptyTopology)).ShouldBe("validation.failed");
 
-        // A cave the caller may see whose network has never been measured says so in its own
-        // words. Reporting it as a missing cave would say the cave had gone, and reporting a row
-        // of zeroes would say it had been surveyed and found to have nothing.
+        // A cave the caller may see whose network has never been measured is answered with no
+        // figures, not refused. Reporting it as a missing cave would say the cave had gone, a row
+        // of zeroes would say it had been surveyed and found to have nothing, and an error would
+        // land on the console of the page of nearly every cave there is.
         var unmeasured = await owner.GetAsync($"/api/v1/caves/{caveId}/topology");
-        unmeasured.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await Code(unmeasured)).ShouldBe("cave_topology.not_measured");
+        unmeasured.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var answer = await unmeasured.Content.ReadFromJsonAsync<JsonElement>();
+        answer.GetProperty("caveId").GetGuid().ShouldBe(caveId);
+        answer.GetProperty("topology").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     /// <summary>
@@ -622,11 +626,14 @@ public sealed class CaveSurveyStatisticsTests : IAsyncLifetime, IDisposable, ICl
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
+    /// <summary>The measured figures of a cave; fails when the route refuses or measured nothing.</summary>
     private async Task<JsonElement> TopologyAsync(HttpClient client, Guid caveId)
     {
         var response = await client.GetAsync($"/api/v1/caves/{caveId}/topology");
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        return await response.Content.ReadFromJsonAsync<JsonElement>();
+        var topology = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("topology");
+        topology.ValueKind.ShouldBe(JsonValueKind.Object, "the cave's network was never measured");
+        return topology;
     }
 
     private static async Task<string?> Code(HttpResponseMessage response) =>

@@ -40,6 +40,7 @@
     "lengthCoefficientOfVariation": 1.0438102384996828,
     "lengthEntropy": 0.6184917646170377,
     "orientationEntropy": 0.9259356844114862,
+    "orientation3dEntropy": 0.6492141502100182,
     "meanTortuosity": 1.2066287388401382,
     "averageShortestPathLength": 3.015151515151515,
     "centralPointDominance": 0.47438016528925625,

@@ -128,24 +128,6 @@ export function surveyModelPlacingObstacle(model: {
 }
 
 /**
- * Whether any of a cave's uploaded surveys can have produced a measured passage network.
- *
- * The same question as the one above asked of a whole cave, and deliberately answered by it: a
- * measured network and a placeable station are both the stations-and-shots the server stored when
- * it read a line plot, so two spellings of the rule would be two chances to disagree. A cave with
- * none of those is the ordinary case — most caves have never had a survey file uploaded at all —
- * and asking the server about its network anyway is a request that is certain to be refused. That
- * refusal is not free: the browser reports every failed request to its console, so a panel that
- * asked regardless would put an error on the console of every cave page in the application,
- * drowning the real ones in an expected one.
- */
-export function caveHasMeasurableSurvey(
-  models: { status: SurveyModelInfo['status']; format: SurveyModelInfo['format'] }[] | undefined,
-): boolean {
-  return (models ?? []).some(surveyModelCanPlaceACaver);
-}
-
-/**
  * How often the list re-asks. Two intervals meet in this one number, which is why it is a named
  * rule and not a literal at the query: work in flight is worth a couple of seconds, and
  * once everything has settled the list must still come back before the signed URLs on it lapse.
@@ -187,21 +169,10 @@ function invalidateCaveSurveyFigures(queryClient: QueryClient, caveId: string) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.caveDepthPlaces(caveId) });
   // Stored beside the survey rather than recomputed per request, but changed by exactly the same
   // events: the figures are rewritten when a file is read, and a cave whose answering upload was
-  // deleted is measured from a different one or from none at all.
-  //
-  // From none at all is the case that needs care. This is the one figure the server refuses
-  // outright for a cave with no read line plot, and the panel showing it asks only of a cave that
-  // has one — but it learns that from the list of uploads as it last rendered it. Invalidated the
-  // moment the last survey is deleted, the reading is fetched again before the panel has rendered
-  // the list that says there is nothing left to measure, and the refusal lands on the console of a
-  // page that did nothing wrong. So when the list already says so, the reading is dropped instead
-  // of asked for again; the panel's next render finds no survey and does not ask.
-  const models = queryClient.getQueryData<SurveyModelInfo[]>(queryKeys.surveyModels(caveId));
-  if (models !== undefined && !caveHasMeasurableSurvey(models)) {
-    queryClient.removeQueries({ queryKey: queryKeys.caveTopology(caveId) });
-  } else {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.caveTopology(caveId) });
-  }
+  // deleted is measured from a different one or from none at all. From none at all is answered as
+  // "no figures", not refused, so asking again after the last survey has gone is safe and is what
+  // takes the old figures off the page.
+  void queryClient.invalidateQueries({ queryKey: queryKeys.caveTopology(caveId) });
 }
 
 /**
