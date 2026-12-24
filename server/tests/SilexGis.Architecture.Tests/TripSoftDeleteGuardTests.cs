@@ -211,6 +211,10 @@ public class TripSoftDeleteGuardTests
                 (1, "removing a trip for good removes its place in a camp"),
             ["server/src/SilexGis.Infrastructure/Trips/TripTypeWriteService.cs"] =
                 (1, "a purpose a deleted trip names is still in use"),
+            ["server/src/SilexGis.Infrastructure/Permissions/CaveDeniedDocuments.cs"] =
+                (1, "which caves a camp's filed report names, read through the trips the camp gathered. A "
+                    + "deleted trip is still described in a report filed while it was on the camp, and it can "
+                    + "be put back; a report naming a denied cave through it is withheld all the same"),
             ["server/src/SilexGis.Infrastructure/Trips/FiledTripWriteUps.cs"] =
                 (1, "the routine that would take the filed write-ups off every trip followed in a cave "
                     + "coming under protection. Nothing calls it any more — the withdrawal is switched off and "
