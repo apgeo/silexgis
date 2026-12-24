@@ -1,0 +1,248 @@
+{
+  "cloud": [
+    {
+      "request": {
+        "step": "pointcloud.estimate",
+        "parameters": {
+          "voxelsCm": [
+            1,
+            2,
+            3,
+            5,
+            10
+          ]
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 03be0d0fc7e7e357fceb49aab66093acee4beb5d529c2c9881f94cfc31966b0b"
+      }
+    },
+    {
+      "request": {
+        "step": "py3dtiles.tile",
+        "parameters": {
+          "rgb": true,
+          "intensity": true,
+          "specVersion": "1.0"
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 03be0d0fc7e7e357fceb49aab66093acee4beb5d529c2c9881f94cfc31966b0b"
+      }
+    }
+  ],
+  "cloudWithVoxel": [
+    {
+      "request": {
+        "step": "pointcloud.estimate",
+        "parameters": {
+          "voxelsCm": [
+            1,
+            2,
+            3,
+            5,
+            10
+          ]
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 03be0d0fc7e7e357fceb49aab66093acee4beb5d529c2c9881f94cfc31966b0b"
+      }
+    },
+    {
+      "request": {
+        "step": "pointcloud.downsample",
+        "parameters": {
+          "method": "voxel",
+          "voxelCm": 5,
+          "everyNth": 2
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 03be0d0fc7e7e357fceb49aab66093acee4beb5d529c2c9881f94cfc31966b0b"
+      }
+    },
+    {
+      "request": {
+        "step": "py3dtiles.tile",
+        "parameters": {
+          "rgb": true,
+          "intensity": true,
+          "specVersion": "1.0"
+        },
+        "inputs": {
+          "pointCloudLazDisplay": "pointCloudLazDisplay.laz"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLazDisplay.laz": "291 0eff1594fd4f8b207a95654c3025ccdb45234844089455d32db61b0525fc27bc"
+      }
+    }
+  ],
+  "recording": [
+    {
+      "request": {
+        "step": "hdmapping.odometry",
+        "parameters": {
+          "values": {
+            "lidar_odometry_control": {
+              "decimation": 0.01,
+              "use_robust": true
+            }
+          }
+        },
+        "inputs": {
+          "rawRecording": "recording.json"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "imu0000.csv": "129 2ba9613b4870402f53ad88dbb7c36682de2511ee7060b6a7b145369c3bc728b8",
+        "imu0001.csv": "129 0b3f0e2eab8af06bd01bbdbeb3d613e512779d37c67fd089a3d9369059763537",
+        "lidar0000.laz": "291 e61cf81011b98f3cef213789dcd3110a4eb6e8bdd396226b64e4105a071f2c68",
+        "lidar0000.sn": "17 5d7c4626b4c5f7d51292134a8fbbccc02d8acfc4aa02827bb7184bb3900a3c4c",
+        "lidar0001.laz": "291 03be0d0fc7e7e357fceb49aab66093acee4beb5d529c2c9881f94cfc31966b0b",
+        "lidar0001.sn": "17 5d7c4626b4c5f7d51292134a8fbbccc02d8acfc4aa02827bb7184bb3900a3c4c",
+        "recording.json": [
+          "imu0000.csv",
+          "imu0001.csv",
+          "lidar0000.laz",
+          "lidar0000.sn",
+          "lidar0001.laz",
+          "lidar0001.sn"
+        ]
+      }
+    },
+    {
+      "request": {
+        "step": "hdmapping.export",
+        "parameters": {},
+        "inputs": {
+          "hdmSession": "hdmSession.zip"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "hdmSession.zip": "124 6407152fe09104e2a9e12c614d2ebcf2bc71cbe6fc6da8fca503d2f20970204c"
+      }
+    },
+    {
+      "request": {
+        "step": "pointcloud.check",
+        "parameters": {},
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz",
+          "trajectory": "trajectory.csv"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 54684d719bac39177142de47a71ebc416fadc738ac35124358c441196fedf06d",
+        "trajectory.csv": "36 3d286eb9f564a37de8bacd78ffaf188d318b0660b73188d98d0deac78e0fa018"
+      }
+    },
+    {
+      "request": {
+        "step": "pointcloud.raster",
+        "parameters": {
+          "pixelCm": 5,
+          "colourBy": "height"
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz",
+          "centreline": "centreline.geojson"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "centreline.geojson": "176 429aa661ef5420057236a5fafaff1c1d56baade8324a5778ad69590db1ef4861",
+        "pointCloudLaz.laz": "291 54684d719bac39177142de47a71ebc416fadc738ac35124358c441196fedf06d"
+      }
+    },
+    {
+      "request": {
+        "step": "pointcloud.estimate",
+        "parameters": {
+          "voxelsCm": [
+            1,
+            2,
+            3,
+            5,
+            10
+          ]
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 54684d719bac39177142de47a71ebc416fadc738ac35124358c441196fedf06d"
+      }
+    },
+    {
+      "request": {
+        "step": "py3dtiles.tile",
+        "parameters": {
+          "rgb": true,
+          "intensity": true,
+          "specVersion": "1.0"
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 54684d719bac39177142de47a71ebc416fadc738ac35124358c441196fedf06d"
+      }
+    }
+  ],
+  "surface": [
+    {
+      "request": {
+        "step": "mesh.surface",
+        "parameters": {
+          "voxelCm": 2,
+          "orientCellM": 3,
+          "poissonDepth": 10,
+          "normalRadiusCm": 6,
+          "targetTriangles": 500000,
+          "normalNeighbours": 30,
+          "densityTrimPercent": 5,
+          "originShift": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "inputs": {
+          "pointCloudLaz": "pointCloudLaz.laz",
+          "trajectory": "trajectory.csv"
+        },
+        "timeoutSeconds": 60
+      },
+      "files": {
+        "pointCloudLaz.laz": "291 54684d719bac39177142de47a71ebc416fadc738ac35124358c441196fedf06d",
+        "trajectory.csv": "36 3d286eb9f564a37de8bacd78ffaf188d318b0660b73188d98d0deac78e0fa018"
+      }
+    }
+  ]
+}
