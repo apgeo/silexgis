@@ -50,6 +50,11 @@ export interface ServerHistoryRestore {
 /** A row the server does not restore (a trip report): the host composes the write from the old values. */
 export interface ClientHistoryRestore {
   entityType: string;
+  /**
+   * The audited properties this host's write can set. Left out, every one with an old value is
+   * offered; a property the write has no field for would be reported as put back and be unchanged.
+   */
+  properties?: readonly string[];
   onRestore: (event: HistoryEvent, props: string[]) => Promise<void> | void;
 }
 
@@ -270,7 +275,9 @@ function HistoryEventItem({
   const handler = event.action === 'updated'
     ? handlers.find((h) => h.entityType === event.entityType)
     : undefined;
-  const restorable = !handler ? [] : composesItself(handler) ? restorableProps(rows) : serverRestorableProps(rows);
+  const restorable = !handler ? [] : composesItself(handler)
+    ? restorableProps(rows).filter((prop) => handler.properties?.includes(prop) ?? true)
+    : serverRestorableProps(rows);
 
   const doRestore = async (props: string[]) => {
     if (!handler) {

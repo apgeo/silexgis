@@ -35,8 +35,12 @@ import {
   useDeleteExpedition,
   useEffectiveAccess,
   useExpedition,
+  useUpdateExpedition,
+  type ExpeditionInfo,
+  type ExpeditionWrite,
 } from '../../api/hooks.ts';
-import HistoryPanel from '../../components/history/HistoryPanel.tsx';
+import HistoryPanel, { type HistoryRestore } from '../../components/history/HistoryPanel.tsx';
+import { applyRestore } from '../../components/history/historyModel.ts';
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
 import LinksSection from '../../components/reslinks/LinksSection.tsx';
 import TagChips from '../../components/tags/TagChips.tsx';
@@ -79,6 +83,33 @@ const TAB_LABELS: Record<TabKey, string> = {
   history: 'expeditions.tabHistory',
 };
 
+/**
+ * What an edit of the camp can set, by the names its history records them under. Its state is not
+ * among them: that moves through its own control, which is where the legal moves are checked.
+ */
+const RESTORABLE = [
+  'Name',
+  'Description',
+  'PublicNote',
+  'StartDate',
+  'EndDate',
+  'Geom',
+  'CavingGroupId',
+  'Visibility',
+] as const;
+
+/** The camp as it stands, as the write that would leave it unchanged. */
+const writeOf = (camp: ExpeditionInfo): ExpeditionWrite => ({
+  name: camp.name,
+  description: camp.description ?? null,
+  publicNote: camp.publicNote ?? null,
+  startDate: camp.startDate,
+  endDate: camp.endDate ?? null,
+  geom: camp.geom ?? null,
+  cavingGroupId: camp.cavingGroupId ?? null,
+  visibility: camp.visibility,
+});
+
 const isTabKey = (value: string | null): value is TabKey =>
   value !== null && (TAB_KEYS as readonly string[]).includes(value);
 
@@ -106,6 +137,7 @@ export default function ExpeditionDetailPage() {
   const domainFallback = useCan('expeditions', 'write');
   const held = effective ? parseAccessActions(effective.actions) : null;
   const deleteCamp = useDeleteExpedition();
+  const updateCamp = useUpdateExpedition();
   const [editing, setEditing] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
@@ -396,7 +428,30 @@ export default function ExpeditionDetailPage() {
           {
             key: 'history',
             label: t(TAB_LABELS.history),
-            children: <HistoryPanel entityType="expedition" entityId={camp.id} variant="bare" />,
+            children: (
+              <HistoryPanel
+                entityType="expedition"
+                entityId={camp.id}
+                variant="bare"
+                restore={
+                  canEdit
+                    ? ({
+                        entityType: 'Expedition',
+                        properties: RESTORABLE,
+                        // The version of the camp on screen, whose other fields the write carries
+                        // along: one somebody else has changed since is refused, not overwritten.
+                        onRestore: async (event, props) => {
+                          await updateCamp.mutateAsync({
+                            id: camp.id,
+                            body: applyRestore(writeOf(camp), event.changes, props),
+                            ifMatch: versionReadWith(camp),
+                          });
+                        },
+                      } satisfies HistoryRestore)
+                    : undefined
+                }
+              />
+            ),
           },
         ]}
       />

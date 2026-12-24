@@ -7,16 +7,19 @@ import '../../i18n';
 import i18n from '../../i18n';
 import { ApiError } from '../../api/client.ts';
 import { noteVersionOfReading } from '../../api/readingVersion.ts';
-import type { ExpeditionInfo, ResLinkMember } from '../../api/hooks.ts';
+import type { ExpeditionInfo, HistoryEvent, ResLinkMember } from '../../api/hooks.ts';
+import type { ClientHistoryRestore } from '../../components/history/HistoryPanel.tsx';
 import MemberChip from '../../components/reslinks/MemberChip.tsx';
 import ExpeditionDetailPage from './ExpeditionDetailPage.tsx';
 
 const CAMP = '77777777-8888-9999-aaaa-bbbbbbbbbbbb';
 
-const { campSpy, accessSpy, deleteCamp } = vi.hoisted(() => ({
+const { campSpy, accessSpy, deleteCamp, updateCamp, historySpy } = vi.hoisted(() => ({
   campSpy: vi.fn(),
   accessSpy: vi.fn(),
   deleteCamp: vi.fn(),
+  updateCamp: vi.fn(),
+  historySpy: vi.fn(),
 }));
 
 vi.mock('../../api/hooks.ts', () => ({
@@ -24,6 +27,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useCavingGroups: () => ({ data: [{ id: 'club-1', name: 'Clubul Speo' }] }),
   useEffectiveAccess: () => accessSpy(),
   useDeleteExpedition: () => ({ mutateAsync: deleteCamp }),
+  useUpdateExpedition: () => ({ mutateAsync: updateCamp }),
   useCan: () => false,
   parseAccessActions: (actions: string) => new Set(actions.split(',')),
 }));
@@ -43,7 +47,10 @@ vi.mock('../../components/reslinks/LinksSection.tsx', () => ({
   default: ({ entityType }: { entityType: string }) => <div>links for {entityType}</div>,
 }));
 vi.mock('../../components/history/HistoryPanel.tsx', () => ({
-  default: ({ entityType }: { entityType: string }) => <div>history for {entityType}</div>,
+  default: (props: { entityType: string; restore?: ClientHistoryRestore }) => {
+    historySpy(props);
+    return <div>history for {props.entityType}</div>;
+  },
 }));
 vi.mock('./ExpeditionSharingModal.tsx', () => ({
   default: ({ open }: { open: boolean }) => (open ? <div>sharing the camp</div> : null),
@@ -285,6 +292,46 @@ describe('the camp page', () => {
 
     expect(screen.getByText('tags for expedition')).toBeTruthy();
     expect(screen.getByText('links for expedition')).toBeTruthy();
+  });
+
+  it('puts a field back from the history as an edit of the camp on screen', async () => {
+    const shown = camp({ publicNote: 'For strangers', description: 'New words' });
+    noteVersionOfReading(shown, new Response(null, { headers: { ETag: '"v7"' } }));
+    campSpy.mockReturnValue({ data: shown, isPending: false, isError: false });
+    accessSpy.mockReturnValue({ data: { actions: 'read,write' } });
+    updateCamp.mockResolvedValue(undefined);
+    renderPage(`/expeditions/${CAMP}?tab=history`);
+
+    const restore = historySpy.mock.calls.at(-1)![0].restore as ClientHistoryRestore;
+    expect(restore.entityType).toBe('Expedition');
+    // Moved by its own control, so not offered back here.
+    expect(restore.properties).not.toContain('State');
+    await restore.onRestore(
+      { changes: { Description: { old: 'Old words', new: 'New words' } } } as unknown as HistoryEvent,
+      ['Description'],
+    );
+
+    // Whole, because the write replaces the camp: a note left out would be taken off it.
+    expect(updateCamp).toHaveBeenCalledWith({
+      id: CAMP,
+      ifMatch: '"v7"',
+      body: {
+        name: 'Bihor summer camp',
+        description: 'Old words',
+        publicNote: 'For strangers',
+        startDate: '2026-07-18',
+        endDate: '2026-08-01',
+        geom: null,
+        cavingGroupId: null,
+        visibility: 'public',
+      },
+    });
+  });
+
+  it('offers no restore to a reader who may not change the camp', () => {
+    accessSpy.mockReturnValue({ data: { actions: 'read' } });
+    renderPage(`/expeditions/${CAMP}?tab=history`);
+    expect(historySpy.mock.calls.at(-1)![0].restore).toBeUndefined();
   });
 
   it('offers the write-up to anybody who may read the camp', () => {

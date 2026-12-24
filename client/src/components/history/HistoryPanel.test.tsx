@@ -108,6 +108,38 @@ describe('HistoryPanel', () => {
     }
   });
 
+  it('offers back only the properties a host says its write can set', () => {
+    const before = events;
+    events = [
+      {
+        ...before[0],
+        entityType: 'Expedition',
+        changes: {
+          Name: { old: 'Old name', new: 'New name' },
+          State: { old: 'draft', new: 'planned' },
+        } as unknown as HistoryEvent['changes'],
+      },
+    ];
+    try {
+      const onRestore = vi.fn(() => Promise.resolve());
+      render(
+        <App>
+          <HistoryPanel
+            entityType="expedition"
+            entityId="x1"
+            restore={{ entityType: 'Expedition', properties: ['Name'], onRestore }}
+          />
+        </App>,
+      );
+      const buttons = screen.getAllByLabelText('Restore this value');
+      expect(buttons).toHaveLength(1);
+      fireEvent.click(buttons[0]);
+      expect(onRestore).toHaveBeenCalledWith(events[0], ['Name']);
+    } finally {
+      events = before;
+    }
+  });
+
   it('words the entry for roster times taken from the tracking log, instead of printing its keys', () => {
     // That entry is the record of an act, not of fields that changed: it has no earlier
     // values, and its members are the act's facts. Drawn as a table of changes it read
