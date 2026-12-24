@@ -55,7 +55,7 @@ public static class AccessContextResolver
             .ToListAsync(ct);
 
         return new AccessContext(
-            Guid.Empty, isFullAdmin, [cavingGroupId], [.. entries.Select(e => e.ToSnapshot())]);
+            Guid.Empty, isFullAdmin, [cavingGroupId], await SnapshotsAsync(db, entries, ct));
     }
 
     /// <summary>
@@ -112,7 +112,46 @@ public static class AccessContextResolver
             userId,
             isFullAdmin,
             cavingGroupIds,
-            [.. entries.Select(e => e.ToSnapshot())]);
+            await SnapshotsAsync(db, entries, ct));
+    }
+
+    /// <summary>
+    /// The entries as the evaluator consumes them, each Object-scope feature deny told whether
+    /// the feature it hangs on is a cave — the one fact about an anchor the rule needs, because a
+    /// deny on a cave reaches what the cave contains. Asked only when such a deny reaches the
+    /// caller, which is rare, so most contexts cost no query here at all. A deleted anchor is still
+    /// asked about: a cave in the bin is still the cave its parts belong to.
+    /// </summary>
+    private static async Task<AccessEntrySnapshot[]> SnapshotsAsync(
+        SilexGisDbContext db, List<AccessEntry> entries, CancellationToken ct)
+    {
+        var anchors = entries
+            .Where(e => e is
+            {
+                Effect: AccessEffect.Deny,
+                Domain: AccessDomain.Features,
+                ScopeKind: AccessScopeKind.Object,
+                ScopeFeatureId: not null,
+            })
+            .Select(e => e.ScopeFeatureId!.Value)
+            .Distinct()
+            .ToArray();
+
+        HashSet<Guid> caves = [];
+        if (anchors.Length > 0)
+        {
+            caves = [.. await db.Features.AsNoTracking().IgnoreQueryFilters()
+                .Where(f => anchors.Contains(f.Id) && f.Kind == FeatureKind.Cave)
+                .Select(f => f.Id)
+                .ToListAsync(ct)];
+        }
+
+        return
+        [
+            .. entries.Select(e => e.ScopeFeatureId is { } anchor && caves.Contains(anchor)
+                ? e.ToSnapshot() with { ScopeFeatureIsCave = true }
+                : e.ToSnapshot()),
+        ];
     }
 
     /// <summary>

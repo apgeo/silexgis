@@ -14,6 +14,13 @@ namespace SilexGis.Infrastructure.Geodata;
 /// </summary>
 /// <remarks>
 /// <para>
+/// Placing a cave presupposes seeing it. A row tied to a cave is the cave's drawing, so a caller the
+/// access rules keep from the cave — a deny written on it for them, or an audience that leaves them
+/// out — is not shown the row either, whatever the row's own audience says and whether or not the
+/// cave's position is protected. A cave in the bin is decided by the exact-view rule alone, as a
+/// cave that is gone is.
+/// </para>
+/// <para>
 /// The exact-view rule answers it, with one addition. A tie may name a cave that no longer exists:
 /// the tie is a plain column, not a foreign key, so a cave purged for good leaves it where it was
 /// rather than clearing it — a cleared tie would show the cave's drawing or outline whole to the row's
@@ -39,9 +46,18 @@ internal static class CaveTies
             return [];
         }
 
-        return caller is { IsFullAdmin: true }
-            ? [.. caves]
-            : await protection.ExactViewIdsAsync(caller, [.. caves.Distinct()], ct);
+        if (caller is { IsFullAdmin: true })
+        {
+            return [.. caves];
+        }
+
+        var placeable = await protection.ExactViewIdsAsync(caller, [.. caves.Distinct()], ct);
+        if (caller is not null && placeable.Count > 0)
+        {
+            placeable.ExceptWith(await protection.UnreadableIdsAsync(caller, placeable, ct));
+        }
+
+        return placeable;
     }
 
     /// <summary>

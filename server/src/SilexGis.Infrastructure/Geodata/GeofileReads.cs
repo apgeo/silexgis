@@ -15,7 +15,7 @@ namespace SilexGis.Infrastructure.Geodata;
 /// <para>
 /// A layer tied to a cave (<see cref="Geofile.CaveFeatureId"/>) is drawn of that cave: its features
 /// are the cave's outline or its passages, which is the cave's position by another name. A caller who
-/// may not see that cave's exact position is not shown the layer at all — not listed, not counted, not
+/// may not see that cave's exact position, or may not see the cave at all, is not shown the layer at all — not listed, not counted, not
 /// exported, not offered as a source of new features, not a way to reach what is attached to it — and
 /// asking for it by id is answered as for a layer that is not there. Nothing is snapped or blurred: a
 /// layer is shown whole or not at all, as a map sheet tied to a cave is.

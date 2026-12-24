@@ -84,6 +84,39 @@ public sealed class FeatureProtection(
     }
 
     /// <summary>
+    /// Of the given features, the live ones the caller may not read at all — for a rule that
+    /// withholds what is tied to a feature along with the feature. A full administrator reads
+    /// everything; a feature in the bin, or one that is gone, is not among the answer, so for those
+    /// the caller's rule decides by whatever else it asks.
+    /// </summary>
+    public async Task<HashSet<Guid>> UnreadableIdsAsync(
+        AccessContext ctx, IReadOnlyCollection<Guid> featureIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var ids = featureIds.Distinct().ToList();
+        if (ids.Count == 0 || ctx.IsFullAdmin)
+        {
+            return [];
+        }
+
+        var live = await db.Features.AsNoTracking()
+            .Where(f => ids.Contains(f.Id))
+            .Select(f => f.Id)
+            .ToListAsync(ct);
+        if (live.Count == 0)
+        {
+            return [];
+        }
+
+        var readable = await db.Features.AsNoTracking()
+            .Where(f => live.Contains(f.Id))
+            .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+            .Select(f => f.Id)
+            .ToListAsync(ct);
+        return [.. live.Except(readable)];
+    }
+
+    /// <summary>
     /// Of the given features, the ones with no protection root anywhere above them — self
     /// included — resolved from the rows' own <c>location_protected</c> and their ancestor
     /// arrays, deliberately WITHOUT consulting the derived <c>is_protected_effective</c>

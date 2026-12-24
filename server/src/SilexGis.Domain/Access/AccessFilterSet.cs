@@ -107,6 +107,14 @@ public sealed record AccessFilterSet
                         (deny ? denyObj : allowObj).Add(o);
                     }
 
+                    // A deny on a cave also stands as a subtree deny rooted at it, which is how
+                    // both filter twins carry it to what the cave contains; the cave itself is
+                    // still decided at level 1 by the object arm above.
+                    if (entry.ReachesCaveContents)
+                    {
+                        denySub.Add(entry.ScopeFeatureId!.Value);
+                    }
+
                     break;
 
                 case AccessScopeKind.Subtree:

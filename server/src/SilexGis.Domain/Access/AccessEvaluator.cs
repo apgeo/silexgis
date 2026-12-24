@@ -230,7 +230,13 @@ public static class AccessEvaluator
             target?.ObjectId is { } objectId
             && objectId == (entry.Domain == AccessDomain.Features ? entry.ScopeFeatureId : entry.ScopeId)
                 ? AccessLevel.Object
-                : null,
+                // A deny on a cave reaches what the cave contains, at the level a subtree deny
+                // rooted at the cave would (the rule and its reasons: ReachesCaveContents).
+                : entry.ReachesCaveContents
+                  && target is not null
+                  && target.AncestorIds.Contains(entry.ScopeFeatureId!.Value)
+                    ? AccessLevel.Collection
+                    : null,
 
         AccessScopeKind.Subtree =>
             target is not null && entry.ScopeFeatureId is { } root && target.AncestorIds.Contains(root)
