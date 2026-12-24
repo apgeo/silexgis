@@ -121,6 +121,19 @@ internal static class CaveDeniedDocuments
             from s in db.SurveySources.IgnoreQueryFilters()
             select new Tie { DocumentId = s.DocumentId, FeatureId = s.CaveFeatureId };
 
+        var modelFiles =
+            from m in db.SurveyModels.IgnoreQueryFilters()
+            join f in files on m.FileId equals f.Id
+            join v in versions on f.DocumentVersionId equals v.Id
+            select new Tie { DocumentId = v.DocumentId, FeatureId = m.CaveFeatureId };
+
+        var convertedFiles =
+            from m in db.SurveyModels.IgnoreQueryFilters()
+            where m.ConvertedFileId != null
+            join f in files on m.ConvertedFileId!.Value equals f.Id
+            join v in versions on f.DocumentVersionId equals v.Id
+            select new Tie { DocumentId = v.DocumentId, FeatureId = m.CaveFeatureId };
+
         var byBatch =
             from d in db.Documents.IgnoreQueryFilters()
             where d.UploadBatchId != null
@@ -133,9 +146,19 @@ internal static class CaveDeniedDocuments
             join u in uploads on uf.SurveyUploadId equals u.Id
             select new Tie { DocumentId = uf.DocumentId!.Value, FeatureId = u.CaveFeatureId };
 
+        var artefacts =
+            from s in db.ScanArtifacts.IgnoreQueryFilters()
+            join f in files on s.FileId equals f.Id
+            join v in versions on f.DocumentVersionId equals v.Id
+            join u in uploads on s.SurveyUploadId equals u.Id
+            select new Tie { DocumentId = v.DocumentId, FeatureId = u.CaveFeatureId };
+
         return attached
             .Concat(sources)
+            .Concat(modelFiles)
+            .Concat(convertedFiles)
             .Concat(byBatch)
-            .Concat(uploadFiles);
+            .Concat(uploadFiles)
+            .Concat(artefacts);
     }
 }

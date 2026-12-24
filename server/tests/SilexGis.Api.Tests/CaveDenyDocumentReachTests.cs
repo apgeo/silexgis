@@ -307,6 +307,40 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         await ExpectWithheldAsync(source, drawing, listed);
     }
 
+    [Fact]
+    public async Task The_files_of_the_caves_model_and_point_cloud_are_not_found_and_not_listed()
+    {
+        var model = await StoredDocumentAsync("model");
+        var tiles = await StoredDocumentAsync("tiles");
+        var artefact = await StoredDocumentAsync("artefact");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.SurveyModels.Add(new SurveyModel
+            {
+                CaveFeatureId = cave,
+                Name = $"Invented model {marker}",
+                FileId = model.FileId,
+                ConvertedFileId = tiles.FileId,
+                Format = SurveyModelFormat.Lox,
+                Status = SurveyModelStatus.Ready,
+            });
+            db.ScanArtifacts.Add(new ScanArtifact
+            {
+                SurveyUploadId = SurveyUploadOfTheCave(db).Id,
+                Format = "laz",
+                FileId = artefact.FileId,
+                Sha256 = new string('0', 64),
+                StepId = "pointcloud.inspect",
+                Tool = "invented",
+                ParamsHash = new string('0', 64),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectWithheldAsync(model, tiles, artefact);
+    }
+
     // ---- the three forms of the rule ----------------------------------------------------------
 
     /// <summary>
