@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from 'react';
 import { CompassOutlined, PlusOutlined } from '@ant-design/icons';
-import { Alert, App, Flex, Form, Input, InputNumber, Modal, Popconfirm, Select, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Checkbox, Flex, Form, Input, InputNumber, Modal, Popconfirm, Select, Table, Tag, Tooltip, Typography } from 'antd';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import Button from '../../components/Button.tsx';
 import { KEEP_OPEN_ON_OUTSIDE_CLICK, useDiscardGuard, useFormEdits } from '../../components/useDiscardGuard.ts';
@@ -30,6 +30,7 @@ const emptyDraft: TripTypeWrite = {
   logisticsSchema: null,
   safetySchema: null,
   defaultChecklistId: null,
+  clearWithheldChecklist: false,
 };
 
 /** The three schema boxes, in the order a report is written in. */
@@ -86,7 +87,7 @@ export default function TripTypesPage() {
   const edits = useFormEdits(open);
   useEffect(() => {
     if (open) {
-      form.setFieldsValue(editing ? { ...editing } : emptyDraft);
+      form.setFieldsValue(editing ? { ...editing, clearWithheldChecklist: false } : emptyDraft);
     }
   }, [open, editing, form]);
 
@@ -292,6 +293,24 @@ export default function TripTypesPage() {
               options={(checklists ?? []).map((list) => ({ value: list.id, label: list.title }))}
             />
           </Form.Item>
+          {/* The box above is empty for this purpose, and saying nothing would read as "none is
+              set". Which list it is stays unsaid; that there is one, and that saving leaves it
+              alone, is what somebody about to save has to know. */}
+          {editing?.defaultChecklistWithheld && (
+            <Form.Item>
+              <Alert
+                type="info"
+                showIcon
+                title={t('admin.tripTypes.checklistWithheld')}
+                data-testid="trip-type-checklist-withheld"
+                description={
+                  <Form.Item name="clearWithheldChecklist" valuePropName="checked" noStyle>
+                    <Checkbox>{t('admin.tripTypes.clearWithheldChecklist')}</Checkbox>
+                  </Form.Item>
+                }
+              />
+            </Form.Item>
+          )}
           {SCHEMA_FIELDS.map((field) => (
             <div key={field}>
               <Form.Item

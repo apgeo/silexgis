@@ -6041,7 +6041,9 @@
         "enum": "choice"
       },
       "defaultChecklist": "Checklist",
-      "defaultChecklistHint": "The list trips of this purpose work through. Naming one here confers nothing: a reader who may not open the list is told the trip has none."
+      "defaultChecklistHint": "The list trips of this purpose work through. Naming one here confers nothing: a reader who may not open the list is told the trip has none.",
+      "checklistWithheld": "A checklist is set that you cannot see. Saving leaves it in place unless you choose another one.",
+      "clearWithheldChecklist": "Take it off: trips of this purpose work through no checklist"
     },
     "participantRoles": {
       "title": "Trip roles",

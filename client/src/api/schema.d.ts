@@ -23799,6 +23799,7 @@ export interface components {
             safetySchemaVersion: number;
             /** Format: uuid */
             defaultChecklistId: null | string;
+            defaultChecklistWithheld: boolean;
         };
         TripTypeRequest: {
             code: string;
@@ -23811,6 +23812,8 @@ export interface components {
             safetySchema: null | string;
             /** Format: uuid */
             defaultChecklistId: null | string;
+            /** @default false */
+            clearWithheldChecklist: boolean;
         };
         TryPipelineScaleRequest: {
             /** Format: int32 */

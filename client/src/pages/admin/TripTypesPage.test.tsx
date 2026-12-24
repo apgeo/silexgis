@@ -49,6 +49,8 @@ const tripTypes = [
     logisticsSchemaVersion: 1,
     safetySchema: null,
     safetySchemaVersion: 1,
+    defaultChecklistId: null,
+    defaultChecklistWithheld: true,
   },
 ];
 
@@ -142,6 +144,30 @@ describe('TripTypesPage', () => {
     // Blank means "this section asks for nothing"; an empty JSON object would accept anything
     // and publish a schema version for no reason.
     expect(body.logisticsSchema).toBeNull();
+  });
+
+  it('says a checklist is set that cannot be seen, and leaves it alone unless told to remove it', async () => {
+    show();
+    // The first purpose names none, so nothing is said there.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    expect(await screen.findByLabelText('Name')).toHaveValue('Survey / mapping');
+    expect(screen.queryByTestId('trip-type-checklist-withheld')).toBeNull();
+
+    cleanup();
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    expect(await screen.findByTestId('trip-type-checklist-withheld')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(1));
+    expect(updateMutate.mock.calls[0][0]).toMatchObject({ id: 2, defaultChecklistId: null, clearWithheldChecklist: false });
+
+    cleanup();
+    show();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(updateMutate).toHaveBeenCalledTimes(2));
+    expect(updateMutate.mock.calls[1][0]).toMatchObject({ id: 2, clearWithheldChecklist: true });
   });
 
   it('Save with the name emptied marks the field, sends nothing and leaves no unhandled rejection', async () => {

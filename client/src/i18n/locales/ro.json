@@ -6041,7 +6041,9 @@
         "enum": "alegere"
       },
       "defaultChecklist": "Listă de verificare",
-      "defaultChecklistHint": "Lista pe care o parcurg turele cu acest scop. Numirea ei aici nu conferă nimic: un cititor care nu poate deschide lista este informat că tura nu are niciuna."
+      "defaultChecklistHint": "Lista pe care o parcurg turele cu acest scop. Numirea ei aici nu conferă nimic: un cititor care nu poate deschide lista este informat că tura nu are niciuna.",
+      "checklistWithheld": "Este setată o listă de verificare pe care nu o poți vedea. Salvarea o lasă la locul ei, dacă nu alegi alta.",
+      "clearWithheldChecklist": "Scoate-o: turele cu acest scop nu parcurg nicio listă de verificare"
     },
     "participantRoles": {
       "title": "Roluri în tură",

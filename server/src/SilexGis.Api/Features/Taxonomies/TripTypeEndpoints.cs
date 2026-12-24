@@ -39,7 +39,11 @@ public sealed record TripTypeDto(
     // everybody, which is the one thing the trip's own checklist route goes out of its way not
     // to do. A purpose with no list and a purpose with a list nobody meant this reader to have
     // are one answer here for the same reason they are one answer there.
-    Guid? DefaultChecklistId);
+    Guid? DefaultChecklistId,
+    // Whether a list is named that this caller may not read. Said only to somebody who may edit
+    // the vocabulary, because only they can take it off by saving; everybody else is answered as
+    // though the purpose named none.
+    bool DefaultChecklistWithheld);
 
 /// <summary>A trip purpose as an administrator asks for it to be.</summary>
 public sealed record TripTypeRequest(
@@ -50,7 +54,10 @@ public sealed record TripTypeRequest(
     string? FieldDataSchema,
     string? LogisticsSchema,
     string? SafetySchema,
-    Guid? DefaultChecklistId);
+    // Naming none takes off the list the caller was shown. A list they were only told about,
+    // through DefaultChecklistWithheld, stays unless ClearWithheldChecklist says otherwise.
+    Guid? DefaultChecklistId,
+    bool ClearWithheldChecklist = false);
 
 public sealed class TripTypeRequestValidator : AbstractValidator<TripTypeRequest>
 {
@@ -138,10 +145,14 @@ public static class TripTypeEndpoints
             db, ctx, [.. rows.Where(x => x.DefaultChecklistId is not null)
                 .Select(x => x.DefaultChecklistId!.Value)], ct);
 
+        var maySave = MayWrite(ctx);
         return TypedResults.Ok(
-            rows.Select(x => ToDto(x, x.DefaultChecklistId is { } id && readable.Contains(id)))
+            rows.Select(x => ToDto(x, x.DefaultChecklistId is { } id && readable.Contains(id), maySave))
                 .ToList());
     }
+
+    private static bool MayWrite(AccessContext ctx) =>
+        AccessEvaluator.Decide(ctx, AccessDomain.Taxonomies, AccessAction.Write, null).Allowed;
 
     /// <summary>Of the lists named, the ones this caller may read. Distinct, and empty for none.</summary>
     private static async Task<HashSet<Guid>> ReadableChecklistIdsAsync(
@@ -183,7 +194,7 @@ public static class TripTypeEndpoints
         try
         {
             var row = await writer.CreateAsync(ToInput(request), ct);
-            return TypedResults.Created($"/api/v1/trip-types/{row.Id}", ToDto(row, true));
+            return TypedResults.Created($"/api/v1/trip-types/{row.Id}", ToDto(row, true, MayWrite(ctx!)));
         }
         catch (TripWriteException e)
         {
@@ -200,7 +211,7 @@ public static class TripTypeEndpoints
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
-        if (ctx is null || !AccessEvaluator.Decide(ctx, AccessDomain.Taxonomies, AccessAction.Write, null).Allowed)
+        if (ctx is null || !MayWrite(ctx))
         {
             return ApiProblems.Forbidden();
         }
@@ -212,7 +223,12 @@ public static class TripTypeEndpoints
 
         try
         {
-            return TypedResults.Ok(ToDto(await writer.UpdateAsync(id, ToInput(request), ct), true));
+            async Task<bool> MayRead(Guid list, CancellationToken token) =>
+                (await ReadableChecklistIdsAsync(db, ctx, [list], token)).Contains(list);
+
+            var row = await writer.UpdateAsync(id, ToInput(request), MayRead, ct);
+            var shown = row.DefaultChecklistId is { } named && await MayRead(named, ct);
+            return TypedResults.Ok(ToDto(row, shown, maySave: true));
         }
         catch (TripWriteException e)
         {
@@ -276,9 +292,10 @@ public static class TripTypeEndpoints
         request.FieldDataSchema,
         request.LogisticsSchema,
         request.SafetySchema,
-        request.DefaultChecklistId);
+        request.DefaultChecklistId,
+        request.ClearWithheldChecklist);
 
-    private static TripTypeDto ToDto(TripType row, bool mayReadChecklist) => new(
+    private static TripTypeDto ToDto(TripType row, bool mayReadChecklist, bool maySave) => new(
         row.Id,
         row.Code,
         row.Name,
@@ -291,5 +308,6 @@ public static class TripTypeEndpoints
         row.LogisticsSchemaVersion,
         row.SafetySchema,
         row.SafetySchemaVersion,
-        mayReadChecklist ? row.DefaultChecklistId : null);
+        mayReadChecklist ? row.DefaultChecklistId : null,
+        maySave && !mayReadChecklist && row.DefaultChecklistId is not null);
 }
