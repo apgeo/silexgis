@@ -8163,6 +8163,13 @@
     },
     "delete": "Delete this checklist",
     "loadFailed": "The checklists could not be loaded.",
+    "inUse": {
+      "title": "Trip purposes use “{{title}}”",
+      "count_one": "{{count}} trip purpose uses this checklist.",
+      "count": "{{count}} trip purposes use this checklist.",
+      "consequence": "If you delete it, they are left without a checklist, and trips lose the confirmations made against its lines.",
+      "confirm": "Delete the checklist"
+    },
     "changedSinceShown": "Somebody changed this checklist since the page showed it. Look at it again before deleting it.",
     "problems": {
       "openFailed": "That checklist could not be opened. Try again.",

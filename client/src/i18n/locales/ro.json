@@ -8163,6 +8163,13 @@
     },
     "delete": "Șterge această listă",
     "loadFailed": "Listele de verificare nu au putut fi încărcate.",
+    "inUse": {
+      "title": "Scopuri de tură folosesc „{{title}}”",
+      "count_one": "{{count}} scop de tură folosește această listă.",
+      "count": "{{count}} scopuri de tură folosesc această listă.",
+      "consequence": "Dacă o ștergi, acestea rămân fără listă, iar turele pierd confirmările făcute pe liniile ei.",
+      "confirm": "Șterge lista"
+    },
     "changedSinceShown": "Cineva a modificat această listă după ce pagina a afișat-o. Uită-te din nou la ea înainte s-o ștergi.",
     "problems": {
       "openFailed": "Lista nu a putut fi deschisă. Încearcă din nou.",

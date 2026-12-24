@@ -26,8 +26,10 @@ for everybody — it is an ordinary list, and the administrator's edits stand.
 
 Visibility: *Only me · My caving group · Anyone signed in · Everyone.*
 
-To hand one list to one person by name rather than to a whole audience, use the **lock** button on
-its card: it opens the same permissions dialog a trip or a cave has.
+To hand one list to one person or one caving group by name rather than to a whole audience, use the
+**lock** button on its card: it opens the same permissions dialog a trip or a cave has. Whoever you
+hand it to finds it among their checklists; take the entry away and it is gone from there. The button
+is shown to the list's owner and to anybody given *Manage permissions* over it.
 
 > **An administrator's published default is nothing more than a list with a wide audience.**
 > There is no special "official checklist" concept — a list everyone may read is how one is
@@ -37,6 +39,9 @@ its card: it opens the same permissions dialog a trip or a cave has.
 
 A **trip purpose** points at the list trips of that kind work through. So "every survey trip
 works through the survey checklist" is one setting on the purpose, not a step on every trip.
+
+The purposes that ship with SilexGIS start out pointing at **Before a trip**. This is offered once: a
+purpose your administrator has already edited is left as it is, and one set to no list stays without.
 
 ## Using one on a trip
 
@@ -58,7 +63,8 @@ listings.
   see."*
 
 Deleting a checklist loses the confirmations trips made against its lines, and the
-confirmation says so.
+confirmation says so. If trip purposes use the list, you are asked a second time: the question says
+**how many**, and names the ones you may see. Agreeing leaves those purposes with no checklist.
 
 ---
 

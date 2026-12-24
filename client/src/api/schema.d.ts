@@ -7549,7 +7549,7 @@ export interface paths {
         /** Rewrites a list and its lines (Write permission). */
         put: operations["checklistUpdate"];
         post?: never;
-        /** Deletes a list and its lines (Delete permission). */
+        /** Deletes a list and its lines (Delete permission). While trip purposes name it, the request must confirm how many it clears. */
         delete: operations["checklistDelete"];
         options?: never;
         head?: never;
@@ -44634,7 +44634,9 @@ export interface operations {
     };
     checklistDelete: {
         parameters: {
-            query?: never;
+            query?: {
+                clearsTripTypes?: number;
+            };
             header?: never;
             path: {
                 id: string;

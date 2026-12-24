@@ -973,17 +973,23 @@ export function useUpdateChecklist() {
 
 export function useDeleteChecklist() {
   const invalidate = useInvalidateChecklists();
+  const queryClient = useQueryClient();
   return useMutation({
     // The refusal travels whole — its code, its sentence and its members — as every other
-    // write's does. `ifMatch` is the version of the list the person decided to delete.
-    mutationFn: ({ id, ifMatch }: { id: string; ifMatch?: string }) =>
+    // write's does. `ifMatch` is the version of the list the person decided to delete;
+    // `clearsTripTypes` is how many trip purposes they agreed to leave without a list.
+    mutationFn: ({ id, ifMatch, clearsTripTypes }: { id: string; ifMatch?: string; clearsTripTypes?: number }) =>
       unwrapVoid(
         api.DELETE('/api/v1/checklists/{id}', {
-          params: { path: { id } },
+          params: { path: { id }, query: { clearsTripTypes } },
           headers: ifMatch ? { 'If-Match': ifMatch } : undefined,
         }),
       ),
-    onSuccess: () => invalidate(),
+    onSuccess: () => {
+      invalidate();
+      // A purpose that named the list names none now.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.taxonomy('trip-types') });
+    },
   });
 }
 
