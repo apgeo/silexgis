@@ -31,6 +31,19 @@ turns every future addition into an outage of its own making.
 
 ---
 
+## 2026-12-24 — stopping a point cloud's run, and what it did step by step
+
+**Contract version: 1, unchanged. A tool pinned to version 1 keeps working** — one route, two members
+of the status answer and three codes are added, all for point clouds only; the answers for a survey
+tool's upload are byte for byte what they were. No recording was written or rewritten.
+
+- `POST /survey-uploads/{id}/stop` asks a point cloud's queued or running processing to stop. A
+  TopoDroid upload is refused with `survey_upload.stop_not_offered`; a point cloud with no run in hand
+  with `survey_upload.not_running`.
+- The status answer of a point cloud may carry `stopRequested` and `steps`. Both are left out when
+  there is nothing to say.
+- A run that was stopped ends `failed` with `survey_pipeline.stopped`.
+
 ## 2026-11-09 — the limits of a raw recording, in the capabilities answer
 
 **Contract version: 1, unchanged. A tool pinned to version 1 keeps working** — one member is added

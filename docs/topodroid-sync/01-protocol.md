@@ -155,6 +155,8 @@ application/octet-stream`), `{name}` URL-escaped. The answer is `200` (`03-put-f
 | `publicLinkRefusal` | why there is no public link, as a code: `installation-off`, `account-off`, `not-wanted`, `no-share-right`, `protected-cave`, `revoked` (`03-errors.md`); `null` while there is a link, or before the upload is complete |
 | `pointCloud` | `null` for a survey tool's upload and for a point cloud whose header has not been read; otherwise the scan's facts: `modelId`, `pointCount`, `pointFormat`, `lasVersion`, `compressed`, `hasRgb`, `hasIntensity`, `sizeM`, `georeferenced`, `generatingSoftware`; once a worker has estimated it `estimate` (`{ full, voxels[] }` of `{ voxelCm, points, estimatedTileBytes, estimatedSeconds }`) and `advice` (`{ level: none \| warn \| advise, suggestedVoxelCm, warnPoints, advisePoints, warnTileBytes }`); once tiled `tileBytes`, `tileCount`, `tilerVersion`, `displayVoxelM`, `displayEveryNth`, `displayPointCount`. `crs`, `min`, `max` and `originShift` are sent only to a reader holding the cave's exact location. A run whose estimate puts the cloud over the thresholds, with no `display` chosen, ends `succeeded` at `downsample` with "Estimated: … Choose how much to show, then run again." and tiles nothing until a rerun chooses (§7) |
 | `olderVersions` | `{ count, sizeBytes, warn, warnBytes, keepVersions }` — what the survey's versions older than its newest still hold of their runs' outputs (`count` versions, `sizeBytes` in all, counting each stored output's and log's current revision). `warn` is `true` when that is past the installation's warning size `warnBytes` (`SILEXGIS__SurveyUploads__OlderVersionsWarnMegabytes`, 500 MB by default; `null` when it never warns); `keepVersions` is `SILEXGIS__SurveyUploads__KeepArtefactVersions` (`0` keeps every version's outputs, `1` only the newest's). The same on every version of one survey. A tool that shows it says the size and that the installation's administrator decides how many versions keep their outputs |
+| `stopRequested` | `true` while a point cloud's run that somebody asked to stop (`POST …/stop`, §7) has not ended yet; left out otherwise |
+| `steps` | what a point cloud's last run did, in order: `stepId`, `status` (`running`, `succeeded`, `kept` from an earlier run, `failed`, `stopped`, `lost` when it was given up), `attempt`, `startedAt`, `finishedAt`, `seconds`, `tool`, `toolVersion`, `errorCode`. A step tried twice is listed twice. Left out for a survey tool's upload and for a run that has not come to a step |
 | `createdAt`, `expiresAt`, `startedAt`, `finishedAt` | the upload's times |
 
 **`contentUrl` is a signed, short-lived download address** (`/api/v1/files/{id}/content?token=…`):
@@ -220,6 +222,14 @@ running with; a bare body reuses everything that still matches. A `display` the 
 refuses answers `400` `survey_upload.display_invalid`. The same `display` may be sent with
 `POST /survey-uploads` to decide ahead of the estimate.
 
+**Stopping a point cloud's run — `POST /survey-uploads/{id}/stop`.** No body; answers `202` with the
+status body. A run still in the queue has ended by then; one that is running ends within seconds, and
+until it does the body carries `stopRequested: true`. It ends `failed` with
+`survey_pipeline.stopped`: what its finished steps made is kept, and a rerun goes on from there. A run
+that was at its very end when the stop came may still end `succeeded`. Asked again while the run is
+ending, it answers the same. Refused for anything but a point cloud (`stop_not_offered`) and when no
+run is queued or running (`not_running`). Needs write access to the cave, as a rerun does.
+
 ## 8. Listing — `GET /survey-uploads`
 
 For the tool's *import from SilexGIS* and for the web (`09-list`). Query: `caveId`, `caveSurveyId`,
@@ -242,7 +252,7 @@ answered `404` like an upload that never existed, and it is absent from the list
 may still read the cave — `status`, `stage`, `progress`, `message`, `error` and the rest of the
 run's state, with everything that would place the survey withheld: every `contentUrl` (artefacts and
 files) and `publicLink` are `null`, and so is `logTail`. Every other route — the list, sending,
-completing, running again, abandoning, the public-link routes — still answers them `404`. Changing an upload — sending a file, completing, abandoning, running again — needs write
+completing, running again, stopping, abandoning, the public-link routes — still answers them `404`. Changing an upload — sending a file, completing, abandoning, running again, stopping — needs write
 access to the cave as well.
 
 ## 10. The public link

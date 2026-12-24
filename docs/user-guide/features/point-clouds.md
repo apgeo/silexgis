@@ -94,6 +94,12 @@ for an uploaded cloud: estimating, thinning if needed, tiling.
 - A run **survives a restart of the server**: it goes on from the step it was in, and finished steps
   are not repeated. When it is the processing worker that was stopped in the middle of a step, the step
   is tried once more; stopped a second time, the run ends as **interrupted** and can be started again.
+- A run can be **stopped**: **Stop** on the upload's status page ends one that is waiting its turn at
+  once, and one that is working within seconds. What the finished steps made is kept, and **Run again**
+  goes on from there; the step that was running starts from its beginning. Whoever may start the
+  processing may stop it, and the person who uploaded the scan is told when somebody else did.
+- **Processing steps**, on the same page, lists what the last run did: each step, how it went, how
+  long it took and the program's version. A step kept from an earlier run says so.
 
 Processing a raw recording needs the installation's HDMapping worker, which is optional. Where it is
 not running, the upload is kept and ends with a note saying that processing is not available here —

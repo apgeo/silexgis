@@ -100,6 +100,13 @@ pentru un nor încărcat: estimare, rărire dacă e nevoie, împărțire în dal
   terminați nu se repetă. Dacă cel oprit în mijlocul unui pas este serviciul de procesare, pasul mai
   este încercat o dată; oprit a doua oară, procesarea se încheie ca **întreruptă** și poate fi pornită
   din nou.
+- O procesare poate fi **oprită**: **Oprește**, pe pagina de stare a încărcării, o încheie pe loc pe
+  cea care își așteaptă rândul și în câteva secunde pe cea care lucrează. Ce au produs pașii terminați
+  se păstrează, iar **Rulează din nou** continuă de acolo; pasul în curs se ia de la început. Cine
+  poate porni procesarea o poate și opri, iar cel care a încărcat scanarea este anunțat când a oprit-o
+  altcineva.
+- **Pașii procesării**, pe aceeași pagină, arată ce a făcut ultima rulare: fiecare pas, cum a mers,
+  cât a durat și versiunea programului. Un pas păstrat dintr-o rulare anterioară spune acest lucru.
 
 Procesarea unei înregistrări brute are nevoie de serviciul HDMapping al instalării, care este
 opțional. Acolo unde nu rulează, încărcarea este păstrată și se încheie cu o notă care spune că

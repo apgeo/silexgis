@@ -48,7 +48,8 @@ long part — roughly as long as the recording itself, sometimes more. Then the 
 checked, estimated and tiled.
 
 You do not need to watch it: close the page and come back later — the cave's **Surveys** card shows
-the scan and where its run stands.
+the scan and where its run stands. Started it with the wrong settings? **Stop** on the status page
+ends the run and keeps what is finished.
 
 ## Step 3 — Choose how much to show
 

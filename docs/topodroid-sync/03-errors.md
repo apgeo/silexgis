@@ -74,6 +74,8 @@ problem (`errors` keyed by member) before any of the above.
 | `survey_upload.not_completed` | 409 | `rerun` | the upload never completed |
 | `survey_upload.run_in_progress` | 409 | `rerun` | a run is already queued or running. `11-errors/run-in-progress` |
 | `survey_upload.output_unknown` | 400 | `rerun` | as for opening |
+| `survey_upload.stop_not_offered` | 409 | `stop` | the upload is not a point cloud; a survey's run takes minutes and is not stopped |
+| `survey_upload.not_running` | 409 | `stop` | no run of the point cloud is queued or running |
 | `survey_upload.not_found` | 404 | all | the upload is not one the account may see. Its uploader, who may still read the cave but no longer place it exactly, is answered on `GET /survey-uploads/{id}` with the run's state and every link withheld (`01-protocol.md`, "Who sees what") — and `404` on every other route |
 
 `complete` repeated on a completed upload answers `202` with where it stands; `DELETE` repeated on
@@ -118,6 +120,7 @@ result screen, which opens them with its access key:
 | `survey_pipeline.archive_too_large` | `unpack` | over 10,000 entries, more unpacked bytes than the installation allows, or an entry that inflates suspiciously (over 200:1) |
 | `survey_pipeline.point_cloud_invalid` | `inspect` | the file of a `pointcloud` upload is not a LAS or LAZ file the server can read: not the `LASF` signature, a version outside 1.0–1.4, a header shorter than its version requires, a file that ends before its point data, or counts, scales or extents that contradict each other; `errorMessage` says which |
 | `survey_pipeline.storage_insufficient` | `downsample`, `tile` | a point-cloud run (or one step of it) was not started because what it is estimated to write does not fit — under the uploader's quota, the installation's cap, the scans' cap, or on the disk of the file store or of the worker. The whole run's need — the thinned copy and the tiles together — is checked before its first step that writes anything, so a run that will not fit stores nothing; each step is checked again before it starts. `errorMessage` says how many bytes are missing. *Rerun* once room has been made |
+| `survey_pipeline.stopped` | any | a person stopped a point cloud's run (`POST …/stop`). Not a fault: what its finished steps made is kept, and running the upload again goes on from there |
 | `survey_pipeline.unexpected` | any | a defect on the server; its log holds the detail. Also what a run is failed with when the server lost it on every attempt it allows (the process running it died each time): `stage` and `progress` stay where it had got to, and it can be run again |
 
 Sent by a server that compiles: `survey_pipeline.source_missing` (compiling asked for, no `.th`
