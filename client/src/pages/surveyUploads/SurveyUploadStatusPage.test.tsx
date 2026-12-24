@@ -13,6 +13,7 @@ import type { SurveyUpload } from '../../api/hooks.ts';
  */
 
 const rerunMutate = vi.fn();
+const stopMutate = vi.fn();
 const mintMutate = vi.fn();
 const revokeMutate = vi.fn();
 let upload: SurveyUpload | undefined;
@@ -30,6 +31,7 @@ vi.mock('../../api/hooks.ts', async () => {
     useCaveSummary: () => ({ data: { permissions: { canWrite } } }),
     useStorageRoom: () => ({ data: undefined }),
     useRerunSurveyUpload: () => ({ mutateAsync: rerunMutate, isPending: false }),
+    useStopSurveyUpload: () => ({ mutateAsync: stopMutate, isPending: false }),
     // The scan card's "make a surface" asks for the cave's models to know whether the scan is placed.
     useSurveyModels: () => ({ data: [], isPending: false }),
     useMakeScanSurface: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -77,6 +79,10 @@ function made(over: Partial<SurveyUpload> = {}): SurveyUpload {
   } as SurveyUpload;
 }
 
+const scanFiles = [
+  { name: 'scan.laz', role: 'archive', status: 'stored', declaredSize: 4096, receivedSize: 4096, sha256: null, refusalCode: null, sourceId: null, documentId: null, contentUrl: null },
+] as SurveyUpload['files'];
+
 function show() {
   return render(
     <App>
@@ -92,6 +98,7 @@ function show() {
 beforeEach(() => {
   groups = [];
   rerunMutate.mockReset().mockResolvedValue(undefined);
+  stopMutate.mockReset().mockResolvedValue(undefined);
   mintMutate.mockReset().mockResolvedValue(undefined);
   revokeMutate.mockReset().mockResolvedValue(undefined);
   upload = made();
@@ -292,6 +299,85 @@ describe('the upload status page', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Run again' })).toHaveLength(2));
     fireEvent.click(screen.getAllByRole('button', { name: 'Run again' })[1]!);
     await waitFor(() => expect(rerunMutate).toHaveBeenCalledWith({ id: 'u1' }));
+  });
+
+  it('offers to stop a scan that waits or runs, to someone who may write, and nothing else', () => {
+    for (const [over, writer, offered] of [
+      [{ status: 'queued', stage: null, files: scanFiles }, true, true],
+      [{ status: 'running', stage: 'tile', files: scanFiles }, true, true],
+      [{ status: 'running', stage: 'tile', files: scanFiles }, false, false],
+      [{ status: 'succeeded', stage: 'store', files: scanFiles }, true, false],
+      [{ status: 'failed', stage: 'tile', files: scanFiles }, true, false],
+      [{ status: 'receiving', stage: null, files: scanFiles }, true, false],
+      // A survey's run is over in minutes and is not stopped.
+      [{ status: 'running', stage: 'compile' }, true, false],
+    ] as [Partial<SurveyUpload>, boolean, boolean][]) {
+      canWrite = writer;
+      upload = made({ message: null, ...over });
+      show();
+      expect(screen.queryAllByTestId('survey-upload-stop'), `${over.status} ${writer}`).toHaveLength(offered ? 1 : 0);
+      cleanup();
+    }
+  });
+
+  it('stops a scan once asked, and shows that it is stopping until it has', async () => {
+    upload = made({ status: 'running', stage: 'tile', message: null, files: scanFiles });
+    show();
+    fireEvent.click(screen.getByTestId('survey-upload-stop'));
+    expect(stopMutate).not.toHaveBeenCalled();
+    expect(await screen.findByText('What is finished is kept. The step that is running starts from the beginning next time.')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Stop' })[1]!);
+    await waitFor(() => expect(stopMutate).toHaveBeenCalledWith('u1'));
+
+    cleanup();
+    upload = made({ status: 'running', stage: 'tile', message: null, files: scanFiles, stopRequested: true });
+    show();
+    expect(screen.getByTestId('survey-upload-stop')).toBeDisabled();
+    expect(screen.getByTestId('survey-upload-stop')).toHaveTextContent('Stopping…');
+  });
+
+  it('says why a scan could not be stopped', async () => {
+    stopMutate.mockRejectedValue(new ApiError(409, 'survey_upload.not_running'));
+    upload = made({ status: 'running', stage: 'tile', message: null, files: scanFiles });
+    show();
+    fireEvent.click(screen.getByTestId('survey-upload-stop'));
+    await screen.findByText(/What is finished is kept/);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Stop' })[1]!);
+    expect(await screen.findByText('The processing of this scan has already ended.')).toBeInTheDocument();
+  });
+
+  it("lists what a scan's last run did, to every reader, and no list for a scan that has none", () => {
+    const step = { attempt: 1, startedAt: '2026-10-25T10:00:00Z', finishedAt: '2026-10-25T10:00:30Z', seconds: null, tool: null, toolVersion: null, errorCode: null };
+    canWrite = false;
+    upload = made({
+      status: 'failed',
+      stage: 'tile',
+      message: null,
+      files: scanFiles,
+      error: { code: 'survey_pipeline.stopped', message: null },
+      steps: [
+        { ...step, stepId: 'pointcloud.estimate', status: 'kept' },
+        { ...step, stepId: 'pointcloud.downsample', status: 'succeeded', seconds: 4000, tool: 'laspy', toolVersion: '2.6.1' },
+        { ...step, stepId: 'py3dtiles.tile', status: 'failed', errorCode: 'survey_pipeline.worker_interrupted' },
+        { ...step, stepId: 'py3dtiles.tile', status: 'stopped', attempt: 2 },
+        { ...step, stepId: 'somebody.new', status: 'running', finishedAt: null },
+      ],
+    });
+    show();
+    const rows = within(screen.getByTestId('scan-steps')).getAllByRole('row').slice(1).map((row) =>
+      within(row).queryAllByRole('cell').map((cell) => cell.textContent));
+    expect(rows.filter((cells) => cells.length === 4 && cells[0] !== '')).toEqual([
+      ['Estimate of what thinning keeps', 'Kept from an earlier run', '—', '—'],
+      ['Thinning', 'Done', '1 h 6 min', 'laspy 2.6.1'],
+      ['Tiling', 'Failed', '30 s', '—'],
+      ['Tilingsecond try', 'Stopped', '30 s', '—'],
+      ['somebody.new', 'Running', '—', '—'],
+    ]);
+
+    cleanup();
+    upload = made({ files: scanFiles });
+    show();
+    expect(screen.queryByTestId('scan-steps')).toBeNull();
   });
 
   it('shows a public link in full with copy, and withdraws it only after confirmation', async () => {

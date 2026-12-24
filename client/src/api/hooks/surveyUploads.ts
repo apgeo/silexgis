@@ -30,6 +30,8 @@ export type SurveyUploadPointCloudPictures = components['schemas']['SurveyUpload
 export type SurveyUploadPointCloudEstimateRow = components['schemas']['SurveyUploadPointCloudEstimateRowDto'];
 export type SurveyUploadDisplayRequest = components['schemas']['SurveyUploadDisplayRequest'];
 export type SurveyUploadExternalWait = components['schemas']['SurveyUploadExternalWaitDto'];
+/** One try at a step of a scan's last run. */
+export type SurveyUploadStep = components['schemas']['SurveyUploadStepDto'];
 
 /** How often an unfinished upload is asked about, in milliseconds. */
 export const SURVEY_UPLOAD_POLL_MS = 2000;
@@ -452,6 +454,22 @@ export function useRerunSurveyUpload() {
           body: { pipeline: pipeline ?? null, display: display ?? null, fromStep: fromStep ?? null },
         }),
       ),
+    onSuccess: (upload) => {
+      queryClient.setQueryData(queryKeys.surveyUpload(upload.id), upload);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.caveSurveys(upload.cave.id) });
+    },
+  });
+}
+
+/**
+ * Asks a scan's queued or running processing to stop. The answer is the upload as it now stands —
+ * ended, or asked to stop and still running for a moment — and the page goes on polling until it ends.
+ */
+export function useStopSurveyUpload() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(api.POST('/api/v1/survey-uploads/{id}/stop', { params: { path: { id } } })),
     onSuccess: (upload) => {
       queryClient.setQueryData(queryKeys.surveyUpload(upload.id), upload);
       void queryClient.invalidateQueries({ queryKey: queryKeys.caveSurveys(upload.cave.id) });

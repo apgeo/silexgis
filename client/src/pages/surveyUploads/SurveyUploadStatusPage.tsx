@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BarChartOutlined, DownloadOutlined, ExportOutlined, ReloadOutlined } from '@ant-design/icons';
+import { BarChartOutlined, DownloadOutlined, ExportOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
 import { Alert, App, Breadcrumb, Card, Descriptions, Empty, Flex, Popconfirm, Skeleton, Table, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -22,6 +22,7 @@ import {
   useRefreshCaveWhenUploadSettles,
   useRerunSurveyUpload,
   useRevokeSurveyUploadPublicLink,
+  useStopSurveyUpload,
   useSurveyUpload,
   useSurveyUploadPreferences,
   type PointCloudDisplayChoice,
@@ -29,6 +30,7 @@ import {
   type SurveyUploadFile,
 } from '../../api/hooks.ts';
 import PointCloudCard from '../../components/surveyUploads/PointCloudCard.tsx';
+import ScanStepsTable from '../../components/surveyUploads/ScanStepsTable.tsx';
 import StorageRoomSummary from '../../components/storage/StorageRoomSummary.tsx';
 import { originalBytesOf, runAddsBytes } from '../../components/storage/storageFigures.ts';
 import SurveyUploadProgressPanel from '../../components/surveyUploads/SurveyUploadProgress.tsx';
@@ -47,7 +49,9 @@ import { DOWNLOAD_BUTTON, FONT_SIZE } from '../../theme.ts';
  * found" as one that never existed.
  *
  * Stages are drawn with their state only: the upload's answer carries no time per stage, so none
- * can be shown.
+ * can be shown. What a scan's last run did is listed under them step by step, with times: its steps
+ * run for hours, and are what somebody who thinks of stopping it wants to know. Stopping is offered
+ * for scans alone — a survey's run is over in minutes — and to those who may run it again.
  *
  * The log tail, the files' download links and the artefacts' addresses are drawn only when the
  * server sent them. It sends the log to people who may write the cave; to the person who sent the
@@ -96,6 +100,7 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
   const rerun = useRerunSurveyUpload();
+  const stop = useStopSurveyUpload();
   const when = (value: string | null) => (value ? new Date(value).toLocaleString(i18n.language) : '—');
   const unsettled = surveyUploadUnsettled(upload.status);
   const ended = upload.status === 'succeeded' || upload.status === 'failed';
@@ -112,6 +117,8 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
   // reached from the scan on the cave page, so the viewer button of a survey archive is not drawn.
   const pointCloud = surveyUploadIsPointCloud(upload);
   const recording = pointCloud && surveyUploadIsRecording(upload);
+  const canStop = canWrite && pointCloud && (upload.status === 'queued' || upload.status === 'running');
+  const stopping = upload.stopRequested === true;
 
   const view = {
     status: upload.status,
@@ -121,12 +128,21 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
     stages: surveyUploadStageStates({ status: upload.status, stage: upload.stage, compile: upload.compile, pointCloud, recording }),
     artefacts: upload.artefacts,
     awaitingExternal: surveyUploadAwaitingExternal(upload),
+    stopping,
   };
 
   const onRerun = async () => {
     try {
       await rerun.mutateAsync({ id: upload.id });
       message.success(t('surveyUploads.page.rerunStarted'));
+    } catch (error) {
+      message.error(surveyUploadRequestErrorText(error, t));
+    }
+  };
+
+  const onStop = async () => {
+    try {
+      await stop.mutateAsync(upload.id);
     } catch (error) {
       message.error(surveyUploadRequestErrorText(error, t));
     }
@@ -174,6 +190,23 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
             <Button icon={<ReloadOutlined />}>{t('surveyUploads.page.rerunInRepositories')}</Button>
           </Link>
         )}
+        {canStop &&
+          (stopping ? (
+            <Button icon={<StopOutlined />} loading disabled data-testid="survey-upload-stop">
+              {t('surveyUploads.stop.stopping')}
+            </Button>
+          ) : (
+            <Popconfirm
+              title={t('surveyUploads.stop.confirm')}
+              description={t('surveyUploads.stop.explain')}
+              okText={t('surveyUploads.stop.button')}
+              onConfirm={() => void onStop()}
+            >
+              <Button icon={<StopOutlined />} loading={stop.isPending} data-testid="survey-upload-stop">
+                {t('surveyUploads.stop.button')}
+              </Button>
+            </Popconfirm>
+          ))}
         {canRerun && !pointCloud && (
           <Button
             icon={<ReloadOutlined />}
@@ -218,7 +251,10 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
           <Alert type="info" showIcon title={t('pipelines.publish.adoptedOnVersion')} data-testid="survey-upload-model-taken-over" />
         )}
         <Card size="small" title={t('surveyUploads.page.progressTitle')}>
-          <SurveyUploadProgressPanel view={view} logShown={logShown} />
+          <Flex vertical gap={16}>
+            <SurveyUploadProgressPanel view={view} logShown={logShown} canRerun={canRerun} />
+            {upload.steps && upload.steps.length > 0 && <ScanStepsTable steps={upload.steps} />}
+          </Flex>
         </Card>
 
         {pointCloud && (

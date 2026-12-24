@@ -8364,6 +8364,41 @@
     "createdAt": "Creat"
   },
   "surveyUploads": {
+    "stop": {
+      "button": "Oprește",
+      "confirm": "Oprești procesarea?",
+      "explain": "Ce s-a terminat se păstrează. Pasul în curs va fi luat de la început data viitoare.",
+      "stopping": "Se oprește…",
+      "status": "Oprit",
+      "stoppedRerun": "Procesarea a fost oprită. „Rulează din nou” continuă de la ultimul pas terminat."
+    },
+    "steps": {
+      "title": "Pașii procesării",
+      "step": "Pas",
+      "state": "Cum a mers",
+      "duration": "Durată",
+      "program": "Program",
+      "secondTry": "a doua încercare",
+      "states": {
+        "running": "În curs",
+        "succeeded": "Terminat",
+        "kept": "Păstrat dintr-o rulare anterioară",
+        "failed": "Eșuat",
+        "stopped": "Oprit",
+        "lost": "Neterminat"
+      },
+      "names": {
+        "odometry": "Odometrie",
+        "export": "Exportul norului de puncte",
+        "check": "Verificarea exportului",
+        "centreline": "Linia centrală, din traseul scanerului",
+        "raster": "Imaginile de plan și profil",
+        "estimate": "Estimarea a ce păstrează rărirea",
+        "downsample": "Rărire",
+        "tile": "Împărțire în dale",
+        "surface": "Suprafața pereților"
+      }
+    },
     "stages": {
       "archive": "Arhivare",
       "unpack": "Citirea arhivei",
@@ -8566,6 +8601,9 @@
       "workerSilent": "Lucrarea a fost lăsată procesului care prelucrează scanări și nimic nu a preluat-o în timpul permis. Întreabă un administrator dacă procesul rulează, apoi rulează din nou.",
       "workerFailed": "Procesul care prelucrează scanări a preluat lucrarea și a raportat că a eșuat sau a fost oprit. Rulează din nou; dacă eșuează la fel, întreabă un administrator.",
       "workerTimeout": "Prelucrarea a durat mai mult decât permite această instalare pentru o lucrare.",
+      "stopped": "Procesarea a fost oprită. Ce au produs pașii terminați se păstrează.",
+      "stopNotOffered": "Doar procesarea unei scanări poate fi oprită.",
+      "notRunning": "Procesarea acestei scanări s-a încheiat deja.",
       "workerInterrupted": "Procesul care prelucrează scanări a fost oprit în timp ce rula, iar rezultatele scrise pe jumătate nu sunt folosite. Rulează din nou încărcarea pentru a relua pasul de la început.",
       "exportInvalid": "Norul de puncte făcut din înregistrare nu a trecut verificarea, așa că nu s-a construit nimic pe el. Rulează din nou; dacă eșuează la fel, înregistrarea poate fi deteriorată.",
       "surfaceUnplaced": "Suprafața a fost făcută, dar nu a fost salvată: scanarea nu mai e plasată sau peștera aleasă pentru ea nu mai există. Plasează scanarea și fă din nou suprafața.",

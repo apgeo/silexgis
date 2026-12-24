@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { TerrainBuild, TerrainBuildPhase, TerrainBuildStatus } from '../../../api/hooks.ts';
+import { formatDuration } from '../../../components/duration.ts';
 import type { TerrainBbox } from './terrainArea.ts';
 
 /** How many builds a page of the list holds. Shared so the page above it asks for the same page. */
@@ -233,29 +234,14 @@ export function geometryBbox(geometry: { coordinates?: unknown } | null): Terrai
   return seen ? [bounds.west, bounds.south, bounds.east, bounds.north] : null;
 }
 
-/**
- * How long a build took, or how long it has been going.
- *
- * The units are written as symbols rather than words because a bake ranges from eleven seconds to
- * several hours and the row has to stay narrow either way; "s", "min" and "h" read the same in
- * every language this application ships in, which is why this one string is not translated.
- */
+/** How long a build took, or how long it has been going. */
 export function formatBuildDuration(build: TerrainBuild, now: number = Date.now()): string | null {
   if (build.startedAt === null) {
     return null;
   }
   const started = Date.parse(build.startedAt);
   const ended = build.finishedAt === null ? now : Date.parse(build.finishedAt);
-  const seconds = Math.max(0, Math.round((ended - started) / 1000));
-  if (seconds < 60) {
-    return `${seconds} s`;
-  }
-  if (seconds < 3600) {
-    return `${Math.floor(seconds / 60)} min`;
-  }
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
+  return formatDuration((ended - started) / 1000);
 }
 
 /**

@@ -8364,6 +8364,41 @@
     "createdAt": "Made"
   },
   "surveyUploads": {
+    "stop": {
+      "button": "Stop",
+      "confirm": "Stop the processing?",
+      "explain": "What is finished is kept. The step that is running starts from the beginning next time.",
+      "stopping": "Stopping…",
+      "status": "Stopped",
+      "stoppedRerun": "Stopped. “Run again” goes on from the last finished step."
+    },
+    "steps": {
+      "title": "Processing steps",
+      "step": "Step",
+      "state": "How it went",
+      "duration": "Time",
+      "program": "Program",
+      "secondTry": "second try",
+      "states": {
+        "running": "Running",
+        "succeeded": "Done",
+        "kept": "Kept from an earlier run",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "lost": "Not finished"
+      },
+      "names": {
+        "odometry": "Odometry",
+        "export": "Export of the point cloud",
+        "check": "Check of the export",
+        "centreline": "Centreline from the scanner’s path",
+        "raster": "Plan and profile pictures",
+        "estimate": "Estimate of what thinning keeps",
+        "downsample": "Thinning",
+        "tile": "Tiling",
+        "surface": "Surface of the walls"
+      }
+    },
     "stages": {
       "archive": "Archiving",
       "unpack": "Reading the archive",
@@ -8566,6 +8601,9 @@
       "workerSilent": "The job was left for the scan-processing worker and nothing took it up in the time allowed. Ask an administrator whether the worker is running, then run it again.",
       "workerFailed": "The scan-processing worker took the job and reported that it failed or was stopped. Run it again; if it fails the same way, ask an administrator.",
       "workerTimeout": "Processing took longer than this installation allows one job.",
+      "stopped": "The processing was stopped. What its finished steps made is kept.",
+      "stopNotOffered": "Only the processing of a scan can be stopped.",
+      "notRunning": "The processing of this scan has already ended.",
       "workerInterrupted": "The scan-processing worker was stopped while it ran, and its half-written results are not used. Run the upload again to start the step afresh.",
       "exportInvalid": "The point cloud made from the recording failed its check, so nothing was built on it. Run it again; if it fails the same way, the recording may be damaged.",
       "surfaceUnplaced": "The surface was made but not saved: the scan is no longer placed, or the cave chosen for it is gone. Place the scan and make the surface again.",
