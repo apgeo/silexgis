@@ -132,6 +132,7 @@ public sealed class DocumentPurgeHandler(
                 ["PlacePoint"] = pins,
                 [nameof(ResLinkMember)] = memberships,
             });
+            await CascadeHistory.StageAsync<Document>(db, [documentId], ct);
             db.AuditEntries.Add(new AuditEntry
             {
                 Action = AuditActions.Deleted,
