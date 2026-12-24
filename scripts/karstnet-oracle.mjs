@@ -13,8 +13,19 @@
 //   node scripts/karstnet-oracle.mjs            regenerate the goldens in place, then inspect and commit
 //   node scripts/karstnet-oracle.mjs --check    regenerate into a scratch directory and fail on any drift
 //
+//   node scripts/karstnet-oracle.mjs --local <dir>
+//                                              build the networks that may not be committed, in <dir>
+//
 // --check is the form a gate runs. It answers one question: do the committed goldens still say
 // what the pinned reference implementation says. It never writes into the repository.
+//
+// --local is for the three further published networks the reference implementation ships since
+// 2.0 (Migovec, Rêve Éveillé, Seefeldhöhle). Their licence, CC BY-NC-SA 4.0, does not fit this
+// repository, so they are never committed: the reference implementation's own repository is
+// fetched at a pinned commit into <dir>/karstnet, each network is read with its own reader and
+// written as a node/link pair beside its golden in <dir>/networks, and the .NET suite compares
+// against them when SILEXGIS_KARSTNET_LOCAL_DIR names that folder. Without the variable those
+// cases are reported as skipped, never as passed. <dir> belongs outside the working tree.
 //
 // Everything is pinned — the base image by digest, the interpreter by that image, and every
 // Python package including the transitive ones by scripts/karstnet-oracle/requirements.txt,
@@ -26,9 +37,9 @@
 // database and geospatial client tools in containers applies here.
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -57,9 +68,18 @@ const FIXTURE_DIR = join(
   'Karstnet',
 );
 
-const check = process.argv.includes('--check');
+// The reference implementation's repository at the commit that is release 2.0.2 (the release has
+// no tag there). The local networks are read from its documentation's data folder.
+const KARSTNET_REPOSITORY = 'https://github.com/karstnet/karstnet.git';
+const KARSTNET_COMMIT = '8aaa6db135e5bd7119e2fc4f42bb97d657a29ff4';
 
-function run(workDir) {
+const check = process.argv.includes('--check');
+const localIndex = process.argv.indexOf('--local');
+const localDir = localIndex >= 0 ? process.argv[localIndex + 1] : undefined;
+
+const INSTALL = 'pip -q install --no-cache-dir --no-deps --target /tmp/pylib -r /oracle/requirements.txt';
+
+function run(workDir, inside = `${INSTALL} && MPLBACKEND=Agg PYTHONPATH=/tmp/pylib python /oracle/oracle.py /work ${NETWORKS.join(' ')}`, mounts = []) {
   // Written back as the invoking user where the platform has one, so a regeneration does not
   // leave root-owned files in the working tree.
   const asUser =
@@ -67,12 +87,8 @@ function run(workDir) {
       ? ['--user', `${process.getuid()}:${process.getgid()}`]
       : [];
 
-  // No display and no GPU: the reference library builds a matplotlib figure on import.
-  const inside = [
-    'pip -q install --no-cache-dir --no-deps --target /tmp/pylib -r /oracle/requirements.txt',
-    `MPLBACKEND=Agg PYTHONPATH=/tmp/pylib python /oracle/oracle.py /work ${NETWORKS.join(' ')}`,
-  ].join(' && ');
-
+  // No display and no GPU: the reference library builds a matplotlib figure on import, which is
+  // why every command run inside sets MPLBACKEND=Agg.
   const args = [
     'run',
     '--rm',
@@ -83,6 +99,7 @@ function run(workDir) {
     `${ORACLE_DIR}:/oracle:ro`,
     '-v',
     `${workDir}:/work`,
+    ...mounts.flatMap((mount) => ['-v', mount]),
     IMAGE,
     'sh',
     '-c',
@@ -111,7 +128,55 @@ function goldenNames() {
     .sort();
 }
 
-if (check) {
+function git(args, cwd) {
+  const result = spawnSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+  if (result.error && result.error.code === 'ENOENT') {
+    console.error('git was not found on PATH; the local networks cannot be fetched without it.');
+    process.exit(2);
+  }
+  if (result.status !== 0) {
+    console.error(`git ${args.join(' ')} failed (exit ${result.status}).`);
+    process.exit(result.status ?? 1);
+  }
+  return result.stdout.trim();
+}
+
+if (localIndex >= 0) {
+  if (!localDir || localDir.startsWith('--')) {
+    console.error('--local needs a folder outside the working tree, for example /srv/data/karstnet-local.');
+    process.exit(2);
+  }
+  const root = resolve(localDir);
+  if (root === repoRoot || root.startsWith(repoRoot + sep)) {
+    console.error('The local networks may not be written inside the working tree: their licence keeps them out of it.');
+    process.exit(2);
+  }
+
+  const checkout = join(root, 'karstnet');
+  if (!existsSync(join(checkout, '.git'))) {
+    mkdirSync(checkout, { recursive: true });
+    git(['init', '--quiet'], checkout);
+    git(['fetch', '--quiet', '--depth', '1', KARSTNET_REPOSITORY, KARSTNET_COMMIT], checkout);
+    git(['checkout', '--quiet', 'FETCH_HEAD'], checkout);
+  }
+  const head = git(['rev-parse', 'HEAD'], checkout);
+  if (head !== KARSTNET_COMMIT) {
+    console.error(`${checkout} is at ${head}, not the pinned ${KARSTNET_COMMIT}. Remove it and run again.`);
+    process.exit(1);
+  }
+
+  const networks = join(root, 'networks');
+  mkdirSync(networks, { recursive: true });
+  run(
+    networks,
+    `${INSTALL} && MPLBACKEND=Agg PYTHONPATH=/tmp/pylib python /oracle/local_networks.py /src /work`,
+    [`${join(checkout, 'docs', 'source', 'data')}:/src:ro`],
+  );
+
+  console.log(`Wrote the local networks and their goldens to ${networks}.`);
+  console.log('Compare the .NET figures against them with:');
+  console.log(`  SILEXGIS_KARSTNET_LOCAL_DIR=${networks} dotnet test server/tests/SilexGis.Api.Tests/SilexGis.Api.Tests.csproj --filter "FullyQualifiedName~SurveyTopologyTests"`);
+} else if (check) {
   const scratch = mkdtempSync(join(tmpdir(), 'karstnet-oracle-'));
   try {
     for (const network of NETWORKS) {

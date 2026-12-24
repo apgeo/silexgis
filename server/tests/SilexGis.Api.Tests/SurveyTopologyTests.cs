@@ -43,8 +43,69 @@ public class SurveyTopologyTests
     public void The_figures_match_the_reference_implementation_on_the_published_networks(
         string network, string goldenName)
     {
-        var golden = Golden(goldenName);
-        var measured = Measure(ReferenceNetwork(network));
+        var directory = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Karstnet");
+        MatchesReference(Golden(directory, goldenName), ReferenceNetwork(directory, network));
+    }
+
+    /// <summary>
+    /// The folder of reference networks kept on the developer's machine only, as written by
+    /// <c>node scripts/karstnet-oracle.mjs --local &lt;dir&gt;</c> into <c>&lt;dir&gt;/networks</c>.
+    /// </summary>
+    private const string LocalNetworksVariable = "SILEXGIS_KARSTNET_LOCAL_DIR";
+
+    private const string NoLocalNetworks = "(no local networks)";
+
+    /// <summary>
+    /// Every network in the local folder, by name, or one placeholder row when the folder is not
+    /// named — a theory with no rows is an error rather than a skip, and the skip has to be seen.
+    /// </summary>
+    public static TheoryData<string> LocalNetworks()
+    {
+        var directory = Environment.GetEnvironmentVariable(LocalNetworksVariable);
+        var data = new TheoryData<string>();
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            data.Add(NoLocalNetworks);
+            return data;
+        }
+
+        foreach (var nodes in Directory.GetFiles(directory, "*_nodes.dat").Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(nodes);
+            data.Add(name[..^"_nodes.dat".Length]);
+        }
+
+        if (data.Count == 0)
+        {
+            data.Add(NoLocalNetworks);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The same comparison over the further published networks the reference implementation ships
+    /// since its 2.0 release — a large one with long loops, a small one, and one with many shafts.
+    /// Their licence keeps them out of this repository, so they live on the developer's machine and
+    /// these cases run only where that folder is named; elsewhere each is reported as skipped,
+    /// never as passed.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LocalNetworks))]
+    public void The_figures_match_the_reference_implementation_on_the_local_networks(string network)
+    {
+        Assert.SkipWhen(
+            network == NoLocalNetworks,
+            $"{LocalNetworksVariable} names no folder of local reference networks; "
+            + "build one with: node scripts/karstnet-oracle.mjs --local <dir>");
+
+        var directory = Environment.GetEnvironmentVariable(LocalNetworksVariable)!;
+        MatchesReference(
+            Golden(directory, network.ToLowerInvariant()), ReferenceNetwork(directory, network));
+    }
+
+    private static void MatchesReference(JsonElement golden, CaveModel network)
+    {
+        var measured = Measure(network);
         measured.ShouldNotBeNull();
 
         var complete = golden.GetProperty("completeGraph");
@@ -325,8 +386,8 @@ public class SurveyTopologyTests
         {
             "maze" => Maze(),
             "branchwork" => Branchwork(),
-            "huttes" => ReferenceNetwork("Huttes"),
-            "sakany" => ReferenceNetwork("Sakany"),
+            "huttes" => ReferenceNetwork(FixtureDirectory, "Huttes"),
+            "sakany" => ReferenceNetwork(FixtureDirectory, "Sakany"),
             "ring" => Network(
                 [new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0)],
                 [(0, 1), (1, 2), (2, 3), (3, 0)]),
@@ -443,10 +504,10 @@ public class SurveyTopologyTests
     /// reference output. Nodes are one coordinate triple per line; links name the two nodes they
     /// join, counting from one.
     /// </summary>
-    private static CaveModel ReferenceNetwork(string network)
-    {
-        var directory = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Karstnet");
+    private static string FixtureDirectory => Path.Combine(AppContext.BaseDirectory, "Fixtures", "Karstnet");
 
+    private static CaveModel ReferenceNetwork(string directory, string network)
+    {
         var positions = File.ReadAllLines(Path.Combine(directory, network + "_nodes.dat"))
             .Where(line => line.Trim().Length > 0)
             .Select(line =>
@@ -472,10 +533,9 @@ public class SurveyTopologyTests
         return Network(positions, legs);
     }
 
-    private static JsonElement Golden(string network)
+    private static JsonElement Golden(string directory, string network)
     {
-        var path = Path.Combine(
-            AppContext.BaseDirectory, "Fixtures", "Karstnet", network + ".golden.json");
+        var path = Path.Combine(directory, network + ".golden.json");
 
         return JsonDocument.Parse(File.ReadAllText(path)).RootElement.Clone();
     }
