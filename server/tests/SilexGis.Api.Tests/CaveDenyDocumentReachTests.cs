@@ -341,6 +341,49 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         await ExpectWithheldAsync(model, tiles, artefact);
     }
 
+    [Fact]
+    public async Task A_document_a_pipeline_published_and_a_map_sheets_picture_are_not_found_and_not_listed()
+    {
+        var published = await StoredDocumentAsync("published");
+        var picture = await StoredDocumentAsync("picture");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var project = new PipelineProject
+            {
+                CaveFeatureId = cave,
+                Name = $"invented-{marker}",
+                RepositoryUrl = $"https://git.invalid/invented-{marker}.git",
+                Branch = "main",
+                Watching = false,
+                CreatedBy = ownerId,
+                OwnerUserId = ownerId,
+                Visibility = Visibility.Private,
+            };
+            db.PipelineProjects.Add(project);
+            db.PipelineSlots.Add(new PipelineSlot
+            {
+                PipelineProjectId = project.Id,
+                TargetId = "main",
+                OutputId = "plan",
+                Role = PipelineSlotRole.Document,
+                CaveFeatureId = cave,
+                DocumentId = published.DocumentId,
+            });
+            db.RasterMaps.Add(new RasterMap
+            {
+                Id = Guid.CreateVersion7(),
+                CaveFeatureId = cave,
+                Title = $"Invented sheet {marker}",
+                DocumentId = picture.DocumentId,
+                OwnerUserId = ownerId,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectWithheldAsync(published, picture);
+    }
+
     // ---- the three forms of the rule ----------------------------------------------------------
 
     /// <summary>

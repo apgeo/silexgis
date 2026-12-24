@@ -121,6 +121,15 @@ internal static class CaveDeniedDocuments
             from s in db.SurveySources.IgnoreQueryFilters()
             select new Tie { DocumentId = s.DocumentId, FeatureId = s.CaveFeatureId };
 
+        var slots =
+            from s in db.PipelineSlots.IgnoreQueryFilters()
+            where s.DocumentId != null
+            select new Tie { DocumentId = s.DocumentId!.Value, FeatureId = s.CaveFeatureId };
+
+        var sheets =
+            from m in db.RasterMaps.IgnoreQueryFilters()
+            select new Tie { DocumentId = m.DocumentId, FeatureId = m.CaveFeatureId };
+
         var modelFiles =
             from m in db.SurveyModels.IgnoreQueryFilters()
             join f in files on m.FileId equals f.Id
@@ -155,6 +164,8 @@ internal static class CaveDeniedDocuments
 
         return attached
             .Concat(sources)
+            .Concat(slots)
+            .Concat(sheets)
             .Concat(modelFiles)
             .Concat(convertedFiles)
             .Concat(byBatch)
