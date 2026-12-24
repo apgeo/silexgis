@@ -114,6 +114,13 @@ Două reguli, declarate pe fiecare ecran care te lasă să scrii una:
 Deci o permisiune la nivel de obiect bate un refuz global; un refuz global bate o permisiune
 globală.
 
+**Un refuz pentru *Citire* refuză și toate celelalte acțiuni asupra aceluiași lucru.** Cine are
+refuz de *Citire* pe o peșteră, un document sau un strat nu îl poate nici modifica, nici șterge,
+nici partaja, orice i-ar permite rolul și chiar dacă îi aparține, și nici nu poate schimba sau
+șterge o legătură care îl numește. Refuzul face asta, nu lipsa unei permisiuni: un rol care poate
+adăuga fără să vadă funcționează în continuare, iar un refuz doar pentru *Scriere* lasă lucrul
+vizibil.
+
 **Un refuz pe o peșteră acoperă tot ce ține de peșteră.** Când refuzi cuiva o peșteră, pentru
 aceleași acțiuni îi sunt refuzate și intrările ei, lead-urile și locurile înregistrate în ea,
 straturile și planșele legate de ea și documentele care țin numai de ea: fișierele atașate peșterii
@@ -125,14 +132,23 @@ document legat și de ceva ce persoana poate vedea, de exemplu o tură, rămâne
 numească peștera. Turele și taberele care au fost în peșteră rămân și ele vizibile, fără peșteră —
 dar raportul păstrat pe o astfel de tură sau tabără, cel generat de aplicație sau cel pus de club în
 locul lui, îi este refuzat, pentru că descrie peștera; asta e valabil și când tura a fost și într-o
-peșteră pe care persoana o poate vedea. Administratorii completi sunt deasupra oricărui refuz. Un
-link către un fișier sau un nor de puncte deja deschis mai funcționează până expiră, în cel mult
-patru ore.
+peșteră pe care persoana o poate vedea și pentru un raport mai vechi, înlocuit de unul nou. (Un
+raport înlocuit înainte ca aplicația să păstreze legătura, a cărui tură sau tabără nu a putut fi
+dovedită, se decide ca orice alt document din bibliotecă.) Administratorii completi sunt deasupra
+oricărui refuz. Un link către un fișier sau un nor de puncte deja deschis mai funcționează până
+expiră, în cel mult patru ore.
+
+Două pagini nu țin cont de un astfel de refuz: coada de verificare a încărcărilor și jurnalul de audit
+arată ce ține de o peșteră refuzată oricui poate deschide acele pagini.
 
 Ca să publici o tură ca pagină publică de urmărire, ai nevoie, pe lângă dreptul de a partaja
 peștera turei, de dreptul de a vedea fiecare peșteră pe care pagina ar arăta-o; cine are refuz pe
-una dintre ele nu poate publica. Un refuz pe o zonă sau pe un set de obiecte nu ajunge la
-documentele unei peșteri; doar un refuz pe peștera însăși.
+una dintre ele nu poate publica. Un link public către o zonă lasă deoparte tot ce nu poate vedea
+cel care l-a făcut, acum și mai târziu — vezi
+[Partajarea](../features/sharing-and-public-pages.md#linkuri-de-partajare). Un refuz pe o zonă sau pe
+un set de obiecte nu ajunge la documentele unei peșteri; doar un refuz pe peștera însăși, și doar cu
+cuprinsul *Doar acest obiect*: cu *Acest obiect și tot ce conține* acoperă intrările și locurile, dar
+nu documentele.
 
 **Verifică ce costă înainte să salvezi.** Un grup de permisiuni care conține un refuz nu te lasă
 să-l salvezi fără să deschizi întâi previzualizarea — vezi mai jos.

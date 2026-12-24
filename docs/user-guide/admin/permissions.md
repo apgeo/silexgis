@@ -111,6 +111,12 @@ Two rules, stated on every screen that lets you write one:
 
 So an object-level allow beats a global deny; a global deny beats a global allow.
 
+**A deny of *Read* refuses everything else on the same thing.** Somebody you deny *Read* on a cave,
+a document or a layer cannot change, delete or share it either, whatever their role allows, and even
+if they own it — nor change or remove a link that names it. It is the deny that does this, not the
+lack of a permission: a role that may add things without seeing them keeps working, and denying
+*Write* alone leaves the thing readable.
+
 **A deny on a cave covers what belongs to the cave.** Deny someone a cave and, for the same actions,
 they are also refused its entrances, its leads and the places filed inside it, the layers and map
 sheets tied to it, and the documents that belong to it alone: files attached to the cave or its
@@ -121,14 +127,22 @@ one entrance or one document and that one stays open. A document also linked to 
 see, such as a trip, stays visible, without naming the cave. Trips and camps that went to the cave
 stay visible too, with the cave left out of them — but a report filed on such a trip or camp, the
 write-up the application made or one a club filed in its place, is withheld from them, because it
-describes the cave; that holds even when the trip also went to a cave they may see. Full
+describes the cave; that holds even when the trip also went to a cave they may see, and for an
+earlier write-up that a newer one replaced. (One replaced before the application kept that link, and
+whose trip or camp it could not prove, is decided like any other document in the library.) Full
 administrators are above every deny. A link to a file or a point cloud that was already open keeps
 working until it expires, within four hours.
 
+Two pages do not follow such a deny: the upload review queue and the audit log show a denied cave's
+parts to whoever may open those pages.
+
 To publish a trip as a public follow page, a person needs, beside the right to share the trip's
 cave, the right to see every cave the page would show; somebody denied one of them is refused. A
-deny on an area or a feature set does not reach a cave's documents; only a deny on the cave itself
-does.
+public link to an area leaves out whatever its maker may not see, now and later — see
+[Sharing](../features/sharing-and-public-pages.md#share-links). A deny on an area or a feature set
+does not reach a cave's documents; only a deny on the cave itself does, and only with the scope *This
+object only*: with *This object and everything inside* it covers the entrances and places but not the
+documents.
 
 **Check what it costs before saving.** A permission group containing a deny will not let you
 save it without opening the preview first — see below.
