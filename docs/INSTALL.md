@@ -2064,8 +2064,15 @@ archived, its facts shown on the cave, and the run ends saying the cloud was not
 tiles it once a worker is there. The same two notes as for the terrain worker apply: every later
 `docker compose` command must repeat the same `-f` list (or set `COMPOSE_FILE` in `.env`), and
 turning it off again means stopping the `scans-worker` service **and** removing
-`SILEXGIS__Scans__ProcessingEnabled` from `.env`. Stopping it while a job is running abandons that
-job; the upload is told so when the worker comes back, and can be run again.
+`SILEXGIS__Scans__ProcessingEnabled` from `.env`.
+
+**Restarts.** Restarting or updating the *application* does not cost a scan its work: the worker goes
+on with the step it is on, and the application, once it is back, waits for that same step or takes the
+answer that came meanwhile, and carries on from there. The step's time limit counts from when it was
+handed over, so it runs on while the application is away. Restarting the *worker* loses the step it
+was on: when it is back, the application has the step done once more by itself, and if the worker is
+stopped in it a second time the upload fails, says so, and can be run again with *Rerun* — which keeps
+the steps that were finished.
 
 **Proving a built image.** `node scripts/scans-worker-check.mjs <cloud.las|cloud.laz>` starts the
 worker image the way the overlay does (no network, read-only, no capabilities, bounded), hands it

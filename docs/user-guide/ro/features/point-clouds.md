@@ -96,8 +96,10 @@ pentru un nor încărcat: estimare, rărire dacă e nevoie, împărțire în dal
   procesat din nou mai târziu.
 - O procesare poate fi **pornită din nou de la un pas ulterior** — de exemplu odometria, cu alt
   profil — și refolosește ce au produs pașii de dinainte.
-- Un serviciu de procesare oprit în mijlocul unui pas raportează pasul ca **întrerupt**, în loc
-  să-l pornească din nou în tăcere.
+- O procesare **trece peste o repornire a serverului**: continuă de la pasul la care era, iar pașii
+  terminați nu se repetă. Dacă cel oprit în mijlocul unui pas este serviciul de procesare, pasul mai
+  este încercat o dată; oprit a doua oară, procesarea se încheie ca **întreruptă** și poate fi pornită
+  din nou.
 
 Procesarea unei înregistrări brute are nevoie de serviciul HDMapping al instalării, care este
 opțional. Acolo unde nu rulează, încărcarea este păstrată și se încheie cu o notă care spune că

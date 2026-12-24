@@ -57,8 +57,9 @@
 # Stop it again with:
 #   docker compose -f docker-compose.yml -f docker-compose.scans.yml stop scans-worker
 # and remove SILEXGIS__Scans__ProcessingEnabled from .env, or the application will keep handing
-# jobs to a service that is no longer there. Stopping it while a job runs abandons that job; the
-# upload it belonged to is told so when the worker comes back, and can be run again.
+# jobs to a service that is no longer there. Stopping it while a job runs loses that step: when the
+# worker comes back the application has the step done once more, and if it is stopped in it again the
+# upload fails and can be run again. Restarting the application loses nothing: it takes the job up.
 name: silexgis
 
 services:

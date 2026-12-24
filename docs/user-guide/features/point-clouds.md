@@ -91,8 +91,9 @@ for an uploaded cloud: estimating, thinning if needed, tiling.
 - **Every file of the recording is kept** as uploaded, so it can be processed again later.
 - A run can be **started again from a later step** — for instance the odometry with another
   profile — and reuses what the earlier steps produced.
-- A worker that was stopped in the middle of a step reports the step as **interrupted** rather than
-  quietly starting it again.
+- A run **survives a restart of the server**: it goes on from the step it was in, and finished steps
+  are not repeated. When it is the processing worker that was stopped in the middle of a step, the step
+  is tried once more; stopped a second time, the run ends as **interrupted** and can be started again.
 
 Processing a raw recording needs the installation's HDMapping worker, which is optional. Where it is
 not running, the upload is kept and ends with a note saying that processing is not available here —
