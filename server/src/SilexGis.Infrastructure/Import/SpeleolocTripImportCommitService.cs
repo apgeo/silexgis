@@ -801,8 +801,8 @@ public sealed class SpeleolocTripImportCommitService(
             Visibility = options.Visibility,
         };
 
-        // Silent, explicitly. The default announces, and a trip that is already finished is
-        // precisely the shape that would otherwise send a message to everybody on it.
+        // Silent: a trip that is already finished is precisely the shape that would otherwise send
+        // a message to everybody on it.
         var trip = await trips.CreateAsync(
             TripCreationIntent.Report, input, ctx, ctx.UserId, TripWriteNotice.Silent, ct);
 

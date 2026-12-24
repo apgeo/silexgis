@@ -95,9 +95,8 @@ public sealed class TripImportCommitException(string code, string message) : Exc
 /// It is silent. A trip somebody writes up names the people who were on it and tells them so. A
 /// spreadsheet of a club's last fifteen years names hundreds of people on hundreds of trips, and
 /// telling all of them is not a louder version of the same thing, it is a different event and one
-/// nobody asked for. So every trip is created with the write path's silent argument, passed
-/// explicitly rather than relied on: the announcing value is the default, and a created trip that
-/// is already finished is exactly the shape that would otherwise announce.
+/// nobody asked for. So every trip is created with the write path's silent argument: a created
+/// trip that is already finished is exactly the shape that would otherwise announce.
 /// </para>
 /// <para>
 /// One bad row does not cost the rest. A row that cannot be recorded becomes a failure line
@@ -468,9 +467,8 @@ public sealed class TripImportCommitService(
             Visibility = options.Visibility,
         };
 
-        // Silent, explicitly. The default announces, and an imported trip is finished rather
-        // than a draft, which is precisely the shape that would otherwise send a message to
-        // every person the sheet ever named.
+        // Silent: an imported trip is finished rather than a draft, which is precisely the shape
+        // that would otherwise send a message to every person the sheet ever named.
         var trip = await trips.CreateAsync(
             TripCreationIntent.Report, input, ctx, ctx.UserId, TripWriteNotice.Silent, ct);
 

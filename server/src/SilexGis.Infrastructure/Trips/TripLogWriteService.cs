@@ -59,6 +59,11 @@ public sealed class TripLogWriteService(
     /// <remarks>
     /// The trip is added to the change tracker and returned unsaved; its identity is set on
     /// construction, so the links and roster rows written against it are already correct.
+    /// <para>
+    /// <paramref name="notice"/> has no default. A draft tells nobody whatever is passed, so a
+    /// caller that left it out would look right until the day it created a finished trip, and then
+    /// write to everybody on it.
+    /// </para>
     /// </remarks>
     /// <exception cref="TripWriteException">
     /// The caller may not create a trip in the audience that resulted, may not bind to the group
@@ -69,7 +74,7 @@ public sealed class TripLogWriteService(
         TripWriteInput input,
         AccessContext ctx,
         Guid ownerUserId,
-        TripWriteNotice notice = TripWriteNotice.Announce,
+        TripWriteNotice notice,
         CancellationToken ct = default)
     {
         // Who may read the trip is one answer in two values, so the default decides it only when
