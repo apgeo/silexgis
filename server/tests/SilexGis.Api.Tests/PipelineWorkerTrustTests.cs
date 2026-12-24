@@ -1,0 +1,433 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Workers;
+using SilexGis.Infrastructure.Activity;
+using SilexGis.Infrastructure.Pipelines.Workers;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// Which worker may be sent which build. The rule about a worker's operator is held, cell by cell,
+/// to the route that serves a build's files: an account answers for exactly the builds whose
+/// snapshot it would be given itself. On top of it, a build of any cave under location protection
+/// goes only to a worker that was let have those. Each is asked of the rows as they are at that
+/// moment, and every file served is on record under each cave.
+/// </summary>
+/// <remarks>Every account, cave, repository and machine is invented.</remarks>
+public sealed class PipelineWorkerTrustTests(PostgresFixture postgres) : IAsyncLifetime, IClassFixture<PostgresFixture>
+{
+    private const string Second = "second";
+
+    private PipelineRightsWorld world = null!;
+
+    public async ValueTask InitializeAsync() => world = await PipelineRightsWorld.CreateAsync(postgres.ConnectionString, settings: WorkerWorld.On);
+
+    public async ValueTask DisposeAsync() => await world.DisposeAsync();
+
+    [Fact]
+    public async Task An_operator_answers_for_the_builds_whose_snapshot_the_route_would_give_them_and_the_switch_for_protected_ones()
+    {
+        var places = await world.AddAsync("places", GlobalRoles.Viewer);
+        var cannotPlace = await world.AddAsync("cannotPlace", GlobalRoles.Viewer);
+        var reads = await world.AddAsync("reads", GlobalRoles.Viewer);
+        await world.AddAsync("nothing", GlobalRoles.Viewer);
+        var cannotSignIn = await world.AddAsync("cannotSignIn", GlobalRoles.Viewer);
+
+        var area = await ProtectedAreaAsync();
+        var caves = new Dictionary<string, Guid>
+        {
+            ["open"] = await world.CreateCaveAsync(),
+            ["protected"] = await world.CreateCaveAsync(locationProtected: true),
+            ["protectedByAncestor"] = await CaveUnderAsync(area),
+            ["deleted"] = await world.CreateCaveAsync(),
+        };
+        await world.GrantOnCaveAsync(area,
+            (places.Id, "read, viewExactLocation", "allow"), (reads.Id, "read, viewExactLocation", "allow"),
+            (cannotSignIn.Id, "read, viewExactLocation", "allow"));
+        var builds = new Dictionary<string, Guid>();
+        foreach (var (name, caveId) in caves)
+        {
+            await world.GrantOnCaveAsync(caveId,
+                (places.Id, "read, viewExactLocation", "allow"), (reads.Id, "read, viewExactLocation", "allow"),
+                (cannotPlace.Id, "read", "allow"), (cannotSignIn.Id, "read, viewExactLocation", "allow"));
+            builds[name] = await BuiltAsync(caveId,
+                (places.Id, "read, execute"), (cannotPlace.Id, "read, execute"), (cannotSignIn.Id, "read, execute"), (reads.Id, "read"));
+        }
+
+        (await world.DbAsync(db => db.Features.AsNoTracking().Where(f => f.Id == caves["protectedByAncestor"]).Select(f => f.LocationProtected).SingleAsync()))
+            .ShouldBeFalse("the fixture: this cave is protected by what it lies in, not by its own flag");
+        (await world["owner"].Client.DeleteAsync($"/api/v1/caves/{caves["deleted"]}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await world.DbAsync(db => db.Users.Where(u => u.Id == cannotSignIn.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, DateTimeOffset.UtcNow.AddDays(1))));
+
+        // What each may hold: every cell, with nothing left to what the code answers.
+        var expected = new Dictionary<string, string[]>
+        {
+            ["admin"] = ["open", "protected", "protectedByAncestor"],
+            ["owner"] = ["open", "protected", "protectedByAncestor"],
+            ["places"] = ["open", "protected", "protectedByAncestor"],
+            ["cannotPlace"] = ["open"],
+            ["reads"] = [],
+            ["nothing"] = [],
+            ["cannotSignIn"] = [],
+        };
+        foreach (var (account, holds) in expected)
+        {
+            foreach (var (cave, runId) in builds)
+            {
+                var may = await AskAsync(t => t.OperatorMayHoldAsync(world[account].Id, runId, CancellationToken.None));
+                may.ShouldBe(holds.Contains(cave), $"{account} of {cave}");
+
+                // The oracle. An account that cannot sign in asks the route nothing; a session it still
+                // has open is no answer to whether a machine may be sent files in its name from now on.
+                if (account != "cannotSignIn")
+                {
+                    may.ShouldBe(await SnapshotServedAsync(account, runId), $"{account} of {cave}: the route");
+                }
+
+                foreach (var exact in new[] { false, true })
+                {
+                    var isProtected = cave is "protected" or "protectedByAncestor";
+                    (await AskAsync(world[account].Id, exact, runId)).ShouldBe(
+                        account == "cannotSignIn" ? WorkerRefusal.OperatorMissing
+                        : !may ? WorkerRefusal.OperatorMayNotHold
+                        : isProtected && !exact ? WorkerRefusal.ExactLocationsOff
+                        : WorkerRefusal.None,
+                        $"{account} of {cave}, let have protected caves: {exact}");
+                }
+            }
+        }
+
+        foreach (var runId in builds.Values)
+        {
+            (await AskAsync(null, exact: true, runId)).ShouldBe(WorkerRefusal.OperatorMissing);
+            (await AskAsync(Guid.NewGuid(), exact: true, runId)).ShouldBe(WorkerRefusal.OperatorMissing);
+        }
+
+        // A build that is gone may be sent to nobody; a step that tells no position needs no switch.
+        (await AskAsync(world["admin"].Id, exact: true, Guid.NewGuid())).ShouldBe(WorkerRefusal.OperatorMayNotHold);
+        (await AskAsync(world["admin"].Id, exact: false, builds["protected"], f => f with { DisclosesLocation = false }))
+            .ShouldBe(WorkerRefusal.None);
+
+        // Before there is a build: the link as it stands.
+        foreach (var (cave, runId) in builds)
+        {
+            var verdict = await AskAsync(async (trust, db) =>
+            {
+                var project = await db.PipelineRuns.Where(r => r.Id == runId)
+                    .Join(db.PipelineProjects.AsNoTracking(), r => r.PipelineProjectId, p => p.Id, (r, p) => p).SingleAsync();
+                var worker = Ready(world["places"].Id, exact: false);
+                return await trust.MayReceiveAsync(
+                    worker, await trust.OperatorAsync(worker, CancellationToken.None), WorkerWorld.Compile(Guid.Empty), project, CancellationToken.None);
+            });
+            verdict.Refusal.ShouldBe(cave switch
+            {
+                "open" => WorkerRefusal.None,
+                "deleted" => WorkerRefusal.OperatorMayNotHold,
+                _ => WorkerRefusal.ExactLocationsOff,
+            }, cave);
+        }
+    }
+
+    [Fact]
+    public async Task What_the_workers_own_record_says_is_asked_before_its_operator()
+    {
+        var runId = await BuiltAsync(await world.CreateCaveAsync());
+        var admin = world["admin"].Id;
+        (await RefusalAsync(_ => { })).ShouldBe(WorkerRefusal.None);
+        (await RefusalAsync(w => w.Enabled = false)).ShouldBe(WorkerRefusal.Disabled);
+        (await RefusalAsync(w => w.RevokedAt = DateTimeOffset.UtcNow)).ShouldBe(WorkerRefusal.Disabled);
+        (await RefusalAsync(w => w.Capabilities = [])).ShouldBe(WorkerRefusal.CapabilityNotAllowed);
+        (await RefusalAsync(w => w.Announcement = null)).ShouldBe(WorkerRefusal.StepTypeNotAnnounced);
+        (await RefusalAsync(w => w.SandboxAttested = false)).ShouldBe(WorkerRefusal.SandboxNotAttested);
+
+        Task<WorkerRefusal> RefusalAsync(Action<PipelineWorker> with)
+        {
+            var worker = Ready(admin, exact: true);
+            with(worker);
+            return AskAsync(async t => (await t.MayReceiveAsync(worker, WorkerWorld.Compile(runId), CancellationToken.None)).Refusal);
+        }
+    }
+
+    [Fact]
+    public async Task A_build_of_several_caves_goes_by_every_one_of_them()
+    {
+        var both = await world.AddAsync("both", GlobalRoles.Viewer);
+        var one = await world.AddAsync("one", GlobalRoles.Viewer);
+        var (open, guarded) = (await world.CreateCaveAsync(), await world.CreateCaveAsync(locationProtected: true));
+        await world.GrantOnCaveAsync(guarded, (both.Id, "read, viewExactLocation", "allow"), (one.Id, "read", "deny"));
+        var linkId = await LinkAsync(open, (both.Id, "read, execute"), (one.Id, "read, execute"));
+        await BindAsync(linkId, guarded);
+        var runId = await RunAsync(linkId);
+
+        foreach (var (account, exact, expected) in new[]
+        {
+            ("both", true, WorkerRefusal.None), ("both", false, WorkerRefusal.ExactLocationsOff),
+            ("one", true, WorkerRefusal.OperatorMayNotHold), ("one", false, WorkerRefusal.OperatorMayNotHold),
+            ("admin", true, WorkerRefusal.None), ("admin", false, WorkerRefusal.ExactLocationsOff),
+        })
+        {
+            (await AskAsync(world[account].Id, exact, runId)).ShouldBe(expected, $"{account}, {exact}");
+            (await AskAsync(t => t.OperatorMayHoldAsync(world[account].Id, runId, CancellationToken.None)))
+                .ShouldBe(await SnapshotServedAsync(account, runId), $"{account}: the route");
+        }
+
+        // The build is held to the cave it was made over after its target is unbound.
+        (await world["owner"].Client.DeleteAsync($"/api/v1/pipeline-projects/{linkId}/targets/{Second}/cave"))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AskAsync(both.Id, exact: false, runId)).ShouldBe(WorkerRefusal.ExactLocationsOff);
+        (await AskAsync(one.Id, exact: true, runId)).ShouldBe(WorkerRefusal.OperatorMayNotHold);
+    }
+
+    [Fact]
+    public async Task What_changes_between_two_questions_is_judged_as_it_is_at_the_second()
+    {
+        var member = await world.AddAsync("member", GlobalRoles.Viewer);
+        var (cave, other) = (await world.CreateCaveAsync(), await world.CreateCaveAsync());
+        await world.GrantOnCaveAsync(cave, (member.Id, "read, viewExactLocation", "allow"));
+        var linkId = await LinkAsync(cave, (member.Id, "read, execute"));
+        var runId = await RunAsync(linkId);
+        (await AskAsync(member.Id, exact: false, runId)).ShouldBe(WorkerRefusal.None);
+
+        // Protection switched on after the build was made.
+        await ProtectAsync(cave, true);
+        (await AskAsync(member.Id, exact: false, runId)).ShouldBe(WorkerRefusal.ExactLocationsOff);
+        (await AskAsync(member.Id, exact: true, runId)).ShouldBe(WorkerRefusal.None);
+        await ProtectAsync(cave, false);
+        (await AskAsync(member.Id, exact: false, runId)).ShouldBe(WorkerRefusal.None);
+
+        // A target bound to a cave the operator does not place.
+        await world.GrantOnCaveAsync(other, (member.Id, "read", "deny"));
+        await BindAsync(linkId, other);
+        (await AskAsync(member.Id, exact: true, runId)).ShouldBe(WorkerRefusal.OperatorMayNotHold);
+        (await SnapshotServedAsync("member", runId)).ShouldBeFalse("the route");
+
+        // To one that is protected and in the bin: nobody is asked to place it, and its survey is in the files.
+        await ProtectAsync(other, true);
+        (await world["owner"].Client.DeleteAsync($"/api/v1/caves/{other}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SnapshotServedAsync("member", runId)).ShouldBeTrue("the fixture: a bound cave in the bin does not close the link");
+        (await AskAsync(member.Id, exact: false, runId)).ShouldBe(WorkerRefusal.ExactLocationsOff);
+        (await AskAsync(member.Id, exact: true, runId)).ShouldBe(WorkerRefusal.None);
+
+        // The right on the link taken back.
+        await world.GrantOnLinkAsync(linkId, (member.Id, "read"));
+        (await AskAsync(member.Id, exact: true, runId)).ShouldBe(WorkerRefusal.OperatorMayNotHold);
+    }
+
+    [Fact]
+    public async Task A_hosted_repositorys_other_caves_and_a_cave_deleted_for_good_count_as_the_route_counts_them()
+    {
+        var member = await world.AddAsync("member", GlobalRoles.Viewer);
+        var (cave, earlier) = (await world.CreateCaveAsync(), await world.CreateCaveAsync());
+        await world.GrantOnCaveAsync(earlier, (member.Id, "read", "deny"));
+        var runId = await BuiltAsync(cave, (member.Id, "read, execute"));
+        (await AskAsync(member.Id, exact: true, runId)).ShouldBe(WorkerRefusal.None);
+
+        // The repository's history holds a cave an earlier link pushed.
+        var repository = $"invented-{Guid.NewGuid():N}"[..20];
+        await world.DbAsync(async db =>
+        {
+            db.GitHostedRepositories.Add(new GitHostedRepository { Name = repository });
+            foreach (var held in new[] { cave, earlier })
+            {
+                db.GitHostedRepositoryCaves.Add(new GitHostedRepositoryCave { RepositoryName = repository, CaveFeatureId = held, AddedAt = DateTimeOffset.UtcNow });
+            }
+
+            await db.SaveChangesAsync();
+            await db.PipelineRuns.Where(r => r.Id == runId).Join(db.PipelineProjects, r => r.PipelineProjectId, p => p.Id, (r, p) => p)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.HostedRepository, repository));
+        });
+        (await AskAsync(member.Id, exact: true, runId)).ShouldBe(WorkerRefusal.OperatorMayNotHold);
+        (await SnapshotServedAsync("member", runId)).ShouldBeFalse();
+        (await AskAsync(world["admin"].Id, exact: false, runId)).ShouldBe(WorkerRefusal.None);
+
+        // An id that names no cave any more: a full administrator alone, and as a protected cave.
+        await world.DbAsync(db => db.GitHostedRepositoryCaves.Where(c => c.RepositoryName == repository && c.CaveFeatureId == earlier)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.CaveFeatureId, Guid.NewGuid())));
+        foreach (var account in new[] { "member", "owner", "admin" })
+        {
+            var served = await SnapshotServedAsync(account, runId);
+            served.ShouldBe(account == "admin", account);
+            (await AskAsync(world[account].Id, exact: true, runId)).ShouldBe(served ? WorkerRefusal.None : WorkerRefusal.OperatorMayNotHold, account);
+        }
+
+        (await AskAsync(world["admin"].Id, exact: false, runId)).ShouldBe(WorkerRefusal.ExactLocationsOff);
+    }
+
+    [Fact]
+    public async Task Every_file_served_is_on_record_under_each_cave_each_time_and_outlives_the_build()
+    {
+        var (open, guarded) = (await world.CreateCaveAsync(), await world.CreateCaveAsync(locationProtected: true));
+        var linkId = await LinkAsync(open);
+        await BindAsync(linkId, guarded);
+        var runId = await RunAsync(linkId);
+        var issued = await world.IssueAsync(exactLocations: true);
+        (await world.HelloAsync(issued.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var task = await world.HoldAsync(runId, issued.Id);
+        var input = new WorkerTaskInput("source", "in/source/source.tar", new string('a', 64), 2048);
+
+        (await ServeAsync(issued.Id, task, input)).ShouldBe(WorkerRefusal.None);
+        (await ServeAsync(issued.Id, task, input)).ShouldBe(WorkerRefusal.None);
+        (await ServeAsync(issued.Id, task, input with { Port = "configuration" })).ShouldBe(WorkerRefusal.None);
+
+        // A right taken away between two files stops the second, and what was not served is not on record.
+        (await world["admin"].Client.PatchAsJsonAsync($"{WorkerWorld.Admin}/{issued.Id}", new { exactLocations = false }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ServeAsync(issued.Id, task, input)).ShouldBe(WorkerRefusal.ExactLocationsOff);
+
+        var commit = await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == runId).Select(r => r.CommitSha).SingleAsync());
+        await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == runId).ExecuteDeleteAsync());
+        (await world.DbAsync(db => db.PipelineWorkerTasks.CountAsync(t => t.Id == task.Id))).ShouldBe(0, "the fixture: the task went with its build");
+        foreach (var (caveId, isProtected) in new[] { (open, false), (guarded, true) })
+        {
+            var entries = await world.DbAsync(db => db.AuditEntries.AsNoTracking()
+                .Where(a => a.EntityType == WorkerDownloadAudit.EntityType && a.EntityId == caveId.ToString())
+                .OrderBy(a => a.Id).ToListAsync());
+            entries.Count.ShouldBe(3);
+            entries.ShouldAllBe(e => e.Action == AuditActions.Exported && e.UserId == null);
+            entries.Select(e => WorkerDownloadAudit.Parse(e.Changes)!.Port).ShouldBe(["source", "source", "configuration"]);
+            WorkerDownloadAudit.Parse(entries[0].Changes).ShouldBe(new WorkerDownloadAudit(
+                linkId, runId, task.StepRunId, task.AttemptId, task.Id, commit!, issued.Id,
+                issued.Shown.GetProperty("name").GetString()!, issued.Token[..12], world["admin"].Id,
+                "source", input.Sha256, input.Bytes, isProtected));
+        }
+    }
+
+    [Fact]
+    public async Task Asking_whether_a_worker_may_have_a_build_is_nobodys_look_at_a_protected_cave()
+    {
+        var member = await world.AddAsync("member", GlobalRoles.Viewer);
+        var cave = await world.CreateCaveAsync(locationProtected: true);
+        await world.GrantOnCaveAsync(cave, (member.Id, "read, viewExactLocation", "allow"));
+        var runId = await BuiltAsync(cave, (member.Id, "read, execute"));
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        var reads = scope.ServiceProvider.GetRequiredService<ProtectedExactReads>();
+
+        (await scope.ServiceProvider.GetRequiredService<WorkerTrust>()
+            .MayReceiveAsync(Ready(member.Id, exact: true), WorkerWorld.Compile(runId), CancellationToken.None)).Refusal.ShouldBe(WorkerRefusal.None);
+
+        reads.Count.ShouldBe(0);
+    }
+
+    /// <summary>A worker that wants for nothing but what the question is about.</summary>
+    private static PipelineWorker Ready(Guid? operatorId, bool exact) => new()
+    {
+        Name = "invented box",
+        TokenPrefix = "sgw_invented",
+        TokenHash = [1],
+        Capabilities = ["therion"],
+        OperatorUserId = operatorId,
+        ExactLocations = exact,
+        SandboxAttested = true,
+        Announcement = WorkerWorld.Announcement().ToJsonString(),
+    };
+
+    private Task<WorkerRefusal> AskAsync(Guid? operatorId, bool exact, Guid runId, Func<WorkerTaskFacts, WorkerTaskFacts>? with = null)
+    {
+        var facts = WorkerWorld.Compile(runId);
+        return AskAsync(async t => (await t.MayReceiveAsync(Ready(operatorId, exact), with?.Invoke(facts) ?? facts, CancellationToken.None)).Refusal);
+    }
+
+    private Task<T> AskAsync<T>(Func<WorkerTrust, Task<T>> ask) => AskAsync((trust, _) => ask(trust));
+
+    private async Task<T> AskAsync<T>(Func<WorkerTrust, SilexGis.Infrastructure.Persistence.SilexGisDbContext, Task<T>> ask)
+    {
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        return await ask(
+            scope.ServiceProvider.GetRequiredService<WorkerTrust>(),
+            scope.ServiceProvider.GetRequiredService<SilexGis.Infrastructure.Persistence.SilexGisDbContext>());
+    }
+
+    private async Task<WorkerRefusal> ServeAsync(Guid workerId, PipelineWorkerTask task, WorkerTaskInput input)
+    {
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<WorkerDownloads>()
+            .ServeAsync(await world.WorkerAsync(workerId), task, input, CancellationToken.None);
+    }
+
+    /// <summary>Whether the route that serves a build's files gives the account, signed in, the build's snapshot.</summary>
+    private async Task<bool> SnapshotServedAsync(string account, Guid runId)
+    {
+        var artefactId = await world.DbAsync(db => db.PipelineArtefacts.AsNoTracking()
+            .Where(a => a.PipelineRunId == runId && a.Kind == ArtefactKinds.GitSnapshot).Select(a => a.Id).FirstAsync());
+        using var response = await world[account].Client.GetAsync($"/api/v1/pipeline-runs/{runId}/artefacts/{artefactId}");
+        response.StatusCode.ShouldBeOneOf(HttpStatusCode.OK, HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
+        return response.StatusCode == HttpStatusCode.OK;
+    }
+
+    private async Task<Guid> BuiltAsync(Guid caveId, params (Guid Subject, string Actions)[] onLink) =>
+        await RunAsync(await LinkAsync(caveId, onLink));
+
+    private async Task<Guid> LinkAsync(Guid caveId, params (Guid Subject, string Actions)[] onLink)
+    {
+        var link = await world.LinkAsync(caveId, world.Repository().Url, definition: PipelineSeveralCavesTests.TwoTargets());
+        var linkId = link.GetProperty("id").GetGuid();
+        if (onLink.Length > 0)
+        {
+            await world.GrantOnLinkAsync(linkId, onLink);
+        }
+
+        return linkId;
+    }
+
+    private async Task<Guid> RunAsync(Guid linkId)
+    {
+        var runId = await world.BuildAsync(linkId);
+        await world.RunBuildAsync(runId);
+        return runId;
+    }
+
+    private async Task BindAsync(Guid linkId, Guid caveId)
+    {
+        var bound = await world["owner"].Client.PutAsJsonAsync($"/api/v1/pipeline-projects/{linkId}/targets/{Second}/cave", new { caveId });
+        bound.StatusCode.ShouldBe(HttpStatusCode.OK, await bound.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Puts a cave under protection, or out of it, as the row says it: its flag and what is worked out from it.</summary>
+    private Task ProtectAsync(Guid caveId, bool on) => world.DbAsync(db => db.Features.IgnoreQueryFilters().Where(f => f.Id == caveId)
+        .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, on).SetProperty(f => f.IsProtectedEffective, on)));
+
+    private async Task<Guid> ProtectedAreaAsync()
+    {
+        var type = await world.DbAsync(db => db.FeatureTypes.Where(t => t.Code == "karst_area").Select(t => t.Id).SingleAsync());
+        var response = await world["owner"].Client.PostAsJsonAsync("/api/v1/features", new
+        {
+            kind = "generic",
+            name = $"Invented Area {Guid.NewGuid():N}"[..30],
+            featureTypeId = type,
+            geometry = (object?)null,
+            parents = Array.Empty<object>(),
+            locationProtected = true,
+            visibility = "authenticated",
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    private async Task<Guid> CaveUnderAsync(Guid parentId)
+    {
+        var response = await world["owner"].Client.PostAsJsonAsync("/api/v1/caves", new
+        {
+            name = $"Invented Cave {Guid.NewGuid():N}"[..28],
+            caveTypeId = world.CaveTypeId,
+            visibility = "authenticated",
+            locationProtected = false,
+            explorationStatus = "Unknown",
+            isShowCave = false,
+            parentId,
+            cavingGroupId = world.ClubId,
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+}

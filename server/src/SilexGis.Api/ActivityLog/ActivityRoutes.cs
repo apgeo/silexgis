@@ -89,6 +89,7 @@ public static class ActivityRoutes
         ["renderNodeComplete"] = ActivityRouteClass.Noise,
         ["renderNodeFail"] = ActivityRouteClass.Noise,
         ["renderNodeBundle"] = ActivityRouteClass.Noise,
+        ["pipelineWorkerHello"] = ActivityRouteClass.Noise,
 
         // Files out of the installation.
         ["exportExportCaves"] = ActivityRouteClass.Export,
