@@ -54,8 +54,7 @@ public static class AccessContextResolver
                 || (e.SubjectKind == AccessSubjectKind.CavingGroup && e.SubjectId == cavingGroupId))
             .ToListAsync(ct);
 
-        return new AccessContext(
-            Guid.Empty, isFullAdmin, [cavingGroupId], await SnapshotsAsync(db, entries, ct));
+        return await ContextAsync(db, Guid.Empty, isFullAdmin, [cavingGroupId], entries, ct);
     }
 
     /// <summary>
@@ -108,11 +107,26 @@ public static class AccessContextResolver
                     && e.SubjectId != null && cavingGroupIds.Contains(e.SubjectId.Value)))
             .ToListAsync(ct);
 
-        return new AccessContext(
-            userId,
-            isFullAdmin,
-            cavingGroupIds,
-            await SnapshotsAsync(db, entries, ct));
+        return await ContextAsync(db, userId, isFullAdmin, cavingGroupIds, entries, ct);
+    }
+
+    /// <summary>
+    /// The context from the caller's resolved facts: the entries as snapshots, and — when a deny
+    /// on a cave reaches the caller — the documents it withholds from them, resolved here once
+    /// so that every decision, list and search of the request asks the same answer. A full
+    /// administrator is above every deny, so nothing is resolved for one.
+    /// </summary>
+    private static async Task<AccessContext> ContextAsync(
+        SilexGisDbContext db,
+        Guid userId,
+        bool isFullAdmin,
+        IReadOnlyList<Guid> cavingGroupIds,
+        List<AccessEntry> entries,
+        CancellationToken ct)
+    {
+        var snapshots = await SnapshotsAsync(db, entries, ct);
+        var withheld = isFullAdmin ? null : await CaveDeniedDocuments.ResolveAsync(db, snapshots, ct);
+        return new AccessContext(userId, isFullAdmin, cavingGroupIds, snapshots, withheld);
     }
 
     /// <summary>

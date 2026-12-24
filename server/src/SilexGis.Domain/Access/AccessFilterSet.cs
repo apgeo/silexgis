@@ -32,6 +32,16 @@ public sealed record AccessFilterSet
 
     public Guid[] AllowCabinetIds { get; init; } = [];
 
+    /// <summary>
+    /// Rows withheld at level 2 because they belong only to caves a deny reaching the caller
+    /// covers (<see cref="CaveDenyReach"/>) — documents alone, and only for callers a cave deny
+    /// reaches. Not built from this slice's own entries: the context adds it, since which rows
+    /// they are is resolved from storage. A deny band: it stands below the object arms and
+    /// before the cabinet band, and a row it names is refused whatever a domain-wide rule or a
+    /// built-in would say.
+    /// </summary>
+    public Guid[] WithheldObjectIds { get; init; } = [];
+
     public bool DenyAll { get; init; }
 
     public bool AllowAll { get; init; }
@@ -64,7 +74,7 @@ public sealed record AccessFilterSet
     /// every entry arm and fall straight through to the built-ins.</summary>
     public bool IsEmpty =>
         !DenyAll && !AllowAll && !DenyOwn && !AllowOwn
-        && DenyObjectIds.Length == 0 && AllowObjectIds.Length == 0
+        && DenyObjectIds.Length == 0 && AllowObjectIds.Length == 0 && WithheldObjectIds.Length == 0
         && DenySubtreeRoots.Length == 0 && AllowSubtreeRoots.Length == 0
         && DenySetIds.Length == 0 && AllowSetIds.Length == 0
         && DenyCabinetIds.Length == 0 && AllowCabinetIds.Length == 0

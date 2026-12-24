@@ -13,7 +13,8 @@ public sealed class AccessContext(
     Guid userId,
     bool isFullAdmin,
     IReadOnlyList<Guid> cavingGroupIds,
-    IReadOnlyList<AccessEntrySnapshot> entries)
+    IReadOnlyList<AccessEntrySnapshot> entries,
+    IReadOnlyDictionary<Guid, AccessAction>? documentsWithheldByCaveDeny = null)
 {
     private readonly ConcurrentDictionary<(AccessDomain Domain, AccessAction Action), AccessFilterSet> filterSets = new();
 
@@ -34,10 +35,37 @@ public sealed class AccessContext(
     /// in — directly, through a caving group, or the implicit All Users membership.</summary>
     public IReadOnlyList<AccessEntrySnapshot> Entries { get; } = entries;
 
+    /// <summary>
+    /// The documents that belong only to caves a deny reaching the caller covers, each with the
+    /// actions it is withheld for (the rule: <see cref="CaveDenyReach"/>). Resolved with the
+    /// entries, because which documents those are is a fact of storage the pure rule cannot read;
+    /// empty for every caller no cave deny reaches, which is nearly all of them.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, AccessAction> DocumentsWithheldByCaveDeny { get; } =
+        documentsWithheldByCaveDeny ?? new Dictionary<Guid, AccessAction>();
+
+    /// <summary>Whether a cave deny withholds this document from the caller for this action.</summary>
+    public bool WithholdsDocument(Guid documentId, AccessAction action) =>
+        DocumentsWithheldByCaveDeny.TryGetValue(documentId, out var withheld) && (withheld & action) != 0;
+
     /// <summary>The flattened (domain, action) slice for the filter twins, cached per
     /// context. <paramref name="action"/> must be a single flag.</summary>
     public AccessFilterSet For(AccessDomain domain, AccessAction action) =>
-        filterSets.GetOrAdd((domain, action), key => AccessFilterSet.Build(Entries, key.Domain, key.Action));
+        filterSets.GetOrAdd((domain, action), key =>
+        {
+            var set = AccessFilterSet.Build(Entries, key.Domain, key.Action);
+            return key.Domain == AccessDomain.Documents && DocumentsWithheldByCaveDeny.Count > 0
+                ? set with
+                {
+                    WithheldObjectIds =
+                    [
+                        .. DocumentsWithheldByCaveDeny
+                            .Where(d => (d.Value & key.Action) != 0)
+                            .Select(d => d.Key),
+                    ],
+                }
+                : set;
+        });
 }
 
 /// <summary>Resolves the current request's <see cref="AccessContext"/> (null when

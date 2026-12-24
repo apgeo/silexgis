@@ -1,0 +1,504 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Dapper;
+using ImageMagick;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
+using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Permissions;
+using SilexGis.Infrastructure.Persistence;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// A deny of Read written on one cave for one person reaches the documents that belong to the cave
+/// alone — a document attached to it or to its entrance, a photograph of it, a survey source
+/// archived for it, a drawing a survey upload of it stored, the files of its 3D model and point
+/// cloud, a map sheet's picture and a document a pipeline published into it — while a document
+/// also tied to something the person may read stays theirs, with the cave's link left unnamed.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Two denied people are asked, because they reach documents by two different roads before the
+/// rule: an editor through the domain-wide read over documents their role holds, a viewer through
+/// the document's own audience, which every fixture here is given — the audience a survey drawing
+/// copies from an open cave. A viewer nobody denied, the uploader and a full administrator the
+/// same deny was written for all still see everything, so every refusal is paired with an answer.
+/// </para>
+/// <para>
+/// The cave's position is not protected, so the location rule withholds nothing here: whatever
+/// keeps a document from the denied is the access rule alone.
+/// </para>
+/// </remarks>
+public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
+{
+    private readonly SilexGisApiFactory factory;
+    private readonly string filesRoot;
+    private readonly string marker = Guid.NewGuid().ToString("N")[..8];
+    private readonly string nonce = Nonce();
+
+    private Guid ownerId;
+    private Guid deniedViewerId;
+    private HttpClient owner = null!;
+    private HttpClient deniedEditor = null!;
+    private HttpClient deniedViewer = null!;
+    private HttpClient bystander = null!;
+    private HttpClient deniedAdministrator = null!;
+    private readonly List<(string Name, Guid Id)> users = [];
+
+    private Guid cave;
+    private Guid entrance;
+    private Guid otherCave;
+
+    public CaveDenyDocumentReachTests(PostgresFixture postgres)
+    {
+        filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-cdd-{Guid.NewGuid():N}");
+        factory = new SilexGisApiFactory(postgres.ConnectionString, new Dictionary<string, string?>
+        {
+            ["Files:Root"] = filesRoot,
+            ["Keys:Path"] = Path.Combine(filesRoot, "keys"),
+        });
+    }
+
+    public async ValueTask InitializeAsync()
+    {
+        (ownerId, owner) = await UserAsync(GlobalRoles.Editor, "own");
+        var (editorId, editor) = await UserAsync(GlobalRoles.Editor, "ded");
+        var (viewerId, viewer) = await UserAsync(GlobalRoles.Viewer, "dvw");
+        var (administratorId, administrator) = await UserAsync(GlobalRoles.Admin, "dad");
+        var (bystanderId, onlooker) = await UserAsync(GlobalRoles.Viewer, "bys");
+        deniedViewerId = viewerId;
+        deniedEditor = editor;
+        deniedViewer = viewer;
+        deniedAdministrator = administrator;
+        bystander = onlooker;
+        users.AddRange([
+            ("owner", ownerId), ("denied editor", editorId), ("denied viewer", viewerId),
+            ("full administrator", administratorId), ("bystander", bystanderId),
+        ]);
+
+        long caveTypeId, entranceTypeId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            caveTypeId = await db.CaveTypes.Select(t => t.Id).FirstAsync();
+            entranceTypeId = await db.EntranceTypes.Where(t => t.Code == "natural").Select(t => t.Id).SingleAsync();
+        }
+
+        cave = await CaveAsync(caveTypeId, "Invented cave");
+        otherCave = await CaveAsync(caveTypeId, "Invented neighbour");
+        entrance = await CreatedIdAsync(await owner.PostAsJsonAsync($"/api/v1/caves/{cave}/entrances", new
+        {
+            name = $"Invented entrance {marker}",
+            entranceTypeId,
+            isMain = true,
+            geom = new { type = "Point", coordinates = new[] { 25.6123, 45.6123 } },
+            positionQuality = "gps",
+        }));
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            foreach (var subject in new[] { editorId, viewerId, administratorId })
+            {
+                db.AccessEntries.Add(new AccessEntry
+                {
+                    SubjectKind = AccessSubjectKind.User,
+                    SubjectId = subject,
+                    Effect = AccessEffect.Deny,
+                    Domain = AccessDomain.Features,
+                    Actions = AccessAction.Read,
+                    ScopeKind = AccessScopeKind.Object,
+                    ScopeFeatureId = cave,
+                });
+            }
+
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private IEnumerable<(string Who, HttpClient Client)> Denied =>
+        [("denied editor", deniedEditor), ("denied viewer", deniedViewer)];
+
+    private IEnumerable<(string Who, HttpClient Client)> Shown =>
+        [("owner", owner), ("bystander", bystander), ("full administrator", deniedAdministrator)];
+
+    // ---- documents attached to the cave ------------------------------------------------------
+
+    [Fact]
+    public async Task A_document_attached_to_the_cave_or_its_entrance_is_not_found_and_not_listed()
+    {
+        var onCave = await AttachedDocumentAsync("on-cave.txt", cave);
+        var onEntrance = await AttachedDocumentAsync("on-entrance.txt", entrance);
+
+        await ExpectWithheldAsync(onCave, onEntrance);
+    }
+
+    [Fact]
+    public async Task A_document_also_attached_elsewhere_stays_and_the_cave_link_is_not_named()
+    {
+        var onBoth = await AttachedDocumentAsync("on-both.txt", cave, otherCave);
+
+        foreach (var (who, client) in Denied.Concat(Shown))
+        {
+            (await client.GetAsync($"/api/v1/documents/{onBoth.DocumentId}")).StatusCode
+                .ShouldBe(HttpStatusCode.OK, who);
+            (await UnfiledAsync(client)).ShouldContain(onBoth.DocumentId, who);
+        }
+
+        // Its link to the other cave is shown; its link to the denied one is the cave's and stays shut.
+        foreach (var (who, client) in Denied)
+        {
+            (await AttachmentFilesAsync(client, otherCave)).ShouldContain(onBoth.FileId, who);
+            (await client.GetAsync($"/api/v1/attachments?entityType=feature&entityId={cave}")).StatusCode
+                .ShouldBe(HttpStatusCode.NotFound, who);
+        }
+
+        (await AttachmentFilesAsync(bystander, cave)).ShouldContain(onBoth.FileId);
+    }
+
+    [Fact]
+    public async Task A_rule_written_on_the_document_itself_still_decides_the_document()
+    {
+        var allowed = await AttachedDocumentAsync("allowed.txt", cave);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = deniedViewerId,
+                Effect = AccessEffect.Allow,
+                Domain = AccessDomain.Documents,
+                Actions = AccessAction.Read,
+                ScopeKind = AccessScopeKind.Object,
+                ScopeId = allowed.DocumentId,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        (await deniedViewer.GetAsync($"/api/v1/documents/{allowed.DocumentId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await UnfiledAsync(deniedViewer)).ShouldContain(allowed.DocumentId);
+        (await deniedEditor.GetAsync($"/api/v1/documents/{allowed.DocumentId}")).StatusCode
+            .ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Search_leaves_out_a_document_of_the_cave_and_counts_without_it()
+    {
+        var onCave = await AttachedDocumentAsync("raport.txt", cave, text: $"Galerie inventata {nonce}");
+        var onBoth = await AttachedDocumentAsync("jurnal.txt", cave, otherCave, text: $"Alta galerie {nonce}");
+        await WaitForExtractionAsync(onCave.FileId);
+        await WaitForExtractionAsync(onBoth.FileId);
+
+        foreach (var (who, client) in Denied)
+        {
+            var found = await SearchAsync(client);
+            found.Ids.ShouldBe([onBoth.DocumentId], who);
+            found.Total.ShouldBe(1, who);
+        }
+
+        foreach (var (who, client) in Shown)
+        {
+            (await SearchAsync(client)).Total.ShouldBe(2, who);
+        }
+    }
+
+    // ---- photographs --------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_photograph_of_the_cave_is_not_found_and_not_in_the_gallery()
+    {
+        var ofCave = await AttachedPhotoAsync("of-cave.png", cave);
+        var ofBoth = await AttachedPhotoAsync("of-both.png", cave, otherCave);
+
+        foreach (var (who, client) in Denied)
+        {
+            (await client.GetAsync($"/api/v1/photos/{ofCave.DocumentId}")).StatusCode
+                .ShouldBe(HttpStatusCode.NotFound, who);
+            (await client.GetAsync($"/api/v1/photos/{ofBoth.DocumentId}")).StatusCode
+                .ShouldBe(HttpStatusCode.OK, who);
+            var gallery = await GalleryAsync(client);
+            gallery.ShouldNotContain(ofCave.DocumentId, who);
+            gallery.ShouldContain(ofBoth.DocumentId, who);
+        }
+
+        foreach (var (who, client) in Shown)
+        {
+            (await client.GetAsync($"/api/v1/photos/{ofCave.DocumentId}")).StatusCode.ShouldBe(HttpStatusCode.OK, who);
+        }
+    }
+
+    // ---- documents a column ties to the cave ------------------------------------------------
+
+    // ---- the three forms of the rule ----------------------------------------------------------
+
+    /// <summary>
+    /// The single read, the lists and the search answer from three forms of one rule; for every
+    /// caller here they have to name the same documents, or one door shows what another hides.
+    /// </summary>
+    [Fact]
+    public async Task The_evaluator_the_list_filter_and_the_search_fragment_agree()
+    {
+        var onCave = await AttachedDocumentAsync("parity-cave.txt", cave);
+        var onBoth = await AttachedDocumentAsync("parity-both.txt", cave, otherCave);
+        var onEntrance = await AttachedDocumentAsync("parity-entrance.txt", entrance);
+
+        Guid[] candidates = [onCave.DocumentId, onBoth.DocumentId, onEntrance.DocumentId];
+        using var reading = factory.Services.CreateScope();
+        var readDb = reading.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var access = reading.ServiceProvider.GetRequiredService<IAccessService>();
+        var connection = readDb.Database.GetDbConnection();
+        var documents = await readDb.Documents.AsNoTracking().Where(d => candidates.Contains(d.Id)).ToListAsync();
+
+        foreach (var (name, userId) in users)
+        {
+            var ctx = await AccessContextResolver.ResolveAsync(readDb, userId);
+            var ef = await readDb.Documents.AsNoTracking()
+                .VisibleTo(ctx, AccessDomain.Documents, null, (readDb.CabinetDocuments, readDb.Cabinets))
+                .Where(d => candidates.Contains(d.Id))
+                .Select(d => d.Id).OrderBy(id => id).ToListAsync();
+
+            var (fragment, parameters) = AccessSql.VisibleToFragment(ctx, AccessDomain.Documents, "d");
+            parameters.Add("candidate_ids", AccessSql.UuidArray(candidates));
+            var sql = (await connection.QueryAsync<Guid>(
+                    $"SELECT d.id FROM documents d WHERE d.id = ANY(@candidate_ids) AND {fragment}", parameters))
+                .OrderBy(id => id).ToList();
+
+            var evaluated = new List<Guid>();
+            foreach (var document in documents)
+            {
+                if (AccessEvaluator.Decide(
+                        ctx, AccessDomain.Documents, AccessAction.Read, await access.FactsOfAsync(document)).Allowed)
+                {
+                    evaluated.Add(document.Id);
+                }
+            }
+
+            sql.ShouldBe(ef, name);
+            evaluated.Order().ToList().ShouldBe(ef, name);
+            if (name.StartsWith("denied", StringComparison.Ordinal))
+            {
+                ef.ShouldBe([onBoth.DocumentId], name);
+            }
+            else
+            {
+                ef.Count.ShouldBe(3, name);
+            }
+        }
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------
+
+    private sealed record Stored(Guid FileId, Guid DocumentId);
+
+    /// <summary>
+    /// Each document is refused by its own address, by its file's address and by the inbox of
+    /// unfiled documents to both denied people, and answered to everyone else.
+    /// </summary>
+    private async Task ExpectWithheldAsync(params Stored[] documents)
+    {
+        foreach (var (who, client) in Denied)
+        {
+            var unfiled = await UnfiledAsync(client);
+            foreach (var document in documents)
+            {
+                (await client.GetAsync($"/api/v1/documents/{document.DocumentId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.NotFound, $"{who} document {document.DocumentId}");
+                (await client.GetAsync($"/api/v1/files/{document.FileId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.NotFound, $"{who} file {document.FileId}");
+                unfiled.ShouldNotContain(document.DocumentId, who);
+            }
+        }
+
+        foreach (var (who, client) in Shown)
+        {
+            var unfiled = await UnfiledAsync(client);
+            foreach (var document in documents)
+            {
+                (await client.GetAsync($"/api/v1/documents/{document.DocumentId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.OK, $"{who} document {document.DocumentId}");
+                (await client.GetAsync($"/api/v1/files/{document.FileId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.OK, $"{who} file {document.FileId}");
+                unfiled.ShouldContain(document.DocumentId, who);
+            }
+        }
+    }
+
+    private async Task<Stored> AttachedDocumentAsync(string fileName, Guid first, Guid? second = null, string? text = null)
+    {
+        var file = await UploadAsync(fileName, Encoding.UTF8.GetBytes(text ?? $"invented {fileName} {Guid.NewGuid():N}"), "text/plain");
+        return await AttachAsync(file, first, second);
+    }
+
+    private async Task<Stored> AttachedPhotoAsync(string fileName, Guid first, Guid? second = null)
+    {
+        using var image = new MagickImage(MagickColors.SlateGray, 32, 32);
+        image.Comment = $"{fileName} {Guid.NewGuid()}";
+        var file = await UploadAsync(fileName, image.ToByteArray(MagickFormat.Png), "image/png");
+        return await AttachAsync(file, first, second, "photoInterior");
+    }
+
+    private async Task<Stored> AttachAsync(Guid file, Guid first, Guid? second, string role = "document")
+    {
+        foreach (var target in second is { } other ? new[] { first, other } : [first])
+        {
+            var response = await owner.PostAsJsonAsync("/api/v1/attachments/", new
+            {
+                fileId = file,
+                entityType = "feature",
+                entityId = target,
+                role,
+                sortOrder = 0,
+            });
+            response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        }
+
+        return await OpenToEveryAccountAsync(file);
+    }
+
+    private async Task<Guid> UploadAsync(string fileName, byte[] bytes, string mediaType)
+    {
+        var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new(mediaType);
+        using var form = new MultipartFormDataContent { { content, "file", fileName } };
+        var response = await owner.PostAsync("/api/v1/files/?allowDuplicate=true", form);
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
+        return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>
+    /// Gives the document the audience every signed-in account falls inside — the one a survey
+    /// drawing copies from an open cave — so a viewer reaches it by its own audience.
+    /// </summary>
+    private async Task<Stored> OpenToEveryAccountAsync(Guid fileId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var documentId = await (from f in db.StoredFiles.AsNoTracking()
+                                join v in db.DocumentVersions.AsNoTracking() on f.DocumentVersionId equals v.Id
+                                where f.Id == fileId
+                                select v.DocumentId).SingleAsync();
+        await db.Documents.Where(d => d.Id == documentId)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, Visibility.Authenticated));
+        return new Stored(fileId, documentId);
+    }
+
+    private static async Task<List<Guid>> UnfiledAsync(HttpClient client)
+    {
+        var page = await ReadJsonAsync(await client.GetAsync("/api/v1/documents/unfiled?pageSize=100"));
+        return [.. page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
+    }
+
+    private static async Task<List<Guid>> AttachmentFilesAsync(HttpClient client, Guid featureId)
+    {
+        var listed = await ReadJsonAsync(await client.GetAsync($"/api/v1/attachments?entityType=feature&entityId={featureId}"));
+        var rows = listed.ValueKind == JsonValueKind.Array ? listed : listed.GetProperty("items");
+        return [.. rows.EnumerateArray().Select(i => i.GetProperty("fileId").GetGuid())];
+    }
+
+    private static async Task<List<Guid>> GalleryAsync(HttpClient client, string? query = null)
+    {
+        var url = query is null ? "/api/v1/photos?pageSize=100" : $"/api/v1/photos?pageSize=100&{query}";
+        var page = await ReadJsonAsync(await client.GetAsync(url));
+        return [.. page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("documentId").GetGuid())];
+    }
+
+    private sealed record Found(IReadOnlyList<Guid> Ids, int Total);
+
+    private async Task<Found> SearchAsync(HttpClient client)
+    {
+        var documents = (await ReadJsonAsync(await client.GetAsync($"/api/v1/search?q={nonce}")))
+            .GetProperty("documents");
+        return new Found(
+            [.. documents.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())],
+            documents.GetProperty("totalItems").GetInt32());
+    }
+
+    private async Task WaitForExtractionAsync(Guid fileId)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+        while (true)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var file = await db.StoredFiles.AsNoTracking().SingleAsync(f => f.Id == fileId);
+            if (file.TextExtraction is not TextExtractionState.Pending)
+            {
+                file.TextExtraction.ShouldBe(TextExtractionState.Extracted);
+                return;
+            }
+
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the file's text was never read");
+            await Task.Delay(200);
+        }
+    }
+
+    private async Task<Guid> CaveAsync(long caveTypeId, string name) =>
+        await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/caves", new
+        {
+            name = $"{name} {marker}",
+            caveTypeId,
+            visibility = "authenticated",
+            locationProtected = false,
+            explorationStatus = "unknown",
+            isShowCave = false,
+        }));
+
+    private async Task<(Guid Id, HttpClient Client)> UserAsync(string role, string tag)
+    {
+        var email = $"cdd-{tag}-{Guid.NewGuid():N}"[..20] + "@t.local";
+        var id = await AuthHelper.CreateUserAsync(factory, role, email);
+        return (id, await AuthHelper.BearerClientAsync(factory, email));
+    }
+
+    private static async Task<Guid> CreatedIdAsync(HttpResponseMessage response)
+    {
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
+        return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+    }
+
+    private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
+    {
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, payload);
+        return JsonDocument.Parse(payload).RootElement;
+    }
+
+    /// <summary>One term, all letters, unique to the run, so search totals count only these documents.</summary>
+    private static string Nonce()
+    {
+        var bytes = Guid.NewGuid().ToByteArray();
+        return "zq" + new string([.. bytes.Take(10).Select(b => (char)('a' + (b % 26)))]);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        factory.Dispose();
+        try
+        {
+            if (Directory.Exists(filesRoot))
+            {
+                Directory.Delete(filesRoot, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

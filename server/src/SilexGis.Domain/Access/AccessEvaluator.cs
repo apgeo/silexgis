@@ -129,6 +129,16 @@ public static class AccessEvaluator
             return atObject;
         }
 
+        // A document that belongs only to caves a deny reaching the caller covers is refused at
+        // the collection level, by those denies — below a rule written on the document, above
+        // everything domain-wide and every built-in (the rule and its reasons: CaveDenyReach).
+        if (domain == AccessDomain.Documents
+            && target?.ObjectId is { } documentId
+            && ctx.WithholdsDocument(documentId, action))
+        {
+            (collectionLevel ??= []).AddRange(CaveDenyReach.Deciding(ctx, action));
+        }
+
         if (DecideLevel(collectionLevel, AccessLevel.Collection) is { } atCollection)
         {
             return atCollection;

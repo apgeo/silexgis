@@ -217,6 +217,7 @@ public static class AccessSql
 
         parameters.Add($"{prefix}_deny_obj", UuidArray(set.DenyObjectIds));
         parameters.Add($"{prefix}_allow_obj", UuidArray(set.AllowObjectIds));
+        parameters.Add($"{prefix}_withheld", UuidArray(set.WithheldObjectIds));
         parameters.Add($"{prefix}_deny_all", set.DenyAll);
         parameters.Add($"{prefix}_allow_all", set.AllowAll);
         parameters.Add($"{prefix}_deny_own", set.DenyOwn);
@@ -226,7 +227,9 @@ public static class AccessSql
         parameters.Add($"{prefix}_deny_cabinet_ids", UuidArray(set.DenyCabinetIds));
         parameters.Add($"{prefix}_allow_cabinet_ids", UuidArray(set.AllowCabinetIds));
 
-        // Level 2 for documents: a cabinet entry covers the cabinet and everything filed
+        // Level 2 for documents, first the documents a cave deny withholds — a deny band, so it
+        // stands before the cabinet allow it outranks within the level; empty for every caller no
+        // cave deny reaches, where the arm matches nothing. Then: a cabinet entry covers the cabinet and everything filed
         // below it, matched by overlapping the filed cabinet's ancestor array — flat, one
         // EXISTS, no recursion. Emitted only when such an entry reaches the caller, so
         // every other domain's plan is untouched; the arrays can only be non-empty in the
@@ -249,7 +252,8 @@ public static class AccessSql
             (@{IsFullAdminParam} OR
              CASE
                WHEN {alias}.id = ANY(@{prefix}_deny_obj)  THEN false
-               WHEN {alias}.id = ANY(@{prefix}_allow_obj) THEN true{cabinetBand}
+               WHEN {alias}.id = ANY(@{prefix}_allow_obj) THEN true
+               WHEN {alias}.id = ANY(@{prefix}_withheld)  THEN false{cabinetBand}
                WHEN @{prefix}_deny_all
                     OR (@{prefix}_deny_own AND {alias}.owner_user_id = @{UserIdParam})
                     OR ({alias}.caving_group_id IS NOT NULL

@@ -53,6 +53,8 @@ public sealed record AccessEntrySnapshot(
     /// <para>
     /// This is the rule's one home: the evaluator matches it here and the flattened filter set adds
     /// the cave to its subtree-deny roots from here, which is how the EF and SQL filters carry it.
+    /// The documents that belong to the cave, which are governed in another domain, are reached
+    /// from the same entries by <see cref="CaveDenyReach"/>.
     /// </para>
     /// </remarks>
     public bool ReachesCaveContents =>
