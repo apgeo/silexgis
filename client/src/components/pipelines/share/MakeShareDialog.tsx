@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useState } from 'react';
+import { Alert, App, Checkbox, DatePicker, Flex, Form, Input, Modal, Spin, Typography } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../../api/client.ts';
+import type { PipelineProject } from '../../../api/hooks.ts';
+import {
+  useChangePipelineShare,
+  useMakePipelineShare,
+  usePipelineShareOptions,
+  type PipelineShare,
+  type PipelineShareOption,
+} from '../../../api/hooks/pipelineShares.ts';
+import { pipelineRequestErrorText } from '../pipelineProblems.ts';
+
+interface MakeShareDialogProps {
+  caveId: string;
+  project: PipelineProject;
+  /** The share to change and confirm again; absent to make a new one. */
+  share?: PipelineShare;
+  /** Called with the new share's address once one is made. */
+  onMade?: (address: string | null | undefined) => void;
+  onClose: () => void;
+}
+
+const optionKey = (targetId: string, outputId: string) => `${targetId}/${outputId}`;
+
+/**
+ * Making a public share of a repository's published files, or changing one and confirming it again.
+ *
+ * The six sentences are always shown and both boxes must be ticked: the first says the person read
+ * what cannot be undone, the second is the one check the server cannot make — that the drawings show
+ * no other cave whose location is protected — and names the caves the server says the repository
+ * covers now. Those caves go back with the request, so a repository bound to another cave while the
+ * dialog was open is refused and the dialog asks again rather than sharing over caves nobody named.
+ */
+export default function MakeShareDialog({ caveId, project, share, onMade, onClose }: MakeShareDialogProps) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const options = usePipelineShareOptions(project.id, true);
+  const make = useMakePipelineShare(caveId, project.id);
+  const change = useChangePipelineShare(caveId, project.id);
+  const [title, setTitle] = useState(share?.title ?? '');
+  const [text, setText] = useState(share?.text ?? '');
+  const [expiresAt, setExpiresAt] = useState<Dayjs | null>(share?.expiresAt ? dayjs(share.expiresAt) : null);
+  const [picked, setPicked] = useState<string[]>(share ? share.items.map((i) => optionKey(i.targetId, i.outputId)) : []);
+  const [understood, setUnderstood] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const pending = make.isPending || change.isPending;
+
+  const outputs = options.data?.outputs ?? [];
+  const caves = options.data?.coveredCaves ?? [];
+  const maxDays = options.data?.maxLifetimeDays ?? null;
+  const available = new Set(outputs.map((o) => optionKey(o.targetId, o.outputId)));
+  const chosen = picked.filter((key) => available.has(key));
+  const ready = !pending && options.isSuccess && title.trim() !== '' && chosen.length > 0 && understood && checked;
+
+  const submit = async () => {
+    const kept = new Map((share?.items ?? []).map((i) => [optionKey(i.targetId, i.outputId), i]));
+    const body = {
+      title: title.trim(),
+      text: text.trim() === '' ? null : text,
+      expiresAt: expiresAt ? expiresAt.endOf('day').toISOString() : null,
+      items: chosen.map((key) => {
+        const [target, output] = key.split('/') as [string, string];
+        const before = kept.get(key);
+        return { target, output, label: before?.label ?? null, slug: before?.slug ?? null };
+      }),
+      understood,
+      checked,
+      coveredCaves: caves.map((c) => c.id),
+    };
+    try {
+      if (share) {
+        await change.mutateAsync({ shareId: share.id, body });
+        message.success(t('pipelines.share.changed'));
+      } else {
+        const made = await make.mutateAsync(body);
+        message.success(t('pipelines.share.made'));
+        onMade?.(made.address);
+      }
+      onClose();
+    } catch (error) {
+      // The caves changed while the dialog was open: what the second box named is no longer true,
+      // so the box is cleared and asked again over the caves as they are now.
+      if (error instanceof ApiError && error.code === 'pipeline_share.caves_changed') {
+        setChecked(false);
+        void options.refetch();
+      }
+      message.error(pipelineRequestErrorText(error, t));
+    }
+  };
+
+  const label = (option: PipelineShareOption) =>
+    `${option.targetId} / ${option.outputId} — ${option.fileName} (${t('pipelines.share.releaseOf', { n: option.latestReleaseNumber })})`;
+
+  return (
+    <Modal
+      open
+      width={640}
+      title={t(share ? (share.state === 'closedCavesChanged' || share.state === 'closedCaveGone' ? 'pipelines.share.confirmTitle' : 'pipelines.share.editTitle') : 'pipelines.share.makeTitle')}
+      okText={t(share ? 'pipelines.share.saveChange' : 'pipelines.share.save')}
+      okButtonProps={{ disabled: !ready, 'data-testid': 'make-share-save' } as never}
+      confirmLoading={pending}
+      onOk={() => void submit()}
+      onCancel={onClose}
+      destroyOnHidden
+      data-testid="make-share-dialog"
+    >
+      {options.isPending ? (
+        <Spin />
+      ) : options.isError ? (
+        <Alert type="error" showIcon title={pipelineRequestErrorText(options.error, t) || t('pipelines.share.optionsFailed')} />
+      ) : (
+        <Flex vertical gap={12}>
+          <Form layout="vertical" component="div">
+            <Form.Item label={t('pipelines.share.fieldTitle')} required>
+              <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} data-testid="make-share-title" />
+            </Form.Item>
+            <Form.Item label={t('pipelines.share.fieldText')}>
+              <Input.TextArea value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} data-testid="make-share-text" />
+            </Form.Item>
+            <Form.Item
+              label={t('pipelines.share.fieldExpires')}
+              extra={maxDays ? t('pipelines.share.fieldExpiresMax', { days: maxDays }) : undefined}
+            >
+              <DatePicker
+                value={expiresAt}
+                onChange={setExpiresAt}
+                allowClear={!maxDays}
+                placeholder={maxDays ? undefined : t('pipelines.share.fieldExpiresNone')}
+                disabledDate={(day) => day.isBefore(dayjs(), 'day') || (maxDays !== null && day.isAfter(dayjs().add(maxDays, 'day'), 'day'))}
+                data-testid="make-share-expires"
+              />
+            </Form.Item>
+            <Form.Item label={t('pipelines.share.fieldFiles')} required>
+              {outputs.length === 0 ? (
+                <Typography.Text type="secondary" data-testid="make-share-nothing">
+                  {t('pipelines.share.nothingPublished')}
+                </Typography.Text>
+              ) : (
+                <Checkbox.Group value={chosen} onChange={(values) => setPicked(values as string[])} data-testid="make-share-files">
+                  <Flex vertical gap={4}>
+                    {outputs.map((option) => (
+                      <Checkbox key={optionKey(option.targetId, option.outputId)} value={optionKey(option.targetId, option.outputId)}>
+                        {label(option)}
+                      </Checkbox>
+                    ))}
+                  </Flex>
+                </Checkbox.Group>
+              )}
+            </Form.Item>
+          </Form>
+          <Flex vertical gap={4} data-testid="make-share-warnings">
+            {(['anybody', 'copies', 'latest', 'looked', 'address', 'closes'] as const).map((sentence) => (
+              <Typography.Paragraph key={sentence} style={{ margin: 0 }}>
+                {t(`pipelines.share.warn.${sentence}`)}
+              </Typography.Paragraph>
+            ))}
+            {caves.length > 1 && <Alert type="warning" showIcon title={t('pipelines.share.severalCaves')} />}
+          </Flex>
+          <span data-testid="make-share-understood">
+            <Checkbox checked={understood} onChange={(e) => setUnderstood(e.target.checked)}>
+              {t('pipelines.share.understood')}
+            </Checkbox>
+          </span>
+          <span data-testid="make-share-checked">
+            <Checkbox checked={checked} onChange={(e) => setChecked(e.target.checked)}>
+              {t('pipelines.share.checked', {
+                caves: caves.map((c) => c.name).join(', '),
+                interpolation: { escapeValue: false },
+              })}
+            </Checkbox>
+          </span>
+          <Typography.Text type="secondary">{t('pipelines.share.waits')}</Typography.Text>
+        </Flex>
+      )}
+    </Modal>
+  );
+}

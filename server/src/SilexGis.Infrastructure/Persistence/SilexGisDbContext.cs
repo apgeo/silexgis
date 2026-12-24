@@ -250,6 +250,16 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<PipelinePublicationOutput> PipelinePublicationOutputs => Set<PipelinePublicationOutput>();
     public DbSet<PipelineSlot> PipelineSlots => Set<PipelineSlot>();
     public DbSet<PipelineProjectTarget> PipelineProjectTargets => Set<PipelineProjectTarget>();
+    public DbSet<PipelineEvent> PipelineEvents => Set<PipelineEvent>();
+    public DbSet<PipelineWebhookEndpoint> PipelineWebhookEndpoints => Set<PipelineWebhookEndpoint>();
+    public DbSet<PipelineWebhookDelivery> PipelineWebhookDeliveries => Set<PipelineWebhookDelivery>();
+    public DbSet<PipelineShare> PipelineShares => Set<PipelineShare>();
+    public DbSet<PipelineShareItem> PipelineShareItems => Set<PipelineShareItem>();
+    public DbSet<PipelineDataState> PipelineDataStates => Set<PipelineDataState>();
+    public DbSet<PipelineSurveyPerson> PipelineSurveyPeople => Set<PipelineSurveyPerson>();
+    public DbSet<PipelineSurveySession> PipelineSurveySessions => Set<PipelineSurveySession>();
+    public DbSet<PipelineSurveySessionPerson> PipelineSurveySessionPeople => Set<PipelineSurveySessionPerson>();
+    public DbSet<PipelineStationBinding> PipelineStationBindings => Set<PipelineStationBinding>();
     public DbSet<CaveWatch> CaveWatches => Set<CaveWatch>();
 
     public DbSet<ProcessingProfile> ProcessingProfiles => Set<ProcessingProfile>();

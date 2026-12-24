@@ -132,6 +132,7 @@ const CoordinateSettingsPage = lazyRetrying(() => import('./pages/settings/Coord
 const CoordinateConverterPage = lazyRetrying(() => import('./pages/tools/CoordinateConverterPage.tsx'));
 const SyncSettingsPage = lazyRetrying(() => import('./pages/settings/SyncSettingsPage.tsx'));
 const PublicSurveyResultPage = lazyRetrying(() => import('./pages/public/PublicSurveyResultPage.tsx'));
+const PublicBuildSharePage = lazyRetrying(() => import('./pages/public/PublicBuildSharePage.tsx'));
 const SurveyUploadStatusPage = lazyRetrying(() => import('./pages/surveyUploads/SurveyUploadStatusPage.tsx'));
 const SurveyUploadViewerPage = lazyRetrying(() => import('./pages/surveyUploads/SurveyUploadViewerPage.tsx'));
 const PublicSurveyViewerPage = lazyRetrying(() => import('./pages/public/PublicSurveyViewerPage.tsx'));
@@ -214,6 +215,10 @@ export const routes: RouteObject[] = guarded([
   // The second viewer's whole interface in a window of its own, opened from the page above: the
   // same link, read by the same token and the same answers, with no chrome around the viewer.
   { path: '/p/survey/:token/full', element: <Loadable><PublicFullSurveyViewerPage /></Loadable> },
+  // A public share of a repository's published files, opened from an address its maker handed out.
+  // Anonymous: the answer is a closed envelope (title, text, the caves' names, the files), and every
+  // refusal is answered exactly like an address that never existed.
+  { path: '/p/builds/:token', element: <StandaloneMain><Loadable><PublicBuildSharePage /></Loadable></StandaloneMain> },
   {
     element: <RequireAuth />,
     children: [

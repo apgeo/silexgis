@@ -27,7 +27,7 @@ export const PUBLICATION_MODES = ['manual', 'automatic'] as const;
 export const PUBLICATION_STATUSES = ['applying', 'applied', 'failed'] as const;
 export const PUBLISH_MODES = ['manual', 'afterApproval', 'everyBuild'] as const;
 /** Where the settings form says an output is published; `default` leaves it to the output. */
-export const PUBLISH_TO_CHOICES = ['default', 'none', 'survey-model', 'document', 'vector-layer'] as const;
+export const PUBLISH_TO_CHOICES = ['default', 'none', 'survey-model', 'document', 'vector-layer', 'data'] as const;
 export const RECORD_FIGURES = ['length', 'depth'] as const;
 
 /** Whom a power takes from, from the least to the most worth saying. */

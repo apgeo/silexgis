@@ -116,6 +116,15 @@ describe('a link settings document', () => {
     expect(publishChoicesFor({ id: 'shp', export: 'shp' })).toEqual(['none', 'document']);
     expect(publishChoicesFor({ id: 'o', export: '', fromThconfig: 'a/outline.KML' })).toEqual(['none', 'document', 'vector-layer']);
     expect(publishChoicesFor({ id: 'm', export: '', fromThconfig: 'a/model.3d' })).toEqual(['none', 'survey-model', 'document']);
+    expect(publishChoicesFor({ id: 'sql', export: 'sql' })).toEqual(['none', 'document', 'data']);
+    expect(publishChoicesFor({ id: 'db', export: '', fromThconfig: 'a/out.SQL' })).toEqual(['none', 'document', 'data']);
+  });
+
+  it("keeps what is read of the survey's data with data alone", () => {
+    const row = outputRow({ id: 'db', export: { type: 'database', format: 'sql' }, publish: { to: 'data', bind: { sessions: 'off' } } });
+    expect(row.publishTo).toBe('data');
+    expect(outputEntry(row)).toEqual({ id: 'db', export: { type: 'database', format: 'sql' }, publish: { to: 'data', bind: { sessions: 'off' } } });
+    expect(outputEntry({ ...row, publishTo: 'none' })).toEqual({ id: 'db', export: { type: 'database', format: 'sql' }, publish: { to: 'none' } });
   });
 
   it('keeps several targets, and adds one under a name the others do not use', () => {

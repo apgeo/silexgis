@@ -198,6 +198,7 @@ public class KarstnetGoldenTests
 
         metrics.GetProperty("lengthEntropy").GetDouble().ShouldBeInRange(0.0, 1.0);
         metrics.GetProperty("orientationEntropy").GetDouble().ShouldBeInRange(0.0, 1.0);
+        metrics.GetProperty("orientation3dEntropy").GetDouble().ShouldBeInRange(0.0, 1.0);
 
         // A branch is at least as long as the straight line between its ends.
         metrics.GetProperty("meanTortuosity").GetDouble().ShouldBeGreaterThanOrEqualTo(1.0);
@@ -217,6 +218,7 @@ public class KarstnetGoldenTests
         string[] published =
         [
             "meanLengthM", "lengthCoefficientOfVariation", "lengthEntropy", "orientationEntropy",
+            "orientation3dEntropy",
             "meanTortuosity", "averageShortestPathLength", "centralPointDominance", "meanDegree",
             "degreeCoefficientOfVariation", "correlationOfVertexDegree",
         ];

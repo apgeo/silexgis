@@ -53,6 +53,8 @@ import { pipelineErrorText, pipelineRequestErrorText, pipelineWarningText, stepN
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
 import CaveWatchButton from '../../components/caves/CaveWatchButton.tsx';
 import PublishDialog from '../../components/pipelines/PublishDialog.tsx';
+import PipelineDataPanel from '../../components/pipelines/data/PipelineDataPanel.tsx';
+import PipelineSharesPanel from '../../components/pipelines/share/PipelineSharesPanel.tsx';
 import PublishModeDialog from '../../components/pipelines/PublishModeDialog.tsx';
 import ReleasesDrawer from '../../components/pipelines/ReleasesDrawer.tsx';
 import { RepositoryPublishing, RepositorySlots, RepositoryTargets } from '../../components/pipelines/RepositoryPublishing.tsx';
@@ -184,6 +186,13 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
             <Flex vertical gap={12}>
               <RepositoryTargets project={project} />
               <RepositorySlots project={project} caveProtected={caveProtected} />
+              {/* What the repository gives beyond its files, below what it writes into the cave: the
+                  survey data to bind, then its public shares. Each panel says nothing to whom it does
+                  not concern - the shares' renders nothing while the server does not share. */}
+              {project.data && (project.data.asked > 0 || project.data.allowed > 0) && (
+                <PipelineDataPanel projectId={project.id} canBind={project.can.bindData === true} />
+              )}
+              <PipelineSharesPanel caveId={caveId} project={project} />
               <RunList caveId={caveId} project={project} />
             </Flex>
           ),
@@ -336,6 +345,11 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
                         project.keptRuns > 0
                           ? t('pipelines.removeConfirmKept', { count: project.keptRuns })
                           : t('pipelines.removeConfirm')
+                      }
+                      description={
+                        (project.shares?.live ?? 0) > 0
+                          ? t('pipelines.share.unlinkLine', { count: project.shares?.live ?? 0 })
+                          : undefined
                       }
                       onConfirm={async () => {
                         try {

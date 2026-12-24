@@ -88,6 +88,9 @@ test('a cave measured from its survey shows the shape of its passage network, in
   // Which upload was measured — a cave may hold several, and figures from two of them are not the
   // same measurement.
   await expect(topology.getByText(/Measured from the survey/)).toBeVisible();
+
+  // The spread over every direction in space is read with the rest, from the same reading.
+  await expect(topology.getByText('Evenness of passage directions in space')).toBeVisible();
 });
 
 test('a cave with no survey file shows no network figures at all', async ({ page }) => {
@@ -98,14 +101,15 @@ test('a cave with no survey file shows no network figures at all', async ({ page
   await login(page);
   await createCave(page, caveName);
 
-  // Nor is the question asked. The route refuses a cave whose network was never measured the same
-  // way it refuses a caller who may not place the cave, so asking here would fail — and a failed
-  // request is an error on the browser console of nearly every cave page in the application, which
-  // is how the errors that mean something get buried. Watched rather than assumed, because the
-  // panel drawing nothing looks identical either way.
-  const asked: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/topology')) asked.push(request.url());
+  // The question is asked — every cave page asks, because a reader kept from a cave's position is
+  // shown no uploads and may still read its figures — and it is answered, not refused: no figures,
+  // with a 200. A refusal here would be an error on the console of nearly every cave page in the
+  // application, which is how the errors that mean something get buried; the console guard this
+  // spec runs under fails it if one appears. Watched rather than assumed, because the panel
+  // drawing nothing looks identical either way.
+  const answers: number[] = [];
+  page.on('response', (response) => {
+    if (response.url().includes('/topology')) answers.push(response.status());
   });
 
   await reopenCave(page);
@@ -113,6 +117,7 @@ test('a cave with no survey file shows no network figures at all', async ({ page
   await expect(page.getByRole('heading', { name: caveName })).toBeVisible({
     timeout: 15_000,
   });
+  await expect.poll(() => answers.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(answers.every((status) => status === 200)).toBe(true);
   await expect(page.getByTestId('cave-topology')).toHaveCount(0);
-  expect(asked).toEqual([]);
 });

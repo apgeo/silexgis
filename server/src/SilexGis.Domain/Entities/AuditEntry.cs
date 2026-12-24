@@ -161,6 +161,31 @@ public static class AuditActions
     public const string ExternalLoginLinked = "external_login_linked";
 
     public const string ExternalLoginUnlinked = "external_login_unlinked";
+
+    // Acts on what leaves a linked repository. The rows they change hold a secret, a credential in
+    // an address, or what a person ticked, so each is recorded by hand as a named act, with the
+    // non-secret values it moved.
+
+    /// <summary>An outside address for webhooks was defined, changed, given a new secret, paused, resumed or removed.</summary>
+    public const string WebhookEndpointChanged = "webhook_endpoint_changed";
+
+    /// <summary>A linked repository was allowed to tell an outside address, or that was taken back.</summary>
+    public const string LinkWebhookAllowed = "link_webhook_allowed";
+
+    /// <summary>A public share of a repository's files was made, changed, confirmed or withdrawn.</summary>
+    public const string PipelineShareChanged = "pipeline_share_changed";
+
+    /// <summary>A full administrator opened a public share to the public.</summary>
+    public const string PipelineShareOpened = "pipeline_share_opened";
+
+    /// <summary>A full administrator withdrew every public share of the installation at once.</summary>
+    public const string PipelineSharesRevoked = "pipeline_shares_revoked";
+
+    /// <summary>The reading of a repository's survey data was allowed for one of its targets.</summary>
+    public const string SurveyDataAllowed = "survey_data_allowed";
+
+    /// <summary>A name, session or station a repository's survey gives was bound, ignored or reopened.</summary>
+    public const string SurveyBindingChanged = "survey_binding_changed";
 }
 
 /// <summary>

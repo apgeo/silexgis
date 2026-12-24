@@ -936,6 +936,26 @@ public static class CaverEndpoints
             photo.PhotographerCaverId = target.Id;
         }
 
+        // A name a linked repository's survey gives, bound to the duplicate, is bound to the
+        // survivor: somebody decided that name is this person. The binding empties itself when its
+        // person is removed, so left alone the removal below would reopen every name the duplicate
+        // held, and the next reading would ask again what was already answered. What the last
+        // reading proposed moves too, so the proposal still names an entry that exists.
+        var surveyNames = await db.PipelineSurveyPeople
+            .Where(p => p.CaverId == source.Id || p.ProposedCaverId == source.Id).ToListAsync(ct);
+        foreach (var name in surveyNames)
+        {
+            if (name.CaverId == source.Id)
+            {
+                name.CaverId = target.Id;
+            }
+
+            if (name.ProposedCaverId == source.Id)
+            {
+                name.ProposedCaverId = target.Id;
+            }
+        }
+
         target.UserId ??= source.UserId;
         target.Email ??= source.Email;
         target.Phone ??= source.Phone;

@@ -337,6 +337,13 @@ public static class MessageTemplateCatalog
     public const string NotifyCaveMapUpdated = "notify.cave-map-updated";
 
     /// <summary>
+    /// An outside address that linked repositories tell about their builds stopped by itself: it
+    /// failed too many times, said it is gone, or its secret can no longer be read. To the account
+    /// that last changed it; names the address, and the page it links to says why.
+    /// </summary>
+    public const string NotifyPipelineWebhookPaused = "notify.pipeline-webhook-paused";
+
+    /// <summary>
     /// A build of a repository linked to a cave made a release that waits to be published. To the
     /// people given Publish on the link; names the link, the cave and the release's number.
     /// </summary>
@@ -359,6 +366,21 @@ public static class MessageTemplateCatalog
     /// names the link and the cave; the publication's page says why.
     /// </summary>
     public const string NotifyPipelinePublishFailed = "notify.pipeline-publish-failed";
+
+    /// <summary>
+    /// Somebody made a public share of a repository linked to a cave, or confirmed one again over
+    /// other caves or with another file, and it waits for a full administrator to open it. To the
+    /// people who hold Manage on the link and to the full administrators; names the maker, the link
+    /// and the cave. Never the share's address.
+    /// </summary>
+    public const string NotifyPipelineShareMade = "notify.pipeline-share-made";
+
+    /// <summary>
+    /// A publication changed a file of an open public share of a repository linked to a cave: the file
+    /// is public already, and no full administrator has looked at it. To the full administrators; names
+    /// the link and the cave. Never the share's address.
+    /// </summary>
+    public const string NotifyPipelineSharePublished = "notify.pipeline-share-published";
 
     /// <summary>Languages every template ships in. A locale outside this set falls back to English.</summary>
     public static IReadOnlyList<string> Locales { get; } = ["en", "ro"];
@@ -2374,6 +2396,41 @@ public static class MessageTemplateCatalog
             }),
 
         new(
+            NotifyPipelineWebhookPaused,
+            MessageChannel.Email,
+            "An outside address that repository builds are told to paused itself.",
+            [AppName, DisplayName, "endpointName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "Messages to {endpointName} are paused",
+                    """
+                    Hello {displayName},
+
+                    {appName} stopped sending messages to the outside address {endpointName}: it
+                    failed too many times in a row, answered that it is gone, or its secret can no
+                    longer be read. The page of outside addresses says why, and has Resume:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "Mesajele către {endpointName} sunt în pauză",
+                    """
+                    Bună ziua {displayName},
+
+                    {appName} a oprit trimiterea mesajelor către adresa externă {endpointName}: a
+                    eșuat de prea multe ori la rând, a răspuns că nu mai există sau secretul ei nu
+                    mai poate fi citit. Pagina adreselor externe arată de ce și are butonul Reia:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        new(
             NotifyPipelineReleaseWaiting,
             MessageChannel.Email,
             "A release of a repository linked to a cave is built and waits to be published.",
@@ -2401,6 +2458,84 @@ public static class MessageTemplateCatalog
                     Versiunea {releaseNumber} din {projectName} ({caveName}) este construită și
                     așteaptă publicarea pe {appName}. Nimic din ea nu ajunge la peșteră până nu o
                     publică cineva care are dreptul să publice depozitul, de pe pagina peșterii:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // The address of the share is never in the message: a mail is read in places a share's
+        // address must not reach, and the people told find the share on the cave's page.
+        new(
+            NotifyPipelineShareMade,
+            MessageChannel.Email,
+            "A public share of a repository linked to a cave was made and waits for a full administrator to open it.",
+            [AppName, DisplayName, ActorName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A public share of {projectName} waits to be opened",
+                    """
+                    Hello {displayName},
+
+                    {actorName} made a public share of {projectName} ({caveName}) on {appName}.
+                    It opens when a full administrator has looked at it. The cave's page shows the
+                    share and its files:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "O partajare publică pentru {projectName} așteaptă să fie deschisă",
+                    """
+                    Bună ziua {displayName},
+
+                    {actorName} a făcut o partajare publică pentru {projectName} ({caveName}) pe
+                    {appName}. Se deschide după ce un administrator deplin a verificat-o. Pagina
+                    peșterii arată partajarea și fișierele ei:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+            }),
+
+        // As above, no address of the share: the people told find it on the cave's page and on the
+        // administrators' tab, marked until one of them looks again.
+        new(
+            NotifyPipelineSharePublished,
+            MessageChannel.Email,
+            "A publication changed a file of an open public share; it is public already and no full administrator has looked at it.",
+            [AppName, DisplayName, "projectName", "caveName", "url", UnsubscribeUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "A public share of {projectName} serves a newly published file",
+                    """
+                    Hello {displayName},
+
+                    A new publication of {projectName} ({caveName}) on {appName} changed a file of
+                    one of its open public shares. The share stays open: the new file is public
+                    already, and no full administrator has looked at it. The share is marked as
+                    published since it was opened until one of you looks again; the cave's page shows
+                    the share and its files:
+
+                    {url}
+
+                    {unsubscribeUrl}
+                    """),
+                ["ro"] = new(
+                    "O partajare publică pentru {projectName} servește un fișier publicat din nou",
+                    """
+                    Bună ziua {displayName},
+
+                    O nouă publicare a {projectName} ({caveName}) pe {appName} a schimbat un fișier
+                    al uneia dintre partajările ei publice deschise. Partajarea rămâne deschisă:
+                    fișierul nou este deja public și niciun administrator deplin nu s-a uitat la el.
+                    Partajarea rămâne marcată ca publicată de la deschidere până când unul dintre voi
+                    se uită din nou; pagina peșterii arată partajarea și fișierele ei:
 
                     {url}
 

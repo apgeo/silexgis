@@ -90,6 +90,14 @@ export default function PublishModeDialog({ caveId, project, everyBuildOffered, 
             }
           />
         )}
+        {mode === 'everyBuild' && (project.shares?.live ?? 0) > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            title={t('pipelines.share.modeLine', { count: project.shares!.live })}
+            data-testid="publish-mode-shares-line"
+          />
+        )}
         {automatic && (
           <Flex vertical gap={4} data-testid="publish-mode-powers">
             <Typography.Text strong>{t('pipelines.mode.powersTitle')}</Typography.Text>

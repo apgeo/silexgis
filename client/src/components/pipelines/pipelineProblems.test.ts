@@ -16,6 +16,7 @@ import {
   stepNameKey,
 } from './pipelineProblems.ts';
 import { ApiError } from '../../api/client.ts';
+import { pipelineDataCodeText, pipelineDataRequestErrorText } from './pipelineDataProblems.ts';
 
 /**
  * Every code a build, a step or a refused request about a build can carry is declared once, on the
@@ -88,11 +89,70 @@ describe("the wording for a build's problems", () => {
     }
   });
 
+  it("has an English and a Romanian sentence for every code about a repository's survey data, and none for a code that is gone", () => {
+    const declared = server('SilexGis.Domain/Pipelines/DataOutCodes.cs');
+    const codes = [...declared.matchAll(/"pipeline_data\.([a-z_]+)"/g)].map((match) => match[1]!);
+    expect(codes.length).toBeGreaterThan(20);
+    for (const tail of codes) {
+      expect(typeof lookup(en, `pipelineData.codes.${tail}`), `en ${tail}`).toBe('string');
+      expect(typeof lookup(ro, `pipelineData.codes.${tail}`), `ro ${tail}`).toBe('string');
+    }
+    for (const locale of [en, ro]) {
+      expect(Object.keys(locale.pipelineData.codes).sort()).toEqual([...codes].sort());
+    }
+  });
+
+  it("says a survey data's code in the reader's words, and the server's only for a code it does not know", () => {
+    const romanian = i18n.getFixedT('ro');
+    expect(pipelineDataCodeText('pipeline_data.export_too_slow', 'An English sentence.', romanian)).toBe(romanian('pipelineData.codes.export_too_slow'));
+    expect(pipelineDataCodeText('pipeline_data.something_new', 'An English sentence.', romanian)).toBe('An English sentence.');
+    expect(pipelineDataRequestErrorText(new ApiError(409, 'pipeline_data.not_asked'), romanian)).toBe(romanian('pipelineData.codes.not_asked'));
+    expect(pipelineDataRequestErrorText(new ApiError(500), romanian)).toBe(romanian('common.saveFailed'));
+  });
+
   it('has wording for every refusal of a trial at a smaller scale and of taking its scale, in both languages', () => {
     const declared = server('SilexGis.Api/Features/Pipelines/PipelineTrialEndpoints.cs');
     const codes = [...declared.matchAll(/"(pipeline_run\.[a-z_]+)"/g)].map((match) => match[1]);
     expect(codes.length).toBe(7);
     expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
+  });
+
+  it("has wording for every refusal of a repository's outside addresses, and for the check's advice about them, in both languages", () => {
+    const constants = new Map(
+      [...server('SilexGis.Domain/Pipelines/DataOutCodes.cs').matchAll(/const string (\w+) = "(pipeline_webhook\.[a-z_]+)"/g)].map((match) => [
+        match[1],
+        match[2],
+      ]),
+    );
+    const routes = server('SilexGis.Api/Features/Pipelines/PipelineLinkWebhookEndpoints.cs');
+    const codes = [...new Set([...routes.matchAll(/DataOutCodes\.Webhook\.(\w+)/g)].map((match) => constants.get(match[1])))];
+    expect(codes).toEqual(['pipeline_webhook.not_found']);
+    expect(codes.filter((code) => !(code! in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
+    const refused = new ApiError(404, 'pipeline_webhook.not_found');
+    expect(pipelineRequestErrorText(refused, i18n.t)).toBe(i18n.t('pipelines.webhooks.notFound'));
+
+    const advice = [...server('SilexGis.Api/Features/Pipelines/PipelineValidateEndpoints.cs').matchAll(/Code = "(pipeline\.[a-z_]+)"/g)].map(
+      (match) => match[1]!,
+    );
+    expect(advice).toContain('pipeline.file_endpoint_unavailable');
+    for (const code of advice) {
+      const key = `pipelines.warnings.${codeTail(code)}`;
+      expect(typeof lookup(en, key), `en ${key}`).toBe('string');
+      expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
+    }
+  });
+
+  it('has wording for every refusal of a public share, in both languages, and names the state that keeps one closed', () => {
+    const declared = server('SilexGis.Domain/Pipelines/DataOutCodes.cs');
+    const codes = [...declared.matchAll(/"(pipeline_share\.[a-z_]+)"/g)].map((match) => match[1]!);
+    expect(codes.length).toBe(13);
+    expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
+    for (const code of codes) {
+      expect(typeof lookup(en, PIPELINE_REQUEST_ERROR_KEYS[code]!), `en ${code}`).toBe('string');
+      expect(typeof lookup(ro, PIPELINE_REQUEST_ERROR_KEYS[code]!), `ro ${code}`).toBe('string');
+    }
+    const refused = new ApiError(409, 'pipeline_share.not_openable', undefined, { code: 'pipeline_share.not_openable', state: 'closedProtected' });
+    expect(pipelineRequestErrorText(refused, i18n.t)).toContain(i18n.t('pipelines.share.state.closedProtected'));
   });
 
   // The server always sends its own English sentence beside the code; a page that showed that first
@@ -191,6 +251,49 @@ describe("the pipeline's schemas as a browser or an editor reads them", () => {
     }
     for (const name of ['main\n', 'main\r\n', '1', '2024-main', '3d', 'main-', 'a--b', 'Main', '']) {
       expect(id.test(name), JSON.stringify(name)).toBe(false);
+    }
+  });
+
+
+  it('has wording for every refusal of the administrators’ outside-address routes, and for every reason a delivery ends, in both languages', () => {
+    const constants = new Map(
+      [...server('SilexGis.Domain/Pipelines/DataOutCodes.cs').matchAll(/const string (\w+) = "(pipeline_webhook\.[a-z_]+)"/g)].map((match) => [
+        match[1],
+        match[2],
+      ]),
+    );
+    const routes =
+      server('SilexGis.Api/Features/Pipelines/PipelineWebhookAdminEndpoints.cs') +
+      server('SilexGis.Api/Features/Pipelines/PipelineWebhookDeliveryEndpoints.cs');
+    const answered = [...new Set([...routes.matchAll(/DataOutCodes\.Webhook\.(\w+)/g)].map((match) => constants.get(match[1])!))];
+    expect(answered.sort()).toEqual([
+      'pipeline_webhook.address_internal',
+      'pipeline_webhook.address_invalid',
+      'pipeline_webhook.check_too_soon',
+      'pipeline_webhook.inactive',
+      'pipeline_webhook.key_taken',
+      'pipeline_webhook.not_found',
+      'pipeline_webhook.scope_invalid',
+      'pipeline_webhook.secret_unreadable',
+    ]);
+    for (const code of answered) {
+      const key = PIPELINE_REQUEST_ERROR_KEYS[code];
+      expect(key, code).toBeDefined();
+      expect(typeof lookup(en, key!), `en ${key}`).toBe('string');
+      expect(typeof lookup(ro, key!), `ro ${key}`).toBe('string');
+    }
+
+    // The reasons a delivery ends or an address pauses: every code the delivery writes, by its name.
+    const delivery = server('SilexGis.Infrastructure/Pipelines/Events/PipelineEventDeliveryService.cs')
+      + server('SilexGis.Domain/Pipelines/Events/WebhookRetry.cs');
+    const reasons = [...new Set([...delivery.matchAll(/DataOutCodes\.Webhook\.(\w+)/g)].map((match) => match[1]!))]
+      .filter((name) => name !== 'Http')
+      .map((name) => constants.get(name)!);
+    expect(reasons.length).toBeGreaterThan(8);
+    for (const code of reasons) {
+      const key = `admin.pipelines.webhooks.reasons.${codeTail(code)}`;
+      expect(typeof lookup(en, key), `en ${key}`).toBe('string');
+      expect(typeof lookup(ro, key), `ro ${key}`).toBe('string');
     }
   });
 });

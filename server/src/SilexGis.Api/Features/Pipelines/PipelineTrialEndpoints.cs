@@ -209,6 +209,7 @@ public static class PipelineTrialEndpoints
         PipelineTemplateStore templates,
         IAppSettingsService settings,
         PipelineAutoPublish autoPublish,
+        Infrastructure.Pipelines.Sharing.PipelineShares shares,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -301,7 +302,7 @@ public static class PipelineTrialEndpoints
         var published = await autoPublish.OnDefinitionChangeAsync(project, ctx.UserId, ct);
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(await PipelineEndpoints.AnswerAsync(
-            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, ct, PipelineAutoPublish.Word(published)));
+            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, found.Cave!, shares, ct, PipelineAutoPublish.Word(published)));
     }
 
     /// <summary>

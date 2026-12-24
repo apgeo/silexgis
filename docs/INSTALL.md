@@ -421,7 +421,8 @@ request line and in the `Referer` header:
 
 - **the one path segment after** `/shared/trips/`, `/api/v1/public/trips/`,
   `/api/v1/shared/features/`, `/api/v1/shared/views/`, `/api/v1/public/albums/`, `/p/survey/`,
-  `/api/v1/public/survey-uploads/`, `/api/v1/survey-uploads/by-public-link/`, and the visitor's
+  `/api/v1/public/survey-uploads/`, `/api/v1/survey-uploads/by-public-link/`, `/p/builds/`,
+  `/api/v1/public/builds/`, and the visitor's
   own addresses of the three shares,
   `/shared/view/`, `/shared/features/` and `/shared/albums/` — up to the next
   `/`, `?` or `#` and no further, so that a trailing slash and a sub-path such as
@@ -441,8 +442,8 @@ log {
     format filter {
         wrap console
         fields {
-            request>uri regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads|api/v1/survey-uploads/by-public-link)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
-            request>headers>Referer regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
+            request>uri regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads|api/v1/survey-uploads/by-public-link|p/builds|api/v1/public/builds)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
+            request>headers>Referer regexp "(/(?:shared/trips|api/v1/public/trips|api/v1/shared/features|api/v1/shared/views|api/v1/public/albums|shared/view|shared/features|shared/albums|p/survey|api/v1/public/survey-uploads|p/builds|api/v1/public/builds)/)[^/?#]+|([?&]token=)[^&]*|(/settings/emails\?(?:[^#&]*&)*confirm=)[^&]*" "$1$2$3[redacted]"
         }
     }
 }
@@ -551,7 +552,13 @@ It protects against none of the following, and nothing at the storage layer can:
   `token-encryption.pfx`, written readable by their owner only), unless you configure your own.
   They protect sign-in cookies, tokens, file-download links and confirmation e-mails — all
   short-lived or renewable — so losing them logs everyone out and invalidates outstanding
-  download links, and nothing more. They are deliberately excluded from backups for that reason.
+  download links. They also hold three things an administrator has to set again by hand: a
+  build repository's access token (its next fetch fails until the token is entered again), an
+  outgoing webhook's signing secret (its deliveries stop with "The secret can no longer be read" until a new
+  secret is generated and given to the receiver) and the shown address of a public share (the
+  share keeps working for whoever holds its link, but it can no longer be shown again — withdraw
+  it and make a new one to hand out a fresh link). Nothing stored in the database is lost. They
+  are deliberately excluded from backups for that reason.
   Anyone who can read them can forge a download link, a session or a token, so the directory
   deserves the same care as the files themselves.
 - **Secrets saved through the admin settings pages** — the outgoing-mail password and the SMS
@@ -3458,6 +3465,17 @@ the reasoning beside each one.
 | `SILEXGIS__Pipeline__CompileQueueWait` | `00:10:00` | how long a build's compile, and an upload's, waits for a free compiler before giving up for now (hours:minutes:seconds). A build's step is then tried again by the queue, and fails as `pipeline.compiler_busy` when it has no attempt left; an upload fails as `survey_pipeline.compiler_unavailable`, which *Rerun* recovers. Each such wait spends one of a step's three attempts, which is why it is minutes and not hours |
 | `SILEXGIS__Pipeline__MaxTargets` | `8` | the most targets one linked repository's definition may name, held to 1 to 16. A definition with more is refused when it is saved and when it is read from the repository's file |
 | `SILEXGIS__Pipeline__PublishEveryBuildOffered` | `false` | whether a linked repository may be set to publish every successful build to its caves with nobody looking. Off, the choice is not offered and a link already set so waits at its next release, paused, until somebody publishes it by hand or chooses another mode. Off by default because it publishes commits nobody approved |
+| `SILEXGIS__Pipeline__PublicSharing` | `false` | whether published build files of linked repositories may be shared through public addresses at all — a page of a repository's chosen files, each following its newest publication, downloadable by anybody who has the address. Off, every such address answers not found, no share can be made, changed or opened, and the repository card shows nothing of sharing; shares already made are kept and open again when it is switched back on, unless they were withdrawn. **Off by default because a disclosure cannot be undone.** Only this setting switches it on: nobody inside the application can. Even on, a share opens only after a full administrator has looked at it, and never for a repository bound to a cave whose location is protected |
+| `SILEXGIS__Pipeline__PublicSharingRateLimitPerMinute` | `120` | requests a minute from one client address to a share's page. Zero or less stops the application at start |
+| `SILEXGIS__Pipeline__PublicSharingFileRateLimitPerMinute` | `600` | requests a minute from one client address to a share's files, counted apart from the page: a download manager or a PDF reader fetching one file in ranges sends many requests for it. Zero or less stops the application at start |
+| `SILEXGIS__Pipeline__PublicSharingMaxConcurrentDownloads` | `8` | how many public files are being sent at once, for the whole installation, held to 1 to 64; one more is told to come back later |
+| `SILEXGIS__Pipeline__PublicSharingMaxConcurrentDownloadsPerAddress` | `2` | how many of those one client address may hold at once, held to 1 to the installation's number; one more from that address is told to come back later, so one visitor who opens downloads and never reads them cannot take every place. Behind a proxy it counts the client address the `SILEXGIS__Proxy__…` settings recover; a proxy they do not trust makes every visitor the proxy's one address, and then two downloads at once for everybody, as the page and file rate limits do |
+| `SILEXGIS__Pipeline__PublicSharingMaxDownloadSeconds` | `1800` | the longest one public file may take to be sent, in seconds, held to 1 to 86400 (a day). A reader slower than that is cut off and the place it held is given back; a download manager resumes the file with a range. Raise it for large models read over slow connections |
+| `SILEXGIS__Pipeline__PublicSharingMaxLifetimeDays` | `0` | the longest a share may stay open, in days; `0` for no maximum, the maker then chooses an end date or none. Judged at every read as well: lowering it closes shares older than the new maximum |
+| `SILEXGIS__Pipeline__WebhookPollSeconds` | `15` | how often messages to outside addresses (webhooks an administrator defined, told when a linked repository's build ends or a release is published) are sent, in seconds. Zero or less sends none and records no event. The messages are outbound `https` requests from the API; an installation whose outbound traffic is closed sends none, and their deliveries end as given up |
+| `SILEXGIS__Pipeline__WebhookTimeoutSeconds` | `10` | how long one attempt to send such a message may take, in seconds, held to 1 to 60 |
+| `SILEXGIS__Pipeline__WebhookKeepDays` | `30` | how long ended events and their deliveries are kept for the administrators' page, in days, held to 1 to 365 |
+| `SILEXGIS__Pipeline__WebhookAllowInternalAddresses` | `false` | **development and tests only**: lets a message go over plain `http` and to an address inside the server's own networks. The API log warns at start when it is on |
 | `SILEXGIS__Pipeline__GitServer__Enabled` | `false` | **experimental.** Whether this installation has a git server of its own, started by `deploy/docker-compose.git.yml`, which sets this. Off, nothing about it is offered or reached, and every route about it but the two that say so answers `git_server.not_enabled`. Switched on, people make git accounts and tokens under *Settings → Git access* and a link can have its repository made there |
 | `SILEXGIS__Pipeline__GitServer__InternalUrl` | `http://git:3000` | where the API reaches the git server, on the network the two share. Checked at start when the git server is enabled: an `http` or `https` address |
 | `SILEXGIS__Pipeline__GitServer__PublicUrl` | *(empty)* | where people reach the git server: the base of every clone address. Required when the git server is enabled, and `https` unless its host is this machine |

@@ -36,6 +36,16 @@ public sealed record PipelineFileResult(
 /// </remarks>
 public static class PipelineFileRules
 {
+    /// <summary>The key of the steps that follow every build of the link's own branch.</summary>
+    /// <remarks>
+    /// Spelled as its sibling is, with a hyphen, rather than in the camel case of the other keys:
+    /// the two are read side by side, and <c>after-publish</c> is the design's own spelling.
+    /// </remarks>
+    public const string AfterBuildKey = "after-build";
+
+    /// <summary>The key of the steps that follow every applied publication.</summary>
+    public const string AfterPublishKey = "after-publish";
+
     /// <summary>Checks <paramref name="resolved"/> as no particular server would: every target the format allows, and both placements.</summary>
     public static PipelineFileResult Check(JsonObject resolved, string? template) => Check(resolved, template, PipelineFileLimits.Widest);
 
@@ -139,9 +149,57 @@ public static class PipelineFileRules
             }
         }
 
+        var afterBuild = Endpoints(resolved[AfterBuildKey], AfterBuildKey, problems);
+        var afterPublish = Endpoints(resolved[AfterPublishKey], AfterPublishKey, problems);
         return problems.Count > 0
             ? new PipelineFileResult(null, problems)
-            : new PipelineFileResult(new PipelineFileDefinition(PipelineDefinition.CurrentVersion, PipelineDefinition.TherionProjectKind, template, targets), []);
+            : new PipelineFileResult(
+                new PipelineFileDefinition(PipelineDefinition.CurrentVersion, PipelineDefinition.TherionProjectKind, template, targets)
+                {
+                    AfterBuild = afterBuild,
+                    AfterPublish = afterPublish,
+                },
+                []);
+    }
+
+    /// <summary>
+    /// The address keys a list of steps names, in its order. A key no address of this server has is
+    /// no problem — a file is carried between installations — but one named twice in a list is.
+    /// </summary>
+    private static List<string> Endpoints(JsonNode? node, string key, List<PipelineProblem> problems)
+    {
+        var keys = new List<string>();
+        if (node is not JsonArray steps)
+        {
+            return keys;
+        }
+
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var at = JsonPointers.Append(JsonPointers.Append(JsonPointers.Append("/" + key, i), "with"), "endpoint");
+            if (steps[i] is not JsonObject step || step["with"] is not JsonObject with || Text(with["endpoint"]) is not { } endpoint)
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"Step {i + 1} of '{key}' names no outside address.", Pointer: at));
+                continue;
+            }
+
+            if (HasControl(endpoint))
+            {
+                problems.Add(new PipelineProblem(PipelineFile.Schema, $"The address of step {i + 1} of '{key}' holds a control character.", Pointer: at));
+                continue;
+            }
+
+            if (keys.Contains(endpoint, StringComparer.Ordinal))
+            {
+                problems.Add(new PipelineProblem(
+                    PipelineFile.EndpointTwice, $"Endpoint {PipelineFile.Quote(endpoint)} is named twice.", Pointer: at));
+                continue;
+            }
+
+            keys.Add(endpoint);
+        }
+
+        return keys;
     }
 
     private static List<PipelineOutput>? Outputs(JsonNode? node, string targetId, string at, List<PipelineProblem> problems)
@@ -301,7 +359,13 @@ public static class PipelineFileRules
             overlay = new PipelineOverlay(Text(overlayNode["kind"]) ?? Publishing.PublishDefaults.MapSheet, Text(overlayNode["placement"]));
         }
 
-        return new PipelineOutputPublish(to, Text(publish["title"]), current, overlay);
+        PipelineDataBind? bind = null;
+        if (publish["bind"] is JsonObject bindNode)
+        {
+            bind = new PipelineDataBind(Text(bindNode["persons"]), Text(bindNode["sessions"]), Text(bindNode["entrances"]), Text(bindNode["leads"]));
+        }
+
+        return new PipelineOutputPublish(to, Text(publish["title"]), current, overlay) { Bind = bind };
     }
 
     /// <summary>A target's <c>caveRecord</c>, as the schema has already shaped it; null when the target gives none.</summary>
@@ -348,6 +412,7 @@ public static class PipelineFileRules
         List<PipelineProblem> problems)
     {
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? data = null;
         foreach (var output in outputs)
         {
             var itemAt = JsonPointers.Append(at, IndexOf(items, output.Id));
@@ -386,6 +451,20 @@ public static class PipelineFileRules
                 }
             }
 
+            // One output of a target is what its survey's data is read from.
+            if (output.Publish?.To == Publishing.PublishDefaults.Data && Fits(output, output.Publish))
+            {
+                if (data is not null)
+                {
+                    problems.Add(new PipelineProblem(
+                        PipelineFile.DataTwice,
+                        "Only one output of a target can be read as data.",
+                        Pointer: JsonPointers.Append(JsonPointers.Append(itemAt, "publish"), "to")));
+                }
+
+                data ??= output.Id;
+            }
+
             var resolved = Publishing.PublishDefaults.For(output);
             if (resolved.Current && PipelineFile.ModelKind(output) is { } kind && !current.TryAdd(kind, output.Id))
             {
@@ -399,8 +478,9 @@ public static class PipelineFileRules
 
     /// <summary>
     /// Whether an output can become what its <c>publish</c> asks: a model only from a model; a vector
-    /// layer only from the catalogue's KML or a taken KML — never a shapefile; <c>current</c> only for
-    /// a model, and an overlay only for a document.
+    /// layer only from the catalogue's KML or a taken KML — never a shapefile; the survey's data only
+    /// from the catalogue's SQL export or a taken SQL file; <c>current</c> only for a model, an overlay
+    /// only for a document, and <c>bind</c> only for data.
     /// </summary>
     private static bool Fits(PipelineOutput output, PipelineOutputPublish publish)
     {
@@ -409,11 +489,14 @@ public static class PipelineFileRules
             Publishing.PublishDefaults.SurveyModel => PipelineFile.ModelKind(output) is not null,
             Publishing.PublishDefaults.VectorLayer => output.Export == "kml"
                 || (output.Taken && Publishing.PublishDefaults.Extension(output.FromThconfig) == ".kml"),
+            Publishing.PublishDefaults.Data => output.Export == "sql"
+                || (output.Taken && Publishing.PublishDefaults.Extension(output.FromThconfig) == ".sql"),
             _ => true,
         };
         return fits
             && (publish.Current is null || publish.To == Publishing.PublishDefaults.SurveyModel)
-            && (publish.Overlay is null || publish.To == Publishing.PublishDefaults.Document);
+            && (publish.Overlay is null || publish.To == Publishing.PublishDefaults.Document)
+            && (publish.Bind is null || publish.To == Publishing.PublishDefaults.Data);
     }
 
     /// <summary>The place in the file's list of the output known by <paramref name="id"/>.</summary>

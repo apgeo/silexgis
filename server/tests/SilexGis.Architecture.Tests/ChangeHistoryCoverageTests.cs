@@ -88,6 +88,20 @@ public class ChangeHistoryCoverageTests
             + "the thing itself is in the history",
         ["PipelineProjectTarget"] = "a binding of a linked repository's target to a cave, kept beside the link, "
             + "whose own row is kept out of the history for its stored token",
+        ["PipelineEvent"] = Machinery + ": the outbox of a linked repository's events, read once by the delivery worker",
+        ["PipelineWebhookDelivery"] = Machinery + ": one try at telling an outside address about an event",
+        ["PipelineWebhookEndpoint"] = Secret + "; making, changing and deleting an outside address is recorded by hand, by name",
+        ["PipelineShare"] = "making, changing, opening and withdrawing a public share is recorded by hand, by name, "
+            + "never as a column diff of a row that carries the share's token",
+        ["PipelineShareItem"] = "a file of a public share; it is written with its share, whose acts are recorded by hand",
+        ["PipelineDataState"] = Machinery + ": whether a linked repository's published survey data has been read",
+        ["PipelineSurveyPerson"] = "what a linked repository's files say about a person, read again with every publication; "
+            + "binding it to a roster entry is recorded by hand, and the roster is in the history itself",
+        ["PipelineSurveySession"] = "what a linked repository's files say about a survey session, read again with every "
+            + "publication; binding it to a trip is recorded by hand, and what that writes on the trip is in the history",
+        ["PipelineSurveySessionPerson"] = Derived + ": who a linked repository's files say took part in a session",
+        ["PipelineStationBinding"] = "a station of a linked repository's survey bound to an entrance or a point; "
+            + "the binding is recorded by hand, and the feature it names or creates is in the history",
         ["ProcessingJob"] = Machinery + ": the job queue",
         ["ScanArtifact"] = Derived + ": what processing a scan produced",
         ["ScanProfileChoice"] = "a person's own preference: the profile offered to them next time",

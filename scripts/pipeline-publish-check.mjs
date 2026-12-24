@@ -3,8 +3,9 @@
 // A repository published into a cave for real: the survey compiler's container started as the
 // compiler overlay starts it, the application started on this machine against a database of its
 // own, and an invented two-target Therion project in a git repository of this machine linked to a
-// cave, built, published, changed, published again and rolled back — each through the routes a
-// person's browser calls. One PASS or FAIL line per step, and a non-zero exit when any failed.
+// cave, built, published, changed, published again and rolled back, and then given a third target
+// that exports the survey's database for the reading of its people and sessions — each through the
+// routes a person's browser calls. One PASS or FAIL line per step, and a non-zero exit when any failed.
 //
 // The integration tests cannot make these checks: they publish with stand-in writers and compile
 // with stand-ins. Whether a real compile's model and drawings land in the cave's things — the
@@ -20,6 +21,11 @@
 //      model's id, gives each plan's document one more revision, and "latest" answers release 2
 //   4  roll back: release 1 published again as a rollback keeps the model's id, gives each plan's
 //      document one more revision, and "latest" answers release 1's bytes again
+//   5  data: a commit whose pipeline file adds a target exporting the survey's database as UTF-8
+//      (`export database -o survey.sql -enc utf-8`, published to `data`) builds a release with that
+//      file; published, the reading is asked and not allowed until a person allows it; allowed, the
+//      export is read, and the people and sessions read are the survey's team, a name with a
+//      Romanian letter among them spelled as the survey spells it
 //
 // Usage:
 //   node scripts/pipeline-publish-check.mjs [--image <tag>] [--build] [--keep]
@@ -60,9 +66,16 @@ const REDIRECT = `http://localhost:${API_PORT}/auth/callback`;
 // The invented project: two targets, each its own configuration and survey; only the north one
 // makes the model, so the cave's current mark is asked by one target alone.
 
-/** The repository's pipeline file: north makes the model and its plan, south its plan. */
-export function pipelineFile() {
-  return [
+/** The team of the data target's survey: one name with a letter outside ASCII, which the export must keep. */
+export const DATA_TEAM = ['Ion A.', 'Ștefan Inventat'];
+
+/**
+ * The repository's pipeline file: north makes the model and its plan, south its plan; from version
+ * 3, a third target exports its survey's database with the configuration's own export and publishes
+ * it to the survey data.
+ */
+export function pipelineFile(version = 1) {
+  const lines = [
     'version: 1',
     'kind: therion-project',
     'targets:',
@@ -72,19 +85,31 @@ export function pipelineFile() {
     '  - id: south',
     '    thconfig: south/main.thconfig',
     '    outputs: [plan-pdf]',
-    '',
-  ].join('\n');
+  ];
+  if (version >= 3) {
+    lines.push(
+      '  - id: data',
+      '    thconfig: data/main.thconfig',
+      '    ownExports: true',
+      '    outputs:',
+      '      - id: survey-data',
+      '        from-thconfig: data/survey.sql',
+      '        publish: { to: data }',
+    );
+  }
+  lines.push('');
+  return lines.join('\n');
 }
 
-/** One target's survey: a few legs, the last one <paramref name="lastLeg"/> metres long. */
-export function survey(name, lastLeg) {
+/** One target's survey: a few legs, the last one <paramref name="lastLeg"/> metres long, surveyed by <paramref name="team"/>. */
+export function survey(name, lastLeg, team = ['Ion A.']) {
   return [
     'encoding utf-8',
     `# Invented survey for the publishing check. No real cave, place or person.`,
     `survey ${name} -title "Invented ${name} passage"`,
     '  centreline',
     '    date 2026.01.01',
-    '    team "Ion A."',
+    ...team.map((person) => `    team "${person}"`),
     '    units length meters',
     '    units compass clino degrees',
     '    data normal from to length compass clino',
@@ -97,16 +122,43 @@ export function survey(name, lastLeg) {
   ].join('\n');
 }
 
-/** The files of the project at a version: the change lengthens the last leg of both surveys. */
+/**
+ * The files of the project at a version: the second lengthens the last leg of both surveys; the
+ * third adds the data target, whose configuration writes the database export itself, as UTF-8.
+ */
 export function projectFiles(version) {
   const leg = version === 1 ? 6 : 9.5;
-  return {
-    'silexgis.pipeline.yaml': pipelineFile(),
+  const files = {
+    'silexgis.pipeline.yaml': pipelineFile(version),
     'north/main.thconfig': 'encoding utf-8\nsource cave.th\n',
     'north/cave.th': survey('north', leg),
     'south/main.thconfig': 'encoding utf-8\nsource cave.th\n',
     'south/cave.th': survey('south', leg + 1),
   };
+  if (version >= 3) {
+    files['data/main.thconfig'] = 'encoding utf-8\nsource cave.th\nexport database -o survey.sql -enc utf-8\n';
+    files['data/cave.th'] = survey('data', 7, DATA_TEAM);
+  }
+  return files;
+}
+
+/**
+ * What the reading of the data target's export left, judged: the reading ready, every name of the
+ * team read once and spelled as the survey spells it, and at least one session. Answers the problems
+ * found; none is a pass.
+ */
+export function judgeData({ target, people, sessions, team = DATA_TEAM }) {
+  const problems = [];
+  if (!target) return ['the data target is not listed'];
+  if (target.exportStatus !== 'ready') problems.push(`the reading is ${target.exportStatus}${target.errorCode ? ` (${target.errorCode})` : ''}`);
+  const names = people.map((p) => [p.given, p.surname].filter(Boolean).join(' ').trim());
+  for (const person of team) {
+    const found = names.filter((n) => n === person).length;
+    if (found !== 1) problems.push(`"${person}" is read ${found} times`);
+  }
+  if (names.length !== team.length) problems.push(`${names.length} people are read, not ${team.length}`);
+  if (sessions.length < 1) problems.push('no session is read');
+  return problems;
 }
 
 /** The link's settings, as a new link names its template; the repository's own file wins. */
@@ -468,13 +520,42 @@ async function main() {
       return `release ${second}: the model kept its id, each plan took a revision, "latest" answers release ${second}`;
     });
 
-    if (changed) {
-      await step(4, 'roll back', async () => {
+    const rolledBack = changed && await step(4, 'roll back', async () => {
         await publishAsync(client, link.id, first, true);
         const now = await readCave(client, link.id, expected);
         const problems = judgePublication({ expected, slots: now.slots, before: after.state, revisions: now.revisions, latest: now.latest, releaseHashes: firstHashes });
         if (problems.length > 0) throw new Error(problems.join('; '));
         return `release ${first} again: the model kept its id, each plan took a revision, "latest" answers release ${first}`;
+    });
+
+    if (rolledBack) {
+      await step(5, 'data', async () => {
+        writeProject(repository, 3);
+        git(repository, 'add', '--all');
+        git(repository, 'commit', '--quiet', '-m', 'invented survey, with its database export');
+        const third = await buildAsync(client, link.id);
+        const hashes = await releaseHashes(client, link.id, third);
+        if (!hashes['data/survey-data']) throw new Error(`release ${third} lacks data/survey-data`);
+        // Published, the export is asked for by the repository's own file and read only once a
+        // person allows it; the allowing queues the reading of the live publication.
+        await publishAsync(client, link.id, third);
+        const data = `/api/v1/pipeline-projects/${link.id}/data`;
+        const target = async () => (await client.json('GET', data)).targets.find((t) => t.targetId === 'data');
+        const asked = await target();
+        if (!asked?.asked || asked.allowed) {
+          throw new Error(`a reading the repository's own file asks for is ${asked ? `asked ${asked.asked}, allowed ${asked.allowed}` : 'not listed'}`);
+        }
+        await client.json('POST', `${data}/allow`, { target: 'data' }, [200, 202, 204]);
+        let read = null;
+        await waitFor('the reading', async () => {
+          read = await target();
+          return ['ready', 'failed'].includes(read?.exportStatus);
+        }, 300);
+        const people = (await client.json('GET', `${data}/people`)).items;
+        const sessions = (await client.json('GET', `${data}/sessions`)).items;
+        const problems = judgeData({ target: read, people, sessions });
+        if (problems.length > 0) throw new Error(problems.join('; '));
+        return `release ${third}: the export was asked, allowed and read: ${people.length} people, ${sessions.length} sessions, "${DATA_TEAM[1]}" spelled as surveyed`;
       });
     }
   } catch (e) {

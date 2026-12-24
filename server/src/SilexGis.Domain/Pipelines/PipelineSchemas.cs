@@ -353,10 +353,40 @@ public static class PipelineSchemas
               "type": "array", "minItems": 1, "maxItems": 16,
               "items": { "$ref": "#/$defs/target" },
               "description": "What to build: each target one Therion configuration. A server may build fewer than sixteen from one repository. Given here, it replaces the template's."
+            },
+            "after-build": {
+              "$ref": "#/$defs/afterSteps",
+              "description": "Outside addresses told after every build of the repository's own branch, succeeded, failed or stopped. Given here, it replaces the template's."
+            },
+            "after-publish": {
+              "$ref": "#/$defs/afterSteps",
+              "description": "Outside addresses told after every publication of a release. Given here, it replaces the template's."
             }
           },
           "$defs": {
             "id": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z](?:-?[a-z0-9])*(?![\\s\\S])" },
+            "afterSteps": {
+              "type": "array", "maxItems": 8,
+              "items": {
+                "type": "object",
+                "required": ["uses", "with"],
+                "additionalProperties": false,
+                "properties": {
+                  "uses": { "const": "webhook" },
+                  "with": {
+                    "type": "object",
+                    "required": ["endpoint"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "endpoint": {
+                        "$ref": "#/$defs/id",
+                        "description": "The id of an outside address defined in SilexGIS by an administrator. The address and its secret are never in this file."
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "path": { "type": "string", "minLength": 1, "maxLength": 260 },
             "target": {
               "type": "object",
@@ -436,7 +466,7 @@ public static class PipelineSchemas
               "required": ["to"],
               "additionalProperties": false,
               "properties": {
-                "to": { "enum": ["none", "survey-model", "document", "vector-layer"] },
+                "to": { "enum": ["none", "survey-model", "document", "vector-layer", "data"] },
                 "title": {
                   "type": "string", "minLength": 1, "maxLength": 200,
                   "description": "The name of what is made. Left out: the repository's name and the output's."
@@ -451,6 +481,17 @@ public static class PipelineSchemas
                     "placement": { "enum": ["bbox", "manual"] }
                   },
                   "description": "document only, a plan in PDF: also lay it on the map as a sheet."
+                },
+                "bind": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "persons": { "enum": ["off", "review"] },
+                    "sessions": { "enum": ["off", "review"] },
+                    "entrances": { "enum": ["off", "review"] },
+                    "leads": { "enum": ["off", "review"] }
+                  },
+                  "description": "data only: what is read from the survey for people to bind. Left out: all four, review."
                 }
               },
               "description": "What publishing the output does. Left out: a model goes to the cave's survey model, a drawing becomes a document, anything else is a download only."

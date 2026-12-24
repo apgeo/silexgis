@@ -73,6 +73,8 @@ public class OptionsDocumentationTests
         "CalendarFeed:RateLimitPerMinute",
         "Map:SharedViewRateLimitPerMinute",
         "SurveyUploads:PublicRateLimitPerMinute",
+        "Pipeline:PublicSharingRateLimitPerMinute",
+        "Pipeline:PublicSharingFileRateLimitPerMinute",
         TrustedProxies.HopsKey,
         TrustedProxies.NetworksKey + ":0",
     ];

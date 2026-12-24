@@ -307,6 +307,11 @@ of a survey of the cave, exactly as if somebody had uploaded it.
 - A repository can describe its own build in a `silexgis.pipeline.yaml` file at its root: which
   configuration, which scale, which outputs. A commit with that file is built from the file and
   not from the card — see [The pipeline file](pipeline-file.md).
+- What a published release can do beyond the cave's surveys — have its survey data read so the
+  people, trips, entrances and leads it names can be linked, tell a club's website or another system
+  that something was built or published, and hand its drawings to anybody with an address — is in
+  [Survey data, other systems and public shares](repository-data-and-sharing.md). None of it does
+  anything until somebody asks for it.
 - When a map is **too large for a page** at the build's scale, Therion still makes the 3D model
   and the other drawings, and the build says so with about how large the page would have been.
   **Try a smaller scale…** offers up to three scales reckoned from the cave's measured size to fit,

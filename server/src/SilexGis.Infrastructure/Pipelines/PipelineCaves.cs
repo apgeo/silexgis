@@ -81,11 +81,27 @@ public static class PipelineCaves
     /// cave was purged. The planner does not know caves: whatever the bin holds, the build compiles
     /// the repository and keeps its snapshot, which hold every one of them.
     /// </summary>
-    public static async Task<IReadOnlyList<Guid>> HeldByBuildAsync(SilexGisDbContext db, PipelineProject project, CancellationToken ct)
+    public static Task<IReadOnlyList<Guid>> HeldByBuildAsync(SilexGisDbContext db, PipelineProject project, CancellationToken ct) =>
+        UnfilteredAsync(db, project, ct);
+
+    /// <summary>
+    /// Every cave the link is bound to as the bindings are written, filtering nothing: its own cave
+    /// first, every bound cave whether or not it is in the bin, and <see cref="GoneCave"/> for a
+    /// binding whose cave was purged — each once.
+    /// </summary>
+    /// <remarks>
+    /// For a rule that has to judge every one of them and fail closed: what may be told to an
+    /// outside address or served to the public. <see cref="CoveredAsync(SilexGisDbContext, PipelineProject, CancellationToken)"/>
+    /// leaves a binned or purged cave out, which is right for the floor — deleting one cave must not
+    /// close a repository to its own members for good — and wrong for those: a cave that is gone is
+    /// not a cave that may be named, and its id names no cave, so whoever asks it of the register
+    /// finds nothing to call publishable.
+    /// </remarks>
+    public static async Task<IReadOnlyList<Guid>> UnfilteredAsync(SilexGisDbContext db, PipelineProject project, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
         var bindings = await BoundCavesAsync(db, project, ct);
-        return [project.CaveFeatureId, .. bindings.Select(b => b.CaveId ?? GoneCave).Distinct()];
+        return [.. new[] { project.CaveFeatureId }.Concat(bindings.Select(b => b.CaveId ?? GoneCave)).Distinct()];
     }
 
     /// <summary>

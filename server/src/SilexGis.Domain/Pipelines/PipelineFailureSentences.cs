@@ -141,6 +141,8 @@ public static class PipelineFailureSentences
         ["pipeline.file_overlay_not_plan"] = "The pipeline file lays something other than the plan in PDF on the map.",
         ["pipeline.file_placement_unsupported"] = "The pipeline file places a map sheet by the survey's extent, which is not done; it is placed by hand.",
         ["pipeline.file_current_twice"] = "The pipeline file asks two models of one kind to be the cave's current one.",
+        ["pipeline.file_endpoint_twice"] = "The pipeline file names one outside address twice after a build, or twice after a publication.",
+        ["pipeline.file_data_twice"] = "The pipeline file asks two outputs of one target to be read as its survey's data.",
         ["pipeline.template_unknown"] = "The pipeline file extends a template this server does not have.",
         ["pipeline.template_inputs_invalid"] = "The pipeline file gives its template inputs the template does not accept.",
 

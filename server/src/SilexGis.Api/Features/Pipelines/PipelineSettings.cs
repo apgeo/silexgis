@@ -31,8 +31,11 @@ namespace SilexGis.Api.Features.Pipelines;
 /// </remarks>
 internal static class PipelineSettings
 {
-    /// <summary>The settings as stored: the canonical document, and the template it takes its sections from.</summary>
-    internal sealed record Settled(string Document, string? Template);
+    /// <summary>
+    /// The settings as stored: the canonical document, the template it takes its sections from, and
+    /// the definition they make together — which outside addresses it names among the rest.
+    /// </summary>
+    internal sealed record Settled(string Document, string? Template, PipelineFileDefinition Definition);
 
     public static async Task<(Settled? Value, ProblemHttpResult? Problem)> ReadAsync(
         PipelineProjectRequest request, string? storedTemplate, PipelineTemplateStore templates, CancellationToken ct)
@@ -73,7 +76,7 @@ internal static class PipelineSettings
         }
 
         using var parsed = JsonDocument.Parse(document.ToJsonString());
-        return (new Settled(Encoding.UTF8.GetString(CanonicalJson.Bytes(parsed.RootElement)), template), null);
+        return (new Settled(Encoding.UTF8.GetString(CanonicalJson.Bytes(parsed.RootElement)), template, result.Definition), null);
     }
 
     /// <summary>The template a stored document takes its sections from: the one it names, when it gives none of its own.</summary>

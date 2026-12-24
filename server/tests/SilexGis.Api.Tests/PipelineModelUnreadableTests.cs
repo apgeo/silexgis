@@ -142,7 +142,9 @@ public sealed class PipelineModelUnreadableTests(PostgresFixture postgres) : IAs
     private async Task ReadEndedAsync(Guid modelId, bool succeeded)
     {
         await using var scope = kit.Factory.Services.CreateAsyncScope();
-        var observer = scope.ServiceProvider.GetServices<ISurveyModelReadObserver>().ShouldHaveSingleItem();
+        // The publications' observer, of the several a model's reading calls.
+        var observer = scope.ServiceProvider.GetServices<ISurveyModelReadObserver>()
+            .OfType<SilexGis.Infrastructure.Pipelines.Publishing.PublishedModelReadObserver>().ShouldHaveSingleItem();
         await observer.ReadEndedAsync(modelId, succeeded, CancellationToken.None);
     }
 

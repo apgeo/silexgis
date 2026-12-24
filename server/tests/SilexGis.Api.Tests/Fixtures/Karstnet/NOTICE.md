@@ -28,8 +28,8 @@ dependency and never on a request path. Committing its output means the .NET sui
 metrics against the reference arithmetic on a machine with no Python installed at all: a broken
 reference install degrades the gate that verifies the goldens, not the test suite that uses them.
 
-A regeneration or a drift check costs about 30 seconds of wall clock, nearly all of it
-installing the pinned packages; the measurement itself is milliseconds on Huttes and a fraction
+A regeneration or a drift check costs about 50 seconds of wall clock (karstnet 2.0.2, which
+also needs geopandas), nearly all of it installing the pinned packages; the measurement itself is milliseconds on Huttes and a fraction
 of a second on Sakany. Baking the pinned install into a local image once would remove most of
 that, and is worth doing only if the check starts running often enough to notice.
 

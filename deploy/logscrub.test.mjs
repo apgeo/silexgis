@@ -162,6 +162,8 @@ const credentialPrefixes = [
   ['/p/survey/', "the page behind a survey upload's public link, which is the whole of the holder's claim"],
   ['/api/v1/public/survey-uploads/', 'the envelope that page reads'],
   ['/api/v1/survey-uploads/by-public-link/', 'the same link asked about by a signed-in reader'],
+  ['/p/builds/', "the page of a published build output's public share, which is the whole of the visitor's claim"],
+  ['/api/v1/public/builds/', 'the envelope and the files that page reads'],
 ];
 
 // ---- what the log must say ----------------------------------------------------------------
@@ -278,6 +280,18 @@ const cases = [
     why: "the compiler's log of a survey upload's public link — a sub-path of the envelope's own address",
     uri: '/api/v1/public/survey-uploads/CREDENTIAL40/log',
     uriLogged: '/api/v1/public/survey-uploads/[redacted]/log',
+  },
+  {
+    why: "a file of a build output's public share — a sub-path of the envelope's own address",
+    uri: '/api/v1/public/builds/CREDENTIAL50/files/plan.pdf',
+    uriLogged: '/api/v1/public/builds/[redacted]/files/plan.pdf',
+  },
+  {
+    why: "a build output's public share opened in the browser, seen again as the Referer of its envelope",
+    uri: '/api/v1/public/builds/CREDENTIAL51',
+    referer: 'https://caves.example.org/p/builds/CREDENTIAL52',
+    uriLogged: '/api/v1/public/builds/[redacted]',
+    refererLogged: 'https://caves.example.org/p/builds/[redacted]',
   },
   {
     why: 'an album share opened in the browser',

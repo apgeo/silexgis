@@ -16,7 +16,10 @@ using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Messaging;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Data;
+using SilexGis.Infrastructure.Pipelines.Events;
 using SilexGis.Infrastructure.Pipelines.Publishing;
+using SilexGis.Infrastructure.Pipelines.Sharing;
 using SilexGis.Infrastructure.Settings;
 using SilexGis.Infrastructure.Sms;
 
@@ -313,7 +316,7 @@ public static class DependencyInjection
                 UseProxy = false,
                 ConnectCallback = sp.GetRequiredService<IOptions<Sms.SmsGatewayOptions>>().Value.AllowInternalAddresses
                     ? null
-                    : Sms.SmsGatewayAddress.ConnectToPublicAddressAsync,
+                    : Net.PublicAddressConnector.ConnectAsync,
             });
 
         services.AddScoped<IAppSettingsService, AppSettingsService>();
@@ -476,6 +479,9 @@ public static class DependencyInjection
 
         // Publishing a release into its caves: one registration per part, each in a file of its own.
         services.AddPipelinePublishingRights().AddPipelinePublishingEngine().AddPipelinePublishingGeodata();
+        services.AddPipelineData();
+        services.AddPipelineEvents();
+        services.AddPipelineSharing();
 
         // The installation's own git server, off unless switched on: one registration per part, each
         // in a file of its own.

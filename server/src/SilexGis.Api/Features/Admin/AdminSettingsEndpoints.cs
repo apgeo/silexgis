@@ -11,6 +11,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Net;
 using SilexGis.Infrastructure.Sms;
 using SilexGis.Infrastructure.TestData;
 using SilexGis.Infrastructure.Activity;
@@ -217,7 +218,7 @@ public static class AdminSettingsEndpoints
         var url = Text(request.Url);
         if (!gateway.Value.AllowInternalAddresses
             && Uri.TryCreate(url, UriKind.Absolute, out var address)
-            && await SmsGatewayAddress.PointsInsideAsync(address.DnsSafeHost, ct))
+            && await PublicAddressConnector.PointsInsideAsync(address.DnsSafeHost, ct))
         {
             return ApiProblems.BadRequest(
                 MessagingEndpointRules.SmsGatewayInternalCode,

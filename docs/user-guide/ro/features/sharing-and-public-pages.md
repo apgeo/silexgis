@@ -7,7 +7,7 @@
 
 ---
 
-Fiecare suprafață la care poate ajunge un vizitator **fără cont**. Sunt șapte, și aceasta este
+Fiecare suprafață la care poate ajunge un vizitator **fără cont**. Sunt nouă, și aceasta este
 lista completă.
 
 | Suprafață | Ce primește un vizitator |
@@ -19,6 +19,8 @@ lista completă.
 | **Un cod QR tipărit** | Confirmarea că acel cod este înregistrat. Nimic altceva |
 | **Pagina de dezabonare** | Deschisă dintr-un client de poștă |
 | **O tură publicată** | O echipă urmărită în peșteră, desenată pe topografia peșterii — și celelalte echipe ale acelei peșteri urmărite acum, și turele ei încheiate și publicate. Vezi [Urmărirea în direct și turele publicate](live-tracking.md) |
+| **Linkul public al unei încărcări de topografie** | Pagina unei încărcări: progresul, rezultatele și jurnalul compilatorului. Vezi [Linkul public](topodroid-uploads.md#linkul-public) |
+| **O partajare publică a unui depozit legat** | Un titlu, un text și până la douăzeci dintre desenele și modelele publicate ale depozitului, de descărcat. Vezi [Partajările publice](#partajările-publice-ale-unui-depozit-legat) |
 
 O instalare care nu publică nimic îi arată unui vizitator **pagina de autentificare** și nimic
 altceva.
@@ -136,6 +138,20 @@ peșteră. O peșteră cu coordonate protejate nu poate fi publicată deloc. Tot
 administrator deplin vede [toate linkurile date de
 instalare](live-tracking.md#tot-ce-este-publicat-pentru-administratorii-deplini), înlocuiește
 unul sau le retrage.
+
+---
+
+## Partajările publice ale unui depozit legat
+
+Un depozit legat de o peșteră își poate da desenele și modelele publicate — niciodată exporturile de
+date — oricui are o adresă: `…/p/builds/…`, o pagină cu un titlu, un text și până la douăzeci de
+fișiere, fiecare cu **Descarcă**, mereu cel mai nou publicat. Există doar unde operatorul instalării a
+pornit partajarea publică, iar o partajare se deschide doar după ce un administrator deplin s-a uitat
+la fișierele ei. **Tot ce desenează un depozit devine public**, inclusiv orice altă peșteră pe care o
+conține proiectul lui Therion — SilexGIS verifică peșterile de care este legat depozitul, nu ce arată
+desenele. Totul este în [Partajarea publică](repository-data-and-sharing.md#partajarea-publică), iar
+partea administratorilor deplini în
+[Adrese externe și partajări publice](../admin/outside-addresses-and-public-shares.md#partajări-publice).
 
 ---
 

@@ -13,6 +13,28 @@ namespace SilexGis.Domain.Tests;
 public sealed class MessagingEndpointRulesTests
 {
     [Theory]
+    [InlineData("192.0.0.1")]
+    [InlineData("192.0.0.170")]
+    [InlineData("192.0.0.255")]
+    [InlineData("198.18.0.1")]
+    [InlineData("198.19.255.254")]
+    [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2")]
+    [InlineData("2001::1")]
+    public void The_protocol_assignment_benchmarking_and_teredo_ranges_are_internal(string address) =>
+        MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeTrue();
+
+    [Theory]
+    [InlineData("192.0.1.1")]
+    [InlineData("191.255.255.254")]
+    [InlineData("198.17.255.254")]
+    [InlineData("198.20.0.1")]
+    [InlineData("2001:1::1")]
+    [InlineData("2001:4860:4860::8888")]
+    [InlineData("203.0.113.10")]
+    public void An_address_beside_those_ranges_is_not(string address) =>
+        MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeFalse();
+
+    [Theory]
     [InlineData("127.0.0.1")]
     [InlineData("127.8.9.10")]
     [InlineData("0.0.0.0")]
@@ -41,6 +63,11 @@ public sealed class MessagingEndpointRulesTests
     [InlineData("2002:a9fe:a9fe::")]
     [InlineData("::10.0.0.1")]
     [InlineData("::169.254.169.254")]
+    [InlineData("::ffff:0:127.0.0.1")]
+    [InlineData("::ffff:0:a9fe:a9fe")]
+    [InlineData("::ffff:0:10.1.2.3")]
+    [InlineData("2001:db8:1::5efe:10.0.0.1")]
+    [InlineData("2001:db8:1::200:5efe:169.254.169.254")]
     public void Internal_addresses_are_internal(string address) =>
         MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeTrue();
 
@@ -54,6 +81,8 @@ public sealed class MessagingEndpointRulesTests
     [InlineData("::ffff:93.184.215.14")]
     [InlineData("64:ff9b::5db8:d70e")]
     [InlineData("2002:5db8:d70e::1")]
+    [InlineData("::ffff:0:93.184.215.14")]
+    [InlineData("2606:4700::5efe:5db8:d70e")]
     public void Public_addresses_are_not(string address) =>
         MessagingEndpointRules.IsInternal(IPAddress.Parse(address)).ShouldBeFalse();
 

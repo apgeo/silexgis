@@ -316,6 +316,12 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
 - Un depozit își poate descrie singur construirea într-un fișier `silexgis.pipeline.yaml` aflat
   la rădăcina lui: ce configurație, ce scară, ce rezultate. Un commit care are acest fișier este
   construit după fișier, nu după card — vezi [Fișierul de pipeline](pipeline-file.md).
+- Ce mai poate face o ediție publicată, dincolo de topografiile peșterii — să i se citească datele
+  topografiei, ca oamenii, turele, intrările și continuările pe care le numește să poată fi legate,
+  să anunțe site-ul unui club sau alt sistem că s-a construit sau s-a publicat ceva, și să-și dea
+  desenele oricui are o adresă — este în
+  [Datele topografiei, alte sisteme și partajările publice](repository-data-and-sharing.md). Nimic
+  din toate acestea nu face ceva până nu cere cineva.
 - Când o hartă este **prea mare pentru o pagină** la scara construirii, Therion face totuși modelul
   3D și celelalte desene, iar construirea spune asta, cu cât de mare ar fi fost pagina, aproximativ.
   **Încearcă o scară mai mică…** oferă până la trei scări care, după mărimea măsurată a peșterii,

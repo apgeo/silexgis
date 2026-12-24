@@ -94,6 +94,7 @@ public static class SurveyTopologyAnalyzer
 
             LengthEntropy = LengthEntropy(branchLengths),
             OrientationEntropy = OrientationEntropy(graph),
+            OrientationEntropy3D = OrientationEntropy3D(graph),
             MeanTortuosity = tortuosities.Length > 0 ? tortuosities.Average() : null,
             AverageShortestPathLength = AverageShortestPathLength(simple),
             CentralPointDominance = CentralPointDominance(simple),
@@ -146,6 +147,70 @@ public static class SurveyTopologyAnalyzer
         {
             double folded = g.AzimuthDegrees % 180.0;
             weights[Bin(folded, 0.0, 180.0, 18)] += g.PlanLength;
+        }
+        return NormalisedEntropy(weights);
+    }
+
+    /// <summary>The compass bins of the three-dimensional orientation spread: ten degrees each,
+    /// over the whole circle.</summary>
+    private const int AzimuthBins3D = 36;
+
+    /// <summary>The slope bands of the three-dimensional orientation spread, the cap of the
+    /// steepest lines counted as the last.</summary>
+    private const int DipBands3D = 6;
+
+    /// <summary>
+    /// Spread of the passages over every direction in space, as the reference implementation's
+    /// three-dimensional orientation entropy reads it with its default bins.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A leg is a line, so it is first turned to point downward and its slope taken as a positive
+    /// angle; its bearing is then the bearing of that downward direction, over the whole circle.
+    /// The directions fill a hemisphere, which is cut into bins of equal area — 36 compass bins in
+    /// each of five slope bands, and one cap for the steepest lines whatever their bearing — 181
+    /// in all. Equal area is the point: bands of equal angle would give the near-vertical bins a
+    /// sliver of the hemisphere each, and a cave of pitches would read as concentrated simply
+    /// because its directions crowd the top.
+    /// </para>
+    /// <para>
+    /// Each leg weighs its full length, slope included — unlike the flat spread, which weighs plan
+    /// length — so a vertical leg counts, in the cap. A level leg has no downward direction, and
+    /// the reference reads it from its lower-numbered station towards its higher-numbered one; the
+    /// distinct edges here store that station first, so the two readings bin it alike.
+    /// </para>
+    /// </remarks>
+    private static double? OrientationEntropy3D(CenterlineGraph graph)
+    {
+        var geometries = graph.EdgeGeometries().Where(g => g.Length > 0).ToArray();
+        if (geometries.Length == 0) { return null; }
+
+        // Band j starts at the slope whose cap above it holds the fraction of the hemisphere that
+        // the bins below it do not: the sine of the lower edge of band j is j·36/181.
+        int binCount = 1 + (AzimuthBins3D * (DipBands3D - 1));
+        var bandStarts = new double[DipBands3D];
+        for (int j = 0; j < DipBands3D; j++)
+        {
+            bandStarts[j] = Math.Asin(j * AzimuthBins3D / (double)binCount) * 180.0 / Math.PI;
+        }
+
+        var weights = new double[binCount];
+        foreach (var g in geometries)
+        {
+            double dip = Math.Abs(g.DipDegrees);
+            if (dip >= bandStarts[DipBands3D - 1])
+            {
+                weights[binCount - 1] += g.Length;
+                continue;
+            }
+
+            // The geometry's bearing runs from the first station to the second; turned downward,
+            // a leg that climbs from the first to the second points the other way.
+            double bearing = g.DipDegrees > 0 ? (g.AzimuthDegrees + 180.0) % 360.0 : g.AzimuthDegrees;
+
+            int band = 0;
+            while (band < DipBands3D - 2 && dip >= bandStarts[band + 1]) { band++; }
+            weights[(band * AzimuthBins3D) + Bin(bearing, 0.0, 360.0, AzimuthBins3D)] += g.Length;
         }
         return NormalisedEntropy(weights);
     }

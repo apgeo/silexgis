@@ -67,11 +67,11 @@ function answer(over: Partial<PublishPreview> = {}): PublishPreview {
   } as PublishPreview;
 }
 
-function show(rollback = false, onClose = vi.fn()) {
+function show(rollback = false, onClose = vi.fn(), shown: PipelineProject = project) {
   return render(
     <MemoryRouter>
       <App>
-        <PublishDialog caveId="c1" project={project} release={5} rollback={rollback} onClose={onClose} />
+        <PublishDialog caveId="c1" project={shown} release={5} rollback={rollback} onClose={onClose} />
       </App>
     </MemoryRouter>,
   );
@@ -234,5 +234,18 @@ describe('the publish dialog', () => {
     expect(previewAsked).toHaveBeenLastCalledWith('p1', 5, { targets: null, rollback: true });
     fireEvent.click(confirm());
     await waitFor(() => expect(publish.mock.lastCall![0]).toMatchObject({ rollback: true }));
+  });
+
+  it('says that what is published is public at once while live shares follow the files, and only then', () => {
+    show(false, vi.fn(), { ...project, shares: { live: 2, waiting: 0 } } as unknown as PipelineProject);
+    expect(screen.getByTestId('publish-shares-line').textContent).toContain(
+      '2 public shares follow these files: what you publish is public at once.',
+    );
+    cleanup();
+    show(false, vi.fn(), { ...project, shares: { live: 0, waiting: 1 } } as unknown as PipelineProject);
+    expect(screen.queryByTestId('publish-shares-line')).toBeNull();
+    cleanup();
+    show();
+    expect(screen.queryByTestId('publish-shares-line')).toBeNull();
   });
 });

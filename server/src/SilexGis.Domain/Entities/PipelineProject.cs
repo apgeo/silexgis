@@ -156,6 +156,17 @@ public class PipelineProject : ITimestamped, IProtectedEntity
     public DateTimeOffset? PublishPausedSince { get; set; }
 
     /// <summary>
+    /// The link's wiring to outside addresses, as JSON: the address keys its newest definition
+    /// names for builds (<c>build</c>) and for publications (<c>publish</c>), and the keys somebody
+    /// who may change the link allowed it to send to (<c>allowed</c>). Null tells nobody.
+    /// </summary>
+    /// <remarks>
+    /// A key a repository's own file names is not allowed by being named: a commit can ask for an
+    /// address, and only a person in the installation can let the link send to it.
+    /// </remarks>
+    public string? EventEndpoints { get; set; }
+
+    /// <summary>
     /// The repository on the installation's own git server this link builds, or null for a
     /// repository at an address somebody typed. A hosted link stores no token: it is fetched from the
     /// server's internal address with a credential only the server's administration holds.

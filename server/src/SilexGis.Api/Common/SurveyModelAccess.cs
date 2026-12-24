@@ -87,6 +87,35 @@ public static class SurveyModelAccess
             : null;
     }
 
+    /// <summary>
+    /// The cave whose network figures may be read, or null when they may not be: Read on the cave,
+    /// and nothing about its location.
+    ///
+    /// <para>
+    /// For figures that carry no position and only those — counts of loops and junctions, ratios,
+    /// entropies, the lengths of branches. A protected cave's reader who may not place it exactly
+    /// still learns how its passages are joined, which says nothing about where it lies. Anything
+    /// that draws the survey, measures it against the ground or against another place, or reports
+    /// an altitude stays behind <see cref="MeasurableCaveAsync"/>: those are the position the
+    /// protection withholds. Null covers "no such cave" and "not readable" alike, for the reason
+    /// given there.
+    /// </para>
+    /// </summary>
+    public static async Task<Feature?> ShapeReadableCaveAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        AccessContext ctx,
+        Guid id,
+        CancellationToken ct)
+    {
+        var cave = await db.Features.AsNoTracking()
+            .FirstOrDefaultAsync(f => f.Id == id && f.Kind == FeatureKind.Cave, ct);
+
+        return cave is not null && (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed
+            ? cave
+            : null;
+    }
+
     /// <summary>Write on the cave — asked only of a caller who already passes
     /// <see cref="VisibleAsync"/>, never on its own.</summary>
     public static async Task<bool> WritableAsync(

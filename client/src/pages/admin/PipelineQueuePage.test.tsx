@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import i18n from '../../i18n';
@@ -46,6 +47,11 @@ vi.mock('../../api/hooks.ts', async () => {
     }),
   };
 });
+
+// The public shares' own panel is tested where it lives; here only where it is placed and for whom.
+vi.mock('../../components/pipelines/admin/PublicSharesAdmin.tsx', () => ({
+  default: () => <div data-testid="public-shares-admin-stub" />,
+}));
 
 const { default: PipelineQueuePage } = await import('./PipelineQueuePage.tsx');
 
@@ -105,11 +111,13 @@ function queue(over: Partial<PipelineQueue> = {}): PipelineQueue {
   } as PipelineQueue;
 }
 
-function show() {
+function show(address = '/admin/pipelines') {
   return render(
-    <App>
-      <PipelineQueuePage />
-    </App>,
+    <MemoryRouter initialEntries={[address]}>
+      <App>
+        <PipelineQueuePage />
+      </App>
+    </MemoryRouter>,
   );
 }
 
@@ -305,6 +313,19 @@ describe('the builds and queue page', () => {
     expect(within(largest).getAllByText(i18n.t('admin.pipelines.keptRuns')).length).toBeGreaterThan(0);
     const firstRow = own.closest('tr')!;
     expect(within(firstRow).getByText('2')).toBeTruthy();
+  });
+
+  it('gives full administrators a tab of the public shares, which the address can open, and nobody else', () => {
+    show('/admin/pipelines?tab=shares');
+    expect(screen.getByRole('tab', { name: i18n.t('admin.pipelines.shares.title') })).toBeTruthy();
+    expect(screen.getByTestId('public-shares-admin-stub')).toBeTruthy();
+    cleanup();
+    state.capabilities = { domains: { jobs: 'read', settings: 'read' }, isFullAdmin: false };
+    show('/admin/pipelines?tab=shares');
+    expect(screen.queryByRole('tab', { name: i18n.t('admin.pipelines.shares.title') })).toBeNull();
+    expect(screen.queryByTestId('public-shares-admin-stub')).toBeNull();
+    // The address asked for a tab this caller may not open: the first one it may is shown instead.
+    expect(screen.getByTestId('pipeline-queue-lanes')).toBeTruthy();
   });
 
   it('does not ask for the builds for anybody else, and says why they are not shown', () => {

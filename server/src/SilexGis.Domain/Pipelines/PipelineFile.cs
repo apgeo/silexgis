@@ -40,7 +40,7 @@ public sealed record PipelineOutput(
 }
 
 /// <summary>What publishing one output does, as the file says it: the <c>publish</c> of an output.</summary>
-/// <param name="To">Where it goes: <c>none</c>, <c>survey-model</c>, <c>document</c> or <c>vector-layer</c>.</param>
+/// <param name="To">Where it goes: <c>none</c>, <c>survey-model</c>, <c>document</c>, <c>vector-layer</c> or <c>data</c>.</param>
 /// <param name="Title">The name of what is made; null for the one made from the link's name and the output's.</param>
 /// <param name="Current">For a model: whether it asks for the cave's current mark; null when the file does not say.</param>
 /// <param name="Overlay">For a plan in PDF: how it is also laid on the map as a sheet; null for not.</param>
@@ -51,7 +51,54 @@ public sealed record PipelineOutputPublish(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     bool? Current = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    PipelineOverlay? Overlay = null);
+    PipelineOverlay? Overlay = null)
+{
+    /// <summary>
+    /// For an output read as data: which kinds of what the survey says are read for people to bind;
+    /// null when the file does not say, which reads all four. Left out of the definition's hash while
+    /// null.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PipelineDataBind? Bind { get; init; }
+}
+
+/// <summary>
+/// What is read from a survey published as data, by kind: <c>review</c> reads it for people to bind,
+/// <c>off</c> does not read it. Each kind the file leaves out is <c>review</c>.
+/// </summary>
+public sealed record PipelineDataBind(
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Persons = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Sessions = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Entrances = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Leads = null)
+{
+    public const string Review = "review";
+
+    public const string Off = "off";
+
+    /// <summary>Every kind read.</summary>
+    public static PipelineDataBind All { get; } = new(Review, Review, Review, Review);
+
+    /// <summary>Each kind the file left out filled in as read.</summary>
+    public PipelineDataBind Resolved() => new(Persons ?? Review, Sessions ?? Review, Entrances ?? Review, Leads ?? Review);
+
+    /// <summary>The kinds read, by their names in the file: persons, sessions, entrances, leads.</summary>
+    public IReadOnlyList<string> Kinds()
+    {
+        var resolved = Resolved();
+        return
+        [
+            .. new (string Kind, string? Value)[]
+            {
+                ("persons", resolved.Persons), ("sessions", resolved.Sessions), ("entrances", resolved.Entrances), ("leads", resolved.Leads),
+            }.Where(k => k.Value == Review).Select(k => k.Kind),
+        ];
+    }
+}
 
 /// <summary>A plan also laid on the map: as a map sheet, placed by hand or by the survey's bounding box.</summary>
 /// <param name="Kind">What it becomes: <c>map-sheet</c>.</param>
@@ -129,6 +176,18 @@ public sealed record PipelineTarget(string Id, string Thconfig, int? Scale, IRea
 public sealed record PipelineFileDefinition(int Version, string Kind, string? Template, IReadOnlyList<PipelineTarget> Targets)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// The keys of the outside addresses told after every build of the link's own branch
+    /// (<c>after-build</c>), in the file's order. Never in the hash: whom a build is told to is no
+    /// parameter of anything built, so naming an address re-compiles nothing and records no release.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> AfterBuild { get; init; } = [];
+
+    /// <summary>The keys of the outside addresses told after every applied publication (<c>after-publish</c>); never in the hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> AfterPublish { get; init; } = [];
 
     /// <summary>
     /// The run's definition hash: the canonical JSON hash of the resolved definition, before the
@@ -265,6 +324,11 @@ public static class PipelineFile
 
     /// <summary>Two outputs of a target ask to be the cave's current model of one kind.</summary>
     public const string CurrentTwice = "pipeline.file_current_twice";
+
+    /// <summary>One outside address named twice in the steps that follow a build, or in those that follow a publication.</summary>
+    public const string EndpointTwice = "pipeline.file_endpoint_twice";
+    /// <summary>Two outputs of a target ask to be read as its survey's data.</summary>
+    public const string DataTwice = "pipeline.file_data_twice";
 
     /// <summary>
     /// The endings of a file a build takes from the configuration's own exports: a drawing, a model,

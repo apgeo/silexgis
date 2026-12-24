@@ -133,6 +133,13 @@ public static class PipelineEndpoints
         api.MapPipelineOwnerEndpoints();
         api.MapPipelineTemplateEndpoints();
         api.MapPipelineValidateEndpoints();
+        api.MapPipelineLinkWebhookEndpoints();
+        api.MapPipelineShareEndpoints();
+        api.MapPipelineShareAdminEndpoints();
+        api.MapPipelinePublicShareEndpoints();
+        api.MapPipelineDataEndpoints();
+        api.MapPipelineDataBindingEndpoints();
+        api.MapPipelineDataStationEndpoints();
         return api;
     }
 
@@ -166,6 +173,7 @@ public static class PipelineEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         IAppSettingsService settings,
+        Infrastructure.Pipelines.Sharing.PipelineShares shares,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -221,13 +229,16 @@ public static class PipelineEndpoints
 
             var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, own, ct);
             var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
-            answer.Add(await PipelineReleaseMapping.WithReleasesAsync(
-                db,
-                ToDto(project, own, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct))
-                    with { Hosted = await PipelineHostedSource.HostedOfAsync(db, project, ct) },
-                own,
-                floor,
-                ct));
+            answer.Add(await PipelineShareEndpoints.WithSharesAsync(
+                await PipelineReleaseMapping.WithReleasesAsync(
+                    db,
+                    ToDto(project, own, rights, owners, states, await StoreOfAsync(db, project, limits, ctx, ct)) with
+                    {
+                        Webhooks = await PipelineLinkWebhookEndpoints.CountsAsync(db, protection, project, rights.Edit, ct),
+                        Hosted = await PipelineHostedSource.HostedOfAsync(db, project, ct),
+                    },
+                    own, floor, ct),
+                access, ctx, project, shares, ct));
         }
 
         return TypedResults.Ok<IReadOnlyList<PipelineProjectDto>>(answer);
@@ -283,6 +294,7 @@ public static class PipelineEndpoints
         IPipelineTokenProtector tokens,
         PipelineTemplateStore templates,
         IAppSettingsService settings,
+        Infrastructure.Pipelines.Sharing.PipelineShares shares,
         IOptions<GitServerOptions> gitServer,
         GitServerBootstrap gitBootstrap,
         HostedRepositories hostedRepositories,
@@ -366,6 +378,10 @@ public static class PipelineEndpoints
         }
 
         db.PipelineProjects.Add(project);
+        // The outside addresses the definition names are wired, and those a person may allow allowed;
+        // the survey data it reads is allowed by the save that keeps it.
+        await SilexGis.Infrastructure.Pipelines.Events.LinkWiring.SettingsSavedAsync(db, project, settled.Definition, ctx.UserId, ct);
+        await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -379,7 +395,7 @@ public static class PipelineEndpoints
         await PipelineHostedSource.LinkedAsync(project, db, gitServerClient, gitSync, generations, clock, ct);
         return TypedResults.Created(
             $"/api/v1/pipeline-projects/{project.Id}",
-            await AnswerAsync(db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct));
+            await AnswerAsync(db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, shares, ct));
     }
 
     private static async Task<Results<Ok<PipelineProjectDto>, UnauthorizedHttpResult, ProblemHttpResult>> UpdateAsync(
@@ -396,6 +412,7 @@ public static class PipelineEndpoints
         IAppSettingsService settings,
         PipelineAutoPublish autoPublish,
         TimeProvider clock,
+        Infrastructure.Pipelines.Sharing.PipelineShares shares,
         IOptions<GitServerOptions> gitServer,
         HostedRepositories hostedRepositories,
         GitServerSyncQueue gitSync,
@@ -559,6 +576,10 @@ public static class PipelineEndpoints
             ? await autoPublish.OnDefinitionChangeAsync(project, ctx.UserId, ct)
             : AutoPublishChange.Unchanged;
 
+        // The outside addresses the definition names are wired, and those a person may allow allowed;
+        // the survey data it reads is allowed by the save that keeps it.
+        await SilexGis.Infrastructure.Pipelines.Events.LinkWiring.SettingsSavedAsync(db, project, settled.Definition, ctx.UserId, ct);
+        await PipelineDataEndpoints.SettingsSavedAsync(db, templates, project, ctx.UserId, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
         if (hostedLink)
@@ -573,7 +594,7 @@ public static class PipelineEndpoints
         }
 
         return TypedResults.Ok(await AnswerAsync(
-            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, ct, PipelineAutoPublish.Word(published)));
+            db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, shares, ct, PipelineAutoPublish.Word(published)));
     }
 
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(
@@ -834,7 +855,7 @@ public static class PipelineEndpoints
     /// </summary>
     internal static async Task<PipelineProjectDto> AnswerAsync(
         SilexGisDbContext db, IAccessService access, FeatureProtection protection, IAppSettingsService settings, AccessContext ctx, UserContext? user,
-        PipelineProject project, Feature cave, CancellationToken ct, string? autoPublish = null)
+        PipelineProject project, Feature cave, Infrastructure.Pipelines.Sharing.PipelineShares shares, CancellationToken ct, string? autoPublish = null)
     {
         var rights = await PipelineAccess.RightsAsync(db, access, ctx, project, cave, ct);
         var owners = await ProfileDirectory.ResolveLabelsAsync(
@@ -842,16 +863,16 @@ public static class PipelineEndpoints
         var states = await PipelineTemplateStore.StatesAsync(db, project.Template is { } template ? [template] : [], ct);
         var store = await StoreOfAsync(db, project, await settings.GetRepositoryBuildLimitsAsync(ct), ctx, ct);
         var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
-        return await PipelineReleaseMapping.WithReleasesAsync(
+        var answer = await PipelineReleaseMapping.WithReleasesAsync(
             db,
             ToDto(project, cave, rights, owners, states, store) with
             {
                 AutoPublish = autoPublish,
+                Webhooks = await PipelineLinkWebhookEndpoints.CountsAsync(db, protection, project, rights.Edit, ct),
                 Hosted = await PipelineHostedSource.HostedOfAsync(db, project, ct),
             },
-            cave,
-            floor,
-            ct);
+            cave, floor, ct);
+        return await PipelineShareEndpoints.WithSharesAsync(answer, access, ctx, project, shares, ct);
     }
 
     /// <summary>What a repository's builds take, how many are kept, and its space limit, as its link shows them.</summary>

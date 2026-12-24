@@ -93,6 +93,10 @@ public static class NotificationTargetPolicy
             [MessageTemplateCatalog.NotifyStorageDiskLow] =
                 "About the installation's own disks, sent to administrators: there is no protected row "
                 + "it is about. It names a server directory and sizes, and links to an administrators' page.",
+            [MessageTemplateCatalog.NotifyPipelineWebhookPaused] =
+                "About an outside address, sent to the account that last changed it: an address is "
+                + "a setting of the installation, not a protected row. It names the address and no "
+                + "repository, and links to an administrators' page.",
             [MessageTemplateCatalog.NotifyUploadReviewed] =
                 "Temporary. About the recipient's own held import batch, which has no target kind yet; "
                 + "the message names nothing the batch holds.",

@@ -54,6 +54,9 @@ public sealed class PipelinePublishedVersionTests(PostgresFixture postgres) : IA
             version.ClientName.ShouldBe("git");
             version.Description.ShouldBe($"main at {Sha}");
             version.RequestedBy.ShouldBe(kit.OwnerId);
+            version.PublicLinkWanted.ShouldBe(
+                false,
+                "a published version asks for no public link: a repository's files reach the public only through a share of the link");
             var build = RepositoryBuildOptions.Read(version.Options).ShouldNotBeNull("known as a build's, so never run again on its own");
             build.Commit.ShouldBe(Sha);
             build.TargetId.ShouldBe("main");

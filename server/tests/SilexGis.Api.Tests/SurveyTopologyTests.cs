@@ -85,6 +85,8 @@ public class SurveyTopologyTests
         measured.LengthEntropy.ShouldNotBeNull().ShouldBe(metrics.GetProperty("lengthEntropy").GetDouble(), Tolerance);
         measured.OrientationEntropy.ShouldNotBeNull()
             .ShouldBe(metrics.GetProperty("orientationEntropy").GetDouble(), Tolerance);
+        measured.OrientationEntropy3D.ShouldNotBeNull()
+            .ShouldBe(metrics.GetProperty("orientation3dEntropy").GetDouble(), Tolerance);
         measured.MeanTortuosity.ShouldNotBeNull().ShouldBe(metrics.GetProperty("meanTortuosity").GetDouble(), Tolerance);
         measured.AverageShortestPathLength.ShouldNotBeNull()
             .ShouldBe(metrics.GetProperty("averageShortestPathLength").GetDouble(), Tolerance);
@@ -132,6 +134,44 @@ public class SurveyTopologyTests
         // two shapes on its own: a maze's cells close, a tree's branches never meet again.
         maze.AverageClusteringCoefficient.ShouldNotBeNull().ShouldBeGreaterThan(0.0);
         branchwork.AverageClusteringCoefficient.ShouldNotBeNull().ShouldBe(0.0);
+    }
+
+    /// <summary>
+    /// The three-dimensional spread counts what the flat one cannot see. A level gallery on one
+    /// bearing has no spread either way; add a shaft and the flat figure stays at nought, because a
+    /// vertical leg has no bearing, while the three-dimensional one rises, because the shaft is
+    /// passage running in a second direction.
+    /// </summary>
+    [Fact]
+    public void The_three_dimensional_spread_counts_the_shaft_the_flat_one_leaves_out()
+    {
+        var gallery = Measure(Chain([new(0, 0, 0), new(10, 0, 0), new(20, 0, 0), new(30, 0, 0)])).ShouldNotBeNull();
+        gallery.OrientationEntropy.ShouldNotBeNull().ShouldBe(0.0, Tolerance);
+        gallery.OrientationEntropy3D.ShouldNotBeNull().ShouldBe(0.0, Tolerance);
+
+        var withShaft = Measure(Chain(
+            [new(0, 0, 0), new(10, 0, 0), new(20, 0, 0), new(30, 0, 0), new(30, 0, -30)])).ShouldNotBeNull();
+        withShaft.OrientationEntropy.ShouldNotBeNull().ShouldBe(0.0, Tolerance);
+        withShaft.OrientationEntropy3D.ShouldNotBeNull().ShouldBeGreaterThan(0.0);
+    }
+
+    /// <summary>
+    /// A sloping leg is a line, not an arrow: surveyed from its top or from its bottom it is the
+    /// same passage and lands in the same bin. One straight ramp in two legs, the stations numbered
+    /// so that one leg runs from its higher station and the other from its lower, has a single
+    /// direction and so no spread at all — an arrow-reading would put the two legs half a circle
+    /// apart and report one.
+    /// </summary>
+    [Fact]
+    public void A_ramp_surveyed_from_both_ends_has_one_direction()
+    {
+        // Station 0 at the top, 1 at the bottom, 2 halfway: leg 0–2 runs down from the first
+        // station, leg 1–2 runs up from it.
+        var ramp = Measure(Network(
+            [new(0, 0, 0), new(20, 0, -10), new(10, 0, -5)],
+            [(0, 2), (1, 2)])).ShouldNotBeNull();
+
+        ramp.OrientationEntropy3D.ShouldNotBeNull().ShouldBe(0.0, Tolerance);
     }
 
     /// <summary>

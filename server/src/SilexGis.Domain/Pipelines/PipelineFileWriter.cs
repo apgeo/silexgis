@@ -39,6 +39,8 @@ public static class PipelineFileWriter
     [
         "version", "kind", "extends", "inputs", "targets", "id", "thconfig", "scale", "everyCommit", "ownExports", "caveRecord", "length", "depth",
         "outputs", "export", "from-thconfig", "type", "format", "projection", "publish", "to", "title", "current", "overlay", "kind", "placement",
+        "after-build", "after-publish", "uses", "with", "endpoint",
+        "bind", "persons", "sessions", "entrances", "leads",
     ];
 
     /// <summary>The settings as a pipeline file, with the schema's public address on top when there is one.</summary>

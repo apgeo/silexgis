@@ -41,7 +41,7 @@ namespace SilexGis.Infrastructure.Pipelines.Planning;
 public static class PipelineFileValidator
 {
     /// <summary>Keys the design of the pipeline file has and this version does not, by where they may appear.</summary>
-    private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "checks", "stages", "after-publish", "steps" };
+    private static readonly HashSet<string> LaterTopLevelKeys = new(StringComparer.Ordinal) { "checks", "stages", "steps" };
 
     private static readonly HashSet<string> LaterTargetKeys = new(StringComparer.Ordinal) { "needs", "from-thconfig", "publish" };
 
@@ -49,13 +49,22 @@ public static class PipelineFileValidator
 
     private static readonly HashSet<string> LaterPublishKeys = new(StringComparer.Ordinal) { "visibility" };
 
-    /// <summary>The <c>to</c> of the design that this version does not publish to.</summary>
-    private const string LaterDestination = "data";
+    /// <summary>The words of the design for binding a survey's data without a person, which this version does not do.</summary>
+    private static readonly HashSet<string> LaterBindModes = new(StringComparer.Ordinal) { "on", "propose" };
+
+    /// <summary>The design's key for binding a survey's tree, which <c>bind</c> does not have in this version.</summary>
+    private const string LaterBindKind = "surveys";
 
     private static readonly HashSet<string> LaterExportKeys = new(StringComparer.Ordinal) { "encoding" };
 
     /// <summary>The sections of a definition a file may give over its template's, each replacing the template's whole.</summary>
-    private static readonly string[] Sections = ["targets"];
+    private static readonly string[] Sections = ["targets", PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey];
+
+    /// <summary>The one step that may follow a build or a publication in this version.</summary>
+    private const string WebhookStep = "webhook";
+
+    /// <summary>The design's step that told watchers; they are told of every publication anyway.</summary>
+    private const string WatchersStep = "notify.watchers";
 
     private static readonly EvaluationOptions Options = new()
     {
@@ -122,8 +131,17 @@ public static class PipelineFileValidator
 
         // The schema, with the text rule.
         var (document, schemaErrors) = Evaluate(PipelineSchemas.TherionProjectV1, root, plain);
+        var otherSteps = OtherSteps(document);
         foreach (var error in schemaErrors)
         {
+            // A step that is not one this version has is answered once, at its kind: what else its
+            // item lacks or has is the shape of another step, not a mistake in this one.
+            if (otherSteps.FirstOrDefault(step => Within(error.InstancePointer, step)) is { } step
+                && error.InstancePointer != JsonPointers.Append(step, "uses"))
+            {
+                continue;
+            }
+
             FileSchemaProblem(error, document, problems, limits);
         }
 
@@ -219,6 +237,12 @@ public static class PipelineFileValidator
         {
             var parent = JsonPointers.Parent(pointer);
             var key = JsonPointers.Last(pointer);
+            if (key == LaterBindKind && JsonPointers.Last(parent) == "bind")
+            {
+                problems.AddAtKey(PipelineFile.FeatureUnsupported, "Binding surveys is not in this version of SilexGIS.", pointer);
+                return;
+            }
+
             if (LaterKeys(parent).Contains(key))
             {
                 problems.AddAtKey(
@@ -241,10 +265,21 @@ public static class PipelineFileValidator
             return;
         }
 
-        if (error.Keyword == "enum" && JsonPointers.Last(pointer) == "to" && JsonPointers.Last(JsonPointers.Parent(pointer)) == "publish"
-            && Text(Find(document, pointer)) == LaterDestination)
+        if (error.Keyword == "const" && IsStepKind(pointer))
         {
-            problems.AddAtValue(PipelineFile.FeatureUnsupported, "Data bindings are not in this version of SilexGIS.", pointer);
+            problems.AddAtValue(
+                PipelineFile.FeatureUnsupported,
+                Text(Find(document, pointer)) == WatchersStep
+                    ? "Watchers are always told; remove this step."
+                    : "Only 'webhook' can follow a build or a publication in this version of SilexGIS.",
+                pointer);
+            return;
+        }
+
+        if (error.Keyword == "enum" && JsonPointers.Last(JsonPointers.Parent(pointer)) == "bind"
+            && Text(Find(document, pointer)) is { } mode && LaterBindModes.Contains(mode))
+        {
+            problems.AddAtValue(PipelineFile.FeatureUnsupported, "Binding without review is not in this version of SilexGIS.", pointer);
             return;
         }
 
@@ -252,6 +287,34 @@ public static class PipelineFileValidator
         {
             problems.AddAtValue(PipelineFile.Schema, sentence, pointer);
         }
+    }
+
+    /// <summary>Whether <paramref name="pointer"/> is the <c>uses</c> of a step that follows a build or a publication.</summary>
+    private static bool IsStepKind(string pointer) =>
+        JsonPointers.Segments(pointer) is [PipelineFileRules.AfterBuildKey or PipelineFileRules.AfterPublishKey, var index, "uses"]
+        && IsIndex(index, out _);
+
+    /// <summary>The steps after a build or a publication whose <c>uses</c> is text naming a step other than the webhook.</summary>
+    private static List<string> OtherSteps(JsonNode document)
+    {
+        var found = new List<string>();
+        foreach (var key in new[] { PipelineFileRules.AfterBuildKey, PipelineFileRules.AfterPublishKey })
+        {
+            if (document[key] is not JsonArray steps)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < steps.Count; i++)
+            {
+                if (steps[i] is JsonObject step && Text(step["uses"]) is { } uses && uses != WebhookStep)
+                {
+                    found.Add(JsonPointers.Append("/" + key, i));
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>An error of the template's inputs as a problem, at the input's place in the file.</summary>

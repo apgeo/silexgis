@@ -691,6 +691,8 @@ public class MessageTemplateTests
     [InlineData(MessageTemplateCatalog.NotifyCaveMapUpdated, "caveName")]
     [InlineData(MessageTemplateCatalog.NotifyPipelineReleaseWaiting, "projectName,caveName,releaseNumber")]
     [InlineData(MessageTemplateCatalog.NotifyPipelinePublishPaused, "projectName,caveName")]
+    [InlineData(MessageTemplateCatalog.NotifyPipelineShareMade, "actorName,projectName,caveName")]
+    [InlineData(MessageTemplateCatalog.NotifyPipelineSharePublished, "projectName,caveName")]
     [InlineData(MessageTemplateCatalog.NotifyPipelineModelUnreadable, "projectName,caveName,releaseNumber")]
     [InlineData(MessageTemplateCatalog.NotifyPipelinePublishFailed, "projectName,caveName")]
     public void A_publishing_notice_declares_the_names_it_is_about_and_nothing_else_of_the_publication(string key, string about)

@@ -44,6 +44,7 @@ public sealed class PipelineProjectConfiguration : IEntityTypeConfiguration<Pipe
         builder.Property(x => x.PublishMode).HasConversion<short>();
         builder.Property(x => x.AutoPublishPowers).HasDefaultValueSql("'{}'::text[]");
         builder.Property(x => x.PublishPausedCode).HasMaxLength(PipelinePublicationConfiguration.CodeLength);
+        builder.Property(x => x.EventEndpoints).HasColumnType("jsonb");
 
         // A project goes with its cave. The survey it built into stays when the project goes:
         // its versions are the cave's survey, and the project was only how they arrived.

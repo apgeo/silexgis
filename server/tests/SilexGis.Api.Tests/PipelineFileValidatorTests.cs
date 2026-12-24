@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Planning;
 
 namespace SilexGis.Api.Tests;
@@ -352,7 +354,9 @@ public sealed class PipelineFileValidatorTests
             (PipelineFile.FeatureUnsupported, 9, 46),
             (PipelineFile.FeatureUnsupported, 10, 38),
             (PipelineFile.FeatureUnsupported, 11, 1),
-            (PipelineFile.FeatureUnsupported, 13, 1),
+
+            // A step after a publication is in this version; a bare word is not one.
+            (PipelineFile.Schema, 14, 5),
         ]);
     }
 
@@ -453,9 +457,108 @@ public sealed class PipelineFileValidatorTests
             15,
             24);
 
+    // A target whose export of the survey's database is read as its data; line 11 is the publish line.
+    private const string DataFile = """
+        version: 1
+        kind: therion-project
+        targets:
+          - id: main
+            thconfig: cave/main.thconfig
+            ownExports: true
+            outputs:
+              - lox
+              - id: db
+                export: { type: database, format: sql }
+                publish: { to: data }
+
+        """;
+
     [Fact]
-    public void Publishing_as_data_is_not_in_this_version() =>
-        SingleProblem(OwnExports.Replace("{ to: vector-layer }", "{ to: data }", StringComparison.Ordinal), PipelineFile.FeatureUnsupported, 15, 24);
+    public void The_catalogues_sql_export_is_read_as_data_and_every_kind_is_reviewed_when_the_file_does_not_say()
+    {
+        var result = Validate(DataFile);
+
+        result.Problems.ShouldBeEmpty();
+        var output = result.Definition.ShouldNotBeNull().Targets.ShouldHaveSingleItem().Outputs![1];
+        output.Publish!.To.ShouldBe("data");
+        output.Publish.Bind.ShouldBeNull();
+        PublishDefaults.Resolved(output.Publish).Bind.ShouldBe(PipelineDataBind.All);
+    }
+
+    [Fact]
+    public void A_taken_sql_file_is_read_as_data_with_the_kinds_the_file_names()
+    {
+        var result = Validate(DataFile.Replace(
+            "export: { type: database, format: sql }\n        publish: { to: data }",
+            "from-thconfig: cave/out.sql\n        publish: { to: data, bind: { persons: review, sessions: off } }",
+            StringComparison.Ordinal));
+
+        result.Problems.ShouldBeEmpty();
+        var publish = PublishDefaults.Resolved(result.Definition!.Targets[0].Outputs![1].Publish!);
+        publish.Bind.ShouldBe(new PipelineDataBind("review", "off", "review", "review"));
+        publish.Bind!.Kinds().ShouldBe(["persons", "entrances", "leads"]);
+        PublishDefaults.IsData(publish).ShouldBeTrue();
+        PublishDefaults.IsAction(publish).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("export: { type: map, format: pdf, projection: plan }")]
+    [InlineData("export: { type: database, format: csv }")]
+    [InlineData("from-thconfig: cave/out.csv")]
+    public void Only_an_sql_export_is_read_as_data(string output) =>
+        SingleProblem(
+            DataFile.Replace("export: { type: database, format: sql }", output, StringComparison.Ordinal),
+            PipelineFile.PublishMismatch,
+            11,
+            24);
+
+    [Fact]
+    public void Bind_on_an_output_that_is_not_read_as_data_is_refused() =>
+        SingleProblem(OwnExports.Replace("{ to: vector-layer }", "{ to: vector-layer, bind: { persons: review } }", StringComparison.Ordinal), PipelineFile.PublishMismatch, 15, 24);
+
+    [Theory]
+    [InlineData("on")]
+    [InlineData("propose")]
+    public void Binding_without_review_is_refused_with_its_own_sentence(string mode)
+    {
+        var problem = SingleProblem(
+            DataFile.Replace("{ to: data }", "{ to: data, bind: { leads: " + mode + " } }", StringComparison.Ordinal),
+            PipelineFile.FeatureUnsupported,
+            11,
+            45);
+        problem.Message.ShouldContain("Binding without review is not in this version");
+    }
+
+    [Fact]
+    public void Binding_surveys_is_refused_with_its_own_sentence()
+    {
+        var problem = SingleProblem(
+            DataFile.Replace("{ to: data }", "{ to: data, bind: { surveys: review } }", StringComparison.Ordinal),
+            PipelineFile.FeatureUnsupported,
+            11,
+            38);
+        problem.Message.ShouldContain("Binding surveys is not in this version");
+    }
+
+    [Fact]
+    public void A_bind_mode_that_is_not_one_of_its_two_is_a_schema_problem() =>
+        Validate(DataFile.Replace("{ to: data }", "{ to: data, bind: { persons: sometimes } }", StringComparison.Ordinal))
+            .Problems.Select(p => p.Code).ShouldBe([PipelineFile.Schema]);
+
+    [Fact]
+    public void Two_outputs_of_one_target_read_as_data_are_refused_at_the_second()
+    {
+        var problem = SingleProblem(
+            DataFile + "      - id: again\n        from-thconfig: cave/again.sql\n        publish: { to: data }\n",
+            PipelineFile.DataTwice,
+            14,
+            24);
+        PipelineFailureSentences.Codes.ShouldContain(problem.Code);
+    }
+
+    [Fact]
+    public void A_definition_that_reads_no_data_writes_no_bind_into_its_hash() =>
+        JsonSerializer.Serialize(Validate(OwnExports).Definition, new JsonSerializerOptions(JsonSerializerDefaults.Web)).ShouldNotContain("\"bind\"");
 
     [Fact]
     public void A_wrong_key_in_a_taken_output_is_one_problem_at_the_key_by_the_branch_its_keys_name() =>
@@ -732,6 +835,96 @@ public sealed class PipelineFileValidatorTests
         var branches = schema["$defs"]!["output"]!["oneOf"]!.AsArray();
         branches[0]!["enum"]!.AsArray().ShouldAllBe(v => v!.GetValueKind() == System.Text.Json.JsonValueKind.String);
         branches[1]!["type"]!.GetValue<string>().ShouldBe("object");
+    }
+
+    // What follows a build or a publication: the outside addresses a file names.
+    private const string Told = """
+        after-build:
+          - uses: webhook
+            with: { endpoint: build-relay }
+        after-publish:
+          - uses: webhook
+            with: { endpoint: club-site }
+          - uses: webhook
+            with: { endpoint: build-relay }
+
+        """;
+
+    [Fact]
+    public void The_addresses_after_a_build_and_after_a_publication_are_read_in_order_and_change_no_hash()
+    {
+        var result = Validate(Example + Told);
+
+        result.Problems.ShouldBeEmpty();
+        var definition = result.Definition.ShouldNotBeNull();
+        definition.AfterBuild.ShouldBe(["build-relay"]);
+        definition.AfterPublish.ShouldBe(["club-site", "build-relay"]);
+
+        // Whom a link tells re-compiles nothing and records no new release.
+        definition.Hash().ShouldBe(Validate(Example).Definition!.Hash());
+    }
+
+    [Fact]
+    public void A_file_without_them_names_nobody() =>
+        Validate(Example).Definition.ShouldNotBeNull().AfterPublish.ShouldBeEmpty();
+
+    [Fact]
+    public void The_lists_a_file_gives_replace_its_templates() =>
+        Validate("version: 1\nkind: therion-project\ninputs:\n  thconfig: cave/thconfig\n" + Told)
+            .Definition.ShouldNotBeNull().AfterBuild.ShouldBe(["build-relay"]);
+
+    [Fact]
+    public void The_watchers_step_of_the_design_is_refused_with_why_at_its_kind()
+    {
+        var problem = SingleProblem(Example + "after-publish:\n  - uses: notify.watchers\n", PipelineFile.FeatureUnsupported, 13, 11);
+        problem.Message.ShouldBe("Watchers are always told; remove this step.");
+    }
+
+    [Fact]
+    public void Another_step_is_refused_once_at_its_kind_whatever_else_it_has() =>
+        SingleProblem(Example + "after-build:\n  - uses: deploy\n    with: { site: x, extra: 1 }\n", PipelineFile.FeatureUnsupported, 13, 11)
+            .Message.ShouldBe("Only 'webhook' can follow a build or a publication in this version of SilexGIS.");
+
+    [Fact]
+    public void An_address_named_twice_in_one_list_is_refused_at_the_second()
+    {
+        var problem = SingleProblem(
+            Example + "after-publish:\n  - uses: webhook\n    with: { endpoint: club-site }\n  - uses: webhook\n    with: { endpoint: club-site }\n",
+            PipelineFile.EndpointTwice, 16, 23);
+        problem.Pointer.ShouldBe("/after-publish/1/with/endpoint");
+    }
+
+    [Theory]
+    [InlineData("after-build:\n  - uses: webhook\n    with: { endpoint: Club Site }\n")]
+    [InlineData("after-build:\n  - uses: webhook\n    with: { endpoint: club-site, secret: x }\n")]
+    [InlineData("after-build:\n  - uses: webhook\n")]
+    [InlineData("after-build:\n  - uses: webhook\n    with: { endpoint: club-site }\n    url: https://203.0.113.10/\n")]
+    [InlineData("after-build: webhook\n")]
+    public void A_step_of_the_wrong_shape_is_a_schema_problem(string told)
+    {
+        var result = Validate(Example + told);
+        result.Definition.ShouldBeNull();
+        result.Problems.ShouldNotBeEmpty();
+        result.Problems.ShouldAllBe(p => p.Code == PipelineFile.Schema);
+    }
+
+    [Fact]
+    public void At_most_eight_steps_follow_each()
+    {
+        var nine = "after-build:\n" + string.Concat(Enumerable.Range(0, 9).Select(i => $"  - uses: webhook\n    with: {{ endpoint: relay-{i} }}\n"));
+        Validate(Example + nine).Problems.ShouldHaveSingleItem().Code.ShouldBe(PipelineFile.Schema);
+        var eight = "after-build:\n" + string.Concat(Enumerable.Range(0, 8).Select(i => $"  - uses: webhook\n    with: {{ endpoint: relay-{i} }}\n"));
+        Validate(Example + eight).Definition.ShouldNotBeNull().AfterBuild.Count.ShouldBe(8);
+    }
+
+    [Fact]
+    public void The_writer_writes_the_two_lists_back_as_a_file_that_reads_the_same()
+    {
+        var first = Validate(Example + Told).Document!;
+        var text = PipelineFileWriter.Write(first);
+        text.IndexOf("after-build", StringComparison.Ordinal).ShouldBeGreaterThan(text.IndexOf("targets", StringComparison.Ordinal));
+        var again = Validate(text).Definition.ShouldNotBeNull();
+        again.AfterPublish.ShouldBe(["club-site", "build-relay"]);
     }
 
     private static string TypeOf(JsonNode value) =>

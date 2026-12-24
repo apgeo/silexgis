@@ -222,6 +222,26 @@ feature and walkthroughs of whole jobs.
   model, the drawings, the line work on a map, the survey's own figures and the compiler's log. A
   public link, for anyone or for signed-in accounts only, hands the results to somebody else; for a
   protected cave only when asked for knowingly.
+- **Survey data from a linked repository** — a cave's Therion project kept in git can have each
+  published release's own database export read (written in UTF-8): its surveys, sessions and the
+  people they name, and the stations its model marks as entrances and continuations. Each is
+  matched against the club's roster, the cave's trips and its entrances and leads, with how sure
+  the match is, and nothing is written into a record until a person accepts it; a link already
+  made to something that later disappears from the survey is marked, never undone. Nothing in the file is run, and the
+  coordinates it holds are not stored.
+- **Telling other systems** — an administrator defines outside `https://` addresses, each with a
+  secret shown once; a repository's pipeline file names them by id to be told after every build
+  or every publication, and nothing is sent until somebody who may change the repository allows
+  it. Every message is signed (HMAC-SHA-256 with a timestamp, two signatures while a secret is
+  being renewed), retried with back-off for most of a day, and never carries a file, a position,
+  a cave's name or a person; nothing at all is sent about a repository of a protected cave.
+  Addresses inside the server's own network are refused.
+- **Public shares of build files** — where the operator switches it on, a repository's published
+  drawings and models (never its data exports) can be handed to anybody with an address: a page
+  with a title, a text and up to twenty files, always the newest published, for a club's website.
+  A share opens only after a full administrator has looked at its files, closes by itself when a
+  cave's location becomes protected or the repository's caves change, is marked whenever a later
+  publication changes what it serves, and can be withdrawn at once, one by one or all together.
 - **A survey declared in the wrong coordinates is caught** — reading a file whose numbers cannot be
   metres from a point, or that lands kilometres from its cave, says so and tries the cave's UTM
   zones and the common national grids; when one places the survey at the cave it is offered, and

@@ -82,6 +82,7 @@ public static class PipelineAdminEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Queues an urgent clean-up of the builds now, or makes a waiting daily one urgent; requires Execute on the Jobs domain. Refused with job.sweep_in_progress (409, carrying jobId) while an urgent one is queued or running.");
+        api.MapPipelineWebhookAdminEndpoints();
         return api;
     }
 

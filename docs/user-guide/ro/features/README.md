@@ -82,6 +82,7 @@ paginile acestea sunt detaliul spre care trimit ele.
 | [Fișierul de pipeline al unui depozit legat](pipeline-file.md) | `silexgis.pipeline.yaml`: fiecare cheie, două exemple, șabloane `local/…`, ce este refuzat și de ce |
 | [Șabloane de pipeline](pipeline-templates.md) | Șabloanele livrate și cele ale instalării: citire, copiere, publicare, retragere; cine are voie |
 | [Verificarea fișierului de pipeline în propriul CI](pipeline-file-ci.md) | Verificatorul `silexgis-pipeline-lint` și joburi gata făcute pentru GitHub Actions, GitLab CI și Forgejo Actions |
+| [Datele topografiei, alte sisteme și partajările publice ale unui depozit legat](repository-data-and-sharing.md) | Numele topografilor, sesiunile, intrările și continuările citite dintr-o topografie publicată și legate de o persoană; anunțarea site-ului unui club după o construire sau o publicare; o pagină publică a celor mai noi fișiere publicate |
 
 ## Păstrarea unei evidențe corecte
 

@@ -242,6 +242,8 @@ try
         .SetApplicationName("silexgis")
         .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
     builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.IPipelineTokenProtector, SilexGis.Api.Features.Pipelines.PipelineTokenProtector>();
+    builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.Events.IWebhookSecretProtector, SilexGis.Api.Features.Pipelines.WebhookSecretProtector>();
+    builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.Sharing.IPipelineShareTokenProtector, SilexGis.Api.Features.Pipelines.PipelineShareTokenProtector>();
     builder.Services.AddSingleton<IFileAccessTokenService, FileAccessTokenService>();
     builder.Services.AddSingleton<ITerrainRasterTokenService, TerrainRasterTokenService>();
     builder.Services.AddSingleton<ICavePotentialRasterTokenService, CavePotentialRasterTokenService>();
@@ -439,6 +441,17 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
         builder.Configuration,
         SilexGis.Api.Features.SurveyUploads.PublicSurveyUploadRateLimits.ConfigurationKey,
         SilexGis.Api.Features.SurveyUploads.PublicSurveyUploadRateLimits.DefaultPerMinute);
+    // Cost control on a public share of a repository's files: anonymous, the gate asked of every
+    // request. The page and its files are counted apart — one file fetched in ranges by a download
+    // manager or a PDF reader is many requests, which a page's window would cut off mid-file.
+    var publicBuildSharePermitLimit = PerMinuteLimit.Read(
+        builder.Configuration,
+        SilexGis.Api.Features.Pipelines.PipelinePublicShareEndpoints.PageLimitKey,
+        new SilexGis.Infrastructure.Pipelines.PipelineOptions().PublicSharingRateLimitPerMinute);
+    var publicBuildShareFilePermitLimit = PerMinuteLimit.Read(
+        builder.Configuration,
+        SilexGis.Api.Features.Pipelines.PipelinePublicShareEndpoints.FileLimitKey,
+        new SilexGis.Infrastructure.Pipelines.PipelineOptions().PublicSharingFileRateLimitPerMinute);
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -447,6 +460,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
         options.OnRejected = (context, _) =>
         {
             PublicTripRateLimits.Rejected(context);
+            SilexGis.Api.Features.Pipelines.PublicBuildShareLimits.Rejected(context);
             return ValueTask.CompletedTask;
         };
         options.AddPolicy("auth", context =>
@@ -496,6 +510,24 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
                 {
                     Window = TimeSpan.FromMinutes(1),
                     PermitLimit = publicSurveyUploadPermitLimit,
+                    QueueLimit = 0,
+                }));
+        options.AddPolicy(SilexGis.Api.Features.Pipelines.PipelinePublicShareEndpoints.PagePolicy, context =>
+            System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                {
+                    Window = TimeSpan.FromMinutes(1),
+                    PermitLimit = publicBuildSharePermitLimit,
+                    QueueLimit = 0,
+                }));
+        options.AddPolicy(SilexGis.Api.Features.Pipelines.PipelinePublicShareEndpoints.FilePolicy, context =>
+            System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                {
+                    Window = TimeSpan.FromMinutes(1),
+                    PermitLimit = publicBuildShareFilePermitLimit,
                     QueueLimit = 0,
                 }));
         options.AddPolicy(SharedViewRateLimits.PolicyName, context =>
