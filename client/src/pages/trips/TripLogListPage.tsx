@@ -98,10 +98,10 @@ export default function TripLogListPage() {
     }
   }, [filter.search]);
 
-  const { data, isFetching, isError } = useTripLogs(tripListQuery(filter));
+  const { data, isFetching, isError, isPlaceholderData } = useTripLogs(tripListQuery(filter));
   // The counts are asked for over the same narrowings the page is, minus the three that change no
   // count — so the number beside an option and the rows that option produces cannot drift apart.
-  const { data: facets } = useTripLogFacets(tripFacetQuery(filter));
+  const { data: facets, isPlaceholderData: facetsAreEarlier } = useTripLogFacets(tripFacetQuery(filter));
   const { data: tripTypes } = useTripTypes();
   // Asked for only while a shape is wanted: a listing nobody has grouped fetches no slices.
   const { data: grouping } = useTripLogGrouping(
@@ -185,6 +185,20 @@ export default function TripLogListPage() {
   };
 
   const narrowed = isTripListNarrowed(filter);
+
+  // The two answers arrive separately, and each keeps its last one on screen while the next is
+  // fetched. So the fraction is printed only when the counts are this filter's own; until then, or
+  // where they could not be had, the page's own total stands alone, because it says how many trips
+  // match and nothing about how many there are; and before either has answered this filter the line
+  // says it is counting rather than printing a number that belongs to the filter before.
+  const countLine =
+    facets !== undefined && !facetsAreEarlier
+      ? t('trips.filters.showing', { matching: facets.matching, overall: facets.overall })
+      : data !== undefined && !isPlaceholderData
+        ? t('trips.filters.matching', { count: data.totalItems })
+        : isError
+          ? null
+          : t('trips.filters.counting');
   const reset = () => change(clearedTripListFilter);
 
   const emptyText = isError
@@ -343,14 +357,9 @@ export default function TripLogListPage() {
           leaves, out of how many this account may read at all — so the fraction never implies the
           filter is hiding what access is hiding. */}
       <Flex gap={8} align="center" style={{ marginBottom: 8 }}>
-        {/* Only once there is an answer to count: before the first one lands, "0 of 0" would
-            claim this account may read no trips at all, about a request still in flight. */}
-        {(facets !== undefined || data !== undefined) && (
+        {countLine !== null && (
           <Typography.Text type="secondary" data-testid="trip-list-count">
-            {t('trips.filters.showing', {
-              matching: facets?.matching ?? data?.totalItems ?? 0,
-              overall: facets?.overall ?? data?.totalItems ?? 0,
-            })}
+            {countLine}
           </Typography.Text>
         )}
         {/* The second reset, where the eye already is. The one in the panel is for somebody who

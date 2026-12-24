@@ -3263,6 +3263,10 @@
     "listFailed": "Turele nu au putut fi încărcate.",
     "filters": {
       "showing": "Se afișează {{matching}} din {{overall}} ture pe care le poți vedea",
+      "matching_one": "{{count}} tură se potrivește",
+      "matching_few": "{{count}} ture se potrivesc",
+      "matching_other": "{{count}} de ture se potrivesc",
+      "counting": "Se numără turele…",
       "reset": "Șterge filtrele",
       "yourAccess": "Numerele sunt ale turelor pe care le poți vedea",
       "moreParticipants": "În aceste ture au mers mai multe persoane decât oferă această listă. Restrânge celelalte filtre ca să ajungi la ele.",

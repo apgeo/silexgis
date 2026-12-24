@@ -3263,6 +3263,9 @@
     "listFailed": "The trips could not be loaded.",
     "filters": {
       "showing": "Showing {{matching}} of {{overall}} trips you can read",
+      "matching_one": "{{count}} trip matches",
+      "matching_other": "{{count}} trips match",
+      "counting": "Counting trips…",
       "reset": "Clear filters",
       "yourAccess": "Counts are of trips you can read",
       "moreParticipants": "More people than this list offers went on these trips. Narrow the other filters to reach them.",

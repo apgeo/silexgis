@@ -235,7 +235,32 @@ describe('the trip listing', () => {
 
     show();
 
-    expect(screen.queryByTestId('trip-list-count')).toBeNull();
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('Counting trips…');
+  });
+
+  it('prints the listing’s own total alone while the counts are on their way, or could not be had', () => {
+    // Written as a fraction this would read "4 of 4" over a narrowed address, which says the
+    // filter took nothing away.
+    facetSpy.mockReturnValue({ data: undefined });
+    show('/trip-logs?types=3');
+
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('4 trips match');
+  });
+
+  it('never prints the counts of the filter before beside the rows of this one', () => {
+    facetSpy.mockReturnValue({ data: facets({ matching: 9 }), isPlaceholderData: true });
+    show('/trip-logs?types=3');
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('4 trips match');
+    cleanup();
+
+    listSpy.mockReturnValue({
+      data: { items: [trip()], page: 1, pageSize: 20, totalItems: 9 },
+      isFetching: true,
+      isError: false,
+      isPlaceholderData: true,
+    });
+    show('/trip-logs?types=3');
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('Counting trips…');
   });
 
   /**

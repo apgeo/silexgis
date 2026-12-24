@@ -32,11 +32,13 @@ import { chooseOption, gotoRoute, login, narrowingFacetOption } from './helpers.
  */
 
 /**
- * The "Showing N of M" line above the table, as the two numbers it holds. The line is drawn only
- * once there is an answer to count, so reading it waits for the listing's first one.
+ * The "Showing N of M" line above the table, as the two numbers it holds. While the counts for the filter
+ * in hand are still on their way the line says something else, so reading it waits for them.
  */
 async function showing(page: Page): Promise<[number, number]> {
-  const text = (await page.getByTestId('trip-list-count').textContent()) ?? '';
+  const line = page.getByTestId('trip-list-count');
+  await expect(line).toHaveText(/^Showing \d+ of \d+/, { timeout: 30_000 });
+  const text = (await line.textContent()) ?? '';
   const numbers = text.match(/\d+/g) ?? [];
   expect(numbers.length).toBeGreaterThanOrEqual(2);
   return [Number(numbers[0]), Number(numbers[1])];
