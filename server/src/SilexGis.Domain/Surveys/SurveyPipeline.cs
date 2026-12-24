@@ -268,6 +268,9 @@ public static class SurveyPipelineNotes
     /// </summary>
     public const string NoOdometry = "Archived and inspected. Not processed: this server has no worker that runs HDMapping.";
 
+    /// <summary>What a scan's run says when the worker was stopped during a step and is asked for it once more.</summary>
+    public const string TryingAgain = "The worker was restarted; trying again.";
+
     /// <summary>
     /// The note of a point-cloud run that estimated a cloud over the installation's thresholds
     /// and stopped, because nobody has yet chosen how much of it to show. Tiling the whole of a

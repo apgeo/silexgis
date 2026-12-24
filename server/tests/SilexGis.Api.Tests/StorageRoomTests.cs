@@ -215,7 +215,7 @@ public sealed class StorageRoomTests : IAsyncLifetime, IDisposable, IClassFixtur
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         (await db.ScanArtifacts.AsNoTracking().CountAsync(a => a.SurveyUploadId == id && a.Kind == ScanArtifactKind.PointCloudTiles)).ShouldBe(0);
-        Directory.Exists(Path.Combine(handoffRoot, "jobs", $"{id:N}-py3dtiles-tile")).ShouldBeFalse();
+        Directory.GetDirectories(Path.Combine(handoffRoot, "jobs")).ShouldBeEmpty();
     }
 
     [Fact]

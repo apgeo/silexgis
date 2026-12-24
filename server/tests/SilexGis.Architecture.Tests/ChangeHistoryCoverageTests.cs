@@ -104,6 +104,7 @@ public class ChangeHistoryCoverageTests
             + "the binding is recorded by hand, and the feature it names or creates is in the history",
         ["ProcessingJob"] = Machinery + ": the job queue",
         ["ScanArtifact"] = Derived + ": what processing a scan produced",
+        ["ScanStepRun"] = Machinery + ": a step of a scan's processing",
         ["ScanProfileChoice"] = "a person's own preference: the profile offered to them next time",
         ["ScanStepDefaults"] = Machinery + ": what a processing worker last announced about a step",
         ["SilexGisRole"] = Machinery + ": the account store's roles, seeded by the application",

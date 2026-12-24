@@ -123,6 +123,7 @@ public static class TestDataTables
         ["processing_profiles"] = P(TestDataParts.Geodata, "custom profiles"), ["user_scan_profile_choices"] = P(TestDataParts.Geodata), ["term_rule_sets"] = P(TestDataParts.Geodata),
         ["geofile_features"] = D("the geofile import job"), ["terrain_build_rasters"] = D("the terrain build job"),
         ["terrain_derivative_rasters"] = D("the terrain derivative job"), ["scan_artifacts"] = D("the point-cloud pipeline"),
+        ["scan_step_runs"] = D("the point-cloud pipeline"),
         ["scan_step_defaults"] = D("the scans worker"), ["survey_compilations"] = D("the survey upload pipeline"),
         ["survey_compilation_loops"] = D("the survey upload pipeline"),
         ["pipeline_projects"] = X("a repository link names a git server the installation would fetch from; generated data must not make it reach out"),

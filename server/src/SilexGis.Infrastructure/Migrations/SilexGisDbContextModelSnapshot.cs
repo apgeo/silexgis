@@ -6272,6 +6272,7 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<string>("EventEndpoints")
                         .HasColumnType("jsonb")
                         .HasColumnName("event_endpoints");
+
                     b.Property<string>("HostedRepository")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -9065,6 +9066,97 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("scan_step_defaults", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.ScanStepRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempt")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt");
+
+                    b.Property<DateTimeOffset?>("DeadlineAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deadline_at");
+
+                    b.Property<string>("Directory")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("directory");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.PrimitiveCollection<Guid[]>("InputArtifactIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("input_artifact_ids")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<long>("JobId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("ParamsHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("params_hash");
+
+                    b.Property<double?>("Seconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("seconds");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StepId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("step_id");
+
+                    b.Property<Guid>("SurveyUploadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_upload_id");
+
+                    b.Property<string>("Tool")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tool");
+
+                    b.Property<string>("ToolVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("tool_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scan_step_runs");
+
+                    b.HasIndex(new[] { "SurveyUploadId", "IssuedAt" }, "ix_scan_step_runs_upload_issued_at")
+                        .HasDatabaseName("ix_scan_step_runs_upload_issued_at");
+
+                    b.HasIndex(new[] { "SurveyUploadId" }, "ux_scan_step_runs_running")
+                        .IsUnique()
+                        .HasDatabaseName("ux_scan_step_runs_running")
+                        .HasFilter("status = 0");
+
+                    b.ToTable("scan_step_runs", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.SpeleolocImportSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10265,6 +10357,14 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("status");
 
+                    b.Property<DateTimeOffset?>("StopRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stop_requested_at");
+
+                    b.Property<Guid?>("StopRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stop_requested_by");
+
                     b.Property<DateOnly?>("SurveyDate")
                         .HasColumnType("date")
                         .HasColumnName("survey_date");
@@ -10309,6 +10409,9 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasIndex(new[] { "RequestedBy", "CreatedAt" }, "ix_survey_uploads_requested_by_created_at")
                         .HasDatabaseName("ix_survey_uploads_requested_by_created_at");
+
+                    b.HasIndex(new[] { "StopRequestedBy" }, "ix_survey_uploads_stop_requested_by")
+                        .HasDatabaseName("ix_survey_uploads_stop_requested_by");
 
                     b.HasIndex(new[] { "UploadBatchId" }, "ix_survey_uploads_upload_batch_id")
                         .HasDatabaseName("ix_survey_uploads_upload_batch_id");
@@ -15183,6 +15286,16 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_user_scan_profile_choices_users_user_id");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.ScanStepRun", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.SurveyUpload", null)
+                        .WithMany()
+                        .HasForeignKey("SurveyUploadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_scan_step_runs_survey_uploads_survey_upload_id");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.SpeleolocImportSession", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.StoredFile", null)
@@ -15385,6 +15498,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_survey_uploads_users_requested_by");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("StopRequestedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_survey_uploads_users_stop_requested_by");
 
                     b.HasOne("SilexGis.Domain.Entities.UploadBatch", null)
                         .WithMany()

@@ -31,8 +31,11 @@ internal sealed class ScanBench : IAsyncDisposable
     private readonly string filesRoot;
     private long caveTypeId;
 
-    private ScanBench(string filesRoot, SilexGisApiFactory factory, HttpClient owner, CannedScanWorker worker)
+    private readonly RunStopper stopper;
+
+    private ScanBench(string filesRoot, SilexGisApiFactory factory, HttpClient owner, CannedScanWorker worker, RunStopper stopper)
     {
+        this.stopper = stopper;
         this.filesRoot = filesRoot;
         Factory = factory;
         Owner = owner;
@@ -70,7 +73,15 @@ internal sealed class ScanBench : IAsyncDisposable
             configuration[name] = value;
         }
 
-        var factory = new SilexGisApiFactory(postgres.ConnectionString, configuration, JobWorkers.RemoveFrom);
+        var stopper = new RunStopper();
+        var factory = new SilexGisApiFactory(
+            postgres.ConnectionString,
+            configuration,
+            services =>
+            {
+                JobWorkers.RemoveFrom(services);
+                services.ConfigureDbContext<SilexGisDbContext>(options => options.AddInterceptors(stopper));
+            });
         await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, $"{prefix}-own-{suffix}@t.local");
         var owner = await AuthHelper.BearerClientAsync(factory, $"{prefix}-own-{suffix}@t.local");
 
@@ -93,7 +104,7 @@ internal sealed class ScanBench : IAsyncDisposable
             },
         }));
 
-        var bench = new ScanBench(filesRoot, factory, owner, new CannedScanWorker(handoffRoot) { Answer = Answer });
+        var bench = new ScanBench(filesRoot, factory, owner, new CannedScanWorker(handoffRoot) { Answer = Answer }, stopper);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         bench.caveTypeId = await db.CaveTypes.Select(t => t.Id).FirstAsync();
@@ -135,9 +146,12 @@ internal sealed class ScanBench : IAsyncDisposable
         await SendAsync("pointcloud", await CreateCaveAsync(), [("scan.laz", SyntheticLas.Las(points: 3, compressed: true))], display);
 
     /// <summary>Sends the invented recording to a new cave, and queues its run.</summary>
-    public async Task<Guid> SendRecordingAsync() => await SendAsync("mandeye", await CreateCaveAsync(), Recording(), display: null);
+    /// <param name="elsewhere">The steps to be done on another computer.</param>
+    public async Task<Guid> SendRecordingAsync(params string[] elsewhere) =>
+        await SendAsync("mandeye", await CreateCaveAsync(), Recording(), display: null, elsewhere);
 
-    public async Task<Guid> SendAsync(string source, Guid caveId, IReadOnlyList<(string Name, byte[] Bytes)> files, object? display)
+    public async Task<Guid> SendAsync(
+        string source, Guid caveId, IReadOnlyList<(string Name, byte[] Bytes)> files, object? display, params string[] elsewhere)
     {
         var response = await Owner.PostAsJsonAsync("/api/v1/survey-uploads", new
         {
@@ -147,6 +161,7 @@ internal sealed class ScanBench : IAsyncDisposable
             surveyTitle = "Bench scan",
             files = files.Select(f => new { name = f.Name, size = f.Bytes.LongLength, role = "archive" }).ToArray(),
             display,
+            externalSteps = elsewhere.Length == 0 ? null : elsewhere,
         });
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
@@ -167,6 +182,15 @@ internal sealed class ScanBench : IAsyncDisposable
     {
         var response = await Owner.PostAsJsonAsync($"/api/v1/survey-uploads/{uploadId}/rerun", request);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Sends the session of an odometry done on another computer, which queues the run that waited for it.</summary>
+    public async Task SendSessionAsync(Guid uploadId)
+    {
+        var content = new ByteArrayContent(Zip("session.mjs", "scan_lio_0.laz"));
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        var sent = await Owner.PutAsync($"/api/v1/survey-uploads/{uploadId}/external/session.zip", content);
+        sent.StatusCode.ShouldBe(HttpStatusCode.Accepted, await sent.Content.ReadAsStringAsync());
     }
 
     /// <summary>Sets the scan down on the earth and asks for a surface of it, which queues a run.</summary>
@@ -196,6 +220,88 @@ internal sealed class ScanBench : IAsyncDisposable
 
     /// <summary>Runs the job an upload's completion, rerun or surface queued, exactly once.</summary>
     public async Task RunAsync(Guid uploadId) => await QueuedJob.RunAsync(Factory.Services, await QueuedJobAsync(uploadId));
+
+    /// <summary>Starts the queued run of an upload and does not wait for it.</summary>
+    public async Task<StartedRun> StartRunAsync(Guid uploadId)
+    {
+        var jobId = await QueuedJobAsync(uploadId);
+        var stopping = new CancellationTokenSource();
+        return new StartedRun(jobId, Task.Run(() => QueuedJob.RunAsync(Factory.Services, jobId, stopping.Token)), stopping);
+    }
+
+    /// <summary>
+    /// Runs an upload's job and restarts the application at a statement of its own. Answers the
+    /// statement it was stopped at, or null when the run ended without coming to one.
+    /// </summary>
+    /// <param name="uploadId">The scan.</param>
+    /// <param name="at">Whether to stop at a statement, by its text and its number in the run, from 1.</param>
+    public async Task<string?> RunUntilAsync(Guid uploadId, Func<string, int, bool> at)
+    {
+        var jobId = await QueuedJobAsync(uploadId);
+        var watched = new RunStopper.Watched(new CancellationTokenSource(), at);
+        var run = Task.Run(() =>
+        {
+            stopper.Watch(watched);
+            return QueuedJob.RunAsync(Factory.Services, jobId, watched.Stopping.Token);
+        });
+        if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60))) != run)
+        {
+            throw new TimeoutException("The run neither ended nor stopped.");
+        }
+
+        if (watched.StoppedAt is null)
+        {
+            await run;
+            return null;
+        }
+
+        await RestartAsync(new StartedRun(jobId, run, watched.Stopping));
+        return watched.StoppedAt;
+    }
+
+    /// <summary>
+    /// The application restarts: the run is cut short the way a stopping host cuts it, and the queue
+    /// has its job back, as after the lease ran out. The same job is run by the next call of
+    /// <see cref="RunAsync"/>, in a scope that knows nothing of the one before.
+    /// </summary>
+    public async Task RestartAsync(StartedRun run)
+    {
+        await run.Stopping.CancelAsync();
+        try
+        {
+            await run.Run.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        await ReturnToQueueAsync(run.JobId);
+    }
+
+    /// <summary>What the queue's sweep does with a job whose lease ran out.</summary>
+    public async Task ReturnToQueueAsync(long jobId) =>
+        await ReadAsync(db => db.ProcessingJobs.Where(j => j.Id == jobId).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.Status, ProcessingJobStatus.Queued)
+            .SetProperty(j => j.StartedAt, (DateTimeOffset?)null)
+            .SetProperty(j => j.CompletedAt, (DateTimeOffset?)null)
+            .SetProperty(j => j.LeaseExpiresAt, (DateTimeOffset?)null)));
+
+    /// <summary>A run under way in the background.</summary>
+    public sealed record StartedRun(long JobId, Task Run, CancellationTokenSource Stopping);
+
+    /// <summary>The steps' rows of an upload, in the order they were made.</summary>
+    public Task<List<ScanStepRun>> StepRunsAsync(Guid uploadId) =>
+        ReadAsync(db => db.ScanStepRuns.Where(r => r.SurveyUploadId == uploadId).OrderBy(r => r.IssuedAt).ThenBy(r => r.Id).ToListAsync());
+
+    public Task<List<ScanArtifact>> ArtefactsAsync(Guid uploadId) =>
+        ReadAsync(db => db.ScanArtifacts.Where(a => a.SurveyUploadId == uploadId).OrderBy(a => a.CreatedAt).ToListAsync());
+
+    public async Task<PointCloudFacts> FactsAsync(Guid uploadId) =>
+        PointCloudFacts.FromJson(await ReadAsync(db => db.SurveyModels
+            .Where(m => m.SurveyUploadId == uploadId && m.PointCloud != null).Select(m => m.PointCloud).SingleAsync()))!;
+
+    public async Task<ScanRecipe> RecipeAsync(Guid uploadId) =>
+        ScanRecipes.FromOptionsJson(await ReadAsync(db => db.SurveyUploads.Where(u => u.Id == uploadId).Select(u => u.Options).SingleAsync()))!;
 
     public async Task<T> ReadAsync<T>(Func<SilexGisDbContext, Task<T>> read)
     {

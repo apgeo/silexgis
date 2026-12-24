@@ -449,6 +449,14 @@ public static partial class SurveyUploadEndpoints
                 upload.Options = ScanRecipes.ToOptionsJson(current);
             }
 
+            // A step asked to be done again was asked of the last run. It stays on the recipe while
+            // that run may be stopped and taken up again, and ends when somebody asks for another.
+            if (current?.RerunFrom is not null)
+            {
+                current = current with { RerunFrom = null };
+                upload.Options = ScanRecipes.ToOptionsJson(current);
+            }
+
             ScanRecipe? rebuilt = null;
             if (request?.Display is { } display)
             {

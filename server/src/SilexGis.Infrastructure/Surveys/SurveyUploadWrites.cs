@@ -233,6 +233,8 @@ public static class SurveyUploadWrites
                 .SetProperty(u => u.ErrorCode, (string?)null)
                 .SetProperty(u => u.ErrorMessage, (string?)null)
                 .SetProperty(u => u.LogTail, (string?)null)
+                .SetProperty(u => u.StopRequestedAt, (DateTimeOffset?)null)
+                .SetProperty(u => u.StopRequestedBy, (Guid?)null)
                 .SetProperty(u => u.FinishedAt, (DateTimeOffset?)null)
                 .SetProperty(u => u.UpdatedAt, now), ct) > 0;
     }

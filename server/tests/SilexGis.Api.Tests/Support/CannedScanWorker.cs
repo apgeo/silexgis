@@ -17,6 +17,7 @@ internal sealed class CannedScanWorker : IAsyncDisposable
     private readonly CancellationTokenSource stopping = new();
     private readonly Task watching;
     private int taken;
+    private HeldStep? holding;
 
     /// <summary>What to do with a job: the directory and the request as written. Null ignores every job.</summary>
     public Func<string, JsonElement, Task>? Answer { get; set; }
@@ -59,7 +60,10 @@ internal sealed class CannedScanWorker : IAsyncDisposable
                             Requests.Add(document.RootElement.Clone());
                         }
 
-                        await answer(directory, document.RootElement.Clone());
+                        if (await LetGoAsync(directory, Steps[^1]))
+                        {
+                            await answer(directory, document.RootElement.Clone());
+                        }
                     }
                 }
 
@@ -73,6 +77,86 @@ internal sealed class CannedScanWorker : IAsyncDisposable
                 }
             }
         });
+    }
+
+    /// <summary>
+    /// Has the next job of a step taken and then not answered until the test lets it go, so that
+    /// something can happen to the application in between. A job called off meanwhile is answered as
+    /// cancelled, as the worker answers one.
+    /// </summary>
+    public HeldStep Hold(string stepId)
+    {
+        var held = new HeldStep(stepId);
+        Volatile.Write(ref holding, held);
+        return held;
+    }
+
+    // Whether the job is still to be answered: not when it was called off or taken away while it was
+    // held, nor when the test is over.
+    private async Task<bool> LetGoAsync(string directory, string stepId)
+    {
+        if (Volatile.Read(ref holding) is not { } held || held.StepId != stepId)
+        {
+            return true;
+        }
+
+        Volatile.Write(ref holding, null);
+        held.Taken(directory);
+        while (!held.Released)
+        {
+            if (stopping.IsCancellationRequested || !Directory.Exists(directory))
+            {
+                return false;
+            }
+
+            if (File.Exists(Path.Combine(directory, "cancel")))
+            {
+                Finish(directory, "cancelled", [], reason: "the step was called off");
+                held.CalledOff();
+                return false;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), CancellationToken.None);
+        }
+
+        return true;
+    }
+
+    /// <summary>One job a canned worker has taken and holds.</summary>
+    public sealed class HeldStep(string stepId)
+    {
+        private readonly TaskCompletionSource<string> reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile bool released;
+        private volatile bool calledOff;
+
+        public string StepId { get; } = stepId;
+
+        /// <summary>The job's directory, once the worker has taken it.</summary>
+        public Task<string> Reached => reached.Task.WaitAsync(TimeSpan.FromSeconds(60));
+
+        public bool Released => released;
+
+        /// <summary>Whether the application called the job off while it was held.</summary>
+        public bool WasCalledOff => calledOff;
+
+        /// <summary>Lets the worker answer.</summary>
+        public void Release() => released = true;
+
+        /// <summary>Lets the worker answer, and waits until the answer is there to be read.</summary>
+        public async Task AnsweredAsync()
+        {
+            Release();
+            var result = Path.Combine(await Reached, "result.json");
+            for (var waited = 0; !File.Exists(result); waited++)
+            {
+                waited.ShouldBeLessThan(500, "the worker did not answer");
+                await Task.Delay(20);
+            }
+        }
+
+        internal void Taken(string directory) => reached.TrySetResult(directory);
+
+        internal void CalledOff() => calledOff = true;
     }
 
     /// <summary>Writes the capabilities file the application reads to know a worker is there.</summary>

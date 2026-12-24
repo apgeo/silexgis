@@ -506,6 +506,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, SurveyUploadPipelineHandler>();
         services.AddScoped<IProcessingJobHandler, PointCloudPipelineHandler>();
         services.AddSingleton<Scans.ScanWorkerHandoff>();
+        services.AddScoped<Scans.ScanStepRuns>();
         services.AddScoped<Scans.PointCloudProcessing>();
         services.AddScoped<Scans.ScanSurfaceSaving>();
         services.AddScoped<Scans.ScanStepParameterSchemas>();
