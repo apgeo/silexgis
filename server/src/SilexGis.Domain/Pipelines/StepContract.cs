@@ -49,7 +49,11 @@ public sealed record StepRequest(
 public sealed record StepRequestInput(string Port, string Kind, string Path, string Sha256, long SizeBytes);
 
 /// <summary>How much a step may write: one file, all of them together, and how many.</summary>
-public sealed record StepLimits(long MaxOutputBytes, long MaxOutputFileBytes, int MaxOutputFiles);
+public sealed record StepLimits(long MaxOutputBytes, long MaxOutputFileBytes, int MaxOutputFiles)
+{
+    /// <summary>What a repository's snapshot may take beside its files' own bytes: the archive's headers.</summary>
+    public const long SnapshotHeadroomBytes = 16L * 1024 * 1024;
+}
 
 /// <summary>
 /// What a step says of how it ended: <c>out/result.json</c>, written by the step last, by renaming
@@ -133,6 +137,8 @@ public static partial class StepContract
 
     /// <summary>What a step that runs out of process and has no launcher may write into <c>out/</c>, by renaming <c>resources.json.part</c>.</summary>
     public const string ResourcesFile = "resources.json";
+
+    public const string ResourcesPartFile = "resources.json.part";
 
     /// <summary>The most of <c>resources.json</c> that is read; a larger one is not read at all.</summary>
     public const int MaxResourcesBytes = 16 * 1024;
@@ -229,6 +235,28 @@ public static partial class StepContract
             return null;
         }
     }
+
+    /// <summary>
+    /// Whether a path relative to <c>out/</c> is one of the files the engine reads there itself — the
+    /// result, the resources, the progress, and the names each is written under first — or lies in a
+    /// folder of such a name, which would keep the file from being written. Whatever the case: some
+    /// file systems do not tell <c>Result.json</c> from <c>result.json</c>.
+    /// </summary>
+    /// <remarks>
+    /// For what arrives from another machine and is put into <c>out/</c> by the application: an
+    /// uploaded output of such a name would be read as the engine's own file.
+    /// </remarks>
+    public static bool IsEngineFile(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var end = path.IndexOf('/', StringComparison.Ordinal);
+        var first = end < 0 ? path : path[..end];
+        return EngineFiles.Contains(first, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Every name <see cref="IsEngineFile"/> knows.</summary>
+    public static IReadOnlyList<string> EngineFiles { get; } =
+        [ResultFile, ResultPartFile, ResourcesFile, ResourcesPartFile, ProgressFile, ProgressPartFile];
 
     /// <summary>Whether a code a step gave is of the form SilexGIS's codes have, so it may be stored as the step's.</summary>
     public static bool IsUsableErrorCode(string? code) =>

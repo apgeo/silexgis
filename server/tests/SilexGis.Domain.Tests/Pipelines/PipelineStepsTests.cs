@@ -28,6 +28,20 @@ public class PipelineStepsTests
         PipelineSteps.Find("therion.compile@9").ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("result.json", true)]
+    [InlineData("Result.JSON", true)]
+    [InlineData("result.json.part", true)]
+    [InlineData("resources.json", true)]
+    [InlineData("progress.json", true)]
+    [InlineData("progress.json/a.txt", true)]
+    [InlineData("files/result.json", false)]
+    [InlineData("result.json.txt", false)]
+    [InlineData("therion.log", false)]
+    [InlineData("config/silexgis-build.thconfig", false)]
+    public void The_names_the_engine_reads_from_an_attempts_outputs_are_known_wherever_they_would_be_read(string path, bool engines) =>
+        StepContract.IsEngineFile(path).ShouldBe(engines);
+
     [Fact]
     public void Every_parameter_schema_is_an_object_schema_that_refuses_members_it_does_not_name()
     {

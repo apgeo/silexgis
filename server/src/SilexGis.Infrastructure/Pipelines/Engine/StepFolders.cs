@@ -259,6 +259,30 @@ public static class StepFolders
     }
 
     /// <summary>
+    /// Where an output of <paramref name="path"/> lies under <paramref name="root"/>, an attempt's
+    /// <c>out/</c>, or why it may not lie there, as the end of a sentence about it: the one rule for
+    /// the path of an output, whoever names it.
+    /// </summary>
+    /// <remarks>
+    /// It looks at the path alone. Whether a file is there, whether a link lies on the way to it and
+    /// whether the name is one the engine reads itself (<see cref="StepContract.IsEngineFile"/>) are
+    /// asked by whoever reads or writes it.
+    /// </remarks>
+    public static (string? Full, string? Refusal) OutputPath(string root, string? path)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+
+        // The rule's one home decides the normal form; a path it would change is refused, not
+        // rewritten, so the path checked is the path the step wrote.
+        if (path is null || PipelineDefinition.RelativePath(path) != path || path == StepContract.ResultFile)
+        {
+            return (null, "has a path that is not in normal form");
+        }
+
+        return Resolve(Path.GetFullPath(root), path) is { } full ? (full, null) : (null, "is outside the outputs folder");
+    }
+
+    /// <summary>
     /// Checks every output a result names, in order, and copies each into the store; the first
     /// problem stops the check and nothing of the attempt is recorded.
     /// </summary>
@@ -306,24 +330,15 @@ public static class StepFolders
                 return Refused(PipelineFailureSentences.OutputRefused, $"More than one file is named on '{port.Name}', which takes one.");
             }
 
-            // The rule's one home decides the normal form; a path it would change is refused, not
-            // rewritten, so the path checked is the path the step wrote.
-            if (output.Path is null
-                || PipelineDefinition.RelativePath(output.Path) != output.Path
-                || output.Path == StepContract.ResultFile)
+            var (full, refusal) = OutputPath(root, output.Path);
+            if (full is null)
             {
-                return Refused(PipelineFailureSentences.OutputRefused, $"An output on '{port.Name}' has a path that is not in normal form.");
+                return Refused(PipelineFailureSentences.OutputRefused, $"An output on '{port.Name}' {refusal}.");
             }
 
             if (!seen.Add((port.Name, output.Path)))
             {
                 return Refused(PipelineFailureSentences.OutputRefused, $"An output on '{port.Name}' is named twice.");
-            }
-
-            var full = Resolve(root, output.Path);
-            if (full is null)
-            {
-                return Refused(PipelineFailureSentences.OutputRefused, $"An output on '{port.Name}' is outside the outputs folder.");
             }
 
             if (!UntrustedFiles.EntryExists(full))

@@ -65,8 +65,6 @@ public sealed class PipelineStepJobHandler(
     /// <summary>Added to a step's own timeout before the engine stops waiting: the runner's own timeout fires first.</summary>
     public static readonly TimeSpan TimeoutGrace = TimeSpan.FromSeconds(30);
 
-    private const long SnapshotHeadroom = 16L * 1024 * 1024;
-
     private readonly IReadOnlyList<IStepRunner> runnerList = [.. runners];
 
     public string Kind => ProcessingJobKinds.PipelineStep;
@@ -690,7 +688,7 @@ public sealed class PipelineStepJobHandler(
             return new StepLimits(compiler.MaxOutputBytes, compiler.OutputFileCap, StepContract.MaxOutputFiles);
         }
 
-        var bound = settings.MaxRepositoryBytes + SnapshotHeadroom;
+        var bound = settings.MaxRepositoryBytes + StepLimits.SnapshotHeadroomBytes;
         return new StepLimits(bound, bound, StepContract.MaxOutputFiles);
     }
 
