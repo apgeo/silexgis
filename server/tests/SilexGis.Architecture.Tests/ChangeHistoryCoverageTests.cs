@@ -221,6 +221,8 @@ public class ChangeHistoryCoverageTests
             ["server/src/SilexGis.Infrastructure/Jobs/TextExtractionHandler.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Jobs/TripCalloutSweepHandler.cs"] = (1, 2, "stamps that a plan reminder went out; the message sent is its record"),
             ["server/src/SilexGis.Infrastructure/Jobs/TripPurgeHandler.cs"] = (0, 1, "a row lock taken by writing a value onto itself; the removal that follows is recorded"),
+            ["server/src/SilexGis.Infrastructure/Pipelines/Workers/WorkerRegistry.cs"] = (0, 1, Bookkeeping + ": why a build worker's last claim left steps for others"),
+            ["server/src/SilexGis.Infrastructure/Pipelines/Workers/WorkerTasksSql.cs"] = (0, 2, Bookkeeping + ": what a build worker's own calls say of it, and when it last called"),
             ["server/src/SilexGis.Infrastructure/Scans/PointCloudProcessing.cs"] = (0, 2, Processing),
             ["server/src/SilexGis.Infrastructure/Scans/ScanSurfaceSaving.cs"] = (0, 1, Processing),
             ["server/src/SilexGis.Infrastructure/Surveys/SurveyModelCurrency.cs"] = (2, 0, null),
