@@ -9,12 +9,12 @@ pane beside the map, the pop-out 3D window and the page of an upload's results �
 page as a library (`src/caveview/loadDankezCaveView.ts`, `src/caveview/secondViewerHost.ts`,
 `src/components/caveview/SecondViewerPanel.tsx`). CaveView.js stays the default.
 
-## The library: `lib/v2.5.19-slx.12/`
+## The library: `lib/v2.5.28-slx.13/`
 
-Release `v2.5.19-slx.12` of this project's fork, https://github.com/apgeo/CaveView.js: tag
-`v2.5.19-slx.12` at commit `c713d26f`, based on upstream LochViewer 2.5.19. The viewer reports itself as
-`2.5.19+c713d26f`. 30 files, 4,338,555 bytes; the
-JavaScript is about 2.5 MB (0.8 MB compressed) and the wall texture alone 1.2 MB. Since `v2.5.15-slx.6`
+Release `v2.5.28-slx.13` of this project's fork, https://github.com/apgeo/CaveView.js: tag
+`v2.5.28-slx.13` at commit `d4fa6e04`, based on upstream LochViewer 2.5.28. The viewer reports itself as
+`2.5.28+d4fa6e04`. 31 files, 3,485,843 bytes; the
+JavaScript is about 2.5 MB (0.8 MB compressed) and the wall texture 0.3 MB. Since `v2.5.15-slx.6`
 the viewer speaks Romanian, and for `.lox` and `.3d` files it lists exactly the stations CaveView.js
 lists for the same file; since `v2.5.15-slx.7` a click on one of those stations reports it whether or
 not the station squares are shown, as CaveView.js picks stations with its stations layer off. Since
@@ -25,13 +25,14 @@ projection is switched. Since `v2.5.15-slx.9` a host can leave out groups of the
 "About this viewer" control on its strip and in its full interface, and `build` in what it reports when
 it is ready — and its full interface offers the same six colourings of the survey legs as its strip. Since
 `v2.5.15-slx.11` the About control gives way on a strip too narrow even for both menus, as on a phone, so
-the layers menu stays in reach. This release moves the fork onto upstream 2.5.19: its help guide can be
-used from the keyboard (drawn over the viewer, inside it, and closed with Escape), its compass is a
-button, and its contour altitude labels are redrawn; upstream's new surface export is the standalone
-application's and is not in this folder.
+the layers menu stays in reach. Since `v2.5.19-slx.12` its help guide can be used from the keyboard and its
+compass is a button. This release moves the fork onto upstream 2.5.28: a `.lox` model's walls are built off
+the page's thread, a terrain surface is shaded by slope with seven other styles to choose from, contour lines
+start switched off, the reader can choose the background's colour, and the texture panel is laid out anew.
+Upstream's online map pictures and surface export are the standalone application's and are not in this folder.
 
 **Vendored unchanged.** The folder is the release's `lib/` byte for byte, and
-`lib/v2.5.19-slx.12.SHA256SUMS` is the release's own checksum list for it. The client's unit
+`lib/v2.5.28-slx.13.SHA256SUMS` is the release's own checksum list for it. The client's unit
 tests check every file against that list and that the folder holds nothing else, so an edited or
 added file fails them. `src/caveview/lochviewer.d.ts` is the folder's `lochviewer.d.ts` with a
 header in front; the same tests check it is otherwise identical.
@@ -48,7 +49,7 @@ mounted in, and fetches its own parts, workers, fonts and texture from beside `l
 
 - the folder is kept whole and served from this application's own origin (module workers start from
   no other, and the library refuses to mount when its file came from elsewhere);
-- `.js` goes out as JavaScript, `.woff2` as `font/woff2`, `.png` as `image/png` — the development
+- `.js` goes out as JavaScript, `.woff2` as `font/woff2`, `.webp` as `image/webp` — the development
   server and nginx's own type map (as checked in the packaged image) both do; the packaged and the native nginx configurations answer
   a missing file under `/dankez-caveview/lib/` with 404 rather than with the application's page, and
   let browsers keep these files, whose release is in their path, for good;
@@ -64,9 +65,9 @@ an exact allow-list.
 another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
-git clone --branch v2.5.19-slx.12 https://github.com/apgeo/CaveView.js
+git clone --branch v2.5.28-slx.13 https://github.com/apgeo/CaveView.js
 cd CaveView.js
-git checkout c713d26f
+git checkout d4fa6e04
 npm ci --ignore-scripts
 npm run build:library      # into dist-library/; ends by running npm run check:library
 ```
