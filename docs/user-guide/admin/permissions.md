@@ -111,6 +111,17 @@ Two rules, stated on every screen that lets you write one:
 
 So an object-level allow beats a global deny; a global deny beats a global allow.
 
+**A deny on a cave covers what belongs to the cave.** Deny someone a cave and, for the same actions,
+they are also refused its entrances, its leads and the places filed inside it, the layers and map
+sheets tied to it, and the documents that belong to it alone: files attached to the cave or its
+entrances, its photos, its survey sources and drawings, its 3D model and point-cloud files, and
+what a pipeline published into it. For them these are not found, and they appear in no list,
+search, count, map or export. A rule written on one of those things itself still decides it — allow
+one entrance or one document and that one stays open. A document also linked to something they may
+see, such as a trip, stays visible, without naming the cave. Trips and camps that went to the cave
+stay visible too, with the cave left out of them. Full administrators are above every deny. A link
+to a file or a point cloud that was already open keeps working until it expires, within four hours.
+
 **Check what it costs before saving.** A permission group containing a deny will not let you
 save it without opening the preview first — see below.
 

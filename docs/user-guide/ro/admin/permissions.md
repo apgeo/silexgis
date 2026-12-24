@@ -114,6 +114,18 @@ Două reguli, declarate pe fiecare ecran care te lasă să scrii una:
 Deci o permisiune la nivel de obiect bate un refuz global; un refuz global bate o permisiune
 globală.
 
+**Un refuz pe o peșteră acoperă tot ce ține de peșteră.** Când refuzi cuiva o peșteră, pentru
+aceleași acțiuni îi sunt refuzate și intrările ei, lead-urile și locurile înregistrate în ea,
+straturile și planșele legate de ea și documentele care țin numai de ea: fișierele atașate peșterii
+sau intrărilor ei, fotografiile ei, sursele și desenele topografice, fișierele modelului 3D și ale
+norului de puncte și ce a publicat un pipeline în ea. Pentru acea persoană ele nu există și nu apar
+în nicio listă, căutare, numărătoare, hartă sau export. O regulă scrisă chiar pe unul dintre ele
+decide în continuare pentru el — dacă permiți o intrare sau un document, acela rămâne deschis. Un
+document legat și de ceva ce persoana poate vedea, de exemplu o tură, rămâne vizibil, fără să
+numească peștera. Turele și taberele care au fost în peșteră rămân și ele vizibile, fără peșteră.
+Administratorii completi sunt deasupra oricărui refuz. Un link către un fișier sau un nor de puncte
+deja deschis mai funcționează până expiră, în cel mult patru ore.
+
 **Verifică ce costă înainte să salvezi.** Un grup de permisiuni care conține un refuz nu te lasă
 să-l salvezi fără să deschizi întâi previzualizarea — vezi mai jos.
 
