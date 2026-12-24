@@ -1144,19 +1144,24 @@ what the database says, and that page says what it found.
 covers — a link attached or removed, a target bound to a cave, a cave taken out of its set — raises
 a number kept twice: in the repository's row in the database and in the repository's description on
 the git server, which only SilexGIS's own service account can change. Each check compares the two.
-When the git server's number is **ahead** — the database is older than the git server's data for that
-repository — the repository is **held**: the check still takes access away on it as the database
-says, but gives none, raises nobody's level, puts nobody on a push list and does not reopen it if it
-is archived; the git server page marks it *Held*, and the full administrators are told once by
-e-mail. Look at its links and at the caves it is held to, put back by hand what the restore lost
-(link the missing caves again, or bind the targets again), then press *Release…* and type the
-repository's name; from then on access follows the database again, and the release is in the audit
-log. When the database's number is ahead — the git server's data is the older one — nothing is held:
-the database then knows at least everything the repository holds, the check writes its number to
-the server and goes on as always. What the number cannot see: a change whose number never reached
-the git server (it was unreachable at that moment, and no check ran before the backup), and anything
-that is not a change of what a repository covers — a link's rights changed on the permission page,
-for example, come back as the restored database has them.
+When the git server's number is **ahead** — the database is older than the git server's data for
+that repository — the repository is **held**: the check still takes access away on it as the
+database says, but gives none, raises nobody's level, puts nobody on a push list and does not
+reopen it if it is archived; the git server page marks it *Held*, and the full administrators are
+told once by e-mail. Look at its links and at the caves it is held to, put back by hand what the
+restore lost (link the missing caves again, or bind the targets again), then press *Release…* and
+type the repository's name; from then on access follows the database again, and the release is in
+the audit log. When the database's number is ahead — the git server's data is the older one —
+nothing is held: the database then knows at least everything the repository holds, the check writes
+its number to the server and goes on as always. The numbers begin with the first check after the
+update that brought them: that check numbers every repository, so a database backup taken
+**before** the update holds none, and restoring it over a newer git server's volume holds every
+repository that already had a number, whether or not its caves changed — look at each and release
+it. Until that first check has reached the git server, nothing tells such a backup apart. What the
+number cannot see: a change whose number never reached the git server (it was unreachable at that
+moment, and no check ran before the backup), and anything that is not a change of what a repository
+covers — a link's rights changed on the permission page, for example, come back as the restored
+database has them.
 
 **The other way round is not safe, and is refused.** Which caves each hosted repository is held to
 is recorded only in the application's database. A database restored from an earlier moment than the

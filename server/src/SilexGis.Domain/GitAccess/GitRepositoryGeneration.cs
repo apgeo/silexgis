@@ -29,6 +29,11 @@ namespace SilexGis.Domain.GitAccess;
 /// A description that holds no number (a repository made before numbers were kept, or one changed by
 /// hand on the server) is the second case.
 /// </para>
+/// <para>
+/// <b>Numbers start at 1.</b> A database restored from before numbers were kept has zero in every
+/// row, so a server that carried zero would look the same as it: a repository made before is given 1
+/// on both sides the first time the server is checked, and from then on such a database is older.
+/// </para>
 /// </remarks>
 public static class GitRepositoryGeneration
 {

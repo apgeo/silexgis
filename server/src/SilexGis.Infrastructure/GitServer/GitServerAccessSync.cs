@@ -48,7 +48,10 @@ public sealed record GitRepositoryAccess(string Name, GitCollaboration Level, IR
 /// on a push list, and an archived repository is not reopened. A full administrator releases it after
 /// looking. The row's number ahead, or a server that carries none: the git data is older than the
 /// database, which then knows at least everything the repository holds, so its answer is never wider
-/// than the contents allow; the server is given the row's number and the run goes on as always.
+/// than the contents allow; the server is given the row's number and the run goes on as always. A
+/// repository that was never numbered on either side is numbered from 1, the row first: a zero on
+/// both sides would read the same as a database from before numbers were kept, whose rows are zero
+/// too, and that database is older and has to be told apart.
 /// </para>
 /// </remarks>
 public sealed class GitServerAccessSync(
@@ -81,7 +84,9 @@ public sealed class GitServerAccessSync(
         var now = clock.GetUtcNow();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var newer = new List<(string Name, long ServerGeneration)>();
+        var further = new List<(string Name, long ServerGeneration)>();
         var behind = new List<(string Name, long Generation)>();
+        var unnumbered = new List<string>();
         foreach (var repository in repositories)
         {
             var row = Ours(repository)
@@ -129,8 +134,12 @@ public sealed class GitServerAccessSync(
                 }
                 else if (repository.Generation > row.HeldServerGeneration)
                 {
-                    row.HeldServerGeneration = repository.Generation;
+                    further.Add((row.Name, repository.Generation!.Value));
                 }
+            }
+            else if (row.HeldAt is null && repository.Generation is null && row.Generation == 0)
+            {
+                unnumbered.Add(row.Name);
             }
             else if (row.HeldAt is null && repository.Generation != row.Generation)
             {
@@ -155,6 +164,20 @@ public sealed class GitServerAccessSync(
             {
                 await db.Entry(row).ReloadAsync(ct);
             }
+        }
+
+        foreach (var (name, serverGeneration) in further)
+        {
+            // By statement and only while still held: a release that ran since the rows were read has
+            // cleared the hold, and this must not write one half of it back.
+            await db.GitHostedRepositories
+                .Where(r => r.Name == name && r.HeldAt != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.HeldServerGeneration, serverGeneration), ct);
+        }
+
+        foreach (var name in unnumbered)
+        {
+            behind.Add((name, await generations.RaiseAsync(name, ct)));
         }
 
         foreach (var (name, generation) in behind)

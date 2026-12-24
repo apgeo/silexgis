@@ -182,6 +182,58 @@ public sealed class HostedRepositoryGenerationTests(PostgresFixture postgres) : 
         (await HeldAtAsync(repository)).ShouldBeNull();
     }
 
+    /// <summary>
+    /// A repository made before numbers were kept has none on the server and zero on its row. The
+    /// first run numbers it from 1, so that a database restored from before the numbers — whose rows
+    /// are zero again — is seen to be older; numbered zero on both sides, the two would agree.
+    /// </summary>
+    [Fact]
+    public async Task A_database_from_before_numbers_were_kept_holds_a_repository_numbered_since()
+    {
+        var repository = world.Unique("unnumbered");
+        await world.HostedLinkAsync(await world.Rights.CreateCaveAsync(), repository);
+        await SetNumberAsync(repository, 0);
+        world.Server.Describe(repository, null);
+
+        await world.SyncAsync();
+        (await InLineAsync(repository)).ShouldBe(1);
+        (await HeldAtAsync(repository)).ShouldBeNull();
+
+        await SetNumberAsync(repository, 0);
+        await world.SyncAsync();
+        (await HeldAtAsync(repository)).ShouldNotBeNull();
+        world.Server.GenerationOf(repository).ShouldBe(1);
+    }
+
+    /// <summary>
+    /// While a repository is held, a link's branch changed or the link removed leaves the old
+    /// branch's rule where it is: without one, whoever may still write to the repository could push
+    /// to it. Not held, the rule goes as before.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_held_repository_keeps_the_rule_of_a_branch_no_link_builds_any_more(bool held)
+    {
+        var repository = world.Unique("branch-rule");
+        var link = await world.HostedLinkAsync(await world.Rights.CreateCaveAsync(), repository);
+        if (held)
+        {
+            var number = await InLineAsync(repository);
+            world.Server.Describe(repository, GitRepositoryGeneration.Describe(number + 5));
+            await world.SyncAsync();
+            (await HeldAtAsync(repository)).ShouldNotBeNull("the fixture");
+        }
+
+        var changed = await world["owner"].Client.PutAsJsonAsync(
+            $"/api/v1/pipeline-projects/{link}", HostedWorld.UpdateBody(repository, branch: "drafts"));
+        changed.IsSuccessStatusCode.ShouldBeTrue(await changed.Content.ReadAsStringAsync());
+        (await world.Server.BranchRuleAsync(repository, "main", CancellationToken.None) is not null).ShouldBe(held);
+
+        (await world["owner"].Client.DeleteAsync($"/api/v1/pipeline-projects/{link}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await world.Server.BranchRuleAsync(repository, "drafts", CancellationToken.None) is not null).ShouldBe(held);
+    }
+
     [Fact]
     public async Task A_release_of_a_repository_that_is_not_held_is_refused()
     {
@@ -200,6 +252,9 @@ public sealed class HostedRepositoryGenerationTests(PostgresFixture postgres) : 
         world.Server.GenerationOf(repository).ShouldBe(row, "the server carries the row's number");
         return row;
     }
+
+    private Task SetNumberAsync(string repository, long number) => world.DbAsync(db => db.GitHostedRepositories
+        .Where(r => r.Name == repository).ExecuteUpdateAsync(s => s.SetProperty(r => r.Generation, number)));
 
     private static bool Released(string? changes) =>
         changes is not null
