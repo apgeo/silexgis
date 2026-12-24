@@ -173,6 +173,11 @@ public static class HistoryProtection
     /// governed in its own right. The camp's own listing withholds what the caller may not read,
     /// and the timeline says the same thing rather than handing the id over by a side door.
     /// </param>
+    /// <param name="invitationOnTheList">
+    /// For an invitation's row: the invitation as the list of its trip or event would show it to
+    /// this caller now, or null when that list would not show it. Left out, the row is withheld from
+    /// everybody but whoever may change the trip or event. Ignored for every other entity type.
+    /// </param>
     public static RedactionResult Redact(
         string entityType,
         JsonObject? changes,
@@ -181,7 +186,8 @@ public static class HistoryProtection
         bool associationHidden,
         bool mayWriteSubject,
         bool peopleHidden,
-        Func<Guid, bool> memberHidden)
+        Func<Guid, bool> memberHidden,
+        TripInvitation? invitationOnTheList = null)
     {
         if (changes is null)
         {
@@ -293,8 +299,43 @@ public static class HistoryProtection
                 return new RedactionResult(null, redacted);
             }
         }
+        else if (entityType == nameof(TripInvitation))
+        {
+            // Who was asked, what they said and the note beside it. Whoever runs the trip or event
+            // reads every change of it; everybody else reads what its list shows them now, because
+            // an answer somebody has since replaced, and an invitation no longer on the list, are
+            // told by no list and must not be told by its history either.
+            if (!mayWriteSubject)
+            {
+                if (invitationOnTheList is null)
+                {
+                    return new RedactionResult(null, TripInvitationDisclosure.WithheldNames);
+                }
+
+                KeepWhatTheListStates(changes, invitationOnTheList, redacted);
+            }
+        }
 
         return new RedactionResult(changes.Count == 0 ? null : changes, redacted);
+    }
+
+    // A field whose new value is the one standing keeps it. The earlier value goes unless it was
+    // nothing at all, and the side is left out rather than emptied: an empty one would state that
+    // there was nothing before.
+    private static void KeepWhatTheListStates(JsonObject changes, TripInvitation row, List<string> redacted)
+    {
+        foreach (var name in changes.Select(kv => kv.Key).ToList())
+        {
+            if (changes[name] is not JsonObject pair || !TripInvitationDisclosure.IsStated(row, name, pair["new"]))
+            {
+                changes.Remove(name);
+                redacted.Add(name);
+            }
+            else if (pair["old"] is not null && !TripInvitationDisclosure.IsStated(row, name, pair["old"]))
+            {
+                pair.Remove("old");
+            }
+        }
     }
 
     private static void RemoveNamed(JsonObject changes, string[] names, List<string> redacted)

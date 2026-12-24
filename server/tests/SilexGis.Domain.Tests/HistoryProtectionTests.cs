@@ -437,6 +437,63 @@ public class HistoryProtectionTests
     }
 
     [Fact]
+    public void An_invitation_s_change_repeats_only_what_its_list_shows_now()
+    {
+        var caver = Guid.CreateVersion7();
+        var answered = new DateTimeOffset(2026, 5, 1, 9, 30, 0, TimeSpan.Zero).AddTicks(1234567);
+        // As the database gives the moment back: to the microsecond.
+        var row = new TripInvitation
+        {
+            CaverId = caver,
+            Response = TripInvitationResponse.Yes,
+            Note = "second",
+            RespondedAt = answered.AddTicks(-7),
+        };
+        JsonObject Entry() => Changes(
+            ("CaverId", null, caver.ToString()),
+            ("Response", "no", "yes"),
+            ("Note", "first", "second"),
+            ("RespondedAt", null, answered.ToString("O")),
+            ("SelectedAt", null, answered.ToString("O")));
+
+        var reader = Invitation(Entry(), mayWriteSubject: false, row);
+        reader.Changes.ShouldNotBeNull();
+        reader.Changes!["Response"]!["new"]!.GetValue<string>().ShouldBe("yes");
+        reader.Changes["Response"]!.AsObject().ContainsKey("old").ShouldBeFalse();
+        reader.Changes["Note"]!.AsObject().ContainsKey("old").ShouldBeFalse();
+        reader.Changes.ContainsKey("CaverId").ShouldBeTrue();
+        reader.Changes.ContainsKey("RespondedAt").ShouldBeTrue();
+        // Picked then, and not picked now: the list says nothing of it.
+        reader.Redacted.ShouldBe(["SelectedAt"]);
+
+        // An older change of the same row states an answer that no longer stands.
+        var older = Invitation(Changes(("Note", null, "first"), ("Response", "pending", "no")), mayWriteSubject: false, row);
+        older.Changes.ShouldBeNull();
+        older.Redacted.ShouldBe(["Note", "Response"], ignoreOrder: true);
+
+        // Whoever runs it reads the change as it was written.
+        var organiser = Invitation(Entry(), mayWriteSubject: true, null);
+        organiser.Redacted.ShouldBeEmpty();
+        organiser.Changes!["Note"]!["old"]!.GetValue<string>().ShouldBe("first");
+    }
+
+    [Fact]
+    public void An_invitation_no_longer_on_the_list_says_nothing_of_whom_or_what_it_was()
+    {
+        var gone = Invitation(
+            Changes(("InvitedAt", null, "2026-05-01T09:30:00+00:00")), mayWriteSubject: false, null);
+
+        gone.Changes.ShouldBeNull();
+        // The same names whatever moved, so the names do not say what kind of change it was.
+        gone.Redacted.ShouldBe(["CaverId", "Response", "Note"]);
+    }
+
+    private static RedactionResult Invitation(JsonObject changes, bool mayWriteSubject, TripInvitation? onTheList) =>
+        HistoryProtection.Redact(
+            nameof(TripInvitation), changes, governingHidden: false, NoLinkHidden, associationHidden: false,
+            mayWriteSubject, peopleHidden: false, memberHidden: NoMemberHidden, onTheList);
+
+    [Fact]
     public void Null_changes_pass_through()
     {
         var result = HistoryProtection.Redact("Feature:Cave", null, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);

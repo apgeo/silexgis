@@ -3548,6 +3548,8 @@
     "hidden": "Value hidden (protected location)",
     "geometrySummary": "Geometry of {{points}} points (too large to record in full)",
     "systemUser": "System",
+    "hiddenUser": "Not shown to you",
+    "hiddenInvitation": "Not shown to you",
     "restoreField": "Restore this value",
     "restoreAll": "Restore all values from before this change",
     "restoreAllConfirm": "Put back {{count}} values from before this change?",

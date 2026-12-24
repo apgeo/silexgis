@@ -3548,6 +3548,8 @@
     "hidden": "Valoare ascunsă (locație protejată)",
     "geometrySummary": "Geometrie cu {{points}} puncte (prea mare pentru a fi înregistrată integral)",
     "systemUser": "Sistem",
+    "hiddenUser": "Nu ți se arată",
+    "hiddenInvitation": "Nu ți se arată",
     "restoreField": "Restaurează această valoare",
     "restoreAll": "Restaurează toate valorile dinaintea acestei modificări",
     "restoreAllConfirm": "Pui la loc {{count}} de valori dinaintea acestei modificări?",

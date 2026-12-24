@@ -303,6 +303,57 @@ public sealed class TripInvitationTests : IAsyncLifetime, IDisposable, IClassFix
     }
 
     /// <summary>
+    /// The timeline tells a reader about an answer what the invitation list tells them, and no
+    /// more: the answer standing now with its note, never the one it replaced. Whoever runs the
+    /// trip reads both.
+    /// </summary>
+    [Fact]
+    public async Task A_reader_s_timeline_says_of_an_answer_only_what_the_list_says_now()
+    {
+        var trip = await CreatePlanAsync("Changed mind");
+        await GrantReadAsync(trip, mateId);
+        await GrantReadAsync(trip, strangerId);
+        (await InviteAsync(organiser, trip, mateCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await AnswerAsync(mate, trip, mateCaver, "no", "first-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AnswerAsync(mate, trip, mateCaver, "yes", "second-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // What the list says to this reader is the yardstick, not a guess at it.
+        var listed = (await ListAsync(stranger, trip)).ShouldHaveSingleItem();
+        listed.GetProperty("response").GetString().ShouldBe("yes");
+        listed.GetProperty("note").GetString().ShouldBe("second-words");
+
+        var read = await InvitationHistoryAsync(stranger, trip);
+        var readText = string.Join('\n', read.Select(e => e.GetRawText()));
+        readText.ShouldContain("second-words");
+        readText.ShouldNotContain("first-words");
+        read.SelectMany(e => AnswersIn(e)).Distinct().ShouldBe(["yes"]);
+        read.SelectMany(e => e.GetProperty("redactedProperties").EnumerateArray().Select(x => x.GetString()))
+            .ShouldContain(nameof(TripInvitation.Note));
+
+        // The same trip, the same rows, read by whoever runs it.
+        var run = await InvitationHistoryAsync(organiser, trip);
+        run.Count.ShouldBe(read.Count);
+        string.Join('\n', run.Select(e => e.GetRawText())).ShouldContain("first-words");
+        run.SelectMany(e => AnswersIn(e)).ShouldContain("no");
+    }
+
+    private static async Task<List<JsonElement>> InvitationHistoryAsync(HttpClient client, Guid tripId)
+    {
+        var response = await client.GetAsync($"/api/v1/history?entityType=tripLog&entityId={tripId}&pageSize=200");
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        return [.. JsonDocument.Parse(body).RootElement.GetProperty("items").EnumerateArray()
+            .Where(e => e.GetProperty("entityType").GetString() == nameof(TripInvitation))];
+    }
+
+    /// <summary>Every answer one history row states, on either side of its change.</summary>
+    private static IEnumerable<string?> AnswersIn(JsonElement row) =>
+        row.GetProperty("changes") is { ValueKind: JsonValueKind.Object } changes
+            && changes.TryGetProperty(nameof(TripInvitation.Response), out var pair)
+                ? pair.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.String).Select(x => x.Value.GetString())
+                : [];
+
+    /// <summary>
     /// Somebody who was never asked still answers — a member who sees a trip their club is
     /// running and says they are coming — which is why the invitation is a set of fields on the
     /// answer's own row rather than a row of its own. Asking them afterwards records that they

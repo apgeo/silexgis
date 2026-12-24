@@ -526,6 +526,37 @@ public sealed class EventInvitationTests : IAsyncLifetime, IDisposable, IClassFi
         (await AnswerAsync(member, evening, strangerCaver, "yes")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
+    /// <summary>
+    /// The event's timeline holds to its own list, for its own audience: a reader is told the answer
+    /// standing now, and an earlier note is read by whoever may write the event — which is asked of
+    /// the event and not taken for "no" because it is not a trip.
+    /// </summary>
+    [Fact]
+    public async Task An_event_s_timeline_tells_a_reader_what_its_list_does_and_whoever_runs_it_the_rest()
+    {
+        var evening = await CreateEventAsync("Committee evening");
+        await GrantReadAsync(evening, memberId);
+        await GrantReadAsync(evening, strangerId);
+        (await AnswerAsync(member, evening, memberCaver, "no", "first-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AnswerAsync(member, evening, memberCaver, "yes", "second-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var read = await HistoryTextAsync(stranger, evening);
+        read.ShouldContain("second-words");
+        read.ShouldNotContain("first-words");
+
+        var run = await HistoryTextAsync(secretary, evening);
+        run.ShouldContain("second-words");
+        run.ShouldContain("first-words");
+    }
+
+    private static async Task<string> HistoryTextAsync(HttpClient client, Guid eventId)
+    {
+        var response = await client.GetAsync($"/api/v1/history?entityType=event&entityId={eventId}&pageSize=200");
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        return body;
+    }
+
     private string Group(Guid eventId) => $"/api/v1/events/{eventId}/invitations/";
 
     private string Person(Guid eventId, Guid caverId, string? verb = null) =>
