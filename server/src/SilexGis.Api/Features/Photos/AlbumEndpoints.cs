@@ -191,7 +191,8 @@ public static class AlbumEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var albums = db.Albums.AsNoTracking().VisibleTo(ctx, AccessDomain.Documents);
+        var albums = db.Albums.AsNoTracking()
+            .VisibleTo(ctx, AccessDomain.Documents, null, (db.CabinetDocuments, db.Cabinets));
         if (subjectEntityId is { } subject)
         {
             // An album about a feature is found by that feature only when the caller may read it:
