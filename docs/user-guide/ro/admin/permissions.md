@@ -122,9 +122,17 @@ norului de puncte și ce a publicat un pipeline în ea. Pentru acea persoană el
 în nicio listă, căutare, numărătoare, hartă sau export. O regulă scrisă chiar pe unul dintre ele
 decide în continuare pentru el — dacă permiți o intrare sau un document, acela rămâne deschis. Un
 document legat și de ceva ce persoana poate vedea, de exemplu o tură, rămâne vizibil, fără să
-numească peștera. Turele și taberele care au fost în peșteră rămân și ele vizibile, fără peșteră.
-Administratorii completi sunt deasupra oricărui refuz. Un link către un fișier sau un nor de puncte
-deja deschis mai funcționează până expiră, în cel mult patru ore.
+numească peștera. Turele și taberele care au fost în peșteră rămân și ele vizibile, fără peșteră —
+dar raportul păstrat pe o astfel de tură sau tabără, cel generat de aplicație sau cel pus de club în
+locul lui, îi este refuzat, pentru că descrie peștera; asta e valabil și când tura a fost și într-o
+peșteră pe care persoana o poate vedea. Administratorii completi sunt deasupra oricărui refuz. Un
+link către un fișier sau un nor de puncte deja deschis mai funcționează până expiră, în cel mult
+patru ore.
+
+Ca să publici o tură ca pagină publică de urmărire, ai nevoie, pe lângă dreptul de a partaja
+peștera turei, de dreptul de a vedea fiecare peșteră pe care pagina ar arăta-o; cine are refuz pe
+una dintre ele nu poate publica. Un refuz pe o zonă sau pe un set de obiecte nu ajunge la
+documentele unei peșteri; doar un refuz pe peștera însăși.
 
 **Verifică ce costă înainte să salvezi.** Un grup de permisiuni care conține un refuz nu te lasă
 să-l salvezi fără să deschizi întâi previzualizarea — vezi mai jos.

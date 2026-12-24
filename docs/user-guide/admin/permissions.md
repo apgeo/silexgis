@@ -119,8 +119,16 @@ what a pipeline published into it. For them these are not found, and they appear
 search, count, map or export. A rule written on one of those things itself still decides it — allow
 one entrance or one document and that one stays open. A document also linked to something they may
 see, such as a trip, stays visible, without naming the cave. Trips and camps that went to the cave
-stay visible too, with the cave left out of them. Full administrators are above every deny. A link
-to a file or a point cloud that was already open keeps working until it expires, within four hours.
+stay visible too, with the cave left out of them — but a report filed on such a trip or camp, the
+write-up the application made or one a club filed in its place, is withheld from them, because it
+describes the cave; that holds even when the trip also went to a cave they may see. Full
+administrators are above every deny. A link to a file or a point cloud that was already open keeps
+working until it expires, within four hours.
+
+To publish a trip as a public follow page, a person needs, beside the right to share the trip's
+cave, the right to see every cave the page would show; somebody denied one of them is refused. A
+deny on an area or a feature set does not reach a cave's documents; only a deny on the cave itself
+does.
 
 **Check what it costs before saving.** A permission group containing a deny will not let you
 save it without opening the preview first — see below.
