@@ -67,6 +67,57 @@ public sealed class CaveDenyActionTests(PostgresFixture postgres) : IAsyncLifeti
         (await world.Bystander.DeleteAsync($"/api/v1/attachments/{attachment}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
+    /// <summary>
+    /// A report naming the denied cave hangs on a trip the person may write. Writing the trip does
+    /// not let them take the report off it, choose it, or change what role it fills: they are not
+    /// shown it, and off the trip it would no longer be known to name the cave.
+    /// </summary>
+    [Fact]
+    public async Task A_report_kept_from_somebody_who_may_write_its_trip_is_not_theirs_to_detach()
+    {
+        var trip = await world.TripAsync("Invented trip", world.Cave, world.OtherCave);
+        var file = await CaveDenyWorld.UploadAsync(world.Owner, "club.txt", Encoding.UTF8.GetBytes($"club {Guid.NewGuid()}"), "text/plain");
+        var attachment = await world.AttachAsync(file, "tripLog", trip, "report");
+        var report = await world.OpenToEveryAccountAsync(file);
+        await world.EntryAsync(world.DeniedEditorId, AccessEffect.Allow, AccessDomain.TripLogs, AccessAction.Read | AccessAction.Write, trip);
+
+        HttpResponseMessage[] answers =
+        [
+            await world.DeniedEditor.PutAsJsonAsync($"/api/v1/attachments/{attachment}", new { role = "document", caption = (string?)null, sortOrder = 0 }),
+            await world.DeniedEditor.PutAsync($"/api/v1/attachments/{attachment}/primary", null),
+            await world.DeniedEditor.PutAsync($"/api/v1/attachments/{attachment}/device-default-set", null),
+            await world.DeniedEditor.DeleteAsync($"/api/v1/attachments/{attachment}"),
+        ];
+        foreach (var answer in answers)
+        {
+            answer.StatusCode.ShouldBe(HttpStatusCode.NotFound, answer.RequestMessage?.RequestUri?.ToString());
+        }
+
+        (await world.DeniedEditor.GetAsync($"/api/v1/documents/{report.DocumentId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await world.Owner.DeleteAsync($"/api/v1/attachments/{attachment}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    /// <summary>
+    /// The trip shows the denied person the caves they may read, and a form sends back what it was
+    /// shown. Saving it so keeps the link they were not shown, and with it the report's reason to
+    /// be kept from them.
+    /// </summary>
+    [Fact]
+    public async Task Saving_a_trip_without_the_cave_it_did_not_show_keeps_the_cave_on_it()
+    {
+        var trip = await world.TripAsync("Invented trip", world.Cave, world.OtherCave);
+        var report = await world.FiledReportAsync($"/api/v1/trip-logs/{trip}/report");
+        await world.EntryAsync(world.DeniedEditorId, AccessEffect.Allow, AccessDomain.TripLogs, AccessAction.Read | AccessAction.Write, trip);
+
+        foreach (var caves in new Guid[][] { [world.OtherCave], [] })
+        {
+            await world.DeniedEditor.PutAsJsonAsync($"/api/v1/trip-logs/{trip}", world.TripBody("Invented trip", caves));
+            var named = await CaveDenyWorld.ReadJsonAsync(await world.Owner.GetAsync($"/api/v1/trip-logs/{trip}"));
+            named.GetProperty("caveIds").EnumerateArray().Select(c => c.GetGuid()).ShouldContain(world.Cave);
+            (await world.DeniedEditor.GetAsync($"/api/v1/documents/{report.DocumentId}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+    }
+
     private Task<(Guid Link, Guid Member)> LinkNamingAsync(Guid trip, Guid cave) => world.DbAsync(async db =>
     {
         var named = await db.ResLinkMembers

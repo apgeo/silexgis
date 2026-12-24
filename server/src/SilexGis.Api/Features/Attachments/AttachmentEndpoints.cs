@@ -340,10 +340,26 @@ public static class AttachmentEndpoints
                 : ApiProblems.NotFound("attachment.not_found");
         }
 
+        if (await IsWithheldAsync(db, access, ctx, attachment, ct))
+        {
+            return ApiProblems.NotFound("attachment.not_found");
+        }
+
         db.Attachments.Remove(attachment);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }
+
+    /// <summary>
+    /// Whether the attached document is kept from the caller although they may change the object it
+    /// hangs on. The listing leaves such a row out, and so do the routes that act on it: taking a
+    /// row away, or choosing it, is not for somebody who is not shown it — and the row may be the
+    /// very thing the document is kept from them by.
+    /// </summary>
+    private static async Task<bool> IsWithheldAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, Attachment attachment, CancellationToken ct) =>
+        await DocumentQueries.FileSubjectAsync(db, attachment.FileId, ct) is { } subject
+        && !await DocumentAccessRules.CanReadFileAsync(db, access, ctx, subject, ct);
 
     /// <summary>
     /// Makes one attachment the object's headline picture.
@@ -379,6 +395,11 @@ public static class AttachmentEndpoints
             return await FileAccessRules.CanReadTargetAsync(db, access, ctx, TargetOf(attachment), ct)
                 ? ApiProblems.Forbidden()
                 : ApiProblems.NotFound("attachment.not_found");
+        }
+
+        if (await IsWithheldAsync(db, access, ctx, attachment, ct))
+        {
+            return ApiProblems.NotFound("attachment.not_found");
         }
 
         if (primary ?? true)
@@ -438,6 +459,11 @@ public static class AttachmentEndpoints
             return await FileAccessRules.CanReadTargetAsync(db, access, ctx, TargetOf(attachment), ct)
                 ? ApiProblems.Forbidden()
                 : ApiProblems.NotFound("attachment.not_found");
+        }
+
+        if (await IsWithheldAsync(db, access, ctx, attachment, ct))
+        {
+            return ApiProblems.NotFound("attachment.not_found");
         }
 
         attachment.InDeviceDefaultSet = included ?? true;
