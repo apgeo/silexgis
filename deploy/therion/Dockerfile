@@ -80,6 +80,11 @@ COPY --from=build /app/publish .
 # the other made, and the directory must exist and belong to that account for a fresh volume to be
 # seeded writable whichever container mounts it first.
 RUN mkdir -p /work && chown 1654:1654 /work
+# The same program is also a build worker: started as `silexgis-worker` it serves nothing and calls an
+# installation for steps to run. A worker is a second container of this image, beside the service,
+# so that its token is never in the container a survey is compiled in.
+RUN printf '%s\n' '#!/bin/sh' 'exec dotnet /app/SilexGis.TherionService.dll worker "$@"' > /usr/local/bin/silexgis-worker \
+    && chmod 755 /usr/local/bin/silexgis-worker
 USER therion
 # The service is this container's only program, so whenever no compile is running every other
 # process is one a compile left behind, and the service ends them all (never itself, never process
