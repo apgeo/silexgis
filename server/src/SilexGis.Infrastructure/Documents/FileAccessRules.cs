@@ -418,10 +418,12 @@ public static class FileAccessRules
                 return await CanRecordingOfScanAsync(db, access, ctx, entityId, AccessAction.Read, ct);
 
             case AttachedEntityType.StoredFile:
-                // A file (as a tag target) inherits the access of the objects it is
-                // attached to — the same rule the file endpoints use.
-                var file = await db.StoredFiles.AsNoTracking().FirstOrDefaultAsync(f => f.Id == entityId, ct);
-                return file is not null && await CanAccessAsync(db, access, ctx, file, ct);
+                // A file named as a thing of its own — its tags, its history — is the document it
+                // belongs to, decided by the document's walk as the file routes decide it. Asked
+                // of the uploader and the attachments alone, a rule that keeps the document from
+                // somebody would not reach either page.
+                return await DocumentQueries.FileSubjectAsync(db, entityId, ct) is { } read
+                    && await DocumentAccessRules.CanReadFileAsync(db, access, ctx, read, ct);
 
             default:
                 return false;
@@ -467,11 +469,11 @@ public static class FileAccessRules
                 return await CanRecordingOfScanAsync(db, access, ctx, entityId, AccessAction.Write, ct);
 
             case AttachedEntityType.StoredFile:
-                // Writing a file's tags is governed by the file-write rule, evaluated against
-                // the file the document currently serves (the row attachments/taggings point
-                // at). Resolve it in case a superseded version's id was passed.
-                var head = await DocumentQueries.CurrentFileOfDocumentAsync(db, entityId, ct);
-                return head is not null && await CanWriteFileAsync(db, access, ctx, head, ct);
+                // Writing a file's tags is writing the document, decided against the file it
+                // currently serves (the row attachments/taggings point at) whichever of its files
+                // was named.
+                return await DocumentQueries.FileSubjectAsync(db, entityId, ct) is { } written
+                    && await DocumentAccessRules.CanWriteFileAsync(db, access, ctx, written, ct);
 
             default:
                 return false;

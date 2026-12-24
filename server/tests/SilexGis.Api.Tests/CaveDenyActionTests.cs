@@ -161,6 +161,30 @@ public sealed class CaveDenyActionTests(PostgresFixture postgres) : IAsyncLifeti
         return (named.ResLinkId, named.Id);
     });
 
+    /// <summary>
+    /// A file is also a thing with tags and a history of its own. Its uploader, denied the cave it
+    /// was hung on, no longer reaches it by its address, and not by those two either.
+    /// </summary>
+    [Fact]
+    public async Task The_tags_and_the_history_of_a_withheld_file_are_not_answered_to_its_uploader()
+    {
+        var file = await CaveDenyWorld.UploadAsync(world.DeniedEditor, "mine.txt", Encoding.UTF8.GetBytes($"mine {Guid.NewGuid()}"), "text/plain");
+        await world.DbAsync(async db =>
+        {
+            db.Attachments.Add(new Attachment { FileId = file, FeatureId = world.Cave, Role = AttachmentRole.Document });
+            await db.SaveChangesAsync();
+        });
+        await world.OpenToEveryAccountAsync(file);
+        (await world.DeniedEditor.GetAsync($"/api/v1/files/{file}")).StatusCode.ShouldBe(HttpStatusCode.NotFound, "the fixture");
+
+        string[] pages = [$"/api/v1/taggings?entityType=storedFile&entityId={file}", $"/api/v1/history?entityType=storedFile&entityId={file}"];
+        foreach (var page in pages)
+        {
+            (await world.DeniedEditor.GetAsync(page)).StatusCode.ShouldBe(HttpStatusCode.NotFound, page);
+            (await world.Owner.GetAsync(page)).StatusCode.ShouldBe(HttpStatusCode.OK, page);
+        }
+    }
+
     /// <summary>What a person takes away in a file is what they are shown on the page: the cave is in neither.</summary>
     [Fact]
     public async Task No_export_carries_the_cave_or_its_entrance_away()
