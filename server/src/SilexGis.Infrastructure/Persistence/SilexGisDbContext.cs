@@ -260,6 +260,8 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
     public DbSet<PipelineSurveySession> PipelineSurveySessions => Set<PipelineSurveySession>();
     public DbSet<PipelineSurveySessionPerson> PipelineSurveySessionPeople => Set<PipelineSurveySessionPerson>();
     public DbSet<PipelineStationBinding> PipelineStationBindings => Set<PipelineStationBinding>();
+    public DbSet<PipelineWorker> PipelineWorkers => Set<PipelineWorker>();
+    public DbSet<PipelineWorkerTask> PipelineWorkerTasks => Set<PipelineWorkerTask>();
     public DbSet<CaveWatch> CaveWatches => Set<CaveWatch>();
 
     public DbSet<ProcessingProfile> ProcessingProfiles => Set<ProcessingProfile>();

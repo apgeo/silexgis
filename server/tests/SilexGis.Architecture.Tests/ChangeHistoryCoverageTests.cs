@@ -76,6 +76,7 @@ public class ChangeHistoryCoverageTests
         ["PipelineStepRun"] = Machinery + ": a step of a build of a linked repository",
         ["PipelineStepAttempt"] = Machinery + ": one try at a step of a build of a linked repository",
         ["PipelineStepLog"] = Machinery + ": what a step of a build of a linked repository wrote while it ran",
+        ["PipelineWorkerTask"] = Machinery + ": the engine's bookkeeping of an attempt offered to a build worker",
         ["PipelineArtefact"] = Machinery + ": a file a step of a build made, kept by its hash in the store",
         ["PipelineProjectStoreState"] = Machinery + ": whether a linked repository's people were told its builds fill their space",
         ["PipelineRelease"] = Machinery + ": what a build of a linked repository made, kept as its result; "

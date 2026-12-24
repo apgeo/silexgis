@@ -144,6 +144,8 @@ public static class TestDataTables
         ["pipeline_webhook_endpoints"] = X("an outside address the installation would send to; generated data must not make it reach out"),
         ["pipeline_webhook_deliveries"] = X("made only for an outside address, which generated data never names"),
         ["pipeline_templates"] = X("an installation's own pipeline templates are written by its administrators and read by every account; generated ones would be offered to everybody choosing a template"),
+        ["pipeline_workers"] = X("machine credentials an administrator issues for build workers; the installation's configuration, not data"),
+        ["pipeline_worker_tasks"] = X("the engine's bookkeeping of a step offered to a build worker, deleted with its build"),
         ["sync_link_removals"] = D("a trigger on removals"), ["sync_survey_model_removals"] = D("a trigger on removals"),
 
         // Accounts.

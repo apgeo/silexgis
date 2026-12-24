@@ -6272,6 +6272,7 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<string>("EventEndpoints")
                         .HasColumnType("jsonb")
                         .HasColumnName("event_endpoints");
+
                     b.Property<string>("HostedRepository")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -8200,6 +8201,335 @@ namespace SilexGis.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_pipeline_webhook_endpoints_scope", "scope IN (0, 1) AND (scope = 0) = (caving_group_id IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWorker", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Announcement")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("announcement");
+
+                    b.PrimitiveCollection<List<string>>("Capabilities")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("capabilities");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("enabled");
+
+                    b.Property<bool>("ExactLocations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("exact_locations");
+
+                    b.Property<DateTimeOffset?>("ExactLocationsSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("exact_locations_set_at");
+
+                    b.Property<Guid?>("ExactLocationsSetBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exact_locations_set_by");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<int>("MaxConcurrent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("max_concurrent");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NotOffered")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("not_offered");
+
+                    b.Property<bool>("OnDemand")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("on_demand");
+
+                    b.Property<Guid?>("OperatorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operator_user_id");
+
+                    b.Property<int?>("Protocol")
+                        .HasColumnType("integer")
+                        .HasColumnName("protocol");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<bool>("SandboxAttested")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sandbox_attested");
+
+                    b.Property<DateTimeOffset?>("SandboxAttestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sandbox_attested_at");
+
+                    b.Property<Guid?>("SandboxAttestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sandbox_attested_by");
+
+                    b.Property<string>("SandboxNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("sandbox_note");
+
+                    b.Property<string>("Software")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("software");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("TokenPrefix")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("token_prefix");
+
+                    b.Property<DateTimeOffset>("TokenSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("token_set_at");
+
+                    b.Property<Guid>("TokenSetBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("token_set_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_workers");
+
+                    b.HasIndex(new[] { "OperatorUserId" }, "ix_pipeline_workers_operator_user_id")
+                        .HasDatabaseName("ix_pipeline_workers_operator_user_id");
+
+                    b.HasIndex(new[] { "Name" }, "ux_pipeline_workers_name_active")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_workers_name_active")
+                        .HasFilter("revoked_at IS NULL");
+
+                    b.HasIndex(new[] { "TokenHash" }, "ux_pipeline_workers_token_hash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_workers_token_hash");
+
+                    b.ToTable("pipeline_workers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_pipeline_workers_max_concurrent", "max_concurrent BETWEEN 1 AND 8");
+                        });
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWorkerTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<DateTimeOffset?>("CancelDeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancel_delivered_at");
+
+                    b.Property<DateTimeOffset?>("CancelRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancel_requested_at");
+
+                    b.Property<string>("Capability")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("capability");
+
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<string>("ClosedAs")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("closed_as");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("DisclosesLocation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("discloses_location");
+
+                    b.Property<DateTimeOffset?>("FirstContactAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_contact_at");
+
+                    b.Property<long>("InputBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_bytes");
+
+                    b.Property<string>("Inputs")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("inputs");
+
+                    b.Property<DateTimeOffset?>("LeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_expires_at");
+
+                    b.Property<byte[]>("LeaseHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("lease_hash");
+
+                    b.Property<long>("LogBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("log_bytes");
+
+                    b.Property<long>("MaxOutputBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("max_output_bytes");
+
+                    b.Property<int>("MaxOutputFiles")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_output_files");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("outcome");
+
+                    b.Property<long>("OutputBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("output_bytes");
+
+                    b.Property<int>("OutputFiles")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("output_files");
+
+                    b.Property<string>("Outputs")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("outputs")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<bool?>("ProtectedAtClaim")
+                        .HasColumnType("boolean")
+                        .HasColumnName("protected_at_claim");
+
+                    b.Property<DateTimeOffset?>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
+                    b.Property<long>("ReservedBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("reserved_bytes");
+
+                    b.Property<string>("ResourceClass")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("resource_class");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("Sandbox")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sandbox");
+
+                    b.Property<short>("State")
+                        .HasColumnType("smallint")
+                        .HasColumnName("state");
+
+                    b.Property<Guid>("StepRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("step_run_id");
+
+                    b.Property<string>("StepType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("step_type");
+
+                    b.Property<int>("TimeoutSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("timeout_seconds");
+
+                    b.Property<int>("UploadsOpen")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("uploads_open");
+
+                    b.Property<Guid?>("WorkerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pipeline_worker_tasks");
+
+                    b.HasIndex(new[] { "State", "Capability", "CreatedAt" }, "ix_pipeline_worker_tasks_offered")
+                        .HasDatabaseName("ix_pipeline_worker_tasks_offered");
+
+                    b.HasIndex(new[] { "StepRunId" }, "ix_pipeline_worker_tasks_step_run")
+                        .HasDatabaseName("ix_pipeline_worker_tasks_step_run");
+
+                    b.HasIndex(new[] { "WorkerId" }, "ix_pipeline_worker_tasks_worker")
+                        .HasDatabaseName("ix_pipeline_worker_tasks_worker");
+
+                    b.HasIndex(new[] { "AttemptId" }, "ux_pipeline_worker_tasks_attempt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pipeline_worker_tasks_attempt");
+
+                    b.ToTable("pipeline_worker_tasks", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ProcessingJob", b =>
@@ -15019,6 +15349,31 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("UpdatedBy")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_pipeline_webhook_endpoints_users_updated_by");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWorker", b =>
+                {
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("OperatorUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_pipeline_workers_users_operator_user_id");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.PipelineWorkerTask", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.PipelineStepRun", null)
+                        .WithMany()
+                        .HasForeignKey("StepRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pipeline_worker_tasks_pipeline_step_runs_step_run_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.PipelineWorker", null)
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pipeline_worker_tasks_pipeline_workers_worker_id");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.ProcessingProfile", b =>
