@@ -81,6 +81,9 @@ web_modules/
 .env.test.local
 .env.production.local
 .env.local
+# A build worker's settings, and the token it proves itself with.
+.env.worker
+deploy/worker-token
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache

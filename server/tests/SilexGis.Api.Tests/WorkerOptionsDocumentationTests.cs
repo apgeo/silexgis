@@ -14,10 +14,11 @@ namespace SilexGis.Api.Tests;
 public sealed class WorkerOptionsDocumentationTests
 {
     /// <summary>
-    /// What is read by a person who sets a worker up. A file that starts one is a document of its
-    /// settings too, and is named here when it comes.
+    /// What is read by a person who sets a worker up: the guide, and the file that starts one, which
+    /// is a document of its settings too.
     /// </summary>
-    public static TheoryData<string> Documents() => [Path.Combine("docs", "INSTALL.md")];
+    public static TheoryData<string> Documents() =>
+        [Path.Combine("docs", "INSTALL.md"), Path.Combine("deploy", "docker-compose.worker.yml")];
 
     [Theory]
     [MemberData(nameof(Documents))]

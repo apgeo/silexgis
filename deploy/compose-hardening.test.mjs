@@ -123,6 +123,7 @@ const required = {
   SILEXGIS_GIT_PUBLIC_URL: 'https://git.caves.example.org',
   SILEXGIS_GIT_SERVICE_PASSWORD: 'x',
   SILEXGIS_GIT_DOMAIN: 'git.caves.example.org',
+  SILEXGIS__Worker__Server: 'https://caves.example.org',
 };
 
 describe('the compose files resolve together', () => {
@@ -194,6 +195,22 @@ function resolve(files) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// A build worker's file is for another machine and is combined with none of the others; what it has to
+// keep true beyond this is held in pipeline-worker.test.mjs.
+describe('the build worker', () => {
+  const available = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
+
+  it('resolves by itself, both its services without capabilities or a port', { skip: available ? false : 'docker compose is not installed' }, () => {
+    const { services } = resolve(['docker-compose.worker.yml']);
+    assert.deepEqual(Object.keys(services).sort(), ['therion', 'worker']);
+    for (const [name, service] of Object.entries(services)) {
+      assert.deepEqual(service.cap_drop, ['ALL'], `${name} drops every capability`);
+      assert.ok(service.security_opt?.includes('no-new-privileges:true'), `${name} may not gain privileges`);
+      assert.equal(service.ports, undefined, `${name} publishes a port`);
+    }
+  });
+});
 
 const composeAvailable = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' }).status === 0;
 

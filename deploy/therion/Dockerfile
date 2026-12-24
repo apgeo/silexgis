@@ -79,7 +79,9 @@ COPY --from=build /app/publish .
 # account has the uid and gid of the application's (1654), so each side can write and remove what
 # the other made, and the directory must exist and belong to that account for a fresh volume to be
 # seeded writable whichever container mounts it first.
-RUN mkdir -p /work && chown 1654:1654 /work
+# /data/compile-work is the same volume as a build worker's container of this image mounts it, beside
+# a /work of its own; there too the folder has to belong to the account before the volume is made.
+RUN mkdir -p /work /data/compile-work && chown 1654:1654 /work /data/compile-work
 # The same program is also a build worker: started as `silexgis-worker` it serves nothing and calls an
 # installation for steps to run. A worker is a second container of this image, beside the service,
 # so that its token is never in the container a survey is compiled in.
