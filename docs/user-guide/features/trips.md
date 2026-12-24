@@ -130,6 +130,10 @@ Who was there, and **what they did**: Participant · Proposer · Leader · Drive
 Photographer · Trainee · Instructor · Callout contact — from a list your club owns and
 extends. *Attending* and *proposing* are there from the start and cannot be removed.
 
+Start typing a name and the club's directory is offered, with each person's clubs beside them, so two
+people of one name can be told apart. Choose one, or leave the name as you typed it: a name somebody is
+already recorded under means that person, and a new one is added to the directory.
+
 Somebody who did two jobs is **recorded doing both** rather than made to choose.
 
 Each person can carry **their own entry and exit times** (left blank, the trip's own apply)

@@ -15,6 +15,8 @@ const updateTrip = vi.fn();
 const planDefault = vi.fn();
 // Where this caller may record a trip, as the capabilities answer says it.
 const door = vi.fn();
+// Who the club's directory offers for what is typed into a name box.
+let directory: { id: string; name: string; cavingGroups: { id: string; name: string }[] }[] = [];
 
 /** Somebody who holds the right to record trips over the domain as such — nearly everybody. */
 const holdsTheRight = { canCreate: true, unbound: true, cavingGroups: [] };
@@ -51,6 +53,7 @@ vi.mock('../../api/hooks.ts', () => ({
     ],
   }),
   useSearch: () => ({ data: undefined }),
+  useCavers: () => ({ data: directory }),
   useCreateDoor: () => door(),
   useCreateTripLog: () => ({ mutateAsync: createTrip, isPending: false }),
   useCreateTripPlan: () => ({ mutateAsync: createPlan, isPending: false }),
@@ -109,6 +112,7 @@ function show(subject: TripLogInfo | null, intent?: 'report' | 'plan') {
 // is the caller this form was written for and whose form must not have changed.
 beforeEach(() => {
   door.mockReset().mockReturnValue(holdsTheRight);
+  directory = [];
 });
 
 describe('TripFormModal dates', () => {
@@ -368,6 +372,39 @@ describe('TripFormModal dates', () => {
 
     const body = await savedBody(updateTrip);
     expect(body.participants[0]).toMatchObject({ caverId: 'caver-1', newCaverName: null });
+  });
+
+  it('names the person whose row was pressed when two are recorded under one name', async () => {
+    directory = [
+      { id: 'first-ion', name: 'Ion Popescu', cavingGroups: [{ id: 'g-1', name: 'Silex' }] },
+      { id: 'second-ion', name: 'Ion Popescu', cavingGroups: [{ id: 'g-2', name: 'Avenul' }] },
+    ];
+    show(null);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Quick look' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add participant/ }));
+    const box = screen.getByPlaceholderText('Participant name');
+    fireEvent.change(box, { target: { value: 'Ion Popescu' } });
+    fireEvent.mouseDown(box);
+    // Each row says which club, which is all that tells the two apart.
+    fireEvent.click(await screen.findByText('Silex'));
+
+    const body = await savedBody(createTrip);
+    expect(body.participants).toEqual([
+      expect.objectContaining({ caverId: 'first-ion', newCaverName: null }),
+    ]);
+  });
+
+  it('refuses to save a participant row left without a name', async () => {
+    show(null);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Quick look' } });
+    fireEvent.click(screen.getByRole('button', { name: /Add participant/ }));
+    const box = screen.getByPlaceholderText('Participant name');
+    fireEvent.click(confirmButton());
+    await vi.waitFor(() => expect(box.closest('.ant-select')?.className).toContain('status-error'));
+    expect(createTrip).not.toHaveBeenCalled();
+
+    fireEvent.change(box, { target: { value: 'Guest Caver' } });
+    expect((await savedBody(createTrip)).participants).toHaveLength(1);
   });
 
   it('records the job a person did and the hours they were down without asking for either', async () => {
