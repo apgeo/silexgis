@@ -25,6 +25,11 @@ namespace SilexGis.Domain.Access;
 /// link to the cave, which every route that names attachment targets already asks of the feature.
 /// </para>
 /// <para>
+/// A report written up for a trip or a camp and filed on it is decided the other way round, by
+/// the caves it names rather than by what it hangs on: one denied cave among them withholds it
+/// (<see cref="WithheldOverNamed"/>). The trip or camp itself stays, with the cave's link redacted.
+/// </para>
+/// <para>
 /// It decides at the collection level, below a rule written on the document itself and above every
 /// domain-wide allow, ownership and audience — the place a cave deny takes over the cave's own
 /// parts. Full administrators stay above it.
@@ -104,6 +109,39 @@ public static class CaveDenyReach
         }
 
         return withheld ?? AccessAction.None;
+    }
+
+    /// <summary>
+    /// The actions a written-up report is withheld for, given what each cave it names denies: the
+    /// actions any one of them denies.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A report filed on a trip or a camp is the opposite case to an attachment. It hangs on the
+    /// trip, which the denied person may still read, so by its ties alone it is theirs; but it is
+    /// an account of the trip, and an account of a trip into a cave says what was found in that
+    /// cave. The cave's link on the trip is redacted on every live read; a file cannot redact a
+    /// paragraph of itself. So for a report what counts is what it names, not what it hangs on,
+    /// and one denied cave among those named is enough: the report states that cave's passages to
+    /// whoever opens it, whatever else it also states.
+    /// </para>
+    /// <para>
+    /// What a report names is what the trip names — the caves and the places inside them its roles
+    /// name, and for a camp those of every trip it gathered — as the record stands when the
+    /// question is asked. A cave taken off a trip after its report was filed is no longer counted,
+    /// although the file still describes it.
+    /// </para>
+    /// </remarks>
+    public static AccessAction WithheldOverNamed(IEnumerable<AccessAction> deniedPerNamedCave)
+    {
+        ArgumentNullException.ThrowIfNull(deniedPerNamedCave);
+        var withheld = AccessAction.None;
+        foreach (var denied in deniedPerNamedCave)
+        {
+            withheld |= denied;
+        }
+
+        return withheld;
     }
 
     /// <summary>

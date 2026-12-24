@@ -384,6 +384,95 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         await ExpectWithheldAsync(published, picture);
     }
 
+    // ---- reports filed on a trip or a camp ----------------------------------------------------
+
+    /// <summary>
+    /// A report filed on a trip or a camp hangs on the trip, which the denied person still reads,
+    /// so its ties alone would keep it theirs; it is withheld because it names the denied cave —
+    /// beside a cave they may read, which does not save it. The trip and the camp stay, with the
+    /// cave's link redacted, and a report of a trip that names only the readable cave stays too.
+    /// </summary>
+    [Fact]
+    public async Task A_report_filed_on_a_trip_or_a_camp_naming_the_cave_is_withheld_while_the_trip_stays()
+    {
+        var trip = await TripAsync("Invented trip", cave, otherCave);
+        var elsewhere = await TripAsync("Invented trip elsewhere", otherCave);
+        var camp = await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/expeditions/", new
+        {
+            name = $"Invented camp {marker}",
+            description = "An invented camp.",
+            startDate = "2026-07-01",
+            endDate = "2026-07-14",
+            visibility = "authenticated",
+        }));
+        var joined = await owner.PostAsJsonAsync($"/api/v1/expeditions/{camp}/trips", new { tripLogId = trip });
+        joined.StatusCode.ShouldBe(HttpStatusCode.OK, await joined.Content.ReadAsStringAsync());
+
+        var tripReport = await FiledReportAsync($"/api/v1/trip-logs/{trip}/report");
+        var campReport = await FiledReportAsync($"/api/v1/expeditions/{camp}/report");
+        var keptReport = await FiledReportAsync($"/api/v1/trip-logs/{elsewhere}/report");
+
+        // A club's own account, filed by hand in the same slot, names what the trip names too.
+        var clubFile = await UploadAsync(
+            "club-report.txt", Encoding.UTF8.GetBytes($"Galerie inventata {nonce}"), "text/plain");
+        var attached = await owner.PostAsJsonAsync("/api/v1/attachments/", new
+        {
+            fileId = clubFile,
+            entityType = "tripLog",
+            entityId = trip,
+            role = "report",
+            sortOrder = 0,
+        });
+        attached.StatusCode.ShouldBe(HttpStatusCode.Created, await attached.Content.ReadAsStringAsync());
+        var clubReport = await OpenToEveryAccountAsync(clubFile);
+        await WaitForExtractionAsync(clubFile);
+
+        foreach (var (who, client) in Denied)
+        {
+            foreach (var report in new[] { tripReport, campReport, clubReport })
+            {
+                (await client.GetAsync($"/api/v1/documents/{report.DocumentId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.NotFound, $"{who} document {report.DocumentId}");
+                (await client.GetAsync($"/api/v1/files/{report.FileId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.NotFound, $"{who} file {report.FileId}");
+            }
+
+            var onTrip = await AttachmentFilesAsync(client, "tripLog", trip);
+            onTrip.ShouldNotContain(tripReport.FileId, who);
+            onTrip.ShouldNotContain(clubReport.FileId, who);
+            (await AttachmentFilesAsync(client, "expedition", camp)).ShouldNotContain(campReport.FileId, who);
+            (await SearchAsync(client)).Total.ShouldBe(0, who);
+
+            // The trip itself stays theirs, naming the cave they may read and not the denied one.
+            var shown = await ReadJsonAsync(await client.GetAsync($"/api/v1/trip-logs/{trip}"));
+            var caves = shown.GetProperty("caveIds").EnumerateArray().Select(c => c.GetGuid()).ToList();
+            caves.ShouldBe([otherCave], who);
+            (await client.GetAsync($"/api/v1/expeditions/{camp}")).StatusCode.ShouldBe(HttpStatusCode.OK, who);
+
+            // A report of a trip that names only the cave they may read is theirs.
+            (await client.GetAsync($"/api/v1/documents/{keptReport.DocumentId}")).StatusCode
+                .ShouldBe(HttpStatusCode.OK, who);
+            (await AttachmentFilesAsync(client, "tripLog", elsewhere)).ShouldContain(keptReport.FileId, who);
+        }
+
+        foreach (var (who, client) in Shown)
+        {
+            foreach (var report in new[] { tripReport, campReport, clubReport })
+            {
+                (await client.GetAsync($"/api/v1/documents/{report.DocumentId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.OK, $"{who} document {report.DocumentId}");
+                (await client.GetAsync($"/api/v1/files/{report.FileId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.OK, $"{who} file {report.FileId}");
+            }
+
+            var onTrip = await AttachmentFilesAsync(client, "tripLog", trip);
+            onTrip.ShouldContain(tripReport.FileId, who);
+            onTrip.ShouldContain(clubReport.FileId, who);
+            (await AttachmentFilesAsync(client, "expedition", camp)).ShouldContain(campReport.FileId, who);
+            (await SearchAsync(client)).Ids.ShouldContain(clubReport.DocumentId, who);
+        }
+    }
+
     // ---- the three forms of the rule ----------------------------------------------------------
 
     /// <summary>
@@ -586,11 +675,37 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         return [.. page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
     }
 
-    private static async Task<List<Guid>> AttachmentFilesAsync(HttpClient client, Guid featureId)
+    private static Task<List<Guid>> AttachmentFilesAsync(HttpClient client, Guid featureId) =>
+        AttachmentFilesAsync(client, "feature", featureId);
+
+    private static async Task<List<Guid>> AttachmentFilesAsync(HttpClient client, string entityType, Guid entityId)
     {
-        var listed = await ReadJsonAsync(await client.GetAsync($"/api/v1/attachments?entityType=feature&entityId={featureId}"));
+        var listed = await ReadJsonAsync(await client.GetAsync($"/api/v1/attachments?entityType={entityType}&entityId={entityId}"));
         var rows = listed.ValueKind == JsonValueKind.Array ? listed : listed.GetProperty("items");
         return [.. rows.EnumerateArray().Select(i => i.GetProperty("fileId").GetGuid())];
+    }
+
+    /// <summary>A trip every signed-in account may read, about the given caves.</summary>
+    private async Task<Guid> TripAsync(string title, params Guid[] caveIds) =>
+        await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/trip-logs/", new
+        {
+            title = $"{title} {marker}",
+            tripDate = "2026-07-02",
+            caveIds,
+            participants = new[] { new { newCaverName = $"Invented caver {marker}" } },
+            visibility = "authenticated",
+        }));
+
+    /// <summary>The write-up the route builds, filed on its trip or camp and given every account's audience.</summary>
+    private async Task<Stored> FiledReportAsync(string route)
+    {
+        var kept = await owner.PostAsync(route, null);
+        var payload = await kept.Content.ReadAsStringAsync();
+        kept.StatusCode.ShouldBe(HttpStatusCode.OK, payload);
+        var report = JsonDocument.Parse(payload).RootElement;
+        var stored = await OpenToEveryAccountAsync(report.GetProperty("fileId").GetGuid());
+        stored.DocumentId.ShouldBe(report.GetProperty("documentId").GetGuid());
+        return stored;
     }
 
     private static async Task<List<Guid>> GalleryAsync(HttpClient client, string? query = null)

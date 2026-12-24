@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Permissions;
@@ -21,10 +22,16 @@ namespace SilexGis.Infrastructure.Permissions;
 /// open to the person the cave is denied to.
 /// </para>
 /// <para>
+/// A report filed on a trip or a camp is the one document read the other way, by what it names
+/// rather than what it hangs on (<see cref="Named"/>): the trip's or the camp's own attachment
+/// keeps it by its ties, and one denied cave among the ones it names withholds it all the same.
+/// </para>
+/// <para>
 /// Costs nothing for a caller no cave deny reaches, which is nearly every caller. For one it does
-/// reach it costs one read of the features inside the denied caves and two reads of the ties —
+/// reach it costs one read of the features inside the denied caves, two reads of the ties —
 /// first the documents tied to one of those features, then every tie of those documents — and
-/// what it holds is bounded by what the denied caves hold.
+/// two of what reports name, in the same order. What it holds is bounded by what the denied caves
+/// hold and by the reports of the trips into them.
 /// </para>
 /// </remarks>
 internal static class CaveDeniedDocuments
@@ -68,35 +75,104 @@ internal static class CaveDeniedDocuments
         }
 
         Guid[] deniedFeatures = [.. deniedOn.Keys];
+        AccessAction DeniedOn(Guid? feature) =>
+            feature is { } id && deniedOn.TryGetValue(id, out var denied) ? denied : AccessAction.None;
+
+        var withheld = new Dictionary<Guid, AccessAction>();
         var candidates = await Ties(db)
             .Where(t => t.FeatureId != null && deniedFeatures.Contains(t.FeatureId.Value))
             .Select(t => t.DocumentId)
             .Distinct()
             .ToListAsync(ct);
-        if (candidates.Count == 0)
+        if (candidates.Count > 0)
         {
-            return null;
+            var ties = await Ties(db)
+                .Where(t => candidates.Contains(t.DocumentId))
+                .Select(t => new { t.DocumentId, t.FeatureId })
+                .ToListAsync(ct);
+            foreach (var document in ties.GroupBy(t => t.DocumentId))
+            {
+                var actions = CaveDenyReach.WithheldOverTies(document.Select(t => DeniedOn(t.FeatureId)));
+                if (actions != AccessAction.None)
+                {
+                    withheld[document.Key] = actions;
+                }
+            }
         }
 
-        var ties = await Ties(db)
-            .Where(t => candidates.Contains(t.DocumentId))
-            .Select(t => new { t.DocumentId, t.FeatureId })
+        // The reports naming one of the denied features, then everything each of them names: a
+        // report naming none of them is decided by its ties alone, above.
+        var reports = await Named(db)
+            .Where(n => n.FeatureId != null && deniedFeatures.Contains(n.FeatureId.Value))
+            .Select(n => n.DocumentId)
+            .Distinct()
             .ToListAsync(ct);
-
-        var withheld = new Dictionary<Guid, AccessAction>();
-        foreach (var document in ties.GroupBy(t => t.DocumentId))
+        var named = reports.Count == 0
+            ? []
+            : await Named(db)
+                .Where(n => reports.Contains(n.DocumentId))
+                .Select(n => new { n.DocumentId, n.FeatureId })
+                .Distinct()
+                .ToListAsync(ct);
+        foreach (var report in named.GroupBy(n => n.DocumentId))
         {
-            var actions = CaveDenyReach.WithheldOverTies(document.Select(t =>
-                t.FeatureId is { } feature && deniedOn.TryGetValue(feature, out var denied)
-                    ? denied
-                    : AccessAction.None));
+            var actions = CaveDenyReach.WithheldOverNamed(report.Select(n => DeniedOn(n.FeatureId)));
             if (actions != AccessAction.None)
             {
-                withheld[document.Key] = actions;
+                withheld[report.Key] = withheld.GetValueOrDefault(report.Key) | actions;
             }
         }
 
         return withheld.Count == 0 ? null : withheld;
+    }
+
+    /// <summary>
+    /// Every feature a report filed on a trip or a camp names, one row each, as one query: the
+    /// features the trip's roles name, and for a camp those of every trip it gathered. A report is
+    /// whatever fills the report slot of a trip or a camp — the write-up the application built for
+    /// it and a club's own account filed in the same slot alike, since both describe the trip.
+    /// </summary>
+    private static IQueryable<Tie> Named(SilexGisDbContext db)
+    {
+        var versions = db.DocumentVersions.IgnoreQueryFilters();
+        var files = db.StoredFiles.IgnoreQueryFilters();
+        var members = db.ResLinkMembers.IgnoreQueryFilters();
+        var roleIds = TripRoleLinks.RoleIds(db);
+
+        // The features each trip's roles name, keyed by the trip.
+        var tripNames =
+            from tripMember in members
+            where tripMember.EntityType == AttachedEntityType.TripLog && tripMember.EntityId != null
+            join link in db.ResLinks.IgnoreQueryFilters() on tripMember.ResLinkId equals link.Id
+            where link.RelationTypeId != null && roleIds.Contains(link.RelationTypeId.Value)
+            join featureMember in members on tripMember.ResLinkId equals featureMember.ResLinkId
+            where featureMember.FeatureId != null
+            select new { TripId = tripMember.EntityId!.Value, featureMember.FeatureId };
+
+        // Reports hang on the current revision's file, as every attachment does.
+        var reports =
+            from a in db.Attachments.IgnoreQueryFilters()
+            where a.Role == AttachmentRole.Report && a.EntityId != null
+                && (a.EntityType == AttachedEntityType.TripLog || a.EntityType == AttachedEntityType.Expedition)
+            join f in files on a.FileId equals f.Id
+            join v in versions on f.DocumentVersionId equals v.Id
+            where v.IsCurrent
+            select new { v.DocumentId, a.EntityType, EntityId = a.EntityId!.Value };
+
+        var onTrips =
+            from r in reports
+            where r.EntityType == AttachedEntityType.TripLog
+            join n in tripNames on r.EntityId equals n.TripId
+            select new Tie { DocumentId = r.DocumentId, FeatureId = n.FeatureId };
+
+        var onCamps =
+            from r in reports
+            where r.EntityType == AttachedEntityType.Expedition
+            join m in db.ExpeditionTrips.IgnoreQueryFilters() on r.EntityId equals m.ExpeditionId
+            join n in tripNames on m.TripLogId equals n.TripId
+            select new Tie { DocumentId = r.DocumentId, FeatureId = n.FeatureId };
+
+        return onTrips.Concat(onCamps);
     }
 
     /// <summary>

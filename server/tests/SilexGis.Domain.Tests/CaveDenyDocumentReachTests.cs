@@ -93,6 +93,18 @@ public class CaveDenyDocumentReachTests
     }
 
     [Fact]
+    public void A_report_is_withheld_for_what_any_cave_it_names_denies()
+    {
+        CaveDenyReach.WithheldOverNamed([]).ShouldBe(AccessAction.None);
+        CaveDenyReach.WithheldOverNamed([AccessAction.None, AccessAction.None]).ShouldBe(AccessAction.None);
+
+        // A cave the caller may read beside a denied one does not keep it: it names the denied one.
+        CaveDenyReach.WithheldOverNamed([AccessAction.None, AccessAction.Read]).ShouldBe(AccessAction.Read);
+        CaveDenyReach.WithheldOverNamed([AccessAction.Read, AccessAction.Write])
+            .ShouldBe(AccessAction.Read | AccessAction.Write);
+    }
+
+    [Fact]
     public void A_withheld_document_is_refused_over_a_domain_wide_allow_ownership_and_its_audience()
     {
         var caveDeny = OnFeature(AccessEffect.Deny, CaveId, anchorIsCave: true);
