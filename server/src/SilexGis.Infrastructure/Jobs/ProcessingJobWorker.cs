@@ -186,6 +186,7 @@ public abstract class ProcessingJobWorkerBase(
         try
         {
             await handler.ExecuteAsync(job, ct);
+            KeepTracked(db, job);
             job.Status = ProcessingJobStatus.Succeeded;
             job.Error = null;
         }
@@ -226,6 +227,7 @@ public abstract class ProcessingJobWorkerBase(
                 return;
             }
 
+            KeepTracked(db, job);
             job.Status = ProcessingJobStatus.Failed;
             job.Error = Truncated(e.Message);
         }
@@ -260,6 +262,19 @@ public abstract class ProcessingJobWorkerBase(
                 ? failure
                 : Truncated(e.GetBaseException().Message);
             await RecordFailureApartAsync(job.Id, attempt, error, clock, ct);
+        }
+    }
+
+    /// <summary>
+    /// A handler shares this context and may have emptied it, to be rid of what a failed stage left on
+    /// it. The job's own row went with the rest, and its outcome would then be saved as nothing: the
+    /// job would read as running until its lease ran out, and be run a second time.
+    /// </summary>
+    private static void KeepTracked(SilexGisDbContext db, ProcessingJob job)
+    {
+        if (db.Entry(job).State == EntityState.Detached)
+        {
+            db.ProcessingJobs.Attach(job);
         }
     }
 
