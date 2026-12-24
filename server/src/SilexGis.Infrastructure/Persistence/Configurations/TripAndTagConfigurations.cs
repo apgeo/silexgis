@@ -192,6 +192,8 @@ public sealed class TripInvitationConfiguration : IEntityTypeConfiguration<TripI
             .OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.RespondedByUserId)
             .OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.WithdrawnByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(x => x.TripLogId);
         builder.HasIndex(x => x.EventId);
         builder.HasIndex(x => x.CaverId);

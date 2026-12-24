@@ -6983,7 +6983,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Takes somebody off this trip's list entirely, answer and all (Write permission on the trip). For a person put on it by mistake — recording a "no" in their name instead would be writing down words they never said. */
+        /** Takes somebody off this trip's list, recording that they were (Write permission on the trip). For a person put on it by mistake — recording a "no" in their name instead would be writing down words they never said. */
         delete: operations["tripInvitationRemove"];
         options?: never;
         head?: never;
@@ -7812,7 +7812,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Takes somebody off this event's list entirely, answer and all (Write permission on the event). For a person put on it by mistake — recording a "no" in their name instead would be writing down words they never said. */
+        /** Takes somebody off this event's list, recording that they were (Write permission on the event). For a person put on it by mistake — recording a "no" in their name instead would be writing down words they never said. */
         delete: operations["eventInvitationRemove"];
         options?: never;
         head?: never;
@@ -14019,6 +14019,10 @@ export interface components {
             respondedByUserId?: null | string;
             /** Format: date-time */
             selectedAt?: null | string;
+            /** Format: date-time */
+            withdrawnAt?: null | string;
+            /** Format: uuid */
+            withdrawnByUserId?: null | string;
             note?: null | string;
             mayAnswer: boolean;
             /** Format: int32 */
@@ -23405,6 +23409,10 @@ export interface components {
             respondedByUserId?: null | string;
             /** Format: date-time */
             selectedAt?: null | string;
+            /** Format: date-time */
+            withdrawnAt?: null | string;
+            /** Format: uuid */
+            withdrawnByUserId?: null | string;
             note?: null | string;
             mayAnswer: boolean;
             /** Format: int32 */

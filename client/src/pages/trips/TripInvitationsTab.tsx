@@ -130,7 +130,7 @@ export default function TripInvitationsTab({
   const onRemove = async (caverId: string) => {
     try {
       await remove.mutateAsync({ tripLogId: trip.id, caverId });
-      message.success(t('common.deleted'));
+      message.success(t('trips.invitations.removed'));
     } catch (e) {
       failed(e);
     }

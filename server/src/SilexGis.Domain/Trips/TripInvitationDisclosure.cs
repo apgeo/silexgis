@@ -15,7 +15,8 @@ namespace SilexGis.Domain.Trips;
 /// Whoever may read the trip or event is the audience of its list, and the list tells all of them
 /// the answer standing now, with the note given beside it. What somebody said before is told by no
 /// list: an answer replaces the one before it, words and all. Only whoever runs the trip or event —
-/// the people who may edit its list — reads the earlier answers too, out of the history.
+/// the people who may edit its list — reads the earlier answers too, out of the history, and is
+/// shown who has been taken off the list.
 /// </remarks>
 public static class TripInvitationDisclosure
 {
@@ -25,6 +26,16 @@ public static class TripInvitationDisclosure
     /// </summary>
     public static readonly IReadOnlyList<string> WithheldNames =
         [nameof(TripInvitation.CaverId), nameof(TripInvitation.Response), nameof(TripInvitation.Note)];
+
+    /// <summary>
+    /// Whether the list shows this row to a caller. An invitation that was withdrawn is shown to
+    /// whoever may edit the list and to nobody else, the person it was about included.
+    /// </summary>
+    public static bool IsOnTheListFor(TripInvitation row, bool mayEditList)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return row.WithdrawnAt is null || mayEditList;
+    }
 
     /// <summary>
     /// Whether a recorded value of one of the row's fields is what the list shows for it now. A

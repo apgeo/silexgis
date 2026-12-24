@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Shouldly;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Trips;
 
 namespace SilexGis.Domain.Tests;
@@ -119,5 +120,54 @@ public class TripInvitationRulesTests
         TripInvitationRules.MayInvite(Caller, mayWriteTrip: true, isFullAdmin: false).ShouldBeTrue();
         TripInvitationRules.MayInvite(Caller, mayWriteTrip: false, isFullAdmin: true).ShouldBeTrue();
         TripInvitationRules.MayInvite(Caller, mayWriteTrip: false, isFullAdmin: false).ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// A withdrawal records itself and keeps the answer; the row put back afterwards starts with
+    /// nothing on it, so an old yes cannot stand ahead of everybody who answered in between.
+    /// </summary>
+    [Fact]
+    public void A_withdrawn_row_keeps_its_answer_until_it_is_put_back_empty()
+    {
+        var asked = new DateTimeOffset(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
+        var row = new TripInvitation
+        {
+            Id = 1,
+            Response = TripInvitationResponse.Yes,
+            Note = "can drive",
+            InvitedAt = asked,
+            InvitedByUserId = Somebody,
+            RespondedAt = asked,
+            RespondedByUserId = Somebody,
+            SelectedAt = asked,
+        };
+        var later = new TripInvitation { Id = 2, Response = TripInvitationResponse.Yes, RespondedAt = asked.AddDays(1) };
+
+        // On the list, it is left as it stands.
+        TripInvitationRules.PutBackOnTheList(row);
+        row.Response.ShouldBe(TripInvitationResponse.Yes);
+        TripAttendance.Rank([row, later], 1)[1].ShouldBe(new TripAttendancePlace(1, true));
+
+        TripInvitationRules.Withdraw(row, Caller, asked.AddDays(2));
+        (row.WithdrawnAt, row.WithdrawnByUserId).ShouldBe((asked.AddDays(2), Caller));
+        row.Response.ShouldBe(TripInvitationResponse.Yes);
+        row.Note.ShouldBe("can drive");
+        row.SelectedAt.ShouldBeNull();
+
+        // The place it held goes to the next person, and it stands after everybody in the order.
+        var places = TripAttendance.Rank([row, later], 1);
+        places.ContainsKey(1).ShouldBeFalse();
+        places[2].ShouldBe(new TripAttendancePlace(1, true));
+        TripAttendance.InSignUpOrder([row, later]).Select(x => x.Id).ShouldBe([2, 1]);
+        TripInvitationDisclosure.IsOnTheListFor(row, mayEditList: true).ShouldBeTrue();
+        TripInvitationDisclosure.IsOnTheListFor(row, mayEditList: false).ShouldBeFalse();
+
+        TripInvitationRules.PutBackOnTheList(row);
+        row.WithdrawnAt.ShouldBeNull();
+        row.WithdrawnByUserId.ShouldBeNull();
+        row.Response.ShouldBe(TripInvitationResponse.Pending);
+        row.Note.ShouldBeNull();
+        row.InvitedAt.ShouldBeNull();
+        row.RespondedAt.ShouldBeNull();
     }
 }

@@ -409,12 +409,20 @@ test('who is coming fills the places in the order people answer, keeps the rest 
     await expect(page.getByTestId(`event-invitation-place-${ana}`)).toHaveText('#1');
     await expect(page.getByTestId(`event-invitation-place-${bogdan}`)).toHaveText('#2');
 
-    // Taking somebody off the list is asked first, and takes their answer with them.
+    // Taking somebody off the list is asked first, frees their place, and leaves whoever runs the
+    // evening the record of it, with what they had answered.
     await page.getByTestId(`event-invitation-remove-${ana}`).click();
-    await expect(page.getByText('Take this person off the list entirely, answer and all?')).toBeVisible();
+    await expect(page.getByText("Withdraw this person's invitation?")).toBeVisible();
     await confirmOk(page, { scope: page.getByRole('tooltip') });
     await expect(row(ana)).toHaveCount(0, { timeout: 15_000 });
     await expect(limit).toHaveText('1 of 1 places taken, 0 waiting.');
+    const taken = page.getByTestId(`event-withdrawn-${ana}`);
+    await expect(taken).toContainText('Had answered: Coming');
+
+    // Asked again, they are on the list afresh: asked, and not yet answered.
+    await page.getByTestId(`event-ask-again-${ana}`).click();
+    await expect(row(ana)).toContainText('Not answered', { timeout: 15_000 });
+    await expect(taken).toHaveCount(0);
   } finally {
     await tryAsPerson(page, 'DELETE', `/api/v1/events/${event.id}`);
   }

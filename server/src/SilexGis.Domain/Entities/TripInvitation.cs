@@ -126,6 +126,22 @@ public class TripInvitation : ITimestamped, IAuditable, IAuditChild
     /// </summary>
     public DateTimeOffset? SelectedAt { get; set; }
 
+    /// <summary>
+    /// When whoever runs the trip or event took this person off its list, or null while they are on
+    /// it. The row and the answer on it stay: somebody who refused and was then taken off is not
+    /// somebody who was never asked, and deleting the row would leave the two looking the same.
+    /// </summary>
+    /// <remarks>
+    /// A withdrawn row is nobody's invitation. Its person counts for no place, is told nothing more
+    /// and is not concerned by the trip or event, so every reader of this table either leaves such
+    /// rows out or says that it shows them. Asking again, or the person answering for themselves,
+    /// puts the row back on the list as a fresh one.
+    /// </remarks>
+    public DateTimeOffset? WithdrawnAt { get; set; }
+
+    /// <summary>Who took them off the list, or null once that account is gone.</summary>
+    public Guid? WithdrawnByUserId { get; set; }
+
     /// <summary>Whatever the answer needed saying beside it — "only if we start late", "can drive four".</summary>
     public string? Note { get; set; }
 

@@ -19,6 +19,7 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
+import dayjs from 'dayjs';
 import Button from '../Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { useCavers, type TripInvitationAnswer } from '../../api/hooks.ts';
@@ -55,6 +56,8 @@ export interface InvitationRow {
   place?: number | null;
   attending: boolean;
   mayAnswer: boolean;
+  /** When this person was taken off the list. Sent only to somebody who may edit it. */
+  withdrawnAt?: string | null;
 }
 
 /** The list as the server concluded it: the rows, and the counts a limit produced over them. */
@@ -147,6 +150,10 @@ export default function InvitationsPanel({
 }: InvitationsPanelProps) {
   const { t } = useTranslation();
 
+  // Somebody taken off the list is not on it: they are drawn apart, for whoever may ask them again.
+  const standing = data.invitations.filter((row) => !row.withdrawnAt);
+  const withdrawn = data.invitations.filter((row) => row.withdrawnAt && row.caverName.trim() !== '');
+
   // Putting oneself down is answering "yes" for oneself, through the same act a row's own
   // controls use — there is one way to answer, and this is only a way to reach it with no row.
   const [signingUp, setSigningUp] = useState(false);
@@ -163,7 +170,7 @@ export default function InvitationsPanel({
   };
   // Offered only while there is no row to answer on. Once there is one, that row carries the
   // reader's own controls, and a second place to answer would be a second place for one act.
-  const canSignUp = self !== null && !data.invitations.some((row) => row.caverId === self.caverId);
+  const canSignUp = self !== null && !standing.some((row) => row.caverId === self.caverId);
 
   // The name being typed into the picker, and the person it last named. Held apart because they
   // can come apart: text edited after somebody was chosen no longer names them.
@@ -211,8 +218,8 @@ export default function InvitationsPanel({
   // somebody is there and where they stand in the order, which is most of what a name would have
   // said. The shortfall is a state of this surface rather than a gap in it, so it is written out
   // as a number.
-  const named = data.invitations.filter((row) => row.caverName.trim() !== '');
-  const withheld = data.invitations.length - named.length;
+  const named = standing.filter((row) => row.caverName.trim() !== '');
+  const withheld = standing.length - named.length;
 
   return (
     <div data-testid={`${idPrefix}-invitations`}>
@@ -437,6 +444,53 @@ export default function InvitationsPanel({
               {t(`${keys}.withheld`, { count: withheld })}
             </Tag>
           </Tooltip>
+        )}
+
+        {withdrawn.length > 0 && (
+          <div data-testid={`${idPrefix}-invitations-withdrawn`} style={{ marginTop: 12 }}>
+            <Typography.Text strong>{t(`${keys}.withdrawnTitle`)}</Typography.Text>
+            <List
+              size="small"
+              dataSource={withdrawn}
+              renderItem={(row) => (
+                <List.Item
+                  data-testid={`${idPrefix}-withdrawn-${row.caverId}`}
+                  actions={
+                    canEdit
+                      ? [
+                          <Button
+                            key="ask-again"
+                            size="small"
+                            icon={<UserAddOutlined />}
+                            onClick={() => void onInvite(row.caverId)}
+                            data-testid={`${idPrefix}-ask-again-${row.caverId}`}
+                          >
+                            {t(`${keys}.askAgain`)}
+                          </Button>,
+                        ]
+                      : []
+                  }
+                >
+                  <List.Item.Meta
+                    title={
+                      <Flex gap={6} wrap align="center">
+                        <span>{row.caverName}</span>
+                        <Tag>{t(`${keys}.withdrawnOn`, { date: dayjs(row.withdrawnAt).format('YYYY-MM-DD') })}</Tag>
+                      </Flex>
+                    }
+                    // What they had said is why the row is kept: "said no" and "was never asked"
+                    // are different things to know about somebody who is not coming.
+                    description={[
+                      t(`${keys}.withdrawnAnswer`, { answer: t(`${keys}.responseValues.${row.response}`) }),
+                      row.note,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                </List.Item>
+              )}
+            />
+          </div>
         )}
 
         {footer}

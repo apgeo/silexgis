@@ -6260,6 +6260,7 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<string>("EventEndpoints")
                         .HasColumnType("jsonb")
                         .HasColumnName("event_endpoints");
+
                     b.Property<string>("HostedRepository")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -11625,6 +11626,14 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.Property<Guid?>("WithdrawnByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("withdrawn_by_user_id");
+
                     b.HasKey("Id")
                         .HasName("pk_trip_invitations");
 
@@ -11642,6 +11651,9 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasIndex("TripLogId")
                         .HasDatabaseName("ix_trip_invitations_trip_log_id");
+
+                    b.HasIndex("WithdrawnByUserId")
+                        .HasDatabaseName("ix_trip_invitations_withdrawn_by_user_id");
 
                     b.HasIndex("EventId", "CaverId")
                         .IsUnique()
@@ -15665,6 +15677,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("TripLogId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_trip_invitations_trip_logs_trip_log_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("WithdrawnByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_trip_invitations_users_withdrawn_by_user_id");
 
                     b.Navigation("TripLog");
                 });

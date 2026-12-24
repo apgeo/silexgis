@@ -9,6 +9,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Geo;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Settings;
+using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Persistence;
@@ -182,6 +183,7 @@ public static class HistoryEndpoints
             : await db.TripInvitations.AsNoTracking()
                 .Where(x => x.TripLogId == entityId || x.EventId == entityId)
                 .ToListAsync(ct);
+        invitations.RemoveAll(x => !TripInvitationDisclosure.IsOnTheListFor(x, mayWriteSubject));
 
         var items = parsed.Select(r =>
         {

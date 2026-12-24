@@ -767,13 +767,20 @@ public static class CaverEndpoints
             .Where(x => x.CaverId == source.Id).ToListAsync(ct);
         var targetAnswered = await db.TripInvitations.IgnoreQueryFilters()
             .Where(x => x.CaverId == target.Id)
-            .Select(x => new { x.TripLogId, x.EventId })
             .ToListAsync(ct);
 
         foreach (var answer in sourceAnswers)
         {
-            if (targetAnswered.Any(x => x.TripLogId == answer.TripLogId && x.EventId == answer.EventId))
+            if (targetAnswered.Find(x => x.TripLogId == answer.TripLogId && x.EventId == answer.EventId) is { } standing)
             {
+                // The survivor's row gives way in one case: it was withdrawn and the duplicate's was
+                // not. The person is still asked under that entry, and folding the two must not take
+                // them off a list they are on.
+                if (standing.WithdrawnAt is not null && answer.WithdrawnAt is null)
+                {
+                    TripInvitationRules.TakeOver(standing, answer);
+                }
+
                 db.TripInvitations.Remove(answer);
             }
             else

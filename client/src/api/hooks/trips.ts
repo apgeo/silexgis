@@ -770,7 +770,7 @@ export function useSelectForTrip() {
 }
 
 /**
- * Takes somebody off the list entirely, answer and all. For a person put on it by mistake —
+ * Takes somebody off the list, which the row records. For a person put on it by mistake —
  * recording a "no" in their name instead would be writing down words they never said.
  */
 export function useRemoveTripInvitation() {

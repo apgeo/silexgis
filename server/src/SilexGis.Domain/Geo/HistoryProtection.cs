@@ -307,11 +307,17 @@ public static class HistoryProtection
             // told by no list and must not be told by its history either.
             if (!mayWriteSubject)
             {
-                if (invitationOnTheList is null)
+                // Taking somebody off the list is told to whoever edits it, so for anybody else such
+                // a change is withheld whole even when the person has been asked again since, and the
+                // asking again does not say what it undid.
+                var withdrawal = changes[nameof(TripInvitation.WithdrawnAt)] is JsonObject pair && pair["new"] is not null;
+                if (invitationOnTheList is null || withdrawal)
                 {
                     return new RedactionResult(null, TripInvitationDisclosure.WithheldNames);
                 }
 
+                changes.Remove(nameof(TripInvitation.WithdrawnAt));
+                changes.Remove(nameof(TripInvitation.WithdrawnByUserId));
                 KeepWhatTheListStates(changes, invitationOnTheList, redacted);
             }
         }

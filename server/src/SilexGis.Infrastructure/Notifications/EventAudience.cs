@@ -21,6 +21,9 @@ namespace SilexGis.Infrastructure.Notifications;
 /// somebody is going to.
 /// </para>
 /// <para>
+/// Somebody whose invitation was withdrawn is not: the event no longer concerns them.
+/// </para>
+/// <para>
 /// Somebody in the directory with no account is not here, because there is nowhere to write to
 /// them. Whether each of the rest may actually read the event is a separate question, decided
 /// afterwards and once, by the rule every producer shares.
@@ -36,7 +39,7 @@ public static class EventAudience
             // exactly one of the two; a row whose subject is a trip names no event at all.
             from invitation in db.TripInvitations.AsNoTracking()
             join caver in db.Cavers.AsNoTracking() on invitation.CaverId equals caver.Id
-            where invitation.EventId == eventId && caver.UserId != null
+            where invitation.EventId == eventId && invitation.WithdrawnAt == null && caver.UserId != null
             select caver.UserId!.Value)
             .ToListAsync(ct);
 
@@ -68,6 +71,7 @@ public static class EventAudience
         from invitation in db.TripInvitations.AsNoTracking()
         join caver in db.Cavers.AsNoTracking() on invitation.CaverId equals caver.Id
         where caver.UserId == userId
+            && invitation.WithdrawnAt == null
             && invitation.Response != TripInvitationResponse.No
             && invitation.EventId != null
         select invitation.EventId!.Value;

@@ -321,7 +321,10 @@ public static class EventEndpoints
         // on and one they have to go looking behind.
         if (EventKinds.AcceptsResponses(row.Kind) && !EventKinds.AcceptsResponses(request.Kind))
         {
-            var answers = await db.TripInvitations.CountAsync(x => x.EventId == row.Id, ct);
+            // The people taken off the list do not count: they are in nobody's way, and their rows
+            // could not be cleared by taking them off again.
+            var answers = await db.TripInvitations.CountAsync(
+                x => x.EventId == row.Id && x.WithdrawnAt == null, ct);
             if (answers > 0)
             {
                 return ApiProblems.Conflict(

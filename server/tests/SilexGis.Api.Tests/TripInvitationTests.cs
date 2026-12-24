@@ -9,6 +9,8 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Messaging;
+using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -445,11 +447,14 @@ public sealed class TripInvitationTests : IAsyncLifetime, IDisposable, IClassFix
         var byOrganiser = await organiser.DeleteAsync(RemovePath(trip, strangerCaver));
         byOrganiser.StatusCode.ShouldBe(HttpStatusCode.NoContent, await byOrganiser.Content.ReadAsStringAsync());
 
+        // Marked, and after everybody on the list, for whoever edits it.
         var left = await ListAsync(organiser, trip);
-        left.Count.ShouldBe(1);
-        left.Single().GetProperty("caverId").GetGuid().ShouldBe(mateCaver);
+        left.Select(x => x.GetProperty("caverId").GetGuid()).ShouldBe([mateCaver, strangerCaver]);
+        left[0].GetProperty("withdrawnAt").ValueKind.ShouldBe(JsonValueKind.Null);
+        left[1].GetProperty("withdrawnAt").ValueKind.ShouldBe(JsonValueKind.String);
+        left[1].GetProperty("withdrawnByUserId").GetGuid().ShouldBe(organiserId);
 
-        // The row is gone rather than marked, so a second removal has nothing to remove and says
+        // Off the list, whatever the row records, so a second removal has nothing to remove and says
         // so with a code of its own — not the one that means "no such person in the directory".
         var again = await organiser.DeleteAsync(RemovePath(trip, strangerCaver));
         again.StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -486,7 +491,136 @@ public sealed class TripInvitationTests : IAsyncLifetime, IDisposable, IClassFix
             .StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    /// <summary>
+    /// Taking somebody off the list keeps what they had said, for whoever edits it, and is no longer
+    /// an invitation to anybody: a reader's list and timeline have nothing of it, and the trip no
+    /// longer counts the person among those it concerns.
+    /// </summary>
+    [Fact]
+    public async Task A_withdrawn_invitation_keeps_the_refusal_and_stops_being_an_invitation()
+    {
+        var trip = await CreatePlanAsync("Withdrawn");
+        await GrantReadAsync(trip, mateId);
+        await GrantReadAsync(trip, strangerId);
+        (await InviteAsync(organiser, trip, mateCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await AnswerAsync(mate, trip, mateCaver, "yes", "withdrawn-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await organiser.PutAsJsonAsync(RemovePath(trip, mateCaver) + "/selection", new { selected = true }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AudiencesOfAsync(trip, mateId)).ShouldBe((true, true, true));
+
+        (await organiser.DeleteAsync(RemovePath(trip, mateCaver))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // What they said is kept, and is told to whoever edits the list; the pick went with the place.
+        var kept = (await ListAsync(organiser, trip)).ShouldHaveSingleItem();
+        kept.GetProperty("response").GetString().ShouldBe("yes");
+        kept.GetProperty("note").GetString().ShouldBe("withdrawn-words");
+        kept.GetProperty("selectedAt").ValueKind.ShouldBe(JsonValueKind.Null);
+        kept.GetProperty("place").ValueKind.ShouldBe(JsonValueKind.Null);
+        kept.GetProperty("attending").GetBoolean().ShouldBeFalse();
+        var counts = await organiser.GetFromJsonAsync<JsonElement>(Path(trip));
+        counts.GetProperty("attendingCount").GetInt32().ShouldBe(0);
+        counts.GetProperty("waitingCount").GetInt32().ShouldBe(0);
+
+        // Nobody else is told there was an invitation, the person it was about included.
+        (await ListAsync(stranger, trip)).ShouldBeEmpty();
+        (await ListAsync(mate, trip)).ShouldBeEmpty();
+        var seen = await InvitationHistoryAsync(stranger, trip);
+        seen.ShouldNotBeEmpty();
+        foreach (var entry in seen)
+        {
+            entry.GetProperty("changes").ValueKind.ShouldBe(JsonValueKind.Null);
+            // Every row reads alike, so none of them says that this one was the withdrawal, and the
+            // person who answered for themselves is not named as the writer of their own answer.
+            entry.GetProperty("redactedProperties").EnumerateArray().Select(x => x.GetString())
+                .ShouldBe(["CaverId", "Response", "Note"]);
+            entry.GetProperty("userId").ValueKind.ShouldBe(JsonValueKind.Null);
+            entry.GetProperty("userName").ValueKind.ShouldBe(JsonValueKind.Null);
+        }
+
+        (await InvitationHistoryAsync(organiser, trip)).Select(e => e.GetRawText())
+            .ShouldContain(e => e.Contains("WithdrawnAt", StringComparison.Ordinal));
+
+        (await AudiencesOfAsync(trip, mateId)).ShouldBe((false, false, false));
+
+        // Not on the list, so there is nobody to pick out.
+        var picked = await organiser.PutAsJsonAsync(RemovePath(trip, mateCaver) + "/selection", new { selected = true });
+        picked.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await picked.Content.ReadAsStringAsync()).ShouldContain("trip_invitation.not_on_list");
+    }
+
+    /// <summary>
+    /// Asking somebody again after withdrawing is a new asking: they are told, and what they said to
+    /// the first one is not taken for an answer to this one.
+    /// </summary>
+    [Fact]
+    public async Task Asking_again_puts_a_withdrawn_person_back_on_the_list_with_nothing_said()
+    {
+        var trip = await CreatePlanAsync("Asked again");
+        await GrantReadAsync(trip, mateId);
+        await GrantReadAsync(trip, strangerId);
+        (await InviteAsync(organiser, trip, mateCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await AnswerAsync(mate, trip, mateCaver, "no", "first-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await organiser.DeleteAsync(RemovePath(trip, mateCaver))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await InvitedNoticesAsync(mateId)).ShouldBe(1);
+
+        var asked = await InviteAsync(organiser, trip, mateCaver);
+        asked.StatusCode.ShouldBe(HttpStatusCode.OK, await asked.Content.ReadAsStringAsync());
+        (await InvitedNoticesAsync(mateId)).ShouldBe(2);
+
+        var row = (await ListAsync(stranger, trip)).ShouldHaveSingleItem();
+        row.GetProperty("response").GetString().ShouldBe("pending");
+        row.GetProperty("note").ValueKind.ShouldBe(JsonValueKind.Null);
+        row.GetProperty("respondedAt").ValueKind.ShouldBe(JsonValueKind.Null);
+        row.GetProperty("invitedAt").ValueKind.ShouldBe(JsonValueKind.String);
+        row.GetProperty("withdrawnAt").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await AudiencesOfAsync(trip, mateId)).ShouldBe((true, true, true));
+
+        // That there was a withdrawal in between stays with whoever edits the list.
+        var history = string.Join('\n', (await InvitationHistoryAsync(stranger, trip)).Select(e => e.GetRawText()));
+        history.ShouldNotContain("Withdrawn");
+        history.ShouldNotContain("first-words");
+    }
+
+    /// <summary>
+    /// Anybody who may read the trip may say they are coming, and having been taken off the list is
+    /// no exception; the row then says that nobody asked them.
+    /// </summary>
+    [Fact]
+    public async Task Answering_puts_a_withdrawn_person_back_on_the_list_unasked()
+    {
+        var trip = await CreatePlanAsync("Comes anyway");
+        await GrantReadAsync(trip, mateId);
+        (await InviteAsync(organiser, trip, mateCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await organiser.DeleteAsync(RemovePath(trip, mateCaver))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await AnswerAsync(mate, trip, mateCaver, "yes")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var row = (await ListAsync(mate, trip)).ShouldHaveSingleItem();
+        row.GetProperty("response").GetString().ShouldBe("yes");
+        row.GetProperty("place").GetInt32().ShouldBe(1);
+        row.GetProperty("invitedAt").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
     // ---- helpers
+
+    /// <summary>Whether a trip reaches one account, asked each of the three ways it is asked.</summary>
+    private async Task<(bool Concerned, bool Concerning, bool Mine)> AudiencesOfAsync(Guid tripId, Guid userId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return (
+            (await TripAudience.PeopleConcernedAsync(db, tripId)).Contains(userId),
+            (await TripAudience.ConcerningAsync(db, [tripId], userId)).Contains(tripId),
+            await TripAudience.TripIdsTheAccountIsOn(db, userId).AnyAsync(id => id == tripId));
+    }
+
+    private async Task<int> InvitedNoticesAsync(Guid userId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.Notifications.CountAsync(x =>
+            x.RecipientUserId == userId && x.TemplateKey == MessageTemplateCatalog.NotifyTripPlanInvitation);
+    }
 
     private static string RemovePath(Guid tripId, Guid caverId) =>
         $"/api/v1/trip-logs/{tripId}/invitations/{caverId}";
