@@ -597,6 +597,9 @@ export const groups = {
     // leaving once the cave is protected.
     'PipelineDataOutEndToEndTests',
     'GitRemoteTrustTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineGitServerMigrationTests',
+    // Build workers: the tables, the settings, the messages against their schemas and the recorded
+    // conversations, and the one rule for the path of an output.
+    'PipelineWorkersMigrationTests', 'PipelineWorkerOptionsTests', 'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
   ],
   // The installation's own git server: its settings, the client against a running one, the
   // accounts and tokens made through it and kept in step with the rows, a person's standing
