@@ -17,9 +17,10 @@ namespace SilexGis.Infrastructure.Permissions;
 /// A document's ties are every place this application records that a document is of something,
 /// gathered in <see cref="Ties"/>: an attachment of its current file — to the cave, an entrance,
 /// any feature inside it, or to something that is not a feature at all, which counts as a tie
-/// elsewhere — and every column that names the cave a document was made for. A new such column
-/// is a new tie and belongs there; a document whose only link to a cave is missing from it stays
-/// open to the person the cave is denied to.
+/// elsewhere unless that something is itself of one cave (a map layer, a map sheet, a phone's
+/// recording and its scans) — and every column that names the cave a document was made for. A new
+/// such column is a new tie and belongs there; a document whose only link to a cave is missing from
+/// it stays open to the person the cave is denied to.
 /// </para>
 /// <para>
 /// A report filed on a trip or a camp is the one document read the other way, by what it names
@@ -194,12 +195,70 @@ internal static class CaveDeniedDocuments
         var uploads = db.SurveyUploads.IgnoreQueryFilters();
 
         // Attachments hang on the current revision's file and move with a new revision.
-        var attached =
+        var attachments =
             from a in db.Attachments.IgnoreQueryFilters()
             join f in files on a.FileId equals f.Id
             join v in versions on f.DocumentVersionId equals v.Id
             where v.IsCurrent
-            select new Tie { DocumentId = v.DocumentId, FeatureId = a.FeatureId };
+            select new { v.DocumentId, a.FeatureId, a.EntityType, a.EntityId };
+
+        // Hung on a feature, or on something that is of no cave: a trip, a camp, a club, a view.
+        var attached =
+            from a in attachments
+            where a.EntityType == null
+                || (a.EntityType != AttachedEntityType.Geofile
+                    && a.EntityType != AttachedEntityType.GeoreferencedMap
+                    && a.EntityType != AttachedEntityType.TripRecording
+                    && a.EntityType != AttachedEntityType.TripRecordingPoint)
+            select new Tie { DocumentId = a.DocumentId, FeatureId = a.FeatureId };
+
+        // Hung on a layer or a map sheet: of the cave that one is of, or a tie elsewhere when it
+        // is of none.
+        var onLayers =
+            from a in attachments
+            where a.EntityType == AttachedEntityType.Geofile
+            join g in db.Geofiles.IgnoreQueryFilters() on a.EntityId equals (Guid?)g.Id
+            select new Tie { DocumentId = a.DocumentId, FeatureId = g.CaveFeatureId };
+
+        var onMaps =
+            from a in attachments
+            where a.EntityType == AttachedEntityType.GeoreferencedMap
+            join m in db.GeoreferencedMaps.IgnoreQueryFilters() on a.EntityId equals (Guid?)m.Id
+            select new Tie { DocumentId = a.DocumentId, FeatureId = m.CaveFeatureId };
+
+        // Hung on a phone's recording: of the cave it was made in; on one of its scans, of the
+        // place scanned, or of the recording's cave when the scan names no place.
+        var recordings = db.TripRecordings.IgnoreQueryFilters();
+        var onRecordings =
+            from a in attachments
+            where a.EntityType == AttachedEntityType.TripRecording
+            join r in recordings on a.EntityId equals (Guid?)r.Id
+            select new Tie { DocumentId = a.DocumentId, FeatureId = r.CaveFeatureId };
+
+        var onScans =
+            from a in attachments
+            where a.EntityType == AttachedEntityType.TripRecordingPoint
+            join p in db.TripRecordingPoints.IgnoreQueryFilters() on a.EntityId equals (Guid?)p.Id
+            join r in recordings on p.RecordingId equals r.Id
+            select new Tie { DocumentId = a.DocumentId, FeatureId = p.PlaceFeatureId ?? r.CaveFeatureId };
+
+        // What a cave's layer and map sheet were made from and are served as. The document is its
+        // owner's alone by its audience, because the layer is how everybody else sees it, and a
+        // reader of every document would otherwise take the cave's outline from there.
+        var layerFiles =
+            from g in db.Geofiles.IgnoreQueryFilters()
+            where g.CaveFeatureId != null
+            select new { FileId = (Guid?)g.FileId, g.CaveFeatureId };
+        var caveMaps = db.GeoreferencedMaps.IgnoreQueryFilters().Where(m => m.CaveFeatureId != null);
+        var layersAndMaps =
+            from s in layerFiles
+                .Concat(caveMaps.Select(m => new { FileId = (Guid?)m.FileId, m.CaveFeatureId }))
+                .Concat(caveMaps.Select(m => new { FileId = m.SourceFileId, m.CaveFeatureId }))
+                .Concat(caveMaps.Select(m => new { FileId = m.MasterFileId, m.CaveFeatureId }))
+                .Concat(caveMaps.Select(m => new { FileId = m.PreviewFileId, m.CaveFeatureId }))
+            join f in files on s.FileId equals (Guid?)f.Id
+            join v in versions on f.DocumentVersionId equals v.Id
+            select new Tie { DocumentId = v.DocumentId, FeatureId = s.CaveFeatureId };
 
         var sources =
             from s in db.SurveySources.IgnoreQueryFilters()
@@ -247,6 +306,11 @@ internal static class CaveDeniedDocuments
             select new Tie { DocumentId = v.DocumentId, FeatureId = u.CaveFeatureId };
 
         return attached
+            .Concat(onLayers)
+            .Concat(onMaps)
+            .Concat(onRecordings)
+            .Concat(onScans)
+            .Concat(layersAndMaps)
             .Concat(sources)
             .Concat(slots)
             .Concat(sheets)
