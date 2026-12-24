@@ -54,7 +54,7 @@ public static class ActivityPageEndpoints
             // The page goes in the data rather than in the operation's name: the names are a short
             // table every act points into, and what a browser sends must not be able to grow it.
             recorder.Record(new ActivityRecord(
-                time.GetUtcNow(), recorder.Who(http), ActivityRecorder.Where(http, set), ActivityKind.PageOpened, Operation)
+                time.GetUtcNow(), recorder.Who(http), recorder.Where(http, set), ActivityKind.PageOpened, Operation)
             {
                 Tab = ActivityRecorder.TabOf(http),
                 TargetType = report.TargetType,

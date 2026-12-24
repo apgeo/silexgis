@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isNarrowed,
   paramsFromView,
-  referenceOf,
+  searchedWords,
   serverFilter,
   viewFromParams,
   viewOfGroup,
@@ -72,7 +72,8 @@ describe('a summary row opened', () => {
   });
 });
 
-it('shows a trace id as the reference an error page gives', () => {
-  expect(referenceOf('0af7651916cd43dd8448eb211c80319c')).toBe('0af76519');
-  expect(referenceOf(null)).toBeNull();
+it('reads the words of a search and of nothing else', () => {
+  expect(searchedWords({ kind: 'search', data: { words: 'vântului' } })).toBe('vântului');
+  expect(searchedWords({ kind: 'search', data: null })).toBeNull();
+  expect(searchedWords({ kind: 'job', data: { words: 'vântului' } })).toBeNull();
 });
