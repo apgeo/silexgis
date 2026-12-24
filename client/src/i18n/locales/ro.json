@@ -7673,7 +7673,8 @@
       "surveyModel": "Modele topografice",
       "photograph": "Fotografii",
       "geofile": "Fișiere de geodate",
-      "savedFilter": "Filtre salvate"
+      "savedFilter": "Filtre salvate",
+      "checklist": "Liste de verificare"
     },
     "fields": {
       "position": "Poziție",

@@ -7673,7 +7673,8 @@
       "surveyModel": "Survey models",
       "photograph": "Photographs",
       "geofile": "Geodata files",
-      "savedFilter": "Saved filters"
+      "savedFilter": "Saved filters",
+      "checklist": "Checklists"
     },
     "fields": {
       "position": "Position",

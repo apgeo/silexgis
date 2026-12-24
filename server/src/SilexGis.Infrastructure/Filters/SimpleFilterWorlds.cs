@@ -36,6 +36,34 @@ public sealed class MapViewFilterWorld(SilexGisDbContext db) : ProtectedFilterWo
 }
 
 /// <summary>
+/// Checklists, as a filterable world: a list is found by its title, its owner or its audience, by
+/// whoever its own audience and entries admit.
+/// </summary>
+/// <remarks>
+/// The lines are not a field here. A filter grants nothing and shows a title and a description,
+/// both of which the caller's own list of checklists already shows them.
+/// </remarks>
+public sealed class ChecklistFilterWorld(SilexGisDbContext db) : ProtectedFilterWorld<Checklist>
+{
+    public const string Key = "checklist";
+
+    public override string World => Key;
+
+    protected override AccessDomain Domain => AccessDomain.Checklists;
+
+    protected override IQueryable<Checklist> Rows => db.Checklists.AsNoTracking();
+
+    protected override Expression<Func<Checklist, string?>> NameOf => c => c.Title;
+
+    protected override Expression<Func<Checklist, string?>> OwnerName =>
+        c => db.Users.Where(u => u.Id == c.OwnerUserId).Select(u => u.DisplayName).FirstOrDefault();
+
+    protected override string Symbol => "checklist";
+
+    protected override string? SubtitleOf(Checklist row) => row.Description;
+}
+
+/// <summary>
 /// Saved filters, as a filterable world, so the object selector can offer them beside the things
 /// they find.
 /// </summary>
