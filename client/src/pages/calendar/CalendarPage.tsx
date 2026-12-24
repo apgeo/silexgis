@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   Alert,
   Checkbox,
@@ -13,7 +13,7 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   useCalendar,
   useCavingGroups,
@@ -21,6 +21,7 @@ import {
   type CalendarParams,
   type CalendarSource,
 } from '../../api/hooks.ts';
+import { useAddressState } from '../../hooks/useAddressState.ts';
 import { EVENT_KINDS } from '../../components/events/eventKinds.ts';
 import {
   CALENDAR_SOURCES,
@@ -33,7 +34,6 @@ import {
   wantsSource,
   withSource,
   writeCalendarAddress,
-  type CalendarAddress,
   type CalendarView,
 } from './calendarAddress.ts';
 import CalendarGrid from './CalendarGrid.tsx';
@@ -137,50 +137,12 @@ function windowFor(view: CalendarView, panel: Dayjs, chosen: [Dayjs, Dayjs]): [D
 export default function CalendarPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const { data: cavingGroups } = useCavingGroups();
 
-  // The address is the view, not a copy of it.
-  const address = useMemo(() => readCalendarAddress(searchParams), [searchParams]);
-
-  // What the next change is made to: the address as last drawn, or as last changed if that is
-  // newer. The two differ because the router is free to defer the redraw that follows a
-  // navigation, and on a busy machine a reader turns a second switch before the first has come
-  // back. A change worked out from what the page last drew would then be worked out from before
-  // the first one and would quietly undo it — so each change is made to the one before it, and
-  // the router's own answer is taken up again whenever it arrives.
-  const latest = useRef(address);
-  useEffect(() => {
-    latest.current = address;
-  }, [address]);
-  // The router's way of writing the address, as last handed over. Reached through here so that
-  // the function below can stay the same function for as long as the page is mounted.
-  const write = useRef(setSearchParams);
-  useEffect(() => {
-    write.current = setSearchParams;
-  }, [setSearchParams]);
-
-  /**
-   * Every change goes through here, so there is one place that decides what the back button walks
-   * through: a narrowing is worth a history entry and a rearrangement of the same rows is not.
-   * A change that depends on what is already chosen is given as a function of it, so that it too
-   * is worked out from the newest address rather than from the one this render was drawn with.
-   *
-   * It is one function for the life of the page. The list below is handed ways of changing the
-   * address, and redraws every row it holds when it is handed different ones.
-   */
-  const apply = useCallback(
-    (
-      change: Partial<CalendarAddress> | ((current: CalendarAddress) => Partial<CalendarAddress>),
-      replace = false,
-    ) => {
-      const current = latest.current;
-      const next = { ...current, ...(typeof change === 'function' ? change(current) : change) };
-      latest.current = next;
-      write.current(writeCalendarAddress(next), { replace });
-    },
-    [],
-  );
+  // The address is the view, not a copy of it. Every change goes through `apply`, so there is one
+  // place that decides what the back button walks through: a narrowing is worth a history entry
+  // and a rearrangement of the same rows is not.
+  const [address, apply] = useAddressState(readCalendarAddress, writeCalendarAddress);
 
   const view = address.view;
   // A grid with no day named stands on today, read when the page is drawn rather than kept, so a

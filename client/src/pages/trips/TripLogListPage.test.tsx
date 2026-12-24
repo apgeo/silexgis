@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
@@ -236,6 +236,26 @@ describe('the trip listing', () => {
     show();
 
     expect(screen.queryByTestId('trip-list-count')).toBeNull();
+  });
+
+  /**
+   * The router may draw the page again some time after it was asked to go somewhere, so a second
+   * control can be turned on a page still drawn as it was before the first. Here the two are turned
+   * inside one update, which is that situation made certain.
+   */
+  it('keeps the first of two filter changes made before the page has redrawn', () => {
+    show('/trip-logs?types=3&states=done&page=4');
+
+    act(() => {
+      for (const facet of ['trip-facet-types', 'trip-facet-states']) {
+        const control = screen.getByTestId(facet);
+        fireEvent.mouseDown(control.querySelector('.ant-select-clear')!);
+      }
+    });
+
+    expect(lastList().types).toBeUndefined();
+    expect(lastList().states).toBeUndefined();
+    expect(lastList().page).toBe(1);
   });
 
   it('offers every option with what it would leave, translated where the client has the words', () => {

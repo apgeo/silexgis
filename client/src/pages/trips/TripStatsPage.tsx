@@ -4,9 +4,10 @@ import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Alert, Card, Col, Empty, Flex, Row, Segmented, Skeleton, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { useTripLogStats, useTripTypes, type TripStatsBreakdown } from '../../api/hooks.ts';
+import { useAddressState } from '../../hooks/useAddressState.ts';
 import {
   TripBreakdownChart,
   TripYearChart,
@@ -19,7 +20,31 @@ import {
   readTripListFilter,
   tripFacetQuery,
   writeTripListFilter,
+  type TripListFilter,
 } from './tripListFilter.ts';
+
+/**
+ * What this page keeps in the address: the listing's own filter, and which population the charts
+ * are drawn over, so a link hands over the comparison somebody was looking at and not only the
+ * narrowing behind it. The ordinary population is the absent key.
+ */
+interface StatsAddress {
+  filter: TripListFilter;
+  scope: 'filter' | 'all';
+}
+
+const readStatsAddress = (params: URLSearchParams): StatsAddress => ({
+  filter: readTripListFilter(params),
+  scope: params.get('scope') === 'all' ? 'all' : 'filter',
+});
+
+const writeStatsAddress = ({ filter, scope }: StatsAddress): URLSearchParams => {
+  const params = writeTripListFilter(filter);
+  if (scope === 'all') {
+    params.set('scope', 'all');
+  }
+  return params;
+};
 
 /**
  * What a club's trips add up to: how many, by when, what for, where and with whom — and whether
@@ -43,24 +68,8 @@ import {
 export default function TripStatsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  const filter = useMemo(() => readTripListFilter(searchParams), [searchParams]);
+  const [{ filter, scope }, change] = useAddressState(readStatsAddress, writeStatsAddress);
   const narrowed = isTripListNarrowed(filter);
-
-  // Which population the charts are drawn over. In the address like the filter is, so a link
-  // hands over the comparison somebody was looking at and not only the narrowing behind it. The
-  // ordinary case is the absent key, so an unnarrowed page has a bare address.
-  const scope = searchParams.get('scope') === 'all' ? 'all' : 'filter';
-  const setScope = (next: string) => {
-    const params = new URLSearchParams(searchParams);
-    if (next === 'all') {
-      params.set('scope', 'all');
-    } else {
-      params.delete('scope');
-    }
-    setSearchParams(params);
-  };
 
   // Asked over the listing's own narrowings and nothing else, so "the current filter" means the
   // same thing here as it does above the table. The other scope asks over the unnarrowed
@@ -142,7 +151,7 @@ export default function TripStatsPage() {
           <Segmented
             data-testid="trip-stats-scope"
             value={scope}
-            onChange={(value) => setScope(String(value))}
+            onChange={(value) => change({ scope: value === 'all' ? 'all' : 'filter' })}
             options={[
               { value: 'filter', label: t('tripStats.scopeFiltered') },
               { value: 'all', label: t('tripStats.scopeAll') },

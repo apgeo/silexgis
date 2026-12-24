@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChartOutlined,
   DeleteOutlined,
@@ -14,7 +14,7 @@ import Button from '../../components/Button.tsx';
 import { labelledPaginationItems } from '../../components/paginationLabels.ts';
 import type { SorterResult, TablePaginationConfig } from 'antd/es/table/interface';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { RowLink } from '../../components/RowOpeners.tsx';
 import {
   useCan,
@@ -27,6 +27,7 @@ import {
 } from '../../api/hooks.ts';
 import { downloadFile, tripLogExportUrl } from '../../api/download.ts';
 import ConfigureLink from '../../components/ConfigureLink.tsx';
+import { useAddressState } from '../../hooks/useAddressState.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import TripStateTag from '../../components/trips/TripStateTag.tsx';
 import TripReadinessTag from '../../components/trips/TripReadinessTag.tsx';
@@ -60,27 +61,20 @@ export default function TripLogListPage() {
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
 
   // The address is the filter, not a copy of it: a narrowed listing is a link somebody can paste,
   // reload, open in a second tab or walk back to, and all four have to show the same rows.
-  const filter = useMemo(() => readTripListFilter(searchParams), [searchParams]);
+  const [filter, change] = useAddressState(readTripListFilter, writeTripListFilter);
 
   /**
-   * Every change to the filter goes through here, so there is one place that decides what the
-   * back button walks through. A narrowing is a view somebody chose and is worth a history entry;
-   * a keystroke on the way to one is not, and neither is turning a page, which says where the
-   * reader is standing rather than what they asked to see.
+   * A narrowing. It is a view somebody chose and is worth a history entry; a keystroke on the way
+   * to one is not, and neither is turning a page, which says where the reader is standing rather
+   * than what they asked to see. Any narrowing returns to the first page: staying on page four of
+   * a listing that now has one is an empty table nobody asked for, and it reads as a filter that
+   * found nothing.
    */
-  const apply = (change: Partial<TripListFilter>, replace = false) => {
-    const next: TripListFilter = { ...filter, ...change };
-    // Any narrowing returns to the first page. Staying on page four of a listing that now has one
-    // is an empty table nobody asked for, and it reads as a filter that found nothing.
-    if (change.page === undefined) {
-      next.page = 1;
-    }
-    setSearchParams(writeTripListFilter(next), { replace });
-  };
+  const narrow = (next: Partial<TripListFilter>, replace = false) =>
+    change({ ...next, page: 1 }, replace);
 
   // The box types faster than the address should change, so what is typed is held here and the
   // settled word is written into the address. The ref is what keeps the two honest in both
@@ -94,8 +88,8 @@ export default function TripLogListPage() {
       return;
     }
     writtenSearch.current = debouncedSearch;
-    apply({ search: debouncedSearch }, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `apply` is made anew from the current filter on every render; this answers the settled word alone, and the ref keeps it from writing that word twice
+    narrow({ search: debouncedSearch }, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `narrow` is made anew on every render; this answers the settled word alone, and the ref keeps it from writing that word twice
   }, [debouncedSearch]);
   useEffect(() => {
     if (filter.search !== writtenSearch.current) {
@@ -168,7 +162,7 @@ export default function TripLogListPage() {
     const chosen = Array.isArray(sorter) ? sorter[0] : sorter;
     const key = chosen?.columnKey as string | undefined;
     const word = key && chosen?.order ? `${chosen.order === 'descend' ? '-' : ''}${key}` : undefined;
-    apply(
+    change(
       {
         page: pagination.current ?? 1,
         pageSize: pagination.pageSize ?? DefaultTripPageSize,
@@ -191,7 +185,7 @@ export default function TripLogListPage() {
   };
 
   const narrowed = isTripListNarrowed(filter);
-  const reset = () => setSearchParams(writeTripListFilter(clearedTripListFilter(filter)));
+  const reset = () => change(clearedTripListFilter);
 
   const emptyText = isError
     ? t('trips.listFailed')
@@ -339,7 +333,7 @@ export default function TripLogListPage() {
             filter={filter}
             facets={facets}
             tripTypes={tripTypes}
-            onChange={(change) => apply(change)}
+            onChange={(next) => narrow(next)}
             onReset={reset}
           />
         </PhoneFilterFold>
@@ -374,7 +368,7 @@ export default function TripLogListPage() {
         thenBy={filter.thenBy}
         tripTypes={tripTypes}
         language={i18n.resolvedLanguage}
-        onChange={(change) => apply({ ...change, page: filter.page }, true)}
+        onChange={(next) => change(next, true)}
       />
       <Table<TripLogInfo>
         scroll={{ x: 'max-content' }}

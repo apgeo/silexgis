@@ -88,11 +88,18 @@ export const clearedTripListFilter = (current: TripListFilter): TripListFilter =
   pageSize: current.pageSize,
   sort: current.sort,
   search: '',
+  // Named although they are cleared to nothing, so that this laid over the current filter clears
+  // them too.
+  from: undefined,
+  to: undefined,
   types: [],
   states: [],
   visibilities: [],
+  hadIncident: undefined,
   participantIds: [],
   areaIds: [],
+  caveId: undefined,
+  expeditionId: undefined,
   groupBy: current.groupBy,
   thenBy: current.thenBy,
 });

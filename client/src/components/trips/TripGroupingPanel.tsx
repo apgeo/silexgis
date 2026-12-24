@@ -108,7 +108,7 @@ export default function TripGroupingPanel({
           data-testid="trip-grouping-primary"
           value={groupBy}
           options={options(thenBy)}
-          onChange={(value) => onChange({ groupBy: value, thenBy: value === 'none' ? 'none' : thenBy })}
+          onChange={(value) => onChange(value === 'none' ? { groupBy: value, thenBy: 'none' } : { groupBy: value })}
         />
         <GroupBySelect
           label={t('trips.grouping.thenBy')}
