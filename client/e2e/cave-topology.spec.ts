@@ -88,6 +88,9 @@ test('a cave measured from its survey shows the shape of its passage network, in
   // Which upload was measured — a cave may hold several, and figures from two of them are not the
   // same measurement.
   await expect(topology.getByText(/Measured from the survey/)).toBeVisible();
+
+  // The spread over every direction in space is read with the rest, from the same reading.
+  await expect(topology.getByText('Evenness of passage directions in space')).toBeVisible();
 });
 
 test('a cave with no survey file shows no network figures at all', async ({ page }) => {

@@ -55,6 +55,7 @@ const branchwork: CaveTopology = {
   maxBranchLengthM: 61.4,
   lengthEntropy: 0.618,
   orientationEntropy: 0.926,
+  orientationEntropy3D: 0.871,
   meanTortuosity: 1.2066,
   averageShortestPathLength: 3.0151,
   centralPointDominance: 0.4744,
@@ -214,6 +215,17 @@ describe('CaveTopologyPanel', () => {
     cleanup();
     show(branchwork);
     expect(topologySpy).toHaveBeenLastCalledWith('cave-1', true);
+  });
+
+  it('shows the spread over every direction in space beside the flat one', () => {
+    show(branchwork);
+    expect(cell('Evenness of passage directions in space')).toContain('0.87');
+    expect(cell('Evenness of passage bearings')).toContain('0.93');
+
+    cleanup();
+    // Read before the figure existed: a dash, never a nought.
+    show({ ...branchwork, orientationEntropy3D: null });
+    expect(cell('Evenness of passage directions in space')).toContain('—');
   });
 
   it('separates a maze from a branchwork on the figures a reader can see', () => {

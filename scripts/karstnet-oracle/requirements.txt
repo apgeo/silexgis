@@ -12,23 +12,36 @@
 # 3.11 rather than something newer because mplstereonet is unmaintained and resolves
 # cleanly only on the older interpreter; karstnet imports it at module load, so it is a
 # hard dependency even though nothing here draws a stereonet.
+#
+# Resolved 2026-12-24 for karstnet 2.0.2. The release declares pyvista (and through it
+# vtk and a dozen command-line and download packages) as a dependency, but imports it only
+# inside its 3D drawing functions, which nothing here calls — so pyvista and everything
+# only it needs are left out. geopandas, by contrast, is imported at module load (through
+# the shapefile reader), so it and its own dependencies stay.
 
-karstnet==1.2.5
+karstnet==2.0.2
 
-# karstnet's own dependencies
-matplotlib==3.11.1
+# karstnet's own dependencies, less pyvista
+geopandas==1.2.1
+matplotlib==3.11.2
 mplstereonet==0.6.3
 networkx==3.6.1
 numpy==2.4.6
+pandas==3.1.2
+PyYAML==6.0.5
 scipy==1.17.1
 
 # transitive
+certifi==2026.11.20
 contourpy==1.3.3
 cycler==0.12.1
-fonttools==4.64.0
+fonttools==4.69.1
 kiwisolver==1.5.1
 packaging==26.3
-pillow==12.3.0
-pyparsing==3.3.2
-python-dateutil==2.9.0.post0
-six==1.17.0
+pillow==13.0.0
+pyogrio==0.13.0
+pyparsing==3.3.4
+pyproj==3.7.2
+python-dateutil==4.0.0
+shapely==2.2.0
+tzdata==2026.6

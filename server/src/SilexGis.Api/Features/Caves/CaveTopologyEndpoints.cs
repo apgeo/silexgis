@@ -110,6 +110,7 @@ public static class CaveTopologyEndpoints
             row.MaxBranchLengthM,
             row.LengthEntropy,
             row.OrientationEntropy,
+            row.OrientationEntropy3D,
             row.MeanTortuosity,
             row.AverageShortestPathLength,
             row.CentralPointDominance,

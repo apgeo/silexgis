@@ -156,7 +156,7 @@ se deosebească prin cifre.
 | **Cu tronsoanele drepte contractate** | **Intersecții și fundături**; **Legături între ele**, una pe fiecare tronson de galerie; și cele trei rapoarte **Gradul de buclare (alfa)**, **Legături per intersecție (beta)** și **Gradul de conectare (gama)**. Un beta sub unu este o peșteră ramificată; peste unu se închide în ea însăși |
 | **Cum se întâlnesc galeriile** | **Numărul mediu de galerii** la o intersecție sau fundătură; împrăștierea acestei valori; și dacă intersecțiile se leagă de intersecții |
 | **Tronsoane de galerie** | Numărul de **tronsoane**, câte dintre ele **se întorc de unde au plecat**, și lungimea medie, cea mai scurtă și cea mai lungă |
-| **Cum se desfășoară rețeaua** | **Uniformitatea lungimilor tronsoanelor** și **a direcțiilor galeriilor** (de la zero la unu), **Sinuozitate** (lungimea unui tronson față de linia dreaptă dintre capetele lui), **Dependența de o singură intersecție** și **Galerii care se închid între ele** |
+| **Cum se desfășoară rețeaua** | **Uniformitatea lungimilor tronsoanelor**, **a direcțiilor galeriilor** și **a direcțiilor galeriilor în spațiu** (de la zero la unu; ultima ține seama și de înclinare, așa că puțurile și rampele contează), **Sinuozitate** (lungimea unui tronson față de linia dreaptă dintre capetele lui), **Dependența de o singură intersecție** și **Galerii care se închid între ele** |
 
 O buclă care se întoarce de unde a plecat și mai multe tronsoane între aceleași două locuri sunt
 numărate fiecare drept legături proprii. Sugestia de tipar de mai jos numără buclele și

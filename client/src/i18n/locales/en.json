@@ -3936,6 +3936,8 @@
       "lengthEntropyGloss": "Nought to one. High means branches of all lengths in equal measure; low means they are mostly of one length.",
       "orientationEntropy": "Evenness of passage bearings",
       "orientationEntropyGloss": "Nought to one, weighted by passage length. Low means the cave follows one or two directions, commonly the joints in the rock; high means it runs every way.",
+      "orientationEntropy3D": "Evenness of passage directions in space",
+      "orientationEntropy3DGloss": "Nought to one, weighted by passage length, counting slope as well as bearing, so shafts and ramps take part. Low means the passages keep to one line; high means they run every way, up and down included.",
       "tortuosity": "Wandering",
       "tortuosityGloss": "How long a run of passage is against the straight line between its ends. One is dead straight.",
       "averagePath": "Branches between two places",

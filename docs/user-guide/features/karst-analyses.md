@@ -154,7 +154,7 @@ numbers.
 | **With its straight runs contracted** | **Junctions and dead ends**; **Connections between them**, one per run of passage; and the three ratios **Loopiness (alpha)**, **Connections per junction (beta)** and **Connectedness (gamma)**. A beta below one is a branching cave; above one it closes back on itself |
 | **How passages meet** | The **average number of passages** at a junction or dead end; the spread of that figure; and whether junctions join junctions |
 | **Runs of passage** | The number of **branches**, how many of them **return to where they started**, and the average, shortest and longest branch length |
-| **How the network runs** | **Evenness of branch lengths** and **of passage bearings** (nought to one), **Wandering** (a run's length against the straight line between its ends), **Reliance on one junction**, and **Passages closing back on each other** |
+| **How the network runs** | **Evenness of branch lengths**, **of passage bearings** and **of passage directions in space** (nought to one; the last counts slope as well as bearing, so shafts and ramps take part), **Wandering** (a run's length against the straight line between its ends), **Reliance on one junction**, and **Passages closing back on each other** |
 
 A loop that returns to where it started, and several runs between the same two places, are each
 counted as connections of their own. The pattern suggestion below counts loops and junctions the

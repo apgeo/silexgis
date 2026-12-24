@@ -12696,6 +12696,8 @@ export interface components {
             /** Format: double */
             orientationEntropy: null | number;
             /** Format: double */
+            orientationEntropy3D: null | number;
+            /** Format: double */
             meanTortuosity: null | number;
             /** Format: double */
             averageShortestPathLength: null | number;
@@ -20548,6 +20550,8 @@ export interface components {
             lengthEntropy: null | number;
             /** Format: double */
             orientationEntropy: null | number;
+            /** Format: double */
+            orientationEntropy3D: null | number;
             /** Format: double */
             meanTortuosity: null | number;
             /** Format: double */

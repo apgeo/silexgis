@@ -53,6 +53,8 @@ namespace SilexGis.Api.Features.Caves;
 /// <param name="LengthEntropy">How evenly the branch lengths are spread, nought to one.</param>
 /// <param name="OrientationEntropy">How evenly the passage bearings are spread over the
 /// half-circle, weighted by passage length, nought to one.</param>
+/// <param name="OrientationEntropy3D">How evenly the passages are spread over every direction in
+/// space, bearing and slope together, weighted by passage length, nought to one.</param>
 /// <param name="MeanTortuosity">Branch length over the straight line between its ends.</param>
 /// <param name="AverageShortestPathLength">Branches between two places, on average.</param>
 /// <param name="CentralPointDominance">How far one junction dominates the routes through the
@@ -89,6 +91,7 @@ public sealed record CaveTopologyDto(
     double? MaxBranchLengthM,
     double? LengthEntropy,
     double? OrientationEntropy,
+    double? OrientationEntropy3D,
     double? MeanTortuosity,
     double? AverageShortestPathLength,
     double? CentralPointDominance,

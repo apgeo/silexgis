@@ -262,6 +262,12 @@ export function SurveyTopologyView({
           value: ratio(data.orientationEntropy),
         },
         {
+          key: 'orientationEntropy3D',
+          label: t('statistics.topology.orientationEntropy3D'),
+          gloss: t('statistics.topology.orientationEntropy3DGloss'),
+          value: ratio(data.orientationEntropy3D),
+        },
+        {
           key: 'tortuosity',
           label: t('statistics.topology.tortuosity'),
           gloss: t('statistics.topology.tortuosityGloss'),

@@ -9305,6 +9305,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("orientation_entropy");
 
+                    b.Property<double?>("OrientationEntropy3D")
+                        .HasColumnType("double precision")
+                        .HasColumnName("orientation_entropy3d");
+
                     b.Property<int>("ReducedComponentCount")
                         .HasColumnType("integer")
                         .HasColumnName("reduced_component_count");
