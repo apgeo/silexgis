@@ -8878,6 +8878,10 @@
       "run_cancelled": "Construirea a fost oprită înainte să se termine.",
       "step_busy": "Pasul a fost oprit pentru că o altă încercare a lui putea fi încă în desfășurare. Pornește construirea din nou.",
       "compiler_busy": "Compilatorul a fost ocupat prea mult timp. Construirea nu a început; pornește-o din nou mai târziu.",
+      "worker_unavailable": "Niciun nod de construire nu a preluat pasul la timp.",
+      "worker_lost": "Nodul de construire care rula pasul nu a mai răspuns.",
+      "worker_not_trusted": "Niciun nod de construire al acestei instalări nu are voie să primească acest depozit; un administrator poate schimba asta, sau construirea poate rula pe compilatorul acestui server.",
+      "worker_refused": "Nodul de construire nu a putut rula pasul.",
       "compile_unsettled": "Compilarea s-a încheiat, dar nu s-a putut confirma că tot ce a pornit s-a oprit, așa că nu s-a folosit nimic din ce a scris. Dosarul ei este păstrat pentru administrator.",
       "source_missing": "Configurația Therion numită de construire nu este în commit.",
       "source_invalid": "Fișierele commit-ului nu au putut fi citite ca proiect Therion.",
@@ -8916,6 +8920,7 @@
     "warnings": {
       "compiler_unavailable": "Arhivată, necompilată: acest server nu are un compilator de topografii.",
       "compiler_unconfined": "Arhivată, necompilată: compilatorul acestui server nu rulează într-un mediu izolat.",
+      "workers_may_not_receive": "Arhivată, necompilată: niciun nod de construire al acestei instalări nu are voie să primească acest depozit, iar acest server nu are un compilator de topografii.",
       "retry_step_gone": "Pasul de la care s-a rulat din nou construirea nu mai există în construire, așa că nu s-a refolosit nimic anterior.",
       "outputs_missing": "Therion s-a oprit cu o eroare după ce a scris modelul topografiei. Modelul a fost importat; rezultatele pe care nu le-a scris apar ca lipsă.",
       "template_retired": "Șablonul numit este retras; construiește în continuare.",
@@ -9189,6 +9194,11 @@
         "calculating": "Se compilează cu Therion: se calculează topografia.",
         "writing": "Se compilează cu Therion: se scriu rezultatele.",
         "collecting": "Se adună ce a scris Therion."
+      },
+      "worker": {
+        "waiting": "Se așteaptă un nod de construire.",
+        "fetching": "Un nod de construire preia commitul.",
+        "uploading": "Nodul de construire trimite rezultatele."
       },
       "ingest": {
         "importing": "Se importă versiunea topografiei.",

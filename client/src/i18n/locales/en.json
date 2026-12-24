@@ -8878,6 +8878,10 @@
       "run_cancelled": "The build was stopped before it finished.",
       "step_busy": "This step was stopped because another attempt of it may have been running. Run the build again.",
       "compiler_busy": "The compiler was busy for too long. The build was not started; run it again later.",
+      "worker_unavailable": "No worker took the step in time.",
+      "worker_lost": "The worker that ran the step stopped answering.",
+      "worker_not_trusted": "No worker of this installation may receive this repository; an administrator can change that, or the build can run on this server's own compiler.",
+      "worker_refused": "The worker could not run the step.",
       "compile_unsettled": "The compile ended, but not everything it started could be confirmed stopped, so nothing it wrote was used. Its folder is kept for the administrator.",
       "source_missing": "The Therion configuration the build names is not in the commit.",
       "source_invalid": "The commit's files could not be read as a Therion project.",
@@ -8916,6 +8920,7 @@
     "warnings": {
       "compiler_unavailable": "Archived, not compiled: this server has no survey compiler.",
       "compiler_unconfined": "Archived, not compiled: this server's compiler does not run in a sandbox.",
+      "workers_may_not_receive": "Archived, not compiled: no build machine of this installation may receive this repository, and this server has no survey compiler.",
       "retry_step_gone": "The step this build was run again from is no longer in the build, so nothing earlier was reused.",
       "outputs_missing": "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing.",
       "template_retired": "The template this names is retired; it still builds.",
@@ -9189,6 +9194,11 @@
         "calculating": "Compiling with Therion: calculating the survey.",
         "writing": "Compiling with Therion: writing the outputs.",
         "collecting": "Collecting what Therion wrote."
+      },
+      "worker": {
+        "waiting": "Waiting for a worker.",
+        "fetching": "A worker is fetching the commit.",
+        "uploading": "The worker is sending the outputs."
       },
       "ingest": {
         "importing": "Importing the survey version.",

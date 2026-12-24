@@ -203,6 +203,25 @@ public class PipelinePlannerTests
         RunPlan.Problems(plan, PipelineSteps.Find).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Where_no_worker_may_have_the_repository_the_plan_is_the_archives_and_says_that_instead()
+    {
+        RunPlan Planned(CompilerState compiler) => PipelinePlanner.Plan(
+            Input(new PipelineTarget("main", "thconfig", null, null), compiler: compiler)).Plan.ShouldNotBeNull();
+
+        var none = Planned(new CompilerState(false, false, 600));
+        var mayNot = Planned(new CompilerState(false, false, 600, PipelinePlanner.WorkersMayNotReceiveWarning));
+
+        none.Warnings.ShouldNotBeNull().Select(w => w.Code).ShouldBe([PipelinePlanner.CompilerUnavailableWarning]);
+        mayNot.Warnings.ShouldNotBeNull().Select(w => w.Code).ShouldBe([PipelinePlanner.WorkersMayNotReceiveWarning]);
+        mayNot.Warnings![0].Message.ShouldNotBe(none.Warnings![0].Message);
+        mayNot.Steps.Select(s => (s.Id, s.Type)).ShouldBe(none.Steps.Select(s => (s.Id, s.Type)));
+
+        // Said only where there is nothing to compile with: a compiler that can be used compiles.
+        Planned(new CompilerState(true, true, 600, PipelinePlanner.WorkersMayNotReceiveWarning)).Steps
+            .ShouldContain(s => s.Type == PipelineSteps.TherionCompile);
+    }
+
     private static PlannerInput Several(int? trialScale = null, CompilerState? compiler = null, params PipelineTarget[] targets) =>
         Input(targets[0], compiler: compiler) with
         {

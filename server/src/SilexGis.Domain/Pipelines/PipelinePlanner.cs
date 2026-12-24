@@ -11,7 +11,12 @@ namespace SilexGis.Domain.Pipelines;
 /// <param name="Available">Whether there is a compiler at all.</param>
 /// <param name="Confined">Whether a compile can reach nothing but the project it is given.</param>
 /// <param name="TimeoutSeconds">How long one compile may take, as the compiler is configured.</param>
-public sealed record CompilerState(bool Available, bool Confined, int TimeoutSeconds);
+/// <param name="UnavailableWarning">
+/// With nothing available: the warning the plan carries in place of
+/// <see cref="PipelinePlanner.CompilerUnavailableWarning"/>, which is
+/// <see cref="PipelinePlanner.WorkersMayNotReceiveWarning"/>; null for the usual one.
+/// </param>
+public sealed record CompilerState(bool Available, bool Confined, int TimeoutSeconds, string? UnavailableWarning = null);
 
 /// <summary>One target of a resolved definition: one Therion configuration built with its outputs.</summary>
 /// <param name="Id">The target's id.</param>
@@ -135,6 +140,12 @@ public static class PipelinePlanner
     public const string CompilerUnavailableWarning = "pipeline.compiler_unavailable";
 
     public const string CompilerUnconfinedWarning = "pipeline.compiler_unconfined";
+
+    /// <summary>
+    /// There are build workers and this repository may be sent to none of them, and this server has
+    /// no compiler of its own: the commit is archived, as it was before there were workers.
+    /// </summary>
+    public const string WorkersMayNotReceiveWarning = "pipeline.workers_may_not_receive";
 
     public const string RetryStepGoneWarning = "pipeline.retry_step_gone";
 
@@ -279,9 +290,15 @@ public static class PipelinePlanner
         }
         else
         {
-            warnings.Add(input.Compiler.Available
-                ? new PlanWarning(CompilerUnconfinedWarning, "This server's compiler does not run in a sandbox, so the commit is archived and not compiled.")
-                : new PlanWarning(CompilerUnavailableWarning, "This server has no survey compiler, so the commit is archived and not compiled."));
+            warnings.Add(input.Compiler switch
+            {
+                { Available: true } =>
+                    new PlanWarning(CompilerUnconfinedWarning, "This server's compiler does not run in a sandbox, so the commit is archived and not compiled."),
+                { UnavailableWarning: WorkersMayNotReceiveWarning } =>
+                    new PlanWarning(WorkersMayNotReceiveWarning, "No build machine of this installation may receive this repository, and this server has no survey compiler, so the commit is archived and not compiled."),
+                _ =>
+                    new PlanWarning(CompilerUnavailableWarning, "This server has no survey compiler, so the commit is archived and not compiled."),
+            });
             steps.Add(ReleaseStep(ArchiveMode, planned, steps));
         }
 

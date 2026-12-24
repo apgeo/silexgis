@@ -77,6 +77,24 @@ public static class PipelineFailureSentences
     /// </summary>
     public const string CompileUnsettled = "pipeline.compile_unsettled";
 
+    /// <summary>
+    /// A step offered to build workers was not taken in time, or its worker gave it back; the queue
+    /// tries it again, and only on its last attempt is this a step's code.
+    /// </summary>
+    public const string WorkerUnavailable = "pipeline.worker_unavailable";
+
+    /// <summary>The build worker that held a step went quiet; the queue tries it again.</summary>
+    public const string WorkerLost = "pipeline.worker_lost";
+
+    /// <summary>
+    /// No build worker may be sent this repository and nothing here can run the step. It names no
+    /// worker and says nothing of why: the reasons are the administrators' to see.
+    /// </summary>
+    public const string WorkerNotTrusted = "pipeline.worker_not_trusted";
+
+    /// <summary>The build worker would not, or could not, run the step; why is in the step's log.</summary>
+    public const string WorkerRefused = "pipeline.worker_refused";
+
     public const string Unexpected = "pipeline.unexpected";
 
     private static readonly Dictionary<string, string> Sentences = new(StringComparer.Ordinal)
@@ -169,6 +187,12 @@ public static class PipelineFailureSentences
         [RunCancelled] = "The build was stopped before it finished.",
         [StepBusy] = "This step was stopped because another attempt of it may have been running. Run the build again.",
         [CompilerBusy] = "The compiler was busy for too long. The build was not started; run it again later.",
+
+        // Running a step on another machine.
+        [WorkerUnavailable] = "No worker took the step in time.",
+        [WorkerLost] = "The worker that ran the step stopped answering.",
+        [WorkerNotTrusted] = "No worker of this installation may receive this repository; an administrator can change that, or the build can run on this server's own compiler.",
+        [WorkerRefused] = "The worker could not run the step.",
     };
 
     /// <summary>Every code that has a sentence of its own.</summary>

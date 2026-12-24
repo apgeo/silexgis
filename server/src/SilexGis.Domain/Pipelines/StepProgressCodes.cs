@@ -49,12 +49,21 @@ public static partial class StepProgressCodes
 
     public const string CompileCollecting = "compile.collecting";
 
+    public const string WorkerWaiting = "worker.waiting";
+
+    public const string WorkerFetching = "worker.fetching";
+
+    public const string WorkerUploading = "worker.uploading";
+
     private static readonly Dictionary<string, string> Sentences = new(StringComparer.Ordinal)
     {
         [FetchFetching] = "Fetching the commit.",
         [FetchReading] = "Reading the commit's files.",
         [InputsUnpacking] = "Unpacking the repository.",
         [InputsReading] = "Reading what the build reads.",
+        // On another machine: before the compile's own stages, and after them.
+        [WorkerWaiting] = "Waiting for a worker.",
+        [WorkerFetching] = "A worker is fetching the commit.",
         [CompileWaiting] = "Waiting for a free compiler.",
         [CompileUnpacking] = "Unpacking the repository.",
         [CompilePreparing] = "Preparing the build.",
@@ -63,6 +72,7 @@ public static partial class StepProgressCodes
         [CompileCalculating] = "Compiling with Therion: calculating the survey.",
         [CompileWriting] = "Compiling with Therion: writing the outputs.",
         [CompileCollecting] = "Collecting what Therion wrote.",
+        [WorkerUploading] = "The worker is sending the outputs.",
     };
 
     /// <summary>Every code, in the order a build passes through them.</summary>

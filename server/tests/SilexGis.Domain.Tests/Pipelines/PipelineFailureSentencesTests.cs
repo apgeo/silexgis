@@ -33,6 +33,7 @@ public class PipelineFailureSentencesTests
         "pipeline.input_missing", "pipeline.store_full", "pipeline.project_store_full", "pipeline.requirement_refused", "pipeline.capability_missing",
         "pipeline.step_type_unknown", "pipeline.plan_invalid", "pipeline.interrupted_by_upgrade",
         "pipeline.step_busy", "pipeline.compiler_busy",
+        "pipeline.worker_unavailable", "pipeline.worker_lost", "pipeline.worker_not_trusted", "pipeline.worker_refused",
     ];
 
     [Theory]
