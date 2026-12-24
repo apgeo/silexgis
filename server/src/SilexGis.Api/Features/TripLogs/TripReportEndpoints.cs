@@ -387,11 +387,13 @@ internal static class TripReportEndpoints
             .Where(row => TripReportNaming.IsGenerated(id, row.OriginalName))
             .Select(row => row.Attachment)
             .ToList();
-        if (superseded.Count > 0)
-        {
-            db.Attachments.RemoveRange(superseded);
-            await db.SaveChangesAsync(ct);
-        }
+
+        // Taken off the trip and kept: the document stays with whoever holds it, and goes on
+        // saying which trip it is of, because it still describes the caves that trip names.
+        await GeneratedWriteUps.MarkAsync(
+            db, id, [outcome.Content.File.Id, .. superseded.Select(a => a.FileId)], ct);
+        db.Attachments.RemoveRange(superseded);
+        await db.SaveChangesAsync(ct);
 
         return TypedResults.Ok(new TripReportSavedDto(
             outcome.DocumentId ?? Guid.Empty, outcome.Content.File.Id, built.FileName!));

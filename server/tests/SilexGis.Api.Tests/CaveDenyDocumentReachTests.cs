@@ -605,6 +605,47 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         }
     }
 
+    /// <summary>
+    /// Building a trip's or a camp's report again takes the earlier one off it and leaves it in the
+    /// library, hanging on nothing: it still names the caves it named, and stays kept from whoever
+    /// one of them is denied to. An earlier report about the readable cave alone stays theirs.
+    /// </summary>
+    [Fact]
+    public async Task A_report_replaced_by_a_newer_one_is_still_withheld()
+    {
+        var trip = await TripAsync("Invented trip", cave, otherCave);
+        var elsewhere = await TripAsync("Invented trip elsewhere", otherCave);
+        var camp = await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/expeditions/", new
+        {
+            name = $"Invented camp {marker}",
+            startDate = "2026-07-01",
+            endDate = "2026-07-14",
+            visibility = "authenticated",
+        }));
+        var joined = await owner.PostAsJsonAsync($"/api/v1/expeditions/{camp}/trips", new { tripLogId = trip });
+        joined.StatusCode.ShouldBe(HttpStatusCode.OK, await joined.Content.ReadAsStringAsync());
+
+        List<Stored> earlier = [], kept = [];
+        foreach (var route in new[] { $"/api/v1/trip-logs/{trip}/report", $"/api/v1/expeditions/{camp}/report" })
+        {
+            earlier.Add(await FiledReportAsync(route));
+            earlier.Add(await FiledReportAsync(route));
+            await FiledReportAsync(route);
+        }
+
+        kept.Add(await FiledReportAsync($"/api/v1/trip-logs/{elsewhere}/report"));
+        await FiledReportAsync($"/api/v1/trip-logs/{elsewhere}/report");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var files = earlier.Concat(kept).Select(e => e.FileId).ToList();
+            (await db.Attachments.CountAsync(a => files.Contains(a.FileId))).ShouldBe(0, "the fixture: they hang on nothing");
+        }
+
+        await ExpectWithheldAsync([.. earlier]);
+        await ExpectShownAsync([.. kept]);
+    }
+
     // ---- the three forms of the rule ----------------------------------------------------------
 
     /// <summary>

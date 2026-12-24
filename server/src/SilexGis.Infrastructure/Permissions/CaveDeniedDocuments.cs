@@ -26,6 +26,8 @@ namespace SilexGis.Infrastructure.Permissions;
 /// A report filed on a trip or a camp is the one document read the other way, by what it names
 /// rather than what it hangs on (<see cref="Named"/>): the trip's or the camp's own attachment
 /// keeps it by its ties, and one denied cave among the ones it names withholds it all the same.
+/// A write-up the application made says on its own row which trip or camp it is of, so it is
+/// still read that way after a newer one took its place and it hangs on nothing.
 /// </para>
 /// <para>
 /// Costs nothing for a caller no cave deny reaches, which is nearly every caller, nor for a
@@ -139,7 +141,8 @@ internal static class CaveDeniedDocuments
     /// Every feature a report filed on a trip or a camp names, one row each, as one query: the
     /// features the trip's roles name, and for a camp those of every trip it gathered. A report is
     /// whatever fills the report slot of a trip or a camp — the write-up the application built for
-    /// it and a club's own account filed in the same slot alike, since both describe the trip.
+    /// it and a club's own account filed in the same slot alike, since both describe the trip —
+    /// and whatever document says of itself that it is such a write-up, on the trip still or not.
     /// </summary>
     private static IQueryable<Tie> Named(SilexGisDbContext db)
     {
@@ -159,25 +162,30 @@ internal static class CaveDeniedDocuments
             select new { TripId = tripMember.EntityId!.Value, featureMember.FeatureId };
 
         // Reports hang on the current revision's file, as every attachment does.
-        var reports =
+        var filed =
             from a in db.Attachments.IgnoreQueryFilters()
             where a.Role == AttachmentRole.Report && a.EntityId != null
                 && (a.EntityType == AttachedEntityType.TripLog || a.EntityType == AttachedEntityType.Expedition)
             join f in files on a.FileId equals f.Id
             join v in versions on f.DocumentVersionId equals v.Id
             where v.IsCurrent
-            select new { v.DocumentId, a.EntityType, EntityId = a.EntityId!.Value };
+            select new { v.DocumentId, RecordId = a.EntityId!.Value };
+        var made =
+            from d in db.Documents.IgnoreQueryFilters()
+            where d.WriteUpOfId != null
+            select new { DocumentId = d.Id, RecordId = d.WriteUpOfId!.Value };
+        var reports = filed.Concat(made);
 
+        // A trip and a camp never share an identifier, so asking both of every record finds the
+        // one it is.
         var onTrips =
             from r in reports
-            where r.EntityType == AttachedEntityType.TripLog
-            join n in tripNames on r.EntityId equals n.TripId
+            join n in tripNames on r.RecordId equals n.TripId
             select new Tie { DocumentId = r.DocumentId, FeatureId = n.FeatureId };
 
         var onCamps =
             from r in reports
-            where r.EntityType == AttachedEntityType.Expedition
-            join m in db.ExpeditionTrips.IgnoreQueryFilters() on r.EntityId equals m.ExpeditionId
+            join m in db.ExpeditionTrips.IgnoreQueryFilters() on r.RecordId equals m.ExpeditionId
             join n in tripNames on m.TripLogId equals n.TripId
             select new Tie { DocumentId = r.DocumentId, FeatureId = n.FeatureId };
 
