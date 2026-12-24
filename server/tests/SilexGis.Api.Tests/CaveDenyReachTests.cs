@@ -207,6 +207,37 @@ public sealed class CaveDenyReachTests : IAsyncLifetime, IDisposable, IClassFixt
         (await allowed.GetAsync($"/api/v1/features/{cave}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    /// <summary>
+    /// An entrance a person reads by a rule written on it, under a cave denied to them, is offered
+    /// as a place near what they import — without the cave's name or id, which are the cave's.
+    /// </summary>
+    [Fact]
+    public async Task An_entrance_read_by_its_own_rule_does_not_name_the_denied_cave_near_an_import()
+    {
+        var (allowedId, _) = await UserAsync(GlobalRoles.Viewer, "prx");
+        var (bystanderId, _) = await UserAsync(GlobalRoles.Viewer, "prb");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        db.AccessEntries.AddRange(
+            Entry(allowedId, AccessEffect.Deny, cave),
+            Entry(allowedId, AccessEffect.Allow, entrance));
+        await db.SaveChangesAsync();
+
+        var near = new NetTopologySuite.Geometries.GeometryFactory(new NetTopologySuite.Geometries.PrecisionModel(), 4326)
+            .CreatePoint(new NetTopologySuite.Geometries.Coordinate(Lon, Lat));
+        var search = new SilexGis.Infrastructure.Import.VisibleProximitySearch(db);
+
+        var hit = (await search.NearAsync([near], 50, await RosterHelper.AccessContextOfAsync(db, allowedId)))
+            .Single(h => h.FeatureId == entrance);
+        hit.CaveFeatureId.ShouldBeNull();
+        hit.CaveName.ShouldBeNull();
+
+        var shown = (await search.NearAsync([near], 50, await RosterHelper.AccessContextOfAsync(db, bystanderId)))
+            .Single(h => h.FeatureId == entrance);
+        shown.CaveFeatureId.ShouldBe(cave);
+        shown.CaveName.ShouldBe($"Invented cave {marker}");
+    }
+
     private string[] Addresses =>
     [
         $"/api/v1/caves/{cave}",

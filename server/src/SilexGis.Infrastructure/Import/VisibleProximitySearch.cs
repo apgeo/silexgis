@@ -111,13 +111,17 @@ public sealed class VisibleProximitySearch(SilexGisDbContext db)
         var cavesByEntrance = await db.CaveEntrances.AsNoTracking()
             .Where(e => comparableIds.Contains(e.Id))
             .ToDictionaryAsync(e => e.Id, e => e.CaveFeatureId, ct);
-        var caveNames = await CaveNamesAsync(cavesByEntrance.Values, ct);
+        var caveNames = await CaveNamesAsync(cavesByEntrance.Values, ctx, ct);
 
         return
         [
             .. comparable.Select(f =>
             {
-                var caveId = cavesByEntrance.TryGetValue(f.Id, out var owner) ? owner : (Guid?)null;
+                // An entrance the caller reads by a rule of its own does not name a cave they may
+                // not read — a cave denied to them — neither by its name nor by its id.
+                var caveId = cavesByEntrance.TryGetValue(f.Id, out var owner) && caveNames.ContainsKey(owner)
+                    ? owner
+                    : (Guid?)null;
                 return new ProximityHit(
                     f.Id,
                     f.Name,
@@ -129,8 +133,9 @@ public sealed class VisibleProximitySearch(SilexGisDbContext db)
         ];
     }
 
+    /// <summary>The names of the given caves the caller may read; the others are not in the answer.</summary>
     private async Task<Dictionary<Guid, string?>> CaveNamesAsync(
-        IEnumerable<Guid> caveIds, CancellationToken ct)
+        IEnumerable<Guid> caveIds, AccessContext ctx, CancellationToken ct)
     {
         var ids = caveIds.Where(id => id != Guid.Empty).Distinct().ToList();
         if (ids.Count == 0)
@@ -140,6 +145,7 @@ public sealed class VisibleProximitySearch(SilexGisDbContext db)
 
         return await db.Features.AsNoTracking()
             .Where(f => ids.Contains(f.Id))
+            .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
             .ToDictionaryAsync(f => f.Id, f => f.Name, ct);
     }
 }
