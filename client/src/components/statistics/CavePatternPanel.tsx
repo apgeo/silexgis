@@ -29,8 +29,9 @@ import StatisticsCardReadFailed from './StatisticsCardReadFailed.tsx';
  * that could not be assessed at all is a different statement from one that looked and disagreed.
  * </p>
  * <p>
- * Absent rather than empty when the server has no answer, which covers a cave this reader may see
- * but may not place.
+ * Absent rather than empty when the server has no answer, which covers a cave this reader may not
+ * read. A reader kept only from the cave's position is answered: the rules and figures are taken
+ * over the whole network and none of them places a passage.
  * </p>
  */
 export default function CavePatternPanel({ caveId }: { caveId: string }) {

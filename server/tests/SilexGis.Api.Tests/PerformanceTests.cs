@@ -753,21 +753,27 @@ public sealed class PerformanceTests : IAsyncLifetime, IDisposable, IClassFixtur
         // actually run rather than short-circuiting on ownership.
         var ctx = new AccessContext(strangerId, false, [], []);
 
-        var (legSql, legParameters) = SurveySegmentSql.BuildForCave(ctx, caveId);
-        var legs = await ExplainAsync(connection, legParameters, "survey leg substrate", legSql);
-        AssertReachesFeaturesByIndex(legs, "survey leg substrate");
+        // Both terms, because they are two statements: the one that leaves out the exact-location
+        // arm is a different query for the planner, and a whole-network route asks it of every
+        // cave page.
+        foreach (var terms in new[] { LineWorkTerms.ExactPlacement, LineWorkTerms.ShapeOnly })
+        {
+            var (legSql, legParameters) = SurveySegmentSql.BuildForCave(ctx, caveId, terms);
+            var legs = await ExplainAsync(connection, legParameters, $"survey leg substrate ({terms})", legSql);
+            AssertReachesFeaturesByIndex(legs, $"survey leg substrate ({terms})");
 
-        // The step that picks the one survey model answering for this cave is cave-scoped too, and
-        // both of the tables it reads grow with the installation rather than with the cave.
-        legs.ShouldNotContain("Seq Scan on survey_models", Case.Insensitive,
-            "choosing which survey model answers must not scan every model in the installation");
-        legs.ShouldNotContain("Seq Scan on centerlines", Case.Insensitive,
-            "nor every centerline in it");
+            // The step that picks the one survey model answering for this cave is cave-scoped too,
+            // and both of the tables it reads grow with the installation rather than with the cave.
+            legs.ShouldNotContain("Seq Scan on survey_models", Case.Insensitive,
+                "choosing which survey model answers must not scan every model in the installation");
+            legs.ShouldNotContain("Seq Scan on centerlines", Case.Insensitive,
+                "nor every centerline in it");
 
-        var (sourceSql, sourceParameters) = CenterlineSegmentSql.BuildSourceQuery(ctx, caveId);
-        var source = await ExplainAsync(
-            connection, sourceParameters, "centerline substrate source", sourceSql);
-        AssertReachesFeaturesByIndex(source, "centerline substrate source");
+            var (sourceSql, sourceParameters) = CenterlineSegmentSql.BuildSourceQuery(ctx, caveId, terms);
+            var source = await ExplainAsync(
+                connection, sourceParameters, $"centerline substrate source ({terms})", sourceSql);
+            AssertReachesFeaturesByIndex(source, $"centerline substrate source ({terms})");
+        }
     }
 
     /// <summary>
