@@ -654,6 +654,13 @@ public static class AppSettingSections
     /// </summary>
     public const string SeededPermissionGroups = "seededPermissionGroups";
 
+    /// <summary>
+    /// Not a settings form: the codes of the shipped trip purposes that have been offered the
+    /// shipped checklist, as a JSON array. A purpose named here is never given a list by the
+    /// seeder again, so one an administrator set to none stays without one.
+    /// </summary>
+    public const string ChecklistOfferedTripTypes = "checklistOfferedTripTypes";
+
     /// <summary>What the installation has decided about surveys sent from a field device.</summary>
     public const string SurveyUploads = "surveyUploads";
 

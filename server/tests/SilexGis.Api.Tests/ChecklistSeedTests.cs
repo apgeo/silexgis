@@ -7,6 +7,7 @@ using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Settings;
 using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Persistence;
 
@@ -97,6 +98,97 @@ public sealed class ChecklistSeedTests : IAsyncLifetime, IDisposable, IClassFixt
             (await db.Checklists.CountAsync(c => c.Title == ChecklistSeeds.DefaultTitle)).ShouldBe(2);
             (await db.Checklists.CountAsync(c => c.IsSeeded)).ShouldBe(1);
         }
+    }
+
+    /// <summary>
+    /// The shipped list is named on the purposes the product ships, once: a purpose somebody has
+    /// saved since keeps what they left on it, no list included, and a choice made afterwards is
+    /// never overruled by a later start.
+    /// </summary>
+    [Fact]
+    public async Task The_shipped_list_is_offered_to_untouched_shipped_purposes_once_and_never_again()
+    {
+        const string edited = "survey";
+        const string ownList = "exploration";
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var codes = TripTypeSeeds.All.Select(s => s.Code).ToList();
+        codes.ShouldContain(edited);
+        codes.ShouldContain(ownList);
+
+        // As an installation that has never been offered the list: the shipped purposes as they
+        // were seeded, one a person has saved with no list, one that names a list of theirs, and
+        // one the installation added.
+        await db.AppSettings.Where(s => s.Key == AppSettingSections.ChecklistOfferedTripTypes).ExecuteDeleteAsync();
+        await db.Checklists.Where(c => c.IsSeeded).ExecuteDeleteAsync();
+        await db.TripTypes.Where(t => codes.Contains(t.Code))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.DefaultChecklistId, (Guid?)null)
+                .SetProperty(t => t.UpdatedAt, t => t.CreatedAt));
+        var theirs = new Checklist { Title = $"Club list {suffix}", OwnerUserId = adminId };
+        db.Checklists.Add(theirs);
+        db.TripTypes.Add(new TripType { Code = $"cls-{suffix}", Name = "Added here" });
+        await db.SaveChangesAsync();
+        await db.TripTypes.Where(t => t.Code == edited)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UpdatedAt, t => t.CreatedAt.AddMinutes(1)));
+        await db.TripTypes.Where(t => t.Code == ownList)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.DefaultChecklistId, theirs.Id));
+        db.ChangeTracker.Clear();
+
+        await ChecklistSeeder.SeedAsync(db, adminId);
+
+        var shipped = await db.Checklists.Where(c => c.IsSeeded).Select(c => c.Id).SingleAsync();
+        var named = await NamedAsync(db);
+        named[edited].ShouldBeNull("a purpose somebody saved without a list was given one");
+        named[ownList].ShouldBe(theirs.Id);
+        named[$"cls-{suffix}"].ShouldBeNull("a purpose the installation added was given a list");
+        foreach (var code in codes.Except([edited, ownList]))
+        {
+            named[code].ShouldBe(shipped, code);
+        }
+
+        // The list deleted, which leaves the purposes that named it naming none: a start puts the
+        // list back and leaves the purposes alone, even where their stamps look untouched again.
+        await db.Checklists.Where(c => c.Id == shipped).ExecuteDeleteAsync();
+        await db.TripTypes.Where(t => codes.Contains(t.Code))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UpdatedAt, t => t.CreatedAt));
+        db.ChangeTracker.Clear();
+        await ChecklistSeeder.SeedAsync(db, adminId);
+        (await db.Checklists.CountAsync(c => c.IsSeeded)).ShouldBe(1);
+        var after = await NamedAsync(db);
+        foreach (var code in codes.Except([ownList]))
+        {
+            after[code].ShouldBeNull(code);
+        }
+
+        // The list is this test's administrator's, and the class shares one database.
+        await db.Checklists.Where(c => c.IsSeeded).ExecuteDeleteAsync();
+
+        static Task<Dictionary<string, Guid?>> NamedAsync(SilexGisDbContext db) =>
+            db.TripTypes.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.DefaultChecklistId);
+    }
+
+    /// <summary>
+    /// A purpose is seeded with one moment in both its stamps, and saving it moves the second —
+    /// which is all the seeder has to tell an untouched purpose from one somebody arranged.
+    /// </summary>
+    [Fact]
+    public async Task Saving_a_shipped_purpose_is_what_marks_it_as_arranged()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var fresh = new TripType { Code = $"clt-{suffix}", Name = "Untouched" };
+        db.TripTypes.Add(fresh);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var stored = await db.TripTypes.SingleAsync(t => t.Code == fresh.Code);
+        stored.UpdatedAt.ShouldBe(stored.CreatedAt);
+        stored.SortOrder++;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        stored = await db.TripTypes.SingleAsync(t => t.Code == fresh.Code);
+        stored.UpdatedAt.ShouldBeGreaterThan(stored.CreatedAt);
     }
 
     private async Task SeedTwiceAsync()
