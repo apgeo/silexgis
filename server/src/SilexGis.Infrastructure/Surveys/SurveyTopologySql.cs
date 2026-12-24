@@ -57,16 +57,17 @@ public sealed record SurveyTopologyRow(
 /// </summary>
 /// <remarks>
 /// The access walk is spliced into the query rather than assumed from a caller-side check, so this
-/// cannot become the read that answers past a refusal. Both arms apply: a caller who may see the
-/// cave but not place it exactly gets nothing, because the shape of a passage network is measured
-/// from the same drawing as its position and is served on the same terms.
+/// cannot become the read that answers past a refusal. Only its visibility arm applies: the figures
+/// say how the passages are joined and how evenly they run, never where they are, so a caller who
+/// may read the cave but not place it exactly is answered too. Nothing positional may be added to
+/// this row without putting the exact-location arm back.
 /// </remarks>
 public static class SurveyTopologySql
 {
     public static async Task<SurveyTopologyRow?> ForCaveAsync(
         SilexGisDbContext db, AccessContext ctx, Guid caveFeatureId, CancellationToken ct)
     {
-        var (visibleSql, exactSql, parameters) = AccessSql.FeatureLayerFragments(ctx, "f");
+        var (visibleSql, _, parameters) = AccessSql.FeatureLayerFragments(ctx, "f");
         parameters.Add("top_cave_id", caveFeatureId);
 
         var sql = $"""
@@ -81,7 +82,6 @@ public static class SurveyTopologySql
             WHERE m.cave_feature_id = @top_cave_id
               AND f.deleted_at IS NULL
               AND {visibleSql}
-              AND {exactSql}
             LIMIT 1
             """;
 

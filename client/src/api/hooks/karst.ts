@@ -114,22 +114,23 @@ export function useCavePattern(caveId: string | undefined) {
  */
 export type CaveTopology = components['schemas']['CaveTopologyDto'];
 
-export function useCaveTopology(caveId: string | undefined, hasMeasurableSurvey = true) {
+/** The route's answer: the figures, or `topology: null` when the network was never measured. */
+export type CaveTopologyAnswer = components['schemas']['CaveTopologyAnswerDto'];
+
+export function useCaveTopology(caveId: string | undefined) {
   return useQuery({
     queryKey: queryKeys.caveTopology(caveId ?? ''),
     queryFn: () => unwrap(api.GET('/api/v1/caves/{id}/topology', { params: { path: { id: caveId! } } })),
-    // Asked only of a cave that has a read line plot behind it. The route answers "no such cave"
-    // both to a caller who may not place the cave and to a cave whose network was never measured,
-    // and the second of those is the ordinary state of nearly every cave — so asking unconditionally
-    // would fail on almost every cave page and write an expected error to the browser console each
-    // time. The caller decides, because it already holds the list of uploads.
-    enabled: !!caveId && hasMeasurableSurvey,
+    // Asked of every cave page. The figures carry no position, so they are answered to everyone
+    // who may read the cave — including a reader kept from its position, who is shown no uploads
+    // and so could not tell from the list whether there is anything to ask about. A cave with no
+    // measured network, the ordinary case, is answered with no figures rather than refused, so
+    // asking costs a small request and never an error on the console.
+    enabled: !!caveId,
     // Measured once when the survey file is read and stored beside it, so this changes only when a
     // file is uploaded or removed — both of which empty this key explicitly.
     staleTime: 5 * 60_000,
-    // Two of the three answers this route gives are final: a cave the caller may not read or may
-    // not place exactly, and a cave whose network has never been measured. Neither changes by
-    // being asked again.
+    // A refusal is a cave the caller may not read, which does not change by being asked again.
     retry: false,
   });
 }

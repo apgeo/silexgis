@@ -174,8 +174,11 @@ Panoul se încheie cu cât de completă a fost citirea:
 
 O peșteră poate avea mai multe cartări încărcate, iar panoul o numește pe cea din care a măsurat
 (*„Măsurat din cartarea …”*). Valorile luate din două cartări diferite nu sunt aceeași
-măsurătoare. Panoul nu apare pentru o peșteră pe care o poți citi, dar nu o poți localiza, pentru
-că rețeaua este făcută din punctele proprii ale peșterii.
+măsurătoare. Panoul apare și pentru o peșteră pe care o poți citi, dar nu o poți localiza exact:
+valorile spun cum se leagă galeriile și cât de uniform se desfășoară, nu unde se află. În acest caz
+nu numește nicio cartare, pentru că nu ți se arată fișierele încărcate ale peșterii. Tot ce ține de
+poziție — cartarea desenată, altitudinile, terenul de deasupra, distanțele până la alte peșteri —
+rămâne la cititorii care pot localiza peștera.
 
 ---
 

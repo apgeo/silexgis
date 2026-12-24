@@ -3502,7 +3502,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The shape of one cave's passage network. Withheld from a caller who may not place the cave exactly. */
+        /** The shape of one cave's passage network, for everyone who may read the cave; no figures when the network was never measured. */
         get: operations["caveTopologyTopology"];
         put?: never;
         post?: never;
@@ -12637,6 +12637,11 @@ export interface components {
             resurgenceLevelM: null | number;
             /** Format: double */
             potentialDepthM: null | number;
+        };
+        CaveTopologyAnswerDto: {
+            /** Format: uuid */
+            caveId: string;
+            topology: null | components["schemas"]["CaveTopologyDto"];
         };
         CaveTopologyDto: {
             /** Format: uuid */
@@ -32629,7 +32634,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaveTopologyDto"];
+                    "application/json": components["schemas"]["CaveTopologyAnswerDto"];
                 };
             };
             /** @description Bad Request */

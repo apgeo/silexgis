@@ -3,7 +3,7 @@ import { Card, Descriptions, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import type { SurveyUploadTopology } from '../../api/hooks/surveyUploads.ts';
-import { caveHasMeasurableSurvey, useCaveTopology, useSurveyModels } from '../../api/hooks.ts';
+import { useCaveTopology, useSurveyModels } from '../../api/hooks.ts';
 import StatisticsCardReadFailed from './StatisticsCardReadFailed.tsx';
 
 /**
@@ -34,17 +34,15 @@ import StatisticsCardReadFailed from './StatisticsCardReadFailed.tsx';
  */
 export default function CaveTopologyPanel({ caveId }: { caveId: string }) {
   const { t } = useTranslation();
-  // Shares the cave page's existing list rather than adding a request. Two jobs: it turns the
-  // upload these figures came from into the name the reader sees in that list, and it says whether
-  // there is anything to measure at all — a cave with no read line plot is asked nothing, because
-  // the answer would be a refusal and a refused request is an error on the console of every cave
-  // page in the application.
+  // Shares the cave page's existing list rather than adding a request, to turn the upload these
+  // figures came from into the name the reader sees in that list. It no longer decides whether to
+  // ask: a reader kept from the cave's position is shown no uploads, yet may read the figures.
   const { data: models } = useSurveyModels(caveId);
-  const { data, isError, error, refetch } = useCaveTopology(caveId, caveHasMeasurableSurvey(models));
+  const { data: answer, isError, error, refetch } = useCaveTopology(caveId);
 
-  // Three refusals arrive here as one: a cave the caller may not read, one they may read but not
-  // place exactly, and one whose passage network has never been measured. In all three a panel of
-  // blanks would be a claim about the cave rather than about what is known, so there is no panel.
+  // Two answers arrive here as nothing: a cave the caller may not read (a refusal), and one whose
+  // passage network has never been measured (no figures). In both a panel of blanks would be a
+  // claim about the cave rather than about what is known, so there is no panel.
   //
   // The same holds while the answer is still being fetched, which is why there is no skeleton
   // here: a grid of dashes that resolves into either figures or nothing at all reads as a cave
@@ -54,11 +52,16 @@ export default function CaveTopologyPanel({ caveId }: { caveId: string }) {
       <StatisticsCardReadFailed title={t('statistics.topology.title')} error={error} onRetry={refetch} testId="cave-topology-read-failed" />
     );
   }
+  const data = answer?.topology;
   if (!data) return null;
 
-  const answeringModel = data.surveyModelId
-    ? (models?.find((model) => model.id === data.surveyModelId)?.name ?? data.surveyModelId)
-    : null;
+  // Named from the list where the reader can see the upload, by its identifier where the list holds
+  // others but not this one, and not at all where the reader is shown no uploads — an identifier
+  // they cannot open would only be noise.
+  const answeringModel =
+    data.surveyModelId && models && models.length > 0
+      ? (models.find((model) => model.id === data.surveyModelId)?.name ?? data.surveyModelId)
+      : null;
 
   return <SurveyTopologyView data={data} answeringModel={answeringModel} />;
 }

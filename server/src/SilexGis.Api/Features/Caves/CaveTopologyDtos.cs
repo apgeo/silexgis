@@ -98,6 +98,12 @@ public sealed record CaveTopologyDto(
     double? AverageClusteringCoefficient,
     DateTime ComputedAt);
 
+/// <summary>The topology route's answer: the figures, or none when the network was never measured.</summary>
+/// <param name="CaveId">The cave asked about.</param>
+/// <param name="Topology">The measured figures; null when no survey of the cave holds a network
+/// that has been read — the ordinary state of most caves, and not the same as a refusal.</param>
+public sealed record CaveTopologyAnswerDto(Guid CaveId, CaveTopologyDto? Topology);
+
 /// <summary>What the topology route is asked: a cave, and nothing else.</summary>
 /// <param name="Id">The cave.</param>
 public sealed record CaveTopologyRequest(Guid Id);

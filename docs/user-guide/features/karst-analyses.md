@@ -171,8 +171,10 @@ The panel ends with how complete the reading was:
 
 A cave can hold several uploaded surveys, and the panel names the one it measured from
 (*"Measured from the survey …"*). Figures taken from two different surveys are not the same
-measurement. The panel does not appear for a cave you may read but not place, because a
-network is made of the cave's own stations.
+measurement. The panel also appears for a cave you may read but not place exactly: the figures
+say how its passages are joined and how evenly they run, not where they lie. It then names no
+survey, because you are not shown the cave's uploads. Everything positional — the survey drawn,
+altitudes, the ground above, distances to other caves — stays with readers who may place the cave.
 
 ---
 

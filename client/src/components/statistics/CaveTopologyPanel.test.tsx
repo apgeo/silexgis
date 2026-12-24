@@ -12,11 +12,8 @@ const { topologySpy, modelsSpy } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../api/hooks.ts', async () => {
-  // The rule deciding whether a cave has anything to measure is the real one, not a stand-in: it
-  // is the thing under test in the case below, and a mock of it would agree with itself.
   const actual = await vi.importActual<typeof import('../../api/hooks.ts')>('../../api/hooks.ts');
   return {
-    caveHasMeasurableSurvey: actual.caveHasMeasurableSurvey,
     surveyModelReadableByViewer: actual.surveyModelReadableByViewer,
     useCaveTopology: (...args: unknown[]) => topologySpy(...args),
     useSurveyModels: (...args: unknown[]) => modelsSpy(...args),
@@ -90,7 +87,9 @@ function show(
     models?: unknown[];
   } = {},
 ) {
-  topologySpy.mockReturnValue({ data, isLoading, isError, error: isError ? readError : null, refetch: readRefetch });
+  // The route's answer wraps the figures; a cave never measured is answered with `topology: null`.
+  const answer = isError ? undefined : { caveId: 'cave-1', topology: data ?? null };
+  topologySpy.mockReturnValue({ data: answer, isLoading, isError, error: isError ? readError : null, refetch: readRefetch });
   modelsSpy.mockReturnValue({ data: models });
   return render(
     <App>
@@ -183,9 +182,9 @@ describe('CaveTopologyPanel', () => {
   });
 
   it('draws nothing at all when the figures are refused or were never measured', () => {
-    // Three answers arrive here as one refusal: a cave the caller may not read, one they may read
-    // but not place exactly, and one whose network has never been measured. A panel of dashes
-    // would be a claim about the cave rather than about what is known.
+    // Two answers arrive here as nothing: a refusal (a cave the caller may not read) and an answer
+    // with no figures (a network never measured). A panel of dashes would be a claim about the
+    // cave rather than about what is known.
     const { container } = show(undefined, { isError: true });
     expect(container.textContent).toBe('');
 
@@ -194,27 +193,16 @@ describe('CaveTopologyPanel', () => {
     expect(notMeasured.container.textContent).toBe('');
   });
 
-  it('asks nothing of the server for a cave with no survey that could have been measured', () => {
-    // Most caves have never had a survey file uploaded, and the route answers those the same way
-    // it answers a caller who may not place the cave: not found. Asking anyway would put a failed
-    // request — and so an error on the browser console — on the page of nearly every cave in the
-    // application, which is exactly what buries the errors that mean something.
+  it('asks about every cave, because a reader kept from its position is shown no uploads', () => {
+    // The figures carry no position, so they are answered to anyone who may read the cave. Such a
+    // reader's list of uploads is empty, so the list cannot decide whether to ask; and a cave with
+    // nothing measured is answered with no figures rather than refused, so asking costs no error.
     show(undefined, { models: [] });
-    expect(topologySpy).toHaveBeenLastCalledWith('cave-1', false);
+    expect(topologySpy).toHaveBeenLastCalledWith('cave-1');
 
     cleanup();
-    // A wall mesh has no passage network behind it, and a reading still queued has stored nothing.
-    show(undefined, {
-      models: [
-        { id: 'm-2', name: 'Walls', status: 'ready', format: 'stl' },
-        { id: 'm-3', name: 'Queued re-export', status: 'pending', format: 'survex3d' },
-      ],
-    });
-    expect(topologySpy).toHaveBeenLastCalledWith('cave-1', false);
-
-    cleanup();
-    show(branchwork);
-    expect(topologySpy).toHaveBeenLastCalledWith('cave-1', true);
+    show(branchwork, { models: [] });
+    expect(cell('Independent loops')).toContain('0');
   });
 
   it('shows the spread over every direction in space beside the flat one', () => {
@@ -226,6 +214,11 @@ describe('CaveTopologyPanel', () => {
     // Read before the figure existed: a dash, never a nought.
     show({ ...branchwork, orientationEntropy3D: null });
     expect(cell('Evenness of passage directions in space')).toContain('—');
+  });
+
+  it('names no upload to a reader who is shown none', () => {
+    show(branchwork, { models: [] });
+    expect(screen.queryByText(/model-1/)).toBeNull();
   });
 
   it('separates a maze from a branchwork on the figures a reader can see', () => {

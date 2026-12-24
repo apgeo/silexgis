@@ -21,11 +21,10 @@ vi.mock('./client.ts', () => ({
 const hooks = await import('./hooks.ts');
 
 /**
- * A cave's passage network is a figure the server refuses outright when the cave has no read line
- * plot, and the panel that shows it asks only of a cave that has one — a rule it works out from
- * the list of uploads. Deleting the cave's only survey used to invalidate the figure in the same
- * breath as the list, so the figure was fetched again before the panel had rendered a list with
- * nothing on it, and the refusal went to the console of a page that had done nothing wrong.
+ * A cave's passage network is read back from its current survey, and deleting a survey changes
+ * which survey that is — or leaves none. Either way the figures on the page are about a file that
+ * has gone, so they are asked for again; with no survey left the answer is "no figures", which
+ * takes them off the page.
  */
 const LIST = '/api/v1/caves/{caveId}/survey-models';
 const NETWORK = '/api/v1/caves/{id}/topology';
@@ -44,10 +43,10 @@ function harness() {
   return { wrapper };
 }
 
-/** The panel's own rule: the list decides whether the network is asked about at all. */
+/** What the cave's page holds: its uploads, its network, and the delete. */
 function useCavePage() {
   const models = hooks.useSurveyModels('cave-1');
-  const network = hooks.useCaveTopology('cave-1', hooks.caveHasMeasurableSurvey(models.data));
+  const network = hooks.useCaveTopology('cave-1');
   const remove = hooks.useDeleteSurveyModel();
   return { models, network, remove };
 }
@@ -60,7 +59,9 @@ beforeEach(() => {
   get.mockReset();
   del.mockReset();
   get.mockImplementation((path: string) =>
-    path === LIST ? answers(uploads) : answers({ surveyModelId: uploads[0]?.id ?? null }),
+    path === LIST
+      ? answers(uploads)
+      : answers({ caveId: 'cave-1', topology: uploads[0] ? { surveyModelId: uploads[0].id } : null }),
   );
   del.mockImplementation((_path: string, init: { params: { path: { id: string } } }) => {
     uploads = uploads.filter((upload) => upload.id !== init.params.path.id);
@@ -69,7 +70,7 @@ beforeEach(() => {
 });
 
 describe('deleting a survey', () => {
-  it('does not ask about the network of a cave whose last survey has just gone', async () => {
+  it('takes the figures off the page when the last survey has gone', async () => {
     uploads = [survey('only')];
     const { wrapper } = harness();
     const page = renderHook(() => useCavePage(), { wrapper });
@@ -79,10 +80,10 @@ describe('deleting a survey', () => {
       await page.result.current.remove.mutateAsync({ id: 'only', caveId: 'cave-1' });
     });
 
-    // The list is asked again and comes back empty; the network is not asked about at all.
+    // The list is asked again and comes back empty; the network is asked again and has no figures.
     await waitFor(() => expect(page.result.current.models.data).toEqual([]));
-    expect(readsOf(NETWORK)).toBe(1);
-    expect(page.result.current.network.data).toBeUndefined();
+    await waitFor(() => expect(readsOf(NETWORK)).toBe(2));
+    await waitFor(() => expect(page.result.current.network.data?.topology).toBeNull());
   });
 
   it('asks again when another survey is left to answer', async () => {
@@ -98,7 +99,7 @@ describe('deleting a survey', () => {
     // The cave is now measured from the survey that is left, so the figure is read again.
     await waitFor(() => expect(readsOf(NETWORK)).toBe(2));
     await waitFor(() =>
-      expect(page.result.current.network.data).toEqual({ surveyModelId: 'second' }),
+      expect(page.result.current.network.data?.topology).toEqual({ surveyModelId: 'second' }),
     );
   });
 });
