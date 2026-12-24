@@ -177,13 +177,17 @@ public static class CaveQrPublicationEndpoints
             return (null, ApiProblems.NotFound(CaveNotFoundCode));
         }
 
+        // Read before Share: publishing shows the cave to whoever scans the code, so nobody
+        // publishes one they may not see themselves — and it is not disclosed to them at all.
+        if (!(await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed)
+        {
+            return (null, ApiProblems.NotFound(CaveNotFoundCode));
+        }
+
+        // Readable but not shareable is a refusal the caller can do something about.
         if (!(await access.DecideAsync(ctx, AccessAction.Share, cave, ct)).Allowed)
         {
-            // Readable but not shareable is a refusal the caller can do something about;
-            // unreadable is not disclosed at all.
-            return (null, (await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed
-                ? ApiProblems.Forbidden()
-                : ApiProblems.NotFound(CaveNotFoundCode));
+            return (null, ApiProblems.Forbidden());
         }
 
         return (cave, null);

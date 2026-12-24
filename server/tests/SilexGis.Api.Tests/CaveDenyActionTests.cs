@@ -101,6 +101,72 @@ public sealed class CaveDenyActionTests(PostgresFixture postgres) : IAsyncLifeti
         (await world.DeniedEditor.GetAsync($"/api/v1/stats/caves/{world.Cave}/export")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    // ---- links that need no account -----------------------------------------------------------------
+
+    [Fact]
+    public async Task No_link_is_made_to_the_cave_or_its_entrance_by_somebody_it_is_denied_to()
+    {
+        foreach (var feature in new[] { world.Cave, world.Entrance })
+        {
+            foreach (var mode in new[] { "public", "requiresLogin" })
+            {
+                (await world.DeniedEditor.PostAsJsonAsync($"/api/v1/features/{feature}/shares", new { mode, includeSubtree = true }))
+                    .StatusCode.ShouldBe(HttpStatusCode.NotFound, mode);
+                (await world.Bystander.PostAsJsonAsync($"/api/v1/features/{feature}/shares", new { mode, includeSubtree = true }))
+                    .StatusCode.ShouldBe(HttpStatusCode.Created, mode);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task The_codes_printed_in_the_cave_are_not_opened_by_somebody_it_is_denied_to()
+    {
+        var route = $"/api/v1/caves/{world.Cave}/qr-publication";
+        (await world.DeniedEditor.PostAsync(route, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await world.DeniedEditor.GetAsync(route)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        (await world.Bystander.PostAsync(route, null)).IsSuccessStatusCode.ShouldBeTrue();
+        (await world.DeniedEditor.DeleteAsync(route)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var open = await CaveDenyWorld.ReadJsonAsync(await world.Bystander.GetAsync(route));
+        open.ToString().ShouldNotBeEmpty();
+    }
+
+    /// <summary>
+    /// A link to something above the cave gives what its maker may read: made by the denied editor
+    /// it leaves the cave out, made by somebody else it holds it — and once the cave is denied to
+    /// that person too, their old link stops giving it.
+    /// </summary>
+    [Fact]
+    public async Task A_link_to_an_area_above_the_cave_gives_only_what_its_maker_may_read_now()
+    {
+        var area = await AreaAboveTheCaveAsync();
+        var (makerId, maker) = await world.UserAsync(GlobalRoles.Editor, "mkr");
+        var ofDenied = await PublicLinkAsync(world.DeniedEditor, area);
+        var ofMaker = await PublicLinkAsync(maker, area);
+
+        (await NamedByAsync(ofDenied)).ShouldBe([]);
+        (await NamedByAsync(ofMaker)).ShouldBe([world.Cave, world.Entrance], ignoreOrder: true);
+
+        await world.DenyAsync(makerId, world.Cave);
+        (await NamedByAsync(ofMaker)).ShouldBe([]);
+
+        // An allow on the part still outranks the cave's deny, but what hangs below something the
+        // maker may not read hangs on nothing in the answer.
+        await world.EntryAsync(makerId, AccessEffect.Allow, AccessDomain.Features, AccessAction.Read, world.Entrance);
+        (await NamedByAsync(ofMaker)).ShouldNotContain(world.Cave);
+
+        // The link to the cave itself, made while its maker could read it, stops when it is denied
+        // to them, and one made by somebody else goes on.
+        var (secondId, second) = await world.UserAsync(GlobalRoles.Editor, "mk2");
+        var ownLink = await PublicLinkAsync(second, world.Cave);
+        var otherLink = await PublicLinkAsync(world.Bystander, world.Cave);
+        using var visitor = world.Factory.CreateClient();
+        (await visitor.GetAsync($"/api/v1/shared/features/{ownLink}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await world.DenyAsync(secondId, world.Cave);
+        (await visitor.GetAsync($"/api/v1/shared/features/{ownLink}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await visitor.GetAsync($"/api/v1/shared/features/{otherLink}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------
 
     private static Guid? IdOrNull(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetGuid();
