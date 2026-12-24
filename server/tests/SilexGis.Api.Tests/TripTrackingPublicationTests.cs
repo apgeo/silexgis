@@ -319,6 +319,12 @@ public sealed class TripTrackingPublicationTests : IAsyncLifetime, IDisposable, 
         await SetCaveReadDenyAsync(guideId, earlierCave, deny: true);
         var replaced = await guide.PostAsync($"{Shares(trip)}/{shareId}/replace", null);
         replaced.StatusCode.ShouldBe(HttpStatusCode.Forbidden, await replaced.Content.ReadAsStringAsync());
+
+        // Once the earlier cave's position is protected the page leaves its station out, so the
+        // page shows nothing of it, and who may read it is no longer asked.
+        await SetLocationProtectedAsync(earlierCave, true);
+        var without = await guide.PostAsync($"{Shares(trip)}/{shareId}/replace", null);
+        without.IsSuccessStatusCode.ShouldBeTrue(await without.Content.ReadAsStringAsync());
     }
 
     /// <summary>
