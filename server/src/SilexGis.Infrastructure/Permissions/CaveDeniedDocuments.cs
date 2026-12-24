@@ -107,6 +107,7 @@ internal static class CaveDeniedDocuments
     {
         var versions = db.DocumentVersions.IgnoreQueryFilters();
         var files = db.StoredFiles.IgnoreQueryFilters();
+        var uploads = db.SurveyUploads.IgnoreQueryFilters();
 
         // Attachments hang on the current revision's file and move with a new revision.
         var attached =
@@ -116,6 +117,25 @@ internal static class CaveDeniedDocuments
             where v.IsCurrent
             select new Tie { DocumentId = v.DocumentId, FeatureId = a.FeatureId };
 
-        return attached;
+        var sources =
+            from s in db.SurveySources.IgnoreQueryFilters()
+            select new Tie { DocumentId = s.DocumentId, FeatureId = s.CaveFeatureId };
+
+        var byBatch =
+            from d in db.Documents.IgnoreQueryFilters()
+            where d.UploadBatchId != null
+            join u in uploads on d.UploadBatchId!.Value equals u.UploadBatchId
+            select new Tie { DocumentId = d.Id, FeatureId = u.CaveFeatureId };
+
+        var uploadFiles =
+            from uf in db.SurveyUploadFiles.IgnoreQueryFilters()
+            where uf.DocumentId != null
+            join u in uploads on uf.SurveyUploadId equals u.Id
+            select new Tie { DocumentId = uf.DocumentId!.Value, FeatureId = u.CaveFeatureId };
+
+        return attached
+            .Concat(sources)
+            .Concat(byBatch)
+            .Concat(uploadFiles);
     }
 }

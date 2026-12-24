@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Dapper;
@@ -12,6 +13,8 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -272,6 +275,38 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
 
     // ---- documents a column ties to the cave ------------------------------------------------
 
+    [Fact]
+    public async Task A_survey_source_and_a_drawing_a_survey_upload_stored_are_not_found_and_not_listed()
+    {
+        var source = await StoredDocumentAsync("source");
+        var drawing = await StoredDocumentAsync("drawing");
+        var listed = await StoredDocumentAsync("listed");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.SurveySources.Add(new SurveySource
+            {
+                CaveFeatureId = cave,
+                DocumentId = source.DocumentId,
+                Name = "Invented source",
+                OriginalFileName = "invented.th",
+            });
+
+            var upload = SurveyUploadOfTheCave(db);
+            db.SurveyUploadFiles.Add(new SurveyUploadFile
+            {
+                SurveyUploadId = upload.Id,
+                Name = "listed.th",
+                DocumentId = listed.DocumentId,
+            });
+            await db.SaveChangesAsync();
+            await db.Documents.Where(d => d.Id == drawing.DocumentId)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.UploadBatchId, upload.UploadBatchId));
+        }
+
+        await ExpectWithheldAsync(source, drawing, listed);
+    }
+
     // ---- the three forms of the rule ----------------------------------------------------------
 
     /// <summary>
@@ -366,6 +401,25 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         }
     }
 
+    /// <summary>A survey upload of the cave, with the survey and the upload batch it needs, added unsaved.</summary>
+    private SurveyUpload SurveyUploadOfTheCave(SilexGisDbContext db)
+    {
+        var survey = new CaveSurvey { CaveFeatureId = cave, Title = $"Invented survey {Guid.NewGuid():N}" };
+        var batch = new UploadBatch { StartedByUserId = ownerId };
+        var upload = new SurveyUpload
+        {
+            SurveyTitle = $"Invented upload {marker}",
+            CaveFeatureId = cave,
+            CaveSurveyId = survey.Id,
+            UploadBatchId = batch.Id,
+            RequestedBy = ownerId,
+        };
+        db.CaveSurveys.Add(survey);
+        db.UploadBatches.Add(batch);
+        db.SurveyUploads.Add(upload);
+        return upload;
+    }
+
     private async Task<Stored> AttachedDocumentAsync(string fileName, Guid first, Guid? second = null, string? text = null)
     {
         var file = await UploadAsync(fileName, Encoding.UTF8.GetBytes(text ?? $"invented {fileName} {Guid.NewGuid():N}"), "text/plain");
@@ -407,6 +461,29 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         var payload = await response.Content.ReadAsStringAsync();
         response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
         return JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+    }
+
+    /// <summary>A survey-shaped document stored the way the survey and pipeline writers store one.</summary>
+    private async Task<Stored> StoredDocumentAsync(string name)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var store = scope.ServiceProvider.GetRequiredService<IFileStore>();
+        var bytes = Encoding.UTF8.GetBytes($"invented survey file {name} {Guid.NewGuid():N}");
+        string path;
+        await using (var content = new MemoryStream(bytes))
+        {
+            path = await store.SaveAsync(content, ".lox");
+        }
+
+        var created = scope.ServiceProvider.GetRequiredService<DocumentWriteService>().Create(
+            new StoredContent(path, name + ".lox", "application/octet-stream", bytes.Length,
+                Convert.ToHexStringLower(SHA256.HashData(bytes)), FileKind.Survey),
+            $"{name} {marker}",
+            ownerId,
+            ownerId);
+        await db.SaveChangesAsync();
+        return await OpenToEveryAccountAsync(created.File.Id);
     }
 
     /// <summary>
