@@ -697,7 +697,7 @@ public sealed class WorkerLoopTests
         using var stage = new WorkerStage(server, runner);
         stage.Compiler.Answers = false;
         using var stop = new CancellationTokenSource();
-        var running = stage.Loop.RunAsync(stop.Token);
+        var running = Task.Run(() => stage.Loop.RunAsync(stop.Token), CancellationToken.None);
 
         await WorkerBeats.UntilAsync(() => stage.Compiler.Asked > 5);
         server.Calls.ShouldBeEmpty();
@@ -725,7 +725,7 @@ public sealed class WorkerLoopTests
             return null;
         };
         using var stop = new CancellationTokenSource();
-        var running = stage.Loop.RunAsync(stop.Token);
+        var running = Task.Run(() => stage.Loop.RunAsync(stop.Token), CancellationToken.None);
 
         await WorkerBeats.UntilAsync(() => stage.Compiler.Asked > 10);
         await stop.CancelAsync();

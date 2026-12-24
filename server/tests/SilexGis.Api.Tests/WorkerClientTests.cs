@@ -117,7 +117,7 @@ public sealed class WorkerClientTests : IDisposable
         server.Answer = _ => new ReceiverAnswer(status, Location: elsewhere.BaseUrl + "/api/v1/pipeline-workers/hello");
         using var client = new WorkerClient(new Uri(server.BaseUrl), WorkerServerHandler.Token, WorkerClient.Handler(), Settings(), log.For<WorkerClient>());
 
-        var refused = await Should.ThrowAsync<WorkerRefusedException>(() => client.HelloAsync(Announcement(), CancellationToken.None));
+        var refused = await Should.ThrowAsync<WorkerRefusedException>(() => client.HelloAsync(Announcement(), CancellationToken.None, tries: 1));
 
         refused.Status.ShouldBe(status);
         server.Received.ShouldHaveSingleItem().Headers["Authorization"].ShouldBe("Bearer " + WorkerServerHandler.Token);

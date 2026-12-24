@@ -389,7 +389,11 @@ public sealed class WorkerCommandTests : IDisposable
             values[name.Contains(':', StringComparison.Ordinal) ? name : "Worker:" + name] = value;
         }
 
-        return await WorkerCommand.RunAsync(
+        // On a thread of its own and told to stop after a while: a program that should have refused and
+        // did not would otherwise work for ever, on a server that answers without ever waiting.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        stop.CancelAfter(TimeSpan.FromSeconds(30));
+        return await Task.Run(() => WorkerCommand.RunAsync(
             args,
             new WorkerCommandContext(new ConfigurationBuilder().AddInMemoryCollection(values).Build(), output, error)
             {
@@ -399,7 +403,7 @@ public sealed class WorkerCommandTests : IDisposable
                 {
                     CompilerPause = TimeSpan.FromMilliseconds(5),
                     CompilerWait = TimeSpan.FromMilliseconds(50),
-                    IdlePause = TimeSpan.Zero,
+                    IdlePause = TimeSpan.FromMilliseconds(1),
                     OneShotTries = 2,
                 },
                 Logging = logging => logging.ClearProviders().AddProvider(log),
@@ -412,6 +416,6 @@ public sealed class WorkerCommandTests : IDisposable
                     }
                 },
             },
-            stopping).WaitAsync(TimeSpan.FromSeconds(90));
+            stop.Token), CancellationToken.None);
     }
 }

@@ -541,7 +541,7 @@ internal sealed class WorkerStage : IDisposable
             HeartbeatPause = Beats.PauseAsync,
             CompilerPause = TimeSpan.FromMilliseconds(5),
             CompilerWait = TimeSpan.FromMilliseconds(50),
-            IdlePause = TimeSpan.Zero,
+            IdlePause = TimeSpan.FromMilliseconds(1),
             OneShotTries = 2,
             StopGrace = TimeSpan.FromSeconds(20),
             StopReport = TimeSpan.FromSeconds(5),
@@ -579,7 +579,9 @@ internal sealed class WorkerStage : IDisposable
     public async Task<int> RunUntilAsync(Task enough)
     {
         using var stop = new CancellationTokenSource();
-        var running = Loop.RunAsync(stop.Token);
+        // On a thread of its own: a stand-in answers without ever waiting, and a loop that meets nothing
+        // to wait for would not come back to its caller.
+        var running = Task.Run(() => Loop.RunAsync(stop.Token), CancellationToken.None);
         await Task.WhenAny(running, enough).WaitAsync(TimeSpan.FromSeconds(60));
         await stop.CancelAsync();
         return await running.WaitAsync(TimeSpan.FromSeconds(60));
