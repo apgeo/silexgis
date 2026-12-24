@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState, type HTMLAttributes } from 'react';
 import { CodeOutlined } from '@ant-design/icons';
-import { Alert, App, Card, Descriptions, Empty, Flex, Input, Modal, Skeleton, Table, Tag, Typography } from 'antd';
+import { Alert, App, Card, Descriptions, Empty, Flex, Input, Modal, Skeleton, Table, Tag, Tooltip, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../api/client.ts';
 import {
   useDeleteGitHostedRepository,
   useGitServerAdmin,
+  useReleaseGitHostedRepository,
   useRemoveGitHostedRepositoryCave,
   useSyncGitServer,
   type GitHostedRepositoryState,
@@ -35,7 +36,8 @@ const STATE_COLOURS: Record<GitHostedRepositoryState, string | undefined> = {
 
 type Confirming =
   | { kind: 'delete'; repository: GitServerRepository }
-  | { kind: 'releaseCave'; repository: GitServerRepository; cave: GitServerCave };
+  | { kind: 'releaseCave'; repository: GitServerRepository; cave: GitServerCave }
+  | { kind: 'resume'; repository: GitServerRepository };
 
 /**
  * The installation's own git server, for a full administrator: whether it answers, its version,
@@ -190,7 +192,18 @@ function ServerView({ state }: { state: GitServerAdmin }) {
             },
             {
               title: t('gitAccess.admin.columns.state'),
-              render: (_, repository) => <Tag color={STATE_COLOURS[repository.state]}>{t(STATE_KEYS[repository.state])}</Tag>,
+              render: (_, repository) => (
+                <Flex gap={4} wrap>
+                  <Tag color={STATE_COLOURS[repository.state]}>{t(STATE_KEYS[repository.state])}</Tag>
+                  {repository.heldAt && (
+                    <Tooltip title={t('gitAccess.admin.heldExplain')}>
+                      <Tag color="error" data-testid="git-server-held">
+                        {t('gitAccess.admin.held')}
+                      </Tag>
+                    </Tooltip>
+                  )}
+                </Flex>
+              ),
             },
             {
               title: t('gitAccess.admin.columns.links'),
@@ -255,12 +268,20 @@ function ServerView({ state }: { state: GitServerAdmin }) {
             },
             {
               title: <HiddenTitle>{t('a11y.actionsColumn')}</HiddenTitle>,
-              render: (_, repository) =>
-                repositoryDeletable(repository) && (
-                  <Button size="small" danger onClick={() => setConfirming({ kind: 'delete', repository })} data-testid="git-server-delete">
-                    {t('gitAccess.admin.delete')}
-                  </Button>
-                ),
+              render: (_, repository) => (
+                <Flex gap={4} wrap>
+                  {repository.heldAt && (
+                    <Button size="small" onClick={() => setConfirming({ kind: 'resume', repository })} data-testid="git-server-resume">
+                      {t('gitAccess.admin.resumeAction')}
+                    </Button>
+                  )}
+                  {repositoryDeletable(repository) && (
+                    <Button size="small" danger onClick={() => setConfirming({ kind: 'delete', repository })} data-testid="git-server-delete">
+                      {t('gitAccess.admin.delete')}
+                    </Button>
+                  )}
+                </Flex>
+              ),
             },
           ]}
         />
@@ -290,15 +311,19 @@ function ConfirmByName({ confirming, onClose }: { confirming: Confirming; onClos
   const { message } = App.useApp();
   const remove = useDeleteGitHostedRepository();
   const release = useRemoveGitHostedRepositoryCave();
+  const resume = useReleaseGitHostedRepository();
   const [typed, setTyped] = useState('');
   const { repository } = confirming;
-  const busy = remove.isPending || release.isPending;
+  const busy = remove.isPending || release.isPending || resume.isPending;
 
   const go = async () => {
     try {
       if (confirming.kind === 'delete') {
         await remove.mutateAsync({ name: repository.name, confirm: typed });
         message.success(t('gitAccess.admin.deleted'));
+      } else if (confirming.kind === 'resume') {
+        await resume.mutateAsync({ name: repository.name, confirm: typed });
+        message.success(t('gitAccess.admin.resumed'));
       } else {
         await release.mutateAsync({ name: repository.name, caveId: confirming.cave.caveId, confirm: typed });
         message.success(t('gitAccess.admin.caveReleased'));
@@ -315,11 +340,19 @@ function ConfirmByName({ confirming, onClose }: { confirming: Confirming; onClos
       title={
         confirming.kind === 'delete'
           ? t('gitAccess.admin.deleteTitle', { name: repository.name })
-          : t('gitAccess.admin.releaseCaveTitle', { name: repository.name, cave: confirming.cave.name })
+          : confirming.kind === 'resume'
+            ? t('gitAccess.admin.resumeTitle', { name: repository.name })
+            : t('gitAccess.admin.releaseCaveTitle', { name: repository.name, cave: confirming.cave.name })
       }
       onCancel={onClose}
       onOk={() => void go()}
-      okText={confirming.kind === 'delete' ? t('gitAccess.admin.delete') : t('gitAccess.admin.releaseCaveConfirm')}
+      okText={
+        confirming.kind === 'delete'
+          ? t('gitAccess.admin.delete')
+          : confirming.kind === 'resume'
+            ? t('gitAccess.admin.resumeConfirm')
+            : t('gitAccess.admin.releaseCaveConfirm')
+      }
       okButtonProps={{ danger: true, disabled: typed !== repository.name }}
       confirmLoading={busy}
       destroyOnHidden
@@ -328,7 +361,9 @@ function ConfirmByName({ confirming, onClose }: { confirming: Confirming; onClos
         <Typography.Paragraph style={{ margin: 0 }} data-testid="git-server-confirm-sentence">
           {confirming.kind === 'delete'
             ? t('gitAccess.admin.deleteRepository')
-            : t('gitAccess.admin.releaseCave', { cave: confirming.cave.name })}
+            : confirming.kind === 'resume'
+              ? t('gitAccess.admin.resume')
+              : t('gitAccess.admin.releaseCave', { cave: confirming.cave.name })}
         </Typography.Paragraph>
         <Input
           value={typed}

@@ -36,12 +36,27 @@ public sealed record GitRepositoryAccess(string Name, GitCollaboration Level, IR
 /// account holds on each link as the API would answer it now, and with every cave the repository
 /// has ever held.
 /// </para>
+/// <para>
+/// <b>A database older than the git data holds the repository</b>
+/// (<see cref="GitRepositoryGeneration"/>). The inventory compares each repository's number on the
+/// server with its row's. The server's ahead: the database was restored from an earlier moment, and
+/// the repository may hold surveys of caves the database no longer knows it covered, so the
+/// database's answer could be wider than the contents allow. Such a repository is held — marked for
+/// the administration page, the full administrators told once — and while it is held the run only
+/// takes access away on it, as the database's rule says: collaborators removed or lowered, people
+/// taken off push lists, the repository archived when no link uses it; nobody is added, raised, put
+/// on a push list, and an archived repository is not reopened. A full administrator releases it after
+/// looking. The row's number ahead, or a server that carries none: the git data is older than the
+/// database, which then knows at least everything the repository holds, so its answer is never wider
+/// than the contents allow; the server is given the row's number and the run goes on as always.
+/// </para>
 /// </remarks>
 public sealed class GitServerAccessSync(
     SilexGisDbContext db,
     IGitServer server,
     PipelineLinkRights rights,
     GitAccounts accounts,
+    HostedRepositoryGenerations generations,
     IOptions<GitServerOptions> options,
     TimeProvider clock,
     ILogger<GitServerAccessSync> logger)
@@ -51,7 +66,9 @@ public sealed class GitServerAccessSync(
     /// <summary>
     /// Step 0: every repository on the server against the rows. What is not SilexGIS's is closed
     /// and listed; a row whose repository is gone is marked missing, and one that is back is taken
-    /// up again; every repository's size is written to its row.
+    /// up again; every repository's size is written to its row. A repository whose number on the
+    /// server is ahead of its row's is held; one whose number is behind, or missing, is given the
+    /// row's.
     /// </summary>
     /// <returns>Whether every closure succeeded.</returns>
     public async Task<bool> InventoryAsync(
@@ -63,6 +80,8 @@ public sealed class GitServerAccessSync(
         var rows = await db.GitHostedRepositories.ToListAsync(ct);
         var now = clock.GetUtcNow();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var newer = new List<(string Name, long ServerGeneration)>();
+        var behind = new List<(string Name, long Generation)>();
         foreach (var repository in repositories)
         {
             var row = Ours(repository)
@@ -101,6 +120,22 @@ public sealed class GitServerAccessSync(
                 // whether a link uses it.
                 row.State = GitHostedRepositoryState.Active;
             }
+
+            if (GitRepositoryGeneration.DatabaseIsOlder(row.Generation, repository.Generation))
+            {
+                if (row.HeldAt is null)
+                {
+                    newer.Add((row.Name, repository.Generation!.Value));
+                }
+                else if (repository.Generation > row.HeldServerGeneration)
+                {
+                    row.HeldServerGeneration = repository.Generation;
+                }
+            }
+            else if (row.HeldAt is null && repository.Generation != row.Generation)
+            {
+                behind.Add((row.Name, row.Generation));
+            }
         }
 
         foreach (var row in rows.Where(r => !seen.Contains(r.Name) && r.State != GitHostedRepositoryState.Missing))
@@ -110,6 +145,25 @@ public sealed class GitServerAccessSync(
         }
 
         await db.SaveChangesAsync(ct);
+        if (newer.Count > 0)
+        {
+            await generations.HoldAsync(newer, ct);
+
+            // Held by statement: the rows this context tracks are read again, so that the steps
+            // after this one see the hold.
+            foreach (var row in rows.Where(r => newer.Any(n => n.Name == r.Name)))
+            {
+                await db.Entry(row).ReloadAsync(ct);
+            }
+        }
+
+        foreach (var (name, generation) in behind)
+        {
+            // Not a removal: a number that could not be written now is written by the next run, and
+            // until then the row stays ahead, which is the safe side.
+            await TryAsync(() => server.SetGenerationAsync(name, generation, ct), "write a repository's number");
+        }
+
         await TellUnownedAsync(findings, ct);
         return done;
     }
@@ -224,13 +278,23 @@ public sealed class GitServerAccessSync(
         GitHostedRepository row, IReadOnlyList<GitAccount> accountRows, long? service, GitServerFindingsBuilder findings, CancellationToken ct)
     {
         var links = await LinksOfAsync(row.Name, ct);
+        var added = 0;
         foreach (var link in links)
         {
-            await HostedRepositoryCaves.RecordAsync(db, link, clock, ct);
+            added += await HostedRepositoryCaves.RecordAsync(db, link, clock, ct);
+        }
+
+        // Held: the git data is newer than the database. Access is only taken away (see the class).
+        var held = row.HeldAt is not null;
+        if (added > 0 && !held)
+        {
+            // The set grew here rather than in a request: the number moves with it, row first.
+            var raised = await generations.RaiseAsync(row.Name, ct);
+            await TryAsync(() => server.SetGenerationAsync(row.Name, raised, ct), "write a repository's number");
         }
 
         var removalsDone = true;
-        if (links.Count > 0 && row.State == GitHostedRepositoryState.Archived)
+        if (links.Count > 0 && row.State == GitHostedRepositoryState.Archived && !held)
         {
             // A link uses it again: an archived repository takes no collaborator and no push. One
             // the server will not unarchive now still has its removals made below, in this run.
@@ -263,7 +327,7 @@ public sealed class GitServerAccessSync(
             }
         }
 
-        foreach (var (account, wanted) in desired.Levels.Where(l => l.Value != GitCollaboration.None).OrderBy(l => l.Key))
+        foreach (var (account, wanted) in desired.Levels.Where(l => l.Value != GitCollaboration.None && !held).OrderBy(l => l.Key))
         {
             if (current.GetValueOrDefault(account) is var level && level < wanted)
             {
@@ -285,8 +349,10 @@ public sealed class GitServerAccessSync(
             return removalsDone;
         }
 
-        foreach (var (branch, wanted) in desired.PushLists.OrderBy(p => p.Key, StringComparer.Ordinal))
+        foreach (var (branch, rule) in desired.PushLists.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
+            // Held, a push list keeps only people already on it whom the rule also lets push.
+            var wanted = held ? await StillOnListAsync(row.Name, branch, rule, ct) : rule;
             var (protectedNow, pushers) = await ProtectAsync(row.Name, branch, wanted, ct);
             removalsDone &= protectedNow;
             findings.PushList(row.Name, branch, pushers);
@@ -331,6 +397,9 @@ public sealed class GitServerAccessSync(
 
         return (true, after!.Pushers.Count);
     }
+
+    private async Task<IReadOnlyList<long>> StillOnListAsync(string name, string branch, IReadOnlyList<long> wanted, CancellationToken ct) =>
+        await server.BranchRuleAsync(name, branch, ct) is { } rule ? [.. wanted.Intersect(rule.Pushers)] : [];
 
     // A rule that protects the branch: it restricts pushes, SilexGIS may push, and nobody may whom
     // the rule does not name. Fewer pushers than wanted is not a breach: nobody can push who should not.

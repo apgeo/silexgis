@@ -273,6 +273,13 @@ public static class MessageTemplateCatalog
     /// <summary>To full administrators: the installation's git server holds repositories SilexGIS did not make, and they were closed.</summary>
     public const string NotifyGitServerUnowned = "notify.git-server-unowned";
 
+    /// <summary>
+    /// To full administrators: hosted repositories on the git server hold data newer than the
+    /// database — the two were restored from different moments — and access to them is only being
+    /// taken away until an administrator releases them.
+    /// </summary>
+    public const string NotifyGitServerHeld = "notify.git-server-held";
+
     /// <summary>The daily summary. Its lines are the other messages' own subjects.</summary>
     public const string NotifyDigest = "notify.digest";
 
@@ -2004,6 +2011,42 @@ public static class MessageTemplateCatalog
 
                     Serverul git conține {count} depozite pe care SilexGIS nu le-a creat. Au fost
                     închise. Vezi pagina serverului git:
+
+                    {siteUrl}
+                    """),
+            }),
+
+        // The database is older than the git data: the repository may hold surveys of caves the
+        // database no longer knows it covered. Names no repository, as the unowned notice does not:
+        // it travels by e-mail, and the page lists them.
+        new(
+            NotifyGitServerHeld,
+            MessageChannel.Email,
+            "To full administrators: repositories on the git server hold data newer than the database; access to them is only being taken away until an administrator releases them.",
+            [AppName, DisplayName, "count", SiteUrl],
+            new Dictionary<string, MessageTemplateText>
+            {
+                ["en"] = new(
+                    "The git server of {appName} holds data newer than its database",
+                    """
+                    Hello {displayName},
+
+                    {count} repositories on the git server hold changes the database does not know
+                    about: the database seems to have been restored from an earlier moment than the
+                    git server. Until an administrator looks and releases them, SilexGIS only takes
+                    access to them away and gives none. See the git server page:
+
+                    {siteUrl}
+                    """),
+                ["ro"] = new(
+                    "Serverul git al {appName} are date mai noi decât baza de date",
+                    """
+                    Bună ziua {displayName},
+
+                    {count} depozite de pe serverul git au modificări pe care baza de date nu le
+                    cunoaște: baza de date pare restaurată dintr-un moment mai vechi decât serverul
+                    git. Până când un administrator le verifică și le eliberează, SilexGIS doar
+                    retrage accesul la ele și nu dă acces nimănui. Vezi pagina serverului git:
 
                     {siteUrl}
                     """),

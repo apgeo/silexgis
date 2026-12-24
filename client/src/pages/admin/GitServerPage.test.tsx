@@ -17,6 +17,7 @@ import { ageText, repositoryDeletable } from '../../components/gitAccess/gitServ
 const sync = vi.fn();
 const deleteRepository = vi.fn();
 const releaseCave = vi.fn();
+const resume = vi.fn();
 let state: GitServerAdmin | undefined;
 let readError: unknown = null;
 
@@ -34,6 +35,7 @@ vi.mock('../../api/hooks.ts', async () => {
     useSyncGitServer: () => ({ mutateAsync: sync, isPending: false }),
     useDeleteGitHostedRepository: () => ({ mutateAsync: deleteRepository, isPending: false }),
     useRemoveGitHostedRepositoryCave: () => ({ mutateAsync: releaseCave, isPending: false }),
+    useReleaseGitHostedRepository: () => ({ mutateAsync: resume, isPending: false }),
   };
 });
 
@@ -50,6 +52,7 @@ const repository = (over: Partial<GitServerRepository> = {}): GitServerRepositor
   caves: [{ caveId: 'c1', name: 'Invented Cave', linked: true, exists: true }],
   hiddenCaves: 0,
   queuedDraftBuilds: 0,
+  heldAt: null,
   ...over,
 });
 
@@ -86,6 +89,7 @@ beforeEach(async () => {
   sync.mockReset().mockResolvedValue(undefined);
   deleteRepository.mockReset().mockResolvedValue(undefined);
   releaseCave.mockReset().mockResolvedValue(undefined);
+  resume.mockReset().mockResolvedValue(undefined);
   state = healthy();
   readError = null;
 });
@@ -199,6 +203,26 @@ describe('the git server page', () => {
     expect(confirm).toBeEnabled();
     fireEvent.click(confirm);
     await waitFor(() => expect(releaseCave).toHaveBeenCalledWith({ name: 'invented-cave', caveId: 'c2', confirm: 'invented-cave' }));
+  });
+
+  it('marks a repository held for data newer than the database, and releases it only with its name typed', async () => {
+    show();
+    expect(screen.queryByTestId('git-server-held')).toBeNull();
+    expect(screen.queryByTestId('git-server-resume')).toBeNull();
+    cleanup();
+
+    resume.mockRejectedValueOnce(new ApiError(409, 'git_server.repository_not_held', 'x'));
+    state = healthy({ repositories: [repository({ heldAt: new Date(Date.now() - 60_000).toISOString() })] });
+    show();
+    expect(screen.getByTestId('git-server-held')).toHaveTextContent("Held: the git server's data is newer than the database");
+    fireEvent.click(screen.getByTestId('git-server-resume'));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Release it' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByTestId('git-server-confirm-name'), { target: { value: 'invented-cave' } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(resume).toHaveBeenCalledWith({ name: 'invented-cave', confirm: 'invented-cave' }));
+    expect(await screen.findByText('This repository is not held.')).toBeInTheDocument();
   });
 
   it('deletes an archived repository no link uses, after its name is typed, and says a refusal in words', async () => {

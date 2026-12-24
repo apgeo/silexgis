@@ -161,3 +161,18 @@ export function useRemoveGitHostedRepositoryCave() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.gitServerAdmin }),
   });
 }
+
+/**
+ * Releases a repository held because the git server's data was found newer than the database: from
+ * then on access to it follows the database again. The repository's name, typed, is the confirmation.
+ */
+export function useReleaseGitHostedRepository() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ name, confirm }: { name: string; confirm: string }) =>
+      unwrapVoid(
+        api.POST('/api/v1/admin/git-server/repositories/{name}/release', { params: { path: { name } }, body: { confirm } }),
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.gitServerAdmin }),
+  });
+}

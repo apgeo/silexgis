@@ -4723,6 +4723,18 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<long>("Generation")
+                        .HasColumnType("bigint")
+                        .HasColumnName("generation");
+
+                    b.Property<DateTimeOffset?>("HeldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("held_at");
+
+                    b.Property<long?>("HeldServerGeneration")
+                        .HasColumnType("bigint")
+                        .HasColumnName("held_server_generation");
+
                     b.Property<long?>("RemoteId")
                         .HasColumnType("bigint")
                         .HasColumnName("remote_id");

@@ -33,14 +33,15 @@ public static class GitServerSql
     /// each one that is not in it yet; one another request added meanwhile is left as it is, and
     /// costs the others nothing.
     /// </summary>
-    public static Task AddRepositoryCavesAsync(
+    /// <returns>How many it added.</returns>
+    public static Task<int> AddRepositoryCavesAsync(
         SilexGisDbContext db, string repository, IReadOnlyCollection<Guid> caveIds, Guid projectId, DateTimeOffset at, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(caveIds);
         if (caveIds.Count == 0)
         {
-            return Task.CompletedTask;
+            return Task.FromResult(0);
         }
 
         var caves = caveIds.Distinct().ToArray();

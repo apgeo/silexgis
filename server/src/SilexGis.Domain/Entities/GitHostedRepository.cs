@@ -27,6 +27,22 @@ public class GitHostedRepository : ITimestamped
 
     public DateTimeOffset? ArchivedAt { get; set; }
 
+    /// <summary>
+    /// The number every change of what the repository covers raises, and that the same request
+    /// writes to the repository on the server (<see cref="GitRepositoryGeneration"/>).
+    /// </summary>
+    public long Generation { get; set; }
+
+    /// <summary>
+    /// Since when the repository is held: the server's number was found ahead of this row's — the
+    /// database is older than the git data — so the reconciliation takes access away on it and gives
+    /// none, until a full administrator has looked and released it. Null: not held.
+    /// </summary>
+    public DateTimeOffset? HeldAt { get; set; }
+
+    /// <summary>The server's number when the repository was held, for the administration page.</summary>
+    public long? HeldServerGeneration { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

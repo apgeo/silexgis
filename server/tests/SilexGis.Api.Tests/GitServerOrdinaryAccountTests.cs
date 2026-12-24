@@ -108,6 +108,26 @@ public sealed partial class GitServerOrdinaryAccountTests(GitServerContainerFixt
         }
     }
 
+    /// <summary>
+    /// The repository's description carries the number that tells a database older than the git data
+    /// (a restore of two different moments); a writer who could change it could hide that.
+    /// </summary>
+    [Fact]
+    public async Task A_writer_cannot_change_the_repositorys_description()
+    {
+        var scene = await SceneAsync();
+        var before = JsonNode.Parse((await scene.SendAsync(HttpMethod.Get, scene.RepositoryPath, scene.ServiceToken, null, Ct)).Body)!["description"]?.GetValue<string>();
+
+        foreach (var credential in new[] { scene.WriterPassword, scene.WriterWriteToken, scene.ReaderWriteToken })
+        {
+            var changed = await scene.SendAsync(HttpMethod.Patch, scene.RepositoryPath, credential, new { description = "silexgis-generation:999999" }, Ct);
+            changed.Succeeded.ShouldBeFalse($"an ordinary account changed the description: {changed}");
+        }
+
+        JsonNode.Parse((await scene.SendAsync(HttpMethod.Get, scene.RepositoryPath, scene.ServiceToken, null, Ct)).Body)!["description"]?.GetValue<string>()
+            .ShouldBe(before);
+    }
+
     [Fact]
     public async Task A_writer_cannot_transfer_the_repository_or_add_a_collaborator_to_it()
     {

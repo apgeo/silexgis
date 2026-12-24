@@ -26,7 +26,7 @@ internal sealed class FakeGitServer : IGitServer
     // The calls that only read.
     private static readonly HashSet<string> Reads =
     [
-        nameof(InfoAsync), nameof(ListUsersAsync), nameof(ListTokensAsync), nameof(ListAllRepositoriesAsync),
+        nameof(InfoAsync), nameof(ListUsersAsync), nameof(ListTokensAsync), nameof(ListAllRepositoriesAsync), nameof(RepositoryAsync),
         nameof(ListCollaboratorsAsync), nameof(BranchRuleAsync), nameof(ListPushesAsync),
     ];
 
@@ -230,11 +230,45 @@ internal sealed class FakeGitServer : IGitServer
                 throw new GitServerException(GitServerFailure.Conflict, 409);
             }
 
-            var repository = new GitRemoteRepository(nextId++, Organization, name, Private: true, Archived: false, Fork: false, Empty: true, SizeBytes: 0);
+            // The real server answers an empty description, not none.
+            var repository = new GitRemoteRepository(
+                nextId++, Organization, name, Private: true, Archived: false, Fork: false, Empty: true, SizeBytes: 0, Description: string.Empty);
             repositories[key] = repository;
             collaborators[key] = [];
             return repository;
         });
+
+    public Task<GitRemoteRepository> RepositoryAsync(string name, CancellationToken ct) =>
+        Run(nameof(RepositoryAsync), () => repositories[Own(name)]);
+
+    public Task SetGenerationAsync(string name, long generation, CancellationToken ct) => Run(nameof(SetGenerationAsync), () =>
+    {
+        var key = Own(name);
+        repositories[key] = repositories[key] with { Description = GitRepositoryGeneration.Describe(generation) };
+        return true;
+    });
+
+    /// <summary>
+    /// A repository's description as it is on the server — what a git volume restored from another
+    /// moment than the database carries, or what somebody wrote there by hand.
+    /// </summary>
+    public void Describe(string name, string? description)
+    {
+        lock (gate)
+        {
+            var key = Organization + "/" + name;
+            repositories[key] = repositories[key] with { Description = description };
+        }
+    }
+
+    /// <summary>The number a repository of the organisation carries on the server, or null.</summary>
+    public long? GenerationOf(string name)
+    {
+        lock (gate)
+        {
+            return repositories[Organization + "/" + name].Generation;
+        }
+    }
 
     public Task SetArchivedAsync(string name, bool archived, CancellationToken ct) => Run(nameof(SetArchivedAsync), () =>
     {

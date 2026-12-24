@@ -26,6 +26,9 @@ public static class GitAccessCodes
     public const string CaveStillLinked = "git_server.cave_still_linked";
     public const string ConfirmationMismatch = "git_server.confirmation_mismatch";
 
+    /// <summary>A release asked of a hosted repository that is not held.</summary>
+    public const string RepositoryNotHeld = "git_server.repository_not_held";
+
     public const string AccountExists = "git_account.exists";
     public const string AccountNotFound = "git_account.not_found";
     public const string AccountNameTaken = "git_account.name_taken";

@@ -57,6 +57,16 @@ public interface IGitServer
 
     Task SetArchivedAsync(string name, bool archived, CancellationToken ct);
 
+    /// <summary>One repository of the organisation, as the inventory lists it.</summary>
+    Task<GitRemoteRepository> RepositoryAsync(string name, CancellationToken ct);
+
+    /// <summary>
+    /// Writes the repository's number (<see cref="GitRepositoryGeneration"/>) to its description —
+    /// a field only an administrator of the repository can change, which on SilexGIS's server is the
+    /// service account alone.
+    /// </summary>
+    Task SetGenerationAsync(string name, long generation, CancellationToken ct);
+
     Task DeleteRepositoryAsync(string name, CancellationToken ct);
 
     /// <summary>A repository SilexGIS did not make: made private, its collaborators removed; never deleted.</summary>
@@ -101,7 +111,11 @@ public sealed record GitRemoteToken(long Id, string Name, string LastEight, IRea
 
 /// <summary>A repository on the server, whoever owns it.</summary>
 public sealed record GitRemoteRepository(
-    long Id, string Owner, string Name, bool Private, bool Archived, bool Fork, bool Empty, long SizeBytes);
+    long Id, string Owner, string Name, bool Private, bool Archived, bool Fork, bool Empty, long SizeBytes, string? Description = null)
+{
+    /// <summary>The number its description carries (<see cref="GitRepositoryGeneration"/>), or null.</summary>
+    public long? Generation => GitRepositoryGeneration.Read(Description);
+}
 
 /// <summary>
 /// A branch's rule as the server holds it: the accounts on its push list besides the service account,

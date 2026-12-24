@@ -109,6 +109,10 @@ public sealed record GitServerAdminDto(
 /// </summary>
 /// <param name="OverFetchLimit">It is larger than one build may fetch.</param>
 /// <param name="QueuedDraftBuilds">Builds of its drafts waiting to run; always 0 on an installation without drafts.</param>
+/// <param name="HeldAt">
+/// Since when it is held: the git server's data was found newer than the database's for it, so
+/// access to it is only being taken away until a full administrator releases it. Null: not held.
+/// </param>
 public sealed record GitServerRepositoryDto(
     string Name,
     GitHostedRepositoryState State,
@@ -119,7 +123,8 @@ public sealed record GitServerRepositoryDto(
     int HiddenLinks,
     IReadOnlyList<GitServerCaveDto> Caves,
     int HiddenCaves,
-    int QueuedDraftBuilds);
+    int QueuedDraftBuilds,
+    DateTimeOffset? HeldAt);
 
 /// <summary>A link that builds a hosted repository.</summary>
 public sealed record GitServerLinkDto(Guid ProjectId, string Name, Guid CaveId, string Branch, bool ProtectBranch);

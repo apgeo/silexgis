@@ -10,6 +10,7 @@ public static partial class GitServerRegistration
     public static IServiceCollection AddGitServerRepositories(this IServiceCollection services)
     {
         services.AddScoped<HostedRepositories>();
+        services.AddScoped<HostedRepositoryGenerations>();
         services.AddScoped<GitServerAccessSync>();
         services.AddScoped<GitServerStaleness>();
         services.AddScoped<Pipelines.PipelineLinkRights>();

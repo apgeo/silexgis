@@ -34,6 +34,7 @@ public sealed class HostedRepositories(
     SilexGisDbContext db,
     IGitServer server,
     GitServerSyncQueue sync,
+    HostedRepositoryGenerations generations,
     IOptions<GitServerOptions> options,
     TimeProvider clock,
     ILogger<HostedRepositories> logger)
@@ -115,7 +116,8 @@ public sealed class HostedRepositories(
         }
 
         var now = clock.GetUtcNow();
-        var row = new GitHostedRepository { Name = name, CreatedBy = createdBy };
+        // Its first number, written to the repository with it below.
+        var row = new GitHostedRepository { Name = name, CreatedBy = createdBy, Generation = 1 };
         db.GitHostedRepositories.Add(row);
         db.GitHostedRepositoryCaves.Add(new GitHostedRepositoryCave
         {
@@ -156,6 +158,16 @@ public sealed class HostedRepositories(
             logger.LogWarning("A new hosted repository's branch rule could not be set ({Failure}, {Status})", e.Failure, e.Status);
             await UndoAsync(name, ct);
             return new(null, GitAccessCodes.ServerUnreachable);
+        }
+
+        try
+        {
+            await server.SetGenerationAsync(name, row.Generation, ct);
+        }
+        catch (GitServerException e)
+        {
+            // The row is ahead of the server, the safe side: the reconciliation writes the number.
+            logger.LogWarning("A new hosted repository's number could not be written now ({Failure})", e.Failure);
         }
 
         return new(row, null);
@@ -255,6 +267,8 @@ public sealed class HostedRepositories(
             await db.SaveChangesAsync(ct);
         }
 
+        // One link fewer is a change of what the repository covers.
+        await generations.ChangedAsync(name, ct);
         await sync.NowAsync(ct);
     }
 
@@ -296,14 +310,15 @@ public static class HostedRepositoryCaves
     /// repository closed to whoever cannot place it. A binding whose cave was purged names no cave
     /// and adds nothing. Never removes.
     /// </summary>
-    public static async Task RecordAsync(SilexGisDbContext db, PipelineProject project, TimeProvider clock, CancellationToken ct)
+    /// <returns>How many caves it added.</returns>
+    public static async Task<int> RecordAsync(SilexGisDbContext db, PipelineProject project, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(clock);
         if (project.HostedRepository is not { } name)
         {
-            return;
+            return 0;
         }
 
         var caves = (await PipelineCaves.HeldByBuildAsync(db, project, ct)).Where(c => c != PipelineCaves.GoneCave).ToList();
@@ -313,7 +328,7 @@ public static class HostedRepositoryCaves
             .ToListAsync(ct);
         // Another request may record one of them meanwhile: the set holds it either way, and the
         // others are recorded all the same.
-        await GitServerSql.AddRepositoryCavesAsync(
+        return await GitServerSql.AddRepositoryCavesAsync(
             db, name, [.. caves.Where(c => !known.Contains(c))], project.Id, clock.GetUtcNow(), ct);
     }
 
