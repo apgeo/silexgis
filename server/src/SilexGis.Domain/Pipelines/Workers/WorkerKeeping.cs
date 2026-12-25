@@ -72,6 +72,20 @@ public static class WorkerStepName
     public static string Suffix(Guid workerId) => "#" + workerId.ToString("N")[^8..];
 
     public static string Of(string name, Guid workerId) => Prefix + name + Suffix(workerId);
+
+    /// <summary>
+    /// The worker's name alone, as <see cref="Of"/> wrote it, for whoever reads the build; null for
+    /// anything else a step's row may hold, such as a runner of this installation. Taken from both
+    /// ends: a name may hold either mark itself.
+    /// </summary>
+    public static string? NameOf(string? stepWorker) =>
+        stepWorker is not null
+        && stepWorker.Length > Prefix.Length + SuffixLength
+        && stepWorker.StartsWith(Prefix, StringComparison.Ordinal)
+        && stepWorker[^SuffixLength] == '#'
+        && stepWorker.AsSpan()[^(SuffixLength - 1)..].IndexOfAnyExcept("0123456789abcdef") < 0
+            ? stepWorker[Prefix.Length..^SuffixLength]
+            : null;
 }
 
 /// <summary>Why a worker's last claim left steps for others: a reason and how many, never a cave or a repository.</summary>

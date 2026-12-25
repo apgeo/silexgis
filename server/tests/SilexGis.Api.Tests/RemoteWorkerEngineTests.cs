@@ -65,7 +65,9 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
     public async Task A_build_compiled_on_a_worker_ends_as_one_compiled_here_and_its_result_stands_in_until_the_worker_is_withdrawn()
     {
         own.IsAvailable = false;
-        var issued = await world.IssueAsync(name: "the invented box");
+        // A name with both of the marks a step's row sets round it.
+        const string name = "invented #2: the box";
+        var issued = await world.IssueAsync(name: name);
         using var worker = new TestBuildWorker(world, issued.Token);
         await SayHelloAsync(worker, issued);
         var linkId = await LinkAsync();
@@ -76,9 +78,12 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
 
         var (run, compile) = await ReadAsync(runId);
         run.Status.ShouldBe(PipelineStatus.Succeeded);
-        compile.Worker.ShouldBe(WorkerStepName.Of("the invented box", issued.Id));
+        compile.Worker.ShouldBe(WorkerStepName.Of(name, issued.Id));
         compile.ToolVersion.ShouldBe(FakeSurveyCompiler.FakeVersion);
         compile.ReuseKey.ShouldNotBeNull();
+
+        // The build's page names the machine for the one step it ran, and no step of this server's.
+        (await WorkersShownAsync(runId)).ShouldBe([(compile.StepId, name)]);
         var attempt = (await AttemptsAsync(compile.Id)).ShouldHaveSingleItem();
         (attempt.Status, attempt.ExitCode, attempt.TimedOut).ShouldBe((PipelineAttemptStatus.Succeeded, StepExitCodes.Ok, false));
         var log = await LogAsync(compile.Id);
@@ -91,6 +96,7 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
         // The same commit again: answered from the first, since the worker's own tool is what would run it.
         var second = await BuiltAsync(linkId);
         (await ReadAsync(second)).Compile.ReusedFromStepRunId.ShouldBe(compile.Id);
+        (await WorkersShownAsync(second)).ShouldBeEmpty("a step answered from an earlier result ran nowhere");
         (await TasksAsync(second)).ShouldBeEmpty();
 
         // Withdrawn, with what it built: the copy stands in for nothing either, and the next worker compiles.
@@ -684,6 +690,16 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
 
     private Task<List<PipelineStepLog>> LogAsync(Guid stepRunId) => world.DbAsync(db => db.PipelineStepLogs.AsNoTracking()
         .Where(l => l.PipelineStepRunId == stepRunId).OrderBy(l => l.ByteOffset).ToListAsync());
+
+    /// <summary>The steps of a build whose answer names a machine, as a reader of the build is told.</summary>
+    private async Task<IReadOnlyList<(string Step, string Worker)>> WorkersShownAsync(Guid runId)
+    {
+        var run = await world["admin"].Client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-runs/{runId}");
+        var steps = run.GetProperty("steps").EnumerateArray().ToList();
+        steps.Count.ShouldBeGreaterThan(1);
+        return [.. steps.Where(s => s.GetProperty("worker").ValueKind != JsonValueKind.Null)
+            .Select(s => (s.GetProperty("stepId").GetString()!, s.GetProperty("worker").GetString()!))];
+    }
 
     private async Task<(PipelineRun Run, PipelineStepRun Compile)> ReadAsync(Guid runId) => await world.DbAsync(async db => (
         await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == runId),

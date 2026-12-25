@@ -58,4 +58,27 @@ public class WorkerKeepingTests
         WorkerStepName.Of("karst#box", id).ShouldBe("worker:karst#box#deadbeef");
         WorkerStepName.Suffix(id).Length.ShouldBe(WorkerStepName.SuffixLength);
     }
+
+    [Theory]
+    [InlineData("invented box")]
+    [InlineData("karst#box: 2")]
+    [InlineData("worker:x#deadbeef")]
+    [InlineData("#")]
+    public void The_name_is_read_back_from_what_a_step_says(string name) =>
+        WorkerStepName.NameOf(WorkerStepName.Of(name, Guid.CreateVersion7())).ShouldBe(name);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("in-process")]
+    [InlineData("therion-compile")]
+    [InlineData("remote-worker")]
+    [InlineData("worker:")]
+    [InlineData("worker:#deadbeef")]
+    [InlineData("worker:box")]
+    [InlineData("worker:a-longer-invented-name")]
+    [InlineData("worker:box#DEADBEEF")]
+    [InlineData("worker:box#deadbee")]
+    [InlineData("other:box#deadbeef")]
+    public void Anything_else_names_no_worker(string? stepWorker) => WorkerStepName.NameOf(stepWorker).ShouldBeNull();
 }
