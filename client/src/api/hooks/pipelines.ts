@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError, api } from '../client.ts';
 import type { components } from '../schema';
 import { queryKeys } from './queryKeys.ts';
-import { retryUnlessRefused, unwrap, unwrapVoid } from './shared.ts';
+import { retryUnlessRefused, unwrap, unwrapVoid, useCaveIsGoing } from './shared.ts';
 
 export type PipelineStatus = components['schemas']['PipelineStatusDto'];
 export type PipelineProject = components['schemas']['PipelineProjectDto'];
@@ -242,6 +242,7 @@ export function useRetryPipelineRun(projectId: string) {
  * repository name from it — the server's rule, so the dialog never proposes a name it would refuse.
  */
 export function usePipelineLinkOptions(caveId: string, enabled: boolean, linkName?: string) {
+  const going = useCaveIsGoing(caveId);
   return useQuery({
     // A name asked about is one more member under the same key, so whatever asks the options again
     // asks the proposals too.
@@ -260,7 +261,8 @@ export function usePipelineLinkOptions(caveId: string, enabled: boolean, linkNam
         throw error;
       }
     },
-    enabled,
+    // Its asker waits for the cave's repositories, whose answer may come after the cave was deleted.
+    enabled: enabled && !going,
     // While the name is typed, the answer for the name before stays until the new one comes.
     placeholderData: linkName === undefined ? undefined : keepPreviousData,
   });
