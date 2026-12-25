@@ -597,9 +597,13 @@ export const groups = {
     // leaving once the cave is protected.
     'PipelineDataOutEndToEndTests',
     'GitRemoteTrustTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineGitServerMigrationTests',
-    // Build workers: the tables, the settings, the messages against their schemas and the recorded
-    // conversations, and the one rule for the path of an output.
-    'PipelineWorkersMigrationTests', 'PipelineWorkerOptionsTests', 'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
+    // Build workers: the tables, the settings, who may keep which worker and what each may be
+    // sent, the messages against their schemas and the recorded conversations, those played against
+    // the routes, and the one rule for the path of an output.
+    'PipelineWorkersMigrationTests', 'PipelineWorkerOptionsTests', 'PipelineWorkerAdminTests', 'PipelineWorkerTrustTests',
+    'PipelineWorkerApiTests', 'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
+    // Which runner a step goes to, and that nothing of a build moves while no worker may have one.
+    'StepRouterTests', 'StepRouterWorkerTests', 'RemoteWorkerEngineTests', 'PipelineWorkersOffParityTests',
   ],
   // The installation's own git server: its settings, the client against a running one, the
   // accounts and tokens made through it and kept in step with the rows, a person's standing
@@ -750,6 +754,7 @@ export const areas = {
   'server/src/SilexGis.Api/Features/Sync/': 'sync',
   'server/src/SilexGis.Api/Features/SurveyUploads/': 'surveyUploads',
   'server/src/SilexGis.Api/Features/Pipelines/': 'pipelines',
+  'server/src/SilexGis.Api/Features/PipelineWorkers/': 'pipelines',
   'server/src/SilexGis.Api/Features/Storage/': 'storage',
   'server/src/SilexGis.Api/Features/ScanProfiles/': 'scanProfiles',
   'server/src/SilexGis.Api/Features/Search/': 'search',
@@ -989,7 +994,8 @@ export const crossCutting = {
     'PipelineSeveralCavesTests', 'PipelineShareAdminTests', 'PipelineShareTests',
     'PipelineSlotLayerTests', 'PipelineSlotSheetTests', 'PipelineTemplateTests',
     'PipelineTherionBuildTests', 'PipelineValidateTests', 'PipelineWebhookAdminTests',
-    'PipelineWebhookProtectionTests', 'PlacePointProtectionTests', 'PlacePointWriteTests',
+    'PipelineWebhookProtectionTests', 'PipelineWorkerAdminTests', 'PipelineWorkerTrustTests',
+    'PlacePointProtectionTests', 'PlacePointWriteTests',
     'PlaceStationTests', 'ProcessingProfileTests', 'ProcessingProfileTransferTests',
     'ProcessingProfileUseTests', 'PublicTripMomentPicturesTests',
     'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests', 'RenderNodeApiTests',
@@ -1066,16 +1072,17 @@ export const crossCutting = {
     'PipelineSlotDocumentTests', 'PipelineSlotLayerTests', 'PipelineSlotModelTests',
     'PipelineSlotProvenanceTests', 'PipelineSlotSheetTests', 'PipelineTemplateTests',
     'PipelineTherionBuildTests', 'PipelineTrialBuildTests', 'PipelineWebhookProtectionTests',
+    'PipelineWorkerApiTests', 'PipelineWorkerTrustTests', 'PipelineWorkersOffParityTests',
     'PlacePointProtectionTests', 'PlacePointWriteTests', 'PlaceStationProtectionTests',
     'PlaceStationTests', 'PolygonMorphometryTests', 'ProcessingProfileUseTests',
     'ProtectedCaveSlotDocumentTests', 'ProtectionDepthTests', 'PublicTripCachingTests',
     'PublicTripDepthPlacesTests', 'PublicTripDiagnosticsTests', 'PublicTripMomentPicturesTests',
     'PublicTripPlannedReturnTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
     'PublishedNamesNowhereTests', 'PublishedSurveyBoundsTests', 'RegistryStatisticsTests',
-    'RelativeAltitudeTests', 'RequestValidationGapTests', 'ResLinkApiTests',
+    'RelativeAltitudeTests', 'RemoteWorkerEngineTests', 'RequestValidationGapTests', 'ResLinkApiTests',
     'ResLinkProtectionFloorTests', 'ResLinkTargetPictureTests', 'SearchEndpointTests',
     'SharedViewDataTests', 'SpeleoLocDevSeedTests', 'SpeleolocTripImportTests',
-    'SpeologieCatalogueTests', 'StagedImportTests', 'StorageAlertTests', 'StorageReportTests',
+    'SpeologieCatalogueTests', 'StagedImportTests', 'StepRouterWorkerTests', 'StorageAlertTests', 'StorageReportTests',
     'StorageRoomTests', 'StructuralMeasurementTests', 'StructuralStereonetTests',
     'StructureComparisonTests', 'SurveyCompilationTests', 'SurveyGraphTests',
     'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelTests',

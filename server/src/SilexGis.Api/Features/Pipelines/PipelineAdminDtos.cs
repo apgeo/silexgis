@@ -17,6 +17,7 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="Compiler">The survey compiler and how it is confined.</param>
 /// <param name="Runners">Where build steps run, with what each can hold a step to.</param>
 /// <param name="Store">The build store's space and its limits.</param>
+/// <param name="Workers">The build machines, by name; empty while steps run on this server alone.</param>
 public sealed record PipelineQueueDto(
     bool Enabled,
     IReadOnlyList<PipelineLaneDto> Lanes,
@@ -24,7 +25,16 @@ public sealed record PipelineQueueDto(
     IReadOnlyList<PipelineRunningStepDto> RunningSteps,
     PipelineCompilerDto Compiler,
     IReadOnlyList<PipelineRunnerDto> Runners,
-    PipelineStoreDto Store);
+    PipelineStoreDto Store,
+    IReadOnlyList<PipelineQueueWorkerDto> Workers);
+
+/// <summary>A build machine that is not withdrawn, as the queue sees it.</summary>
+/// <param name="Name">The name it was given.</param>
+/// <param name="Online">Whether it called a moment ago.</param>
+/// <param name="OnDemand">Whether it is started when there is work, so that its silence means nothing.</param>
+/// <param name="Holding">The steps it holds now.</param>
+/// <param name="MaxConcurrent">The most it may hold at once.</param>
+public sealed record PipelineQueueWorkerDto(string Name, bool Online, bool OnDemand, int Holding, int MaxConcurrent);
 
 /// <summary>One lane of the queue.</summary>
 /// <param name="Lane"><c>general</c>, <c>heavy</c>, <c>render-node</c> or <c>pipeline</c>.</param>

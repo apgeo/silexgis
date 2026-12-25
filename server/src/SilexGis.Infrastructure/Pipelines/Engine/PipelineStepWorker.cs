@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Workers;
 
 namespace SilexGis.Infrastructure.Pipelines.Engine;
 
@@ -72,5 +74,9 @@ public sealed class PipelineStepWorker(
     {
         await using var scope = scopes.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<PipelineEngine>().SweepOrphansAsync(ct);
+        if (scope.ServiceProvider.GetRequiredService<IOptions<PipelineWorkerOptions>>().Value.Enabled)
+        {
+            await WorkerTasksSql.CloseOrphanedAsync(scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), ct);
+        }
     }
 }

@@ -16,6 +16,7 @@ using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Events;
 using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
+using SilexGis.Infrastructure.Pipelines.Workers;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Engine;
@@ -91,12 +92,13 @@ public sealed partial class PipelineEngine(
     SilexGisDbContext db,
     IStepCatalogue catalogue,
     IRunPlanSource plans,
-    IEnumerable<IStepRunner> runners,
+    StepRouter router,
     IEnumerable<IApiStep> apiSteps,
     PipelineArtefactStore store,
     IServiceScopeFactory scopes,
     PipelineAudience audience,
     IOptions<PipelineOptions> options,
+    IOptions<PipelineWorkerOptions> workers,
     TimeProvider clock,
     ILogger<PipelineEngine> logger)
 {
@@ -116,13 +118,11 @@ public sealed partial class PipelineEngine(
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly IReadOnlyList<IStepRunner> runnerList = [.. runners];
-
     /// <summary>The context this engine works on.</summary>
     public SilexGisDbContext Db => db;
 
-    /// <summary>The runner that serves <paramref name="placement"/> now; null when none does.</summary>
-    public IStepRunner? RunnerFor(string placement) => runnerList.FirstOrDefault(r => r.Serves(placement));
+    /// <summary>This installation's own runner that serves <paramref name="placement"/> now; null when none does.</summary>
+    public IStepRunner? RunnerFor(string placement) => router.LocalRunner(placement);
 
     /// <summary>
     /// Moves a run on: plans it once its fetch has succeeded, then walks it — skipping, cancelling,
@@ -433,6 +433,13 @@ public sealed partial class PipelineEngine(
 
         var verdict = closing.Verdict;
         var reuseKey = StoredReuseKey(step, closing.Result);
+        if (reuseKey is not null && closing.Worker is { } ranOn && await WorkerTasksSql.WithdrawnAsync(db, ranOn, ct))
+        {
+            // Its machine stopped being trusted while the result was on its way: the build keeps it,
+            // and no later build is given it.
+            reuseKey = null;
+        }
+
         var data = closing.Result?.Data is { ValueKind: JsonValueKind.Object } given ? JsonNode.Parse(given.GetRawText())!.AsObject() : null;
 
         // The member is the engine's: what a step wrote there is not kept.
@@ -693,6 +700,11 @@ public sealed partial class PipelineEngine(
             attempt.ErrorCode = PipelineFailureSentences.StepLost;
             attempt.ErrorMessage = PipelineFailureSentences.For(PipelineFailureSentences.StepLost);
             attempt.FinishedAt = now;
+        }
+
+        if (open.Count > 0 && workers.Value.Enabled)
+        {
+            await WorkerTasksSql.CloseOfStepAsync(db, stepRunId, ct);
         }
     }
 
@@ -1027,8 +1039,7 @@ public sealed partial class PipelineEngine(
         string? key = null;
         if (type is { Reusable: true, Retired: false } && step.ParamsHash is not null)
         {
-            var capabilities = type.ReuseIncludesToolVersion ? RunnerFor(step.Placement ?? type.Placement)?.Capabilities : null;
-            var tool = StepReuse.ToolEntry(capabilities?.ToolVersion, capabilities?.ToolEnvironment);
+            var tool = type.ReuseIncludesToolVersion ? await ToolEntryAsync(run, planStep, step, type, ct) : null;
             if (!type.ReuseIncludesToolVersion || tool is not null)
             {
                 key = StepReuse.Key(step.StepType, step.ParamsHash, hashes, tool);
@@ -1070,6 +1081,16 @@ public sealed partial class PipelineEngine(
 
         step.EnqueuedAt = now;
         db.ProcessingJobs.Add(StepJob(step.Id));
+    }
+
+    /// <summary>The tool a step would be run with now, as its reuse key names it; null when that is not known.</summary>
+    private Task<string?> ToolEntryAsync(PipelineRun run, RunPlanStep planStep, PipelineStepRun step, IStepType type, CancellationToken ct)
+    {
+        var placement = step.Placement ?? type.Placement;
+        return router.ToolEntryAsync(
+            StepRouter.FactsOf(type, run.Id, placement, planStep.Sandbox, step.TimeoutSeconds ?? (int)type.DefaultTimeout.TotalSeconds),
+            placement,
+            ct);
     }
 
     /// <summary>The job that runs one step.</summary>

@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Shouldly;
+using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Workers;
+using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Runners;
+using SilexGis.Infrastructure.Pipelines.Workers;
+using SilexGis.Infrastructure.Surveys;
+
+namespace SilexGis.Api.Tests;
+
+/// <summary>
+/// The choice between this server and a build worker: for each preference, each state of this
+/// server's compiler and each thing that keeps a worker from a step, where the step goes, or the code
+/// it ends with and whether it is worth another try. And what follows from the same choice before
+/// there is an attempt: the tool a result is looked up by, and whether a build is compiled at all.
+/// </summary>
+/// <remarks>Every cave, repository and machine is invented.</remarks>
+public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLifetime, IClassFixture<PostgresFixture>
+{
+    private static readonly IStepType Compile = PipelineSteps.Find(PipelineSteps.TherionCompile)!;
+
+    private readonly SwitchedCompiler own = new(new FakeSurveyCompiler { Environment = "invented-here" });
+
+    private PipelineRightsWorld world = null!;
+    private Guid openLink;
+    private Guid openRun;
+
+    private StepRouter Router => world.Factory.Services.GetRequiredService<StepRouter>();
+
+    private PipelineWorkerOptions Settings => world.Factory.Services.GetRequiredService<IOptions<PipelineWorkerOptions>>().Value;
+
+    public async ValueTask InitializeAsync()
+    {
+        world = await PipelineRightsWorld.CreateAsync(
+            postgres.ConnectionString,
+            configure: services => services.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(own)),
+            settings: WorkerWorld.On);
+        await world.ForgetWorkersAsync();
+        (openLink, openRun) = await QueuedAsync(await world.CreateCaveAsync());
+    }
+
+    public async ValueTask DisposeAsync() => await world.DisposeAsync();
+
+    [Theory]
+    [InlineData("ready", null)]
+    [InlineData("started on demand, and silent for a day", null)]
+    [InlineData("silent for a day", PipelineFailureSentences.WorkerUnavailable)]
+    [InlineData("not to be let have the caves", PipelineFailureSentences.WorkerNotTrusted)]
+    [InlineData("answered for by one who may not", PipelineFailureSentences.WorkerNotTrusted)]
+    [InlineData("vouched for by nobody", PipelineFailureSentences.RequirementRefused)]
+    [InlineData("short of what the step needs", PipelineFailureSentences.RequirementRefused)]
+    [InlineData("allowed less time than the step has", PipelineFailureSentences.CapabilityMissing)]
+    [InlineData("switched off", PipelineFailureSentences.CapabilityMissing)]
+    [InlineData("none", PipelineFailureSentences.CapabilityMissing)]
+    public async Task A_step_goes_to_the_preferred_side_and_the_other_stands_in(string worker, string? without)
+    {
+        var run = openRun;
+        switch (worker)
+        {
+            case "ready":
+                await WorkerAsync();
+                break;
+            case "started on demand, and silent for a day":
+                await SetAsync(await WorkerAsync(), w =>
+                {
+                    w.OnDemand = true;
+                    w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1);
+                });
+                break;
+            case "silent for a day":
+                await SetAsync(await WorkerAsync(), w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
+                break;
+            case "not to be let have the caves":
+                await WorkerAsync();
+                (_, run) = await QueuedAsync(await world.CreateCaveAsync(locationProtected: true));
+                break;
+            case "answered for by one who may not":
+                var other = await world.AddAsync("other", GlobalRoles.Viewer);
+                await WorkerAsync(operatorId: other.Id);
+                break;
+            case "vouched for by nobody":
+                await WorkerAsync(attested: false);
+                break;
+            case "short of what the step needs":
+                await WorkerAsync(says: a => a["runner"]!["networkIsolation"] = false);
+                break;
+            case "allowed less time than the step has":
+                await WorkerAsync(says: a => a["steps"]![0]!["timeoutSeconds"] = 60);
+                break;
+            case "switched off":
+                await SetAsync(await WorkerAsync(), w => w.Enabled = false);
+                break;
+        }
+
+        foreach (var prefer in new[] { WorkerPreference.Local, WorkerPreference.Workers })
+        {
+            Settings.Prefer = prefer;
+            own.IsAvailable = true;
+            var both = await RouteAsync(run);
+            if (prefer == WorkerPreference.Workers && without is null)
+            {
+                IsRemote(both);
+            }
+            else
+            {
+                both.Runner.ShouldBeOfType<TherionCompileStepRunner>($"{prefer}");
+                both.TransferAllowance.ShouldBe(TimeSpan.Zero);
+            }
+
+            // What this server has just been handed back by a worker it runs itself, when it can.
+            foreach (var code in new[] { PipelineFailureSentences.WorkerLost, PipelineFailureSentences.WorkerUnavailable })
+            {
+                (await RouteAsync(run, code)).Runner.ShouldBeOfType<TherionCompileStepRunner>($"{prefer}, {code}");
+            }
+
+            (await RouteAsync(run, PipelineFailureSentences.StepLost)).Runner.ShouldBeSameAs(both.Runner, "any other failure says nothing of a worker");
+
+            own.IsAvailable = false;
+            foreach (var code in new[] { null, PipelineFailureSentences.WorkerLost })
+            {
+                var alone = await RouteAsync(run, code);
+                if (without is null)
+                {
+                    IsRemote(alone);
+                    continue;
+                }
+
+                (alone.Runner, alone.Capabilities, alone.FailureCode).ShouldBe((null, null, without), $"{prefer}");
+                alone.Passing.ShouldBe(without == PipelineFailureSentences.WorkerUnavailable);
+            }
+        }
+
+        // With workers switched off none of it is asked.
+        Settings.Enabled = false;
+        Router.RemoteHold.ShouldBe((TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero));
+        (await RouteAsync(run)).FailureCode.ShouldBe(PipelineFailureSentences.CapabilityMissing);
+        own.IsAvailable = true;
+        (await RouteAsync(run)).Runner.ShouldBeOfType<TherionCompileStepRunner>();
+        world.Factory.Services.GetRequiredService<RemoteWorkerStepRunner>().Serves(Compile.Placement).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_step_is_held_to_what_every_worker_that_may_take_it_offers()
+    {
+        Settings.Prefer = WorkerPreference.Workers;
+        await WorkerAsync();
+        (await RouteAsync(openRun)).Capabilities.ShouldNotBeNull().ResourceMetrics.ShouldBeTrue();
+        await WorkerAsync(says: a =>
+        {
+            a["runner"]!["resourceMetrics"] = false;
+            a["runner"]!["maxOutputBytes"] = 1 << 24;
+        });
+        var route = await RouteAsync(openRun);
+        route.Capabilities.ShouldNotBeNull().ResourceMetrics.ShouldBeFalse();
+        route.Capabilities.MaxOutputBytes.ShouldBe(1 << 24);
+        route.Capabilities.Confined.ShouldBeTrue();
+        SandboxRequirements.Unmet(Compile.Sandbox, route.Capabilities).ShouldBeEmpty();
+
+        // And the holder of a step elsewhere is waited for: its wait and its lease, its stop, its transfers.
+        Router.RemoteHold.ShouldBe((
+            Settings.OfferWait + TimeSpan.FromSeconds(Settings.LeaseSeconds),
+            world.Factory.Services.GetRequiredService<RemoteWorkerStepRunner>().StopAllowance,
+            Settings.TransferAllowance));
+    }
+
+    [Fact]
+    public async Task A_step_of_the_application_is_no_workers_whatever_is_preferred()
+    {
+        Settings.Prefer = WorkerPreference.Workers;
+        await WorkerAsync();
+        var fetch = PipelineSteps.Find(PipelineSteps.GitFetch)!;
+        var route = await Router.RouteAsync(
+            new StepRouteQuestion(StepRouter.FactsOf(fetch, openRun, fetch.Placement, null, 60), fetch.Placement, 1, null), CancellationToken.None);
+        route.Runner.ShouldBeOfType<InProcessStepRunner>();
+        (await Router.RouteAsync(
+            new StepRouteQuestion(StepRouter.FactsOf(Compile, openRun, "worker:blender", null, 60), "worker:blender", 1, null), CancellationToken.None))
+            .FailureCode.ShouldBe(PipelineFailureSentences.CapabilityMissing);
+        Router.LocalRunner(Compile.Placement).ShouldBeOfType<TherionCompileStepRunner>("a worker's runner is not one of this server's");
+    }
+
+    [Fact]
+    public async Task A_result_is_looked_up_by_the_tool_that_would_make_it_and_by_none_while_two_could()
+    {
+        await WorkerAsync();
+        var here = (await ToolAsync()).ShouldNotBeNull();
+        here.ShouldBe(StepReuse.ToolEntry(own.Version, own.Environment));
+        Settings.Prefer = WorkerPreference.Workers;
+        var there = (await ToolAsync()).ShouldNotBeNull();
+        there.ShouldBe(StepReuse.ToolEntry("6.3.4", "9f2c61d0a7b34e58"));
+        there.ShouldNotBe(here);
+        await WorkerAsync();
+        (await ToolAsync()).ShouldBe(there, "two of the same tool are one");
+        await WorkerAsync(says: a => a["steps"]![0]!["toolVersion"] = "6.3.5");
+        (await ToolAsync()).ShouldBeNull();
+
+        // One that does not say with what is not one of the same tool either.
+        own.IsAvailable = false;
+        Settings.Prefer = WorkerPreference.Local;
+        (await ToolAsync()).ShouldBeNull();
+        Settings.Enabled = false;
+        (await ToolAsync()).ShouldBeNull("no runner, no tool");
+    }
+
+    [Fact]
+    public async Task A_build_is_compiled_when_either_side_can_and_a_plan_says_when_no_worker_may_have_the_repository()
+    {
+        // Only the builds of this test are run: the open one would be offered to its worker, who never asks.
+        await world.DbAsync(db => db.ProcessingJobs.Where(j => j.Kind == ProcessingJobKinds.PipelineStep).ExecuteDeleteAsync());
+        var (guardedLink, guardedRun) = await QueuedAsync(await world.CreateCaveAsync(locationProtected: true));
+        own.IsAvailable = false;
+        (await StateAsync(openLink)).ShouldBe((false, false, null), "no worker, the usual warning");
+        var worker = await WorkerAsync();
+        foreach (var prefer in new[] { WorkerPreference.Local, WorkerPreference.Workers })
+        {
+            Settings.Prefer = prefer;
+            own.IsAvailable = false;
+            (await StateAsync(openLink)).ShouldBe((true, true, null));
+            (await StateAsync(guardedLink)).ShouldBe((false, false, PipelinePlanner.WorkersMayNotReceiveWarning));
+            (await StateAsync(null)).ShouldBe((false, false, null), "with no link, this server alone");
+            (await StateAsync(Guid.NewGuid())).ShouldBe((false, false, null));
+            own.IsAvailable = true;
+            (await StateAsync(guardedLink)).ShouldBe((true, true, null));
+        }
+
+        // The build itself: archived, and its page says why.
+        own.IsAvailable = false;
+        await world.RunBuildAsync(guardedRun);
+        var plan = await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == guardedRun).Select(r => r.Plan).SingleAsync());
+        var read = RunPlan.Parse(plan!).ShouldNotBeNull();
+        read.Warnings.ShouldNotBeNull().ShouldHaveSingleItem().Code.ShouldBe(PipelinePlanner.WorkersMayNotReceiveWarning);
+        read.Steps.ShouldNotContain(s => s.Type == PipelineSteps.TherionCompile);
+
+        // A trial of it makes nothing to look at, so it is refused.
+        var trial = await world.BuildAsync(guardedLink);
+        await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == trial).ExecuteUpdateAsync(s => s.SetProperty(r => r.TrialScale, 1000)));
+        await world.RunBuildAsync(trial);
+        (await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == trial).Select(r => r.ErrorCode).SingleAsync()))
+            .ShouldBe(PipelinePlanner.TrialNeedsCompilerCode);
+
+        // Let have protected caves, it may; one that is away may later, and the usual words are right then.
+        await SetAsync(worker, w => w.ExactLocations = true);
+        (await StateAsync(guardedLink)).ShouldBe((true, true, null));
+        await SetAsync(worker, w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
+        (await StateAsync(guardedLink)).ShouldBe((false, false, null));
+        Settings.Enabled = false;
+        (await StateAsync(openLink)).ShouldBe((false, false, null));
+    }
+
+    // ---- what the tests share ----------------------------------------------------------------
+
+    private static void IsRemote(StepRoute route)
+    {
+        route.Runner.ShouldBeOfType<RemoteWorkerStepRunner>();
+        route.Capabilities.ShouldNotBeNull().Confined.ShouldBeTrue();
+        route.TransferAllowance.ShouldBe(TimeSpan.FromMinutes(5));
+        route.FailureCode.ShouldBeNull();
+    }
+
+    private static WorkerTaskFacts Facts(Guid runId) => StepRouter.FactsOf(Compile, runId, Compile.Placement, null, 1080, 2048, 4096);
+
+    private Task<StepRoute> RouteAsync(Guid runId, string? previous = null) =>
+        Router.RouteAsync(new StepRouteQuestion(Facts(runId), Compile.Placement, previous is null ? 1 : 2, previous), CancellationToken.None);
+
+    private Task<string?> ToolAsync() => Router.ToolEntryAsync(Facts(openRun), Compile.Placement, CancellationToken.None);
+
+    private Task<(bool Available, bool Confined, string? Warning)> StateAsync(Guid? linkId) => Router.CompileStateAsync(linkId, CancellationToken.None);
+
+    /// <summary>A link of the cave's and a build of it nobody has begun.</summary>
+    private async Task<(Guid Link, Guid Run)> QueuedAsync(Guid caveId)
+    {
+        var linkId = (await world.LinkAsync(caveId, world.Repository().Url)).GetProperty("id").GetGuid();
+        return (linkId, await world.BuildAsync(linkId));
+    }
+
+    /// <summary>A worker that has called, announcing an ordinary machine but for what <paramref name="says"/> changes.</summary>
+    private async Task<Guid> WorkerAsync(bool attested = true, Guid? operatorId = null, Action<System.Text.Json.Nodes.JsonObject>? says = null)
+    {
+        var issued = await world.IssueAsync(attested: attested, operatorId: operatorId);
+        var announcement = WorkerWorld.Announcement();
+        says?.Invoke(announcement);
+        (await world.HelloAsync(issued.Token, announcement)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        return issued.Id;
+    }
+
+    private Task SetAsync(Guid workerId, Action<PipelineWorker> change) => world.DbAsync(async db =>
+    {
+        change(await db.PipelineWorkers.SingleAsync(w => w.Id == workerId));
+        await db.SaveChangesAsync();
+    });
+}

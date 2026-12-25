@@ -147,6 +147,36 @@ public class WorkerOfferTests
     public void How_a_task_ended_says_whether_the_step_should_go_to_a_worker_again(string? closedAs, string? code) =>
         WorkerTaskClosings.FailureCode(closedAs).ShouldBe(code);
 
+    [Fact]
+    public void What_can_be_offered_at_all_is_told_for_each_capability_with_a_reason_about_the_worker_itself()
+    {
+        WorkerOffer.KnownCapabilities.ShouldBe([Therion]);
+        Reason(Trusted, Announced()).ShouldBeNull();
+        Reason(Trusted with { Enabled = false }, Announced()).ShouldBe("disabled");
+        Reason(Trusted with { Capabilities = [] }, Announced()).ShouldBe("capability_not_allowed");
+        Reason(Trusted, null).ShouldBe("step_type_not_announced");
+        Reason(Trusted with { SandboxAttested = false }, Announced()).ShouldBe("sandbox_not_attested");
+        Reason(Trusted, Announced() with { Runner = Shipped with { Confined = false } }).ShouldBe("sandbox_unmet");
+        Reason(Trusted with { HasOperator = false }, Announced()).ShouldBe("operator_missing");
+
+        // A machine too small for anything is told nothing of it: that is about a build.
+        Reason(Trusted, Announced() with { Runner = Shipped with { MaxInputBytes = 0, MaxOutputBytes = 0 } }).ShouldBeNull();
+
+        // One it can do and nobody asks for, beside the one it may have.
+        WorkerOffer.Offers(Trusted, Announced() with { Capabilities = [Therion, "blender"] })
+            .ShouldBe([new(Therion, true), new("blender", false, "capability_not_allowed")]);
+        WorkerOffer.Offers(Trusted, Announced() with { Capabilities = [.. Enumerable.Range(0, 16).Select(i => $"c{i}")] })
+            .Count.ShouldBe(16);
+
+        static string? Reason(WorkerFacts worker, WorkerAnnouncement? announcement)
+        {
+            var offer = WorkerOffer.Offers(worker, announcement).ShouldHaveSingleItem();
+            offer.Capability.ShouldBe(Therion);
+            offer.Offered.ShouldBe(offer.Reason is null);
+            return offer.Reason;
+        }
+    }
+
     private static WorkerAnnouncement Announced() => new(
         WorkerProtocol.Version, "silexgis-worker 0.1.0", [Therion],
         [new WorkerStepSupport(PipelineSteps.TherionCompile, "6.3.4", "9f2c", 1080)], Shipped);

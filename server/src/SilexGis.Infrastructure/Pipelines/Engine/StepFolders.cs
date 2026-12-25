@@ -36,6 +36,7 @@ public sealed class StepFolderException(string code, string message) : Exception
 ///   ctl/cancel         written when the step should stop     — an empty file
 ///   in/&lt;port&gt;/&lt;path&gt;   the inputs, copied out of the store     — the step only reads in/
 ///   out/               everything the step writes; out/result.json last, by rename
+///   parts/             files arriving from a build worker, until each is whole
 ///   work/              room a runner or step makes for itself; never read by the engine
 /// </code>
 /// Everything under <c>out/</c> is the step's, and a step may be hostile: a path that climbs, a link
@@ -152,6 +153,17 @@ public static class StepFolders
         Directory.CreateDirectory(folders.Input);
         Directory.CreateDirectory(folders.Output);
         return folders;
+    }
+
+    /// <summary>
+    /// Where a file arriving from another machine is written until it is whole: beside <c>out/</c>, so
+    /// that no name an output may have can meet one, and on its disk, so that it is put in place by a
+    /// rename. Made when the step is offered to other machines, and by nobody else.
+    /// </summary>
+    public static string PartsOf(StepFolderPaths folders)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        return Path.Combine(folders.Root, "parts");
     }
 
     /// <summary>Writes <c>ctl/request.json</c> through a temporary name, so a step never reads half of it.</summary>

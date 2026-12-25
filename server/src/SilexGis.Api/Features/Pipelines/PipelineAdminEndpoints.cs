@@ -14,6 +14,7 @@ using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Store;
+using SilexGis.Infrastructure.Pipelines.Workers;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Pipelines;
@@ -97,6 +98,8 @@ public static class PipelineAdminEndpoints
         PipelineArtefactStore store,
         IAppSettingsService settings,
         IConfiguration configuration,
+        WorkerRegistry registry,
+        IOptions<PipelineWorkerOptions> workerOptions,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -142,7 +145,26 @@ public static class PipelineAdminEndpoints
                 limits.StoreMaxBytes,
                 limits.ProjectStoreMaxBytes,
                 lastRetention?.CompletedAt,
-                lastRetention is null ? null : JsonNamingPolicy.CamelCase.ConvertName(lastRetention.Status.ToString()))));
+                lastRetention is null ? null : JsonNamingPolicy.CamelCase.ConvertName(lastRetention.Status.ToString())),
+            await WorkersAsync(registry, workerOptions.Value, ct)));
+    }
+
+    /// <summary>The build machines, when steps may go to any; nothing is read otherwise.</summary>
+    private static async Task<IReadOnlyList<PipelineQueueWorkerDto>> WorkersAsync(
+        WorkerRegistry registry, PipelineWorkerOptions options, CancellationToken ct)
+    {
+        if (!options.Enabled)
+        {
+            return [];
+        }
+
+        var online = await registry.OnlineAsync(TimeSpan.FromSeconds(options.OnlineSeconds), ct);
+        var holding = await registry.HoldingAsync(ct);
+        return
+        [
+            .. (await registry.ListAsync(ct)).Where(w => w.RevokedAt is null).Select(w => new PipelineQueueWorkerDto(
+                w.Name, online.Contains(w.Id), w.OnDemand, holding.GetValueOrDefault(w.Id), w.MaxConcurrent)),
+        ];
     }
 
     /// <summary>
