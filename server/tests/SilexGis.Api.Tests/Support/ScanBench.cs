@@ -356,11 +356,11 @@ internal sealed class ScanBench : IAsyncDisposable
     }
 
     /// <summary>Waits until something holds, and fails saying what did not.</summary>
-    public static async Task UntilAsync(Func<Task<bool>> holds, string otherwise)
+    public static async Task UntilAsync(Func<Task<bool>> holds, string otherwise, TimeSpan? atMost = null)
     {
         for (var waited = System.Diagnostics.Stopwatch.StartNew(); !await holds();)
         {
-            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60), otherwise);
+            waited.Elapsed.ShouldBeLessThan(atMost ?? TimeSpan.FromSeconds(60), otherwise);
             await Task.Delay(100);
         }
     }

@@ -311,6 +311,35 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         await ScanBench.UntilAsync(() => Task.FromResult(!Directory.Exists(left)), "the later directory was not removed");
     }
 
+    [Fact(Timeout = 180_000)]
+    public async Task A_run_lost_after_the_look_at_start_is_taken_back_though_the_queue_is_set_to_look_only_then()
+    {
+        await using var once = await ScanBench.StartAsync(postgres, "scanonce", new Dictionary<string, string?>
+        {
+            ["Jobs:PollSeconds"] = "1",
+            ["Jobs:SweepSeconds"] = "0",
+        });
+        var lost = await once.SendCloudAsync();
+        var lostJob = await once.QueuedJobAsync(lost);
+        await once.ReadAsync(db => db.SurveyUploads.Where(u => u.Id == lost)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, SurveyUploadStatus.Running)));
+
+        // The application was away for less than the run's lease.
+        await once.ReadAsync(db => db.ProcessingJobs.Where(j => j.Id == lostJob).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.Status, ProcessingJobStatus.Running)
+            .SetProperty(j => j.Attempts, 1)
+            .SetProperty(j => j.LeaseExpiresAt, DateTimeOffset.UtcNow.AddSeconds(20))));
+        var waiting = await once.SendCloudAsync();
+        await using var scans = await once.StartWorkerAsync<ScanJobWorker>();
+
+        foreach (var id in new[] { lost, waiting })
+        {
+            await ScanBench.UntilAsync(
+                async () => (await UploadAsync(id)).Status == SurveyUploadStatus.Succeeded, "a scan was not processed",
+                TimeSpan.FromSeconds(JobQueueOptions.DefaultSweepSeconds + 60));
+        }
+    }
+
     [Fact]
     public async Task A_job_its_run_is_coming_back_for_is_left_with_the_worker()
     {

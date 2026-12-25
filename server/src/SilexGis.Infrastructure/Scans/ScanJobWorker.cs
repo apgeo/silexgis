@@ -41,6 +41,21 @@ public sealed class ScanJobWorker(
 
     protected override int MaxLostRunners => LostRunnersAllowed;
 
+    /// <summary>
+    /// Never less often than the default, however the queue is set. A run that lost its application is
+    /// counted as under way until a sweep takes it back, and an application that is back before the
+    /// run's lease is out finds nothing to take back at its start: swept only then, the run would stay
+    /// lost and every other scan would wait for it.
+    /// </summary>
+    protected override TimeSpan? SweepInterval
+    {
+        get
+        {
+            var atLeast = TimeSpan.FromSeconds(JobQueueOptions.DefaultSweepSeconds);
+            return base.SweepInterval is { } set && set < atLeast ? set : atLeast;
+        }
+    }
+
     protected override Task<long?> ClaimNextAsync(SilexGisDbContext db, TimeSpan lease, CancellationToken ct) =>
         ScanRunsSql.ClaimNextAsync(db, options.Value.RunsAtOnce, lease, ct);
 

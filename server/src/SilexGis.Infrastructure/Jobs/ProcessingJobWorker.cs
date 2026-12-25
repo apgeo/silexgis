@@ -50,6 +50,10 @@ public abstract class ProcessingJobWorkerBase(
     /// </summary>
     protected virtual int MaxLostRunners => JobRetry.MaxAttempts;
 
+    /// <summary>How often this worker looks for lost jobs after the look at start, or null for not again.</summary>
+    protected virtual TimeSpan? SweepInterval =>
+        options.SweepSeconds > 0 ? TimeSpan.FromSeconds(options.SweepSeconds) : null;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var pollSeconds = options.PollSeconds;
@@ -79,7 +83,7 @@ public abstract class ProcessingJobWorkerBase(
         // does a process that died while another one was already up.
         // Timed on a monotonic stopwatch: an interval, not a moment, so a clock set back or forward
         // under the process neither holds the sweep off nor runs it on every poll.
-        var sweepInterval = options.SweepSeconds > 0 ? TimeSpan.FromSeconds(options.SweepSeconds) : (TimeSpan?)null;
+        var sweepInterval = SweepInterval;
         System.Diagnostics.Stopwatch? sinceSweep = null;
 
         // Looked at between jobs as well as between polls: a lane kept busy by a queue that never
