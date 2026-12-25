@@ -16,7 +16,7 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="FilesAvailable">Every file of it is still in the build store, so it can be downloaded and published.</param>
 /// <param name="LiveFor">The targets it is Live for: the release of the newest publication that covered each. Empty for most.</param>
 /// <param name="IsNewest">It is the link's newest release.</param>
-/// <param name="Targets">What each target's log measured.</param>
+/// <param name="Targets">What each target's compile measured.</param>
 /// <param name="Missing">The outputs the definition asked for that its build did not make.</param>
 /// <param name="RunId">The build that recorded it, while that build is kept.</param>
 public sealed record PipelineReleaseSummaryDto(
@@ -34,10 +34,13 @@ public sealed record PipelineReleaseSummaryDto(
     IReadOnlyList<ReleaseMissingDto> Missing,
     Guid? RunId);
 
-/// <summary>What one target's log measured; a member is null when the log did not say.</summary>
+/// <summary>
+/// What one target's compile measured: the length and the depth of the underground passages of its
+/// model, and whether its log says where it is. A member is null when it cannot be told.
+/// </summary>
 /// <param name="TargetId">The target.</param>
-/// <param name="LengthM">The survey's total length, in metres.</param>
-/// <param name="DepthM">The survey's vertical range, in metres.</param>
+/// <param name="LengthM">The length of the underground passages, in metres, a passage surveyed twice counted once.</param>
+/// <param name="DepthM">The height between the highest and the lowest point of those passages, in metres.</param>
 /// <param name="Georeferenced">Whether the survey has a coordinate system.</param>
 public sealed record ReleaseTargetFiguresDto(string TargetId, decimal? LengthM, decimal? DepthM, bool? Georeferenced);
 

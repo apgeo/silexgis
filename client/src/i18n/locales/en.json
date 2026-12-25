@@ -9027,7 +9027,7 @@
       "ownExportsHint": "Off: the configuration's export commands are switched off and only SilexGIS's are run.",
       "ownExportsNeeded": "A file of the project's own is written only by its own exports: keep them.",
       "caveRecord": "The cave's record",
-      "caveRecordHint": "Whether publishing writes the survey's figures into the cave's record. Each publication that writes one asks for it to be acknowledged.",
+      "caveRecordHint": "Whether publishing writes the length and depth of the 3D model's underground passages into the cave's record. Each publication that writes one asks for it to be acknowledged.",
       "caveRecordFigure": {
         "length": "Surveyed length",
         "depth": "Depth"

@@ -5,7 +5,7 @@ namespace SilexGis.Domain.Pipelines.Publishing;
 
 /// <summary>
 /// What a release's measured figure becomes in a cave's record: metres to two places, within what
-/// the record holds. The one place a figure from a compile's log is rounded or bounded, so the plan
+/// the record holds. The one place a figure measured from a compile is rounded or bounded, so the plan
 /// that shows a change and the writer that makes it cannot disagree about the value.
 /// </summary>
 /// <remarks>

@@ -67,6 +67,12 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
     public string Word { get; init; } = "invented";
 
     /// <summary>
+    /// The bytes of the Therion model it writes, for a test that has one read; null for invented
+    /// words no reader takes for a model.
+    /// </summary>
+    public byte[]? Model { get; init; }
+
+    /// <summary>
     /// Lines written into the log just before it ends, as Therion writes its survey statistics and
     /// loop errors; null for a log with none.
     /// </summary>
@@ -132,7 +138,15 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
             var path = Path.Combine([request.ProjectDirectory, .. relative.Split('/')]);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, $"{Word} {relative}", ct);
+            if (Model is { } model && relative.EndsWith(".lox", StringComparison.Ordinal))
+            {
+                await File.WriteAllBytesAsync(path, model, ct);
+            }
+            else
+            {
+                await File.WriteAllTextAsync(path, $"{Word} {relative}", ct);
+            }
+
             log.Append("writing ").Append(relative).Append(" ... done\n");
             written.Add(relative);
         }

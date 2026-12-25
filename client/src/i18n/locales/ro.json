@@ -9027,7 +9027,7 @@
       "ownExportsHint": "Oprit: comenzile de export ale configurației sunt dezactivate și rulează doar cele ale SilexGIS.",
       "ownExportsNeeded": "Un fișier propriu al proiectului este scris doar de exporturile proprii: păstrează-le.",
       "caveRecord": "Fișa peșterii",
-      "caveRecordHint": "Dacă publicarea scrie valorile topografiei în fișa peșterii. Fiecare publicare care scrie una cere confirmarea ei.",
+      "caveRecordHint": "Dacă publicarea scrie în fișa peșterii lungimea și adâncimea galeriilor subterane din modelul 3D. Fiecare publicare care scrie una cere confirmarea ei.",
       "caveRecordFigure": {
         "length": "Lungimea topografiată",
         "depth": "Adâncimea"

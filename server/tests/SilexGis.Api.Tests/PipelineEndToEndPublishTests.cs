@@ -40,9 +40,18 @@ public sealed class PipelineEndToEndPublishTests(PostgresFixture postgres) : IAs
         ##### cavern log file #####
           1> Survey contains 4 survey stations, joined by 3 shots.
           2> Total length of survey shots = 412.37m ( 412.30m adjusted)
-          3> Vertical range = 38.64m (from 1.1@invented at 1234.50m to 1.4@invented at 1195.86m)
+          3> Vertical range = 91.10m (from hill@invented at 1286.96m to 1.4@invented at 1195.86m)
         ##### end of cavern log file #####
         """;
+
+    /// <summary>A made-up model whose passages measure what the cave's record is to get, and a leg up the hillside.</summary>
+    private static readonly byte[] InventedModel = InventedSurveyFile.Lox(
+        [new("1.1", 0, 0, 1234.50, Entrance: true), new("1.2", 0, 0, 1195.86), new("1.4", 373.73, 0, 1195.86), new("hill", 0, 0, 1286.96)],
+        [
+            new((0, 0, 1234.50), (0, 0, 1195.86)),
+            new((0, 0, 1195.86), (373.73, 0, 1195.86)),
+            new((0, 0, 1234.50), (0, 0, 1286.96), Surface: true),
+        ]);
 
     private const string InventedConfig =
         "encoding utf-8\n"
@@ -61,7 +70,7 @@ public sealed class PipelineEndToEndPublishTests(PostgresFixture postgres) : IAs
 
     public async ValueTask InitializeAsync()
     {
-        var inner = new FakeSurveyCompiler { StatisticsBlock = InventedStatistics };
+        var inner = new FakeSurveyCompiler { StatisticsBlock = InventedStatistics, Model = InventedModel };
         world = await PipelineRightsWorld.CreateAsync(
             postgres.ConnectionString,
             configure: services => services.Replace(ServiceDescriptor.Singleton<ISurveyCompiler>(new DrawingCompiler(inner))));
@@ -154,7 +163,7 @@ public sealed class PipelineEndToEndPublishTests(PostgresFixture postgres) : IAs
         layer.CaveFeatureId.ShouldBe(caveId);
         (await FileShaAsync(layer.FileId)).ShouldBe(shaOf["outline"]);
 
-        // One survey version records the release, and the record's figures are the log's.
+        // One survey version records the release, and the record's figures are the model's passages'.
         var versions = await world.DbAsync(db => db.SurveyUploads.AsNoTracking().Where(u => u.CaveFeatureId == caveId).ToListAsync());
         versions.ShouldHaveSingleItem();
         PublishedSurveyVersion.ReleaseOf(versions[0].Options).ShouldBe(releaseId);

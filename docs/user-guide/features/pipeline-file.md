@@ -86,7 +86,7 @@ its line and column: a misspelt key is never silently ignored.
 | `outputs` | no | a list of 1 to 32 outputs | What Therion is asked to export. Left out: the installation's default outputs. |
 | `everyCommit` | no | `true` or `false` | `true`: every new commit is compiled and makes a new version, even one that changes nothing the survey reads. Left out or `false`: such a commit makes no new version, unless the installation compiles every commit. |
 | `ownExports` | no | `true` or `false` | Keep the export commands of the Therion configuration itself. Left out: they are switched off and only SilexGIS's are run. |
-| `caveRecord` | no | a mapping of `length` and `depth`, each `keep` or `update` | Whether publishing writes the survey's length and depth into the cave's record. Left out: keep. |
+| `caveRecord` | no | a mapping of `length` and `depth`, each `keep` or `update` | Whether publishing writes the survey's length and depth into the cave's record. They are those of the underground passages of the target's 3D model: surface legs and splay shots count in neither. A target without a model has no figures to write. Left out: keep. |
 
 ### An output
 

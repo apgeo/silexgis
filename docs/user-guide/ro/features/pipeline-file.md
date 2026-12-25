@@ -87,7 +87,7 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 | `outputs` | nu | o listă de 1 până la 32 de rezultate | Ce i se cere lui Therion să exporte. Lipsind: rezultatele implicite ale instalării. |
 | `everyCommit` | nu | `true` sau `false` | `true`: fiecare commit nou este compilat și face o versiune nouă, chiar și unul care nu schimbă nimic din ce citește topografia. Lipsind sau `false`: un astfel de commit nu face o versiune nouă, decât dacă instalarea compilează fiecare commit. |
 | `ownExports` | nu | `true` sau `false` | Păstrează comenzile de export ale configurației Therion înseși. Lipsind: sunt oprite și rulează doar cele ale SilexGIS. |
-| `caveRecord` | nu | `length` și `depth`, fiecare `keep` sau `update` | Dacă publicarea scrie lungimea și adâncimea topografiei în fișa peșterii. Lipsind: `keep`. |
+| `caveRecord` | nu | `length` și `depth`, fiecare `keep` sau `update` | Dacă publicarea scrie lungimea și adâncimea topografiei în fișa peșterii. Sunt cele ale galeriilor subterane din modelul 3D al țintei: vizele de la suprafață și cele laterale (splay) nu intră în niciuna. O țintă fără model nu are ce valori scrie. Lipsind: `keep`. |
 
 ### Un rezultat
 

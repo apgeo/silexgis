@@ -9,7 +9,7 @@ namespace SilexGis.Domain.Pipelines.Publishing;
 /// <param name="Targets">The targets it was built for.</param>
 /// <param name="Outputs">One entry per file of an output.</param>
 /// <param name="Missing">The outputs asked for and not made.</param>
-/// <param name="Figures">Per target, what its compile's log measured.</param>
+/// <param name="Figures">Per target, what its compile measured.</param>
 /// <param name="ArchiveOnly">True when the server could not compile: sources only, no outputs.</param>
 public sealed record ReleaseManifest(
     int Number,
