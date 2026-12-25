@@ -53,6 +53,14 @@ public sealed record CenterlineMapRow(
 public static class CenterlineMapSql
 {
     /// <summary>
+    /// The planner setting the overlay statement is always sent under. It walks the access checks of
+    /// every centerline in the window and of the cave of each one served, and a reader who owns none
+    /// of them makes the planner price those walks far past the point where it compiles a statement:
+    /// over a country-wide window of 2,700 surveys, compiling took more than half of 140 ms.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Settings = [PlannerSql.WithoutJit];
+
+    /// <summary>
     /// Centerline feature ids whose bounding box meets the viewport, visibility-filtered.
     /// The <c>&amp;&amp;</c> operator answers from the GIST index alone, so this never pulls
     /// a multi-megabyte geometry out of TOAST storage — it exists so the location-protection
@@ -100,6 +108,24 @@ public static class CenterlineMapSql
         double simplifyToleranceDegrees,
         IReadOnlyCollection<Guid> exactViewCenterlineIds,
         CancellationToken ct)
+    {
+        var (sql, parameters) = Build(
+            ctx, box, detail, withZ, maxPaths, gateActive, gatePaths, simplifyToleranceDegrees, exactViewCenterlineIds);
+        return await PlannerSql.QueryAsync<CenterlineMapRow>(
+            db.Database.GetDbConnection(), sql, parameters, Settings, ct);
+    }
+
+    /// <summary>The overlay statement and its parameters, exposed so the plan pins explain what is sent.</summary>
+    public static (string Sql, DynamicParameters Parameters) Build(
+        AccessContext ctx,
+        Bbox box,
+        bool detail,
+        bool withZ,
+        int maxPaths,
+        bool gateActive,
+        int gatePaths,
+        double simplifyToleranceDegrees,
+        IReadOnlyCollection<Guid> exactViewCenterlineIds)
     {
         var (visibilitySql, parameters) = AccessSql.FeatureVisibleToFragment(ctx, "f");
         parameters.Add("west", box.West);
@@ -282,9 +308,6 @@ public static class CenterlineMapSql
             ORDER BY paths, id
             """;
 
-        var connection = db.Database.GetDbConnection();
-        var rows = await connection.QueryAsync<CenterlineMapRow>(
-            new CommandDefinition(sql, parameters, cancellationToken: ct));
-        return [.. rows];
+        return (sql, parameters);
     }
 }
