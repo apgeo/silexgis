@@ -21,7 +21,29 @@ public sealed class KarstnetException(string code, string message) : Exception(m
     public const string Unreadable = "karstnet.unreadable";
     public const string TooLarge = "karstnet.too_large";
 
+    /// <summary>The network gives too few points for a line, so there is no figure to read off it.</summary>
+    public const string TooFewPoints = "karstnet.too_few_points";
+
+    /// <summary>A leg of no length has no conductance by length.</summary>
+    public const string LegWithoutLength = "karstnet.leg_without_length";
+
+    /// <summary>A chosen station is not on a surveyed passage.</summary>
+    public const string StationNotInNetwork = "karstnet.station_not_in_network";
+
+    /// <summary>The two chosen stations are in pieces of the survey that do not meet.</summary>
+    public const string StationsNotConnected = "karstnet.stations_not_connected";
+
+    /// <summary>The points a figure is read off run flat or the wrong way, so their line has no such figure.</summary>
+    public const string NoTrend = "karstnet.no_trend";
+
+    /// <summary>The two chosen stations stand at one point.</summary>
+    public const string SamePlace = "karstnet.same_place";
+
     public string Code { get; } = code;
+
+    /// <summary>Whether the code says something of the network asked about, rather than of the run: asking again gives the same.</summary>
+    public static bool IsAboutTheNetwork(string code) =>
+        code is TooFewPoints or NoTrend or LegWithoutLength or StationNotInNetwork or StationsNotConnected or SamePlace;
 }
 
 /// <summary>
@@ -299,6 +321,8 @@ public sealed class KarstnetHandoff(IOptions<KarstnetOptions> options, TimeProvi
                         Text(root, "toolVersion") ?? "",
                         root.TryGetProperty("seconds", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetDouble() : 0,
                         data.Clone()),
+                "impossible" when KarstnetException.IsAboutTheNetwork($"karstnet.{reason}") =>
+                    throw new KarstnetException($"karstnet.{reason}", "This network cannot be analysed that way."),
                 "refused" => throw new KarstnetException(KarstnetException.Refused, $"The karstnet worker refused the job: {reason}"),
                 "failed" when reason.Contains("time limit", StringComparison.Ordinal) =>
                     throw new KarstnetException(KarstnetException.TimeLimit, "The karstnet worker ran past the time one job is allowed."),

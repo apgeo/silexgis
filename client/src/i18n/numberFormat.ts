@@ -20,3 +20,13 @@ export function formatFigure(
         minimumFractionDigits: Math.min(minimumDecimals, decimals),
       }).format(value);
 }
+
+/**
+ * A figure whose size is not known beforehand, by its first `digits` significant digits: a conductance
+ * of 0.00416 is that and not the nought a fixed number of places would make of it.
+ */
+export function formatSignificant(value: number | null | undefined, language: string, digits = 4): string {
+  return value === null || value === undefined || !Number.isFinite(value)
+    ? '—'
+    : new Intl.NumberFormat(language, { maximumSignificantDigits: digits }).format(value);
+}

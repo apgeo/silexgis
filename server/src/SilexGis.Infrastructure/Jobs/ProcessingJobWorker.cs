@@ -43,6 +43,9 @@ public abstract class ProcessingJobWorkerBase(
     /// <summary>How this worker polls and sweeps, as configured.</summary>
     protected JobQueueOptions QueueOptions => options;
 
+    /// <summary>Where a lane takes a database of its own from, for what it does outside a job.</summary>
+    protected IServiceScopeFactory Scopes => scopeFactory;
+
     /// <summary>
     /// Asked before each job: false leaves the queue as it is until the next poll, for a lane whose
     /// work is done by something outside this process that is not there at the moment.
@@ -520,7 +523,7 @@ public abstract class ProcessingJobWorkerBase(
     /// </summary>
     private static string Truncated(string message) => message.Length <= 4000 ? message : message[..4000];
 
-    private async Task WaitForQueueAsync(CancellationToken ct)
+    protected async Task WaitForQueueAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {

@@ -160,6 +160,7 @@ public static class TestDataTables
         ["pipeline_project_store_states"] = X("written by the scheduled storage check whatever the data"),
         ["storage_report_snapshots"] = X("written by the scheduled storage report whatever the data"),
         ["survey_topology_references"] = X("written only where the optional karstnet worker runs, by its check of the network figures"),
+        ["karst_analyses"] = X("written only when somebody asks the optional karstnet worker for an analysis"),
         ["render_nodes"] = X("machines an administrator admits to render flybys; the installation's configuration, not data"),
         ["flyby_renders"] = X("written only when somebody asks for a flyby to be rendered on the server, and deleted after its keeping time"),
         ["flyby_render_files"] = X("the films a render node sends back, deleted with their render"),

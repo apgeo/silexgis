@@ -33,7 +33,30 @@ function network(name) {
 }
 
 const line = { stations: [[0, 0, 0], [3, 4, 0]], legs: [[0, 1]] };
+// One station with five passages off it. The leg between the two chosen stations is the only way from
+// the one to the other, so nothing but its own length decides the answer.
+const star = { stations: [[0, 0, 0], [3, 4, 0], [9, 0, 0], [0, 9, 0], [0, 0, 9], [0, 0, -9]], legs: [[0, 1], [0, 2], [0, 3], [0, 4], [0, 5]] };
+const longLine = {
+  stations: Array.from({ length: 3000 }, (_, i) => [i * 2, 0, 0]),
+  legs: Array.from({ length: 2999 }, (_, i) => [i, i + 1]),
+};
+// Four hundred short legs around one station and a long one: a walker goes out and back, and is no
+// further off after many legs than after two.
+const spokes = {
+  stations: [[0, 0, 0], ...Array.from({ length: 400 }, (_, i) => [Math.cos(i), Math.sin(i), 0]), [30, 0, 0]],
+  legs: Array.from({ length: 401 }, (_, i) => [0, i + 1]),
+};
+const analysis = (step, parameters, over = network('Huttes')) => ({ request: { step, parameters }, network: over });
 const jobs = {
+  fractal: analysis('fractal-dimension', { maxRadius: 10, seed: 1 }),
+  walk: analysis('random-walk-dimension', { walks: 2000, seed: 1, maxSteps: 1000 }),
+  // A line of short legs far longer than a walk may go, which would otherwise be answered with every step.
+  'long-walk': analysis('random-walk-dimension', { walks: 100, seed: 1, maxSteps: 1000 }, longLine),
+  'no-trend': analysis('random-walk-dimension', { walks: 2000, seed: 1, maxSteps: 1000 }, spokes),
+  exponent: analysis('conductance-exponent', { pairs: 1000, conductance: 'length', seed: 1 }),
+  'exponent-again': analysis('conductance-exponent', { pairs: 1000, conductance: 'length', seed: 1 }),
+  between: analysis('equivalent-conductance', { from: 0, to: 1, conductance: 'length' }, star),
+  'too-small': analysis('fractal-dimension', { maxRadius: 10, seed: 1 }, line),
   huttes: { request: { step: 'reference-figures' }, network: network('Huttes') },
   'one-leg': { request: { step: 'reference-figures' }, network: line },
   'bad-leg': { request: { step: 'reference-figures' }, network: { ...line, legs: [[0, 7]] } },
@@ -73,6 +96,18 @@ try {
 
   const single = answer('one-leg');
   expect(single.status === 'ok' && single.data.figures.completeGraph.edgeCount === 1 && single.data.figures.branches.maxLengthM === 5, 'a survey of one leg is measured');
+  for (const [name, low, high] of [['fractal', 1, 2], ['walk', 2, 4], ['exponent', 0.5, 1.5]]) {
+    const { status, data } = answer(name);
+    expect(status === 'ok' && data.low < data.value && data.value < data.high && data.value > low && data.value < high && data.curve.points.length > 3,
+      `the ${name} analysis of the reference network gives a figure in its range, its interval and its curve`);
+  }
+  expect(isDeepStrictEqual(answer('exponent').data, answer('exponent-again').data), 'the same seed gives the same answer');
+  expect(answer('between').status === 'ok' && Math.abs(answer('between').data.value - 0.2) < 1e-12, 'neighbouring stations with other passages around them are joined by their own leg alone');
+  expect(answer('no-trend').status === 'impossible' && answer('no-trend').reason === 'no_trend', 'a walk that gets nowhere is no dimension');
+  const walked = answer('long-walk').data;
+  expect(walked !== undefined && walked.curve.points.length <= 202 && walked.curve.points.at(-1).x === 1000 && walked.curve.fitTo <= walked.curve.points.length,
+    'a long walk stops at its limit and its curve is thinned');
+  expect(answer('too-small').status === 'impossible' && answer('too-small').reason === 'too_few_points', 'a network too small for an analysis is told apart from a failure');
   expect(answer('bad-leg').status === 'refused', 'a leg to a station that is not there is refused');
   expect(answer('bad-step').status === 'refused', 'a step the worker does not have is refused');
   expect(answer('too-slow').status === 'failed' && /time limit/.test(answer('too-slow').reason), 'a job past its time limit is stopped');

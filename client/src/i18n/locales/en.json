@@ -3974,6 +3974,106 @@
       "completenessUnknown": "It is not recorded what the reading of this survey may have left out, so the figures above may cover less than the file contains.",
       "measuredFromModel": "Measured from the survey “{{name}}”. A cave may hold several uploaded surveys, and figures taken from two different ones are not the same measurement.",
       "confirmed": "Every figure above was also computed by karstnet {{version}}, the published reference program for them, with the same results."
+    },
+    "analyses": {
+      "title": "Network analyses",
+      "intro": "Slower figures of the passage network, computed on request by karstnet, the published reference program for them.",
+      "start": "New analysis",
+      "startTitle": "Analyse the passage network",
+      "run": "Start",
+      "none": "Nothing has been analysed yet.",
+      "kind": "Analysis",
+      "kinds": {
+        "fractal-dimension": "Fractal dimension",
+        "random-walk-dimension": "Random-walk dimension",
+        "conductance-exponent": "Conductance exponent",
+        "equivalent-conductance": "Conductance between two stations"
+      },
+      "gloss": {
+        "fractal-dimension": "How fully the network fills the space it is in: 1 is a single line, higher is a denser web. Read off how the network shrinks when it is covered with ever wider boxes.",
+        "random-walk-dimension": "How slowly a random walker gets away from its start: 2 on an open line or grid, higher where dead ends and detours hold it back.",
+        "conductance-exponent": "How quickly two places lose their connection for a flow as the distance between them grows: higher means that distance costs more.",
+        "equivalent-conductance": "How easily a flow gets from the one station to the other through all the ways between them together."
+      },
+      "seed": "Seed",
+      "seedHint": "The random draws start from this number: the same seed gives the same result.",
+      "maxRadius": "Largest box radius, in legs",
+      "walks": "Walks",
+      "pairs": "Pairs of stations",
+      "conductance": "A leg conducts",
+      "conductanceOption": {
+        "length": "less the longer it is",
+        "equal": "the same whatever its length"
+      },
+      "fromStation": "From station",
+      "toStation": "To station",
+      "stationHint": "Begin typing a station name.",
+      "estimate": "Takes roughly {{time}}.",
+      "seconds": "{{value}} s",
+      "minutes": "{{value}} min",
+      "longRun": "This analysis takes roughly {{time}}, and the worker does one thing at a time. Others wait meanwhile.",
+      "tooLarge": "This network is too large for this analysis.",
+      "status": {
+        "queued": "Waiting",
+        "running": "Running",
+        "ready": "Ready",
+        "failed": "No result"
+      },
+      "interval": "{{low}} to {{high}}, with {{percent}}% confidence",
+      "noInterval": "too few points to say how sure it is",
+      "away": "The worker is not running at the moment. What is asked for waits until it is.",
+      "atLeast": "at least {{low}}, with {{percent}}% confidence; the points set no upper end",
+      "asPassage": "per metre: like one passage {{value}} m long",
+      "asLegs": "like {{value}} legs in a row",
+      "between": "Between {{from}} and {{to}}",
+      "betweenHidden": "Between two stations",
+      "distances": "Shortest way {{way}} m, straight line {{line}} m.",
+      "coverage": "The network is in {{pieces}} pieces; this is about the {{used}} stations of one of them, out of {{stations}}.",
+      "computed": "karstnet {{version}}, {{date}}",
+      "showCurve": "Show the curve",
+      "hideCurve": "Hide the curve",
+      "points": "measured",
+      "fit": "fitted line",
+      "axis": {
+        "fractal-dimension": {
+          "x": "mean leg length after covering (m)",
+          "y": "boxes needed"
+        },
+        "random-walk-dimension": {
+          "x": "steps",
+          "y": "mean squared distance (m²)"
+        },
+        "conductance-exponent": {
+          "x": "straight distance (m)",
+          "y": "mean conductance"
+        }
+      },
+      "delete": "Delete",
+      "cancelRun": "Call off",
+      "deleteConfirm": "Delete this result? It can be computed again.",
+      "cancelConfirm": "Call this analysis off?",
+      "deleteFailed": "It could not be deleted.",
+      "disabled": "The karstnet worker is switched off here; these are earlier results.",
+      "failure": {
+        "karstnet_too_few_points": "The network is too small for this figure.",
+        "karstnet_no_trend": "The points this figure is read off run flat or the wrong way, so the network has no such figure.",
+        "karstnet_leg_without_length": "The survey has a leg of no length, so conductance by length is undefined. Choose legs that all conduct the same.",
+        "karstnet_station_not_in_network": "A chosen station is not on a surveyed passage.",
+        "karstnet_stations_not_connected": "The two stations are in pieces of the survey that do not meet.",
+        "karstnet_same_place": "The two stations stand at the same point.",
+        "karstnet_time_limit": "It took longer than one analysis may.",
+        "karstnet_no_worker": "The karstnet worker was not running.",
+        "karstnet_too_large": "The network is too large for the worker.",
+        "other": "The analysis failed."
+      },
+      "refusal": {
+        "karst_analysis_station_unknown": "The survey has no station of that name.",
+        "karst_analysis_too_many_waiting": "You already have as many analyses waiting as one account may.",
+        "karst_analysis_too_large": "This network is too large for this analysis with these values.",
+        "karst_analysis_not_measured": "The survey is being read again. Try in a moment.",
+        "karstnet_not_enabled": "The karstnet worker is switched off here.",
+        "other": "The analysis could not be started."
+      }
     }
   },
   "permissions": {
@@ -5844,7 +5944,15 @@
       "buildLimitsProjectMaxHint": "0 means no limit. Otherwise at least 0.06 GB (64 MB). Files shared by several builds are counted once.",
       "buildLimitsStoreMax": "Space for all repository builds",
       "buildLimitsStoreMaxHint": "0 means no limit. Administrators are told when a build is refused for want of room.",
-      "photoLibrariesIntro": "These switches stop this installation using a photo library it already has, and start it again afterwards. They cannot connect one: which libraries this installation has is decided by the deployment that gave them their addresses and credentials."
+      "photoLibrariesIntro": "These switches stop this installation using a photo library it already has, and start it again afterwards. They cannot connect one: which libraries this installation has is decided by the deployment that gave them their addresses and credentials.",
+      "karstAnalysesTab": "Network analyses",
+      "karstAnalysesIntro": "Who may ask the karstnet worker for an analysis of a cave’s passage network. It does one thing at a time, so this is about who may keep it busy; the results are open to everyone who may read the cave. It only matters where the worker is switched on (SILEXGIS__Karstnet__Enabled=true).",
+      "karstAnalysesRunBy": "Who may start an analysis",
+      "karstAnalysesRunByOption": {
+        "caveEditors": "Whoever may edit the cave",
+        "administrators": "Full administrators only",
+        "caveReaders": "Whoever may read the cave"
+      }
     },
     "basemap": {
       "tab": "Own basemap",

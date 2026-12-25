@@ -365,6 +365,7 @@ public sealed class KarstReferenceCheckTests : IAsyncLifetime, IClassFixture<Pos
             new ConfigurationBuilder().AddInMemoryCollection([new("Jobs:PollSeconds", "1")]).Build(),
             factory.Services.GetRequiredService<IOptions<KarstnetOptions>>(),
             factory.Services.GetRequiredService<KarstnetHandoff>(),
+            TimeProvider.System,
             NullLogger<KarstnetJobWorker>.Instance);
         await lane.StartAsync(CancellationToken.None);
         try

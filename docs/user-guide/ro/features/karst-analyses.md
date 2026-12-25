@@ -218,6 +218,49 @@ exact, cu aceleași reguli și valori pe care le vede proprietarul ei: sunt num�
 
 ---
 
+## Analize ale rețelei
+
+Unele cifre ale rețelei de galerii cer prea mult timp pentru a fi calculate la fiecare topografie, așa că
+se calculează când le cere cineva. Panoul **Analize ale rețelei** de pe pagina peșterii apare acolo unde
+instalarea folosește programul karstnet; fără el se văd doar rezultatele mai vechi.
+
+Apasă **Analiză nouă**, alege una și apoi **Pornește**. Fereastra spune cam cât durează și mai întreabă o
+dată înaintea uneia lungi, pentru că programul face un singur lucru odată, iar ceilalți așteaptă între
+timp. Poți părăsi pagina: ești anunțat când este gata. Cine poate porni o analiză stabilesc
+administratorii; rezultatele le poate citi oricine poate citi peștera.
+
+| Analiza | Ce spune |
+|---|---|
+| **Dimensiunea fractală** | cât de bine umple rețeaua spațiul în care se află: 1 este o singură linie, mai mult este o rețea mai deasă |
+| **Dimensiunea mersului aleator** | cât de încet se îndepărtează de start cineva care merge la întâmplare: 2 pe o linie sau o grilă deschisă, mai mult acolo unde fundăturile și ocolurile îl țin pe loc |
+| **Exponentul conductanței** | cât de repede se pierde legătura dintre două locuri, pentru o curgere, când crește distanța dintre ele |
+| **Conductanța între două stații** | cât de ușor ajunge o curgere de la una la cealaltă prin toate căile dintre ele, luate împreună |
+
+Primele trei sunt pante: cifra se citește de pe o dreaptă dusă printr-un șir de puncte. **Arată curba**
+desenează punctele și dreapta. Privește-o înainte de a folosi cifra: dacă punctele nu stau pe o dreaptă,
+cifra spune puțin, oricât de îngust i-ar fi intervalul. Punctele prin care dreapta nu a fost dusă sunt
+desenate goale.
+
+- **Intervalul** spune cât de bine se potrivește dreapta cu punctele ei, nu cât de bună este topografia.
+  Unde apare doar limita de jos, punctele nu dau una de sus.
+- Unde punctele merg drept sau invers decât ar trebui, rețeaua nu are o astfel de cifră, iar pagina o spune.
+- Tragerile sunt la întâmplare, dar pornesc de la **sămânță**, deci aceeași sămânță dă același rezultat.
+  O altă sămânță arată cât de mult depinde rezultatul de întâmplare.
+- **O viză conduce** fie cu atât mai puțin cu cât este mai lungă, ca și cum toate galeriile ar fi la fel de
+  largi, fie la fel, oricare i-ar fi lungimea. Compară peșteri doar după rezultate cu aceeași alegere.
+- O topografie din mai multe bucăți este măsurată pe cea mai mare, sau pe cea în care se află cele două
+  stații, iar rezultatul spune acest lucru.
+- Conductanța dintre două stații este un număr mic, așa că alături este scris ce înseamnă: galeria unică, sau
+  șirul de vize, prin care ar trece la fel de mult.
+- Conductanța arată cum sunt legate galeriile. Nu este un debit: mărimea galeriilor nu intră în ea.
+
+Dacă ceri același lucru de două ori, primești rezultatul care există deja. O nouă citire a topografiei
+șterge rezultatele, pentru că ele erau despre vechea rețea. Cât timp programul nu
+este pornit, panoul o spune, iar ce s-a cerut așteaptă. Alegerea stațiilor cere dreptul de a vedea unde
+se află peștera; cine nu îl are vede rezultatul, dar nu și între ce stații este.
+
+---
+
 ## Tot registrul
 
 Ecranele pentru întregul registru de sub **Statistici** — distribuții, corelații, regiuni și

@@ -179,9 +179,14 @@ try {
 const SCAN_HANDOFF_DIR = join(
   repoRoot, 'client', 'node_modules', '.cache', `silexgis-e2e-scans-${API_PORT}`);
 
+// The karstnet worker's, likewise: empty, and per API port.
+const KARSTNET_HANDOFF_DIR = join(
+  repoRoot, 'client', 'node_modules', '.cache', `silexgis-e2e-karstnet-${API_PORT}`);
+
 /** Puts the invented HDMapping defaults where the API reads a worker's, replacing any earlier run's. */
 function prepareScanHandoff() {
   rmSync(SCAN_HANDOFF_DIR, { recursive: true, force: true });
+  rmSync(KARSTNET_HANDOFF_DIR, { recursive: true, force: true });
   const defaults = join(SCAN_HANDOFF_DIR, 'defaults');
   mkdirSync(defaults, { recursive: true });
   writeFileSync(
@@ -228,6 +233,11 @@ const apiEnv = forTheApi(process.env, {
   SILEXGIS__Pipeline__Enabled: 'true',
   SILEXGIS__Pipeline__AllowLocalRepositories: 'true',
   SILEXGIS__Pipeline__PollInterval: '00:00:00',
+  // The analyses of a passage network are offered only where the karstnet worker is switched on. The
+  // browser lane runs none, so one that is asked for waits, which is what its spec looks at; what a
+  // worker makes of one is the server suite's to prove, against the real container.
+  SILEXGIS__Karstnet__Enabled: 'true',
+  SILEXGIS__Karstnet__HandoffRoot: KARSTNET_HANDOFF_DIR,
 });
 
 function run(cmd, argv, opts = {}) {

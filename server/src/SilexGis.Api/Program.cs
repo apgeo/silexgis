@@ -831,6 +831,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapPipelineEndpoints();
     api.MapPipelineAdminEndpoints();
     api.MapKarstnetAdminEndpoints();
+    api.MapKarstAnalysisEndpoints();
     api.MapProcessingProfileEndpoints();
     api.MapStorageEndpoints();
     api.MapStorageReportEndpoints();

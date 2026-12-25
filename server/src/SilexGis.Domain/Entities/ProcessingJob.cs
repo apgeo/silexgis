@@ -129,6 +129,9 @@ public static class ProcessingJobKinds
     /// </summary>
     public const string KarstReferenceBackfill = "karst-reference-backfill";
 
+    /// <summary>Have the karstnet worker run one analysis of a survey's passage network that somebody asked for.</summary>
+    public const string KarstAnalysisRun = "karst-analysis-run";
+
     /// <summary>
     /// Read an archived compilation log into the quality figures it reports: how the run ended,
     /// what it ran as, and how well each of the survey's loops closed.
@@ -424,7 +427,7 @@ public static class ProcessingJobKinds
     /// and a study of a large system runs for minutes to hours, so on the general lane every import
     /// behind one would wait for it, and on the heavy lane it would wait behind terrain builds.
     /// </summary>
-    public static readonly IReadOnlyList<string> KarstnetLane = [KarstReferenceReading];
+    public static readonly IReadOnlyList<string> KarstnetLane = [KarstReferenceReading, KarstAnalysisRun];
 
     /// <summary>
     /// The kinds that run on a worker of their own rather than on the general one.

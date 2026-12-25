@@ -3974,6 +3974,106 @@
       "completenessUnknown": "Nu este consemnat ce anume ar fi putut lăsa deoparte citirea acestei cartări, deci valorile de mai sus ar putea acoperi mai puțin decât conține fișierul.",
       "measuredFromModel": "Măsurat din cartarea „{{name}}”. O peșteră poate avea mai multe cartări încărcate, iar valorile luate din două cartări diferite nu sunt aceeași măsurătoare.",
       "confirmed": "Fiecare cifră de mai sus a fost calculată și de karstnet {{version}}, programul de referință publicat pentru ele, cu aceleași rezultate."
+    },
+    "analyses": {
+      "title": "Analize ale rețelei",
+      "intro": "Cifre ale rețelei de galerii care cer mai mult timp, calculate la cerere de karstnet, programul de referință publicat pentru ele.",
+      "start": "Analiză nouă",
+      "startTitle": "Analizează rețeaua de galerii",
+      "run": "Pornește",
+      "none": "Încă nu s-a analizat nimic.",
+      "kind": "Analiza",
+      "kinds": {
+        "fractal-dimension": "Dimensiunea fractală",
+        "random-walk-dimension": "Dimensiunea mersului aleator",
+        "conductance-exponent": "Exponentul conductanței",
+        "equivalent-conductance": "Conductanța între două stații"
+      },
+      "gloss": {
+        "fractal-dimension": "Cât de bine umple rețeaua spațiul în care se află: 1 este o singură linie, o valoare mai mare este o rețea mai deasă. Se citește din felul în care rețeaua se micșorează când este acoperită cu cutii tot mai largi.",
+        "random-walk-dimension": "Cât de încet se îndepărtează de start cineva care merge la întâmplare: 2 pe o linie sau o grilă deschisă, mai mult acolo unde fundăturile și ocolurile îl țin pe loc.",
+        "conductance-exponent": "Cât de repede se pierde legătura dintre două locuri, pentru o curgere, când crește distanța dintre ele: o valoare mai mare înseamnă că distanța costă mai mult.",
+        "equivalent-conductance": "Cât de ușor ajunge o curgere de la o stație la cealaltă prin toate căile dintre ele, luate împreună."
+      },
+      "seed": "Sămânța",
+      "seedHint": "Tragerile la întâmplare pornesc de la acest număr: aceeași sămânță dă același rezultat.",
+      "maxRadius": "Raza celei mai mari cutii, în vize",
+      "walks": "Parcursuri",
+      "pairs": "Perechi de stații",
+      "conductance": "O viză conduce",
+      "conductanceOption": {
+        "length": "cu atât mai puțin cu cât este mai lungă",
+        "equal": "la fel, oricare i-ar fi lungimea"
+      },
+      "fromStation": "De la stația",
+      "toStation": "La stația",
+      "stationHint": "Începe să scrii numele unei stații.",
+      "estimate": "Durează aproximativ {{time}}.",
+      "seconds": "{{value}} s",
+      "minutes": "{{value}} min",
+      "longRun": "Această analiză durează aproximativ {{time}}, iar programul face un singur lucru odată. Ceilalți așteaptă între timp.",
+      "tooLarge": "Această rețea este prea mare pentru această analiză.",
+      "status": {
+        "queued": "În așteptare",
+        "running": "În lucru",
+        "ready": "Gata",
+        "failed": "Fără rezultat"
+      },
+      "interval": "între {{low}} și {{high}}, cu încredere de {{percent}}%",
+      "noInterval": "prea puține puncte pentru a spune cât de sigură este",
+      "away": "Programul karstnet nu este pornit în acest moment. Ce se cere așteaptă până pornește.",
+      "atLeast": "cel puțin {{low}}, cu încredere de {{percent}}%; punctele nu dau o limită superioară",
+      "asPassage": "pe metru: ca o singură galerie lungă de {{value}} m",
+      "asLegs": "cât {{value}} vize puse cap la cap",
+      "between": "Între {{from}} și {{to}}",
+      "betweenHidden": "Între două stații",
+      "distances": "Drumul cel mai scurt {{way}} m, în linie dreaptă {{line}} m.",
+      "coverage": "Rețeaua este formată din {{pieces}} bucăți; aici este vorba de cele {{used}} stații ale uneia dintre ele, din {{stations}}.",
+      "computed": "karstnet {{version}}, {{date}}",
+      "showCurve": "Arată curba",
+      "hideCurve": "Ascunde curba",
+      "points": "măsurat",
+      "fit": "dreapta ajustată",
+      "axis": {
+        "fractal-dimension": {
+          "x": "lungimea medie a vizei după acoperire (m)",
+          "y": "cutii necesare"
+        },
+        "random-walk-dimension": {
+          "x": "pași",
+          "y": "media pătratului distanței (m²)"
+        },
+        "conductance-exponent": {
+          "x": "distanța în linie dreaptă (m)",
+          "y": "conductanța medie"
+        }
+      },
+      "delete": "Șterge",
+      "cancelRun": "Oprește",
+      "deleteConfirm": "Ștergi acest rezultat? Poate fi calculat din nou.",
+      "cancelConfirm": "Oprești această analiză?",
+      "deleteFailed": "Nu a putut fi șters.",
+      "disabled": "Programul karstnet este oprit aici; acestea sunt rezultate mai vechi.",
+      "failure": {
+        "karstnet_too_few_points": "Rețeaua este prea mică pentru această cifră.",
+        "karstnet_no_trend": "Punctele de pe care se citește cifra merg drept sau invers decât ar trebui, așa că rețeaua nu are o astfel de cifră.",
+        "karstnet_leg_without_length": "Topografia are o viză fără lungime, așa că o conductanță după lungime nu este definită. Alege vize care conduc toate la fel.",
+        "karstnet_station_not_in_network": "O stație aleasă nu se află pe o galerie topografiată.",
+        "karstnet_stations_not_connected": "Cele două stații sunt în bucăți ale topografiei care nu se întâlnesc.",
+        "karstnet_same_place": "Cele două stații se află în același punct.",
+        "karstnet_time_limit": "A durat mai mult decât are voie o analiză.",
+        "karstnet_no_worker": "Programul karstnet nu era pornit.",
+        "karstnet_too_large": "Rețeaua este prea mare pentru programul karstnet.",
+        "other": "Analiza a eșuat."
+      },
+      "refusal": {
+        "karst_analysis_station_unknown": "Topografia nu are nicio stație cu acest nume.",
+        "karst_analysis_too_many_waiting": "Ai deja în așteptare atâtea analize câte poate avea un cont.",
+        "karst_analysis_too_large": "Această rețea este prea mare pentru această analiză cu aceste valori.",
+        "karst_analysis_not_measured": "Topografia este citită din nou. Încearcă peste puțin timp.",
+        "karstnet_not_enabled": "Programul karstnet este oprit aici.",
+        "other": "Analiza nu a putut fi pornită."
+      }
     }
   },
   "permissions": {
@@ -5844,7 +5944,15 @@
       "buildLimitsProjectMaxHint": "0 înseamnă fără limită. Altfel, cel puțin 0,06 GB (64 MB). Fișierele folosite de mai multe construiri sunt numărate o singură dată.",
       "buildLimitsStoreMax": "Spațiu pentru toate construirile din depozite",
       "buildLimitsStoreMaxHint": "0 înseamnă fără limită. Administratorii sunt anunțați când o construire este refuzată din lipsă de spațiu.",
-      "photoLibrariesIntro": "Aceste comutatoare opresc folosirea unei fototeci pe care instalarea o are deja și o pornesc la loc. Ele nu pot conecta una: ce fototeci are această instalare se decide prin implementarea care le-a dat adresele și credențialele."
+      "photoLibrariesIntro": "Aceste comutatoare opresc folosirea unei fototeci pe care instalarea o are deja și o pornesc la loc. Ele nu pot conecta una: ce fototeci are această instalare se decide prin implementarea care le-a dat adresele și credențialele.",
+      "karstAnalysesTab": "Analize ale rețelei",
+      "karstAnalysesIntro": "Cine poate cere programului karstnet o analiză a rețelei de galerii a unei peșteri. El face un singur lucru odată, deci este vorba de cine îl poate ține ocupat; rezultatele sunt deschise tuturor celor care pot citi peștera. Contează doar acolo unde programul este pornit (SILEXGIS__Karstnet__Enabled=true).",
+      "karstAnalysesRunBy": "Cine poate porni o analiză",
+      "karstAnalysesRunByOption": {
+        "caveEditors": "Oricine poate edita peștera",
+        "administrators": "Doar administratorii deplini",
+        "caveReaders": "Oricine poate citi peștera"
+      }
     },
     "basemap": {
       "tab": "Hartă de bază proprie",

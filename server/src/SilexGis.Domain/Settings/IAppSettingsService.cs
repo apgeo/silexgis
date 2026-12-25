@@ -48,6 +48,8 @@ public interface IAppSettingsService
 
     ValueTask<TestDataSettings> GetTestDataAsync(CancellationToken ct = default);
 
+    ValueTask<KarstAnalysisSettings> GetKarstAnalysesAsync(CancellationToken ct = default);
+
     /// <summary>The entrance markers, every malformed reference already replaced by its default.</summary>
     ValueTask<MapSymbolSettings> GetMapSymbolsAsync(CancellationToken ct = default);
 

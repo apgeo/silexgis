@@ -2172,6 +2172,13 @@ workers apply: every later `docker compose` command must repeat the same `-f` li
 `COMPOSE_FILE` in `.env`), and turning it off again means stopping the `karstnet-worker` service **and**
 removing `SILEXGIS__Karstnet__Enabled` from `.env`.
 
+**Analyses on request.** The same worker computes figures that are too slow to compute for every survey:
+the fractal dimension, the random-walk dimension, the conductance exponent, and the conductance between
+two chosen stations. They are asked for on the cave's page (*Network analyses*) and read by everyone who
+may read the cave. The worker does one job at a time, so who may start one is a choice of the
+installation, in **Administration → Installation settings → Network analyses**: whoever may edit the cave
+(the default), full administrators only, or whoever may read it.
+
 **Proving a built image.** `node scripts/karstnet-worker-check.mjs` starts the image the way the overlay
 does and hands it a reference network with known figures, a survey of one leg and several requests it
 must refuse, and prints a verdict. It needs the image built as `silexgis-karstnet:dev`
@@ -3474,6 +3481,7 @@ the reasoning beside each one.
 | `SILEXGIS__Karstnet__HandoffRoot` | `data/karstnet` (the compose stack sets `/data/karstnet`) | the directory the application and the karstnet worker leave jobs and answers for each other in, on a volume they share; both compose files already name the same one |
 | `SILEXGIS__Karstnet__PickupSeconds` | `120` | how long a job may wait for a running worker to take it before it is given up and tried again later. 1 to 3600 |
 | `SILEXGIS__Karstnet__JobTimeoutSeconds` | `3600` | the most one job may run before it is stopped; the survey is then listed as one that could not be checked. 5 seconds to 7 days |
+| `SILEXGIS__Karstnet__RunBy` | `CaveEditors` | who may ask the worker for a network analysis until an administrator saves a choice in the installation settings: `CaveEditors`, `Administrators` or `CaveReaders` |
 | `SILEXGIS__Karstnet__MaxStations` | `100000` | the largest network handed to the worker, in stations. The time some figures take grows with the square of the network, so a larger one is listed as not checked instead |
 | `SILEXGIS__SurveyUploads__CaveCreation` | `true` | whether a survey upload that names no cave may make one, named after the survey's title (numbered `(2)`, `(3)`… when a cave the uploader can see already has the name), on the uploader's ordinary right to create caves. `false` refuses such an upload, and the device has to name a cave the account can write to |
 | `SILEXGIS__SurveyUploads__DefaultCaveTypeId` | *(unset)* | the cave type a cave made from a survey upload gets when the upload names none. Unset, the installation's ordinary cave type |

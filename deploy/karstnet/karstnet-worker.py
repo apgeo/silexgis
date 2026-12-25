@@ -67,6 +67,10 @@ class Refused(Exception):
     """The request asks for something this worker will not do; nothing was run."""
 
 
+class Impossible(Exception):
+    """The request is a fair one and this network has no answer to it; the text is a fixed code."""
+
+
 # -- the network ------------------------------------------------------------------------------
 
 def read_network(directory: Path) -> tuple[list, list]:
@@ -106,7 +110,27 @@ def step_reference(directory: Path, parameters: dict) -> dict:
     return {"figures": figures, "undefined": raised}
 
 
-RUNNERS = {STEP_REFERENCE: step_reference}
+def analysis(name: str):
+    """The step that runs one of the analyses somebody asks for, over the network as handed over."""
+    def run(directory: Path, parameters: dict) -> dict:
+        import karst_analyses
+
+        stations, legs = read_network(directory)
+        try:
+            return karst_analyses.ANALYSES[name](stations, legs, parameters)
+        except karst_analyses.NotPossible as error:
+            raise Impossible(str(error)) from error
+    return run
+
+
+# Written out rather than taken from the module, so that a step is something this file offers on purpose.
+RUNNERS = {
+    STEP_REFERENCE: step_reference,
+    "fractal-dimension": analysis("fractal-dimension"),
+    "random-walk-dimension": analysis("random-walk-dimension"),
+    "conductance-exponent": analysis("conductance-exponent"),
+    "equivalent-conductance": analysis("equivalent-conductance"),
+}
 
 
 def karstnet_version() -> str:
@@ -133,6 +157,8 @@ def child(directory: Path, step: str, parameters: dict) -> None:
             answer = {"data": RUNNERS[step](directory, parameters)}
         except Refused as error:
             answer = {"refused": str(error)}
+        except Impossible as error:
+            answer = {"impossible": str(error)}
         except MemoryError:
             answer = {"failed": "the worker ran out of memory"}
         except Exception as error:  # noqa: BLE001 - a bug here must still answer the request
@@ -273,6 +299,8 @@ def run_job(directory: Path) -> None:
             return
         if "refused" in answer:
             finish(directory, step, "refused", answer["refused"], seconds=seconds)
+        elif "impossible" in answer:
+            finish(directory, step, "impossible", answer["impossible"], seconds=seconds)
         elif "failed" in answer:
             finish(directory, step, "failed", answer["failed"], seconds=seconds)
         else:
@@ -328,7 +356,9 @@ def serve(once: bool) -> int:
         return 1
 
     sys.path.insert(0, str(LIBRARY))
-    import karst_figures  # noqa: F401 - loaded once here, so that every forked step has it
+    # Loaded once here, so that every forked step has them.
+    import karst_analyses  # noqa: F401
+    import karst_figures  # noqa: F401
 
     KARSTNET_VERSION = karstnet_version()
     jobs = ROOT / "jobs"

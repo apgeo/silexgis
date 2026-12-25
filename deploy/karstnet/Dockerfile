@@ -18,7 +18,7 @@ ARG APP_UID=1654
 RUN groupadd --gid ${APP_UID} worker \
     && useradd --uid ${APP_UID} --gid ${APP_UID} --no-create-home --shell /usr/sbin/nologin worker
 
-COPY karst_figures.py /opt/worker/karst_figures.py
+COPY karst_figures.py karst_analyses.py /opt/worker/
 COPY karstnet-worker.py /usr/local/bin/karstnet-worker
 RUN chmod 0755 /usr/local/bin/karstnet-worker && python -m compileall -q /opt/worker
 

@@ -580,3 +580,48 @@ export function useClosestApproach(id: string | undefined, other: string | undef
     staleTime: 60_000,
   });
 }
+
+// ---------------------------------------------------------------------------
+// Analyses of a passage network by the karstnet worker
+// ---------------------------------------------------------------------------
+
+export type KarstAnalyses = components['schemas']['KarstAnalysesDto'];
+export type KarstAnalysis = components['schemas']['KarstAnalysisDto'];
+export type KarstAnalysisRequest = components['schemas']['KarstAnalysisRequest'];
+export type KarstAnalysisCurve = components['schemas']['KarstCurve'];
+
+export function karstAnalysisIsBusy(analysis: Pick<KarstAnalysis, 'status'>): boolean {
+  return analysis.status === 'queued' || analysis.status === 'running';
+}
+
+/** What was asked about a cave's network and what may be; asks again by itself while a run is under way. */
+export function useKarstAnalyses(caveId: string) {
+  return useQuery({
+    queryKey: queryKeys.karstAnalyses(caveId),
+    queryFn: () => unwrap(api.GET('/api/v1/caves/{caveId}/karst-analyses', { params: { path: { caveId } } })),
+    staleTime: 60_000,
+    refetchInterval: (query) => (query.state.data?.analyses.some(karstAnalysisIsBusy) ? 3_000 : false),
+    retry: false,
+  });
+}
+
+export function useStartKarstAnalysis(caveId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: KarstAnalysisRequest) =>
+      unwrap(api.POST('/api/v1/caves/{caveId}/karst-analyses', { params: { path: { caveId } }, body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.karstAnalyses(caveId) }),
+  });
+}
+
+/** Deletes a result, or calls off a run that has not finished. */
+export function useDeleteKarstAnalysis(caveId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (analysisId: string) =>
+      unwrap(
+        api.DELETE('/api/v1/caves/{caveId}/karst-analyses/{analysisId}', { params: { path: { caveId, analysisId } } }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.karstAnalyses(caveId) }),
+  });
+}

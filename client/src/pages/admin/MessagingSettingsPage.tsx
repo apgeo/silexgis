@@ -7,6 +7,7 @@ import {
   CameraOutlined,
   CloudUploadOutlined,
   EnvironmentOutlined,
+  DeploymentUnitOutlined,
   ExperimentOutlined,
   FieldTimeOutlined,
   FileImageOutlined,
@@ -32,6 +33,7 @@ import WorkspaceDefaultForm from './WorkspaceDefaultForm.tsx';
 import SurveyUploadsSettingsForm from './SurveyUploadsSettingsForm.tsx';
 import RepositoryBuildsSettingsForm from './RepositoryBuildsSettingsForm.tsx';
 import RepositoryBuildLimitsForm from './RepositoryBuildLimitsForm.tsx';
+import KarstAnalysesSettingsForm from './KarstAnalysesSettingsForm.tsx';
 import TestDataSettingsForm from './TestDataSettingsForm.tsx';
 import MapSymbolsSettingsForm from './MapSymbolsSettingsForm.tsx';
 import ActivityLogSettingsForm from './ActivityLogSettingsForm.tsx';
@@ -224,6 +226,15 @@ export default function MessagingSettingsPage() {
                 </span>
               ),
               children: <ActivityLogSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+            },
+            {
+              key: 'karst-analyses',
+              label: (
+                <span>
+                  <DeploymentUnitOutlined /> {t('admin.messaging.karstAnalysesTab')}
+                </span>
+              ),
+              children: <KarstAnalysesSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
             },
             {
               key: 'test-data',

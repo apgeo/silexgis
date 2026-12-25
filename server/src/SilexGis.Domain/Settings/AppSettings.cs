@@ -579,6 +579,29 @@ public sealed record TestDataSettings
     public bool Enabled { get; init; } = true;
 }
 
+/// <summary>Whose requests for a network analysis the karstnet worker is given.</summary>
+public enum KarstAnalysisRunBy
+{
+    /// <summary>Whoever may edit the cave.</summary>
+    CaveEditors = 0,
+
+    /// <summary>Full administrators only.</summary>
+    Administrators = 1,
+
+    /// <summary>Whoever may read the cave.</summary>
+    CaveReaders = 2,
+}
+
+/// <summary>
+/// Who may ask the karstnet worker for an analysis of a cave's passage network. Results are read by
+/// everyone who may read the cave whatever this says; it is about who may occupy the worker, which
+/// does one thing at a time.
+/// </summary>
+public sealed record KarstAnalysisSettings
+{
+    public KarstAnalysisRunBy RunBy { get; init; } = KarstAnalysisRunBy.CaveEditors;
+}
+
 /// <summary>
 /// How the installation draws its cave entrances on the map and in the 3D scene.
 /// </summary>
@@ -680,6 +703,9 @@ public static class AppSettingSections
     /// <summary>What the activity log keeps, and for how long.</summary>
     public const string ActivityLog = "activityLog";
 
+    /// <summary>Who may ask for an analysis of a passage network.</summary>
+    public const string KarstAnalyses = "karstAnalyses";
+
     public static IReadOnlyList<string> All { get; } =
-        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog, RepositoryBuilds, RepositoryBuildLimits];
+        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog, RepositoryBuilds, RepositoryBuildLimits, KarstAnalyses];
 }

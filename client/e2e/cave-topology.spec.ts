@@ -93,6 +93,45 @@ test('a cave measured from its survey shows the shape of its passage network, in
   await expect(topology.getByText('Evenness of passage directions in space')).toBeVisible();
 });
 
+test('an analysis of the network is asked for on the page, waits for the worker, and can be called off', async ({ page }) => {
+  // No worker runs beside this browser lane. What is proved here is the way in and out: that the
+  // form's defaults are values the server accepts, that the request survives leaving the page, and
+  // that calling it off takes it away for good.
+  const caveName = `E2E Analysed Cave ${Date.now()}`;
+  await login(page);
+  await createCave(page, caveName);
+
+  await page.getByRole('button', { name: 'Upload model' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('input[type="file"]').setInputFiles(path.join(fixtures, 'P8_Master.3d'));
+  await dialog.getByRole('button', { name: 'Upload model' }).click();
+  await expect(page.getByRole('table').filter({ hasText: 'Survex .3d' }).getByText('Ready')).toBeVisible({
+    timeout: 60_000,
+  });
+  await reopenCave(page);
+
+  const analyses = page.getByTestId('karst-analyses');
+  await expect(analyses.getByText('Nothing has been analysed yet.')).toBeVisible({ timeout: 30_000 });
+  await analyses.getByTestId('karst-analysis-new').click();
+  // Nothing on this lane plays the worker, and the card says so rather than leaving a run to look stuck.
+  await expect(analyses.getByTestId('karst-analyses-away')).toBeVisible();
+  const form = page.getByRole('dialog').filter({ hasText: 'Analyse the passage network' });
+  await expect(form.getByText(/^Takes roughly/)).toBeVisible();
+  await form.getByTestId('karst-analysis-start').click();
+  await expect(form).toHaveCount(0, { timeout: 15_000 });
+
+  const row = analyses.getByTestId('karst-analysis-fractal-dimension');
+  await expect(row.getByText('Waiting')).toBeVisible();
+  await reopenCave(page);
+  await expect(row.getByText('Waiting')).toBeVisible({ timeout: 30_000 });
+
+  await row.getByRole('button', { name: 'Call off' }).click();
+  await page.locator('.ant-popconfirm').getByRole('button', { name: 'Call off' }).click();
+  await expect(row).toHaveCount(0);
+  await reopenCave(page);
+  await expect(analyses.getByText('Nothing has been analysed yet.')).toBeVisible({ timeout: 30_000 });
+});
+
 test('a cave with no survey file shows no network figures at all', async ({ page }) => {
   // Not an empty panel of dashes: "0 independent loops" is a statement about a cave, and the
   // application must not make it about one nobody has surveyed. The rest of the page still works,

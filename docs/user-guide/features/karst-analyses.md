@@ -215,6 +215,49 @@ taken over the whole cave, and none of them says where a passage lies.
 
 ---
 
+## Network analyses
+
+Some figures of the passage network take too long to compute for every survey, so they are computed when
+somebody asks. The card **Network analyses** on the cave's page is there where the installation runs the
+karstnet worker; without it, only results from earlier are shown.
+
+Press **New analysis**, choose one, and **Start**. The window says roughly how long it takes and asks a
+second time before a long one, because the worker does one thing at a time and others wait meanwhile.
+You can leave the page: you are told when it is done. Who may start an analysis is set by the
+administrators; everyone who may read the cave may read the results.
+
+| Analysis | What it says |
+|---|---|
+| **Fractal dimension** | how fully the network fills the space it is in: 1 is a single line, higher is a denser web |
+| **Random-walk dimension** | how slowly a random walker gets away from its start: 2 on an open line or grid, higher where dead ends and detours hold it back |
+| **Conductance exponent** | how quickly two places lose their connection for a flow as the distance between them grows |
+| **Conductance between two stations** | how easily a flow gets from the one to the other through all the ways between them together |
+
+The first three are slopes: the figure is read off a line put through a series of points. **Show the
+curve** draws those points and the line. Look at it before you use the figure — if the points do not lie
+on a line, the figure means little, however narrow its interval. Points that the line was not put through
+are drawn hollow.
+
+- The **interval** says how well the line fits its points, not how good the survey is. Where only a lower
+  end is given, the points set no upper one.
+- Where the points run flat or the wrong way, the network has no such figure, and the page says so.
+- The draws are random but start from the **seed**, so the same seed gives the same result. Another seed
+  shows how much the result depends on chance.
+- **A leg conducts** either less the longer it is, as if every passage were equally wide, or the same
+  whatever its length. Compare caves only by results that used the same choice.
+- A survey in several pieces is measured over its largest piece, or over the one the two stations are in,
+  and the result says so.
+- A conductance between two stations is a small number, so its meaning is written beside it: the single
+  passage, or the row of legs, that would let as much through.
+- Conductance is about how the passages are joined. It is not a discharge: passage size is not in it.
+
+Asking for the same thing twice gives the result that is already there. Reading the survey again deletes
+the results, because they were about the old network. While the worker is not running, the card says so and
+what was asked for waits. Choosing stations needs the right to see where the
+cave is; a reader without it sees the result, but not between which stations.
+
+---
+
 ## The whole registry
 
 The registry-wide screens under **Statistics** — distributions, correlations, regions and

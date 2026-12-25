@@ -57,6 +57,16 @@ const python = process.platform === 'win32' ? null
   : ['python3'].find((name) => spawnSync(name, ['--version']).status === 0);
 
 describe('the loop, with a stand-in for the library', { skip: python ? false : 'needs python3 on a POSIX system' }, () => {
+  const ANALYSES = ['fractal-dimension', 'random-walk-dimension', 'conductance-exponent', 'equivalent-conductance'];
+  const ANALYSES_STAND_IN = `class NotPossible(Exception):
+    pass
+def run(stations, legs, parameters):
+    if parameters.get("seed") == 0:
+        raise NotPossible("too_few_points")
+    return {"value": parameters["seed"], "legs": len(legs)}
+ANALYSES = {name: run for name in ${JSON.stringify(ANALYSES)}}
+`;
+
   /** Runs one pass over one job; answers its result, or null when the job was left alone. */
   function pass(request, network, { figures = 'return {"g": {"n": len(graph)}}', before } = {}) {
     const root = mkdtempSync(join(tmpdir(), 'silexgis-karstnet-'));
@@ -68,6 +78,7 @@ describe('the loop, with a stand-in for the library', { skip: python ? false : '
       writeFileSync(join(library, 'karstnet-2.0.test.dist-info', 'METADATA'), 'Metadata-Version: 2.1\nName: karstnet\nVersion: 2.0.test\n');
       writeFileSync(join(library, 'karst_figures.py'),
         `import os, time\ndef build(stations, legs):\n    return legs\ndef figures(graph, raised):\n    ${figures}\n`);
+      writeFileSync(join(library, 'karst_analyses.py'), ANALYSES_STAND_IN);
       if (network !== undefined) writeFileSync(join(job, 'network.json'), typeof network === 'string' ? network : JSON.stringify(network));
       writeFileSync(join(job, 'request.json'), typeof request === 'string' ? request : JSON.stringify(request));
       before?.(job);
@@ -97,7 +108,7 @@ describe('the loop, with a stand-in for the library', { skip: python ? false : '
     assert.equal(result.status, 'ok');
     assert.equal(result.toolVersion, '2.0.test');
     assert.deepEqual(result.data.figures, { g: { n: 1 } });
-    assert.deepEqual(capabilities.steps.map((s) => [s.id, s.version]), [['reference-figures', '2.0.test']]);
+    assert.deepEqual(capabilities.steps.map((s) => [s.id, s.version]), ['reference-figures', ...ANALYSES].map((id) => [id, '2.0.test']));
     assert.ok(alive);
   });
 
@@ -116,6 +127,18 @@ describe('the loop, with a stand-in for the library', { skip: python ? false : '
     assert.equal(pass({ ...step, step: 'something-else' }, network).result.status, 'refused');
     assert.equal(pass({ ...step, timeoutSeconds: -1 }, network).result.status, 'refused');
     assert.equal(pass('[]', network).result.status, 'refused');
+  });
+
+  it('runs every analysis with the parameters it was given', () => {
+    for (const name of ANALYSES) {
+      assert.deepEqual(pass({ step: name, parameters: { seed: 7 }, timeoutSeconds: 30 }, network).result.data, { value: 7, legs: 1 });
+    }
+  });
+
+  it('tells a network that has no answer from a failure, by a fixed code', () => {
+    const { result } = pass({ step: ANALYSES[0], parameters: { seed: 0 }, timeoutSeconds: 30 }, network);
+    assert.equal(result.status, 'impossible');
+    assert.equal(result.reason, 'too_few_points');
   });
 
   it('answers a failure with where it happened and never with what the error said', () => {
