@@ -1148,8 +1148,11 @@ itself; the containers under WSL 2 have not been tried.
 
 **Update the server first, then its workers, to the same version**: `git pull` (or check out the
 server's version) and the `up -d --build` line again. In between, a worker that does not know the
-new version of a step is not offered it; the build is compiled by the server, or waits, and fails
-saying that no worker is there. The page of workers shows each one's version and what it is not
+new version of a step is not offered it. The build is compiled by the server; on a server without a
+compiler the commit is archived and not compiled, with the warning that there is no survey compiler,
+and is not looked at again: start the build by hand once the worker is updated. A worker that is only
+**away** is waited for: the build is tried again for a few minutes, then fails saying that no worker
+is there, and can be started again. The page of workers shows each one's version and what it is not
 offered, and why. A worker started only on demand has to be rebuilt **with** the server: nothing
 starts it but work it can take, and it can take none until it was updated.
 

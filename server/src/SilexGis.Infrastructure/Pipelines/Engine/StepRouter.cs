@@ -136,9 +136,15 @@ public sealed class StepRouter(
     }
 
     /// <summary>
-    /// Whether a build of the link <paramref name="projectId"/> can be compiled now, and confined;
-    /// with no link, whether this installation's own compiler can.
+    /// Whether a build of the link <paramref name="projectId"/> is to be compiled, and confined; with
+    /// no link, whether this installation's own compiler can.
     /// </summary>
+    /// <remarks>
+    /// Where nothing here can compile, a worker that may have the build is counted on also while it
+    /// is not calling: the compile is planned, waits, and fails saying that no worker is there, and
+    /// can be started again. Archived without a compile instead, the commit would count as built, and
+    /// no look at the repository would come back to it once the worker is there.
+    /// </remarks>
     /// <returns>
     /// <c>Confined</c> is false whenever <c>Available</c> is. <c>Warning</c> is the plan's warning to
     /// give when nothing can, in place of the usual one; null for the usual one.
@@ -157,9 +163,9 @@ public sealed class StepRouter(
         var field = await AskWorkersAsync(
             FactsOf(type, Guid.Empty, type.Placement, null, (int)(limits.Timeout + PipelinePlanner.CompileAllowance).TotalSeconds, 0, limits.MaxOutputBytes),
             id, ct);
-        return field.Ready.Count > 0 ? (true, true, null)
+        return field.Ready.Count > 0 || (!here.Available && field.Able) ? (true, true, null)
             : (here.Available, false,
-                !here.Available && !field.Able && field.Refusals.Count > 0 && field.Refusals.All(IsAboutTheBuild)
+                !here.Available && field.Refusals.Count > 0 && field.Refusals.All(IsAboutTheBuild)
                     ? PipelinePlanner.WorkersMayNotReceiveWarning
                     : null);
     }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -246,13 +248,51 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         (await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == trial).Select(r => r.ErrorCode).SingleAsync()))
             .ShouldBe(PipelinePlanner.TrialNeedsCompilerCode);
 
-        // Let have protected caves, it may; one that is away may later, and the usual words are right then.
+        // Let have protected caves, it may, and is counted on also while it is away; a server that has
+        // a compiler of its own, confined or not, compiles with that.
         await SetAsync(worker, w => w.ExactLocations = true);
         (await StateAsync(guardedLink)).ShouldBe((true, true, null));
         await SetAsync(worker, w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
+        (await StateAsync(guardedLink)).ShouldBe((true, true, null));
+        (own.IsAvailable, own.Confined) = (true, false);
+        (await StateAsync(guardedLink)).ShouldBe((true, false, null));
+        (own.IsAvailable, own.Confined) = (false, true);
+
+        // Its program too old for the step, it is not one that may have it: waiting would not help.
+        await SetAsync(worker, w => w.Announcement = w.Announcement!.Replace(PipelineSteps.TherionCompile, "invented.step@1", StringComparison.Ordinal));
         (await StateAsync(guardedLink)).ShouldBe((false, false, null));
         Settings.Enabled = false;
         (await StateAsync(openLink)).ShouldBe((false, false, null));
+    }
+
+    [Fact]
+    public async Task A_commit_found_while_the_only_worker_is_away_is_compiled_when_it_is_asked_for_again()
+    {
+        await world.DbAsync(db => db.ProcessingJobs.Where(j => j.Kind == ProcessingJobKinds.PipelineStep).ExecuteDeleteAsync());
+        own.IsAvailable = false;
+        await SetAsync(await WorkerAsync(), w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
+        var link = (await world.LinkAsync(await world.CreateCaveAsync(), world.Repository().Url)).GetProperty("id").GetGuid();
+        var run = await world.BuildAsync(link);
+        await world.RunBuildAsync(run);
+
+        var (state, code, plan) = await world.DbAsync(async db =>
+        {
+            var row = await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == run);
+            return (row.Status, row.ErrorCode, row.Plan);
+        });
+        var read = RunPlan.Parse(plan!).ShouldNotBeNull();
+        read.Steps.ShouldContain(s => s.Type == PipelineSteps.TherionCompile);
+        (state, code).ShouldBe((PipelineStatus.Failed, PipelineFailureSentences.WorkerUnavailable));
+        (await world.DbAsync(db => db.PipelineWorkerTasks.CountAsync(t => t.RunId == run))).ShouldBe(0, "nothing is offered to a worker that is not there");
+
+        // Started again by hand, the same commit is compiled by what is there now.
+        own.IsAvailable = true;
+        var response = await world["admin"].Client.PostAsync($"/api/v1/pipeline-runs/{run}/retry", null);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var again = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await world.RunBuildAsync(again);
+        (await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == again).Select(r => new { r.Status, r.ErrorCode }).SingleAsync()))
+            .ShouldBe(new { Status = PipelineStatus.Succeeded, ErrorCode = (string?)null });
     }
 
     // ---- what the tests share ----------------------------------------------------------------
