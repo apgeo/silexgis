@@ -171,6 +171,9 @@ export default function CalendarPage() {
     cavingGroupId: address.cavingGroupId,
     mine: address.mine || undefined,
     includePast: address.showPast ? undefined : false,
+    // The list draws a line at the reader's today, so where the past is left out it is cut there
+    // too and not at the server's, which for the hours of the reader's offset is another day.
+    today: address.showPast ? undefined : asDay(dayjs()),
     includeCancelled: address.showCancelled ? undefined : false,
     sort: address.sort,
   };
@@ -415,13 +418,26 @@ export default function CalendarPage() {
         />
       )}
       {/* One pane, under whichever way the same rows are being read, because it answers the same
-          question about the same rows: it is handed what is on screen and matches the shapes to
-          it, so it narrows with every toggle above without knowing what any of them mean. */}
+          question about the same rows: it asks for the trips under the narrowings the rows were
+          asked for with, and matches the camps to the rows on screen. */}
       {address.showMap ? (
         <CalendarMapPane
           entries={nothingChosen ? [] : (data?.entries ?? [])}
-          from={asDay(asked[0])}
-          to={asDay(asked[1])}
+          trips={
+            wantsSource(address, 'tripLog')
+              ? {
+                  from: asking.from,
+                  to: asking.to,
+                  cavingGroupId: asking.cavingGroupId,
+                  mine: asking.mine,
+                  includePast: asking.includePast,
+                  includeCancelled: asking.includeCancelled,
+                  today: asking.today,
+                }
+              : null
+          }
+          from={asking.from}
+          to={asking.to}
           active={address.showMap}
         />
       ) : null}

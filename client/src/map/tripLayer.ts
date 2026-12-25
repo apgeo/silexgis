@@ -9,6 +9,7 @@ import { Circle as CircleStyle, Fill, RegularShape, Stroke, Style } from 'ol/sty
 import { fetchTripLogFeatures, type TripLogFeatureCollection } from '../api/hooks.ts';
 import { declutterOption } from './declutter.ts';
 import { tripPalette as palette } from './markerPalette.ts';
+import { isInvertedWindow } from '../api/dateWindow.ts';
 
 export const TRIP_LAYER_ID = 'trips';
 
@@ -107,6 +108,34 @@ export interface TripLayerFilter {
   visibilities?: string[];
   /** Undefined is no opinion, which is not the same as "nothing went wrong". */
   hadIncident?: boolean;
+  /** The ones below are carried from the list and have no control on the map. */
+  participantIds?: string[];
+  areaIds?: string[];
+  caveId?: string;
+  expeditionId?: string;
+  search?: string;
+}
+
+/**
+ * How many narrowings are in force that the map has no control for. The panel says so, because a
+ * layer drawing a handful of trips under controls that all read "any" looks like it lost the rest.
+ */
+export function carriedTripFilterCount(of: TripLayerFilter): number {
+  return [
+    (of.states?.length ?? 0) > 0,
+    (of.visibilities?.length ?? 0) > 0,
+    of.hadIncident !== undefined,
+    (of.participantIds?.length ?? 0) > 0,
+    (of.areaIds?.length ?? 0) > 0,
+    of.caveId !== undefined,
+    of.expeditionId !== undefined,
+    (of.search ?? '') !== '',
+  ].filter(Boolean).length;
+}
+
+/** The same question without those, which is the only way a reader on the map can let go of them. */
+export function withoutCarriedTripFilters(of: TripLayerFilter): TripLayerFilter {
+  return { from: of.from, to: of.to, types: of.types };
 }
 
 let filter: TripLayerFilter = {};
@@ -234,6 +263,13 @@ export function attachTripLoader(map: Map): () => void {
     const extent = transformExtent(view.calculateExtent(size), 'EPSG:3857', 'EPSG:4326');
     const bbox = extent.map((n) => n.toFixed(5)).join(',');
     const seq = ++requestSeq;
+    if (isInvertedWindow(filter.from, filter.to)) {
+      // Two date fields are changed one at a time, so the window can stand the wrong way round
+      // on the way to the right one. The server refuses it; the panel says why nothing is drawn.
+      source.clear(true);
+      publish(emptyLoadState);
+      return;
+    }
     publish({ ...loadState, status: 'loading' });
     try {
       const collection = await fetchTripLogFeatures(bbox, filter);

@@ -5,18 +5,26 @@ import Button from '../../components/Button.tsx';
 import type { FeatureLike } from 'ol/Feature';
 import type Feature from 'ol/Feature';
 import type Map from 'ol/Map';
+import { createEmpty, extend, type Extent } from 'ol/extent';
 import GeoJSON from 'ol/format/GeoJSON';
 import VectorLayer from 'ol/layer/Vector';
 import { transformExtent } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
-import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
+import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
 import { useTranslation } from 'react-i18next';
-import { useCampAreasMap, useTripLogMap, type CalendarEntry } from '../../api/hooks.ts';
+import {
+  useCalendarTripMap,
+  useCampAreasMap,
+  type CalendarEntry,
+  type CalendarTripMapParams,
+  type TripLogFeatureCollection,
+} from '../../api/hooks.ts';
 import { surfaceFeaturePalette, tripPalette as palette } from '../../map/markerPalette.ts';
 import { useSmallMap } from '../../components/map/useSmallMap.ts';
 
 /** Braşov: the middle of the karst this application was written for. */
 const DEFAULT_CENTER: [number, number] = [25.6, 45.65];
+const OpeningZoom = 9;
 
 /** Where the trip worked: the shape it drew of itself. */
 const whereStyle = new Style({
@@ -47,6 +55,30 @@ const areaStyle = new Style({
   fill: new Fill({ color: surfaceFeaturePalette.fill }),
 });
 
+/** One style to a number, since a style is asked for per group on every frame. */
+const groupStyles = new globalThis.Map<number, Style>();
+
+/** Several trips standing closer together than dots can be told apart, as one numbered circle. */
+function groupStyle(count: number): Style {
+  let style = groupStyles.get(count);
+  if (!style) {
+    style = new Style({
+      image: new CircleStyle({
+        radius: Math.min(24, 12 + Math.sqrt(count)),
+        fill: new Fill({ color: palette.sketch }),
+        stroke: new Stroke({ color: palette.stroke, width: 2 }),
+      }),
+      text: new Text({
+        text: String(count),
+        fill: new Fill({ color: palette.stroke }),
+        font: 'bold 12px sans-serif',
+      }),
+    });
+    groupStyles.set(count, style);
+  }
+  return style;
+}
+
 /**
  * Which of the shapes this is, read from the shape's own word for itself.
  *
@@ -56,6 +88,9 @@ const areaStyle = new Style({
  * nothing here guesses from the geometry.
  */
 const styleFor = (feature: FeatureLike): Style => {
+  if (feature.get('cluster') === true) {
+    return groupStyle(Number(feature.get('count') ?? 0));
+  }
   switch (feature.get('kind')) {
     case 'meeting':
       return meetingStyle;
@@ -66,8 +101,18 @@ const styleFor = (feature: FeatureLike): Style => {
   }
 };
 
-/** The rectangle the map is looking at, as the answer wants it: west,south,east,north in degrees. */
-function viewBbox(map: Map): string | undefined {
+/** The ground a group stands for, in the map's own units. */
+const cellExtent = (feature: FeatureLike): Extent =>
+  transformExtent(feature.get('cell') as Extent, 'EPSG:4326', 'EPSG:3857');
+
+interface MapView {
+  /** west,south,east,north in degrees, as the answers want it. */
+  bbox: string;
+  zoom: number;
+}
+
+/** What the map is looking at, or nothing before it knows its own size. */
+function viewOf(map: Map): MapView | undefined {
   const size = map.getSize();
   if (!size || size[0] === 0 || size[1] === 0) {
     return undefined;
@@ -79,16 +124,29 @@ function viewBbox(map: Map): string | undefined {
   );
   // Whole degrees of precision would move the rectangle by tens of kilometres; six is more than
   // any view needs and keeps the request key from changing on sub-pixel drift.
-  return extent.map((value) => value.toFixed(6)).join(',');
+  return {
+    bbox: extent.map((value) => value.toFixed(6)).join(','),
+    zoom: Math.round(map.getView().getZoom() ?? OpeningZoom),
+  };
 }
+
+/** What the pane draws of the trips while the calendar shows none. */
+const NoTrips: TripLogFeatureCollection = {
+  type: 'FeatureCollection',
+  features: [],
+  truncated: false,
+  unlocatedCount: 0,
+};
 
 interface Props {
   /**
-   * The rows the calendar is showing, whatever view is showing them. Only their identifiers are
-   * used: this pane never reads a position out of a calendar row, because a calendar row does not
-   * carry one and is not going to start.
+   * The rows the calendar is showing, whatever view is showing them. Only the camps' identifiers
+   * are used: this pane never reads a position out of a calendar row, because a calendar row does
+   * not carry one and is not going to start.
    */
   entries: CalendarEntry[];
+  /** What the trips among those rows were asked for with, or null while trips are not shown. */
+  trips: Omit<CalendarTripMapParams, 'zoom'> | null;
   /** The window the rows were read over, inclusive, `YYYY-MM-DD`. */
   from: string;
   to: string;
@@ -105,14 +163,12 @@ interface Props {
 /**
  * Where the trips and camps in the days on screen actually are.
  *
- * **Three answers matched on the client, and none of them widened.** The rows come from the
- * calendar, which carries no position of any kind; the shapes come from the two map answers that
- * already serve exactly this question — the trips a reader may see whose shapes fall inside a
- * rectangle over a range of days, and the camps a reader may see whose working areas do — and
- * each walks the same rule about who may read its record over the same table its record lives
- * in. So a shape is drawn when the identifier it carries is one of the rows on screen, and every
- * narrowing the reader made to the record narrows the map with it, without a map answer having
- * to learn a single word of the calendar's vocabulary.
+ * **The trips are asked for as the calendar asked for them, and the camps are matched to its rows.**
+ * The rows carry no position of any kind. From far out, trips standing close together arrive as one
+ * numbered group, and a group cannot be matched to rows afterwards — it says how many trips it
+ * holds and not which — so the trips are narrowed on the server, by the same narrowings through
+ * the same composition the rows came from. A camp's area always arrives as itself, so it is drawn
+ * when the camp is one of the rows on screen.
  *
  * **A camp is its working area and nothing more.** Its own page draws three things — the area,
  * its trips' sketches, and the entrances of the caves those trips name, the last withheld from a
@@ -126,45 +182,63 @@ interface Props {
  * of whichever rows sorted first, drawn as though it were everything — so a record outside the
  * opening view is drawn once the reader pans to it and not before.
  */
-export default function CalendarMapPane({ entries, from, to, active, height = 320 }: Props) {
+export default function CalendarMapPane({
+  entries,
+  trips: tripsAsked,
+  from,
+  to,
+  active,
+  height = 320,
+}: Props) {
   const { t } = useTranslation();
   const source = useRef(new VectorSource());
-  const [bbox, setBbox] = useState<string | undefined>(undefined);
+  const [view, setView] = useState<MapView | undefined>(undefined);
   // Counted as records and not as shapes, because one trip can state two of them and a reader
   // comparing this against the record is counting records. Held rather than read off the layer
   // at render time: the layer is filled from an effect, which is after the render that would
   // have read it.
   const [drawn, setDrawn] = useState(0);
 
-  const trips = useTripLogMap(bbox, from, to, active);
-  const camps = useCampAreasMap(bbox, from, to, active);
-  const data = trips.data;
+  const trips = useCalendarTripMap(
+    view?.bbox,
+    { ...(tripsAsked ?? { from, to }), zoom: view?.zoom },
+    active && tripsAsked !== null,
+  );
+  const camps = useCampAreasMap(view?.bbox, from, to, active);
+  // Switched off, the trips have an answer too: there are none. The last one fetched is not it.
+  const data = tripsAsked === null ? NoTrips : trips.data;
   const campData = camps.data;
-  const isError = trips.isError || camps.isError;
+  const isError = (tripsAsked !== null && trips.isError) || camps.isError;
 
-  // The identifiers on screen, per family, because an identifier is only meaningful beside the
-  // table it came from: a trip and a camp cannot share one, but a set that mixed them would be
-  // asking the wrong answer about the right row. A trip states up to two shapes and both carry
-  // the trip's own identifier, so these are sets of rows and not counts of anything drawable.
-  const wantedTrips = new Set(entries.filter((e) => e.source === 'tripLog').map((e) => e.id));
+  // The camps among the rows and no others: an identifier is only meaningful beside the table it
+  // came from.
   const wantedCamps = new Set(entries.filter((e) => e.source === 'expedition').map((e) => e.id));
 
   // Built only while the page says this pane is really on screen, which is after its container
   // was mounted, and kept through every re-render so the reader's panning survives them.
   const { targetRef, map, ready, frame } = useSmallMap({
     center: DEFAULT_CENTER,
-    zoom: 9,
+    zoom: OpeningZoom,
     active,
     layers: () => [new VectorLayer({ source: source.current, style: styleFor })],
     onCreate: (instance) => {
       // Every rest after a move is a new question. Asking while the view is still moving would
       // ask several times for rectangles nobody looked at.
-      instance.on('moveend', () => setBbox(viewBbox(instance)));
+      instance.on('moveend', () => setView(viewOf(instance)));
       // A map does not know how big it is at the moment it is built — it learns that from the
       // container once, asynchronously, and then again whenever the window is resized. Until it
       // knows, there is no rectangle to ask about and the pane asks nothing rather than guessing
       // one; this is what turns the first measurement into the first question.
-      instance.on('change:size', () => setBbox(viewBbox(instance)));
+      instance.on('change:size', () => setView(viewOf(instance)));
+      // A group is taken apart by looking closer at the ground it stands for.
+      instance.on('singleclick', (event) => {
+        const cell = instance.forEachFeatureAtPixel(event.pixel, (feature) =>
+          feature.get('cluster') === true ? cellExtent(feature) : undefined,
+        );
+        if (cell) {
+          instance.getView().fit(cell, { duration: 250 });
+        }
+      });
     },
   });
 
@@ -181,10 +255,10 @@ export default function CalendarMapPane({ entries, from, to, active, height = 32
     }
     const reader = new GeoJSON();
     const tripFeatures = data
-      ? (reader.readFeatures(data, { featureProjection: 'EPSG:3857' }) as Feature[]).filter(
-          (feature) => wantedTrips.has(String(feature.get('id'))),
-        )
+      ? (reader.readFeatures(data, { featureProjection: 'EPSG:3857' }) as Feature[])
       : [];
+    const groups = tripFeatures.filter((feature) => feature.get('cluster') === true);
+    const single = tripFeatures.filter((feature) => feature.get('cluster') !== true);
     const campFeatures = campData
       ? (reader.readFeatures(campData, { featureProjection: 'EPSG:3857' }) as Feature[]).filter(
           (feature) => wantedCamps.has(String(feature.get('id'))),
@@ -193,19 +267,26 @@ export default function CalendarMapPane({ entries, from, to, active, height = 32
     const features = [...campFeatures, ...tripFeatures];
     source.current.addFeatures(features);
     setDrawn(
-      new Set(tripFeatures.map((feature) => String(feature.get('id')))).size +
+      groups.reduce((sum, feature) => sum + Number(feature.get('count') ?? 0), 0) +
+        new Set(single.map((feature) => String(feature.get('id')))).size +
         new Set(campFeatures.map((feature) => String(feature.get('id')))).size,
     );
     // Framed once, on the first answer that holds anything, and never again: the rectangle asked
     // for is the one on screen, so moving the view is what asks the next question — and a pane
     // that re-framed itself on every answer would chase its own request round the map and would
     // undo every pan the reader made. One key for every answer is what makes it once.
-    frame('first-answer', source.current.getExtent(), { padding: [24, 24, 24, 24], maxZoom: 14 });
+    // A group is framed by the ground it stands for: its trips are anywhere in there, and a view
+    // closed in on the middle of them could hold none.
+    const extent = source.current.getExtent() ?? createEmpty();
+    for (const feature of groups) {
+      extend(extent, cellExtent(feature));
+    }
+    frame('first-answer', extent, { padding: [24, 24, 24, 24], maxZoom: 14 });
   };
 
   useEffect(() => {
     if (ready && map.current) {
-      setBbox(viewBbox(map.current));
+      setView(viewOf(map.current));
     }
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- redraws when the map or any answer changes
