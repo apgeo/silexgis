@@ -86,6 +86,9 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
     /// </summary>
     public int? MapsFitFrom { get; init; }
 
+    /// <summary>The largest scale its log says a map too large fits at, as 1 to this; null when it does not say.</summary>
+    public int? SaysMaximalScale { get; set; }
+
     /// <summary>Run while it compiles, with the request, before anything is written.</summary>
     public Action<SurveyCompileRequest>? WhileCompiling { get; init; }
 
@@ -144,7 +147,9 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
         if (tooLarge)
         {
-            log.Append("making map ... therion: error -- Map is too large for PDF format. Try smaller scale!\n");
+            log.Append(SaysMaximalScale is { } maximal
+                ? $"therion: error -- scale too large -- maximal scale for this configuration is 1 : {maximal}\n"
+                : "making map ... therion: error -- Map is too large for PDF format. Try smaller scale!\n");
         }
 
         if (StatisticsBlock is { } statistics)

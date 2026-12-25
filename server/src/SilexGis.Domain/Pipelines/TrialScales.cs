@@ -14,7 +14,11 @@ public sealed record SurveyExtent(double EastWestM, double NorthSouthM, double V
 /// <param name="DrawnAt">The scale it drew at, as 1 to this.</param>
 /// <param name="Extent">The survey's extent, when the log measured it.</param>
 /// <param name="MaximalScale">The largest scale the log said the map fits at, when it said one.</param>
-public sealed record MapTooLarge(int DrawnAt, SurveyExtent? Extent, int? MaximalScale);
+public sealed record MapTooLarge(int DrawnAt, SurveyExtent? Extent, int? MaximalScale)
+{
+    /// <summary>Whether the log's own limit rules out every scale a build draws at, so there is none to try.</summary>
+    public bool NoScaleFits => TrialScales.RulesOutEveryScale(MaximalScale);
+}
 
 /// <summary>A scale to try a map at, and about how large its plan would be there.</summary>
 /// <param name="Scale">The scale, as 1 to this.</param>
@@ -89,13 +93,19 @@ public static class TrialScales
     /// <see cref="Offered"/> smallest standard scales above it that fit, each with the plan's size
     /// there. Without the extent, the next standard scales above it. When none of the standard
     /// scales above it fits, the largest of them alone; none when it drew at the largest already —
-    /// the free value is there for anything beyond.
+    /// the free value is there for anything beyond — and none when Therion's own limit rules every
+    /// scale out.
     /// </summary>
     /// <param name="drawnAt">The scale the build drew at, as 1 to this.</param>
     /// <param name="extent">The survey's extent, when its log measured it.</param>
     /// <param name="maximalScale">The largest scale Therion's log said the map can be drawn at, when it said one.</param>
     public static IReadOnlyList<ScaleProposal> Propose(int drawnAt, SurveyExtent? extent, int? maximalScale)
     {
+        if (RulesOutEveryScale(maximalScale))
+        {
+            return [];
+        }
+
         var floor = Math.Max(drawnAt + 1, maximalScale ?? 0);
         var above = Standard.Where(s => s >= floor).ToList();
         var chosen = extent is null
@@ -111,6 +121,13 @@ public static class TrialScales
             extent is null ? null : extent.EastWestM / s,
             extent is null ? null : extent.NorthSouthM / s))];
     }
+
+    /// <summary>
+    /// Whether <paramref name="maximalScale"/>, the largest scale Therion said the map can be drawn
+    /// at, is smaller than any a build draws at: then no scale fits. A part of the survey or of a
+    /// drawing lying very far from the rest is what makes it so.
+    /// </summary>
+    public static bool RulesOutEveryScale(int? maximalScale) => maximalScale > SurveyUploadRunOptions.MaxMapScale;
 
     /// <summary>The extent as the compile's result holds it: metres, rounded to the decimetre.</summary>
     public static IReadOnlyDictionary<string, double> ExtentData(SurveyExtent extent)
@@ -147,7 +164,7 @@ public static class TrialScales
         }
 
         int? maximal = given.TryGetProperty(MaximalScaleMember, out var named) && named.ValueKind == JsonValueKind.Number
-            && named.TryGetInt32(out var value) && Allowed(value)
+            && named.TryGetInt32(out var value) && value >= SurveyUploadRunOptions.MinMapScale
             ? value
             : null;
         return new MapTooLarge(drawnAt, extent, maximal);

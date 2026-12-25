@@ -17932,6 +17932,7 @@ export interface components {
             /** Format: int32 */
             maximalScale: null | number;
             proposals: components["schemas"]["PipelineScaleProposalDto"][];
+            noScaleFits: boolean;
         };
         PipelineNewestReleaseDto: {
             /** Format: int32 */

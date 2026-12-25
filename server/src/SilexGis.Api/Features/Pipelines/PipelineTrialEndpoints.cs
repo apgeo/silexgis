@@ -42,6 +42,7 @@ namespace SilexGis.Api.Features.Pipelines;
 public static class PipelineTrialEndpoints
 {
     public const string NotTooLargeCode = "pipeline_run.map_not_too_large";
+    public const string NoScaleFitsCode = "pipeline_run.no_scale_fits";
     public const string TrialUnavailableCode = "pipeline_run.trial_unavailable";
     public const string ScaleNotSmallerCode = "pipeline_run.trial_scale_not_smaller";
     public const string NotATrialCode = "pipeline_run.not_a_trial";
@@ -120,6 +121,11 @@ public static class PipelineTrialEndpoints
         if (PipelineRunMapping.MapTooLargeOf(steps) is not { } tooLarge)
         {
             return ApiProblems.Conflict(NotTooLargeCode, "Every map of this build was drawn; there is no smaller scale to try.");
+        }
+
+        if (tooLarge.NoScaleFits)
+        {
+            return ApiProblems.Conflict(NoScaleFitsCode, "By Therion's own limit this map fits a page at no scale a build draws at.");
         }
 
         var project = await db.PipelineProjects.SingleOrDefaultAsync(p => p.Id == run.PipelineProjectId, ct);

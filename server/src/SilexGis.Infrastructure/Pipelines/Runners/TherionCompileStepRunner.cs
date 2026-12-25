@@ -457,7 +457,10 @@ public sealed class TherionCompileStepRunner(
                 // Only a drawing the build asked for is drawn at the build's scale: one of the
                 // configuration's own that is too large is not cured by another.
                 var mapTooLarge = reconciled.Missing.Any(IsDrawing) && SurveyCompileOutcome.MapTooLarge(compiled.LogText);
-                step.Log.Write(StepLogStreams.Engine, mapTooLarge
+                var maximal = mapTooLarge ? SurveyCompileOutcome.MaximalScale(compiled.LogText) : null;
+                step.Log.Write(StepLogStreams.Engine, TrialScales.RulesOutEveryScale(maximal)
+                    ? "Therion wrote the survey's model, then stopped: a map is too large for a PDF page, and by Therion's own limit it fits none at any scale a build draws at. The model is kept; look for a part of the survey or of a drawing that lies very far from the rest.\n"
+                    : mapTooLarge
                     ? "Therion wrote the survey's model, then stopped: a map is too large for a PDF page at this scale. The model is kept; give a larger scale in the pipeline file to draw the map.\n"
                     : $"Therion wrote the survey's model, then stopped with an error ({log?.Errors.Count() ?? 0} errors). What it wrote is kept; the rest is missing.\n");
                 data["warning"] = PipelinePlanner.OutputsMissingWarning;
@@ -473,9 +476,9 @@ public sealed class TherionCompileStepRunner(
                             new SurveyExtent(eastWest.Length, northSouth.Length, log.VerticalRange?.Length ?? 0));
                     }
 
-                    if (SurveyCompileOutcome.MaximalScale(compiled.LogText) is { } maximal)
+                    if (maximal is { } largest)
                     {
-                        data[TrialScales.MaximalScaleMember] = maximal;
+                        data[TrialScales.MaximalScaleMember] = largest;
                     }
                 }
 

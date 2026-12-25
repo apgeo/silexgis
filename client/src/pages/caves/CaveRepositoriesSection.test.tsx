@@ -479,7 +479,7 @@ describe('the cave repositories section', () => {
   });
 
   it('says a map was too large for its page, offers a smaller scale where the server says, and marks a trial with its scale', async () => {
-    const tooLarge = { drawnAt: 500, pageLongestM: 6.6, maximalScale: null, proposals: [{ scale: 1000, widthM: 3.3, heightM: 1.3 }] };
+    const tooLarge = { drawnAt: 500, pageLongestM: 6.6, maximalScale: null, proposals: [{ scale: 1000, widthM: 3.3, heightM: 1.3 }], noScaleFits: false };
     runs = [
       run({ id: 'r1', status: 'succeeded', errorCode: null, mapTooLarge: tooLarge, canTryScale: true }),
       run({ id: 'r2', status: 'succeeded', errorCode: null, trialScale: 2000 }),

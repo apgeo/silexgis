@@ -129,7 +129,7 @@ internal static class PipelineRunMapping
             MapTooLarge: tooLarge is null ? null : ToDto(tooLarge),
             // A smaller scale is tried on the commit this build built, from its stored snapshot: so
             // only while that is still the repository the link builds, as for running a build again.
-            CanTryScale: tooLarge is not null && actions.MayRetry && ended && !actions.ProjectBusy
+            CanTryScale: tooLarge is { NoScaleFits: false } && actions.MayRetry && ended && !actions.ProjectBusy
                 && run.CommitSha is not null && run.PlanSchema == RunPlan.CurrentSchema
                 && SameSource(run, actions.CurrentRef, actions.SourceChangedAt),
             CanUseScale: trial && run.Status == PipelineStatus.Succeeded && tooLarge is null && actions.MayEdit);
@@ -169,7 +169,8 @@ internal static class PipelineRunMapping
         [.. TrialScales.Propose(found.DrawnAt, found.Extent, found.MaximalScale).Select(p => new PipelineScaleProposalDto(
             p.Scale,
             p.WidthM is { } width ? Math.Round(width, 2) : null,
-            p.HeightM is { } height ? Math.Round(height, 2) : null))]);
+            p.HeightM is { } height ? Math.Round(height, 2) : null))],
+        found.NoScaleFits);
 
     /// <summary>
     /// Whether an ended run can be run again at all: it built the branch the project builds now,

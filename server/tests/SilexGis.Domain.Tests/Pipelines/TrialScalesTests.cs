@@ -77,6 +77,22 @@ public class TrialScalesTests
     }
 
     [Theory]
+    [InlineData(100_000, false)]
+    [InlineData(100_001, true)]
+    [InlineData(int.MaxValue, true)]
+    public void Nothing_is_offered_when_therions_own_limit_rules_out_every_scale_a_build_draws_at(int maximal, bool none)
+    {
+        var read = TrialScales.Read(JsonDocument.Parse($$"""{"mapTooLarge":true,"scale":500,"maximalScale":{{maximal}}}""").RootElement).ShouldNotBeNull();
+
+        read.MaximalScale.ShouldBe(maximal);
+        read.NoScaleFits.ShouldBe(none);
+        // With the survey's extent known the reckoning alone would offer scales.
+        TrialScales.Propose(500, new SurveyExtent(3000, 1000, 100), maximal).ShouldBeEmpty();
+        TrialScales.Propose(500, null, maximal).ShouldBeEmpty();
+        new MapTooLarge(500, null, null).NoScaleFits.ShouldBeFalse();
+    }
+
+    [Theory]
     [InlineData(49, false)]
     [InlineData(50, true)]
     [InlineData(100_000, true)]
@@ -129,6 +145,9 @@ public class TrialScalesTests
     [InlineData("maximal scale for this map is 1:1200\nmaximal scale for this map is 1:4800\n", 4800)]
     [InlineData("maximal scale for this map is 1 : 2500", 2500)]
     [InlineData("maximal scale for this map is 1:20", null)]
+    [InlineData("scale too large -- maximal scale for this configuration is 1 : 250000", 250_000)]
+    [InlineData("scale too large -- maximal scale for this configuration is 1 : 123456789", 123_456_789)]
+    [InlineData("scale too large -- maximal scale for this configuration is 1 : 99999999999", int.MaxValue)]
     [InlineData("", null)]
     public void Therions_hint_of_the_largest_scale_that_fits_is_read_from_its_log(string log, int? scale) =>
         SurveyCompileOutcome.MaximalScale(log).ShouldBe(scale);

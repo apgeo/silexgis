@@ -333,6 +333,10 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   versiune a topografiei și nu schimbă nici depozitul, nici setările cardului; fișierele ei sunt
   păstrate și se descarcă la fel ca ale oricărei construiri. Proba cere aceleași drepturi ca
   o construire.
+- Când Therion spune că harta **nu încape la nicio scară**, până la 1:100000, cea mai mică la care
+  desenează o construire, nu se oferă nicio probă, iar construirea spune de ce. De obicei, o parte din topografie
+  sau dintr-un desen se află atunci foarte departe de rest: verifică punctele fixe și scările
+  scrap-urilor.
 - O probă care a desenat toate hărțile oferă **Folosește 1:2000 de acum înainte…**. Unde scara vine
   din setările cardului, acestea se schimbă — e nevoie de dreptul de a modifica setările depozitului
   —, iar următoarea construire refolosește compilarea probei și face noua versiune. Unde scara vine

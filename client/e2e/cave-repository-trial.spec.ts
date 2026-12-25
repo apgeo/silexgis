@@ -81,6 +81,7 @@ test('a map too large for its page is tried at a smaller scale, and a trial says
       { scale: 2000, widthM: 1.7, heightM: 0.7 },
       { scale: 2500, widthM: 1.3, heightM: 0.5 },
     ],
+    noScaleFits: false,
   };
   // The answer extends the server's own list. Were that list empty, there would be no build to say
   // was too large: the list is passed on as it is, and the spec fails saying so, rather than the

@@ -426,8 +426,9 @@ public static partial class SurveyCompileOutcome
     /// <summary>
     /// The largest scale Therion's log says the map can be drawn at ("maximal scale for this map is
     /// 1:3200"), as 1 to this — every scale whose number is at least this fits; null when the log
-    /// does not say, or says something outside what a build draws at. The largest when it says it
-    /// of more than one map.
+    /// does not say, or says one larger than a build draws at. One smaller than a build draws at is
+    /// answered too: it says that no scale fits. The largest number when it says it of more than
+    /// one map; a number too long to hold is the largest there is.
     /// </summary>
     public static int? MaximalScale(string? logText)
     {
@@ -439,8 +440,13 @@ public static partial class SurveyCompileOutcome
         int? largest = null;
         foreach (System.Text.RegularExpressions.Match match in MaximalScalePattern().Matches(logText))
         {
-            if (int.TryParse(match.Groups["scale"].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var scale)
-                && scale is >= SurveyUploadRunOptions.MinMapScale and <= SurveyUploadRunOptions.MaxMapScale)
+            var digits = match.Groups["scale"].Value;
+            if (!int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var scale))
+            {
+                scale = int.MaxValue;
+            }
+
+            if (scale >= SurveyUploadRunOptions.MinMapScale)
             {
                 largest = Math.Max(largest ?? 0, scale);
             }
@@ -450,7 +456,7 @@ public static partial class SurveyCompileOutcome
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(
-        @"maximal scale[^\r\n0-9]{0,40}1\s*:\s*(?<scale>[0-9]{1,7})",
+        @"maximal scale[^\r\n0-9]{0,40}1\s*:\s*(?<scale>[0-9]+)",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
     private static partial System.Text.RegularExpressions.Regex MaximalScalePattern();
 }

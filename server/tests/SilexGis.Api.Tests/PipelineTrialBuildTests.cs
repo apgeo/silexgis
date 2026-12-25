@@ -37,11 +37,12 @@ public sealed class PipelineTrialBuildTests(PostgresFixture postgres) : IAsyncLi
         ##### end of cavern log file #####
         """;
 
+    private readonly FakeSurveyCompiler compiler = new() { MapsFitFrom = FitsFrom, StatisticsBlock = InventedStatistics };
     private PipelineRightsWorld world = null!;
 
     public async ValueTask InitializeAsync() => world = await PipelineRightsWorld.CreateAsync(
         postgres.ConnectionString,
-        compiler: new FakeSurveyCompiler { MapsFitFrom = FitsFrom, StatisticsBlock = InventedStatistics });
+        compiler: compiler);
 
     public async ValueTask DisposeAsync() => await world.DisposeAsync();
 
@@ -170,6 +171,27 @@ public sealed class PipelineTrialBuildTests(PostgresFixture postgres) : IAsyncLi
         var fits = await client.PostAsJsonAsync($"/api/v1/pipeline-runs/{drawn}/trial", new { scale = 5000 });
         fits.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await PipelineRightsWorld.CodeAsync(fits)).ShouldBe("pipeline_run.map_not_too_large");
+    }
+
+    [Fact]
+    public async Task A_map_that_by_therions_own_limit_fits_at_no_scale_is_said_so_and_no_trial_is_offered_or_taken()
+    {
+        compiler.SaysMaximalScale = 750_000;
+        var repository = world.Repository();
+        var linkId = await LinkAsync(await world.CreateCaveAsync(), repository.Url, DefaultSettings.Document(scale: 500));
+        var built = await world.BuildAsync(linkId);
+        await world.RunBuildAsync(built);
+
+        var run = await RunAsync(built);
+        var tooLarge = run.GetProperty("mapTooLarge");
+        tooLarge.GetProperty("noScaleFits").GetBoolean().ShouldBeTrue();
+        tooLarge.GetProperty("maximalScale").GetInt32().ShouldBe(750_000);
+        Proposals(tooLarge).ShouldBeEmpty();
+        run.GetProperty("canTryScale").GetBoolean().ShouldBeFalse();
+
+        var tried = await world["owner"].Client.PostAsJsonAsync($"/api/v1/pipeline-runs/{built}/trial", new { scale = 100_000 });
+        tried.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await PipelineRightsWorld.CodeAsync(tried)).ShouldBe("pipeline_run.no_scale_fits");
     }
 
     [Fact]

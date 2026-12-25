@@ -322,6 +322,9 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   at that scale, marked *Trial 1:2000* in the list. A trial makes no version of the survey and
   changes neither the repository nor the card's settings; its files are kept and downloaded like
   any build's. Trying needs what building needs.
+- When Therion says that **no scale fits**, down to 1:100000, the smallest a build draws at, no trial
+  is offered and the build says why. A part of the survey or of a drawing then usually lies very far
+  from the rest: check the fixed points and the scales of the scraps.
 - A trial that drew every map offers **Use 1:2000 from now on…**. Where the card's settings give the
   scale, this changes them — it needs the right to edit the repository's settings — and the next
   build reuses the trial's compile and makes the new version. Where the repository's own files give

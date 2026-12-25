@@ -24,6 +24,7 @@ export const PIPELINE_REQUEST_ERROR_KEYS: Record<string, string> = {
   'pipeline_run.superseded': 'pipelines.refusals.superseded',
   'pipeline_run.keep_limit': 'pipelines.refusals.keepLimit',
   'pipeline_run.map_not_too_large': 'pipelines.refusals.mapNotTooLarge',
+  'pipeline_run.no_scale_fits': 'pipelines.refusals.noScaleFits',
   'pipeline_run.trial_unavailable': 'pipelines.refusals.trialUnavailable',
   'pipeline_run.trial_scale_not_smaller': 'pipelines.refusals.trialScaleNotSmaller',
   'pipeline_run.not_a_trial': 'pipelines.refusals.notATrial',
