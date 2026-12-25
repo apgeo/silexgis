@@ -16262,6 +16262,14 @@ export interface components {
             missingJoints?: null | number;
             /** Format: int32 */
             possibleLoops?: null | number;
+            /** Format: int32 */
+            estimated?: null | number;
+            /** Format: int32 */
+            outOfReach?: null | number;
+            /** Format: double */
+            coverage?: null | number;
+            widthEstimate?: null | components["schemas"]["KarstSizeEstimate"];
+            heightEstimate?: null | components["schemas"]["KarstSizeEstimate"];
         };
         /** @enum {unknown} */
         KarstAnalysisRunBy: "caveEditors" | "administrators" | "caveReaders";
@@ -16291,6 +16299,12 @@ export interface components {
             line: number[][];
             /** Format: double */
             value: null | number;
+            from: string;
+            to: string;
+            /** Format: double */
+            low?: null | number;
+            /** Format: double */
+            high?: null | number;
         };
         /** @enum {unknown} */
         KarstificationClass: "unknown" | "veryLow" | "low" | "moderate" | "high" | "veryHigh";
@@ -16424,11 +16438,27 @@ export interface components {
             /** Format: double */
             lengthM: number;
         };
+        KarstSizeEstimate: {
+            /** Format: double */
+            typicalErrorPercent: number;
+            /** Format: double */
+            plainErrorPercent: number;
+            variogram: components["schemas"]["KarstVariogram"];
+        };
         KarstStationPairDto: {
             from: string;
             to: string;
             /** Format: double */
             distanceM: null | number;
+        };
+        KarstVariogram: {
+            points: components["schemas"]["KarstCurvePoint"][];
+            /** Format: double */
+            nugget: number;
+            /** Format: double */
+            sill: number;
+            /** Format: double */
+            rangeM: number;
         };
         KeepPipelineRunRequest: {
             note: null | string;
@@ -19637,7 +19667,7 @@ export interface components {
             basisKind: string;
         };
         /** @enum {unknown} */
-        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex";
+        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex" | "orientationEntropy3D" | "fractalDimension" | "conductanceExponent";
         RegistryPercentileRow: {
             /** Format: double */
             fraction: number;

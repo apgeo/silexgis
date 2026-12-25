@@ -238,6 +238,7 @@ administratorii; rezultatele le poate citi oricine poate citi peștera.
 | **Curgerea între două stații** | aceeași curgere, galerie cu galerie: ce vize o duc și ce parte din ea fiecare |
 | **Sectoarele rețelei** | ce părți ale peșterii țin împreună, cu multe căi în interiorul unei părți și puține între părți |
 | **Mărimea galeriilor din vizele la pereți** | lățimea și înălțimea mediană la stațiile de la care s-au vizat pereții |
+| **Mărimea estimată a galeriilor unde nu s-a măsurat** | cât ar putea măsura galeriile la celelalte stații, calculat din cele măsurate din apropiere |
 | **Locuri de verificat în topografie** | vize probabile la pereți nemarcate ca atare, bucăți care ajung aproape una de alta, bucle aproape închise |
 
 Primele trei sunt pante: cifra se citește de pe o dreaptă dusă printr-un șir de puncte. **Arată curba**
@@ -253,8 +254,8 @@ desenate goale.
 - **O viză conduce** fie cu atât mai puțin cu cât este mai lungă, ca și cum toate galeriile ar fi la fel de
   largi, fie la fel, oricare i-ar fi lungimea. Compară peșteri doar după rezultate cu aceeași alegere.
 - O topografie din mai multe bucăți este măsurată pe cea mai mare, sau pe cea în care se află cele două
-  stații, iar rezultatul spune acest lucru. **Mărimea galeriilor** și **Locuri de verificat în topografie**
-  folosesc toate bucățile.
+  stații, iar rezultatul spune acest lucru. Cele două analize ale **mărimii galeriilor** și
+  **Locuri de verificat în topografie** folosesc toate bucățile.
 - Conductanța dintre două stații este un număr mic, așa că alături este scris ce înseamnă: galeria unică, sau
   șirul de vize, prin care ar trece la fel de mult.
 - Conductanța arată cum sunt legate galeriile. Nu este un debit: mărimea galeriilor nu intră în ea.
@@ -263,7 +264,8 @@ desenate goale.
 
 **Arată pe hartă** desenează curgerea, sectoarele sau mărimea galeriilor viză cu viză, peste liniile
 topografiei. O mică legendă din colț spune ce înseamnă culorile, iar crucea ei scoate desenul de pe hartă.
-Desenul este doar al tău: nu apare în nicio vedere partajată și dispare când te deconectezi.
+**Arată în 3D** desenează același lucru pe modelul 3D al topografiei, pe care
+îl poți roti; acolo culoarea mai deschisă înseamnă o cifră mai mare. Desenul este doar al tău: nu apare în nicio vedere partajată și dispare când te deconectezi.
 
 - **Curgerea**: vizele care nu duc nimic sunt gri. O fundătură nu duce niciodată nimic.
 - **Sectoarele**: culorile doar deosebesc părțile între ele. Părțile depind de numărul cerut, așa că
@@ -274,6 +276,14 @@ Desenul este doar al tău: nu apare în nicio vedere partajată și dispare cân
   jumătate; acestea nu sunt luate în calcul. Cifrele vin din vizele la pereți din
   fișierul topografiei, iar panoul despre secțiunile galeriilor folosește distanțele notate până la pereți,
   așa că cele două pot să difere.
+- **Mărimea estimată a galeriilor**: este desenată întrerupt, pentru că nu a măsurat-o nimeni. În legendă
+  alege **Minim** sau **Maxim** ca să vezi capetele intervalului în care se poate afla mărimea. Unde desenul se
+  schimbă mult între ele, estimarea spune puțin.
+
+O estimare cere cel puțin 30 de stații cu lățimea și înălțimea măsurate. Este încercată întâi pe acele stații,
+de fiecare dată fără mărimea stației însăși, iar rezultatul spune cu cât a greșit și cu cât ar fi greșit
+mărimea de mijloc a peșterii. Dacă cele două sunt apropiate, nu folosi estimarea. Estimările nu sunt numărate
+niciodată printre mărimile măsurate, nici aici, nici în altă parte a aplicației.
 
 **Arată locurile** înșiră ce a găsit ultima analiză, după numele stațiilor. Sunt sugestii pentru cine
 întocmește topografia: nimic din ea nu se schimbă. Patru sau mai multe fundături de câte o viză în

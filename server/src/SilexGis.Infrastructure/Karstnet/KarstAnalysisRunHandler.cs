@@ -164,7 +164,7 @@ public sealed class KarstAnalysisRunHandler(
             Send("maxSteps", KarstAnalysisRules.MaxWalkSteps);
         }
 
-        if (row.Kind == KarstAnalysisKinds.PassageSize)
+        if (KarstAnalysisKinds.NeedsWallShots(row.Kind))
         {
             Send("wallShots", network.WallShots(model));
         }

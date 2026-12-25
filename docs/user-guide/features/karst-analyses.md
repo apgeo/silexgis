@@ -235,6 +235,7 @@ administrators; everyone who may read the cave may read the results.
 | **Flow between two stations** | the same flow passage by passage: which legs carry it, and what share each |
 | **Sectors of the network** | which parts of the cave hang together, with many ways within a part and few between parts |
 | **Passage size from wall shots** | the median width and height at the stations whose surveyor shot the walls |
+| **Estimated passage size where none was measured** | what the passages may measure at the other stations, worked out from the measured ones nearby |
 | **Places to check in the survey** | likely wall shots nobody marked, pieces that come near each other, loops that nearly close |
 
 The first three are slopes: the figure is read off a line put through a series of points. **Show the
@@ -250,7 +251,8 @@ are drawn hollow.
 - **A leg conducts** either less the longer it is, as if every passage were equally wide, or the same
   whatever its length. Compare caves only by results that used the same choice.
 - A survey in several pieces is measured over its largest piece, or over the one the two stations are in,
-  and the result says so. **Passage size** and **Places to check in the survey** use every piece.
+  and the result says so. The two **passage size** analyses and
+  **Places to check in the survey** use every piece.
 - A conductance between two stations is a small number, so its meaning is written beside it: the single
   passage, or the row of legs, that would let as much through.
 - Conductance is about how the passages are joined. It is not a discharge: passage size is not in it.
@@ -259,6 +261,8 @@ are drawn hollow.
 
 **Show on map** draws the flow, the sectors or the passage size leg by leg on the map, over the cave's
 survey lines. A small key in the corner says what the colours mean, and its cross takes the drawing off.
+**Show in 3D** draws the
+same on the survey's 3D model, which you can turn; there the brighter colour is the higher figure.
 The drawing is yours alone: it is in no shared view, and it is gone when you sign out.
 
 - **Flow**: legs that carry nothing are grey. A dead end never carries any.
@@ -268,6 +272,14 @@ The drawing is yours alone: it is in no shared view, and it is gone when you sig
 - **Passage size**: the colour is the square root of width times height. A station at a junction or on a
   shaft has no one width, and one shot to one side only is half known; these are left out. The figures come from the wall shots in the survey file, while the card
   **Passage size** uses the recorded distances to the walls, so the two need not agree.
+- **Estimated passage size**: drawn dashed, because nobody measured it. In the key, choose **Lowest** or
+  **Highest** to see the ends of the range the size may lie in. Where the picture changes much between them,
+  the estimate says little.
+
+An estimate needs at least 30 stations with a measured width and height. It is tried on those stations
+first, each time without the station's own size, and the result says how far off it was, beside how far off
+the cave's middle size would have been. If the two are close, do not use the estimate. Estimates are never
+counted among the measured sizes, here or anywhere else in the application.
 
 **Show the places** lists what the last analysis found, by station name. They are suggestions for whoever
 draws up the survey: nothing in it is changed. Four or more dead ends of one leg around a station count as

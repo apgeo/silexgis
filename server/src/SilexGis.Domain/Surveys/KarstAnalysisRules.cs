@@ -15,19 +15,23 @@ public static class KarstAnalysisKinds
     public const string Flow = "flow";
     public const string Sectors = "sectors";
     public const string PassageSize = "passage-size";
+    public const string PassageSizeEstimate = "passage-size-estimate";
     public const string CleanUp = "clean-up";
 
     public static IReadOnlyList<string> All { get; } =
     [
         FractalDimension, RandomWalkDimension, ConductanceExponent, EquivalentConductance,
-        Flow, Sectors, PassageSize, CleanUp,
+        Flow, Sectors, PassageSize, PassageSizeEstimate, CleanUp,
     ];
 
     /// <summary>Whether the analysis is between two stations somebody chooses.</summary>
     public static bool IsBetweenStations(string kind) => kind is EquivalentConductance or Flow;
 
     /// <summary>Whether the analysis answers for single legs or stations as well, and not only for the whole.</summary>
-    public static bool HasElements(string kind) => kind is Flow or Sectors or PassageSize or CleanUp;
+    public static bool HasElements(string kind) => kind is Flow or Sectors or PassageSize or PassageSizeEstimate or CleanUp;
+
+    /// <summary>Whether the analysis starts from the shots at the passages' walls.</summary>
+    public static bool NeedsWallShots(string kind) => kind is PassageSize or PassageSizeEstimate;
 }
 
 /// <summary>What a leg of a survey conducts, for the analyses that send a flow through the network.</summary>
@@ -90,13 +94,24 @@ public sealed record KarstCurvePoint(double? X, double? Y);
 public sealed record KarstCurve(
     IReadOnlyList<KarstCurvePoint> Points, int FitFrom, int FitTo, double? Slope, double? Intercept);
 
+/// <summary>
+/// How the sizes of two places differ with the way between them, in the logarithm of the size: the
+/// points measured, and the curve through them, <c>Nugget + Sill * (1 - exp(-3 x / RangeM))</c>.
+/// </summary>
+public sealed record KarstVariogram(IReadOnlyList<KarstCurvePoint> Points, double Nugget, double Sill, double RangeM);
+
+/// <summary>How good an estimate of the width or of the height is, tried on the stations that were measured.</summary>
+/// <param name="TypicalErrorPercent">How far off half of the estimates were, in percent, each made without the station's own size.</param>
+/// <param name="PlainErrorPercent">The same with the cave's middle size given for every station: an estimate no nearer than that knows nothing of the place.</param>
+public sealed record KarstSizeEstimate(double TypicalErrorPercent, double PlainErrorPercent, KarstVariogram Variogram);
+
 /// <summary>One part of a network divided into sectors.</summary>
 public sealed record KarstSector(int Stations, double LengthM);
 
 /// <summary>What an analysis answered.</summary>
 /// <param name="Value">
 /// The headline: the dimension or exponent, the conductance, how many sectors there are, the median
-/// width in metres, or how many places are worth a second look.
+/// width in metres, measured or estimated, or how many places are worth a second look.
 /// </param>
 /// <param name="Low">The lower end of the interval the figure lies in; null when the points allow none.</param>
 /// <param name="High">The upper end; null beside a lower one when the points set the figure no upper bound.</param>
@@ -114,6 +129,11 @@ public sealed record KarstSector(int Stations, double LengthM);
 /// <param name="MedianHeightM">Passage size: the median height, beside the median width.</param>
 /// <param name="Junctions">Passage size: stations with wall shots at a junction, where there is no one width; left out of the medians.</param>
 /// <param name="Unmeasured">Passage size: stations whose wall shots give no width or no height, on a shaft or shot to one side only.</param>
+/// <param name="Estimated">Size estimate: how many stations without a measured size were given one.</param>
+/// <param name="OutOfReach">Size estimate: how many were not, being in a piece of the survey where nothing was measured.</param>
+/// <param name="Coverage">Size estimate: what share of the measured sizes lay in the range their own estimate gave, out of one.</param>
+/// <param name="WidthEstimate">Size estimate: how good the widths are.</param>
+/// <param name="HeightEstimate">Size estimate: how good the heights are.</param>
 /// <param name="LikelyWallShots">Clean-up: legs that look like wall shots nobody marked.</param>
 /// <param name="MissingJoints">Clean-up: places where two pieces of the survey come near each other.</param>
 /// <param name="PossibleLoops">Clean-up: dead ends near a place they are a long way round from.</param>
@@ -139,13 +159,22 @@ public sealed record KarstAnalysisResult(
     int? Unmeasured = null,
     int? LikelyWallShots = null,
     int? MissingJoints = null,
-    int? PossibleLoops = null);
+    int? PossibleLoops = null,
+    int? Estimated = null,
+    int? OutOfReach = null,
+    double? Coverage = null,
+    KarstSizeEstimate? WidthEstimate = null,
+    KarstSizeEstimate? HeightEstimate = null);
 
 /// <summary>What an analysis found at one station, which is named by its number in the survey file.</summary>
 /// <param name="Sector">Sectors: which one, counted from nought.</param>
 /// <param name="Junction">Passage size: more than two passages meet here, so the size is a mean reach and no cross-section.</param>
+/// <param name="Range">Size estimate: what the size may be instead; null for a measured one.</param>
 public sealed record KarstStationElement(
-    long Station, int? Sector = null, double? WidthM = null, double? HeightM = null, bool? Junction = null);
+    long Station, int? Sector = null, double? WidthM = null, double? HeightM = null, bool? Junction = null, KarstSizeRange? Range = null);
+
+/// <summary>The ends of the range an estimated width and height lie in.</summary>
+public sealed record KarstSizeRange(double WidthLowM, double WidthHighM, double HeightLowM, double HeightHighM);
 
 /// <summary>A leg between two stations of the file, and the share of the flow it carries where that was asked.</summary>
 public sealed record KarstLegElement(long From, long To, double? Share = null);
@@ -205,6 +234,32 @@ public sealed record KarstElements(
 
             var (from, to) = (Size(leg.From), Size(leg.To));
             return from is null ? to : to is null ? from : (from + to) / 2;
+        }
+
+        return [.. (Legs ?? []).Select(Of)];
+    }
+
+    /// <summary>
+    /// For an estimate, the lowest and highest figure each leg may have instead of that of
+    /// <see cref="LegValues"/>, in the same order and formed in the same way; null for a leg without one.
+    /// </summary>
+    public IReadOnlyList<(double Low, double High)?> LegRanges()
+    {
+        var at = new Dictionary<long, KarstSizeRange>();
+        foreach (var station in Stations ?? [])
+        {
+            if (station.Range is { } range)
+            {
+                at.TryAdd(station.Station, range);
+            }
+        }
+
+        (double Low, double High)? Of(KarstLegElement leg)
+        {
+            KarstSizeRange[] ends = [.. new[] { at.GetValueOrDefault(leg.From), at.GetValueOrDefault(leg.To) }.OfType<KarstSizeRange>()];
+            return ends.Length == 0
+                ? null
+                : (ends.Average(e => Math.Sqrt(e.WidthLowM * e.HeightLowM)), ends.Average(e => Math.Sqrt(e.WidthHighM * e.HeightHighM)));
         }
 
         return [.. (Legs ?? []).Select(Of)];
@@ -270,6 +325,8 @@ public static class KarstAnalysisRules
                     seed, Conductance: p.Conductance ?? KarstLegConductance.ByLength, Sectors: p.Sectors ?? DefaultSectors);
             case KarstAnalysisKinds.PassageSize:
                 return new KarstAnalysisParameters();
+            case KarstAnalysisKinds.PassageSizeEstimate:
+                return new KarstAnalysisParameters(seed);
             case KarstAnalysisKinds.CleanUp:
                 return new KarstAnalysisParameters(JoinWithinM: p.JoinWithinM ?? DefaultJoinWithinM);
             case KarstAnalysisKinds.EquivalentConductance:
@@ -366,6 +423,7 @@ public static class KarstAnalysisRules
             KarstAnalysisKinds.Sectors =>
                 Power(12, 20_000, 1.2) * (0.2 + (0.8 * (parameters.Sectors ?? DefaultSectors) / 30)),
             KarstAnalysisKinds.PassageSize => Power(4.5, 20_000, 1),
+            KarstAnalysisKinds.PassageSizeEstimate => Power(15, 20_000, 1.2),
             // The way round from each dead end, and every station near one: the second part is that of a
             // survey in legs so short that most of it lies within the distance.
             KarstAnalysisKinds.CleanUp =>

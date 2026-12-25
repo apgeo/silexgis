@@ -12,6 +12,7 @@ using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Karstnet;
 using SilexGis.Infrastructure.Persistence;
+using CaveSurvey = Therion.Cave3D.CaveSurvey;
 using Therion.Cave3D;
 using Therion.Cave3D.Parsing;
 
@@ -569,6 +570,9 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
     [InlineData(KarstAnalysisKinds.Flow, """{"legs":[[0,1]],"legValues":[1.5]}""")]
     [InlineData(KarstAnalysisKinds.Sectors, """{"legs":[[0,1]]}""")]
     [InlineData(KarstAnalysisKinds.PassageSize, """{"legs":[],"stations":[0],"widthsM":[1e999],"heightsM":[1],"junction":[false]}""")]
+    [InlineData(KarstAnalysisKinds.PassageSizeEstimate, """{"legs":[],"stations":[0],"widthsM":[2],"heightsM":[1]}""")]
+    [InlineData(KarstAnalysisKinds.PassageSizeEstimate, """{"legs":[],"stations":[0],"widthsM":[2],"heightsM":[1],"widthRangesM":[[3,4]],"heightRangesM":[[1,1]]}""")]
+    [InlineData(KarstAnalysisKinds.PassageSizeEstimate, """{"legs":[],"stations":[0],"widthsM":[2],"heightsM":[1],"widthRangesM":[[1]],"heightRangesM":[[1,1]]}""")]
     [InlineData(KarstAnalysisKinds.CleanUp, "{}")]
     [InlineData(KarstAnalysisKinds.CleanUp, "null")]
     public async Task An_answer_that_does_not_fit_the_network_is_not_kept(string kind, string elements)
@@ -596,6 +600,37 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
         shots.Count.ShouldBe(2);
         shots[0].ShouldBe([1, 0, 3, 0]);
         shots[1].ShouldBe([1, 0, -2, 0]);
+    }
+
+    [Fact]
+    public async Task An_estimated_size_comes_with_the_range_it_may_lie_in_and_only_to_who_may_place_the_cave()
+    {
+        var (cave, model) = await ReadSurveyAsync(walls: true, underSurveys: true);
+        worker.Answer = (directory, _) => ElementsAsync(directory, new
+        {
+            legs = new[] { new[] { 0, 1 }, new[] { 1, 2 }, new[] { 2, 3 } },
+            stations = new[] { 0 },
+            widthsM = new[] { 4.0 },
+            heightsM = new[] { 1.0 },
+            widthRangesM = new[] { new[] { 1.0, 9.0 } },
+            heightRangesM = new[] { new[] { 1.0, 4.0 } },
+        });
+        var asked = await StartAsync(owner, cave, new { kind = KarstAnalysisKinds.PassageSizeEstimate });
+        await RunAsync(asked);
+
+        worker.Requests.ShouldHaveSingleItem().GetProperty("parameters").GetProperty("wallShots").GetArrayLength().ShouldBe(2);
+        var legs = (await (await DetailsAsync(owner, cave, Id(asked))).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("legs");
+        legs[0].GetProperty("value").GetDouble().ShouldBe(2);
+        // Named as the 3D viewer names them, which draws the leg by its two stations: without the survey
+        // everything in the file is under, which the rows hold and the viewer leaves out.
+        (await QueryAsync(db => db.SurveyStations.Where(s => s.SurveyModelId == model).Select(s => s.Name).ToListAsync()))
+            .ShouldContain("sys.upper.s0");
+        legs[0].GetProperty("from").GetString().ShouldBe("upper.s0");
+        legs[0].GetProperty("to").GetString().ShouldBe("upper.s1");
+        legs[0].GetProperty("low").GetDouble().ShouldBe(1);
+        legs[0].GetProperty("high").GetDouble().ShouldBe(6);
+        legs[2].GetProperty("low").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await OneAsync(owner, cave, Id(asked))).GetProperty("result").TryGetProperty("elements", out _).ShouldBeFalse();
     }
 
     private static Task<HttpResponseMessage> DetailsAsync(HttpClient client, Guid cave, Guid id) =>
@@ -686,13 +721,17 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
         return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
-    private async Task<(Guid Cave, Guid Model)> ReadSurveyAsync(string visibility = "authenticated", bool locationProtected = false, bool twin = false, bool walls = false, bool othersFirst = false)
+    private async Task<(Guid Cave, Guid Model)> ReadSurveyAsync(string visibility = "authenticated", bool locationProtected = false, bool twin = false, bool walls = false, bool othersFirst = false, bool underSurveys = false)
     {
         var cave = await CreateCaveAsync(visibility, locationProtected);
         using var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(LoxWriter.Write(new CaveModel
         {
             SourceFormat = CaveSourceFormat.Lox,
+            // As Therion writes a project: one survey over everything, and the passages in one beneath it.
+            Surveys = underSurveys
+                ? [new CaveSurvey(Id: 1, ParentId: 1, Name: "sys", Title: null), new CaveSurvey(Id: 2, ParentId: 1, Name: "upper", Title: null)]
+                : [],
             Stations =
             [
                 .. othersFirst
@@ -701,7 +740,7 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
                         new CaveStation { Id = 104, Name = "lone", Position = new(-30, -30, 5) },
                     ]
                     : Array.Empty<CaveStation>(),
-                .. Positions.Select((p, i) => new CaveStation { Id = (uint)(i + 1), Name = $"s{i}", Position = p }),
+                .. Positions.Select((p, i) => new CaveStation { Id = (uint)(i + 1), SurveyId = underSurveys ? 2u : 0u, Name = $"s{i}", Position = p }),
                 // A second name for where s1 stands, as where two surveys were joined.
                 .. twin ? [new CaveStation { Id = 100, Name = "twin", Position = Positions[1] }] : Array.Empty<CaveStation>(),
                 // Two points on the walls beside s1.

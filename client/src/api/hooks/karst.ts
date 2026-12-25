@@ -590,6 +590,7 @@ export type KarstAnalysis = components['schemas']['KarstAnalysisDto'];
 export type KarstAnalysisDetails = components['schemas']['KarstAnalysisDetailsDto'];
 export type KarstAnalysisRequest = components['schemas']['KarstAnalysisRequest'];
 export type KarstAnalysisCurve = components['schemas']['KarstCurve'];
+export type KarstVariogram = components['schemas']['KarstVariogram'];
 
 export function karstAnalysisIsBusy(analysis: Pick<KarstAnalysis, 'status'>): boolean {
   return analysis.status === 'queued' || analysis.status === 'running';

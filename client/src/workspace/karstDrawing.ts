@@ -7,15 +7,32 @@
 // two analyses of one cave would lie exactly over each other.
 
 /** The analyses that have a figure for each leg. */
-export type KarstDrawingKind = 'flow' | 'sectors' | 'passage-size';
+export type KarstDrawingKind = 'flow' | 'sectors' | 'passage-size' | 'passage-size-estimate';
+
+/** Which of an estimate's three figures is drawn: itself, or an end of the range it may lie in. */
+export type KarstDrawingFigure = 'value' | 'low' | 'high';
+
+export interface KarstDrawnLeg {
+  line: readonly (readonly number[])[];
+  /** The stations at its two ends, as the 3D viewer spells them. */
+  from?: string;
+  to?: string;
+  /** Null where the leg has none. */
+  value: number | null;
+  /** Only an estimate has these two. */
+  low?: number | null;
+  high?: number | null;
+}
 
 export interface KarstDrawing {
   analysisId: string;
   caveId: string;
   caveName: string;
   kind: KarstDrawingKind;
-  /** Each leg's two ends in longitude and latitude, and its figure; null where it has none. */
-  legs: readonly { line: readonly (readonly number[])[]; value: number | null }[];
+  /** Each leg's two ends in longitude and latitude, and its figure. */
+  legs: readonly KarstDrawnLeg[];
+  /** The figure drawn; an estimate starts with itself. */
+  figure?: KarstDrawingFigure;
   /** The figure that gets the far end of the colours; everything above it is drawn like it. */
   top: number;
 }

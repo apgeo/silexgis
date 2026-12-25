@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { App, Card, Popconfirm, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -24,9 +24,13 @@ import {
 import Button from '../Button.tsx';
 import List from '../List.tsx';
 import KarstAnalysisCurveChart from './KarstAnalysisCurveChart.tsx';
+import KarstVariogramChart from './KarstVariogramChart.tsx';
 import KarstCleanUpList from './KarstCleanUpList.tsx';
 import KarstAnalysisForm from './KarstAnalysisForm.tsx';
 import StatisticsCardReadFailed from './StatisticsCardReadFailed.tsx';
+
+// The viewer comes with it, and most readers of a cave's page never open one.
+const KarstModelModal = lazy(() => import('./KarstModelModal.tsx'));
 
 const FAILURES = [
   'karstnet.too_few_points',
@@ -39,6 +43,10 @@ const FAILURES = [
   'karstnet.no_sectors',
   'karstnet.no_wall_shots',
   'karstnet.no_measurable_station',
+  'karstnet.too_few_sizes',
+  'karstnet.sizes_too_scattered',
+  'karstnet.same_size_everywhere',
+  'karstnet.nothing_to_estimate',
   'karstnet.time_limit',
   'karstnet.no_worker',
   'karstnet.too_large',
@@ -96,20 +104,31 @@ export default function KarstAnalysesPanel({ caveId, caveName }: { caveId: strin
         size="small"
         dataSource={data.analyses}
         locale={{ emptyText: t('statistics.analyses.none') }}
-        renderItem={(analysis) => <AnalysisRow key={analysis.id} caveId={caveId} caveName={caveName} analysis={analysis} />}
+        renderItem={(analysis) => <AnalysisRow key={analysis.id} caveId={caveId} caveName={caveName} surveyModelId={data.surveyModelId ?? null} analysis={analysis} />}
       />
       {asking && <KarstAnalysisForm caveId={caveId} data={data} onClose={() => setAsking(false)} />}
     </Card>
   );
 }
 
-function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName: string; analysis: KarstAnalysis }) {
+function AnalysisRow({
+  caveId,
+  caveName,
+  surveyModelId,
+  analysis,
+}: {
+  caveId: string;
+  caveName: string;
+  surveyModelId: string | null;
+  analysis: KarstAnalysis;
+}) {
   const { t, i18n } = useTranslation();
   const { message } = App.useApp();
   const remove = useDeleteKarstAnalysis(caveId);
   const [curveShown, setCurveShown] = useState(false);
   const [listShown, setListShown] = useState(false);
-  const [opening, setOpening] = useState(false);
+  const [opening, setOpening] = useState<'map' | 'model' | null>(null);
+  const [inModel, setInModel] = useState<{ drawing: KarstDrawing; surveyModelId: string } | null>(null);
   const navigate = useNavigate();
   const { kind, parameters, result } = analysis;
   const busy = karstAnalysisIsBusy(analysis);
@@ -126,12 +145,12 @@ function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName:
     };
   }, []);
 
-  const showOnMap = async () => {
-    setOpening(true);
+  const show = async (where: 'map' | 'model') => {
+    setOpening(where);
     try {
       const { legs } = await fetchKarstAnalysisDetails(caveId, analysis.id);
       if (!here.current) return;
-      const drawn = legs.map(({ line, value }) => ({ line, value: value ?? null }));
+      const drawn = legs.map(({ line, from, to, value, low, high }) => ({ line, from, to, value: value ?? null, low: low ?? null, high: high ?? null }));
       const drawing: KarstDrawing = {
         analysisId: analysis.id,
         caveId,
@@ -140,6 +159,12 @@ function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName:
         legs: drawn,
         top: karstDrawingTop(kind as KarstDrawingKind, drawn.map((leg) => leg.value)),
       };
+      if (where === 'model') {
+        // The model of this moment: one that replaces it while the window is open has other stations.
+        if (surveyModelId) setInModel({ drawing, surveyModelId });
+        setOpening(null);
+        return;
+      }
       setKarstDrawing(drawing);
       // The address carries the place, so the map opens on it also where none has been on screen yet.
       const bounds = karstDrawingBounds(drawing);
@@ -148,7 +173,7 @@ function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName:
     } catch {
       if (!here.current) return;
       message.error(t('statistics.analyses.detailsFailed'));
-      setOpening(false);
+      setOpening(null);
     }
   };
 
@@ -172,14 +197,26 @@ function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName:
     <List.Item
       data-testid={`karst-analysis-${kind}`}
       actions={[
-        result?.curve && (
+        (result?.curve || result?.widthEstimate) && (
           <Button key="curve" type="link" size="small" aria-expanded={curveShown} onClick={() => setCurveShown(!curveShown)}>
             {t(curveShown ? 'statistics.analyses.hideCurve' : 'statistics.analyses.showCurve')}
           </Button>
         ),
         analysis.hasDetails && kind !== 'clean-up' && (
-          <Button key="map" type="link" size="small" loading={opening} onClick={() => void showOnMap()} data-testid="karst-analysis-on-map">
+          <Button key="map" type="link" size="small" loading={opening === 'map'} onClick={() => void show('map')} data-testid="karst-analysis-on-map">
             {t('statistics.analyses.showOnMap')}
+          </Button>
+        ),
+        analysis.hasDetails && surveyModelId && kind !== 'clean-up' && (
+          <Button
+            key="model"
+            type="link"
+            size="small"
+            loading={opening === 'model'}
+            onClick={() => void show('model')}
+            data-testid="karst-analysis-in-3d"
+          >
+            {t('statistics.analyses.showIn3d')}
           </Button>
         ),
         analysis.hasDetails && kind === 'clean-up' && (result?.value ?? 0) > 0 && (
@@ -208,8 +245,11 @@ function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName:
           <Typography.Text strong data-testid="karst-analysis-value">
             {between
               ? formatSignificant(result.value, i18n.language)
-              : kind === 'passage-size'
-                ? t('statistics.analyses.size', { width: figure(result.value, 1), height: figure(result.medianHeightM, 1) })
+              : kind === 'passage-size' || kind === 'passage-size-estimate'
+                ? t(kind === 'passage-size' ? 'statistics.analyses.size' : 'statistics.analyses.sizeEstimated', {
+                    width: figure(result.value, 1),
+                    height: figure(result.medianHeightM, 1),
+                  })
                 : figure(result.value, 3)}
           </Typography.Text>
         ) : (
@@ -268,13 +308,31 @@ function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName:
                 junctions: result.junctions ?? 0,
                 unmeasured: result.unmeasured ?? 0,
               })}{' '}
+            {result.widthEstimate && result.heightEstimate && (
+              <>
+                {t('statistics.analyses.estimatedStations', {
+                  estimated: result.estimated ?? 0,
+                  measured: result.stationsUsed,
+                  outOfReach: result.outOfReach ?? 0,
+                })}{' '}
+                {t('statistics.analyses.estimateError', {
+                  width: figure(result.widthEstimate.typicalErrorPercent, 0),
+                  height: figure(result.heightEstimate.typicalErrorPercent, 0),
+                  plainWidth: figure(result.widthEstimate.plainErrorPercent, 0),
+                  plainHeight: figure(result.heightEstimate.plainErrorPercent, 0),
+                  coverage: Math.round((result.coverage ?? 0) * 100),
+                })}{' '}
+                {[result.widthEstimate, result.heightEstimate].some((side) => side.typicalErrorPercent >= side.plainErrorPercent) &&
+                  t('statistics.analyses.estimateNoBetter')}{' '}
+              </>
+            )}
             {kind === 'clean-up' &&
               t('statistics.analyses.suggested', {
                 wallShots: result.likelyWallShots ?? 0,
                 joints: result.missingJoints ?? 0,
                 loops: result.possibleLoops ?? 0,
               })}{' '}
-            {result.pieces > 1 && kind !== 'clean-up' && kind !== 'passage-size' &&
+            {result.pieces > 1 && kind !== 'clean-up' && kind !== 'passage-size' && kind !== 'passage-size-estimate' &&
               t('statistics.analyses.coverage', { pieces: result.pieces, used: result.stationsUsed, stations: result.stations })}{' '}
             {t('statistics.analyses.computed', {
               version: analysis.karstnetVersion,
@@ -282,8 +340,16 @@ function AnalysisRow({ caveId, caveName, analysis }: { caveId: string; caveName:
             })}
           </Typography.Text>
         )}
+        {inModel && (
+          <Suspense fallback={null}>
+            <KarstModelModal drawing={inModel.drawing} surveyModelId={inModel.surveyModelId} onClose={() => setInModel(null)} />
+          </Suspense>
+        )}
         {listShown && <KarstCleanUpList caveId={caveId} analysis={analysis} />}
         {curveShown && result?.curve && <KarstAnalysisCurveChart kind={kind} curve={result.curve} />}
+        {curveShown && result?.widthEstimate && result.heightEstimate && (
+          <KarstVariogramChart width={result.widthEstimate.variogram} height={result.heightEstimate.variogram} />
+        )}
       </div>
     </List.Item>
   );

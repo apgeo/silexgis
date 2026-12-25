@@ -809,12 +809,20 @@
       "title": {
         "flow": "Flow",
         "sectors": "Sectors",
-        "passage-size": "Passage size"
+        "passage-size": "Passage size",
+        "passage-size-estimate": "Estimated passage size"
       },
       "note": {
         "flow": "The share of the flow each leg carries. Grey legs carry none.",
         "sectors": "One colour for each sector. Grey legs lead from one to another.",
-        "passage-size": "The square root of width times height. Grey legs were not measured."
+        "passage-size": "The square root of width times height. Grey legs were not measured.",
+        "passage-size-estimate": "An estimate, not a measurement: the square root of width times height. Lowest and highest are the ends of the range it may lie in. Grey legs were measured, or are not connected to any that were."
+      },
+      "figureLabel": "Which figure is drawn",
+      "figure": {
+        "low": "Lowest",
+        "value": "Estimate",
+        "high": "Highest"
       }
     }
   },
@@ -4006,6 +4014,7 @@
         "flow": "Flow between two stations",
         "sectors": "Sectors of the network",
         "passage-size": "Passage size from wall shots",
+        "passage-size-estimate": "Estimated passage size where none was measured",
         "clean-up": "Places to check in the survey"
       },
       "gloss": {
@@ -4016,6 +4025,7 @@
         "flow": "Which passages a flow from the one station to the other would take, and what share of it each would carry, if every passage were equally wide.",
         "sectors": "Which parts of the cave hang together: stations are grouped so that there are many ways within a group and few between groups.",
         "passage-size": "The median width and height at the stations whose surveyor shot the walls, measured across the passage.",
+        "passage-size-estimate": "What the passages may measure at the stations nobody measured, worked out from the measured stations nearest along the passages. These are estimates, not measurements.",
         "clean-up": "Places worth a second look: wall shots nobody marked as such, pieces of the survey that come near each other, and dead ends close to a place they are a long way round from. They are suggestions; nothing in the survey is changed."
       },
       "seed": "Seed",
@@ -4071,6 +4081,12 @@
           "y": "mean conductance"
         }
       },
+      "variogram": {
+        "width": "width",
+        "height": "height",
+        "x": "way through the passages (m)",
+        "y": "difference in size (logarithms)"
+      },
       "delete": "Delete",
       "cancelRun": "Call off",
       "deleteConfirm": "Delete this result? It can be computed again.",
@@ -4091,6 +4107,10 @@
         "karstnet_no_sectors": "The network does not divide into that many sectors. Try another number.",
         "karstnet_no_wall_shots": "The survey file holds no wall shots to measure a passage by.",
         "karstnet_no_measurable_station": "The survey has wall shots, but at no station do they give both a width and a height. A junction and a shaft have no one width, and shots to one side only leave the other unknown.",
+        "karstnet_too_few_sizes": "Too few stations have a measured width and height to estimate the others: at least 30 are needed.",
+        "karstnet_sizes_too_scattered": "The measured stations lie too far apart along the passages, or in too many separate pieces of the survey, to show how size changes.",
+        "karstnet_same_size_everywhere": "Every measured station has the same width, or the same height, so there is nothing to learn from how it changes.",
+        "karstnet_nothing_to_estimate": "Every station that could be given an estimate has a measured size already.",
         "other": "The analysis failed."
       },
       "refusal": {
@@ -4105,13 +4125,20 @@
       "joinWithinM": "Near means within, in metres",
       "joinWithinHint": "Two places this close are pointed out.",
       "size": "{{width}} m wide, {{height}} m high",
+      "sizeEstimated": "estimated: about {{width}} m wide, {{height}} m high",
       "metres": "{{value}} m",
       "carrying": "Legs that carry some of it: {{count}} of {{legs}}, {{metres}} m together.",
       "sectorSizes": "Their lengths: {{sizes}}. Legs that lead from one to another: {{count}}.",
       "sectorsDivided": "There are more than were asked for, because a part that did not hang together was divided.",
       "sizedStations": "Measured at {{measured}} of {{stations}} stations. Left out: {{junctions}} at junctions, where there is no one width, and {{unmeasured}} whose shots do not give both a width and a height, as on a shaft or with shots to one side only.",
+      "estimatedStations": "Estimated at {{estimated}} stations from {{measured}} measured ones. In pieces of the survey where nothing was measured, and so left out: {{outOfReach}}.",
+      "estimateError": "Tried on the measured stations, half of the estimates were less than {{width}}% off in width and {{height}}% in height; giving every station the cave's middle size, {{plainWidth}}% and {{plainHeight}}%. The ranges are as wide as it takes to hold {{coverage}}% of the measured sizes. Junctions and shafts are seldom measured, so there the estimate is less sure than that.",
+      "estimateNoBetter": "Here the estimated widths or heights are no better than the cave's middle one: do not rely on the estimate.",
       "suggested": "Likely wall shots: {{wallShots}}. Pieces that come near each other: {{joints}}. Loops that nearly close: {{loops}}.",
       "showOnMap": "Show on map",
+      "showIn3d": "Show in 3D",
+      "noModel": "The 3D model could not be opened.",
+      "legsNotFound": "The 3D model has none of the stations of this analysis, so nothing is coloured. The survey may have been replaced since; run the analysis again.",
       "showList": "Show the places",
       "hideList": "Hide the places",
       "detailsFailed": "The details could not be read.",
@@ -10343,7 +10370,10 @@
       "projectedExtension": "Projected extension (m)",
       "volume": "Volume (m³)",
       "area": "Area (m²)",
-      "ramificationIndex": "Ramification index"
+      "ramificationIndex": "Ramification index",
+      "orientationEntropy3D": "Evenness of passage directions in space (0 to 1)",
+      "fractalDimension": "Fractal dimension (karstnet)",
+      "conductanceExponent": "Conductance exponent (karstnet)"
     },
     "regionsTitle": "The registry by region",
     "regionsCard": "Caves per region",

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { App } from 'antd';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { EChartsOption } from 'echarts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import '../../i18n';
 import { ApiError } from '../../api/client.ts';
 import type { KarstAnalyses, KarstAnalysis } from '../../api/hooks.ts';
+import { karstDrawingPalette } from '../../map/markerPalette.ts';
 import { getKarstDrawing, setKarstDrawing } from '../../workspace/karstDrawing.ts';
 
 const { listSpy, startSpy, deleteSpy, detailsSpy, navigateSpy } = vi.hoisted(() => ({
@@ -24,6 +25,8 @@ vi.mock('react-router-dom', async (original) => ({
 
 vi.mock('../../api/hooks.ts', () => ({
   karstAnalysisIsBusy: (a: { status: string }) => a.status === 'queued' || a.status === 'running',
+  useSurveyModels: () => ({ data: [{ id: 'm-1', name: 'Deep', format: 'survex3d', modelUrl: '/deep.3d' }], isPending: false }),
+  surveyModelReadableByViewer: () => true,
   useKarstAnalyses: (...args: unknown[]) => listSpy(...args),
   useStartKarstAnalysis: () => ({ mutateAsync: startSpy, isPending: false }),
   useDeleteKarstAnalysis: () => ({ mutateAsync: deleteSpy }),
@@ -37,6 +40,14 @@ vi.mock('./useECharts.ts', () => ({
   useECharts: (option: EChartsOption | null) => {
     drawn = option;
     return { current: null };
+  },
+}));
+
+const { panelSpy } = vi.hoisted(() => ({ panelSpy: vi.fn() }));
+vi.mock('../caveview/CaveViewPanel.tsx', () => ({
+  default: (props: unknown) => {
+    panelSpy(props);
+    return null;
   },
 }));
 
@@ -316,6 +327,78 @@ describe('the analyses of a passage network', () => {
     cleanup();
     show(answer({ analyses: [divided(3)] }));
     expect(screen.getByTestId('karst-analysis-sectors')).not.toHaveTextContent('There are more than were asked for');
+  });
+
+  it('never shows an estimated size without saying so, how far off it may be and what it rests on', async () => {
+    const estimate = (typicalErrorPercent: number) => ({
+      typicalErrorPercent,
+      plainErrorPercent: 28,
+      variogram: { points: [{ x: 10, y: 0.02 }, { x: 40, y: 0.05 }], nugget: 0.01, sill: 0.05, rangeM: 60 },
+    });
+    const estimated = (error: number, high = 12): KarstAnalysis => ({
+      ...flow,
+      kind: 'passage-size-estimate',
+      parameters: { ...blank(), seed: 1 },
+      result: {
+        ...flow.result!, legsCarrying: null, shortestWayM: null, straightLineM: null, value: 3.2, medianHeightM: 1.8, stationsUsed: 60,
+        estimated: 35, outOfReach: 5, coverage: 0.8, widthEstimate: estimate(error), heightEstimate: estimate(high),
+      },
+    });
+    detailsSpy.mockResolvedValue({ legs: [{ line: [[25, 45], [25.001, 45]], value: 2.4, low: 1.5, high: 3.9 }] });
+    show(answer({ analyses: [estimated(9)] }));
+    expect(screen.getByTestId('karst-analysis-value')).toHaveTextContent('estimated: about 3.2 m wide, 1.8 m high');
+    const row = screen.getByTestId('karst-analysis-passage-size-estimate');
+    expect(row).toHaveTextContent('Estimated at 35 stations from 60 measured ones.');
+    expect(row).toHaveTextContent('less than 9% off in width and 12% in height');
+    expect(row).not.toHaveTextContent('no better than');
+    fireEvent.click(screen.getByText('Show the curve'));
+    expect(screen.getByTestId('karst-variogram')).toBeInTheDocument();
+    const line = (drawn!.series as { type: string; data: number[][] }[]).find((s) => s.type === 'line')!.data;
+    expect(line[0]).toEqual([0, 0.01]);
+    expect(line.at(-1)![1]).toBeCloseTo(0.01 + 0.05 * (1 - Math.exp(-2)), 9);
+
+    fireEvent.click(screen.getByTestId('karst-analysis-on-map'));
+    await waitFor(() => expect(getKarstDrawing()).toMatchObject({ kind: 'passage-size-estimate', legs: [{ value: 2.4, low: 1.5, high: 3.9 }] }));
+    // Either side alone is enough to warn: what is drawn is made of both.
+    for (const poor of [estimated(30), estimated(9, 30)]) {
+      cleanup();
+      show(answer({ analyses: [poor] }));
+      expect(screen.getByTestId('karst-analysis-passage-size-estimate')).toHaveTextContent("no better than the cave's middle one");
+    }
+  });
+
+  it('colours the legs of the 3D model by the stations at their ends, brighter for more', async () => {
+    detailsSpy.mockResolvedValue({
+      legs: [
+        { line: [[25, 45], [25.001, 45]], from: 'c.1', to: 'c.2', value: 1 },
+        { line: [[25.001, 45], [25.002, 45]], from: 'c.2', to: 'c.3', value: 0.01 },
+        { line: [[25.002, 45], [25.003, 45]], from: 'c.3', to: 'c.4', value: 0 },
+      ],
+    });
+    show(answer({ analyses: [flow], surveyModelId: 'm-1' }));
+    fireEvent.click(screen.getByTestId('karst-analysis-in-3d'));
+    // The window is fetched on the first press.
+    await waitFor(() => expect(panelSpy).toHaveBeenCalled(), { timeout: 15_000 });
+    // The leg that carries nothing is left to the viewer.
+    expect(panelSpy.mock.lastCall![0]).toMatchObject({
+      fileUrl: '/deep.3d',
+      legColours: {
+        dashed: false,
+        legs: [
+          { from: 'c.1', to: 'c.2', color: karstDrawingPalette.rampOnBlack.at(-1) },
+          { from: 'c.2', to: 'c.3', color: karstDrawingPalette.rampOnBlack[0] },
+        ],
+      },
+    });
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(getKarstDrawing()).toBeNull();
+    // A model that knows none of the stations is all grey, which the key would read as "carries none".
+    expect(screen.queryByTestId('karst-model-unmatched')).not.toBeInTheDocument();
+    act(() => panelSpy.mock.lastCall![0].onLegsColoured(0));
+    expect(screen.getByTestId('karst-model-unmatched')).toBeInTheDocument();
+    cleanup();
+    show(answer({ analyses: [flow], surveyModelId: null }));
+    expect(screen.queryByTestId('karst-analysis-in-3d')).not.toBeInTheDocument();
   });
 
   it('offers no map to a reader who is told of no details', () => {

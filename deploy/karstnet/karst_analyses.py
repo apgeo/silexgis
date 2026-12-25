@@ -13,12 +13,14 @@ Leg conductances, where an analysis needs them, are one of two readings:
   * "equal": every leg conducts alike whatever its length, the reading of the published studies.
 """
 
+import heapq
 import math
 from collections import Counter
 
 import networkx as nx
 import numpy as np
 from scipy.cluster.vq import ClusterError, kmeans2
+from scipy.optimize import curve_fit
 from scipy.sparse import coo_array
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
@@ -44,6 +46,22 @@ MAX_SUGGESTIONS = 500
 
 # How many times longer than the gap the way round has to be.
 LOOP_DETOUR = 10
+
+# Fewer measured sizes than this say nothing dependable about how size changes along a cave.
+MIN_SIZES = 30
+
+# How many measured stations an estimate is made from: the nearest ones along the passages.
+SIZE_NEIGHBOURS = 12
+
+# The share of the measured sizes that lie in the range their own estimate would have been given.
+SIZE_COVERAGE = 0.8
+
+# From how many stations the change of size with distance is looked at, and in how many steps.
+VARIOGRAM_STARTS = 300
+
+# How many pairs of stations are looked at for that, about.
+MAX_VARIOGRAM_PAIRS = 4_000_000
+VARIOGRAM_STEPS = 15
 
 
 class NotPossible(Exception):
@@ -310,8 +328,9 @@ def sectors(stations, legs, parameters):
     }
 
 
-def passage_size(stations, legs, parameters):
-    """Width and height at each station, from the shots its surveyor fired at the walls."""
+def _measured_sizes(stations, legs, parameters):
+    """The whole network, what karstnet measured at its stations, those of them that are no junction,
+    and those with both a width and a height."""
     whole = nx.Graph()
     whole.add_nodes_from((n, {"pos": np.asarray(p, dtype=float)}) for n, p in enumerate(stations))
     whole.add_edges_from((int(a), int(b)) for a, b in legs)
@@ -328,6 +347,12 @@ def passage_size(stations, legs, parameters):
     both = [n for n in measured if found[n][0] > 0 and found[n][1] > 0]
     if not both:
         raise NotPossible("no_measurable_station")
+    return whole, shots, found, measured, both
+
+
+def passage_size(stations, legs, parameters):
+    """Width and height at each station, from the shots its surveyor fired at the walls."""
+    whole, shots, found, measured, both = _measured_sizes(stations, legs, parameters)
     nodes = sorted(found)
     return {
         "value": finite(np.median([found[n][0] for n in both])),
@@ -345,6 +370,218 @@ def passage_size(stations, legs, parameters):
             "widthsM": [finite(found[n][0]) for n in nodes],
             "heightsM": [finite(found[n][1]) for n in nodes],
             "junction": [bool(whole.degree[n] > 2) for n in nodes],
+            "legs": [[a, b] for a, b in whole.edges()],
+        },
+    }
+
+
+def _nearest_known(graph, known, count):
+    """For every station the nearest known ones along the passages, itself left out, as (distance, station)."""
+    nearest = {n: {} for n in graph}
+    queue = [(0.0, n, n) for n in sorted(known)]
+    heapq.heapify(queue)
+    while queue:
+        distance, n, source = heapq.heappop(queue)
+        # One more than asked for, since a known station is the first of its own.
+        if source in nearest[n] or len(nearest[n]) > count:
+            continue
+        nearest[n][source] = distance
+        for other, leg in graph[n].items():
+            if source not in nearest[other] and len(nearest[other]) <= count:
+                heapq.heappush(queue, (distance + leg["length"], other, source))
+    return {n: [(d, k) for k, d in found.items() if k != n][:count] for n, found in nearest.items()}
+
+
+def _distances_between(graph, pairs):
+    """How far apart along the passages the stations of each pair are; each pair comes with a length it cannot exceed."""
+    at = {n: i for i, n in enumerate(graph)}
+    ends = np.array([(at[a], at[b]) for a, b in graph.edges()])
+    lengths = np.array([leg["length"] for _, _, leg in graph.edges(data=True)])
+    ways = coo_array((lengths, (ends[:, 0], ends[:, 1])), shape=(len(at), len(at))).tocsr()
+    wanted = {}
+    for (a, b), limit in pairs.items():
+        wanted.setdefault(a, []).append((b, limit))
+    sources, found = sorted(wanted), {}
+    for first in range(0, len(sources), 128):
+        some = sources[first:first + 128]
+        limit = max(limit for a in some for _, limit in wanted[a])
+        distances = dijkstra(ways, directed=False, indices=[at[a] for a in some], limit=limit * (1 + 1e-9) + 1e-6)
+        for row, a in zip(distances, some):
+            for b, _ in wanted[a]:
+                found[a, b] = float(row[at[b]])
+    return found
+
+
+def _apart(graph, known, seed):
+    """Pairs of measured stations as (distance along the passages, the one, the other), the last two as
+    places in `known`, and how far apart the furthest pairs looked at are.
+
+    karstnet gathers the same pairs one by one, for each size anew, which on a long cave is more than the
+    worker's memory holds.
+    """
+    at = {n: i for i, n in enumerate(graph)}
+    ends = np.array([(at[a], at[b]) for a, b in graph.edges()])
+    lengths = np.array([leg["length"] for _, _, leg in graph.edges(data=True)])
+    ways = coo_array((lengths, (ends[:, 0], ends[:, 1])), shape=(len(at), len(at))).tocsr()
+    places = np.array([at[n] for n in known])
+    # A third of the longest way from the first measured station of the piece with most of them: beyond
+    # that few pairs are left, all of them between the same two ends of the cave.
+    measured = set(known)
+    piece = max(nx.connected_components(graph), key=lambda piece: (len(piece & measured), -min(piece)))
+    first = min(piece & measured)
+    longest = max(nx.single_source_dijkstra_path_length(graph, first, weight="length").values()) / 3
+    # Fewer starts where each finds more: the steps are full long before the last of them.
+    count = min(VARIOGRAM_STARTS, max(30, MAX_VARIOGRAM_PAIRS // len(known)), len(known))
+    starts = np.sort(np.random.default_rng(seed).choice(len(known), count, replace=False))
+    found = []
+    for i in range(0, count, 32):
+        some = starts[i:i + 32]
+        distances = dijkstra(ways, directed=False, indices=places[some], limit=longest)[:, places]
+        row, other = np.nonzero(np.isfinite(distances))
+        there = some[row] != other
+        row, other = row[there], other[there]
+        found.append((distances[row, other], some[row], other))
+    return [np.concatenate(part) for part in zip(*found)], longest
+
+
+def _variogram(values, pairs, longest):
+    """How much the values of two stations differ with the way between them: karstnet's experimental
+    variogram, and the exponential curve through it as (nugget, sill, range)."""
+    # Equal sizes have logarithms that differ by rounding only.
+    if np.ptp(values) < 1e-9:
+        raise NotPossible("same_size_everywhere")
+    apart, one, other = pairs
+    if not len(apart):
+        raise NotPossible("sizes_too_scattered")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        distance, difference, count = kn.tools.variogram_exp_from_variogram_cloud(
+            (apart, 0.5 * (values[one] - values[other]) ** 2, len(apart)), ncla=VARIOGRAM_STEPS, make_plot=False)
+    kept = count >= 10
+    if kept.sum() < 4:
+        raise NotPossible("sizes_too_scattered")
+    distance, difference, count = distance[kept], difference[kept], count[kept]
+    variance = float(np.var(values))
+    # An exponential, because along passages that branch it is always a possible covariance; the usual
+    # spherical one is not.
+    (nugget, sill, reach), _ = curve_fit(
+        lambda h, n, s, r: n + s * (1 - np.exp(-3 * h / r)), distance, difference,
+        p0=(0.2 * variance, 0.8 * variance, longest / 3), sigma=1 / np.sqrt(count),
+        bounds=([0.0, 1e-6 * variance, longest * 1e-3], [2 * variance, 4 * variance, longest * 10]), max_nfev=5000)
+    # Two stations at one place never agree wholly, and without that the sums below could not be solved.
+    nugget = max(float(nugget), 1e-3 * variance)
+    return (nugget, float(sill), float(reach)), [
+        {"x": finite(x), "y": finite(y)} for x, y in zip(distance, difference)]
+
+
+def _krige(values, model, nearest, between):
+    """Ordinary kriging of each station from its own nearest known ones: {station: (estimate, deviation)}."""
+    nugget, sill, reach = model
+    estimates, alike = {}, {}
+    for n, known in nearest.items():
+        if known:
+            alike.setdefault(len(known), []).append(n)
+    for count, nodes in alike.items():
+        for first in range(0, len(nodes), 4096):
+            some = nodes[first:first + 4096]
+            left = np.zeros((len(some), count + 1, count + 1))
+            right = np.ones((len(some), count + 1))
+            known = np.empty((len(some), count))
+            left[:, :count, count] = left[:, count, :count] = 1.0
+            for i, n in enumerate(some):
+                sources = [k for _, k in nearest[n]]
+                known[i] = [values[k] for k in sources]
+                right[i, :count] = [d for d, _ in nearest[n]]
+                for a in range(count):
+                    for b in range(a + 1, count):
+                        x, y = sources[a], sources[b]
+                        left[i, a, b] = left[i, b, a] = between[(x, y) if x < y else (y, x)]
+            block = np.s_[:, :count, :count]
+            left[block] = sill * np.exp(-3 * left[block] / reach)
+            left[:, range(count), range(count)] = sill + nugget
+            right[:, :count] = sill * np.exp(-3 * right[:, :count] / reach)
+            weights = np.linalg.solve(left, right[:, :, None])[:, :, 0]
+            estimate = (weights[:, :count] * known).sum(axis=1)
+            # Never surer than two measurements at one place: around loops the sum can fall below that, and
+            # nought would read as certain.
+            variance = np.maximum(sill + nugget - (weights * right).sum(axis=1), nugget)
+            for n, e, v in zip(some, estimate, variance):
+                estimates[n] = (float(e), math.sqrt(v))
+    return estimates
+
+
+def passage_size_estimate(stations, legs, parameters):
+    """What the passages may measure where nobody measured them, from how size changes along the cave.
+
+    Estimates, each with the range it may lie in, and only for stations without a measured size. They
+    are made of the logarithms, so that none is below nought and a range is so many times more or less.
+    """
+    whole, _, found, _, both = _measured_sizes(stations, legs, parameters)
+    whole.remove_nodes_from([n for n in whole if whole.degree[n] == 0])
+    both = [n for n in both if n in whole]
+    if len(both) < MIN_SIZES:
+        raise NotPossible("too_few_sizes")
+    if len(both) == whole.number_of_nodes():
+        raise NotPossible("nothing_to_estimate")
+    for a, b, leg in whole.edges(data=True):
+        # A leg of no length still joins its stations; a nought would be read as no leg.
+        leg["length"] = max(_length(whole, a, b), 1e-9)
+    nearest = _nearest_known(whole, both, SIZE_NEIGHBOURS)
+    pairs = {}
+    for known in nearest.values():
+        for i, (d, a) in enumerate(known):
+            for e, b in known[i + 1:]:
+                pair = (a, b) if a < b else (b, a)
+                pairs[pair] = min(pairs.get(pair, math.inf), d + e)
+    between = _distances_between(whole, pairs)
+
+    measured = set(both)
+    without = [n for n in sorted(whole) if n not in measured]
+    pairs, longest = _apart(whole, both, parameters["seed"])
+    figures, ranges = {}, {}
+    for which, name in enumerate(("width", "height")):
+        values = {n: math.log(found[n][which]) for n in both}
+        model, points = _variogram(np.array([values[n] for n in both]), pairs, longest)
+        estimates = _krige(values, model, nearest, between)
+        # Each measured station was estimated from the others only, which says how far off an estimate is.
+        # The ranges are as wide as it takes for the measured ones to lie in theirs that often.
+        checked = [n for n in both if n in estimates]
+        if len(checked) < MIN_SIZES:
+            raise NotPossible("sizes_too_scattered")
+        off = np.array([abs(values[n] - estimates[n][0]) for n in checked])
+        widen = float(np.quantile(off / np.array([estimates[n][1] for n in checked]), SIZE_COVERAGE, method="higher"))
+        middle = float(np.median([values[n] for n in both]))
+        figures[name] = {
+            "typicalErrorPercent": finite(100 * (math.exp(float(np.median(off))) - 1)),
+            # The same question answered with the cave's middle size everywhere: an estimate no nearer than
+            # that knows nothing about the place.
+            "plainErrorPercent": finite(100 * (math.exp(float(np.median([abs(values[n] - middle) for n in checked]))) - 1)),
+            "variogram": {"points": points, "nugget": model[0], "sill": model[1], "rangeM": model[2]},
+        }
+        ranges[name] = {
+            n: [finite(math.exp(e)), finite(math.exp(e - widen * s)), finite(math.exp(e + widen * s))]
+            for n in without if n in estimates for e, s in [estimates[n]]}
+    nodes = [n for n in without if n in ranges["width"]]
+    if not nodes:
+        # Every piece that lacks sizes lacks them wholly.
+        raise NotPossible("nothing_to_estimate")
+    return {
+        "value": finite(np.median([ranges["width"][n][0] for n in nodes])),
+        "medianHeightM": finite(np.median([ranges["height"][n][0] for n in nodes])),
+        "stations": whole.number_of_nodes(),
+        "stationsUsed": len(both),
+        "legsUsed": whole.number_of_edges(),
+        "pieces": nx.number_connected_components(whole),
+        "estimated": len(nodes),
+        "outOfReach": len(without) - len(nodes),
+        "coverage": SIZE_COVERAGE,
+        "widthEstimate": figures["width"],
+        "heightEstimate": figures["height"],
+        "elements": {
+            "stations": nodes,
+            "widthsM": [ranges["width"][n][0] for n in nodes],
+            "heightsM": [ranges["height"][n][0] for n in nodes],
+            "widthRangesM": [ranges["width"][n][1:] for n in nodes],
+            "heightRangesM": [ranges["height"][n][1:] for n in nodes],
             "legs": [[a, b] for a, b in whole.edges()],
         },
     }
@@ -448,5 +685,6 @@ ANALYSES = {
     "flow": flow,
     "sectors": sectors,
     "passage-size": passage_size,
+    "passage-size-estimate": passage_size_estimate,
     "clean-up": clean_up,
 }

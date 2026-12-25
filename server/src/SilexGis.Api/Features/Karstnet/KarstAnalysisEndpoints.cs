@@ -302,22 +302,20 @@ public static class KarstAnalysisEndpoints
                 .ToListAsync(ct))
             .GroupBy(s => s.Number)
             .ToDictionary(g => g.Key, g => g.First());
+        string Named(string name) => SurveyStationNames.ViewerName(spelling.Format, spelling.RootSurveyName, name);
         KarstStationPairDto? Pair(long from, long to, double? distance) =>
             stations.TryGetValue(from, out var a) && stations.TryGetValue(to, out var b)
-                ? new KarstStationPairDto(
-                    SurveyStationNames.ViewerName(spelling.Format, spelling.RootSurveyName, a.Name),
-                    SurveyStationNames.ViewerName(spelling.Format, spelling.RootSurveyName, b.Name),
-                    distance)
+                ? new KarstStationPairDto(Named(a.Name), Named(b.Name), distance)
                 : null;
 
         var legs = new List<KarstDrawnLegDto>();
         if (row.Kind != KarstAnalysisKinds.CleanUp)
         {
-            foreach (var (leg, value) in (elements.Legs ?? []).Zip(elements.LegValues()))
+            foreach (var (leg, value, range) in (elements.Legs ?? []).Zip(elements.LegValues(), elements.LegRanges()))
             {
                 if (stations.TryGetValue(leg.From, out var a) && stations.TryGetValue(leg.To, out var b))
                 {
-                    legs.Add(new KarstDrawnLegDto([[a.Position.X, a.Position.Y], [b.Position.X, b.Position.Y]], value));
+                    legs.Add(new KarstDrawnLegDto([[a.Position.X, a.Position.Y], [b.Position.X, b.Position.Y]], value, Named(a.Name), Named(b.Name), range?.Low, range?.High));
                 }
             }
         }

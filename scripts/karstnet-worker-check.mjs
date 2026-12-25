@@ -62,6 +62,23 @@ const untidy = {
     [51, 0, 1], [50, -1, 1], [51, 1, 0], [50, 0, -1], [49, -1, 0], [50, 52, 0], [50, 90, 0], [25, 0, 0]],
   legs: [[0, 12], [12, 1], [1, 2], [2, 3], [3, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [10, 11]],
 };
+// A passage of eighty stations that widens evenly, measured at three stations of every four; the last
+// two stations are a piece of their own that nobody measured.
+const widening = {
+  stations: [...Array.from({ length: 80 }, (_, i) => [i * 5, 0, 0]), [0, 900, 0], [5, 900, 0]],
+  legs: [...Array.from({ length: 79 }, (_, i) => [i, i + 1]), [80, 81]],
+};
+const halfWidth = (i) => Math.exp(i / 40);
+const wideningShots = widening.stations.slice(0, 80).flatMap((_, i) => i % 4 === 2 ? []
+  : [[i, 0, halfWidth(i), 0], [i, 0, -halfWidth(i), 0], [i, 0, 0, 1 + (i % 3) / 10], [i, 0, 0, -1]]);
+// The same cave with a short measured piece numbered before it, as in a file that lists an outlying hole first.
+const holeFirst = {
+  stations: [[0, -900, 0], [5, -900, 0], ...widening.stations],
+  legs: [[0, 1], ...widening.legs.map(([a, b]) => [a + 2, b + 2])],
+};
+const holeShots = [[0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1], ...wideningShots.map(([n, ...shot]) => [n + 2, ...shot])];
+// Every measured station alike, in a size whose logarithm is no round number.
+const alikeShots = wideningShots.map(([n, , y, z]) => [n, 0, 0.35 * Math.sign(y), 0.35 * Math.sign(z)]);
 const analysis = (step, parameters, over = network('Huttes')) => ({ request: { step, parameters }, network: over });
 const jobs = {
   fractal: analysis('fractal-dimension', { maxRadius: 10, seed: 1 }),
@@ -80,6 +97,11 @@ const jobs = {
   shaft: analysis('passage-size', { wallShots: [[1, 0, 2, 0], [1, 0, -2, 0], [1, 2, 0, 0], [1, -2, 0, 0]] },
     { stations: [[0, 0, 0], [0, 0, -10], [0, 0, -20]], legs: [[0, 1], [1, 2]] }),
   'one-side': analysis('passage-size', { wallShots: [[0, 0, 2, 0], [0, 0, 0, 1], [1, 0, 2, 0], [1, 0, -2, 0]] }, walls),
+  estimate: analysis('passage-size-estimate', { seed: 1, wallShots: wideningShots }, widening),
+  'estimate-again': analysis('passage-size-estimate', { seed: 1, wallShots: wideningShots }, widening),
+  'estimate-few': analysis('passage-size-estimate', { seed: 1, wallShots: wideningShots.slice(0, 40) }, widening),
+  'estimate-hole-first': analysis('passage-size-estimate', { seed: 1, wallShots: holeShots }, holeFirst),
+  'estimate-alike': analysis('passage-size-estimate', { seed: 1, wallShots: alikeShots }, widening),
   // Long and unbranched: the hardest shape to group.
   'long-sectors': analysis('sectors', { sectors: 6, conductance: 'length', seed: 1 }, longLine),
   untidy: analysis('clean-up', { joinWithinM: 15 }, untidy),
@@ -144,6 +166,19 @@ try {
     'wall shots that give no width are told apart from no wall shots');
   expect(oneSide.stationsUsed === 1 && oneSide.unmeasured === 1 && oneSide.junctions === 0,
     'a station whose shots give only one of width and height is counted as left out');
+  const estimated = answer('estimate').data;
+  expect(estimated?.estimated === 20 && estimated.outOfReach === 2 && estimated.stationsUsed === 60
+    && estimated.elements.stations.every((n, i) => n % 4 === 2 && Math.abs(estimated.elements.widthsM[i] / (2 * halfWidth(n)) - 1) < 0.1)
+    && estimated.elements.widthsM.every((w, i) => estimated.elements.widthRangesM[i][0] <= w && w <= estimated.elements.widthRangesM[i][1])
+    && estimated.widthEstimate.typicalErrorPercent < estimated.widthEstimate.plainErrorPercent,
+    'the width between measured stations is estimated from them, each in its range, and a piece nobody measured is left out');
+  expect(isDeepStrictEqual(estimated, answer('estimate-again').data), 'the same seed gives the same estimate');
+  expect(answer('estimate-few').status === 'impossible' && answer('estimate-few').reason === 'too_few_sizes', 'a handful of measured stations is too few to estimate from');
+  const holed = answer('estimate-hole-first').data;
+  expect(holed?.stationsUsed === 61 && holed.widthEstimate.variogram.points.length === estimated.widthEstimate.variogram.points.length
+    && holed.widthEstimate.typicalErrorPercent < holed.widthEstimate.plainErrorPercent,
+    'a short piece listed first does not decide how far the cave is looked along');
+  expect(answer('estimate-alike').status === 'impossible' && answer('estimate-alike').reason === 'same_size_everywhere', 'measured sizes that are all alike have nothing to estimate from');
   const long = answer('long-sectors').data;
   expect(long.sectors.length === 6 && long.joiningLegs === 5, 'a long unbranched cave falls into as many stretches as asked for');
   expect(answer('no-shots').status === 'impossible' && answer('no-shots').reason === 'no_wall_shots', 'a survey without wall shots has no passage size to give');

@@ -15,7 +15,7 @@ internal static class KarstElementsReading
 
     private sealed record Answered(
         int[]? Stations, int[]? StationValues, double?[]? WidthsM, double?[]? HeightsM, bool[]? Junction,
-        int[][]? Legs, double[]? LegValues, int[][]? WallShots, Gap[]? Joints, Gap[]? Loops);
+        double[][]? WidthRangesM, double[][]? HeightRangesM, int[][]? Legs, double[]? LegValues, int[][]? WallShots, Gap[]? Joints, Gap[]? Loops);
 
     private sealed record Answer(Answered? Elements);
 
@@ -36,7 +36,7 @@ internal static class KarstElementsReading
                 return new KarstElements(
                     a.Legs?.Select((leg, i) => Leg(leg, a.LegValues?[i])).ToList(),
                     a.Stations?.Select((station, i) => new KarstStationElement(
-                        numbers[station], a.StationValues?[i], a.WidthsM?[i], a.HeightsM?[i], a.Junction?[i])).ToList(),
+                        numbers[station], a.StationValues?[i], a.WidthsM?[i], a.HeightsM?[i], a.Junction?[i], Range(a, i))).ToList(),
                     a.WallShots?.Select(shot => Leg(shot)).ToList(),
                     a.Joints?.Select(Join).ToList(),
                     a.Loops?.Select(Join).ToList()).Serialize();
@@ -51,6 +51,14 @@ internal static class KarstElementsReading
         throw new KarstnetException(KarstnetException.Unreadable, "The karstnet worker's answer does not fit the network it was given.");
     }
 
+    private static KarstSizeRange? Range(Answered a, int i) =>
+        a is { WidthRangesM: { } widths, HeightRangesM: { } heights } ? new(widths[i][0], widths[i][1], heights[i][0], heights[i][1]) : null;
+
+    /// <summary>Whether every size is above nought and lies between the two ends of its range.</summary>
+    private static bool Ranged(double?[] sizes, double[][] ranges) =>
+        sizes.Length == ranges.Length
+        && sizes.Zip(ranges).All(pair => pair.Second is [> 0 and var low, var high] && pair.First >= low && pair.First <= high);
+
     private static bool Answers(string kind, Answered a) => kind switch
     {
         KarstAnalysisKinds.Flow => a is { Legs: not null, LegValues: not null } && a.LegValues.All(share => share is >= 0 and <= 1),
@@ -59,6 +67,9 @@ internal static class KarstElementsReading
         KarstAnalysisKinds.PassageSize =>
             a is { Legs: not null, Stations: not null, WidthsM: not null, HeightsM: not null, Junction: not null }
             && a.WidthsM.Concat(a.HeightsM).All(metres => metres is null or >= 0),
+        KarstAnalysisKinds.PassageSizeEstimate =>
+            a is { Legs: not null, Stations: not null, WidthsM: not null, HeightsM: not null, WidthRangesM: not null, HeightRangesM: not null }
+            && Ranged(a.WidthsM, a.WidthRangesM) && Ranged(a.HeightsM, a.HeightRangesM),
         KarstAnalysisKinds.CleanUp =>
             a is { WallShots: not null, Joints: not null, Loops: not null } && a.Joints.Concat(a.Loops).All(gap => gap.DistanceM >= 0),
         _ => false,

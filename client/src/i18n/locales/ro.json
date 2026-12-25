@@ -809,12 +809,20 @@
       "title": {
         "flow": "Curgerea",
         "sectors": "Sectoarele",
-        "passage-size": "Mărimea galeriilor"
+        "passage-size": "Mărimea galeriilor",
+        "passage-size-estimate": "Mărimea estimată a galeriilor"
       },
       "note": {
         "flow": "Partea din curgere dusă de fiecare viză. Vizele gri nu duc nimic.",
         "sectors": "Câte o culoare pentru fiecare sector. Vizele gri duc de la unul la altul.",
-        "passage-size": "Rădăcina pătrată din lățime ori înălțime. Vizele gri nu au fost măsurate."
+        "passage-size": "Rădăcina pătrată din lățime ori înălțime. Vizele gri nu au fost măsurate.",
+        "passage-size-estimate": "O estimare, nu o măsurătoare: rădăcina pătrată din lățime ori înălțime. Minimul și maximul sunt capetele intervalului în care se poate afla. Vizele gri au fost măsurate sau nu sunt legate de niciuna măsurată."
+      },
+      "figureLabel": "Ce cifră este desenată",
+      "figure": {
+        "low": "Minim",
+        "value": "Estimare",
+        "high": "Maxim"
       }
     }
   },
@@ -4006,6 +4014,7 @@
         "flow": "Curgerea între două stații",
         "sectors": "Sectoarele rețelei",
         "passage-size": "Mărimea galeriilor din vizele la pereți",
+        "passage-size-estimate": "Mărimea estimată a galeriilor unde nu s-a măsurat",
         "clean-up": "Locuri de verificat în topografie"
       },
       "gloss": {
@@ -4016,6 +4025,7 @@
         "flow": "Prin ce galerii ar trece o curgere de la o stație la cealaltă și ce parte din ea ar duce fiecare, dacă toate galeriile ar fi la fel de largi.",
         "sectors": "Ce părți ale peșterii țin împreună: stațiile sunt grupate astfel încât în interiorul unui grup să fie multe căi, iar între grupuri puține.",
         "passage-size": "Lățimea și înălțimea mediană la stațiile de la care s-au vizat pereții, măsurate de-a curmezișul galeriei.",
+        "passage-size-estimate": "Cât ar putea măsura galeriile la stațiile unde nu a măsurat nimeni, calculat din stațiile măsurate cele mai apropiate pe galerii. Sunt estimări, nu măsurători.",
         "clean-up": "Locuri care merită privite încă o dată: vize la pereți nemarcate ca atare, bucăți ale topografiei care ajung aproape una de alta și fundături aflate lângă un loc până la care ocolul este lung. Sunt doar sugestii; nimic din topografie nu se schimbă."
       },
       "seed": "Sămânța",
@@ -4071,6 +4081,12 @@
           "y": "conductanța medie"
         }
       },
+      "variogram": {
+        "width": "lățime",
+        "height": "înălțime",
+        "x": "drumul prin galerii (m)",
+        "y": "diferența de mărime (logaritmi)"
+      },
       "delete": "Șterge",
       "cancelRun": "Oprește",
       "deleteConfirm": "Ștergi acest rezultat? Poate fi calculat din nou.",
@@ -4091,6 +4107,10 @@
         "karstnet_no_sectors": "Rețeaua nu se împarte în atâtea sectoare. Încearcă alt număr.",
         "karstnet_no_wall_shots": "Fișierul topografiei nu are vize la pereți după care să se măsoare galeria.",
         "karstnet_no_measurable_station": "Topografia are vize la pereți, dar la nicio stație ele nu dau și lățimea, și înălțimea. O ramificație și un puț nu au o singură lățime, iar vizele doar într-o parte o lasă necunoscută pe cealaltă.",
+        "karstnet_too_few_sizes": "Prea puține stații au lățimea și înălțimea măsurate pentru a le estima pe celelalte: trebuie cel puțin 30.",
+        "karstnet_sizes_too_scattered": "Stațiile măsurate sunt prea departe una de alta pe galerii sau în prea multe bucăți separate ale topografiei ca să arate cum se schimbă mărimea.",
+        "karstnet_same_size_everywhere": "Toate stațiile măsurate au aceeași lățime sau aceeași înălțime, așa că nu se poate învăța nimic din felul în care se schimbă.",
+        "karstnet_nothing_to_estimate": "Toate stațiile care ar putea primi o estimare au deja mărimea măsurată.",
         "other": "Analiza a eșuat."
       },
       "refusal": {
@@ -4105,13 +4125,20 @@
       "joinWithinM": "Aproape înseamnă sub, în metri",
       "joinWithinHint": "Sunt arătate locurile aflate atât de aproape unul de altul.",
       "size": "{{width}} m lățime, {{height}} m înălțime",
+      "sizeEstimated": "estimat: în jur de {{width}} m lățime, {{height}} m înălțime",
       "metres": "{{value}} m",
       "carrying": "Vize care duc o parte din ea: {{count}} din {{legs}}, în total {{metres}} m.",
       "sectorSizes": "Lungimile lor: {{sizes}}. Vize care duc de la unul la altul: {{count}}.",
       "sectorsDivided": "Sunt mai multe decât s-au cerut, pentru că o parte care nu era legată într-o singură bucată a fost împărțită.",
       "sizedStations": "Măsurată la {{measured}} din {{stations}} stații. Neluate în calcul: {{junctions}} la ramificații, unde nu există o singură lățime, și {{unmeasured}} ale căror vize nu dau și lățimea, și înălțimea, ca într-un puț sau cu vize doar într-o parte.",
+      "estimatedStations": "Stații estimate: {{estimated}}, din {{measured}} măsurate. Rămase pe dinafară, în bucăți ale topografiei unde nu s-a măsurat nimic: {{outOfReach}}.",
+      "estimateError": "Încercate pe stațiile măsurate, jumătate dintre estimări au greșit cu mai puțin de {{width}}% la lățime și {{height}}% la înălțime; dacă fiecare stație ar primi mărimea de mijloc a peșterii, {{plainWidth}}% și {{plainHeight}}%. Intervalele sunt atât de largi cât să cuprindă {{coverage}}% din mărimile măsurate. Intersecțiile și puțurile sunt rareori măsurate, așa că acolo estimarea este mai nesigură.",
+      "estimateNoBetter": "Aici lățimile sau înălțimile estimate nu sunt mai bune decât cea de mijloc a peșterii: nu te baza pe estimare.",
       "suggested": "Vize probabile la pereți: {{wallShots}}. Bucăți care ajung aproape una de alta: {{joints}}. Bucle aproape închise: {{loops}}.",
       "showOnMap": "Arată pe hartă",
+      "showIn3d": "Arată în 3D",
+      "noModel": "Modelul 3D nu a putut fi deschis.",
+      "legsNotFound": "Modelul 3D nu are niciuna dintre stațiile acestei analize, așa că nimic nu este colorat. Poate că topografia a fost înlocuită între timp; rulează analiza din nou.",
       "showList": "Arată locurile",
       "hideList": "Ascunde locurile",
       "detailsFailed": "Detaliile nu au putut fi citite.",
@@ -10343,7 +10370,10 @@
       "projectedExtension": "Extindere proiectată (m)",
       "volume": "Volum (m³)",
       "area": "Suprafață (m²)",
-      "ramificationIndex": "Indice de ramificație"
+      "ramificationIndex": "Indice de ramificație",
+      "orientationEntropy3D": "Uniformitatea direcțiilor galeriilor în spațiu (0–1)",
+      "fractalDimension": "Dimensiunea fractală (karstnet)",
+      "conductanceExponent": "Exponentul conductanței (karstnet)"
     },
     "regionsTitle": "Registrul pe regiuni",
     "regionsCard": "Peșteri per regiune",

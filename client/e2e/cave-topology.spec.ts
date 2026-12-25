@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import { gotoRoute, login, pickCaveType } from './helpers.ts';
+import { tryAsPerson } from './arrange.ts';
+import { caveWithSurvey } from './caveviewLabelSizeFlow.ts';
+import { bearerToken } from './rastermapApi.ts';
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -190,6 +193,121 @@ test('an analysis is taken to the map with its key, and taken off again there', 
   await expect(key).toContainText('100%');
   await key.getByRole('button', { name: 'Take off the map' }).click();
   await expect(key).toHaveCount(0);
+});
+
+test('an analysis is drawn over the survey in 3D, on the legs the survey has under those names', async ({ page }) => {
+  // The worker's answer is played, but the legs in it are this survey's own, by the names the server read:
+  // what only a real viewer shows is that it finds them, and that the picture takes their colours.
+  test.setTimeout(180_000);
+  const made: string[] = [];
+  await login(page);
+  const caveId = await caveWithSurvey(page, made);
+  try {
+    const read = async (route: string) => {
+      const answer = await page.request.get(`/api/v1${route}`, {
+        headers: { Authorization: `Bearer ${await bearerToken(page)}` },
+      });
+      expect(answer.status(), route).toBe(200);
+      return answer.json();
+    };
+    await expect
+      .poll(async () => (await read(`/caves/${caveId}/survey-models`))[0].status, { timeout: 60_000 })
+      .toBe('ready');
+    const modelId = (await read(`/caves/${caveId}/survey-models`))[0].id as string;
+    const shots = (await read(`/survey-models/${modelId}/shots?pageSize=200`)).items as {
+      fromStationName: string | null;
+      toStationName: string | null;
+    }[];
+    const named = shots.filter((shot) => shot.fromStationName && shot.toStationName);
+    expect(named.length).toBeGreaterThan(50);
+
+    await page.route(/\/caves\/[^/]+\/karst-analyses\/[^/]+\/details$/, (route) =>
+      route.fulfill({
+        json: {
+          kind: 'flow',
+          legs: named.map((shot) => ({
+            line: [[25.5, 45.5], [25.503, 45.502]],
+            value: 1,
+            from: shot.fromStationName,
+            to: shot.toStationName,
+          })),
+          wallShots: [],
+          joints: [],
+          loops: [],
+        },
+      }),
+    );
+    await page.route(/\/caves\/[^/]+\/karst-analyses$/, (route) =>
+      route.fulfill({
+        json: {
+          enabled: true,
+          workerRunning: true,
+          measured: true,
+          mayRun: false,
+          mayPickStations: true,
+          surveyModelId: modelId,
+          stations: 200,
+          confirmAboveSeconds: 60,
+          kinds: [],
+          analyses: [
+            {
+              id: '01900000-0000-7000-8000-000000000002',
+              kind: 'flow',
+              parameters: { conductance: 'length', fromStation: 'a', toStation: 'b' },
+              status: 'ready',
+              result: { value: 0.01, stations: 200, stationsUsed: 200, legsUsed: 199, pieces: 1, legsCarrying: 199, carryingM: 320 },
+              karstnetVersion: '2.0.2',
+              mine: true,
+              mayDelete: false,
+              hasDetails: true,
+              createdAt: '2026-12-25T10:00:00Z',
+              computedAt: '2026-12-25T10:00:01Z',
+            },
+          ],
+        },
+      }),
+    );
+    await gotoRoute(page, `/caves/${caveId}`);
+    await page.getByTestId('karst-analysis-in-3d').click();
+    const window3d = page.getByRole('dialog').filter({ has: page.getByTestId('caveview-container') });
+    await expect(window3d.getByTestId('caveview-container').locator('canvas').first()).toBeAttached({ timeout: 30_000 });
+    await expect(window3d.getByTestId('caveview-loading')).toHaveCount(0, { timeout: 30_000 });
+    await expect(window3d.getByText('100%')).toBeVisible();
+
+    // Pale yellow, the top of the scale. The plain survey is counted the same way below, so a viewer
+    // that drew that colour anyway would fail the test instead of passing it.
+    const yellow = async () => {
+      const bytes = [...(await window3d.getByTestId('caveview-container').screenshot())];
+      return page.evaluate(async (data) => {
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(data)], { type: 'image/png' }));
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(bitmap, 0, 0);
+        const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height);
+        let count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (Math.abs(pixels[i]! - 253) < 14 && Math.abs(pixels[i + 1]! - 242) < 14 && Math.abs(pixels[i + 2]! - 140) < 24) count++;
+        }
+        return count;
+      }, bytes);
+    };
+    await expect.poll(yellow, { timeout: 60_000 }).toBeGreaterThan(100);
+    const drawn = await yellow();
+
+    await window3d.getByRole('button', { name: 'Close' }).first().click();
+    await expect(page.getByTestId('caveview-container')).toHaveCount(0, { timeout: 30_000 });
+    await page
+      .locator('.ant-card', { hasText: '3D survey models' })
+      .getByRole('button', { name: 'View in 3D' })
+      .click();
+    await expect(window3d.getByTestId('caveview-container').locator('canvas').first()).toBeAttached({ timeout: 30_000 });
+    await expect(window3d.getByTestId('caveview-loading')).toHaveCount(0, { timeout: 30_000 });
+    expect(await yellow(), 'the plain survey has that colour too, so the count above says nothing').toBeLessThan(drawn / 4);
+  } finally {
+    await tryAsPerson(page, 'DELETE', `/api/v1/caves/${caveId}`);
+  }
 });
 
 test('a cave with no survey file shows no network figures at all', async ({ page }) => {

@@ -7,6 +7,7 @@ import {
   caveViewerOptions,
   focusNamedNothing,
   loadCaveView,
+  type CaveViewLegColour,
   type CaveViewMediaEntry,
   type CaveViewStationMediaSource,
   type CaveViewToolbar,
@@ -236,6 +237,13 @@ export interface CaveViewPanelProps {
    */
   stationMedia?: CaveViewStationMediaSource;
   /**
+   * Legs drawn each in a colour of its own over the loaded model, the others in the viewer's colour for
+   * what is not selected. Watched by identity, like the pictures: a new object draws anew.
+   */
+  legColours?: { legs: readonly CaveViewLegColour[]; dashed?: boolean };
+  /** Told how many of the model's legs took a colour, each time they are drawn: none where no name fitted. */
+  onLegsColoured?: (count: number) => void;
+  /**
    * Where the viewer resolves a survey's coordinate system, when the default will not do.
    *
    * A Survex file names its coordinate system by code and the viewer resolves that code by asking
@@ -402,6 +410,8 @@ export default function CaveViewPanel({
   onStationsLoaded,
   toolbar = false,
   stationMedia,
+  legColours,
+  onLegsColoured,
   crsLookup,
   markerLabels = 'derived',
   focusRequest,
@@ -1335,6 +1345,20 @@ export default function CaveViewPanel({
       }
     };
   }, [stationMedia, status]);
+
+  const legsColouredRef = useRef(onLegsColoured);
+  useEffect(() => {
+    legsColouredRef.current = onLegsColoured;
+  }, [onLegsColoured]);
+  useEffect(() => {
+    const viewer = viewerRef.current?.viewer;
+    if (legColours === undefined || viewer === undefined || status !== 'ready') return;
+    const coloured = viewer.setLegColors(legColours.legs, { dashed: legColours.dashed ?? false });
+    if (coloured !== null) legsColouredRef.current?.(coloured);
+    return () => {
+      if (viewerRef.current?.viewer === viewer) viewer.setLegColors(null);
+    };
+  }, [legColours, status]);
 
   // ---- Following the screen for the controls drawn over the model ----
   //

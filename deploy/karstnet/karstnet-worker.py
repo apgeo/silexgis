@@ -133,6 +133,7 @@ RUNNERS = {
     "flow": analysis("flow"),
     "sectors": analysis("sectors"),
     "passage-size": analysis("passage-size"),
+    "passage-size-estimate": analysis("passage-size-estimate"),
     "clean-up": analysis("clean-up"),
 }
 

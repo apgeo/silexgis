@@ -30,11 +30,16 @@ export function createKarstDrawingLayer(): VectorLayer {
  * The colour of one leg. A sector's number is a name and not an amount: the hue turns by the golden
  * angle from one to the next, so that however many there are no two following ones look alike.
  */
-export function karstLegColour(kind: KarstDrawingKind, value: number | null, top: number): string {
+export function karstLegColour(
+  kind: KarstDrawingKind,
+  value: number | null,
+  top: number,
+  ramp: readonly string[] = palette.ramp,
+): string {
   if (value === null || (kind === 'flow' && value <= 0)) return palette.none;
   if (kind === 'sectors') return `hsl(${Math.round((210 + value * 137.508) % 360)}, 70%, ${value % 2 === 0 ? 38 : 50}%)`;
-  const step = Math.min(palette.ramp.length - 1, Math.floor((Math.max(0, value) / top) * palette.ramp.length));
-  return palette.ramp[step]!;
+  const step = Math.min(ramp.length - 1, Math.floor((Math.max(0, value) / top) * ramp.length));
+  return ramp[step]!;
 }
 
 /**
@@ -55,9 +60,13 @@ function draw(): void {
   lastDrawn = drawing;
   if (!drawing) return;
   source.addFeatures(
-    drawing.legs.map(({ line, value }) => {
+    drawing.legs.map((drawn) => {
+      const { line } = drawn;
+      const value = drawn[drawing.figure ?? 'value'] ?? null;
       const leg = new Feature({ geometry: new LineString(line.map(([lon, lat]) => fromLonLat([lon!, lat!]))) });
       leg.set('colour', karstLegColour(drawing.kind, value, drawing.top));
+      // An estimate is never drawn like something measured.
+      leg.set('dashed', drawing.kind === 'passage-size-estimate' && value !== null);
       // What carries nothing or was not measured lies under what was.
       leg.set('rank', value === null ? -1 : value);
       return leg;
@@ -68,9 +77,10 @@ function draw(): void {
 function legStyle(feature: FeatureLike): Style[] {
   const colour = feature.get('colour') as string;
   const rank = feature.get('rank') as number;
+  const lineDash = feature.get('dashed') ? [8, 7] : undefined;
   const width = colour === palette.none ? 2 : 4;
   return [
     new Style({ stroke: new Stroke({ color: palette.casing, width: width + 3 }), zIndex: -2 }),
-    new Style({ stroke: new Stroke({ color: colour, width }), zIndex: rank }),
+    new Style({ stroke: new Stroke({ color: colour, width, lineDash, lineCap: lineDash ? 'butt' : 'round' }), zIndex: rank }),
   ];
 }

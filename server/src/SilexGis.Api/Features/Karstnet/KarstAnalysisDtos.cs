@@ -69,7 +69,12 @@ public sealed record KarstAnalysisDetailsDto(
 
 /// <param name="Line">The leg's two ends, each a longitude and a latitude.</param>
 /// <param name="Value">The share of the flow, the number of the sector, or the size of the passage in metres; null where the leg has none.</param>
-public sealed record KarstDrawnLegDto(IReadOnlyList<IReadOnlyList<double>> Line, double? Value);
+/// <param name="From">The station at its one end, as the 3D viewer spells it.</param>
+/// <param name="To">The station at the other.</param>
+/// <param name="Low">For an estimate, the least the figure may be instead; null otherwise.</param>
+/// <param name="High">The most.</param>
+public sealed record KarstDrawnLegDto(
+    IReadOnlyList<IReadOnlyList<double>> Line, double? Value, string From, string To, double? Low = null, double? High = null);
 
 /// <param name="DistanceM">How far apart the two are; null for a wall shot.</param>
 public sealed record KarstStationPairDto(string From, string To, double? DistanceM);

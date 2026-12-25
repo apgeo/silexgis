@@ -59,6 +59,29 @@ describe('an analysed passage network on the map', () => {
     expect(karstDrawingTop('passage-size', [null])).toBe(1);
   });
 
+  it('dashes an estimate and draws the end of its range that is asked for', () => {
+    const estimate: KarstDrawing = {
+      ...drawing,
+      kind: 'passage-size-estimate',
+      legs: [
+        { ...drawing.legs[0]!, value: 4, low: 0.1, high: 9 },
+        { ...drawing.legs[1]!, value: null, low: null, high: null },
+      ],
+      top: 10,
+    };
+    const detach = attachKarstDrawing();
+    const drawn = () => getKarstDrawingSource().getFeatures().map((leg) => [leg.get('colour'), leg.get('dashed')]);
+    setKarstDrawing(estimate);
+    expect(drawn()).toEqual([[karstLegColour('passage-size', 4, 10), true], [palette.none, false]]);
+    setKarstDrawing({ ...estimate, figure: 'low' });
+    expect(drawn()[0]).toEqual([palette.ramp[0], true]);
+    setKarstDrawing({ ...estimate, figure: 'high' });
+    expect(drawn()[0]).toEqual([palette.ramp.at(-1), true]);
+    setKarstDrawing({ ...estimate, kind: 'passage-size' });
+    expect(drawn()[0]![1]).toBe(false);
+    detach();
+  });
+
   it('knows where it lies', () => {
     expect(karstDrawingBounds(drawing)).toEqual([24.999, 45, 25.001, 45.002]);
     expect(karstDrawingBounds({ legs: [] })).toBeNull();

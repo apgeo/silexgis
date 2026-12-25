@@ -116,6 +116,7 @@ public class KarstAnalysisRulesTests
         KarstAnalysisRules.Complete(KarstAnalysisKinds.Sectors, null).Serialize().ShouldBe("""{"seed":1,"conductance":"length","sectors":6}""");
         KarstAnalysisRules.Complete(KarstAnalysisKinds.CleanUp, null).Serialize().ShouldBe("""{"joinWithinM":15}""");
         KarstAnalysisRules.Complete(KarstAnalysisKinds.PassageSize, null).Serialize().ShouldBe("{}");
+        KarstAnalysisRules.Complete(KarstAnalysisKinds.PassageSizeEstimate, null).Serialize().ShouldBe("""{"seed":1}""");
         KarstAnalysisRules.Problems(KarstAnalysisKinds.Sectors, new(Sectors: 31)).Keys.ShouldBe(["sectors"]);
         KarstAnalysisRules.Problems(KarstAnalysisKinds.CleanUp, new(JoinWithinM: 0)).Keys.ShouldBe(["joinWithinM"]);
         KarstAnalysisRules.Problems(KarstAnalysisKinds.CleanUp, new(JoinWithinM: double.NaN)).Keys.ShouldBe(["joinWithinM"]);
@@ -135,6 +136,24 @@ public class KarstAnalysisRulesTests
         // The measured end speaks for the leg; a junction's reach is no cross-section, and 4 was not measured.
         new KarstElements(legs, [new(1, WidthM: 4, HeightM: 1), new(2, WidthM: 8, HeightM: 2, Junction: false), new(3, WidthM: 9, HeightM: 9, Junction: true)])
             .LegValues().ShouldBe([3, 4, null]);
+    }
+
+    [Fact]
+    public void A_leg_of_an_estimate_has_a_range_formed_as_its_figure_is()
+    {
+        KarstLegElement[] legs = [new(1, 2), new(2, 3), new(3, 4)];
+        var estimate = new KarstElements(
+            legs,
+            [
+                new(1, WidthM: 4, HeightM: 1, Range: new(1, 9, 1, 4)),
+                new(2, WidthM: 8, HeightM: 2, Range: new(4, 16, 1, 4)),
+            ]);
+        estimate.LegValues().ShouldBe([3, 4, null]);
+        estimate.LegRanges().ShouldBe([(1.5, 7), (2, 8), null]);
+        KarstElements.Deserialize(estimate.Serialize()).LegRanges().ShouldBe(estimate.LegRanges());
+
+        // Something measured has none.
+        new KarstElements(legs, [new(1, WidthM: 4, HeightM: 1)]).LegRanges().ShouldBe([null, null, null]);
     }
 
     [Fact]

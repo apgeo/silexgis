@@ -51,12 +51,25 @@ public sealed class KarstnetException(string code, string message) : Exception(m
     /// <summary>There are wall shots, and at no station do they give both a width and a height.</summary>
     public const string NoMeasurableStation = "karstnet.no_measurable_station";
 
+    /// <summary>Too few stations have a measured size to say how size changes along the passages.</summary>
+    public const string TooFewSizes = "karstnet.too_few_sizes";
+
+    /// <summary>Enough stations have a measured size, but too few of them lie near enough to each other.</summary>
+    public const string SizesTooScattered = "karstnet.sizes_too_scattered";
+
+    /// <summary>Every measured station is as wide, or as high, as every other.</summary>
+    public const string SameSizeEverywhere = "karstnet.same_size_everywhere";
+
+    /// <summary>No station without a size is connected to one that has one.</summary>
+    public const string NothingToEstimate = "karstnet.nothing_to_estimate";
+
     public string Code { get; } = code;
 
     /// <summary>Whether the code says something of the network asked about, rather than of the run: asking again gives the same.</summary>
     public static bool IsAboutTheNetwork(string code) =>
         code is TooFewPoints or NoTrend or LegWithoutLength or StationNotInNetwork or StationsNotConnected or SamePlace
-            or TooFewStations or NoSectors or NoWallShots or NoMeasurableStation;
+            or TooFewStations or NoSectors or NoWallShots or NoMeasurableStation
+            or TooFewSizes or SizesTooScattered or SameSizeEverywhere or NothingToEstimate;
 }
 
 /// <summary>

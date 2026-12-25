@@ -3,8 +3,8 @@
 Source: https://github.com/apgeo/CaveView.js — this project's fork of
 https://github.com/aardgoose/CaveView.js (MIT license, see `LICENSE` in this directory).
 
-Vendored build: distribution version **2.9.0-slx.26**, built from the fork's `silexgis`
-branch at commit `7b2c1fb2` — the upstream **2.9.0 release tag** plus the fork's changes
+Vendored build: distribution version **2.9.0-slx.28**, built from the fork's `silexgis`
+branch at commit `1c42a51f` — the upstream **2.9.0 release tag** plus the fork's changes
 (each also kept on its own dev-based `feature/*` branch so upstream can take them): the
 dispose-handler typo fix, the `crsLookup` configuration option the app uses to resolve
 coordinate systems locally instead of via epsg.io, a navigation and hover API
@@ -369,6 +369,19 @@ bundle differs from slx.23's; the four workers, the stylesheet, the logo and the
 byte-identical. One older check of the test, a host taking fullscreen after the viewer was refused it,
 fails under heavy machine load against slx.23's bundle as well as this one.
 
+**What slx.27 and slx.28 add over slx.26** — a point picked on the walls, and legs coloured by the host.
+(slx.27 was never vendored here.)
+
+- **`setLegColors( legs, { dashed } )`** — draws each named leg, given by its two stations, in a colour the
+  host gives, and the rest of the line plot dimmed; `null` puts the reader's own shading back. The results
+  of the karst analyses are drawn over the model with it. `CV2.LEG_COLORS` says a build has it.
+- **`pickSurface( x, y )`**, a `surface` event behind the `surfacePicking` property, and live markers at a
+  point given by its coordinates. `CV2.SURFACE_PICKING` says a build has them. Nothing here calls them, and
+  the property is off unless a host turns it on.
+
+Only the bundle differs from slx.26's; the four workers, the stylesheet, the logo and the catalogue are
+byte-identical.
+
 Not taken: moving the `.3d` and `.lox` readers onto the worker path the `.ply` reader uses. They
 write into a shared survey graph (stations shared by identity between legs, a tree with methods,
 CRS resolution through the host's `crsLookup` during the parse), so a worker would need a flat
@@ -386,11 +399,11 @@ CaveView.js is not published on npm; it ships as a prebuilt browser bundle. This
 directory contains the runtime subset the app needs, under a directory named by the
 distribution version:
 
-- `v2.9.0-slx.24/js/CaveView2.min.js` — the viewer bundle (UMD, exposes the `CV2` global)
-- `v2.9.0-slx.24/js/workers/` — web workers the bundle spawns at runtime (paths resolved
+- `v2.9.0-slx.28/js/CaveView2.min.js` — the viewer bundle (UMD, exposes the `CV2` global)
+- `v2.9.0-slx.28/js/workers/` — web workers the bundle spawns at runtime (paths resolved
   against the viewer's `home` option, which the app points at this directory)
-- `v2.9.0-slx.24/css/caveview.css`, `v2.9.0-slx.24/images/logo.svg` — runtime assets
-- `v2.9.0-slx.24/lib/lang-ro.json` — the Romanian catalogue, fetched when the interface is Romanian
+- `v2.9.0-slx.28/css/caveview.css`, `v2.9.0-slx.28/images/logo.svg` — runtime assets
+- `v2.9.0-slx.28/lib/lang-ro.json` — the Romanian catalogue, fetched when the interface is Romanian
 
 The version directory exists for cache correctness: these URLs are fetched outside the
 app bundle's hashed-asset pipeline, so a new build must arrive under new URLs or
@@ -412,6 +425,7 @@ browser can be holding it.) Do not edit the vendored files in place.
 
 `v2.9.0-slx.23/` is kept beside the current one under that rule: the club's expedition instance
 loads it, so it is the one a browser there can still be holding when that instance is next updated.
+`v2.9.0-slx.26/` went with slx.28 for the same reason as the one before it:
 `v2.9.0-slx.24/` went with slx.26 without being kept although the demonstration server loads it: only
 two directories are kept, and a tab left open on the showcase across its next update costs one
 reload. `v2.9.0-slx.18/` went with slx.24: it was kept
@@ -433,12 +447,12 @@ any further change to the fork — a fix found while vendoring included — is a
 version and a new directory. slx.12 was rebuilt in its own directory once, from `563b763b` to
 `5f14d910`, before it reached a release; that was the last time.
 
-**This build was verified to reproduce.** `v2.9.0-slx.26/js/CaveView2.min.js` (SHA-256
-`196aefd636e755985b49b079dccda791e38a208bbdf9a3578eb9024cb9291b9a`) is byte-identical to a
-fresh `npm ci && npm run build` of commit `7b2c1fb2` in a clean clone of the fork, made
+**This build was verified to reproduce.** `v2.9.0-slx.28/js/CaveView2.min.js` (SHA-256
+`fb46ba48118a1af2c4f3e831b83799fd7a0c34c131c014fe6d369fed45c164e3`) is byte-identical to a
+fresh `npm ci && npm run build` of commit `1c42a51f` in a clean clone of the fork, made
 separately from the build it was copied from — as is every other file vendored here: the four
 workers, the stylesheet and the logo, and the catalogue, which is the fork's tracked file
-(slx.24's bundle, `5640a15a…`, reproduced the same way from `ba31839e`, slx.23's bundle, `74be814f…`, reproduced the same way from `d5a593a2`, slx.21's bundle, `8759117a…`, reproduced the same way from `fe653e15`, slx.19's, `64f683e2…`, reproduced the same way from `9baecd09`, slx.18's, `ca377414…`, reproduced the same way from `6b3ef586`, slx.16's, `c38f5f51…`,
+(slx.26's bundle, `196aefd6…`, reproduced the same way from `7b2c1fb2`, slx.24's bundle, `5640a15a…`, reproduced the same way from `ba31839e`, slx.23's bundle, `74be814f…`, reproduced the same way from `d5a593a2`, slx.21's bundle, `8759117a…`, reproduced the same way from `fe653e15`, slx.19's, `64f683e2…`, reproduced the same way from `9baecd09`, slx.18's, `ca377414…`, reproduced the same way from `6b3ef586`, slx.16's, `c38f5f51…`,
 from `02abcae5`, slx.15's, `0baf1d80…`, reproduced the same way from `5647a5fd`, slx.14's, `7b6b4024…`,
 from `4ff3ecbd`, slx.13's, `31a2d6cd…`, from `f4c94bb2`, and slx.12's, `b12cb7da…`, from
 `5f14d910`). (An earlier build, from `ed0322e5`, was checked the same way against the bundle

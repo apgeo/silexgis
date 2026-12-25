@@ -58,7 +58,7 @@ const python = process.platform === 'win32' ? null
 
 describe('the loop, with a stand-in for the library', { skip: python ? false : 'needs python3 on a POSIX system' }, () => {
   const ANALYSES = ['fractal-dimension', 'random-walk-dimension', 'conductance-exponent', 'equivalent-conductance',
-  'flow', 'sectors', 'passage-size', 'clean-up'];
+  'flow', 'sectors', 'passage-size', 'passage-size-estimate', 'clean-up'];
   const ANALYSES_STAND_IN = `class NotPossible(Exception):
     pass
 def run(stations, legs, parameters):
