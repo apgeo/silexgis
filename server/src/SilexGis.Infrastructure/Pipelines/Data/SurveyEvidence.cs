@@ -13,17 +13,21 @@ namespace SilexGis.Infrastructure.Pipelines.Data;
 /// <param name="Export">The export as the reader gave it.</param>
 /// <param name="Bind">Which kinds are read; a kind that is off writes nothing of its own.</param>
 /// <param name="Surveys">
-/// The surveys of the target's model, by path; null when there is no model whose reading has ended,
-/// and then every session is kept and nothing is taken as gone.
+/// The surveys of the target's model, by path; null when nothing filters the sessions, and then
+/// every one is kept.
 /// </param>
-public sealed record SurveyEvidenceReading(SqlExport Export, PipelineDataBind Bind, IReadOnlySet<string>? Surveys);
+/// <param name="OnlyTarget">
+/// The target is the link's only one, so every session of the export is its own. Without it, and
+/// without <paramref name="Surveys"/>, nothing is taken as gone.
+/// </param>
+public sealed record SurveyEvidenceReading(SqlExport Export, PipelineDataBind Bind, IReadOnlySet<string>? Surveys, bool OnlyTarget);
 
 /// <summary>What a reading wrote, as the target's state counts it.</summary>
 /// <param name="Surveys">Surveys the kept sessions belong to.</param>
 /// <param name="People">Names of the survey this target's sessions give.</param>
 /// <param name="Sessions">Sessions of this target kept.</param>
 /// <param name="LeftOut">Sessions of surveys that are not the target's model's.</param>
-/// <param name="MayIncludeOtherSurveys">No model's surveys filtered the sessions: some may be other targets'.</param>
+/// <param name="MayIncludeOtherSurveys">The link has other targets and no model's surveys filtered the sessions: some may be theirs.</param>
 public sealed record SurveyEvidenceCounts(int Surveys, int People, int Sessions, int LeftOut, bool MayIncludeOtherSurveys);
 
 /// <summary>
@@ -38,8 +42,8 @@ public sealed record SurveyEvidenceCounts(int Surveys, int People, int Sessions,
 /// kept, marked as no longer present.
 /// </para>
 /// <para>
-/// When the sessions could not be filtered by the target's model — its reading had not ended —
-/// nothing is taken as gone: the reading cannot tell a session that left the survey from one it
+/// When the sessions of one of several targets could not be filtered by its model — its reading had
+/// not ended — nothing is taken as gone: the reading cannot tell a session that left the survey from one it
 /// would have left out, and the model's reading reads the export again when it ends.
 /// </para>
 /// </remarks>
@@ -57,7 +61,7 @@ public static class SurveyEvidence
         var projectId = state.PipelineProjectId;
         var targetId = state.TargetId;
         var export = reading.Export;
-        var filtered = reading.Surveys is not null;
+        var settled = reading.OnlyTarget || reading.Surveys is not null;
         var keys = SurveySessionKeys.For(export);
 
         // The sessions this reading keeps, one per key: two sessions equal in survey, day, length,
@@ -130,7 +134,7 @@ public static class SurveyEvidence
 
         foreach (var row in sessions.Where(s => !kept.ContainsKey(s.SessionKey)))
         {
-            if (!filtered)
+            if (!settled)
             {
                 continue;
             }
@@ -218,7 +222,7 @@ public static class SurveyEvidence
         }
 
         // A name no session of any target gives any more: an open one goes, a decided one stays, not present.
-        if (filtered)
+        if (settled)
         {
             var namedElsewhere = await (
                     from sp in db.PipelineSurveySessionPeople
@@ -241,7 +245,7 @@ public static class SurveyEvidence
             }
         }
 
-        return new SurveyEvidenceCounts(kept.Values.Select(s => s.SurveyPath).Distinct(StringComparer.Ordinal).Count(), named.Count, kept.Count, leftOut, !filtered);
+        return new SurveyEvidenceCounts(kept.Values.Select(s => s.SurveyPath).Distinct(StringComparer.Ordinal).Count(), named.Count, kept.Count, leftOut, !settled);
     }
 
     /// <summary>

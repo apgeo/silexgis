@@ -22043,6 +22043,8 @@ export interface components {
             refreshing: boolean;
             georeferenced: boolean;
             mayIncludeOtherSurveys: boolean;
+            /** Format: int32 */
+            leftOut: number;
         };
         TargetLiveDto: {
             targetId: string;

@@ -22,7 +22,7 @@ public sealed record PipelineDataDto(IReadOnlyList<TargetDataDto> Targets);
 /// <param name="Surveys">Surveys the sessions read belong to.</param>
 /// <param name="Sessions">Sessions read.</param>
 /// <param name="People">Names the sessions give.</param>
-/// <param name="HasModel">The target publishes a survey model the sessions are filtered by.</param>
+/// <param name="HasModel">The target publishes a survey model.</param>
 /// <param name="StationsFromOutput">The output of the model the station evidence was taken from.</param>
 /// <param name="StationsModelGone">That model is no longer published.</param>
 /// <param name="StationsOtherOutputs">The target's other published models, by output, the station evidence may be taken from instead.</param>
@@ -31,9 +31,10 @@ public sealed record PipelineDataDto(IReadOnlyList<TargetDataDto> Targets);
 /// <param name="Refreshing">The station evidence is being taken again.</param>
 /// <param name="Georeferenced">The target's survey is placed in a coordinate system.</param>
 /// <param name="MayIncludeOtherSurveys">
-/// No model's surveys filtered the sessions — none is published, or its reading had not ended — so
-/// some may be of surveys outside this target.
+/// The link has other targets, and no model's surveys filtered the sessions — none is published, or
+/// its reading had not ended — so some may be of surveys outside this target.
 /// </param>
+/// <param name="LeftOut">Sessions of the export not kept: their surveys are not in this target's model, and the link has other targets.</param>
 public sealed record TargetDataDto(
     string TargetId,
     bool Asked,
@@ -54,7 +55,8 @@ public sealed record TargetDataDto(
     DateTimeOffset? StationsReadAt,
     bool Refreshing,
     bool Georeferenced,
-    bool MayIncludeOtherSurveys);
+    bool MayIncludeOtherSurveys,
+    int LeftOut);
 
 /// <summary>What a link's card shows of its survey data: counts, for its badge.</summary>
 /// <param name="Asked">Targets whose reading the repository's file asks for and nobody allowed.</param>

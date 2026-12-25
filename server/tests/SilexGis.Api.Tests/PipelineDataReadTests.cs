@@ -50,7 +50,7 @@ public sealed class PipelineDataReadTests(PostgresFixture postgres) : IAsyncLife
         state.Sha256.ShouldNotBeNull();
         state.ReadAt.ShouldNotBeNull();
         state.FilterModelId.ShouldBeNull();
-        JsonDocument.Parse(state.Counts).RootElement.GetProperty("mayIncludeOtherSurveys").GetBoolean().ShouldBeTrue();
+        JsonDocument.Parse(state.Counts).RootElement.GetProperty("mayIncludeOtherSurveys").GetBoolean().ShouldBeFalse("the link has no other target");
         (await PeopleAsync()).Select(p => (p.Given, p.Surname, p.Present)).OrderBy(p => p.Given)
             .ShouldBe([("Ion", "A.", true), ("Maria", "Ionescu", true)]);
         var sessions = await SessionsAsync();
@@ -212,7 +212,7 @@ public sealed class PipelineDataReadTests(PostgresFixture postgres) : IAsyncLife
             });
             await db.SaveChangesAsync();
         });
-        await PublishAsync(TwoSessions);
+        await PublishAsync(TwoSessions, "other");
 
         await RunReadingsAsync();
         var early = await StateAsync();
@@ -244,20 +244,57 @@ public sealed class PipelineDataReadTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
-    public async Task Sessions_of_surveys_outside_the_targets_model_are_left_out()
+    public async Task Of_several_targets_the_sessions_outside_the_targets_model_are_left_out_and_counted()
     {
         await AllowAsync("main");
         await world.World.DbAsync(db => InventedSqlExport.ModelAsync(
             db, world.LinkId, world.CaveId, world.World["owner"].Id, "main", read: true, "invented.lower"));
-        await PublishAsync(TwoSessions);
+        await PublishAsync(TwoSessions, "other");
 
         await RunReadingsAsync();
 
         (await SessionsAsync()).Select(s => s.SurveyFullName).ShouldBe(["invented.lower"]);
         (await PeopleAsync()).Select(p => p.Given).ShouldBe(["Ion"], "Maria surveys only the upper survey");
-        var counts = JsonDocument.Parse((await StateAsync()).Counts).RootElement;
-        counts.GetProperty("leftOut").GetInt32().ShouldBe(1);
-        counts.GetProperty("mayIncludeOtherSurveys").GetBoolean().ShouldBeFalse();
+        var target = await TargetAsync();
+        target.GetProperty("sessions").GetInt32().ShouldBe(1);
+        target.GetProperty("leftOut").GetInt32().ShouldBe(1);
+        target.GetProperty("mayIncludeOtherSurveys").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task The_only_targets_sessions_are_all_kept_whatever_surveys_its_model_names()
+    {
+        await AllowAsync("main");
+        await world.World.DbAsync(db => InventedSqlExport.ModelAsync(
+            db, world.LinkId, world.CaveId, world.World["owner"].Id, "main", read: true, "invented"));
+        await PublishAsync(TwoSessions);
+
+        await RunReadingsAsync();
+
+        (await SessionsAsync()).Select(s => s.SurveyFullName).ShouldBe(["invented.lower", "invented.upper"]);
+        var target = await TargetAsync();
+        target.GetProperty("leftOut").GetInt32().ShouldBe(0);
+        target.GetProperty("mayIncludeOtherSurveys").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_survey_that_names_its_stations_in_its_parents_place_is_the_models_by_its_legs()
+    {
+        await AllowAsync("main");
+        await world.World.DbAsync(async db =>
+        {
+            // As a model of a project whose surveys give up their own namespace has it: every
+            // station is the cave's, and only the legs say which survey they were measured in.
+            var model = await InventedSqlExport.ModelAsync(
+                db, world.LinkId, world.CaveId, world.World["owner"].Id, "main", read: true, "invented");
+            await InventedSqlExport.LegsAsync(db, model.Id, "invented.lower");
+        });
+        await PublishAsync(TwoSessions, "other");
+
+        await RunReadingsAsync();
+
+        (await SessionsAsync()).Select(s => s.SurveyFullName).ShouldBe(["invented.lower"]);
+        (await TargetAsync()).GetProperty("leftOut").GetInt32().ShouldBe(1);
     }
 
     [Fact]
@@ -351,12 +388,23 @@ public sealed class PipelineDataReadTests(PostgresFixture postgres) : IAsyncLife
         await db.SaveChangesAsync();
     });
 
-    /// <summary>A release of the target with its export published as data, published through the route.</summary>
-    private async Task PublishAsync(byte[] export)
+    /// <summary>
+    /// A release of the target with its export published as data, published through the route; with
+    /// <paramref name="otherTarget"/>, a release of two targets.
+    /// </summary>
+    private async Task PublishAsync(byte[] export, string? otherTarget = null)
     {
-        var release = await world.ReleaseAsync(new MadeUpOutput("main", "db", "data", export, "main/out.sql"));
+        var data = new MadeUpOutput("main", "db", "data", export, "main/out.sql");
+        var release = otherTarget is null
+            ? await world.ReleaseAsync(data)
+            : await world.ReleaseAsync(data, new MadeUpOutput(otherTarget, "kml", "none", PublishingWorld.Bytes("outline"), otherTarget + "/out.kml"));
         await world.PublishAsync(release.Number);
     }
+
+    /// <summary>The target's survey data as the link's panel is answered it.</summary>
+    private async Task<JsonElement> TargetAsync() =>
+        (await world.World["owner"].Client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{world.LinkId}/data"))
+            .GetProperty("targets").EnumerateArray().Single(t => t.GetProperty("targetId").GetString() == "main");
 
     /// <summary>Runs every reading waiting in the queue once, as the queue would, and answers the jobs as they ended.</summary>
     private async Task<List<ProcessingJob>> RunReadingsAsync()

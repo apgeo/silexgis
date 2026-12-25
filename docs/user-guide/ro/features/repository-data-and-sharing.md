@@ -124,9 +124,10 @@ rămâne**.
 Un fișier refuzat nu este încercat din nou de la sine: același fișier ar eșua la fel. Corectează-l, publică din nou sau apasă
 **Citește din nou**.
 
-Exportul SQL acoperă tot proiectul, orice ar selecta configurația. Când ținta publică și un model 3D, se păstrează
-doar sesiunile ridicărilor acelui model. Fără el, panoul avertizează că lista poate include ridicări din afara
-acestei părți a depozitului.
+Exportul SQL acoperă tot proiectul, orice ar selecta configurația. Când depozitul are o singură țintă, se
+păstrează toate sesiunile. Când are mai multe și ținta publică și un model 3D, se păstrează doar sesiunile
+ridicărilor acelui model, iar panoul spune câte au fost lăsate deoparte. Fără model, panoul avertizează că lista
+poate include ridicări din afara acestei părți a depozitului.
 
 O linie centrală scrisă în afara oricărei ridicări cu nume ține de întregul proiect. Sesiunile ei se păstrează la
 fel ca celelalte, cu **Întregul proiect** în locul numelui ridicării.

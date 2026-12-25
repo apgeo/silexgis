@@ -24,8 +24,9 @@ namespace SilexGis.Infrastructure.Pipelines.Data;
 /// with the state back at queued, as the queue retries such failures; the last one fails the reading.
 /// </para>
 /// <para>
-/// The sessions are filtered by the surveys of the target's model only once that model's reading has
-/// ended. Before, everything is kept and nothing is taken as gone: the model's reading is another job,
+/// The export covers the whole project. For a project of one target every session of it is that
+/// target's, and none is left out. Of several targets, the sessions are filtered by the surveys of
+/// the target's model, once that model's reading has ended. Before, everything is kept and nothing is taken as gone: the model's reading is another job,
 /// started by the same publication, and the end of it reads the export again.
 /// </para>
 /// </remarks>
@@ -66,7 +67,8 @@ public sealed class PipelineDataReadHandler(
             return;
         }
 
-        var model = await PipelineTargetModels.OfAsync(db, projectId, payload.TargetId, ct);
+        var only = await IsOnlyTargetAsync(projectId, publication.PipelineReleaseId, payload.TargetId, ct);
+        var model = only ? null : await PipelineTargetModels.OfAsync(db, projectId, payload.TargetId, ct);
         var filterId = model is { Read: true } ? model.ModelId : (Guid?)null;
         var filterAt = model is { Read: true } ? model.ReadAt : (DateTimeOffset?)null;
 
@@ -90,7 +92,7 @@ public sealed class PipelineDataReadHandler(
         budget.CancelAfter(PipelineDataLimits.Budget);
         try
         {
-            var code = await ReadAsync(state, publication.Id, output, filterId, filterAt, budget.Token);
+            var code = await ReadAsync(state, publication.Id, output, only, filterId, filterAt, budget.Token);
             ct.ThrowIfCancellationRequested();
             if (code is not null)
             {
@@ -165,7 +167,7 @@ public sealed class PipelineDataReadHandler(
 
     /// <summary>Reads the file and writes the evidence in one transaction; answers the reader's refusal, or null.</summary>
     private async Task<string?> ReadAsync(
-        PipelineDataState state, Guid publicationId, PipelineDataOutput output, Guid? filterId, DateTimeOffset? filterAt, CancellationToken budget)
+        PipelineDataState state, Guid publicationId, PipelineDataOutput output, bool only, Guid? filterId, DateTimeOffset? filterAt, CancellationToken budget)
     {
         if (!store.Holds(output.File.Sha256, output.File.SizeBytes))
         {
@@ -187,17 +189,11 @@ public sealed class PipelineDataReadHandler(
         IReadOnlySet<string>? surveys = null;
         if (filterId is { } modelId)
         {
-            // A station of no named survey is of the project as a whole, whose path is empty.
-            var names = await db.SurveyStations.AsNoTracking()
-                .Where(s => s.SurveyModelId == modelId)
-                .Select(s => s.SurveyName ?? "")
-                .Distinct()
-                .ToListAsync(budget);
-            surveys = names.ToHashSet(StringComparer.Ordinal);
+            surveys = ModelSurveys.In(result.Export!, await SurveyNamesAsync(modelId, budget));
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(budget);
-        var counts = await SurveyEvidence.ReplaceAsync(db, state, new SurveyEvidenceReading(result.Export!, output.Bind, surveys), budget);
+        var counts = await SurveyEvidence.ReplaceAsync(db, state, new SurveyEvidenceReading(result.Export!, output.Bind, surveys, only), budget);
         state.Status = PipelineDataStatus.Ready;
         state.ErrorCode = null;
         state.PipelinePublicationId = publicationId;
@@ -209,6 +205,43 @@ public sealed class PipelineDataReadHandler(
         await db.SaveChangesAsync(budget);
         await tx.CommitAsync(budget);
         return null;
+    }
+
+    /// <summary>
+    /// Whether the link has no target but this one: neither its definition now nor the release read
+    /// names another.
+    /// </summary>
+    private async Task<bool> IsOnlyTargetAsync(Guid projectId, Guid releaseId, string targetId, CancellationToken ct)
+    {
+        var released = await db.PipelineReleaseOutputs.AsNoTracking()
+            .Where(o => o.PipelineReleaseId == releaseId)
+            .Select(o => o.TargetId)
+            .Distinct()
+            .ToListAsync(ct);
+        return released.Concat(await PipelineCaves.DefinitionTargetsAsync(db, projectId, ct))
+            .All(t => string.Equals(t, targetId, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The surveys the model's legs were measured in, an empty name for the project as a whole. The
+    /// legs say it, not the stations: a survey that names its stations in its parent's place has
+    /// none of its own, and a survey only joined to the model's has one there. A model with no leg
+    /// answers with its stations'.
+    /// </summary>
+    private async Task<List<string>> SurveyNamesAsync(Guid modelId, CancellationToken ct)
+    {
+        var legs = await db.SurveyShots.AsNoTracking()
+            .Where(s => s.SurveyModelId == modelId)
+            .Select(s => s.SurveyName ?? "")
+            .Distinct()
+            .ToListAsync(ct);
+        return legs.Count > 0
+            ? legs
+            : await db.SurveyStations.AsNoTracking()
+                .Where(s => s.SurveyModelId == modelId)
+                .Select(s => s.SurveyName ?? "")
+                .Distinct()
+                .ToListAsync(ct);
     }
 
     /// <summary>

@@ -124,9 +124,10 @@ before kept**.
 A refused file is not tried again by itself: the same file would fail the same way. Correct it, publish again,
 or press **Read again**.
 
-The SQL export covers the whole project, whatever the configuration selects. When the target also publishes a
-3D model, only the sessions of that model's surveys are kept. Without one, the panel warns that the list may
-include surveys outside this part of the repository.
+The SQL export covers the whole project, whatever the configuration selects. When the repository has one
+target, every session is kept. When it has several and the target also publishes a 3D model, only the sessions
+of that model's surveys are kept, and the panel says how many were left out. Without a model, the panel warns
+that the list may include surveys outside this part of the repository.
 
 A centreline written outside every named survey belongs to the project as a whole. Its sessions are kept like
 the others, with **The whole project** in place of a survey's name.

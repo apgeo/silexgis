@@ -70,6 +70,7 @@ function target(extra: Row = {}): Row {
     refreshing: false,
     georeferenced: true,
     mayIncludeOtherSurveys: false,
+    leftOut: 0,
     ...extra,
   };
 }

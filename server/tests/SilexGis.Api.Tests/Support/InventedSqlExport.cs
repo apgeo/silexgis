@@ -92,6 +92,23 @@ internal static class InventedSqlExport
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Gives the model one leg measured in each survey named (full paths; empty for no named survey).</summary>
+    public static async Task LegsAsync(SilexGisDbContext db, Guid modelId, params string[] surveys)
+    {
+        foreach (var survey in surveys)
+        {
+            db.SurveyShots.Add(new SurveyShot
+            {
+                SurveyModelId = modelId,
+                SurveyName = survey.Length == 0 ? null : survey,
+                Geom = new LineString([new CoordinateZ(25.2, 45.5, 1200), new CoordinateZ(25.2, 45.5, 1190)]) { SRID = 4326 },
+                LengthM = 10,
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
     private static async Task StationsAsync(SilexGisDbContext db, Guid modelId, string[] surveys)
     {
         var index = 0;
