@@ -346,8 +346,8 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         }
 
         var told = await HistoryAsync("owner");
-        told.Count.ShouldBe(ownersBefore.Count + 2);
-        foreach (var line in told.Take(2))
+        told.Count.ShouldBe(ownersBefore.Count + 1, "two files of one build are one line");
+        foreach (var line in told.Take(1))
         {
             line.GetProperty("action").GetString().ShouldBe("exported");
             line.GetProperty("sentTo").GetProperty("machine").GetString().ShouldBe("an invented machine");

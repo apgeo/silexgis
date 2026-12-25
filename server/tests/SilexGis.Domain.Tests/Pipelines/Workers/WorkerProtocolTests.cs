@@ -197,14 +197,14 @@ public class WorkerProtocolTests
     {
         var record = new WorkerDownloadAudit(
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), new string('c', 40),
-            Guid.NewGuid(), "invented-box", "sgw_abcdefgh", null, "source", Sha, 12, Protected: true);
+            Guid.NewGuid(), "invented-box", "sgw_abcdefgh", null, "source", Sha, 12, Protected: true, new List<Guid> { Guid.NewGuid(), Guid.Empty });
 
-        WorkerDownloadAudit.Parse(record.ToChanges()).ShouldBe(record);
+        WorkerDownloadAudit.Parse(record.ToChanges()).ShouldBeEquivalentTo(record);
         using var changes = JsonDocument.Parse(record.ToChanges());
         changes.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
         [
             "projectId", "runId", "stepRunId", "attemptId", "taskId", "commit", "workerId", "workerName", "tokenPrefix",
-            "operatorUserId", "port", "sha256", "size", "protected",
+            "operatorUserId", "port", "sha256", "size", "protected", "caves",
         ]);
         WorkerDownloadAudit.Parse(null).ShouldBeNull();
         WorkerDownloadAudit.Parse("{").ShouldBeNull();

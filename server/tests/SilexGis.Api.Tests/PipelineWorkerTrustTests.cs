@@ -257,10 +257,60 @@ public sealed class PipelineWorkerTrustTests(PostgresFixture postgres) : IAsyncL
             entries.Count.ShouldBe(3);
             entries.ShouldAllBe(e => e.Action == AuditActions.Exported && e.UserId == null);
             entries.Select(e => WorkerDownloadAudit.Parse(e.Changes)!.Port).ShouldBe(["source", "source", "configuration"]);
-            WorkerDownloadAudit.Parse(entries[0].Changes).ShouldBe(new WorkerDownloadAudit(
+            WorkerDownloadAudit.Parse(entries[0].Changes).ShouldBeEquivalentTo(new WorkerDownloadAudit(
                 linkId, runId, task.StepRunId, task.AttemptId, task.Id, commit!, issued.Id,
                 issued.Shown.GetProperty("name").GetString()!, issued.Token[..12], world["admin"].Id,
-                "source", input.Sha256, input.Bytes, isProtected));
+                "source", input.Sha256, input.Bytes, isProtected, new List<Guid> { open, guarded }));
+        }
+    }
+
+    [Fact]
+    public async Task A_caves_history_tells_once_for_each_build_and_machine_and_only_who_may_see_the_build()
+    {
+        var editor = await world.AddAsync("editor", GlobalRoles.Viewer);
+        var (open, guarded) = (await world.CreateCaveAsync(), await world.CreateCaveAsync(locationProtected: true));
+        foreach (var cave in new[] { open, guarded })
+        {
+            await world.GrantOnCaveAsync(cave, (editor.Id, "read, write", "allow"));
+        }
+
+        var alone = await LinkAsync(guarded);
+        var both = await LinkAsync(open);
+        await BindAsync(both, guarded);
+        foreach (var (linkId, machines) in new[] { (alone, 2), (both, 1) })
+        {
+            var runId = await RunAsync(linkId);
+            for (var i = 0; i < machines; i++)
+            {
+                var issued = await world.IssueAsync(exactLocations: true);
+                (await world.HelloAsync(issued.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+                var task = await world.HoldAsync(runId, issued.Id);
+                var input = new WorkerTaskInput("source", "in/source/source.tar", new string('a', 64), 2048);
+                foreach (var file in new[] { input, input, input with { Port = "configuration" } })
+                {
+                    (await ServeAsync(issued.Id, task, file)).ShouldBe(WorkerRefusal.None);
+                }
+            }
+        }
+
+        // Whoever changes the cave and may not place it — or not another cave of the same repository —
+        // is told there is no repository, here as on its own page.
+        (await SentLinesAsync("owner", guarded)).ShouldBe(3);
+        (await SentLinesAsync("owner", open)).ShouldBe(1);
+        (await SentLinesAsync("editor", guarded)).ShouldBe(0);
+        (await SentLinesAsync("editor", open)).ShouldBe(0);
+        await world.GrantOnCaveAsync(guarded, (editor.Id, "read, write, viewExactLocation", "allow"));
+        (await SentLinesAsync("editor", guarded)).ShouldBe(3);
+        (await SentLinesAsync("editor", open)).ShouldBe(1);
+
+        async Task<int> SentLinesAsync(string account, Guid cave)
+        {
+            using var response = await world[account].Client.GetAsync($"/api/v1/history?entityType=feature&entityId={cave}&pageSize=200");
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, account);
+            var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+            var items = answer.GetProperty("items").EnumerateArray().ToList();
+            answer.GetProperty("totalItems").GetInt32().ShouldBe(items.Count);
+            return items.Count(e => e.GetProperty("action").GetString() == "exported");
         }
     }
 

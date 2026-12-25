@@ -26,6 +26,11 @@ namespace SilexGis.Domain.Pipelines.Workers;
 /// <param name="Sha256">The file's hash.</param>
 /// <param name="Size">Its size.</param>
 /// <param name="Protected">Whether the cave was under location protection then.</param>
+/// <param name="Caves">
+/// Every cave the build held the survey of then, this entry's among them. Who may not place one of
+/// them is told of no build of the repository, and so of no entry of it either; the build's own row,
+/// which says the same, is deleted in time.
+/// </param>
 public sealed record WorkerDownloadAudit(
     Guid ProjectId,
     Guid RunId,
@@ -40,7 +45,8 @@ public sealed record WorkerDownloadAudit(
     string Port,
     string Sha256,
     long Size,
-    bool Protected)
+    bool Protected,
+    IReadOnlyList<Guid> Caves)
 {
     /// <summary>The entry's entity type; its entity id is the cave's.</summary>
     public const string EntityType = "PipelineWorkerDownload";
@@ -61,7 +67,7 @@ public sealed record WorkerDownloadAudit(
         try
         {
             var read = JsonSerializer.Deserialize<WorkerDownloadAudit>(changes, Json);
-            return read is { WorkerName: not null, TokenPrefix: not null } ? read : null;
+            return read is { WorkerName: not null, TokenPrefix: not null, Caves: not null } ? read : null;
         }
         catch (JsonException)
         {

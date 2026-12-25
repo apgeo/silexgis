@@ -43,12 +43,13 @@ public sealed class WorkerDownloads(SilexGisDbContext db, WorkerTrust trust)
             return verdict.Refusal;
         }
 
-        foreach (var cave in verdict.Build!.Caves.Where(c => c.Id != PipelineCaves.GoneCave))
+        IReadOnlyList<Guid> caves = [.. verdict.Build!.Caves.Select(c => c.Id)];
+        foreach (var cave in verdict.Build.Caves.Where(c => c.Id != PipelineCaves.GoneCave))
         {
             var served = new WorkerDownloadAudit(
                 task.ProjectId, task.RunId, task.StepRunId, task.AttemptId, task.Id, verdict.Build.Commit ?? string.Empty,
                 worker.Id, worker.Name, worker.TokenPrefix, worker.OperatorUserId,
-                input.Port, input.Sha256, input.Bytes, cave.Protected);
+                input.Port, input.Sha256, input.Bytes, cave.Protected, caves);
             db.AuditEntries.Add(new AuditEntry
             {
                 // Nobody's act: a machine asked. Who answers for it is in the entry.

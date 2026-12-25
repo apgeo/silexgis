@@ -13,6 +13,9 @@ using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Workers;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.History;
 
@@ -40,8 +43,8 @@ public sealed record HistoryEventDto(
     /// <summary>The import batch (an upload or a file import) the change belongs to, when it belongs to one.</summary>
     Guid? ImportBatchId,
     /// <summary>
-    /// For an "exported" event of a cave: the build machine its survey was sent to. Such events are
-    /// shown only to who may change the cave.
+    /// For an "exported" event of a cave: the build machine its survey was sent to, once for each
+    /// build and machine. Such events are shown only to who may change the cave and see its builds.
     /// </summary>
     HistorySentToDto? SentTo = null);
 
@@ -328,13 +331,10 @@ public static class HistoryEndpoints
                 || (a.RootEntityType == FeatureAudit.RootName
                     && a.RootEntityId != null && keys.Contains(a.RootEntityId)));
 
-            // To which machines a cave's survey was sent is told to whoever may change that cave, and
-            // a reader is not told that anything was left out.
-            var changeable = await SentCavesTheCallerMayChangeAsync(db, access, ctx, keys, ct);
-            return changeable.Count == 0
-                ? changes
-                : changes.Concat(all.Where(a => a.Action == AuditActions.Exported
-                    && a.EntityType == WorkerDownloadAudit.EntityType && a.EntityId != null && changeable.Contains(a.EntityId)));
+            // To which machines a cave's survey was sent is told to whoever may change that cave and
+            // see its repository's builds, and a reader is not told that anything was left out.
+            var sent = await SentCallerMayBeToldAsync(db, access, ctx, keys, ct);
+            return sent.Count == 0 ? changes : changes.Concat(all.Where(a => sent.Contains(a.Id)));
         }
 
         // A phone's recording and its scans have no timeline here: their rows name the recording's
@@ -353,28 +353,59 @@ public static class HistoryEndpoints
             || (a.RootEntityType == clr && a.RootEntityId == key));
     }
 
-    /// <summary>Of the caves with these keys, those a build machine was sent files of and the caller may change.</summary>
-    private static async Task<List<string>> SentCavesTheCallerMayChangeAsync(
+    /// <summary>
+    /// The entries that say which build machine was sent the survey of one of the caves with these
+    /// keys, one for each build and machine, as far as the caller may be told: they may change that
+    /// cave, and they place it and every other cave of the build exactly.
+    /// </summary>
+    /// <remarks>
+    /// The second half is the rule of the builds themselves: who may not place one of a repository's
+    /// caves is told there is no such repository. An entry here says that there is one, so an editor
+    /// from whom a protected cave's place is kept is not shown it.
+    /// </remarks>
+    private static async Task<List<long>> SentCallerMayBeToldAsync(
         SilexGisDbContext db, IAccessService access, AccessContext ctx, List<string> keys, CancellationToken ct)
     {
-        var sent = await db.AuditEntries.AsNoTracking()
-            .Where(a => a.EntityType == WorkerDownloadAudit.EntityType && a.EntityId != null && keys.Contains(a.EntityId))
-            .Select(a => a.EntityId!)
-            .Distinct()
-            .ToListAsync(ct);
-        var changeable = new List<string>();
-        foreach (var key in sent)
+        // One of its own, for a question only: no protected place is shown by asking, so it is not
+        // counted as a look at one.
+        var protection = new FeatureProtection(db, access);
+        var told = new List<long>();
+        var changes = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var places = new Dictionary<Guid, bool>();
+        foreach (var (id, key, served) in await WorkerDownloadsSql.FirstOfEachBuildAsync(db, keys, ct))
         {
-            var cave = ParseGuid(key) is { } id
-                ? await db.Features.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(f => f.Id == id, ct)
-                : null;
-            if (cave is not null && (await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
+            if (!changes.TryGetValue(key, out var may))
             {
-                changeable.Add(key);
+                // Also a cave in the bin: its deletion is on the same timeline.
+                var cave = ParseGuid(key) is { } caveId
+                    ? await db.Features.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(f => f.Id == caveId, ct)
+                    : null;
+                changes[key] = may = cave is not null
+                    && (await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed
+                    && await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct);
+            }
+
+            foreach (var other in served.Caves.Where(c => c != ParseGuid(key)))
+            {
+                if (may && !places.TryGetValue(other, out may))
+                {
+                    places[other] = may = await PlacesAsync(other);
+                }
+            }
+
+            if (may)
+            {
+                told.Add(id);
             }
         }
 
-        return changeable;
+        return told;
+
+        // One in the bin is placed by nobody, one that is gone for good by a full administrator alone.
+        async Task<bool> PlacesAsync(Guid caveId) =>
+            await db.Features.AsNoTracking().FirstOrDefaultAsync(f => f.Id == caveId, ct) is { } cave
+                ? await SurveyModelVisibility.VisibleAsync(access, protection, ctx, cave, ct)
+                : ctx.IsFullAdmin && (await PipelineCaves.GoneAsync(db, [caveId], ct)).Count == 1;
     }
 
     private static JsonObject? ParseChanges(string? json) =>
