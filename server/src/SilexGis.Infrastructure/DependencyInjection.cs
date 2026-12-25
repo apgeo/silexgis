@@ -514,24 +514,7 @@ public static class DependencyInjection
         services.AddScoped<Scans.ScanStepParameterSchemas>();
         services.AddScoped<Scans.ProcessingProfileResolver>();
         services.AddScoped<IProcessingJobHandler, SurveyUploadSweepHandler>();
-        // Which compiler is the installation's choice, made once at start-up: none unless it asked.
-        var compilerChoice = configuration.GetSection(Surveys.SurveyCompilerOptions.SectionName).Get<Surveys.SurveyCompilerOptions>();
-        if (compilerChoice?.IsLocal == true)
-        {
-            services.AddSingleton<Surveys.ISurveyCompiler, Surveys.LocalSurveyCompiler>();
-        }
-        else if (compilerChoice?.IsService == true)
-        {
-            services.AddHttpClient(Surveys.ServiceSurveyCompiler.HttpClientName);
-            services.AddSingleton<Surveys.ISurveyCompiler, Surveys.ServiceSurveyCompiler>();
-        }
-        else
-        {
-            services.AddSingleton<Surveys.ISurveyCompiler, Surveys.NoSurveyCompiler>();
-        }
-
-        // The turns every caller of the compiler takes before it hands a project over.
-        services.AddSingleton<Surveys.CompileTurns>();
+        Surveys.SurveyCompilerRegistration.AddSurveyCompiler(services, configuration);
 
         Analysis.WhiteboxRegistration.AddWhiteboxTools(services, configuration);
 

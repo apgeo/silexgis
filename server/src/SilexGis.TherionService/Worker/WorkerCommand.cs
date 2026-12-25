@@ -339,26 +339,10 @@ public static class WorkerCommand
         services.Configure<PipelineOptions>(configuration.GetSection(PipelineOptions.SectionName));
         services.AddSingleton(TimeProvider.System);
 
-        // The compiler is chosen as the application chooses its own, by the same settings.
-        var choice = configuration.GetSection(SurveyCompilerOptions.SectionName).Get<SurveyCompilerOptions>();
-        if (choice?.IsLocal == true)
-        {
-            services.AddSingleton<ISurveyCompiler, LocalSurveyCompiler>();
-        }
-        else if (choice?.IsService == true)
-        {
-            // The machine's proxy is for the way to the server. The compile service is beside the
-            // worker, and what goes to it — a survey, the secret the two share — is no proxy's to see.
-            services.AddHttpClient(ServiceSurveyCompiler.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, UseCookies = false });
-            services.AddSingleton<ISurveyCompiler, ServiceSurveyCompiler>();
-        }
-        else
-        {
-            services.AddSingleton<ISurveyCompiler, NoSurveyCompiler>();
-        }
-
-        services.AddSingleton<CompileTurns>();
+        // The machine's proxy is for the way to the server. The compile service is beside the
+        // worker, and what goes to it — a survey, the secret the two share — is no proxy's to see.
+        services.AddSurveyCompiler(configuration, toService: client => client
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, UseCookies = false }));
         services.AddSingleton<IStepRunner, TherionCompileStepRunner>();
         services.AddSingleton<IWorkerCompiler>(s => new WorkerCompiler(
             s.GetRequiredService<ISurveyCompiler>(), StaleAfter(s.GetRequiredService<IOptions<SurveyCompilerOptions>>().Value),
