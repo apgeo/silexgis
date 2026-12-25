@@ -15,6 +15,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Workers;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Workers;
 
 namespace SilexGis.Api.Tests;
@@ -416,6 +417,70 @@ public sealed class PipelineWorkerAdminTests(PostgresFixture postgres) : IAsyncL
         Task<List<string>> KeysAsync() => world.DbAsync(db => db.PipelineStepRuns.AsNoTracking()
             .Where(s => s.PipelineRunId == runId && s.StepId.StartsWith("invented-") && s.ReuseKey != null)
             .Select(s => s.ReuseKey!).ToListAsync());
+    }
+
+    /// <summary>
+    /// The two moments in which a result could slip past the question: its step is being closed while
+    /// the worker is withdrawn, and an earlier result is being copied into another build.
+    /// </summary>
+    [Fact]
+    public async Task What_is_stored_or_copied_while_its_worker_is_withdrawn_stands_in_for_nothing_either()
+    {
+        var runId = await BuiltAsync();
+        var gone = await world.IssueAsync();
+        var name = WorkerStepName.Of("the box", gone.Id);
+        await using var mine = world.Factory.Services.CreateAsyncScope();
+        var db = mine.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+
+        // A step's close asks while a withdrawal is under way: it is answered once that is over.
+        await using (var withdrawal = await db.Database.BeginTransactionAsync())
+        {
+            await WorkerTasksSql.LockWorkerAsync(db, gone.Id, CancellationToken.None);
+            var closing = AskAsync(name);
+            await LockWaits.UntilParkedAsync(db, 1, closing, "the close of a step the worker ran");
+            await db.PipelineWorkers.Where(w => w.Id == gone.Id).ExecuteUpdateAsync(s => s.SetProperty(w => w.RevokedAt, DateTimeOffset.UtcNow));
+            await withdrawal.CommitAsync();
+            (await closing).ShouldBeTrue();
+        }
+
+        (await AskAsync(WorkerStepName.Of("the box", (await world.IssueAsync()).Id))).ShouldBeFalse();
+        (await AskAsync("in-process")).ShouldBeFalse();
+
+        // A build copies the result while what the worker built is being stopped.
+        var project = await db.PipelineRuns.Where(r => r.Id == runId).Select(r => r.PipelineProjectId).SingleAsync();
+        PipelineStepRun Step(string id) => new()
+        {
+            PipelineRunId = runId, StepId = id, StepType = PipelineSteps.TherionCompile, Status = PipelineStatus.Succeeded,
+            Placement = PipelineSteps.Find(PipelineSteps.TherionCompile)!.Placement, ReuseKey = "invented-key",
+        };
+        var built = Step("invented-built");
+        built.Worker = name;
+        db.PipelineStepRuns.Add(built);
+        await db.SaveChangesAsync();
+        await using (var copying = await db.Database.BeginTransactionAsync())
+        {
+            (await PipelineRunsSql.FindReusableAsync(db, project, "invented-key", CancellationToken.None)).ShouldBe([built.Id]);
+            var withdrawn = world["admin"].Client.DeleteAsync($"{WorkerWorld.Admin}/{gone.Id}?stopReuse=true");
+            await LockWaits.UntilParkedAsync(db, 1, withdrawn, "stopping the reuse of what is being copied");
+            var copy = Step("invented-copy");
+            copy.Reused = true;
+            copy.ReusedFromStepRunId = built.Id;
+            db.PipelineStepRuns.Add(copy);
+            await db.SaveChangesAsync();
+            await copying.CommitAsync();
+            (await withdrawn).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        (await world.DbAsync(d => d.PipelineStepRuns.CountAsync(s => s.PipelineRunId == runId && s.StepId.StartsWith("invented-") && s.ReuseKey != null)))
+            .ShouldBe(0);
+
+        async Task<bool> AskAsync(string worker)
+        {
+            await using var scope = world.Factory.Services.CreateAsyncScope();
+            var theirs = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var transaction = await theirs.Database.BeginTransactionAsync();
+            return await WorkerTasksSql.WithdrawnAsync(theirs, worker, CancellationToken.None);
+        }
     }
 
     [Fact]

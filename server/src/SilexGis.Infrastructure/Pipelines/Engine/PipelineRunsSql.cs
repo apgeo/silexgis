@@ -47,11 +47,13 @@ public static class PipelineRunsSql
 
     /// <summary>
     /// The succeeded steps of the project's runs with <paramref name="reuseKey"/>, newest first: the
-    /// candidates to stand in for a step about to run. Each is held with a key-share lock for the
+    /// candidates to stand in for a step about to run. Each is held with a share lock for the
     /// rest of the caller's transaction, so retention cannot delete its run before the link the
-    /// reuse is about to write commits. A candidate retention is deleting at that moment is skipped,
-    /// not waited for: the engine holds its run's lock while it looks, and retention's cascade can
-    /// want that run's row, so waiting could deadlock the two.
+    /// reuse is about to write commits, nor can its key be taken away while a copy of it is being
+    /// written: whoever stops the reuse of a withdrawn worker's results waits for that copy, and
+    /// finds it. A candidate retention is deleting at that moment is skipped, not waited for: the
+    /// engine holds its run's lock while it looks, and retention's cascade can want that run's row,
+    /// so waiting could deadlock the two.
     /// </summary>
     public static async Task<IReadOnlyList<Guid>> FindReusableAsync(
         SilexGisDbContext db, Guid projectId, string reuseKey, CancellationToken ct)
@@ -63,7 +65,7 @@ public static class PipelineRunsSql
             WHERE r.pipeline_project_id = @project AND s.status = 2 AND s.reuse_key = @key
             ORDER BY s.finished_at DESC NULLS LAST, s.id DESC
             LIMIT 20
-            FOR KEY SHARE OF s SKIP LOCKED
+            FOR SHARE OF s SKIP LOCKED
             """;
         command.Parameters.Add(new NpgsqlParameter("project", projectId));
         command.Parameters.Add(new NpgsqlParameter("key", reuseKey));

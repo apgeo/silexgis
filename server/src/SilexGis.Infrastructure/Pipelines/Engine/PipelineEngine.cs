@@ -16,6 +16,7 @@ using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Events;
 using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
+using SilexGis.Infrastructure.Pipelines.Workers;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Engine;
@@ -433,6 +434,13 @@ public sealed partial class PipelineEngine(
 
         var verdict = closing.Verdict;
         var reuseKey = StoredReuseKey(step, closing.Result);
+        if (reuseKey is not null && closing.Worker is { } ranOn && await WorkerTasksSql.WithdrawnAsync(db, ranOn, ct))
+        {
+            // Its machine stopped being trusted while the result was on its way: the build keeps it,
+            // and no later build is given it.
+            reuseKey = null;
+        }
+
         var data = closing.Result?.Data is { ValueKind: JsonValueKind.Object } given ? JsonNode.Parse(given.GetRawText())!.AsObject() : null;
 
         // The member is the engine's: what a step wrote there is not kept.
