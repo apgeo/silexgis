@@ -531,6 +531,35 @@ class IntensityWatch:
         return self.field and self.seen
 
 
+class ColourWatch:
+    """The largest red, green or blue among the points seen so far.
+
+    A colour is stored in 16 bits, and some programs write 0 to 255 there all the same. The tiler
+    keeps the upper eight bits, so such a cloud would come out black. It is told apart by its
+    largest value over every point: a dark stretch of a cloud with 16-bit colours, its beginning
+    for one, looks just like it."""
+
+    def __init__(self, coloured: bool) -> None:
+        self.field = coloured
+        self.largest = 0
+
+    def look(self, chunk) -> None:
+        if self.field and self.largest < 256:
+            self.largest = max(self.largest, *(int(chunk[name].max(initial=0)) for name in ("red", "green", "blue")))
+
+    @property
+    def scale(self) -> int:
+        """What every colour is multiplied by before the tiler keeps its upper eight bits."""
+        return 256 if 0 < self.largest < 256 else 1
+
+    def account(self) -> str:
+        if self.largest == 0:
+            return "every colour in the file is black, and is left as it is"
+        if self.scale == 1:
+            return "the file's colours use all 16 bits, and are left as they are"
+        return f"the file's colours go no higher than {self.largest} (0 to 255 instead of 0 to 65535), and are multiplied by 256"
+
+
 def ensure_extent(summary: dict, source: Path, job: Job) -> None:
     """Fills in the cloud's extent from its points when the header's bounding box cannot be used.
 
@@ -760,11 +789,13 @@ def step_tile(job: Job) -> None:
         # what is wanted here, and overflow the integers of a georeferenced file doing it.
         header.offsets = np.asarray(reader.header.offsets, dtype=np.float64) - np.asarray(centre)
         intensity = IntensityWatch(summary)
+        colours = ColourWatch(want_rgb and summary["hasRgb"])
         done = 0
         with laspy.open(local, mode="w", header=header) as writer:
             for chunk in reader.chunk_iterator(CHUNK_POINTS):
                 job.check()
                 intensity.look(chunk)
+                colours.look(chunk)
                 writer.write_points(laspy.PackedPointRecord(chunk.array, chunk.point_format))
                 done += len(chunk)
                 job.progress(0.02 + 0.08 * done / max(1, total), f"recentred {done:,} of {total:,} points")
@@ -779,12 +810,14 @@ def step_tile(job: Job) -> None:
         "py3dtiles", "convert", str(local), "--out", str(tiles),
         "--jobs", str(int(TILE_JOBS)), "--cache_size", str(int(TILE_CACHE_MB)),
         "--spec-version", spec,
-        # Colours as they are, and said so on purpose. Not told, py3dtiles reads a few points of a
+        # Always said, also when it is 1 and changes nothing. Not told, py3dtiles reads a few points of a
         # coloured cloud before it starts its processes, to judge the scale; the decompressor's
         # threads begun by that read do not exist in the processes forked after it, and each waits
         # for them for ever on its first read of a cloud longer than one compressed chunk.
-        "--color_scale", "1",
+        "--color_scale", str(colours.scale),
     ]
+    if colours.field:
+        job.log(colours.account())
     if want_intensity and has_intensity:
         command += ["--extra-fields", "intensity"]
     if not (want_rgb and has_rgb):
@@ -2402,7 +2435,7 @@ def self_test(root: Path) -> int:
     import laspy
     import numpy as np
 
-    global ROOT
+    global ROOT, CHUNK_POINTS
     ROOT = root
     jobs = root / "jobs"
     jobs.mkdir(parents=True, exist_ok=True)
@@ -2425,7 +2458,12 @@ def self_test(root: Path) -> int:
     las = laspy.LasData(header)
     las.x, las.y, las.z = x, y, z
     las.intensity = rng.integers(0, 65535, n, dtype=np.uint16)
-    las.red = las.green = las.blue = rng.integers(0, 65535, n, dtype=np.uint16)
+    # 16-bit colours, and dark ones below 256 at both ends of the file: neither its first points nor its
+    # last say what the colours are.
+    las.red, las.green, las.blue = (rng.integers(0, 65536, n, dtype=np.uint16) for _ in range(3))
+    for field in ("red", "green", "blue"):
+        las[field][:60_000] //= 256
+        las[field][-40_000:] //= 256
 
     def job(name: str, step: str, parameters: dict, inputs: dict, files: dict) -> dict:
         directory = jobs / name
@@ -2494,10 +2532,41 @@ def self_test(root: Path) -> int:
         expect(not (jobs / "tile" / "tiles").exists() and not (jobs / "tile" / "local.laz").exists(),
                "the tile job leaves only its products behind")
 
-    whole = job("tile-whole", "py3dtiles.tile", {"specVersion": "1.0", "rgb": True, "intensity": True},
-                {"pointCloudLaz": "cloud.laz"}, {"cloud.laz": jobs / "estimate" / "cloud.laz"})
-    expect(whole["status"] == "ok" and whole["data"].get("pointCount") == n and whole["data"].get("rgb") is True,
-           f"a coloured cloud of several compressed chunks was tiled: {whole['status']} {whole['reason']}")
+    # The colours, read back out of the tiles, for a file that uses all 16 bits and for one that writes 0 to
+    # 255 there. The whole cloud each time, looked at in several pieces as a large one is.
+    def colours_of(name: str):
+        found = []
+        with zipfile.ZipFile(jobs / name / "tiles.zip") as pack:
+            for entry in pack.namelist():
+                if not entry.endswith(".pnts"):
+                    continue
+                tile = pack.read(entry)
+                json_bytes, = struct.unpack("<I", tile[12:16])
+                table = json.loads(tile[28:28 + json_bytes])
+                found.append(np.frombuffer(tile, np.uint8, 3 * table["POINTS_LENGTH"],
+                                           28 + json_bytes + table["RGB"]["byteOffset"]).reshape(-1, 3))
+        return np.concatenate(found)
+
+    eight = laspy.LasData(header)
+    eight.x, eight.y, eight.z, eight.intensity = x, y, z, las.intensity
+    eight.red, eight.green, eight.blue = (rng.integers(0, 256, n, dtype=np.uint16) for _ in range(3))
+    piece, CHUNK_POINTS = CHUNK_POINTS, 50_000
+    for name, bits, cloud, divisor in (("tile-whole", "16-bit", las, 256), ("tile-eight", "8-bit", eight, 1)):
+        whole = job(name, "py3dtiles.tile", {"specVersion": "1.0", "rgb": True, "intensity": True},
+                    {"pointCloudLaz": "cloud.laz"}, {"cloud.laz": cloud})
+        expect(whole["status"] == "ok" and whole["data"].get("pointCount") == n and whole["data"].get("rgb") is True,
+               f"a cloud with {bits} colours, several compressed chunks long, was tiled: {whole['status']} {whole['reason']}")
+        if whole["status"] != "ok":
+            continue
+        shown = colours_of(name)
+        meant = np.stack([np.asarray(cloud[field]) // divisor for field in ("red", "green", "blue")], axis=1).astype(np.uint8)
+        expect(shown.max() > 0, f"its tiles are not black: the largest colour in them is {shown.max()}")
+        # Each colour once: the tiler repeats some points in its coarser tiles.
+        expect(np.array_equal(np.unique(shown, axis=0), np.unique(meant, axis=0)),
+               f"its tiles hold the file's {bits} colours, all of them and no other")
+        expect(any("the file's colours" in line and ("256" in line) == (bits == "8-bit") for line in whole["logTail"]),
+               "the step's log says what was done with the colours")
+    CHUNK_POINTS = piece
 
     # The pictures: a top view of the tube and a profile unrolled along its axis, 8 m long.
     class Text:

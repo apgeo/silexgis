@@ -102,7 +102,15 @@ describe('what the loop puts on the tiler command line', () => {
   it('says the scale of the colours itself, so that the tiler reads no point before it forks', () => {
     // Left to judge it, the tiler starts the decompressor's threads and then forks processes that
     // have none, which hang on every coloured cloud. The image's self-test tiles one for real.
-    assert.match(worker, /"--spec-version", spec,(\n\s*#[^\n]*)*\n\s*"--color_scale", "1",\n/);
+    assert.match(worker, /"--spec-version", spec,(\n\s*#[^\n]*)*\n\s*"--color_scale", str\(colours\.scale\),\n/);
+  });
+
+  it('judges the scale of the colours over every point it recentres', () => {
+    // Written as 0 to 255, colours come out of the tiler black unless they are multiplied by 256. The
+    // image's self-test reads the colours of both kinds back out of the tiles.
+    assert.match(worker, /colours = ColourWatch\(want_rgb and summary\["hasRgb"\]\)/);
+    assert.match(worker, /for chunk in reader\.chunk_iterator\(CHUNK_POINTS\):\n\s+job\.check\(\)\n\s+intensity\.look\(chunk\)\n\s+colours\.look\(chunk\)\n\s+writer\.write_points/);
+    assert.match(worker, /return 256 if 0 < self\.largest < 256 else 1/);
   });
 
   it('shifts every cloud to its own centre before tiling, so that no tile carries a coordinate', () => {
