@@ -49,6 +49,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
             ["Files:DefaultUserQuotaBytes"] = $"{AccountQuota}",
             ["Jobs:PollSeconds"] = "1",
             ["Jobs:SweepSeconds"] = "1",
+            ["ActivityLog:Profile"] = "Full",
         },
         services => services.AddSingleton<VolumeSpace>(volumes));
         CannedScanWorker.Announce(hdmappingRoot, [.. ScanWorkerHandoff.HdmappingWorkerSteps]);
@@ -186,6 +187,11 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         (await UploadAsync(id)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
         var again = (await bench.StepRunsAsync(id)).Where(r => r.StepId == Py3dtilesTileStep.StepId).ToList();
         again.Select(r => (r.JobId == before, r.Status)).ShouldBe([(true, ScanStepRunStatus.Succeeded), (false, ScanStepRunStatus.Succeeded)]);
+
+        // The job left over ended without doing anything, and the log does not say that it did.
+        (await bench.ActOfAsync(again[^1].JobId)).Status.ShouldBe((short)200);
+        (await JobAsync(before)).Status.ShouldBe(ProcessingJobStatus.Succeeded);
+        (await bench.ActsOfAsync(before)).ShouldBeEmpty();
     }
 
     [Fact(Timeout = 60_000)]

@@ -38,6 +38,7 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
             ["Scans:HdmappingHandoffRoot"] = hdmappingRoot,
             ["Jobs:PollSeconds"] = "1",
             ["Jobs:SweepSeconds"] = "1",
+            ["ActivityLog:Profile"] = "Full",
         });
     }
 
@@ -149,6 +150,10 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         bench.StoredFiles(".zip").ShouldHaveSingleItem();
         tiles.SizeBytes.ShouldBe(ScanBench.Tiles.LongLength);
         bench.JobDirectories.ShouldBeEmpty();
+
+        // The attempt that was put back is not an end: the job is logged once, as done, in two attempts.
+        var act = await bench.ActOfAsync(jobId);
+        (act.Status, act.Data).ShouldBe(((short)200, """{"attempts": 2}"""));
     }
 
     [Fact(Timeout = 120_000)]
@@ -209,6 +214,31 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         (await bench.StepRunsAsync(id)).ShouldHaveSingleItem().Status.ShouldBe(ScanStepRunStatus.Failed);
         (await FailureNoticesAsync()).ShouldBe(told + 1);
         bench.JobDirectories.ShouldBeEmpty();
+        (await bench.ActOfAsync(jobId)).Status.ShouldBe((short)500);
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task A_run_another_process_has_taken_over_is_not_logged_as_ended_by_the_one_that_lost_it()
+    {
+        var tiling = bench.Worker.Hold(Py3dtilesTileStep.StepId);
+        var id = await bench.SendCloudAsync();
+        var jobId = await bench.QueuedJobAsync(id);
+        await using var scans = await bench.StartWorkerAsync<ScanJobWorker>();
+        await tiling.Reached;
+        await UntilTheRunWaitsAsync(id);
+
+        // The other process took the job up as its next attempt, and has ended it since.
+        await bench.ReadAsync(db => db.ProcessingJobs.Where(j => j.Id == jobId).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.Attempts, 2)
+            .SetProperty(j => j.Status, ProcessingJobStatus.Succeeded)
+            .SetProperty(j => j.LeaseExpiresAt, (DateTimeOffset?)null)));
+
+        // This one goes on to the next scan, and so is through with the job it lost.
+        var next = await bench.SendCloudAsync();
+        var nextJob = await bench.QueuedJobAsync(next);
+        await ScanBench.UntilAsync(async () => (await UploadAsync(next)).Status == SurveyUploadStatus.Succeeded, "the next scan was not processed");
+        (await bench.ActOfAsync(nextJob)).Status.ShouldBe((short)200);
+        (await bench.ActsOfAsync(jobId)).ShouldBeEmpty();
     }
 
     [Fact]

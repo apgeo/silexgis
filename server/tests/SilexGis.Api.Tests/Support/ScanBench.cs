@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
@@ -10,8 +11,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Shouldly;
 using SilexGis.Domain;
+using SilexGis.Domain.Activity;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Scans;
+using SilexGis.Infrastructure.Activity;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Scans;
@@ -367,6 +370,25 @@ internal sealed class ScanBench : IAsyncDisposable
 
     /// <summary>A run under way in the background.</summary>
     public sealed record StartedRun(long JobId, Task Run, CancellationTokenSource Stopping);
+
+    /// <summary>
+    /// What the activity log holds about a job, for a bench that keeps background jobs in it. A job is
+    /// logged just after its row says how it ended, so a test waits for the line it expects and asks
+    /// for none only when the worker has gone on to something else.
+    /// </summary>
+    public async Task<List<ActivityEvent>> ActsOfAsync(long jobId)
+    {
+        await Factory.Services.GetRequiredService<ActivityQueue>().FlushAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        var key = jobId.ToString(CultureInfo.InvariantCulture);
+        return await ReadAsync(db => db.ActivityEvents.AsNoTracking().Where(e => e.Kind == ActivityKind.Job && e.TargetKey == key).ToListAsync());
+    }
+
+    /// <summary>Waits for a job's line in the activity log, and answers the one there is.</summary>
+    public async Task<ActivityEvent> ActOfAsync(long jobId)
+    {
+        await UntilAsync(async () => (await ActsOfAsync(jobId)).Count > 0, "the job is not in the activity log");
+        return (await ActsOfAsync(jobId)).ShouldHaveSingleItem();
+    }
 
     /// <summary>The steps' rows of an upload, in the order they were made.</summary>
     public Task<List<ScanStepRun>> StepRunsAsync(Guid uploadId) =>
