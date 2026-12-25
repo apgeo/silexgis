@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -298,6 +299,28 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         await world.RunBuildAsync(again);
         (await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == again).Select(r => new { r.Status, r.ErrorCode }).SingleAsync()))
             .ShouldBe(new { Status = PipelineStatus.Succeeded, ErrorCode = (string?)null });
+    }
+
+    [Fact]
+    public async Task A_step_no_machine_is_there_for_says_that_it_waits_for_one_until_it_is_tried_again()
+    {
+        await world.DbAsync(db => db.ProcessingJobs.Where(j => j.Kind == ProcessingJobKinds.PipelineStep).ExecuteDeleteAsync());
+        own.IsAvailable = false;
+        await SetAsync(await WorkerAsync(), w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
+        var link = (await world.LinkAsync(await world.CreateCaveAsync(), world.Repository().Url)).GetProperty("id").GetGuid();
+        var run = await world.BuildAsync(link);
+        var lane = new QueuePipeline.LaneWorker(
+            world.Factory.Services.GetRequiredService<IServiceScopeFactory>(), world.Factory.Services.GetRequiredService<IConfiguration>());
+
+        // Every step that is due, and none that waits for its next try.
+        for (var turn = 0; turn < 20 && await lane.TurnAsync(CancellationToken.None); turn++)
+        {
+        }
+
+        (await world.DbAsync(db => db.PipelineStepRuns
+                .Where(s => s.PipelineRunId == run && s.StepType == PipelineSteps.TherionCompile)
+                .Select(s => new { s.Status, s.Attempt, s.ProgressCode }).SingleAsync()))
+            .ShouldBe(new { Status = PipelineStatus.Running, Attempt = 1, ProgressCode = (string?)StepProgressCodes.WorkerWaiting });
     }
 
     // ---- what the tests share ----------------------------------------------------------------

@@ -159,6 +159,12 @@ public sealed class PipelineStepJobHandler(
             catch (Exception e) when (JobRetry.WillBeRetried(job, e, ct))
             {
                 logger.LogWarning(e, "Pipeline step {StepRunId}, attempt {Attempt}, failed in passing", opened.StepRunId, opened.Attempt);
+                if (e is StepTransientException { Code: PipelineFailureSentences.WorkerUnavailable })
+                {
+                    await progress.DisposeAsync();
+                    await SayWaitingForWorkerAsync(opened, job, ct);
+                }
+
                 throw;
             }
             catch (StepTransientException e)
@@ -394,6 +400,26 @@ public sealed class PipelineStepJobHandler(
         await using var scope = scopes.CreateAsyncScope();
         return WorkerTaskClosings.FailureCode(await WorkerTasksSql.PreviousClosingAsync(
             scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), opened.StepRunId, opened.Attempt, ct));
+    }
+
+    /// <summary>
+    /// Says on a step no worker took that it waits for one: until its next try its row reads
+    /// "running", and nobody could tell why nothing happens. A row that cannot be written keeps
+    /// what it says; the try after this one matters more.
+    /// </summary>
+    private async Task SayWaitingForWorkerAsync(OpenedAttempt opened, ProcessingJob job, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await PipelineRunsSql.ReportProgressAsync(
+                scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), opened.StepRunId, job.Id, opened.Attempt,
+                null, StepProgressCodes.Words(StepProgressCodes.WorkerWaiting), StepProgressCodes.WorkerWaiting, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Pipeline step {StepRunId}: that it waits for a worker could not be written", opened.StepRunId);
+        }
     }
 
     /// <param name="keepFolder">
