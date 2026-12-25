@@ -68,6 +68,13 @@ export default function PipelineDataPanel({
               <Typography.Text type={target.exportStatus === 'failed' ? 'danger' : 'secondary'} data-testid={`pipeline-data-state-${target.targetId}`}>
                 {StateLine(target, t)}
               </Typography.Text>
+              {target.leftOut > 0 && (
+                <div>
+                  <Typography.Text type="secondary" data-testid={`pipeline-data-left-out-${target.targetId}`}>
+                    {t('pipelineData.panel.leftOut', { target: target.targetId, count: target.leftOut })}
+                  </Typography.Text>
+                </div>
+              )}
             </div>
           ))}
           {canBind && (

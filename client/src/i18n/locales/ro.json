@@ -9029,7 +9029,7 @@
       "ownExportsHint": "Oprit: comenzile de export ale configurației sunt dezactivate și rulează doar cele ale SilexGIS.",
       "ownExportsNeeded": "Un fișier propriu al proiectului este scris doar de exporturile proprii: păstrează-le.",
       "caveRecord": "Fișa peșterii",
-      "caveRecordHint": "Dacă publicarea scrie valorile topografiei în fișa peșterii. Fiecare publicare care scrie una cere confirmarea ei.",
+      "caveRecordHint": "Dacă publicarea scrie în fișa peșterii lungimea și adâncimea galeriilor subterane din modelul 3D. Fiecare publicare care scrie una cere confirmarea ei.",
       "caveRecordFigure": {
         "length": "Lungimea topografiată",
         "depth": "Adâncimea"
@@ -9758,6 +9758,8 @@
       "readAgain": "Citește din nou",
       "ready": "{{target}}: citit din publicarea {{number}} · {{people}} nume și {{sessions}} sesiuni",
       "readyNoNumber": "{{target}}: {{people}} nume și {{sessions}} sesiuni citite",
+      "leftOut_one": "{{target}}: {{count}} sesiune a fost lăsată deoparte, pentru că ridicarea ei nu este în modelul 3D al acestei ținte",
+      "leftOut": "{{target}}: {{count}} sesiuni au fost lăsate deoparte, pentru că ridicările lor nu sunt în modelul 3D al acestei ținte",
       "failed": "{{target}}: ultima citire nu a reușit — {{reason}} Ce s-a citit înainte rămâne.",
       "reading": "{{target}}: se citește",
       "waiting": "{{target}}: așteaptă să fie citit"
@@ -9807,6 +9809,7 @@
       "date": "Data",
       "undated": "Fără dată",
       "survey": "Topografia",
+      "wholeProject": "Întregul proiect",
       "length": "Lungime",
       "metres": "{{value}} m",
       "team": "Echipa",

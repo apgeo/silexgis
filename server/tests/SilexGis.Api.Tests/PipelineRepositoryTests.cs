@@ -330,6 +330,19 @@ public sealed class PipelineRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void The_builds_own_database_export_is_asked_for_in_utf8_so_that_names_keep_their_letters()
+    {
+        Write("thconfig", "source cave.th\n");
+        Write("cave.th", "survey a\nendsurvey\n");
+
+        RepositoryScaffold.Write(root, "thconfig", ["sql"], 500);
+
+        Read(RepositoryScaffold.ConfigFileName).Split('\n')
+            .Single(line => line.StartsWith("export database", StringComparison.Ordinal))
+            .ShouldContain(" -enc utf-8 ");
+    }
+
+    [Fact]
     public void Without_a_scale_of_its_own_the_build_draws_at_the_scale_of_the_projects_own_layout()
     {
         Write("thconfig", "source cave.th\nlayout big\n  scale 1 5000\nendlayout\nexport map -o plan.pdf -layout big\n");

@@ -106,7 +106,8 @@ internal static class PipelineDataMapping
                 StationsReadAt: state?.StationsReadAt,
                 Refreshing: false,
                 Georeferenced: figures.TryGetValue(targetId, out var targetFigures) && StationBindings.Georeferenced(targetFigures, targetId),
-                MayIncludeOtherSurveys: counts.MayIncludeOtherSurveys));
+                MayIncludeOtherSurveys: counts.MayIncludeOtherSurveys,
+                LeftOut: counts.LeftOut));
         }
 
         return new PipelineDataDto(answer);
@@ -123,7 +124,7 @@ internal static class PipelineDataMapping
         _ => "never",
     };
 
-    private readonly record struct ReadCounts(int Surveys, int Sessions, int People, bool MayIncludeOtherSurveys);
+    private readonly record struct ReadCounts(int Surveys, int Sessions, int People, bool MayIncludeOtherSurveys, int LeftOut);
 
     private static ReadCounts Counts(string? json)
     {
@@ -137,7 +138,8 @@ internal static class PipelineDataMapping
         return root.ValueKind != JsonValueKind.Object
             ? default
             : new ReadCounts(Whole(root, "surveys"), Whole(root, "sessions"), Whole(root, "people"),
-                root.TryGetProperty("mayIncludeOtherSurveys", out var flag) && flag.ValueKind == JsonValueKind.True);
+                root.TryGetProperty("mayIncludeOtherSurveys", out var flag) && flag.ValueKind == JsonValueKind.True,
+                Whole(root, "leftOut"));
     }
 
     private static int Whole(JsonElement root, string name) =>

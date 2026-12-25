@@ -66,19 +66,21 @@ export SQL poate fi: `sql` din catalog sau un fișier al proiectului al cărui n
 și continuările vin din modelul 3D publicat al țintei, așa că o țintă care citește date și nu publică niciun
 model nu are stații de arătat.
 
-### Scrie exportul în UTF-8
+### Nume cu diacritice
 
-Fără o codificare, compilatorul scrie numele în setul lui de caractere implicit și nu doar pierde diacriticele:
-**unele litere devin `_`**. Un nume cu `_` în panou poate veni deci din această înlocuire, nu din topografie, iar
-potrivirea nu îl poate recupera. Exportul `sql` al SilexGIS este scris fără opțiune de codificare, așa că un
-proiect cu nume cu diacritice își scrie în configurație propriul rând de export, cu codificarea:
+SilexGIS îi cere compilatorului exportul propriu `sql` în UTF-8, așa că numele își păstrează diacriticele și
+literele.
+
+Un rând de export al proiectului trebuie să o ceară singur. Fără o codificare, compilatorul scrie numele în setul
+lui de caractere implicit și nu doar pierde diacriticele: **unele litere devin `_`**, iar potrivirea nu le poate
+recupera. Dă-i rândului codificarea:
 
 ```
 export database -o survey.sql -enc utf-8
 ```
 
-și ia acel fișier în locul celui din catalog — cu exporturile proprii ale configurației păstrate, iar fișierul
-publicat ca `data`:
+Ca să fie citit acel fișier în locul celui din catalog, păstrează exporturile proprii ale configurației și publică
+fișierul ca `data`:
 
 ```yaml
 targets:
@@ -94,6 +96,11 @@ targets:
 
 Therion scrie o cale relativă de ieșire lângă configurația care o numește, așa că `-o survey.sql` din
 `therion/example.thconfig` este `therion/survey.sql`.
+
+Un nume citit mai demult fără literele lui rămâne așa până când proiectul este construit, publicat și citit din
+nou. Un nume căruia îi lipseau doar diacriticele este atunci corectat pe loc, cu persoana de care e legat. Un nume
+care avea `_` revine ca nume nou, deschis, pe care îl legi din nou: SilexGIS nu ghicește ce literă era în locul
+lui `_`. Cel vechi dispare sau, dacă cineva hotărâse deja despre el, rămâne marcat ca dispărut din topografie.
 
 ### Cerut nu înseamnă permis
 
@@ -124,9 +131,13 @@ rămâne**.
 Un fișier refuzat nu este încercat din nou de la sine: același fișier ar eșua la fel. Corectează-l, publică din nou sau apasă
 **Citește din nou**.
 
-Exportul SQL acoperă tot proiectul, orice ar selecta configurația. Când ținta publică și un model 3D, se păstrează
-doar sesiunile ridicărilor acelui model. Fără el, panoul avertizează că lista poate include ridicări din afara
-acestei părți a depozitului.
+Exportul SQL acoperă tot proiectul, orice ar selecta configurația. Când depozitul are o singură țintă, se
+păstrează toate sesiunile. Când are mai multe și ținta publică și un model 3D, se păstrează doar sesiunile
+ridicărilor acelui model, iar panoul spune câte au fost lăsate deoparte. Fără model, panoul avertizează că lista
+poate include ridicări din afara acestei părți a depozitului.
+
+O linie centrală scrisă în afara oricărei ridicări cu nume ține de întregul proiect. Sesiunile ei se păstrează la
+fel ca celelalte, cu **Întregul proiect** în locul numelui ridicării.
 
 ### Nimic nu se scrie fără o persoană
 

@@ -57,7 +57,7 @@ public sealed record SessionPersonDto(Guid PersonId, string Role, string Text, C
 /// <summary>A session of a target's survey: its day, its survey, its lengths, its team, and the trip it is bound to.</summary>
 /// <param name="Id">The row.</param>
 /// <param name="TargetId">The target whose export gave it.</param>
-/// <param name="SurveyPath">The survey's path, as the model spells it.</param>
+/// <param name="SurveyPath">The survey's path, as the model spells it; empty for a session of the project as a whole.</param>
 /// <param name="SurveyTitle">The survey's title.</param>
 /// <param name="Title">The centreline's title.</param>
 /// <param name="TopoDate">The day it was surveyed.</param>

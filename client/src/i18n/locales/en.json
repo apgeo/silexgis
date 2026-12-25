@@ -9029,7 +9029,7 @@
       "ownExportsHint": "Off: the configuration's export commands are switched off and only SilexGIS's are run.",
       "ownExportsNeeded": "A file of the project's own is written only by its own exports: keep them.",
       "caveRecord": "The cave's record",
-      "caveRecordHint": "Whether publishing writes the survey's figures into the cave's record. Each publication that writes one asks for it to be acknowledged.",
+      "caveRecordHint": "Whether publishing writes the length and depth of the 3D model's underground passages into the cave's record. Each publication that writes one asks for it to be acknowledged.",
       "caveRecordFigure": {
         "length": "Surveyed length",
         "depth": "Depth"
@@ -9758,6 +9758,8 @@
       "readAgain": "Read again",
       "ready": "{{target}}: read from publication {{number}} · {{people}} names and {{sessions}} sessions",
       "readyNoNumber": "{{target}}: {{people}} names and {{sessions}} sessions read",
+      "leftOut_one": "{{target}}: {{count}} session was left out, because its survey is not in this target's 3D model",
+      "leftOut": "{{target}}: {{count}} sessions were left out, because their surveys are not in this target's 3D model",
       "failed": "{{target}}: the last reading failed — {{reason}} What was read before is kept.",
       "reading": "{{target}}: being read",
       "waiting": "{{target}}: waiting to be read"
@@ -9807,6 +9809,7 @@
       "date": "Date",
       "undated": "Undated",
       "survey": "Survey",
+      "wholeProject": "The whole project",
       "length": "Length",
       "metres": "{{value}} m",
       "team": "Team",

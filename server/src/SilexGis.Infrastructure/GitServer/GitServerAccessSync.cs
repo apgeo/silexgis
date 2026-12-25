@@ -264,6 +264,43 @@ public sealed class GitServerAccessSync(
         return answer;
     }
 
+    /// <summary>
+    /// Gives the person who has just made <paramref name="name"/> with its link what the rule gives
+    /// them on it, without waiting for the reconciliation: they push to it next, and until somebody
+    /// is on it the server answers as if it were not there. Everybody else is added by the run queued
+    /// at once, which also does this when the server fails here. Only for a repository made in the
+    /// same request: on it there is nothing to take away.
+    /// </summary>
+    public async Task AdmitMakerAsync(string name, Guid userId, CancellationToken ct)
+    {
+        var row = await db.GitAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == userId && a.RemoteId != null, ct);
+        if (row?.RemoteId is not { } account)
+        {
+            return;
+        }
+
+        var desired = await DesiredAsync(name, await LinksOfAsync(name, ct), [row], ct);
+        var level = desired.Levels.GetValueOrDefault(account);
+        if (level == GitCollaboration.None)
+        {
+            return;
+        }
+
+        try
+        {
+            // The collaborator first: the server leaves off a push list whoever cannot write yet.
+            await server.SetCollaboratorAsync(name, account, level, ct);
+            foreach (var (branch, pushers) in desired.PushLists.Where(p => p.Value.Contains(account)))
+            {
+                await server.SetBranchRuleAsync(name, branch, pushers, ct);
+            }
+        }
+        catch (GitServerException e)
+        {
+            logger.LogWarning("The maker of a hosted repository could not be let into it now ({Failure}); the reconciliation will", e.Failure);
+        }
+    }
+
     /// <summary>What the rule gives each of <paramref name="accountRows"/> on the repository built by <paramref name="links"/>.</summary>
     public async Task<GitDesiredAccess> DesiredAsync(
         string name, IReadOnlyList<PipelineProject> links, IReadOnlyList<GitAccount> accountRows, CancellationToken ct)

@@ -26,8 +26,9 @@ public sealed record HostedRepositoryOutcome(GitHostedRepository? Repository, st
 /// </para>
 /// <para>
 /// <b>The branch is protected from the start.</b> A rule is set with the repository, for a branch
-/// that does not exist yet: pushes by the service account alone until the reconciliation, queued at
-/// once, adds the people the link lets push.
+/// that does not exist yet: pushes by the service account alone until the link is written. Whoever
+/// made it is then let in with the same request, and the reconciliation, queued at once, adds the
+/// other people the link lets push.
 /// </para>
 /// </remarks>
 public sealed class HostedRepositories(

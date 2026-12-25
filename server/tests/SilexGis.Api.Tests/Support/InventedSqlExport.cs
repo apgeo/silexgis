@@ -11,11 +11,11 @@ namespace SilexGis.Api.Tests.Support;
 /// <summary>
 /// An SQL export of an invented survey, written in the form the compiler writes one: an unnamed root,
 /// the cave <c>invented</c> under it, and a survey under the cave per session's survey — so a session
-/// of <c>upper</c> is of the survey <c>invented.upper</c>. Every name in it is invented.
+/// of <c>upper</c> is of the survey <c>invented.upper</c>, and one of no survey is of the root. Every name in it is invented.
 /// </summary>
 internal static class InventedSqlExport
 {
-    /// <summary>One centreline: its survey's name under the cave, its date, its length and its surveyors, each "Given Surname".</summary>
+    /// <summary>One centreline: its survey's name under the cave — empty for one outside every named survey — its date, its length and its surveyors, each "Given Surname".</summary>
     public sealed record Session(string Survey, string Date, decimal Length, params string[] Topo);
 
     public static byte[] Of(params Session[] sessions)
@@ -25,7 +25,7 @@ internal static class InventedSqlExport
         text.Append("insert into SURVEY values (1, 0, '', '', NULL);\n");
         text.Append(" insert into CENTRELINE values (2, 1, NULL, NULL, NULL, 0.00, 0.00, 0.00);\n");
         text.Append(" insert into SURVEY values (10, 1, 'invented', 'invented', 'Invented Cave');\n");
-        var surveys = new Dictionary<string, int>(StringComparer.Ordinal);
+        var surveys = new Dictionary<string, int>(StringComparer.Ordinal) { [""] = 1 };
         var people = new Dictionary<string, int>(StringComparer.Ordinal);
         var id = 100;
         foreach (var session in sessions)
@@ -59,7 +59,7 @@ internal static class InventedSqlExport
 
     /// <summary>
     /// A survey model of the cave, held by a live model slot of the link's target, whose stations
-    /// belong to <paramref name="surveys"/> (full paths). With <paramref name="read"/> its reading has
+    /// belong to <paramref name="surveys"/> (full paths; empty for no named survey). With <paramref name="read"/> its reading has
     /// ended; without, it is waiting for it.
     /// </summary>
     public static async Task<SurveyModel> ModelAsync(
@@ -92,6 +92,23 @@ internal static class InventedSqlExport
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Gives the model one leg measured in each survey named (full paths; empty for no named survey).</summary>
+    public static async Task LegsAsync(SilexGisDbContext db, Guid modelId, params string[] surveys)
+    {
+        foreach (var survey in surveys)
+        {
+            db.SurveyShots.Add(new SurveyShot
+            {
+                SurveyModelId = modelId,
+                SurveyName = survey.Length == 0 ? null : survey,
+                Geom = new LineString([new CoordinateZ(25.2, 45.5, 1200), new CoordinateZ(25.2, 45.5, 1190)]) { SRID = 4326 },
+                LengthM = 10,
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
     private static async Task StationsAsync(SilexGisDbContext db, Guid modelId, string[] surveys)
     {
         var index = 0;
@@ -100,8 +117,8 @@ internal static class InventedSqlExport
             db.SurveyStations.Add(new SurveyStation
             {
                 SurveyModelId = modelId,
-                Name = $"{survey}.{index++}",
-                SurveyName = survey,
+                Name = survey.Length == 0 ? $"{index++}" : $"{survey}.{index++}",
+                SurveyName = survey.Length == 0 ? null : survey,
                 Position = new Point(new CoordinateZ(25.2 + (index * 0.0001), 45.5, 1200)) { SRID = 4326 },
                 Flags = SurveyStationFlags.Underground,
             });
