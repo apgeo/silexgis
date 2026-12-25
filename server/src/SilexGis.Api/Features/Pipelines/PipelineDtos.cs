@@ -125,6 +125,7 @@ public sealed record PipelinePublishingDto(
 /// <param name="LogTruncated">Its log reached its limit and the rest was left out.</param>
 /// <param name="ProgressCode">The stage it is at, as a code the client words; null when it named none, or one this version does not know.</param>
 /// <param name="Resources">What its last attempt used, as far as it was measured; null when nothing was.</param>
+/// <param name="Worker">The name of the build worker that ran it; null for a step this server ran, one an earlier result stands in for, and one that has not ended.</param>
 public sealed record PipelineStepDto(
     string StepId,
     string StepType,
@@ -146,7 +147,8 @@ public sealed record PipelineStepDto(
     long LogBytes,
     bool LogTruncated,
     string? ProgressCode,
-    PipelineStepResourcesDto? Resources);
+    PipelineStepResourcesDto? Resources,
+    string? Worker);
 
 /// <summary>
 /// What one attempt of a step used, as far as the side that ran it measured: figures about the

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Workers;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
@@ -218,7 +219,8 @@ internal static class PipelineRunMapping
         s.LogBytes,
         s.LogTruncated,
         s.ProgressCode is { } code && StepProgressCodes.IsKnown(code) ? code : null,
-        ResourcesOf(s.Resources));
+        ResourcesOf(s.Resources),
+        WorkerStepName.NameOf(s.Worker));
 
     /// <summary>
     /// A step's stored resources as the API answers them, read tolerantly: a document that names the

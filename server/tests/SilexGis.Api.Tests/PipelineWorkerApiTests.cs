@@ -62,10 +62,10 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         {
             foreach (var token in new[] { null, issued.Token })
             {
-                using var client = new WorkerClient(off, token);
+                using var client = new WorkerRoutes(off, token);
                 foreach (var (method, path) in Routes)
                 {
-                    using var response = await client.SendAsync(method, path, content: method == HttpMethod.Get ? null : WorkerClient.Json("{}"));
+                    using var response = await client.SendAsync(method, path, content: method == HttpMethod.Get ? null : WorkerRoutes.Json("{}"));
                     response.StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
                     (await PipelineRightsWorld.CodeAsync(response)).ShouldBe(WorkerProtocol.Disabled, path);
                 }
@@ -75,10 +75,10 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         var bodies = new HashSet<string>();
         foreach (var token in new[] { null, "not a token", WorkerTokens.Mint().Token, withdrawn.Token, "sgr_" + issued.Token[4..] })
         {
-            using var client = new WorkerClient(world, token);
+            using var client = new WorkerRoutes(world, token);
             foreach (var (method, path) in Routes)
             {
-                using var response = await client.SendAsync(method, path, content: method == HttpMethod.Get ? null : WorkerClient.Json("{}"));
+                using var response = await client.SendAsync(method, path, content: method == HttpMethod.Get ? null : WorkerRoutes.Json("{}"));
                 response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized, path);
                 var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject();
                 body.Remove("traceId");
@@ -102,7 +102,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     {
         var member = await world.AddAsync("member", GlobalRoles.Viewer);
         var issued = await world.IssueAsync(operatorId: member.Id);
-        using var client = new WorkerClient(world, issued.Token);
+        using var client = new WorkerRoutes(world, issued.Token);
         var (linkId, runId) = await BuiltAsync(member.Id);
         var recorded = WorkerConversation.Read(name);
         PipelineWorkerTask? task = null;
@@ -198,8 +198,8 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     public async Task Every_refusal_of_a_tasks_routes_has_its_code_and_changes_nothing()
     {
         var (_, runId) = await BuiltAsync();
-        using var client = new WorkerClient(world, (await world.IssueAsync()).Token);
-        using var other = new WorkerClient(world, (await world.IssueAsync()).Token);
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
+        using var other = new WorkerRoutes(world, (await world.IssueAsync()).Token);
         await world.OfferAsync(runId);
         var held = (await client.ClaimAsync()).ShouldNotBeNull();
         var input = WorkerOffers.Inputs.Keys.First();
@@ -248,7 +248,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
                 r => r.Headers.Add(WorkerProtocol.ContentHashHeader, "ABC")),
             HttpStatusCode.BadRequest, WorkerProtocol.InvalidMessage);
         await RefusedAsync(
-            client.PutAsync(held, "invented", new BodyOfNoLength("x"), WorkerClient.HashOf("x")),
+            client.PutAsync(held, "invented", new BodyOfNoLength("x"), WorkerRoutes.HashOf("x")),
             HttpStatusCode.LengthRequired, WorkerProtocol.InvalidMessage);
         await RefusedAsync(
             client.CompleteAsync(held, new JsonObject { ["invented"] = new string('x', (int)StepContract.MaxResultBytes) }),
@@ -274,7 +274,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     public async Task Every_request_for_an_input_is_answered_whole_and_on_record_and_the_record_outlives_the_build()
     {
         var issued = await world.IssueAsync(exactLocations: true);
-        using var client = new WorkerClient(world, issued.Token);
+        using var client = new WorkerRoutes(world, issued.Token);
         var cave = await world.CreateCaveAsync(locationProtected: true);
         var link = (await world.LinkAsync(cave, world.Repository().Url)).GetProperty("id").GetGuid();
         var runId = await RunAsync(link);
@@ -318,7 +318,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     {
         var reader = await world.AddAsync("reader", GlobalRoles.Viewer);
         var issued = await world.IssueAsync(operatorId: world["owner"].Id, name: "an invented machine");
-        using var client = new WorkerClient(world, issued.Token);
+        using var client = new WorkerRoutes(world, issued.Token);
         var cave = await world.CreateCaveAsync();
         await world.GrantOnCaveAsync(cave, (reader.Id, "read, viewExactLocation", "allow"));
         var linkId = (await world.LinkAsync(cave, world.Repository().Url)).GetProperty("id").GetGuid();
@@ -363,13 +363,13 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     public async Task An_upload_that_is_refused_leaves_nothing_behind_and_gives_its_room_back()
     {
         var (_, runId) = await BuiltAsync();
-        using var client = new WorkerClient(world, (await world.IssueAsync()).Token);
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
         await world.OfferAsync(runId, maxOutputBytes: 100, maxOutputFiles: 3);
         var held = (await client.ClaimAsync()).ShouldNotBeNull();
         var attemptId = (await world.TaskAsync(held.Id)).AttemptId;
 
         await RefusedAsync(client.PutAsync(held, "big", new string('x', 101)), HttpStatusCode.RequestEntityTooLarge, WorkerProtocol.OutputTooLarge);
-        await RefusedAsync(client.PutAsync(held, "wrong", "what arrives", WorkerClient.HashOf("what was meant")),
+        await RefusedAsync(client.PutAsync(held, "wrong", "what arrives", WorkerRoutes.HashOf("what was meant")),
             HttpStatusCode.UnprocessableEntity, WorkerProtocol.ChecksumMismatch);
         foreach (var path in new[]
         {
@@ -412,16 +412,16 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     public async Task Uploads_open_at_once_share_the_steps_room_and_are_two_at_most()
     {
         var (_, runId) = await BuiltAsync();
-        using var client = new WorkerClient(world, (await world.IssueAsync()).Token);
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
         await world.OfferAsync(runId, maxOutputBytes: 100);
         var held = (await client.ClaimAsync()).ShouldNotBeNull();
 
         var first = new SlowBody("first ", new string('a', 54));
-        var one = client.PutAsync(held, "files/first", first, WorkerClient.HashOf(first.Content));
+        var one = client.PutAsync(held, "files/first", first, WorkerRoutes.HashOf(first.Content));
         await OpenAsync(held, 1);
         await RefusedAsync(client.PutAsync(held, "files/second", new string('b', 41)), HttpStatusCode.RequestEntityTooLarge, WorkerProtocol.OutputTooLarge);
         var second = new SlowBody("second ", new string('b', 33));
-        var two = client.PutAsync(held, "files/second", second, WorkerClient.HashOf(second.Content));
+        var two = client.PutAsync(held, "files/second", second, WorkerRoutes.HashOf(second.Content));
         await OpenAsync(held, 2);
         await RefusedAsync(client.PutAsync(held, "files/third", string.Empty), HttpStatusCode.Conflict, WorkerProtocol.TooManyUploads);
 
@@ -438,12 +438,12 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     public async Task A_long_upload_keeps_no_heartbeat_waiting_and_one_that_ends_after_the_task_puts_nothing_in_its_folder()
     {
         var (_, runId) = await BuiltAsync();
-        using var client = new WorkerClient(world, (await world.IssueAsync()).Token);
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
         var task = await world.OfferAsync(runId);
         var held = (await client.ClaimAsync()).ShouldNotBeNull();
 
         var slow = new SlowBody("a long upload, ", "ended");
-        var upload = client.PutAsync(held, "files/long", slow, WorkerClient.HashOf(slow.Content));
+        var upload = client.PutAsync(held, "files/long", slow, WorkerRoutes.HashOf(slow.Content));
         await OpenAsync(held, 1);
         for (var beat = 0; beat < 3; beat++)
         {
@@ -463,7 +463,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
 
         // Closed by whoever waits for the step while a file is on its way.
         slow = new SlowBody("another, ", "ended too late");
-        upload = client.PutAsync(held, "files/late", slow, WorkerClient.HashOf(slow.Content));
+        upload = client.PutAsync(held, "files/late", slow, WorkerRoutes.HashOf(slow.Content));
         await OpenAsync(held, 1);
         (await world.DbAsync(db => WorkerTasksSql.CloseAsync(db, held.Id, WorkerTaskClosings.Cancelled, CancellationToken.None))).ShouldBeTrue();
         slow.Finish();
@@ -480,18 +480,18 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     {
         var (_, runId) = await BuiltAsync();
         var issued = await world.IssueAsync();
-        using var client = new WorkerClient(world, issued.Token);
+        using var client = new WorkerRoutes(world, issued.Token);
         var task = await world.OfferAsync(runId);
         var held = (await client.ClaimAsync()).ShouldNotBeNull();
 
         using (var gone = new CancellationTokenSource())
         {
             var slow = new SlowBody("half of it", "and the rest");
-            using var http = WorkerClient.Streaming(world);
+            using var http = WorkerRoutes.Streaming(world);
             using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/pipeline-workers/tasks/{held.Id}/outputs?path=files%2Fhalf") { Content = slow };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", issued.Token);
             request.Headers.Add(WorkerProtocol.LeaseHeader, held.Lease);
-            request.Headers.Add(WorkerProtocol.ContentHashHeader, WorkerClient.HashOf(slow.Content));
+            request.Headers.Add(WorkerProtocol.ContentHashHeader, WorkerRoutes.HashOf(slow.Content));
             var sent = http.SendAsync(request, gone.Token);
             await OpenAsync(held, 1);
             await gone.CancelAsync();
@@ -513,7 +513,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     public async Task An_ending_told_twice_is_told_once_and_another_one_after_it_is_refused()
     {
         var (_, runId) = await BuiltAsync();
-        using var client = new WorkerClient(world, (await world.IssueAsync()).Token);
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
         var log = Listen(await world.OfferAsync(runId));
         var held = (await client.ClaimAsync()).ShouldNotBeNull();
         await AcceptedAsync(client.CompleteAsync(held, new JsonObject { ["invented"] = 1 }));
@@ -558,7 +558,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     public async Task A_piece_of_log_that_comes_again_is_written_once_and_one_missing_leaves_a_line()
     {
         var (_, runId) = await BuiltAsync();
-        using var client = new WorkerClient(world, (await world.IssueAsync()).Token);
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
         var log = Listen(await world.OfferAsync(runId));
         var held = (await client.ClaimAsync()).ShouldNotBeNull();
 
@@ -593,8 +593,8 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     {
         var (_, runId) = await BuiltAsync();
         var issued = await world.IssueAsync();
-        using var client = new WorkerClient(world, issued.Token);
-        using var other = new WorkerClient(world, (await world.IssueAsync()).Token);
+        using var client = new WorkerRoutes(world, issued.Token);
+        using var other = new WorkerRoutes(world, (await world.IssueAsync()).Token);
         var tasks = new List<PipelineWorkerTask>();
         for (var i = 0; i < 4; i++)
         {
@@ -640,7 +640,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     {
         var (_, runId) = await BuiltAsync();
         var issued = await world.IssueAsync();
-        using var client = new WorkerClient(world, issued.Token);
+        using var client = new WorkerRoutes(world, issued.Token);
         var waiting = client.ClaimAsync(waitSeconds: 20);
         await HereAsync();
         var task = await world.OfferAsync(runId);
@@ -673,7 +673,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
 
     // ---- what the tests share ----------------------------------------------------------------
 
-    private static Task<HttpResponseMessage> SayAsync(WorkerClient client, WorkerExchange exchange)
+    private static Task<HttpResponseMessage> SayAsync(WorkerRoutes client, WorkerExchange exchange)
     {
         var request = exchange.Request;
         var body = request.Body?.GetRawText();
@@ -687,7 +687,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
 
         return client.SendAsync(
             new HttpMethod(request.Method), request.Path, request.Lease,
-            request.Content is { } bytes ? new ByteArrayContent(Encoding.UTF8.GetBytes(bytes)) : body is null ? null : WorkerClient.Json(body),
+            request.Content is { } bytes ? new ByteArrayContent(Encoding.UTF8.GetBytes(bytes)) : body is null ? null : WorkerRoutes.Json(body),
             request.ContentSha256 is { } sha256 ? r => r.Headers.Add(WorkerProtocol.ContentHashHeader, sha256) : null);
     }
 
@@ -748,7 +748,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
     }
 
-    private Task OpenAsync(WorkerClient.Held task, int uploads) =>
+    private Task OpenAsync(WorkerRoutes.Held task, int uploads) =>
         UntilAsync(async () => (await world.TaskAsync(task.Id)).UploadsOpen == uploads);
 
     private static async Task UntilAsync(Func<Task<bool>> happened)
@@ -761,7 +761,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         }
     }
 
-    private static async Task<int> WaitingAsync(WorkerClient client)
+    private static async Task<int> WaitingAsync(WorkerRoutes client)
     {
         using var response = await client.SendAsync(HttpMethod.Get, "/waiting");
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
