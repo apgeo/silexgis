@@ -374,6 +374,28 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     }
 
     [Fact]
+    public async Task One_input_is_served_so_many_times_for_a_task_and_no_more_and_each_time_is_on_record()
+    {
+        var (_, runId) = await BuiltAsync();
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
+        var task = await world.OfferAsync(runId);
+        var held = (await client.ClaimAsync()).ShouldNotBeNull();
+        var (first, other) = (WorkerOffers.Inputs.Keys.First(), WorkerOffers.Inputs.Keys.Last());
+        for (var time = 1; time <= WorkerTasks.MaxDownloadsOfInput; time++)
+        {
+            (await client.InputAsync(held, first)).StatusCode.ShouldBe(HttpStatusCode.OK, $"{time}");
+        }
+
+        await RefusedAsync(client.InputAsync(held, first), HttpStatusCode.NotFound, WorkerProtocol.InputNotListed);
+        (await SentAsync(task)).Count.ShouldBe(WorkerTasks.MaxDownloadsOfInput, "what was not served is not on record");
+
+        // The task is still its holder's, and its other file still served.
+        (await client.InputAsync(held, other)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await SentAsync(task)).Count.ShouldBe(WorkerTasks.MaxDownloadsOfInput + 1);
+        await AcceptedAsync(client.FailAsync(held));
+    }
+
+    [Fact]
     public async Task An_upload_that_is_refused_leaves_nothing_behind_and_gives_its_room_back()
     {
         var (_, runId) = await BuiltAsync();

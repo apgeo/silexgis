@@ -206,14 +206,24 @@ public static class WorkerTasksSql
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    /// <summary>Keeps that a task's holder has shown itself, and locks the task for the rest of the caller's transaction. False when it is not held.</summary>
-    public static async Task<bool> ContactAsync(SilexGisDbContext db, WorkerHold hold, CancellationToken ct)
+    /// <summary>
+    /// Counts a download of one input of a held task, keeps that its holder has shown itself, and
+    /// locks the task for the rest of the caller's transaction. Answers how many downloads of the
+    /// input that makes, whoever held the task; null when it is not held.
+    /// </summary>
+    public static async Task<int?> DownloadAsync(SilexGisDbContext db, WorkerHold hold, string sha256, CancellationToken ct)
     {
         await using var command = await PipelineRunsSql.CommandAsync(db, ct, needsTransaction: true);
-        command.CommandText =
-            $"UPDATE pipeline_worker_tasks SET first_contact_at = coalesce(first_contact_at, now()) WHERE {Held}";
+        command.CommandText = $"""
+            UPDATE pipeline_worker_tasks
+            SET first_contact_at = coalesce(first_contact_at, now()),
+                downloads = downloads || jsonb_build_object(@input, coalesce((downloads->>@input)::int, 0) + 1)
+            WHERE {Held}
+            RETURNING (downloads->>@input)::int
+            """;
         AddHolder(command, hold);
-        return await command.ExecuteNonQueryAsync(ct) == 1;
+        command.Parameters.Add(new NpgsqlParameter("input", NpgsqlDbType.Text) { Value = sha256 });
+        return await command.ExecuteScalarAsync(ct) as int?;
     }
 
     /// <summary>

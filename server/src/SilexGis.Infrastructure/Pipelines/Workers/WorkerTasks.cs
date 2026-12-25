@@ -73,6 +73,13 @@ public sealed class WorkerTasks(
     /// <summary>The most offered tasks counted for a launcher.</summary>
     public const int TasksCounted = 50;
 
+    /// <summary>
+    /// The most times one input of a task is served. A worker asks for each once, and again after a
+    /// transfer that broke; every time is an entry on record that is kept for good, so a machine that
+    /// asks without end is stopped.
+    /// </summary>
+    public const int MaxDownloadsOfInput = 20;
+
     /// <summary>The longest one name in a path may be, in bytes: what every file system in use takes.</summary>
     private const int MaxNameBytes = 255;
 
@@ -301,7 +308,8 @@ public sealed class WorkerTasks(
     /// <summary>
     /// One input of a held task, opened to be sent whole. The worker is asked about again, as it and
     /// the build are now, and what it is about to be sent is on record before this answers. One that
-    /// may not have it any more loses the task.
+    /// may not have it any more loses the task; one that asks for the same input more than
+    /// <see cref="MaxDownloadsOfInput"/> times is refused it.
     /// </summary>
     public async Task<WorkerAnswer<Stream>> OpenInputAsync(
         PipelineWorker worker, Guid taskId, string? lease, string sha256, CancellationToken ct)
@@ -332,9 +340,15 @@ public sealed class WorkerTasks(
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            if (!await WorkerTasksSql.ContactAsync(db, hold!, ct))
+            if (await WorkerTasksSql.DownloadAsync(db, hold!, input.Sha256, ct) is not { } times)
             {
                 return WorkerAnswer<Stream>.Refuse(WorkerProtocol.NotHeld);
+            }
+
+            if (times > MaxDownloadsOfInput)
+            {
+                return WorkerAnswer<Stream>.Refuse(
+                    WorkerProtocol.InputNotListed, $"The file was served {MaxDownloadsOfInput} times for this task and is not served again.");
             }
 
             if (await registry.CurrentAsync(worker, ct) is not { } now)
