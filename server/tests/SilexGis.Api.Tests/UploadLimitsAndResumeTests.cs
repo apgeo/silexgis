@@ -723,9 +723,9 @@ public sealed class UploadLimitsAndResumeTests : IAsyncLifetime, IDisposable, IC
     [Fact]
     public void A_full_device_is_recognised_from_what_the_runtime_throws()
     {
-        StorageProblems.IsOutOfSpace(DiskFull()).ShouldBeTrue();
-        StorageProblems.IsOutOfSpace(new IOException("Input/output error.", 5)).ShouldBeFalse();
-        StorageProblems.IsOutOfSpace(new FileNotFoundException("gone")).ShouldBeFalse();
+        FullDisk.Is(DiskFull()).ShouldBeTrue();
+        FullDisk.Is(new IOException("Input/output error.", 5)).ShouldBeFalse();
+        FullDisk.Is(new FileNotFoundException("gone")).ShouldBeFalse();
 
         if (OperatingSystem.IsLinux())
         {
@@ -735,7 +735,7 @@ public sealed class UploadLimitsAndResumeTests : IAsyncLifetime, IDisposable, IC
                 full.Write(new byte[16]);
                 full.Flush();
             });
-            StorageProblems.IsOutOfSpace(thrown).ShouldBeTrue($"{thrown.GetType().Name} {thrown.HResult}: {thrown.Message}");
+            FullDisk.Is(thrown).ShouldBeTrue($"{thrown.GetType().Name} {thrown.HResult}: {thrown.Message}");
         }
     }
 

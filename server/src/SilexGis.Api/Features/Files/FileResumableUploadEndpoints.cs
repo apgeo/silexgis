@@ -288,7 +288,7 @@ public static partial class FileEndpoints
             {
                 written = await blob.WriteAtAsync(session.ReceivedBytes, httpRequest.Body, length, ct);
             }
-            catch (IOException e) when (StorageProblems.IsOutOfSpace(e))
+            catch (IOException e) when (FullDisk.Is(e))
             {
                 return StorageProblems.StoreDiskFull(length);
             }

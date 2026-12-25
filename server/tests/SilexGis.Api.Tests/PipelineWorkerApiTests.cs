@@ -396,6 +396,29 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     }
 
     [Fact]
+    public async Task An_output_that_cannot_be_put_in_place_is_refused_for_good_and_a_full_disk_is_not_that()
+    {
+        var (_, runId) = await BuiltAsync();
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
+        var task = await world.OfferAsync(runId);
+        var held = (await client.ClaimAsync()).ShouldNotBeNull();
+
+        // Something the uploads know nothing of is in its place.
+        Directory.CreateDirectory(Path.Combine(world.FoldersOf(task.AttemptId).Output, "taken", "within"));
+        await RefusedAsync(client.PutAsync(held, "taken", "x"), HttpStatusCode.BadRequest, WorkerProtocol.OutputRefused);
+        var row = await world.TaskAsync(held.Id);
+        (row.State, row.OutputBytes, row.ReservedBytes, row.UploadsOpen).ShouldBe((PipelineWorkerTaskState.Claimed, 0L, 0L, 0));
+        world.FilesOf(task.AttemptId).ShouldBeEmpty();
+        await AcceptedAsync(client.PutAsync(held, "free", "x"));
+
+        WorkerTasks.IsOfThePath(new IOException("Is a directory.", 21)).ShouldBeTrue();
+        WorkerTasks.IsOfThePath(new UnauthorizedAccessException()).ShouldBeTrue();
+        WorkerTasks.IsOfThePath(new IOException("No space left on device.", 28)).ShouldBeFalse();
+        WorkerTasks.IsOfThePath(new DirectoryNotFoundException()).ShouldBeFalse();
+        WorkerTasks.IsOfThePath(new FileNotFoundException()).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task An_upload_that_is_refused_leaves_nothing_behind_and_gives_its_room_back()
     {
         var (_, runId) = await BuiltAsync();

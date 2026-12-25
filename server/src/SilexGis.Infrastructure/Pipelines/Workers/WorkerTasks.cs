@@ -633,11 +633,25 @@ public sealed class WorkerTasks(
         {
             return WorkerAnswer<WorkerOutputAnswer>.Refuse(WorkerProtocol.OutputRefused, "The output's path is too long for a file.");
         }
+        catch (Exception e) when (IsOfThePath(e))
+        {
+            logger.LogWarning(e, "An output of step {StepRunId} could not be put in place", hold.TaskId);
+            return WorkerAnswer<WorkerOutputAnswer>.Refuse(WorkerProtocol.OutputRefused, "The output could not be put in place under its path.");
+        }
 
         await WorkerTasksSql.PlacedAsync(db, hold.TaskId, path, length, ct);
         await transaction.CommitAsync(ct);
         return new WorkerAnswer<WorkerOutputAnswer>(new WorkerOutputAnswer(WorkerProtocol.Version, path, sha256, length));
     }
+
+    /// <summary>
+    /// Whether a file that could not be put in place could not because of where it goes, so that
+    /// sending it again would end the same. Not when the disk is full, which passes, and not when the
+    /// folders or the file are gone, which is the attempt's end.
+    /// </summary>
+    public static bool IsOfThePath(Exception e) =>
+        e is UnauthorizedAccessException
+        || (e is IOException io and not (DirectoryNotFoundException or FileNotFoundException) && !FullDisk.Is(io));
 
     // ---- how it ended ------------------------------------------------------------------------
 
