@@ -18633,6 +18633,7 @@ export interface components {
             logTruncated: boolean;
             progressCode: null | string;
             resources: null | components["schemas"]["PipelineStepResourcesDto"];
+            worker: null | string;
         };
         PipelineStepLogDto: {
             /** Format: int64 */
