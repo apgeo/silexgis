@@ -50,12 +50,15 @@ public sealed class ScanSurfaceSaving(
 
     /// <summary>
     /// Saves the surface among <paramref name="made"/> as the requested cave's wall mesh, then takes
-    /// the request and the step out of the upload's stored recipe. Fails the run, naming why, when
+    /// the request and the step out of the upload's stored recipe and closes the step as done, with
+    /// whatever else the context holds unsaved. Fails the run, naming why, when
     /// the scan is not placed or the cave is gone: a surface that cannot be set down is not saved
     /// anywhere it would be mistaken for walls.
     /// </summary>
     public async Task<SurveyModel> SaveAsync(
         ScanRun run,
+        ScanStepRun row,
+        ScanJobResult result,
         SurveyUpload upload,
         SurveyModel scan,
         ScanRecipe recipe,
@@ -140,10 +143,14 @@ public sealed class ScanSurfaceSaving(
         // Saved with the recipe that no longer asks for it, in one transaction: a stop between the
         // two would either lose the mesh without a word or, the other way round, make a second one
         // when the run is taken up again. Held against the run being handed to another process for
-        // the same reason.
+        // the same reason. The step ends with them, or it would be listed as cut short though its
+        // mesh is there: taken up again, the run has no such step any more to finish.
         var stripped = ScanRecipes.ToOptionsJson(PointCloudRecipes.WithoutSurface(ScanRecipes.FromOptionsJson(upload.Options) ?? recipe));
-        await steps.HeldAsync(
+        await steps.SucceedAsync(
             run,
+            row,
+            result,
+            ct,
             async token =>
             {
                 await db.SurveyUploads.Where(u => u.Id == upload.Id)
@@ -159,8 +166,7 @@ public sealed class ScanSurfaceSaving(
                     model.IsCurrent = false;
                     await db.SaveChangesAsync(token);
                 }
-            },
-            ct);
+            });
         upload.Options = stripped;
 
         logger.LogInformation(

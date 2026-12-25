@@ -216,20 +216,34 @@ public sealed class ScanRunResumeTests(PostgresFixture postgres) : IAsyncLifetim
         await bench.RunAsync(id);
         bench.Worker.Steps.Clear();
         await bench.AskForSurfaceAsync(id);
-        var saved = false;
+
+        // At the first statement by which somebody else can see the mesh: it has been committed.
+        bool Seen()
+        {
+            // Not a statement of the run's own, though it is made in the middle of one.
+            using var apart = ExecutionContext.SuppressFlow();
+            return Task.Run(() => WallMeshesAsync(id)).GetAwaiter().GetResult() == 1;
+        }
+
+        var saving = false;
         (await bench.RunUntilAsync(id, (text, _) =>
         {
-            var stop = saved;
-            saved |= text.Contains("INSERT INTO survey_models", StringComparison.Ordinal);
-            return stop && text.Contains("scan_step_runs", StringComparison.Ordinal);
+            var stop = saving && Seen();
+            saving |= text.Contains("INSERT INTO survey_models", StringComparison.Ordinal);
+            return stop;
         })).ShouldNotBeNull();
         (await WallMeshesAsync(id)).ShouldBe(1);
+
+        // The step is over with the mesh it was to make, and is not said to have been cut short.
+        var step = (await bench.StepRunsAsync(id))[^1];
+        (step.StepId, step.Status, step.Tool).ShouldBe((MeshSurfaceStep.StepId, ScanStepRunStatus.Succeeded, "open3d"));
 
         await bench.RunAsync(id);
         bench.Worker.Steps.ShouldBe([MeshSurfaceStep.StepId]);
         (await WallMeshesAsync(id)).ShouldBe(1);
         await ShouldHaveSucceededAsync(id);
-        (await bench.StepRunsAsync(id)).ShouldNotContain(r => r.Status == ScanStepRunStatus.Running);
+        (await bench.StepRunsAsync(id)).Where(r => r.StepId == MeshSurfaceStep.StepId).ShouldHaveSingleItem()
+            .Status.ShouldBe(ScanStepRunStatus.Succeeded);
     }
 
     [Theory]

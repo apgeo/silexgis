@@ -140,8 +140,8 @@ public sealed class PointCloudProcessing(
     {
         var outcome = await RunStepsAsync(run, upload, model, headerFacts, earlierFacts, recipe, entering, ct);
 
-        // A step of this run may still be open though the recipe has it no more: a surface that was
-        // saved, which takes it off the recipe, just before the application stopped.
+        // Every step the recipe names is closed by now. One that is open all the same, because the
+        // recipe no longer names it, is nobody's: it is not left with its worker.
         await EndRunAsync(run, failure: null, ct);
         return outcome;
     }
@@ -350,11 +350,6 @@ public sealed class PointCloudProcessing(
             // directory, which is still there: nothing below removes it before that.
             var made = await StoreOutputsAsync(run, upload, model, versionId, step, definition, result, inputs, row, stepNeed, ct);
             Take(made, kept: false);
-            if (step.StepId == MeshSurfaceStep.StepId)
-            {
-                await surfaces.SaveAsync(run, upload, model, recipe, made, ct);
-            }
-
             facts = step.StepId switch
             {
                 PointCloudEstimateStep.StepId => WithEstimate(facts, result.Data),
@@ -374,7 +369,15 @@ public sealed class PointCloudProcessing(
             // in one save with the step's end, so a step that counts as done has its facts.
             model.PointCloud = facts.ToJson();
             model.UpdatedAt = clock.GetUtcNow();
-            await steps.SucceedAsync(run, row, result, ct);
+            if (step.StepId == MeshSurfaceStep.StepId)
+            {
+                await surfaces.SaveAsync(run, row, result, upload, model, recipe, made, ct);
+            }
+            else
+            {
+                await steps.SucceedAsync(run, row, result, ct);
+            }
+
             steps.Forget(row);
 
             if (step.StepId == PointCloudEstimateStep.StepId && await StopsForChoiceAsync(model, facts, recipe, ct))
