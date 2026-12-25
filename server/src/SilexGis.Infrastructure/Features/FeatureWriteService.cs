@@ -768,6 +768,14 @@ public sealed class FeatureWriteService(
             .Where(f => subtree.Contains(f.Id))
             .Select(f => new { f.Id, f.Kind, f.Name })
             .ToListAsync(ct);
+
+        // What the cascades take with each of them, asked while it is still there.
+        var featureType = db.Model.FindEntityType(typeof(Feature))!;
+        await CascadeHistory.StageAsync(
+            db,
+            [.. purged.Select(f => new CascadeHistory.Root(featureType, f.Id, FeatureAudit.TypeName(f.Kind), f.Id.ToString()))],
+            wait: true,
+            ct);
         await db.Features.IgnoreQueryFilters()
             .Where(f => subtree.Contains(f.Id))
             .ExecuteDeleteAsync(ct);

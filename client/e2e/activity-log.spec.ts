@@ -46,3 +46,26 @@ test('an administrator finds a sign-in in the activity log, counted and listed, 
   // Exactly one profile is in force, whichever this stack was started with.
   await expect(page.getByRole('radio', { checked: true })).toHaveCount(1);
 });
+
+// The reference is put on every error message by one wrapper in the application's root, which no
+// component test mounts: only the running application shows that a screen's own message carries it.
+test('an error message names the reference of the request that failed', async ({ page, consoleErrors }) => {
+  consoleErrors.allow(/status of 500/, 'the save is answered with a failure on purpose, to read the message it leads to');
+  await login(page);
+  await page.route('**/api/v1/admin/settings/activity-log', (route) =>
+    route.request().method() === 'PUT'
+      ? route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ status: 500, traceId: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' }),
+        })
+      : route.continue(),
+  );
+
+  await gotoRoute(page, '/admin/messaging');
+  await page.locator('.ant-tabs-nav-more').first().hover();
+  await page.getByRole('option', { name: /Activity log/ }).click();
+  await page.getByTestId('activity-settings-save').click();
+
+  await expect(page.locator('.ant-message').getByTestId('error-reference')).toHaveText('Reference 0af76519');
+});

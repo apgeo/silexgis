@@ -220,6 +220,7 @@ try
         }
     });
     builder.Services.AddSingleton<SilexGis.Api.ActivityLog.ActivityVisitors>();
+    builder.Services.AddSingleton<SilexGis.Api.ActivityLog.ActivitySearches>();
     builder.Services.AddSingleton<SilexGis.Api.ActivityLog.ActivityRecorder>();
     builder.Services.AddOpenApi(options =>
     {

@@ -72,15 +72,43 @@ public static class BulkWriteHistory
 
     /// <summary>
     /// One row on the parent saying how many of each kind of child went with it. Kinds with a count
-    /// of zero are left out; nothing is staged when every count is zero.
+    /// of zero are left out; nothing is staged when every count is zero. A second call for the same
+    /// parent before the save adds to the row the first one staged: it is still one removal.
     /// </summary>
     public static void ChildrenRemoved(
-        DbContext db, string parentType, string parentId, IReadOnlyDictionary<string, int> counts)
+        DbContext db, string parentType, string parentId, IReadOnlyDictionary<string, int> counts) =>
+        ChildrenRemoved(db, parentType, parentId, counts, StagedChildrenRemoved(db));
+
+    /// <summary>The rows of this kind waiting for the save, by the parent they are about.</summary>
+    internal static ILookup<(string, string), AuditEntry> StagedChildrenRemoved(DbContext db) =>
+        db.ChangeTracker.Entries<AuditEntry>()
+            .Where(e => e.State == EntityState.Added && e.Entity.Action == ChildrenRemovedAction)
+            .ToLookup(e => (e.Entity.EntityType ?? "", e.Entity.EntityId ?? ""), e => e.Entity);
+
+    internal static void ChildrenRemoved(
+        DbContext db,
+        string parentType,
+        string parentId,
+        IReadOnlyDictionary<string, int> counts,
+        ILookup<(string, string), AuditEntry> waiting)
     {
         var removed = counts.Where(c => c.Value > 0)
-            .ToDictionary(c => c.Key, c => new Dictionary<string, object?> { ["old"] = c.Value, ["new"] = 0 });
+            .ToDictionary(c => c.Key, c => new Dictionary<string, int> { ["old"] = c.Value, ["new"] = 0 });
         if (removed.Count == 0)
         {
+            return;
+        }
+
+        if (waiting[(parentType, parentId)].FirstOrDefault() is { } staged)
+        {
+            var together = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, int>>>(staged.Changes!)!;
+            foreach (var (kind, count) in removed)
+            {
+                if (together.TryGetValue(kind, out var already)) already["old"] += count["old"];
+                else together[kind] = count;
+            }
+
+            staged.Changes = JsonSerializer.Serialize(together);
             return;
         }
 
