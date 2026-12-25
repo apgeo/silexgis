@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
+import dayjs from 'dayjs';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
@@ -105,5 +106,16 @@ describe('the filter row for a screen reader', () => {
     const { container } = renderList('/events');
 
     expectEveryFieldNamed(container);
+  });
+});
+
+describe('the order of the list', () => {
+  it("tells the server the reader's day, which decides what is coming and what is over", async () => {
+    renderList('/events');
+
+    await waitFor(() => expect(eventsSpy).toHaveBeenCalled());
+    expect(eventsSpy.mock.calls.at(-1)?.[0]).toMatchObject({
+      today: dayjs().format('YYYY-MM-DD'),
+    });
   });
 });

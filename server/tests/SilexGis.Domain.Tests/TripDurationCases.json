@@ -1,0 +1,19 @@
+[
+  { "name": "a day trip", "tripDate": "2026-05-14", "tripDateEnd": null, "entry": "09:00:00", "exit": "17:30:00", "minutes": 510 },
+  { "name": "out at the minute it went in", "tripDate": "2026-05-14", "tripDateEnd": null, "entry": "09:00:00", "exit": "09:00:00", "minutes": 0 },
+  { "name": "one day, out the next morning", "tripDate": "2026-05-14", "tripDateEnd": null, "entry": "22:00:00", "exit": "06:00:00", "minutes": 480 },
+  { "name": "one day written with its own date as the end, out the next morning", "tripDate": "2026-05-14", "tripDateEnd": "2026-05-14", "entry": "22:00:00", "exit": "06:00:00", "minutes": 480 },
+  { "name": "two calendar days", "tripDate": "2026-05-14", "tripDateEnd": "2026-05-15", "entry": "09:00:00", "exit": "15:00:00", "minutes": 1800 },
+  { "name": "two calendar days, and the clock still turns over once", "tripDate": "2026-05-14", "tripDateEnd": "2026-05-15", "entry": "22:00:00", "exit": "06:00:00", "minutes": 480 },
+  { "name": "four calendar days", "tripDate": "2026-05-14", "tripDateEnd": "2026-05-17", "entry": "08:00:00", "exit": "08:00:00", "minutes": 4320 },
+  { "name": "over the night the clocks go forward", "tripDate": "2026-03-28", "tripDateEnd": "2026-03-30", "entry": "10:00:00", "exit": "10:00:00", "minutes": 2880 },
+  { "name": "over the night the clocks go back", "tripDate": "2026-10-24", "tripDateEnd": "2026-10-26", "entry": "10:00:00", "exit": "10:00:00", "minutes": 2880 },
+  { "name": "over the end of February in a leap year", "tripDate": "2028-02-28", "tripDateEnd": "2028-03-01", "entry": "10:00:00", "exit": "09:00:00", "minutes": 2820 },
+  { "name": "over new year", "tripDate": "2026-12-31", "tripDateEnd": "2027-01-01", "entry": "20:00:00", "exit": "02:00:00", "minutes": 360 },
+  { "name": "seconds are dropped and not rounded", "tripDate": "2026-05-14", "tripDateEnd": null, "entry": "09:00:59", "exit": "09:30:01", "minutes": 30 },
+  { "name": "no times", "tripDate": "2026-05-14", "tripDateEnd": null, "entry": null, "exit": null, "minutes": null },
+  { "name": "no way out", "tripDate": "2026-05-14", "tripDateEnd": null, "entry": "09:00:00", "exit": null, "minutes": null },
+  { "name": "no way in", "tripDate": "2026-05-14", "tripDateEnd": "2026-05-15", "entry": null, "exit": "17:00:00", "minutes": null },
+  { "name": "a range that ends before it begins", "tripDate": "2026-05-14", "tripDateEnd": "2026-05-12", "entry": "09:00:00", "exit": "17:00:00", "minutes": null },
+  { "name": "a range that ends the day before it begins", "tripDate": "2026-05-14", "tripDateEnd": "2026-05-13", "entry": "01:00:00", "exit": "23:00:00", "minutes": null }
+]

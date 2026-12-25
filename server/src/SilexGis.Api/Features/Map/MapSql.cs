@@ -21,6 +21,12 @@ namespace SilexGis.Api.Features.Map;
 public static class MapSql
 {
     /// <summary>
+    /// The side of one clustering cell at a zoom: about 64 pixels on a 256-pixel tile pyramid. The
+    /// one figure every layer that groups by cell reads, so they thin out alike.
+    /// </summary>
+    public static double ClusterCellDegrees(int zoom) => 360d / Math.Pow(2, zoom) / 4d;
+
+    /// <summary>
     /// The planner settings the cluster statement is always sent under. It splices the access
     /// checks into every entrance in the window — a country-wide window is every entrance there
     /// is — so it is the statement the planner's estimate of those checks misleads most: it would
@@ -113,8 +119,7 @@ public static class MapSql
         string? tag,
         IReadOnlyCollection<Guid>? onlyIds = null)
     {
-        // ~64 px cluster cells on a 256 px tile pyramid.
-        var clusterCellDegrees = 360d / Math.Pow(2, zoom) / 4d;
+        var clusterCellDegrees = ClusterCellDegrees(zoom);
         var protectionCellDegrees = LocationProtection.CellDegrees(protectionGridMeters);
 
         var (visibilitySql, exactSql, parameters) = (audience.VisibleSql, audience.ExactSql, audience.Parameters);

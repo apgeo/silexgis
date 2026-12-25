@@ -94,7 +94,7 @@ public sealed class CalendarTests : IAsyncLifetime, IDisposable, IClassFixture<P
         (await CodeAsync(ana, "")).ShouldBe("calendar.window_required");
         (await CodeAsync(ana, "from=2051-01-01")).ShouldBe("calendar.window_required");
         (await CodeAsync(ana, "to=2051-12-31")).ShouldBe("calendar.window_required");
-        (await CodeAsync(ana, "from=2051-03-01&to=2051-02-01")).ShouldBe("calendar.window_inverted");
+        (await CodeAsync(ana, "from=2051-03-01&to=2051-02-01")).ShouldBe("date_window.inverted");
         (await CodeAsync(ana, "from=2051-01-01&to=2053-01-01")).ShouldBe("calendar.window_too_wide");
 
         // The positive beside them, so a route refusing everything could not pass. A window of a

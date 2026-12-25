@@ -115,6 +115,17 @@ describe('the trip insights page', () => {
     expect(screen.getByTestId('address').textContent).toContain('scope=all');
   });
 
+  it('keeps the filter it arrived with while the scope is turned and turned back', () => {
+    renderAt('?states=done&q=coiba');
+
+    fireEvent.click(screen.getByText('All trips'));
+    expect(screen.getByTestId('address').textContent).toContain('states=done');
+    expect(screen.getByTestId('address').textContent).toContain('scope=all');
+
+    fireEvent.click(screen.getByText('The current filter'));
+    expect(screen.getByTestId('address').textContent).toBe('/trip-logs/stats?q=coiba&states=done');
+  });
+
   it('says under the curve what “new” is measured against', () => {
     renderAt('?states=done');
 

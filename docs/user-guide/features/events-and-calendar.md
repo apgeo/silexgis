@@ -27,6 +27,9 @@ A meeting, a training session, a maintenance day, a gear check, a conference or 
 | **Places** | How many people it has room for |
 | **State** | |
 
+**The list opens with what is coming**, soonest first; what is over follows, most recent first. An
+event that is still running counts as coming. *Coming* goes by your own calendar day.
+
 ## Times are the club's wall clock
 
 **A 19:00 meeting reads as 19:00 to everybody, wherever they happen to be.** That is what a
@@ -93,7 +96,10 @@ each is the record of something that happened.
 
 It reads as a **list (Record), a month, a week, a year or an agenda**, over a map. The map draws the trips and the
 camps of the days on screen — a trip where it worked and where its party met, a camp as the working
-area drawn on its plan — and nothing for a club date, which has no shape.
+area drawn on its plan — and nothing for a club date, which has no shape. From far out, trips
+standing close together are one **circle with a number**: press it to look closer. The number
+counts only trips you may read, and the circle never stands more precisely than those trips are
+shown to you.
 
 You can:
 
@@ -104,7 +110,8 @@ You can:
 - narrow the events to the kinds you choose,
 - narrow to a club's own,
 - narrow to your own,
-- show what is still to come and what already happened,
+- show what is still to come and what already happened — with **Past** off, the calendar begins on
+  your own calendar day,
 - switch off called-off entries (they are marked, not hidden by default),
 - see a **postponed** entry with a postponed mark rather than pretending the date it still
   carries is one anybody is going on.

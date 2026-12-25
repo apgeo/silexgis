@@ -539,13 +539,28 @@ export interface CalendarParams {
   cavingGroupId?: string;
   /** The rows the signed-in account is on. Takes no argument, and never will. */
   mine?: boolean;
-  /** False narrows the window to begin no earlier than today, in the server's clock. */
+  /**
+   * False narrows the window to begin no earlier than today: the day in `today` where one is
+   * given, and the server's own otherwise.
+   */
   includePast?: boolean;
+  /** The reader's own calendar day, which near midnight is not the server's. */
+  today?: string;
   /** False leaves out the rows that were called off. They are in by default. */
   includeCancelled?: boolean;
   /** One of the orders the server knows; anything else falls back to the calendar's own. */
   sort?: string;
 }
+
+/**
+ * What the map under the calendar asks for: the calendar's own window and the narrowings that
+ * apply to a trip, and how closely the reader is looking, which decides whether trips standing
+ * together come back one by one or as a group.
+ */
+export type CalendarTripMapParams = Pick<
+  CalendarParams,
+  'from' | 'to' | 'cavingGroupId' | 'mine' | 'includePast' | 'includeCancelled' | 'today'
+> & { zoom?: number };
 
 /**
  * How the event list is narrowed. The window asks what an event *overlapped* rather than what it
@@ -567,6 +582,10 @@ export interface EventListParams {
    * and answered through the same visibility walk as every other narrowing.
    */
   seriesId?: string;
+  /**
+   * The reader's own calendar day, which decides what the list counts as coming and what as over.
+   */
+  today?: string;
 }
 
 /** One hop around one item, as the relations graph route answers it. */

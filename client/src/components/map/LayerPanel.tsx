@@ -21,6 +21,7 @@ import {
 } from '../../api/hooks.ts';
 import { formatSize } from '../attachments/fileFormat.ts';
 import { tripTypeLabelOf } from '../trips/tripTypes.ts';
+import { isInvertedWindow } from '../../api/dateWindow.ts';
 import i18n from '../../i18n';
 import { ApiError } from '../../api/client.ts';
 import {
@@ -60,8 +61,10 @@ import LithologyLegend from '../geology/LithologyLegend.tsx';
 import { PHOTO_LAYER_ID } from '../../map/photoLayer.ts';
 import {
   TRIP_LAYER_ID,
+  carriedTripFilterCount,
   getTripLoadState,
   subscribeTripLoadState,
+  withoutCarriedTripFilters,
   type TripLayerFilter,
   type TripLoadState,
 } from '../../map/tripLayer.ts';
@@ -181,12 +184,6 @@ interface LayerPanelProps {
   /** What the trip overlay is currently asking for. */
   tripFilter: TripLayerFilter;
   onTripFilterChange: (filter: TripLayerFilter) => void;
-  /**
-   * How many narrowings of a filter carried here from the trip listing this overlay cannot ask
-   * about. Said out loud rather than swallowed: a map answering a broader question than the list
-   * the reader came from would look like the list had been wrong.
-   */
-  unappliedTripFilters: number;
   /** Installation limits; undefined until /map/config has loaded. */
   mapConfig?: MapConfig;
   /** This viewer's overrides; undefined fields follow the installation. */
@@ -246,7 +243,6 @@ export default function LayerPanel({
   passageDepthVisible,
   tripFilter,
   onTripFilterChange,
-  unappliedTripFilters,
   mapConfig,
   centerlineDetailZoom,
   centerlineMaxPaths,
@@ -269,6 +265,7 @@ export default function LayerPanel({
   const [tripLoad, setTripLoad] = useState<TripLoadState>(getTripLoadState);
   useEffect(() => subscribeTripLoadState(setTripLoad), []);
   const { data: tripTypes } = useTripTypes();
+  const carriedTripFilters = carriedTripFilterCount(tripFilter);
   // Each photo-library overlay reports what its library answered; this panel is where that gets
   // explained, because on a map an empty answer, a failed request and an overlay still waiting all
   // look like the same blank patch.
@@ -697,7 +694,15 @@ export default function LayerPanel({
         <div style={{ marginTop: 8 }} data-testid="map-trip-filters">
           {/* Honest in three states, because an empty overlay and a failed request look identical
               on a map: "no trips here" is a claim that may only be made once an answer arrived. */}
-          {tripLoad.status === 'error' ? (
+          {isInvertedWindow(tripFilter.from, tripFilter.to) ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 8 }}
+              title={t('map.tripsWindowInverted')}
+              data-testid="map-trips-window-inverted"
+            />
+          ) : tripLoad.status === 'error' ? (
             <Alert type="warning" showIcon style={{ marginBottom: 8 }} title={t('map.tripsFailed')} />
           ) : (
             <Typography.Text type="secondary" className="hint-text" data-testid="map-trip-count">
@@ -726,12 +731,21 @@ export default function LayerPanel({
               data-testid="map-trips-unlocated"
             />
           )}
-          {unappliedTripFilters > 0 && (
+          {carriedTripFilters > 0 && (
             <Alert
               type="info"
               showIcon
               style={{ margin: '8px 0' }}
-              title={t('map.tripsFilterUnapplied', { count: unappliedTripFilters })}
+              title={t('map.tripsFilterCarried', { count: carriedTripFilters })}
+              data-testid="map-trips-carried"
+              action={
+                <Button
+                  size="small"
+                  onClick={() => onTripFilterChange(withoutCarriedTripFilters(tripFilter))}
+                >
+                  {t('map.tripsFilterCarriedClear')}
+                </Button>
+              }
             />
           )}
           <div className="trip-layer-filters">

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
@@ -17,6 +17,7 @@ const { listSpy, facetSpy, groupSpy, downloadSpy, canSpy, doorSpy } = vi.hoisted
 vi.mock('../../api/hooks.ts', () => ({
   useTripLogs: (params: TripLogListParams) => listSpy(params),
   useTripLogFacets: (params: unknown) => facetSpy(params),
+  useTripFacetSearch: () => ({ data: undefined, isFetching: false }),
   useTripLogGrouping: (params: unknown, enabled: boolean) => groupSpy(params, enabled),
   useTripTypes: () => ({ data: [{ id: 3, code: 'survey', name: 'Survey / mapping' }] }),
   useCan: (domain: string, action: string) => canSpy(domain, action),
@@ -235,7 +236,52 @@ describe('the trip listing', () => {
 
     show();
 
-    expect(screen.queryByTestId('trip-list-count')).toBeNull();
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('Counting trips…');
+  });
+
+  it('prints the listing’s own total alone while the counts are on their way, or could not be had', () => {
+    // Written as a fraction this would read "4 of 4" over a narrowed address, which says the
+    // filter took nothing away.
+    facetSpy.mockReturnValue({ data: undefined });
+    show('/trip-logs?types=3');
+
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('4 trips match');
+  });
+
+  it('never prints the counts of the filter before beside the rows of this one', () => {
+    facetSpy.mockReturnValue({ data: facets({ matching: 9 }), isPlaceholderData: true });
+    show('/trip-logs?types=3');
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('4 trips match');
+    cleanup();
+
+    listSpy.mockReturnValue({
+      data: { items: [trip()], page: 1, pageSize: 20, totalItems: 9 },
+      isFetching: true,
+      isError: false,
+      isPlaceholderData: true,
+    });
+    show('/trip-logs?types=3');
+    expect(screen.getByTestId('trip-list-count').textContent).toBe('Counting trips…');
+  });
+
+  /**
+   * The router may draw the page again some time after it was asked to go somewhere, so a second
+   * control can be turned on a page still drawn as it was before the first. Here the two are turned
+   * inside one update, which is that situation made certain.
+   */
+  it('keeps the first of two filter changes made before the page has redrawn', () => {
+    show('/trip-logs?types=3&states=done&page=4');
+
+    act(() => {
+      for (const facet of ['trip-facet-types', 'trip-facet-states']) {
+        const control = screen.getByTestId(facet);
+        fireEvent.mouseDown(control.querySelector('.ant-select-clear')!);
+      }
+    });
+
+    expect(lastList().types).toBeUndefined();
+    expect(lastList().states).toBeUndefined();
+    expect(lastList().page).toBe(1);
   });
 
   it('offers every option with what it would leave, translated where the client has the words', () => {

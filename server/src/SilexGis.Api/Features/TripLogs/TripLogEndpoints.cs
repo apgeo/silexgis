@@ -53,6 +53,13 @@ public static partial class TripLogEndpoints
                 + "left out so each option answers \u201cand this one too\u201d. Two callers get "
                 + "different numbers for the same option and both are right \u2014 these are "
                 + "counts of what that caller may read.");
+        trips.MapGet("/facets/values", FacetValuesAsync)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithSummary(
+                "The people or the areas (`facet` = `participant` or `area`) whose name holds `q`, "
+                + "each with the trips it would leave, under the same narrowings the listing takes. "
+                + "Finds only what the caller could already be offered as an option: anybody and "
+                + "anything else answers as a name nobody has.");
         trips.MapGet("/export", ExportAsync)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)

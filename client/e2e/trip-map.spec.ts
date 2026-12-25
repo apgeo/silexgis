@@ -105,3 +105,33 @@ test('the trip list hands its filter to the map, which turns the overlay on and 
   await tripsNode.locator('.ant-tree-checkbox').click();
   await expect(filters).toBeHidden({ timeout: 30_000 });
 });
+
+test('a word the list was searched by narrows the map too, and the panel says so and lets go of it', async ({
+  page,
+}) => {
+  await login(page);
+  await gotoRoute(page, '/trip-logs?from=1901-01-01&to=1901-12-31&q=nothingcalledthis');
+
+  const carried = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/v1/map/trip-logs'
+      && url.searchParams.get('search') === 'nothingcalledthis';
+  }, { timeout: 60_000 });
+  await page.getByTestId('trip-list-show-on-map').click();
+  await page.waitForURL(/\/map/, { timeout: 60_000 });
+  await carried;
+
+  const notice = page.getByTestId('map-trips-carried');
+  await expect(notice).toContainText('1 filter(s)', { timeout: 30_000 });
+
+  // Let go of, the window the map does have controls for stays.
+  const widened = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/v1/map/trip-logs'
+      && !url.searchParams.has('search')
+      && url.searchParams.get('from') === '1901-01-01';
+  }, { timeout: 30_000 });
+  await notice.getByRole('button', { name: 'Clear these' }).click();
+  await widened;
+  await expect(notice).toHaveCount(0);
+});

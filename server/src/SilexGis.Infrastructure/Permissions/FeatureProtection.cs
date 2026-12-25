@@ -292,6 +292,12 @@ public sealed class FeatureProtection(
         return [.. ids.Where(id => !exact.Contains(id))];
     }
 
+    /// <summary>
+    /// Records protected places this request was shown on an answer that asked the placement rule
+    /// inside its own statement, where this class never saw the rows.
+    /// </summary>
+    public void ShownExactly(int protectedPlaces) => reads?.Saw(protectedPlaces);
+
     /// <summary>Single-target variant for detail endpoints.</summary>
     public async Task<bool> ShouldRedactLinkAsync(
         AccessContext? ctx, Guid? targetFeatureId, CancellationToken ct = default)

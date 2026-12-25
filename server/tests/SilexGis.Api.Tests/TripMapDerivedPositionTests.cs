@@ -292,18 +292,18 @@ public sealed class TripMapDerivedPositionTests : IAsyncLifetime, IDisposable, I
     /// layer that quietly ignored half a filter would draw the answer to a question nobody asked.
     /// </summary>
     [Theory]
-    [InlineData("states=nonsense")]
-    [InlineData("visibilities=nonsense")]
-    [InlineData("types=nonsense")]
-    [InlineData("visibilities=authenticated,nonsense")]
-    public async Task An_unknown_filter_word_is_refused_with_a_code(string narrowing)
+    [InlineData("states=nonsense", "trip_log.state_invalid")]
+    [InlineData("visibilities=nonsense", "trip_log.visibility_invalid")]
+    [InlineData("types=nonsense", "trip_log.type_invalid")]
+    [InlineData("visibilities=authenticated,nonsense", "trip_log.visibility_invalid")]
+    public async Task An_unknown_filter_word_is_refused_with_a_code(string narrowing, string code)
     {
         var response = await reader.GetAsync(
             $"/api/v1/map/trip-logs?bbox={NearBbox}&from={PlacedDay}&to={PlacedDay}&{narrowing}");
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
-        problem.GetProperty("code").GetString().ShouldBe("map.invalid_trip_filter");
+        problem.GetProperty("code").GetString().ShouldBe(code);
     }
 
     /// <summary>The layer answers nobody who has not signed in.</summary>

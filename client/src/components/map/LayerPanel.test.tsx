@@ -11,6 +11,7 @@ import type {
   MapLayerInfo,
 } from '../../api/hooks.ts';
 import type { LibraryPhotoLoadState, LibraryPhotoLoadStates } from '../../map/libraryPhotoLayer.ts';
+import type { TripLayerFilter } from '../../map/tripLayer.ts';
 import LayerPanel from './LayerPanel.tsx';
 import type { FilterLayerRowInfo } from './FilterLayerRow.tsx';
 import { CENTERLINE_STATUS_ID } from './centerlineStatus.ts';
@@ -104,6 +105,9 @@ interface PanelOverrides {
   suspendedPhotoLibraries?: LibraryPhotoProvider[];
   visibleLibraryPhotoSources?: string[];
   centerlinesVisible?: boolean;
+  tripsVisible?: boolean;
+  tripFilter?: TripLayerFilter;
+  onTripFilterChange?: (filter: TripLayerFilter) => void;
   filterLayers?: FilterLayerRowInfo[];
   filterLayerCandidates?: { id: string; name: string }[];
   onAddFilterLayer?: (savedFilterId: string) => void;
@@ -155,7 +159,7 @@ function panel(overrides: PanelOverrides = {}) {
       onAddFilterLayer={overrides.onAddFilterLayer}
       centerlinesVisible={overrides.centerlinesVisible ?? false}
       onCenterlineLimitsChange={vi.fn()}
-      tripsVisible={false}
+      tripsVisible={overrides.tripsVisible ?? false}
       karstDensityVisible={false}
       karstDensityMode="density"
       onKarstDensityModeChange={() => {}}
@@ -163,9 +167,8 @@ function panel(overrides: PanelOverrides = {}) {
       onKarstDensityBandsChange={() => {}}
       karstIndexVisible={false}
       passageDepthVisible={false}
-      tripFilter={{}}
-      onTripFilterChange={vi.fn()}
-      unappliedTripFilters={0}
+      tripFilter={overrides.tripFilter ?? {}}
+      onTripFilterChange={overrides.onTripFilterChange ?? vi.fn()}
     />
   );
 }
@@ -698,5 +701,33 @@ describe('the cave-potential maps in the layer panel', () => {
 
     expect((screen.getByRole('checkbox', { name: 'Invented model' }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByTestId('cave-potential-status').textContent).toBe('Failed');
+  });
+});
+
+describe('the trips overlay in the layer panel', () => {
+  it('says which narrowings came from the list, and lets go of them without touching its own', () => {
+    const onTripFilterChange = vi.fn();
+    renderPanel({
+      tripsVisible: true,
+      tripFilter: { from: '2026-01-01', participantIds: ['p1'], search: 'coiba' },
+      onTripFilterChange,
+    });
+
+    expect(screen.getByTestId('map-trips-carried').textContent).toContain('2');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear these' }));
+    expect(onTripFilterChange).toHaveBeenCalledWith({
+      from: '2026-01-01',
+      to: undefined,
+      types: undefined,
+    });
+  });
+
+  it('says why nothing is drawn while the last day falls before the first', () => {
+    renderPanel({ tripsVisible: true, tripFilter: { from: '2026-06-02', to: '2026-06-01' } });
+
+    expect(screen.getByTestId('map-trips-window-inverted')).toBeTruthy();
+    // "No trips here" is a claim about the ground, and nothing was asked.
+    expect(screen.queryByTestId('map-trip-count')).toBeNull();
+    expect(screen.queryByTestId('map-trips-carried')).toBeNull();
   });
 });

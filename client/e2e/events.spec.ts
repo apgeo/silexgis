@@ -191,6 +191,10 @@ test('the event list narrows by title, by kind and by state, and a row opens its
     await page.getByTestId('event-search').locator('input').fill(`${stamp}`);
     await expect(rows).toHaveCount(2, { timeout: 15_000 });
 
+    // Both are still to come, so the nearer one leads.
+    await expect(rows.nth(0)).toContainText(training.title);
+    await expect(rows.nth(1)).toContainText(meeting.title);
+
     // By kind: the training evening alone.
     await chooseOption(page, page.getByTestId('event-kind-filter'), 'Training');
     await expect(rows).toHaveCount(1, { timeout: 15_000 });

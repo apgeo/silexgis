@@ -157,6 +157,30 @@ public static class TripRoleLinks
     }
 
     /// <summary>
+    /// The same pairs in a form a caller can go on composing: the members are assigned rather than
+    /// passed to a constructor, so the database can still be asked about one of them. For a caller
+    /// that joins the named features on and wants the reduction done in the statement.
+    /// </summary>
+    public static IQueryable<TripNaming> NamingsIn(SilexGisDbContext db, IQueryable<Guid> tripIds)
+    {
+        var roleIds = RoleIds(db);
+        return from tripMember in db.ResLinkMembers
+               where tripMember.EntityType == AttachedEntityType.TripLog
+                   && tripMember.EntityId != null
+                   && tripIds.Contains(tripMember.EntityId.Value)
+               join link in db.ResLinks on tripMember.ResLinkId equals link.Id
+               where link.RelationTypeId != null && roleIds.Contains(link.RelationTypeId.Value)
+               join featureMember in db.ResLinkMembers
+                   on tripMember.ResLinkId equals featureMember.ResLinkId
+               where featureMember.FeatureId != null
+               select new TripNaming
+               {
+                   TripId = tripMember.EntityId!.Value,
+                   FeatureId = featureMember.FeatureId!.Value,
+               };
+    }
+
+    /// <summary>
     /// The features any trip role names across a set of trips, as a subquery over the query that
     /// produced them. Ids repeat and a caller reduces them.
     /// </summary>
@@ -551,6 +575,14 @@ public static class TripRoleLinks
                 m => m.ResLinkId, l => l.Id, (m, l) => l.Id)
             .Distinct()
             .ToListAsync(ct);
+}
+
+/// <summary>One naming of a feature by a trip, as a query over them can still read it.</summary>
+public sealed class TripNaming
+{
+    public Guid TripId { get; init; }
+
+    public Guid FeatureId { get; init; }
 }
 
 /// <summary>One naming of a feature by a trip, without the role that did the naming.</summary>

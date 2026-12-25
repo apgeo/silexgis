@@ -223,8 +223,6 @@ export default function MapPage() {
   // What the trip overlay is asking for. Held here rather than only in the layer module so a
   // saved view can restore it and the panel can show what is currently being asked.
   const [tripFilter, setTripFilter] = useState<TripLayerFilter>({});
-  // How many of a carried listing filter's narrowings this overlay cannot ask about.
-  const [unappliedTripFilters, setUnappliedTripFilters] = useState(0);
   // Which neighbouring photo libraries are switched on, by the name the server gives each. A
   // list rather than a flag per product, so pointing this installation at a different library
   // needs no new state here and no new field in a saved view.
@@ -414,7 +412,7 @@ export default function MapPage() {
 
   useMapUrlRequests({
     searchParams, setSearchParams, requestedTrips, requestedModelId, requestedAreaId, setTripFilter,
-    setUnappliedTripFilters, setTripsVisible, setCaveViewModelId,
+    setTripsVisible, setCaveViewModelId,
   });
 
   // A model the reader may not see answers 404 rather than an empty result — a cave's models are
@@ -718,7 +716,6 @@ export default function MapPage() {
       passageDepthVisible={passageDepthVisible}
       tripFilter={tripFilter}
       onTripFilterChange={setTripFilter}
-      unappliedTripFilters={unappliedTripFilters}
       mapConfig={mapConfig}
       centerlineDetailZoom={centerlineDetailZoom}
       centerlineMaxPaths={centerlineMaxPaths}

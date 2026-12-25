@@ -295,6 +295,11 @@ public static partial class TripLogEndpoints
             return TypedResults.Unauthorized();
         }
 
+        if (DateWindows.Refusal(from, to) is { } inverted)
+        {
+            return inverted;
+        }
+
         // Lifecycle states arrive as the camelCase words the rest of the contract spells them
         // with, parsed here rather than by route binding: binding a bad word would answer with a
         // bare 400 carrying no code, and a client cannot tell that apart from any other refusal.
@@ -331,7 +336,7 @@ public static partial class TripLogEndpoints
         // therefore appear or drop a few hours early or late for a reader far from it, and that
         // is preferable to a per-reader answer nothing else in the application gives.
         //
-        // An explicit window is honoured as asked, backwards included. Every row here is a trip
+        // An explicit window is honoured as asked, the past included. Every row here is a trip
         // the caller is on and may already read, so widening it discloses nothing that was being
         // withheld; the same list then answers "what have I been on" without a second door.
         var windowStart = from ?? DateOnly.FromDateTime(DateTime.UtcNow);
