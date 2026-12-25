@@ -301,6 +301,13 @@ describe('the build workers page', () => {
       expect(screen.queryByTestId('pipeline-worker-token')).toBeNull();
       expect(document.body.textContent).not.toContain(TOKEN);
     }
+
+    // And the page itself, left and come back to.
+    cleanup();
+    show();
+    expect(screen.getByTestId('pipeline-workers-page')).toBeVisible();
+    expect(screen.queryByTestId('pipeline-worker-token')).toBeNull();
+    expect(document.body.textContent).not.toContain(TOKEN);
   });
 
   it('asks before the set-up is vouched for and before protected caves are switched on, and says what each means', async () => {
