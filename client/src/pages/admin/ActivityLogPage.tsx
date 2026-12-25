@@ -22,6 +22,7 @@ import type { ActivityEvent, ActivityGroup, AuditEntry } from '../../api/hooks.t
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import Button from '../../components/Button.tsx';
+import { referenceOf } from '../../api/errorReference.ts';
 import { entityLabelKey, humanize } from '../../components/history/historyModel.ts';
 import { labelledCells, STACKED_TABLE_CLASS } from '../../components/table/stackedOnPhone.ts';
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
@@ -42,7 +43,7 @@ import {
   type ActivityView,
   isNarrowed,
   paramsFromView,
-  referenceOf,
+  searchedWords,
   serverFilter,
   viewFromParams,
   viewOfGroup,
@@ -367,6 +368,10 @@ function entityName(type: string, t: Translate): string {
 
 function TargetCell({ event, onShow }: { event: ActivityEvent; onShow: (narrowed: Partial<ActivityView>) => void }) {
   const { t } = useTranslation();
+  const words = searchedWords(event);
+  if (words !== null) {
+    return <Typography.Text data-testid="activity-words">{t('activityLog.searchedFor', { words })}</Typography.Text>;
+  }
   if (!event.targetType && !event.targetKey) {
     return '—';
   }

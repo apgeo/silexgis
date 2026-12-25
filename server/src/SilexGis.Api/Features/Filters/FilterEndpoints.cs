@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Http.HttpResults;
+using SilexGis.Api.ActivityLog;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Filters;
@@ -77,6 +78,7 @@ public static class FilterEndpoints
 
     private static async Task<Results<Ok<FilterQueryResponse>, ProblemHttpResult>> QueryAsync(
         FilterQueryRequest request,
+        HttpContext http,
         FilterWorldRegistry registry,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
@@ -99,6 +101,8 @@ public static class FilterEndpoints
         {
             return ApiProblems.BadRequest("filter.malformed", "This filter could not be read.");
         }
+
+        ActivityItems.SearchedFor(http, ActivitySearches.WordsOf(document));
 
         // Validated against the vocabularies this caller may ask about, not against a global list.
         // A world absent from theirs is refused in the same words as a world that does not exist,

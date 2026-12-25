@@ -51,11 +51,19 @@ public sealed class ActivityRecorder(ActivitySwitches switches, ActivityQueue qu
             AccessKeyId: GuidOf(user.FindFirstValue(AccessKeySchemes.KeyIdClaim)));
     }
 
-    public static ActivityWhere Where(HttpContext context, ActivitySwitchSet set)
+    public ActivityWhere Where(HttpContext context, ActivitySwitchSet set)
     {
         var request = context.Request;
         var ip = set.NetworkAddress ? context.Connection.RemoteIpAddress : null;
         if (ip is { IsIPv4MappedToIPv6: true }) ip = ip.MapToIPv4();
+
+        // The shared visitor of a crowded address is one sitting; what each request says about its
+        // browser would otherwise make it as many as whoever is asking cares to invent.
+        if (context.User.Identity?.IsAuthenticated != true && visitors.IsCrowd(visitors.KeyFor(context)))
+        {
+            return new ActivityWhere(ActivityClient.Web, ip);
+        }
+
         var agent = set.BrowserDetails ? UserAgentReader.Read(request.Headers.UserAgent) : null;
         return new ActivityWhere(
             ClientOf(context.User, ActivityItems.ClientIdOf(context)),

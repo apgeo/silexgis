@@ -27,6 +27,7 @@ public sealed class ActivityCaptureTests : IAsyncLifetime, IDisposable, IClassFi
 {
     private const string Firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
 
+    private readonly string connectionString;
     private readonly SilexGisApiFactory full;
     private readonly SilexGisApiFactory basic;
     private readonly SilexGisApiFactory off;
@@ -36,6 +37,7 @@ public sealed class ActivityCaptureTests : IAsyncLifetime, IDisposable, IClassFi
 
     public ActivityCaptureTests(PostgresFixture postgres)
     {
+        connectionString = postgres.ConnectionString;
         full = new SilexGisApiFactory(postgres.ConnectionString,
             new Dictionary<string, string?> { ["ActivityLog:Profile"] = "Full" });
         basic = new SilexGisApiFactory(postgres.ConnectionString,
@@ -197,6 +199,82 @@ public sealed class ActivityCaptureTests : IAsyncLifetime, IDisposable, IClassFi
         kinds.ShouldBe([ActivityKind.Visit]);
     }
 
+    [Fact]
+    public async Task A_search_being_typed_is_kept_once_with_the_words_it_came_to()
+    {
+        using var viewer = await AuthHelper.BearerClientAsync(full, viewerEmail);
+        foreach (var typed in new[] { "avr", "avram", "avram i", "avra", "horea" })
+        {
+            (await viewer.GetAsync($"/api/v1/cavers?search={Uri.EscapeDataString(typed)}")).EnsureSuccessStatusCode();
+        }
+
+        // The next page of the same results, and a filter's own words, which travel in its body.
+        (await viewer.GetAsync("/api/v1/cavers?search=horea&page=2")).EnsureSuccessStatusCode();
+        using var filtered = await viewer.PostAsync("/api/v1/filters/query", new StringContent(
+            """{"document":{"version":1,"scope":[{"world":"feature","where":{"node":"condition","field":"name","op":"contains","values":[{"type":"text","value":"urs"}]}}]}}""",
+            Encoding.UTF8, "application/json"));
+        filtered.StatusCode.ShouldBe(HttpStatusCode.OK, await filtered.Content.ReadAsStringAsync());
+
+        var words = await SearchesAsync(full, viewer);
+        words.ShouldContain("avram i");
+        words.ShouldContain("urs");
+        words.ShouldContain("horea");
+        words.ShouldNotContain("avr");
+        words.ShouldNotContain("avra");
+        words.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Search_words_are_not_kept_when_their_switch_is_off()
+    {
+        using var viewer = await AuthHelper.BearerClientAsync(basic, viewerEmail);
+        (await viewer.GetAsync("/api/v1/cavers?search=closani")).EnsureSuccessStatusCode();
+
+        (await SearchesAsync(basic, viewer)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("  peștera  ", "peștera")]
+    [InlineData("a\u0000b", "a b")]
+    [InlineData("\u0001 ", null)]
+    [InlineData("", null)]
+    public void Searched_words_are_one_clean_line(string typed, string? kept) =>
+        SilexGis.Api.ActivityLog.ActivitySearches.WordsOf(typed).ShouldBe(kept);
+
+    [Fact]
+    public void Searched_words_are_cut_between_characters_never_inside_one()
+    {
+        var kept = SilexGis.Api.ActivityLog.ActivitySearches.WordsOf(new string('a', 199) + "🦇🦇");
+        kept.ShouldBe(new string('a', 199));
+    }
+
+    [Fact]
+    public async Task One_address_is_told_apart_into_so_many_visitors_and_no_more()
+    {
+        using var host = new SilexGisApiFactory(
+            connectionString, new Dictionary<string, string?> { ["ActivityLog:Profile"] = "Full" });
+        using var anonymous = host.CreateClient();
+        var run = Guid.NewGuid().ToString("N")[..12];
+        const int limit = SilexGis.Api.ActivityLog.ActivityVisitors.VisitorsPerAddress;
+        for (var i = 0; i < limit + 10; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/config");
+            request.Headers.Add("X-SilexGis-Visitor", $"{run}{i:0000}");
+            request.Headers.UserAgent.ParseAdd($"Script/{i}.0");
+            (await anonymous.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        await host.Services.GetRequiredService<ActivityQueue>().FlushAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        (await db.ActivitySessions.CountAsync(s => s.VisitorKey!.StartsWith(run))).ShouldBe(limit);
+        // The rest are one visitor of that address, who opened the page once.
+        var crowd = await db.ActivitySessions.AsNoTracking().Where(s => s.VisitorKey!.StartsWith("crowd-")).ToListAsync();
+        var shared = crowd.ShouldHaveSingleItem();
+        (await db.ActivityEvents.CountAsync(e => e.SessionId == shared.Id)).ShouldBe(1);
+    }
+
     [Theory]
     [InlineData(500, ActivityKind.Failed)]
     [InlineData(401, null)]
@@ -276,6 +354,21 @@ public sealed class ActivityCaptureTests : IAsyncLifetime, IDisposable, IClassFi
             await db.ActivityOperations.Where(o => o.Id == e.OperationId).Select(o => o.Name).SingleAsync(),
             session,
             await db.ActivityContexts.AsNoTracking().SingleAsync(c => c.Id == session.ContextId));
+    }
+
+    private static async Task<List<string>> SearchesAsync(SilexGisApiFactory host, HttpClient client)
+    {
+        host.Services.GetRequiredService<SilexGis.Api.ActivityLog.ActivitySearches>().SettleAll();
+        await host.Services.GetRequiredService<ActivityQueue>().FlushAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var signIn = SignInOf(client);
+        var kept = await db.ActivityEvents.AsNoTracking()
+            .Where(e => e.Kind == ActivityKind.Search
+                && db.ActivitySessions.Any(s => s.Id == e.SessionId && s.SignInSession == signIn))
+            .Select(e => e.Data!).ToListAsync();
+        return [.. kept.Select(d => JsonDocument.Parse(d).RootElement.GetProperty("words").GetString()!)];
     }
 
     private static async Task<int> CountAsync(SilexGisApiFactory host, string trace)

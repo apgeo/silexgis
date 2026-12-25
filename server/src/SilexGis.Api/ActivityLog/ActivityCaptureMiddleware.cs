@@ -28,6 +28,7 @@ public static class ActivityItems
     private const string SignInSession = "SilexGis.Activity.SignInSession";
     private const string ClientId = "SilexGis.Activity.ClientId";
     private const string Operation = "SilexGis.Activity.Operation";
+    private const string Words = "SilexGis.Activity.Words";
 
     /// <summary>
     /// Says what a request was when its route and its answer cannot: a sign-in is a token
@@ -48,6 +49,14 @@ public static class ActivityItems
 
     /// <summary>Names the account a request acted for before it is signed in, without marking what it was.</summary>
     public static void ForAccount(HttpContext context, Guid account) => context.Items[Account] = account;
+
+    /// <summary>
+    /// Gives the words a request searched for, where they are in its body rather than its address.
+    /// Whether they are kept is the switches' business, not the caller's.
+    /// </summary>
+    public static void SearchedFor(HttpContext context, string? words) => context.Items[Words] = words;
+
+    internal static string? WordsOf(HttpContext context) => context.Items[Words] as string;
 
     internal static ActivityKind? KindOf(HttpContext context) => context.Items[Kind] as ActivityKind?;
 
@@ -73,6 +82,7 @@ public static class ActivityItems
 public sealed partial class ActivityCaptureMiddleware(
     RequestDelegate next,
     ActivityRecorder recorder,
+    ActivitySearches searches,
     TimeProvider time,
     ILogger<ActivityCaptureMiddleware> logger)
 {
@@ -80,6 +90,7 @@ public sealed partial class ActivityCaptureMiddleware(
     // every hour or so, and one row a day says all there is to say about that.
     private static readonly TimeSpan VisitWindow = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan FeedWindow = TimeSpan.FromDays(1);
+    private const string FeedOperation = "calendarFeedGet";
 
     private readonly ConcurrentDictionary<Endpoint, RouteFacts?> routes = new();
     private readonly ConcurrentDictionary<(ActivityWho Who, string Operation, Guid? Id, string? Key), DateTimeOffset> visits = new();
@@ -135,6 +146,19 @@ public sealed partial class ActivityCaptureMiddleware(
             routeClass = ActivityRouteClass.Sensitive;
         }
 
+        if (set.SearchWords && status < 400 && SearchedWords(context, routeClass) is { } words)
+        {
+            searches.Heard(words, new ActivityRecord(
+                at, recorder.Who(context), recorder.Where(context, set), ActivityKind.Search, operation)
+            {
+                Tab = ActivityRecorder.TabOf(context),
+                TargetType = route?.TargetType,
+                Status = (short)status,
+                DurationMs = (int)Math.Min(elapsed.TotalMilliseconds, int.MaxValue),
+                TraceId = ActivityRecorder.TraceIdOf(context),
+            });
+        }
+
         if (Decide(routeClass, status, set, marked) is not { } kind)
         {
             return;
@@ -146,7 +170,18 @@ public sealed partial class ActivityCaptureMiddleware(
             return;
         }
 
-        recorder.Record(new ActivityRecord(at, who, ActivityRecorder.Where(context, set), kind, operation)
+        // Somebody not signed in who is turned away and keeps asking is one row in a while, not one
+        // per attempt: being refused costs them nothing, and must not cost the log a row each time.
+        // Asking too often is the same act whatever was asked for.
+        if (who.VisitorKey is not null
+            && (status == StatusCodes.Status429TooManyRequests
+                ? SeenLately(who, $"{operation}:{status}", null, null, at)
+                : kind == ActivityKind.Refused && SeenLately(who, $"{operation}:{status}", targetId, targetKey, at)))
+        {
+            return;
+        }
+
+        recorder.Record(new ActivityRecord(at, who, recorder.Where(context, set), kind, operation)
         {
             Tab = ActivityRecorder.TabOf(context),
             TargetType = route?.TargetType,
@@ -158,6 +193,24 @@ public sealed partial class ActivityCaptureMiddleware(
             TraceId = ActivityRecorder.TraceIdOf(context),
             ChangeSetId = context.RequestServices.GetService<IChangeContext>()?.WrittenChangeSetId,
         });
+    }
+
+    /// <summary>
+    /// The words a signed-in account's read searched for: what its handler named, or the address's
+    /// <c>q</c> or <c>search</c>, which is what every list and search box here calls them. A visitor's
+    /// are not kept: the pages they reach are kept as visits, and nothing says who typed them.
+    /// </summary>
+    private static string? SearchedWords(HttpContext context, ActivityRouteClass routeClass)
+    {
+        if (context.User.Identity?.IsAuthenticated != true
+            || routeClass is not (ActivityRouteClass.Read or ActivityRouteClass.ReadShaped or ActivityRouteClass.Sensitive))
+        {
+            return null;
+        }
+
+        if (ActivityItems.WordsOf(context) is { } named) return named;
+        var query = context.Request.Query;
+        return ActivitySearches.WordsOf(query.TryGetValue("q", out var q) ? q.ToString() : query["search"].ToString());
     }
 
     /// <summary>
@@ -220,18 +273,23 @@ public sealed partial class ActivityCaptureMiddleware(
 
     private bool SeenLately(ActivityWho who, string operation, Guid? id, string? key, DateTimeOffset at)
     {
-        var window = operation == "calendarFeedGet" ? FeedWindow : VisitWindow;
+        var window = operation == FeedOperation ? FeedWindow : VisitWindow;
         var seen = (who, operation, id, key);
         if (visits.TryGetValue(seen, out var last) && at - last < window) return true;
         visits[seen] = at;
 
-        // Kept small: what is older than the longest window can no longer hold a visit back.
+        // Kept small: what is older than its window can no longer hold anything back, and past that
+        // a few rows written twice are a better loss than a table that grows with every caller.
         if (visits.Count > 20_000)
         {
-            foreach (var old in visits.Where(v => at - v.Value > FeedWindow).Select(v => v.Key).ToList())
+            foreach (var old in visits
+                .Where(v => at - v.Value > (v.Key.Operation == FeedOperation ? FeedWindow : VisitWindow))
+                .Select(v => v.Key).ToList())
             {
                 visits.TryRemove(old, out _);
             }
+
+            if (visits.Count > 20_000) visits.Clear();
         }
 
         return false;
