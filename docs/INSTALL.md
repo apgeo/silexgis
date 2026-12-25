@@ -2066,14 +2066,17 @@ tiles it once a worker is there. The same two notes as for the terrain worker ap
 turning it off again means stopping the `scans-worker` service **and** removing
 `SILEXGIS__Scans__ProcessingEnabled` from `.env`.
 
-**Restarts.** Restarting or updating the *application* does not cost a scan its work: the worker goes
-on with the step it is on, and the application, once it is back, waits for that same step or takes the
-answer that came meanwhile, and carries on from there. The step's time limit counts from when it was
-handed over, so it runs on while the application is away. Restarting the *worker* loses the step it
-was on: when it is back, the application has the step done once more by itself, and if the worker is
-stopped in it a second time the upload fails, says so, and can be run again with *Rerun* — which keeps
-the steps that were finished. What a run that ended badly leaves in the shared directories is removed
-by the application within about a minute, or as soon as the scan it is working on is done.
+**Restarts.** Restarting or updating the *application* does not cost a scan its work: the worker
+goes on with the step it is on, and the application, once it is back, waits for that same step or
+takes the answer that came meanwhile, and carries on from there. The step's time limit counts from
+when it was handed over, so it runs on while the application is away. The same holds when the
+*database* is away for a while: the run is taken up again by itself within a few minutes. At the
+tenth such interruption of one run, of either kind, the upload fails and says so. Restarting the
+*worker* loses the step it was on: when it is back, the application has the step done once more by
+itself, and if the worker is stopped in it a second time the upload fails, says so, and can be run
+again with *Rerun* — which keeps the steps that were finished. What a run that ended badly leaves in
+the shared directories is removed by the application within about a minute, or as soon as the scan
+it is working on is done.
 
 **Beside other work.** Scans have a line of their own in the application's queue: a scan waits for the
 scans before it and for nothing else, and a terrain build no longer waits behind a scan or a scan

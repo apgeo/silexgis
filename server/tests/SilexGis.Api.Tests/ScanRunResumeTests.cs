@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Entities;
@@ -592,9 +593,10 @@ public sealed class ScanRunResumeTests(PostgresFixture postgres) : IAsyncLifetim
     // The stride is how many statements apart the stops are. 1 stops at every one of them, some
     // minutes' work, and is what to set it to for once after a change to the order a run writes in.
     [Theory]
-    [InlineData(false, 7)]
-    [InlineData(true, 29)]
-    public async Task A_run_stopped_at_any_statement_of_its_own_ends_as_one_that_was_not_stopped(bool recording, int stride)
+    [InlineData(false, 7, false)]
+    [InlineData(true, 29, false)]
+    [InlineData(false, 7, true)]
+    public async Task A_run_cut_short_at_any_statement_of_its_own_ends_as_one_that_was_not(bool recording, int stride, bool databaseAway)
     {
         string[] asked = recording
             ? [
@@ -617,11 +619,14 @@ public sealed class ScanRunResumeTests(PostgresFixture postgres) : IAsyncLifetim
             bench.Worker.Steps.Clear();
             await bench.RerunAsync(id, new { fromStep = asked[0] });
             var jobId = await bench.QueuedJobAsync(id);
-            var stoppedAt = await bench.RunUntilAsync(id, (_, count) => count == at);
+            var stoppedAt = databaseAway ? await FailAtAsync(id, jobId, at) : await bench.RunUntilAsync(id, (_, count) => count == at);
             if (stoppedAt is not null)
             {
                 stops++;
-                await bench.RunAsync(id);
+                if (await bench.ReadAsync(db => db.ProcessingJobs.AnyAsync(j => j.Id == jobId && j.Status == ProcessingJobStatus.Queued)))
+                {
+                    await bench.RunAsync(id);
+                }
             }
 
             var where = $"stopped at statement {at}: {stoppedAt}";
@@ -640,6 +645,33 @@ public sealed class ScanRunResumeTests(PostgresFixture postgres) : IAsyncLifetim
         }
 
         stops.ShouldBeGreaterThan(3);
+    }
+
+    /// <summary>
+    /// Runs an upload's job with one statement of it failing because the database does not answer. The
+    /// job is back in the queue afterwards, unless the run did without the statement. Answers the
+    /// statement, or null when the run ended without coming to that number.
+    /// </summary>
+    private async Task<string?> FailAtAsync(Guid id, long jobId, int at)
+    {
+        string? failed = null;
+        try
+        {
+            await bench.RunWatchedAsync(id, (statement, count) =>
+            {
+                if (count == at)
+                {
+                    failed = statement;
+                    throw new NpgsqlException("the database did not answer", new TimeoutException());
+                }
+            });
+        }
+        catch (Exception e) when (JobRetry.IsPassingOfDatabase(e))
+        {
+            await bench.ReturnToQueueAsync(jobId);
+        }
+
+        return failed;
     }
 
     [Fact]

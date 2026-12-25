@@ -49,6 +49,23 @@ public static class JobRetry
         !ct.IsCancellationRequested && MayRetry(job.Attempts, failure);
 
     /// <summary>
+    /// Whether a failure is the database being out of reach or giving up for the moment, and not one of
+    /// the others <see cref="IsPassing"/> lets pass, such as a service that did not answer.
+    /// </summary>
+    public static bool IsPassingOfDatabase(Exception failure)
+    {
+        for (var cause = failure; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is NpgsqlException)
+            {
+                return IsPassing(failure);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Whether a failure is of the surroundings rather than of the work: a transient database
     /// error, a timeout, a connection that could not be made or was dropped, a service answering
     /// that it is unavailable, and an I/O error that is not about the input.

@@ -98,6 +98,11 @@ public class SurveyUploadPipelineHandler(
     /// </summary>
     public virtual string Kind => ProcessingJobKinds.SurveyUploadPipeline;
 
+    /// <summary>A compile starts over from nothing, so a survey archive's run is not repeated by itself.</summary>
+    public virtual bool RetriesPassingFailures => false;
+
+    public virtual bool RunsAgainAfter(ProcessingJob job, Exception failure, CancellationToken ct) => false;
+
     /// <summary>
     /// A run given up by the queue fails its upload, where it had got to, and tells the uploader —
     /// the notice a failed run sends, because the job names no requester and the queue's own notice
@@ -292,6 +297,14 @@ public class SurveyUploadPipelineHandler(
         {
             // The job did what was asked of it, so it ends as done and not as failed.
             await StopScanAsync(scan!, upload, stage, ct);
+        }
+        catch (Exception e) when (RunsAgainAfter(job, e, ct))
+        {
+            // Nothing is written about it, neither on the step nor on the upload, which goes on being
+            // processed: the queue puts the job back, and the run is taken up where it is now.
+            logger.LogWarning(
+                "Survey upload {UploadId} lost the database at {Stage}; its run is taken up again shortly", upload.Id, stage);
+            throw;
         }
         catch (SurveyPipelineException e)
         {

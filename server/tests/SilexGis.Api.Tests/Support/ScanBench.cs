@@ -52,6 +52,11 @@ internal sealed class ScanBench : IAsyncDisposable
 
     public string HandoffRoot => Path.Combine(filesRoot, "handoff");
 
+    /// <summary>The files of one extension in the store, the hand-off directory left out.</summary>
+    public string[] StoredFiles(string extension) =>
+        [.. Directory.GetFiles(filesRoot, "*" + extension, SearchOption.AllDirectories)
+            .Where(f => !f.StartsWith(HandoffRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))];
+
     /// <summary>The job directories there are now.</summary>
     public string[] JobDirectories => Directory.GetDirectories(Path.Combine(HandoffRoot, "jobs"));
 
@@ -322,9 +327,20 @@ internal sealed class ScanBench : IAsyncDisposable
             .SetProperty(j => j.LeaseExpiresAt, (DateTimeOffset?)null)));
 
     /// <summary>Starts a worker of the queue as the application starts it, until it is disposed.</summary>
-    public async Task<IAsyncDisposable> StartWorkerAsync<T>()
+    /// <param name="before">Told of each statement of the worker's own as it is about to be sent.</param>
+    public async Task<IAsyncDisposable> StartWorkerAsync<T>(Action<string>? before = null)
         where T : BackgroundService
     {
+        if (before is not null)
+        {
+            // Seen by what this method starts from here on, and by nothing its caller does.
+            stopper.Watch(new RunStopper.Watched(new CancellationTokenSource(), (statement, _) =>
+            {
+                before(statement);
+                return false;
+            }));
+        }
+
         var worker = ActivatorUtilities.CreateInstance<T>(Factory.Services);
         await worker.StartAsync(CancellationToken.None);
         return new RunningWorker(worker);

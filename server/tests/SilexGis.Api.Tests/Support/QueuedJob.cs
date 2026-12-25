@@ -99,6 +99,13 @@ internal static class QueuedJob
         }
         catch (Exception e)
         {
+            if (handler.RunsAgainAfter(job, e, ct))
+            {
+                // As the worker does, which puts such a job back through a context of its own: what
+                // the attempt left half done on this one is not saved.
+                db.ChangeTracker.Clear();
+            }
+
             KeepTracked(db, job);
             job.Status = ProcessingJobStatus.Failed;
             job.Error = e.Message.Length <= 4000 ? e.Message : e.Message[..4000];

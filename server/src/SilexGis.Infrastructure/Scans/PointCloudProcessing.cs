@@ -1183,6 +1183,7 @@ public sealed class PointCloudProcessing(
 
         var earlier = await db.ScanArtifacts.Where(a => a.SurveyUploadId == upload.Id && a.StepId == step.StepId).ToListAsync(ct);
         var named = new HashSet<ScanArtifactKind>();
+        await using var unnamed = new UnnamedFiles(fileStore, logger);
 
         foreach (var output in result.Outputs)
         {
@@ -1228,7 +1229,7 @@ public sealed class PointCloudProcessing(
                 // Stored from the same open file that was measured and digested, so nothing put at
                 // the name in between is what gets kept.
                 read.Position = 0;
-                storagePath = await fileStore.SaveAsync(read, "." + format, ct);
+                storagePath = unnamed.Add(await fileStore.SaveAsync(read, "." + format, ct));
             }
             catch (ScanHandoffTamperedException e)
             {
@@ -1276,6 +1277,7 @@ public sealed class PointCloudProcessing(
             {
                 await db.SaveChangesAsync(token);
                 replaced = await RemoveReplacedRowsAsync(model, earlier, made, token);
+                unnamed.Named();
             },
             ct);
         await DeleteReplacedFilesAsync(replaced, step.StepId);

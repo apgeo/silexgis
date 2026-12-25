@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
@@ -86,6 +87,155 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         await ScanBench.UntilAsync(
             async () => (await UploadAsync(id)).Status is not (SurveyUploadStatus.Queued or SurveyUploadStatus.Running), "the run did not end");
         (await UploadAsync(id)).Status.ShouldBe(ends);
+    }
+
+    // ---- a database away for a moment ----
+
+    /// <summary>What a run writes once the worker has finished the step, and before the step counts as done.</summary>
+    public enum Storing
+    {
+        /// <summary>What the worker's program said, on the upload.</summary>
+        WhatTheToolSaid,
+
+        /// <summary>The products' rows, their bytes being in the store already.</summary>
+        TheProducts,
+
+        /// <summary>The end of the step, the products being recorded already.</summary>
+        TheStepsEnd,
+    }
+
+    [Theory(Timeout = 120_000)]
+    [InlineData(Storing.WhatTheToolSaid)]
+    [InlineData(Storing.TheProducts)]
+    [InlineData(Storing.TheStepsEnd)]
+    public async Task A_finished_step_is_kept_when_the_database_goes_away_while_it_is_stored(Storing when)
+    {
+        var id = await bench.SendCloudAsync();
+        var jobId = await bench.QueuedJobAsync(id);
+        var tiling = bench.Worker.Hold(Py3dtilesTileStep.StepId);
+        var failures = 0;
+        var over = false;
+        await using var scans = await bench.StartWorkerAsync<ScanJobWorker>(statement =>
+        {
+            if (Volatile.Read(ref over) && statement.Contains(StatementOf(when), StringComparison.Ordinal) && failures++ == 0)
+            {
+                throw Away();
+            }
+        });
+        var directory = await tiling.Reached;
+        await UntilTheRunWaitsAsync(id);
+        Volatile.Write(ref over, true);
+        tiling.Release();
+        await ScanBench.UntilAsync(async () => (await JobAsync(jobId)).NotBefore is not null, "the job was not put back");
+
+        // The hours the worker spent are still there, and nobody is told anything.
+        failures.ShouldBe(1);
+        var waiting = await JobAsync(jobId);
+        (waiting.Status, waiting.Attempts).ShouldBe((ProcessingJobStatus.Queued, 1));
+        File.Exists(Path.Combine(directory, "result.json")).ShouldBeTrue();
+        (await bench.StepRunsAsync(id))[^1].Status.ShouldBe(ScanStepRunStatus.Running);
+        var upload = await UploadAsync(id);
+        (upload.Status, upload.ErrorCode).ShouldBe((SurveyUploadStatus.Running, null));
+
+        await AtOnceAsync(jobId);
+        await ScanBench.UntilAsync(async () => (await JobAsync(jobId)).Status == ProcessingJobStatus.Succeeded, "the run was not taken up again");
+        (await UploadAsync(id)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
+        bench.Worker.Steps.ShouldBe([PointCloudEstimateStep.StepId, Py3dtilesTileStep.StepId]);
+        (await bench.StepRunsAsync(id)).Select(r => (r.StepId, r.Status)).ShouldBe(
+            [(PointCloudEstimateStep.StepId, ScanStepRunStatus.Succeeded), (Py3dtilesTileStep.StepId, ScanStepRunStatus.Succeeded)]);
+        var tiles = (await bench.ArtefactsAsync(id)).Where(a => a.Kind == ScanArtifactKind.PointCloudTiles).ShouldHaveSingleItem();
+        (await bench.ReadAsync(db => db.StoredFiles.CountAsync(f => f.StoragePath.EndsWith(".zip")
+            && db.ScanArtifacts.Any(a => a.SurveyUploadId == id && a.FileId == f.Id)))).ShouldBe(1);
+        bench.StoredFiles(".zip").ShouldHaveSingleItem();
+        tiles.SizeBytes.ShouldBe(ScanBench.Tiles.LongLength);
+        bench.JobDirectories.ShouldBeEmpty();
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task A_connection_the_database_ends_in_the_middle_of_a_write_is_one_of_those_moments()
+    {
+        var id = await bench.SendCloudAsync();
+        var jobId = await bench.QueuedJobAsync(id);
+        var ended = 0;
+        await using var scans = await bench.StartWorkerAsync<ScanJobWorker>(statement =>
+        {
+            if (bench.Worker.Taken > 0 && statement.Contains("INSERT INTO scan_artifacts", StringComparison.Ordinal) && ended++ == 0)
+            {
+                // As a database that is restarted does it, to whoever is in a transaction.
+                using var other = new NpgsqlConnection(postgres.ConnectionString);
+                other.Open();
+                using var end = new NpgsqlCommand(
+                    """
+                    SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+                    WHERE datname = current_database() AND pid <> pg_backend_pid() AND state = 'idle in transaction'
+                    """, other);
+                end.ExecuteScalar().ShouldBe(1L);
+            }
+        });
+        await ScanBench.UntilAsync(async () => (await JobAsync(jobId)).NotBefore is not null, "the job was not put back");
+        (await UploadAsync(id)).Status.ShouldBe(SurveyUploadStatus.Running);
+
+        await AtOnceAsync(jobId);
+        await ScanBench.UntilAsync(async () => (await UploadAsync(id)).Status == SurveyUploadStatus.Succeeded, "the scan was not finished");
+        bench.Worker.Steps.ShouldBe([PointCloudEstimateStep.StepId, Py3dtilesTileStep.StepId]);
+    }
+
+    [Fact(Timeout = 120_000)]
+    public async Task A_database_that_goes_away_every_time_ends_the_run_as_failed_and_says_so_once()
+    {
+        var told = await FailureNoticesAsync();
+        var id = await bench.SendCloudAsync();
+        var jobId = await bench.QueuedJobAsync(id);
+        await bench.ReadAsync(db => db.ProcessingJobs.Where(j => j.Id == jobId)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Attempts, ScanJobWorker.LostRunnersAllowed - 2)));
+        var failures = 0;
+        await using var scans = await bench.StartWorkerAsync<ScanJobWorker>(statement =>
+        {
+            if (bench.Worker.Taken > 0 && statement.Contains("INSERT INTO scan_artifacts", StringComparison.Ordinal))
+            {
+                failures++;
+                throw Away();
+            }
+        });
+        await ScanBench.UntilAsync(async () => (await JobAsync(jobId)).NotBefore is not null, "the job was not put back");
+        (await FailureNoticesAsync()).ShouldBe(told);
+
+        await AtOnceAsync(jobId);
+        await ScanBench.UntilAsync(async () => (await JobAsync(jobId)).Status == ProcessingJobStatus.Failed, "the run was not ended");
+        failures.ShouldBe(2);
+        (await JobAsync(jobId)).Attempts.ShouldBe(ScanJobWorker.LostRunnersAllowed);
+        var upload = await UploadAsync(id);
+        (upload.Status, upload.ErrorCode).ShouldBe((SurveyUploadStatus.Failed, SurveyPipelineFailures.Unexpected));
+        (await bench.StepRunsAsync(id)).ShouldHaveSingleItem().Status.ShouldBe(ScanStepRunStatus.Failed);
+        (await FailureNoticesAsync()).ShouldBe(told + 1);
+        bench.JobDirectories.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Only_a_scans_run_and_only_for_the_database_is_taken_up_again_by_itself()
+    {
+        using var scope = bench.Factory.Services.CreateScope();
+        var handlers = scope.ServiceProvider.GetServices<IProcessingJobHandler>().ToList();
+        var scan = handlers.Single(h => h.Kind == ProcessingJobKinds.PointCloudPipeline);
+        var compile = handlers.Single(h => h.Kind == ProcessingJobKinds.SurveyUploadPipeline);
+        var often = Tried(ScanJobWorker.LostRunnersAllowed - 1);
+
+        scan.RunsAgainAfter(often, Away(), CancellationToken.None).ShouldBeTrue();
+        scan.RunsAgainAfter(often, new DbUpdateException("not saved", Away()), CancellationToken.None).ShouldBeTrue();
+        scan.RunsAgainAfter(Tried(ScanJobWorker.LostRunnersAllowed), Away(), CancellationToken.None).ShouldBeFalse();
+        scan.RunsAgainAfter(often, Away(), new CancellationToken(canceled: true)).ShouldBeFalse();
+
+        // Neither another passing failure nor a database that has answered, and said no.
+        scan.RunsAgainAfter(often, new IOException("disk full"), CancellationToken.None).ShouldBeFalse();
+        scan.RunsAgainAfter(often, new TimeoutException(), CancellationToken.None).ShouldBeFalse();
+        scan.RunsAgainAfter(
+            often, new DbUpdateException("not saved", new PostgresException("duplicate", "ERROR", "ERROR", PostgresErrorCodes.UniqueViolation)), CancellationToken.None)
+            .ShouldBeFalse();
+
+        compile.RetriesPassingFailures.ShouldBeFalse();
+        compile.RunsAgainAfter(Tried(1), Away(), CancellationToken.None).ShouldBeFalse();
+
+        static ProcessingJob Tried(int attempts) => new() { Kind = ProcessingJobKinds.PointCloudPipeline, Payload = "{}", Attempts = attempts };
     }
 
     [Fact]
@@ -297,6 +447,24 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         File.WriteAllText(Path.Combine(directory, "input.laz"), "invented");
         return directory;
     }
+
+    /// <summary>What the database's driver says when the database does not answer.</summary>
+    private static NpgsqlException Away() => new("the database did not answer", new TimeoutException());
+
+    private static string StatementOf(Storing when) => when switch
+    {
+        Storing.WhatTheToolSaid => "log_tail",
+        Storing.TheProducts => "INSERT INTO scan_artifacts",
+        _ => "UPDATE scan_step_runs",
+    };
+
+    /// <summary>Until the step's request is with the worker, so that no write of the step's beginning is still to come.</summary>
+    private Task UntilTheRunWaitsAsync(Guid id) => ScanBench.UntilAsync(
+        async () => (await bench.StepRunsAsync(id))[^1] is { StepId: Py3dtilesTileStep.StepId, DeadlineAt: not null }, "the step was not handed over");
+
+    /// <summary>Ends the pause a job that was put back waits out.</summary>
+    private Task AtOnceAsync(long job) => bench.ReadAsync(db => db.ProcessingJobs.Where(j => j.Id == job)
+        .ExecuteUpdateAsync(s => s.SetProperty(j => j.NotBefore, (DateTimeOffset?)null)));
 
     private async Task SweepAsync()
     {

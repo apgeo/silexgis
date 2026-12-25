@@ -96,6 +96,7 @@ public sealed class ScanSurfaceSaving(
         string storagePath;
         long size;
         string sha256;
+        await using var unnamed = new UnnamedFiles(fileStore, logger);
         await using (var placedFile = new FileStream(
             placedPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81_920, FileOptions.DeleteOnClose))
         {
@@ -114,7 +115,7 @@ public sealed class ScanSurfaceSaving(
             size = placedFile.Length;
             sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(placedFile, ct));
             placedFile.Position = 0;
-            storagePath = await fileStore.SaveAsync(placedFile, ".stl", ct);
+            storagePath = unnamed.Add(await fileStore.SaveAsync(placedFile, ".stl", ct));
         }
 
         var stem = FileFormats.FitFileName(upload.SurveyTitle);
@@ -166,6 +167,8 @@ public sealed class ScanSurfaceSaving(
                     model.IsCurrent = false;
                     await db.SaveChangesAsync(token);
                 }
+
+                unnamed.Named();
             });
         upload.Options = stripped;
 
