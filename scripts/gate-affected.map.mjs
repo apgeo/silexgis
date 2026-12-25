@@ -255,7 +255,7 @@ export const groups = {
     // A job's lease, its renewal, the sweep that takes lost jobs back, and the attempt ceiling.
     'JobLeaseTests',
     // The lanes, and the scans' own: how often a lost run is taken up, and what is cleared up after it.
-    'JobQueueLaneTests', 'ScanLaneTests',
+    'JobQueueLaneTests', 'ScanLaneTests', 'ScansAtOnceTests',
   ],
   map: [
     // Which of a cave's meshes it is drawn by is one rule, read here and by the render bundle.
@@ -513,6 +513,8 @@ export const groups = {
     'ScanRunResumeTests', 'ScanRunStopTests', 'ScanRunWatchTests', 'ScanRequestParityTests',
     // Their own line in the queue, what a lost run leaves behind, and a removal that asks a scan to stop.
     'ScanLaneTests',
+    // One or two of them processed at once, taking turns with a worker and with the room.
+    'ScansAtOnceTests',
     // The real compiler in its sandbox, where the machine has it.
     'SurveyUploadTherionTests',
     // A version's page saying a repository's publication took its model over.
@@ -641,6 +643,8 @@ export const groups = {
   storage: [
     'StorageRoomTests', 'StorageAlertTests', 'StorageReportTests', 'SurveyUploadPointCloudTests',
     'SurveyUploadPointCloudWorkerTests', 'UploadLimitsAndResumeTests', 'SyncStagedUploadTests', 'OptionsDocumentationTests',
+    // A scan's step that fits by itself and not beside another scan's.
+    'ScansAtOnceTests',
   ],
   // The administrators' test-data generator: its switch, its runs and their removal, and the
   // guards that hold it to the schema and to the job and option registries it joins.

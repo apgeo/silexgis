@@ -121,6 +121,13 @@ public abstract class ProcessingJobWorkerBase(
     }
 
     /// <summary>
+    /// Claims the job this worker does next, or answers null when there is none it may start now. A
+    /// lane whose jobs have more to say about that than their age overrides it.
+    /// </summary>
+    protected virtual Task<long?> ClaimNextAsync(SilexGisDbContext db, TimeSpan lease, CancellationToken ct) =>
+        JobsSql.ClaimNextAsync(db, lane, lease, ct);
+
+    /// <summary>
     /// Takes the next ready job of this worker's lane and runs it; false when none was ready. What
     /// one turn of the poll does — open to a subclass so a test can drive a lane of its own a turn
     /// at a time instead of waiting on the timer.
@@ -131,7 +138,7 @@ public abstract class ProcessingJobWorkerBase(
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
 
         var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
-        var jobId = await JobsSql.ClaimNextAsync(db, lane, options.Lease, ct);
+        var jobId = await ClaimNextAsync(db, options.Lease, ct);
         if (jobId is null)
         {
             return false;

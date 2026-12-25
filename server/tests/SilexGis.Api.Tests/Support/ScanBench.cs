@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Shouldly;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
@@ -108,6 +109,15 @@ internal sealed class ScanBench : IAsyncDisposable
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         bench.caveTypeId = await db.CaveTypes.Select(t => t.Id).FirstAsync();
+
+        // The database is the test class's and the directories are this bench's: a run a test before
+        // this one left unfinished has nobody to come back for it, and a scan would wait for it.
+        await db.ScanStepRuns.Where(r => r.Status == ScanStepRunStatus.Running)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, ScanStepRunStatus.Lost));
+        await db.ProcessingJobs
+            .Where(j => j.Kind == ProcessingJobKinds.PointCloudPipeline
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
+            .ExecuteUpdateAsync(u => u.SetProperty(j => j.Status, ProcessingJobStatus.Failed));
         return bench;
     }
 
@@ -304,6 +314,34 @@ internal sealed class ScanBench : IAsyncDisposable
             .SetProperty(j => j.StartedAt, (DateTimeOffset?)null)
             .SetProperty(j => j.CompletedAt, (DateTimeOffset?)null)
             .SetProperty(j => j.LeaseExpiresAt, (DateTimeOffset?)null)));
+
+    /// <summary>Starts a worker of the queue as the application starts it, until it is disposed.</summary>
+    public async Task<IAsyncDisposable> StartWorkerAsync<T>()
+        where T : BackgroundService
+    {
+        var worker = ActivatorUtilities.CreateInstance<T>(Factory.Services);
+        await worker.StartAsync(CancellationToken.None);
+        return new RunningWorker(worker);
+    }
+
+    private sealed class RunningWorker(BackgroundService worker) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await worker.StopAsync(CancellationToken.None);
+            worker.Dispose();
+        }
+    }
+
+    /// <summary>Waits until something holds, and fails saying what did not.</summary>
+    public static async Task UntilAsync(Func<Task<bool>> holds, string otherwise)
+    {
+        for (var waited = System.Diagnostics.Stopwatch.StartNew(); !await holds();)
+        {
+            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60), otherwise);
+            await Task.Delay(100);
+        }
+    }
 
     /// <summary>A run under way in the background.</summary>
     public sealed record StartedRun(long JobId, Task Run, CancellationTokenSource Stopping);

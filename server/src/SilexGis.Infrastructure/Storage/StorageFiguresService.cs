@@ -92,6 +92,20 @@ public sealed record StorageFigures(
     /// <summary>How full the installation is: the worst of its cap, the scans' cap and the two volumes.</summary>
     public StorageLevel Level => StorageRules.Worst(Levels.Values);
 
+    /// <summary>
+    /// The figures with room taken by scan steps that are running now and have not written it yet:
+    /// what they are to add to the file store — <paramref name="accountBytes"/> of it for the account
+    /// asked about — and what they need on the worker's volume.
+    /// </summary>
+    public StorageFigures WithTaken(long accountBytes, long storeBytes, long workerBytes) => this with
+    {
+        AccountUsedBytes = AccountUsedBytes + accountBytes,
+        StoreUsedBytes = StoreUsedBytes + storeBytes,
+        ScanUsedBytes = ScanUsedBytes + storeBytes,
+        StoreFreeBytes = StoreFreeBytes - storeBytes,
+        WorkerFreeBytes = WorkerFreeBytes - workerBytes,
+    };
+
     /// <summary>What the builds of all linked repositories keep, counted over the stored files their rows name; zero when not read.</summary>
     public long PipelineStoreUsedBytes { get; init; }
 

@@ -105,6 +105,9 @@ pentru un nor încărcat: estimare, rărire dacă e nevoie, împărțire în dal
   se păstrează, iar **Rulează din nou** continuă de acolo; pasul în curs se ia de la început. Cine
   poate porni procesarea o poate și opri, iar cel care a încărcat scanarea este anunțat când a oprit-o
   altcineva.
+- Scanările se procesează **pe rând**, sau câte două acolo unde instalarea permite. A doua scanare,
+  dacă pasul ei are nevoie de același serviciu de procesare sau de mai mult loc decât îi lasă cealaltă,
+  spune pe pagina ei că așteaptă și continuă singură când pasul celeilalte s-a terminat.
 - **Pașii procesării**, pe aceeași pagină, arată ce a făcut ultima rulare: fiecare pas, cum a mers,
   cât a durat și versiunea programului. Un pas păstrat dintr-o rulare anterioară spune acest lucru.
 

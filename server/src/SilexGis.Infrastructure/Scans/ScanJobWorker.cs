@@ -2,22 +2,33 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Scans;
 
 /// <summary>
-/// The worker for the runs of scans. It runs on every installation: one without a program to tile
+/// A worker for the runs of scans. It runs on every installation: one without a program to tile
 /// clouds with still reads what an uploaded cloud holds, and that is this lane's work as well.
 /// </summary>
 /// <remarks>
+/// <para>
 /// On its own lane a scan waits behind other scans and behind nothing else. A run holds this worker
 /// while a container outside the application tiles or registers, for minutes to hours; sharing a
 /// lane with terrain builds made each wait for the other though neither uses what the other does.
+/// </para>
+/// <para>
+/// There are always as many of these as scans may ever be processed at once, and the claim decides
+/// how many of them have something to do: <see cref="ScanOptions.RunsAtOnce"/>, and besides that the
+/// runs a restart cut short. When the setting is lowered from two to one, both runs that were under
+/// way go on, because each has a step with a worker that the other may be waiting for.
+/// </para>
 /// </remarks>
 public sealed class ScanJobWorker(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
+    IOptions<ScanOptions> options,
     ILogger<ScanJobWorker> logger)
     : ProcessingJobWorkerBase(JobLane.Scans, scopeFactory, configuration, logger)
 {
@@ -29,6 +40,9 @@ public sealed class ScanJobWorker(
     public const int LostRunnersAllowed = 10;
 
     protected override int MaxLostRunners => LostRunnersAllowed;
+
+    protected override Task<long?> ClaimNextAsync(SilexGisDbContext db, TimeSpan lease, CancellationToken ct) =>
+        ScanRunsSql.ClaimNextAsync(db, options.Value.RunsAtOnce, lease, ct);
 
     protected override async Task AfterSweepAsync(IServiceScopeFactory scopes, CancellationToken ct)
     {

@@ -277,6 +277,12 @@ public static class SurveyPipelineNotes
     /// <summary>What a scan's run says when the worker was stopped during a step and is asked for it once more.</summary>
     public const string TryingAgain = "The worker was restarted; trying again.";
 
+    /// <summary>What a scan's run says while the worker its next step needs is on another scan.</summary>
+    public const string WaitingForWorker = "Waiting: the worker this step needs is processing another scan.";
+
+    /// <summary>What a scan's run says while its next step would fit, were it not for the room another scan's step is about to use.</summary>
+    public const string WaitingForRoom = "Waiting: another scan being processed is about to use the storage space this step needs.";
+
     /// <summary>What a scan says once its run has stopped because somebody asked it to.</summary>
     public const string Stopped = "The run was stopped. What its finished steps made is kept, and running the upload again goes on from there.";
 

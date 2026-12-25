@@ -52,6 +52,22 @@ public class ScanStepRun
     /// </summary>
     public string? Directory { get; set; }
 
+    /// <summary>
+    /// Which worker the step is done by, by a word of the application's own; null for a step no
+    /// worker does, and in a row from before two scans could be processed at once, whose step is
+    /// taken to need whichever worker is asked about.
+    /// </summary>
+    public string? Worker { get; set; }
+
+    /// <summary>
+    /// What the step was estimated to add to the file store, in bytes, when it was handed over:
+    /// another scan's step does not count on that room meanwhile. Null as <see cref="Worker"/> is.
+    /// </summary>
+    public long? EstimatedStoreBytes { get; set; }
+
+    /// <summary>What the step was estimated to need on the worker's disk, in bytes. As <see cref="EstimatedStoreBytes"/>.</summary>
+    public long? EstimatedWorkerBytes { get; set; }
+
     /// <summary>When the step was handed over: the moment its request was about to be left for the worker.</summary>
     public DateTimeOffset IssuedAt { get; set; }
 

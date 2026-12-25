@@ -210,7 +210,8 @@ public sealed class PointCloudProcessing(
         // The whole run's need is checked once, before the first step that writes more than a
         // report: by then the estimate is known, and the run is refused there rather than after a
         // thinned copy has been stored and the tiling then found not to fit. Each step is checked
-        // again before it starts, against the room as it stands then.
+        // again before it starts, against the room as it stands then. Both are asked when the step's
+        // turn with its worker has come.
         var runChecked = false;
         for (var index = 0; index < recipe.Steps.Count; index++)
         {
@@ -326,6 +327,7 @@ public sealed class PointCloudProcessing(
 
             // A job taken up again has its room already: its inputs were copied, and its outputs are
             // on the worker's disk or being written there.
+            var needs = new List<(ScanStepNeed Need, string What)>();
             if (leftOpen is null && !runChecked && step.StepId != PointCloudEstimateStep.StepId)
             {
                 var remaining = recipe.Steps.Skip(index)
@@ -334,20 +336,15 @@ public sealed class PointCloudProcessing(
                     .ToList();
                 var runNeed = ScanStorageNeeds.ForRun(
                     remaining, cloud?.SizeBytes ?? recording.Sum(a => a.SizeBytes), display?.SizeBytes, facts.Estimate, ChosenVoxelCm(recipe));
-                await RefuseUnlessItFitsAsync(upload, runNeed, "this run", ct);
+                needs.Add((runNeed, "this run"));
                 runChecked = true;
             }
 
             var stepNeed = ScanStorageNeeds.For(step.StepId, inputs.Sum(a => a.SizeBytes), facts.Estimate, ChosenVoxelCm(recipe));
-            if (leftOpen is null)
-            {
-                await RefuseUnlessItFitsAsync(upload, stepNeed, definition.DisplayName.ToLowerInvariant(), ct);
-            }
+            needs.Add((stepNeed, definition.DisplayName.ToLowerInvariant()));
 
-            await SurveyUploadWrites.ProgressAsync(
-                db, upload.Id, stage, SurveyPipelineProgress.Band(stage, origin).Start, definition.DisplayName + ".", ct);
-
-            var (row, result) = await RunStepAsync(run, watch, upload, step, definition, inputs, inputIds, leftOpen, stage, WorkerParameters(step, facts), ct);
+            var (row, result) = await RunStepAsync(
+                run, watch, upload, step, definition, inputs, inputIds, leftOpen, stage, needs, WorkerParameters(step, facts), ct);
 
             // From here to the row's closing, a stop of the application repeats the storing from the
             // directory, which is still there: nothing below removes it before that.
@@ -668,25 +665,57 @@ public sealed class PointCloudProcessing(
     /// on the worker's disk. A run is stopped here rather than left to fail half-way through a
     /// tiling that fills the disk.
     /// </summary>
-    /// <param name="what">What needs the room, as the message names it: "this run", or the step's name.</param>
-    private async Task RefuseUnlessItFitsAsync(SurveyUpload upload, ScanStepNeed need, string what, CancellationToken ct)
+    /// <remarks>
+    /// The disk says nothing yet of what another scan's step, started a moment ago, is going to write.
+    /// What that step was estimated to need is therefore counted as taken; and because that room
+    /// comes back, or is known to be gone, when that step ends, a step that would fit without it is
+    /// answered false — to be asked about again — and not refused. What the other step has written
+    /// already is counted twice, which makes a wait longer than it had to be and refuses nothing.
+    /// </remarks>
+    /// <param name="upload">The scan.</param>
+    /// <param name="needs">What needs the room, each as the message names it: "this run", or the step's name.</param>
+    /// <param name="others">The steps of other scans that are with a worker now.</param>
+    /// <param name="ct">The host's stopping.</param>
+    private async Task<bool> FitsAsync(
+        SurveyUpload upload, IReadOnlyList<(ScanStepNeed Need, string What)> needs, IReadOnlyList<ScanStepRun> others, CancellationToken ct)
     {
         var room = await storage.ForAsync(upload.RequestedBy, ct: ct);
-        var shortfall = StorageRules.Shortfall(room.Limits(scan: true), need.OutputBytes);
-        if (room.WorkerFreeBytes is { } workerFree
-            && StorageRules.Shortfall([StorageLimit.Disk(StorageLimitKind.WorkerDisk, workerFree)], need.WorkerBytes) is { } onWorker
-            && (shortfall is null || onWorker.MissingBytes > shortfall.MissingBytes))
+        foreach (var (need, what) in needs)
         {
-            shortfall = onWorker;
+            if (Short(room, need) is { } shortfall)
+            {
+                throw new SurveyPipelineException(
+                    SurveyPipelineFailures.StorageInsufficient,
+                    string.Create(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        $"Not started: {what} needs about {shortfall.NeededBytes:N0} bytes {Where(shortfall.Kind)}, where {shortfall.RoomBytes:N0} are left — {shortfall.MissingBytes:N0} bytes are missing. Free that much, or raise the cap, then run the upload again."));
+            }
         }
 
-        if (shortfall is not null)
+        if (others.Count == 0)
         {
-            throw new SurveyPipelineException(
-                SurveyPipelineFailures.StorageInsufficient,
-                string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    $"Not started: {what} needs about {shortfall.NeededBytes:N0} bytes {Where(shortfall.Kind)}, where {shortfall.RoomBytes:N0} are left — {shortfall.MissingBytes:N0} bytes are missing. Free that much, or raise the cap, then run the upload again."));
+            return true;
+        }
+
+        var scans = others.Select(r => r.SurveyUploadId).ToList();
+        var sameAccount = await db.SurveyUploads.AsNoTracking()
+            .Where(u => scans.Contains(u.Id) && u.RequestedBy == upload.RequestedBy)
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+        var beside = room.WithTaken(
+            others.Where(r => sameAccount.Contains(r.SurveyUploadId)).Sum(r => r.EstimatedStoreBytes ?? 0),
+            others.Sum(r => r.EstimatedStoreBytes ?? 0),
+            others.Sum(r => r.EstimatedWorkerBytes ?? 0));
+        return needs.All(n => Short(beside, n.Need) is null);
+
+        static StorageShortfall? Short(StorageFigures room, ScanStepNeed need)
+        {
+            var shortfall = StorageRules.Shortfall(room.Limits(scan: true), need.OutputBytes);
+            return room.WorkerFreeBytes is { } workerFree
+                && StorageRules.Shortfall([StorageLimit.Disk(StorageLimitKind.WorkerDisk, workerFree)], need.WorkerBytes) is { } onWorker
+                && (shortfall is null || onWorker.MissingBytes > shortfall.MissingBytes)
+                    ? onWorker
+                    : shortfall;
         }
 
         static string Where(StorageLimitKind kind) => kind switch
@@ -880,6 +909,7 @@ public sealed class PointCloudProcessing(
         Guid[] inputIds,
         ScanStepRun? leftOpen,
         SurveyUploadStage stage,
+        IReadOnlyList<(ScanStepNeed Need, string What)> needs,
         JsonElement parameters,
         CancellationToken ct)
     {
@@ -890,6 +920,7 @@ public sealed class PointCloudProcessing(
             {
                 row = leftOpen;
                 leftOpen = null;
+                await StageBeginsAsync(upload, definition, stage, ct);
                 logger.LogInformation(
                     "Survey upload {UploadId}: {Step} was left with the worker at {IssuedAt} and is taken up again", upload.Id, step.StepId, row.IssuedAt);
             }
@@ -904,7 +935,8 @@ public sealed class PointCloudProcessing(
                         $"The point-cloud worker could not {definition.DisplayName.ToLowerInvariant()}: the worker was stopped while it ran, more than once.");
                 }
 
-                row = await IssueStepAsync(run, watch, step, inputs, inputIds, attempt, parameters, ct);
+                row = await OpenStepAsync(run, watch, upload, step, definition, inputIds, attempt, stage, needs, ct);
+                await IssueStepAsync(run, watch, row, step, inputs, parameters, ct);
             }
 
             ScanJobResult result;
@@ -961,22 +993,79 @@ public sealed class PointCloudProcessing(
         }
     }
 
+    private Task StageBeginsAsync(SurveyUpload upload, IScanStep definition, SurveyUploadStage stage, CancellationToken ct) =>
+        SurveyUploadWrites.ProgressAsync(
+            db, upload.Id, stage, SurveyPipelineProgress.Band(stage, upload.Source).Start, definition.DisplayName + ".", ct);
+
+    /// <summary>How long a run whose turn has not come waits before it asks again.</summary>
+    private static readonly TimeSpan TurnInterval = TimeSpan.FromSeconds(1);
+
     /// <summary>
-    /// Opens the step's row, copies its inputs into a job directory of its own, and leaves the request
-    /// for the worker. Many gigabytes may be copied, so a stop is looked for between two files, and
-    /// once more before the request: a worker is not given a step nobody wants.
+    /// Opens the step's row, once no other scan's step is with the worker it needs and it fits
+    /// beside what theirs are about to write. Until then the run waits, for as long as that takes:
+    /// its request left behind another's would lie untaken, and the worker be thought dead.
     /// </summary>
-    private async Task<ScanStepRun> IssueStepAsync(
+    private async Task<ScanStepRun> OpenStepAsync(
         ScanRun run,
         ScanRunWatch watch,
+        SurveyUpload upload,
         ScanRecipeStep step,
-        ScanArtifact[] inputs,
+        IScanStep definition,
         Guid[] inputIds,
         int attempt,
+        SurveyUploadStage stage,
+        IReadOnlyList<(ScanStepNeed Need, string What)> needs,
+        CancellationToken ct)
+    {
+        var row = steps.Plan(run, step, inputIds, attempt, needs[^1].Need);
+        ScanStepTurn? told = null;
+        var turn = await steps.TryOpenAsync(run, row, FitsBesideAsync, ct);
+        while (turn != ScanStepTurn.Opened)
+        {
+            if (told != turn)
+            {
+                told = turn;
+                logger.LogInformation("Survey upload {UploadId}: {Step} waits for another scan: {Turn}", upload.Id, step.StepId, turn);
+                var note = turn == ScanStepTurn.WorkerTaken ? SurveyPipelineNotes.WaitingForWorker : SurveyPipelineNotes.WaitingForRoom;
+                await watch.ToleratingAsync(
+                    token => SurveyUploadWrites.ProgressAsync(
+                        db, upload.Id, stage, SurveyPipelineProgress.Band(stage, upload.Source).Start, note, token),
+                    ct);
+            }
+
+            await Task.Delay(TurnInterval, ct);
+            await watch.WhileWaitingAsync(ct);
+
+            // The other scan's step may take hours, over which the database may be restarted.
+            await watch.ToleratingAsync(async token => turn = await steps.TryOpenAsync(run, row, FitsBesideAsync, token), ct);
+        }
+
+        // A second try says that it is one, until the worker says something of its own.
+        if (attempt == 1 || told is not null)
+        {
+            await StageBeginsAsync(upload, definition, stage, ct);
+        }
+
+        return row;
+
+        Task<bool> FitsBesideAsync(IReadOnlyList<ScanStepRun> others, CancellationToken token) => FitsAsync(upload, needs, others, token);
+    }
+
+    /// <summary>
+    /// Copies an opened step's inputs into a job directory of its own, and leaves the request for the
+    /// worker. Many gigabytes may be copied, so a stop is looked for between two files, and once more
+    /// before the request: a worker is not given a step nobody wants.
+    /// </summary>
+    private async Task IssueStepAsync(
+        ScanRun run,
+        ScanRunWatch watch,
+        ScanStepRun row,
+        ScanRecipeStep step,
+        ScanArtifact[] inputs,
         JsonElement parameters,
         CancellationToken ct)
     {
-        var (row, directory) = await steps.OpenAsync(run, step, inputIds, attempt, ct);
+        var directory = await steps.BeginAsync(row, ct);
         var named = new Dictionary<string, string>(StringComparer.Ordinal);
         if (step.StepId == HdmappingOdometryStep.StepId)
         {
@@ -998,7 +1087,6 @@ public sealed class PointCloudProcessing(
         await watch.RequireGoingOnAsync(ct);
         await steps.IssuingAsync(run, row, options.Value.JobTimeout, ct);
         await ScanWorkerHandoff.IssueAsync(directory, step.StepId, parameters, named, options.Value.JobTimeout, ct);
-        return row;
     }
 
     /// <summary>

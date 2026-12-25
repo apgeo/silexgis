@@ -2082,7 +2082,25 @@ both: the terrain worker's limit (`SILEXGIS_TERRAIN_WORKER_MEMORY`, 8 GB by defa
 of the two scan workers' (16 GB each by default). A limit is each container's own and says nothing
 about their sum; a machine that cannot hold both has to be given smaller limits, or the kernel ends one
 of them in the middle of its work. *Administration → Builds and queue* shows how many scans wait and
-which step the one being processed is in.
+which step each one being processed is in.
+
+**One scan at a time, or two.** Scans are processed one after another unless you say otherwise.
+`SILEXGIS__Scans__RunsAtOnce=2` in `.env` lets two be processed at the same time. Each worker still does
+one step at a time, so this helps an installation that runs the HDMapping worker beside the tiler: one
+scan is registered while another is tiled, and two scans that need the same worker take turns, the
+waiting one saying so on its page. With the tiler alone there is little to gain. Before setting it:
+
+- **memory** — both scan workers can be at their limits together (`SILEXGIS_SCANS_WORKER_MEMORY` and
+  `SILEXGIS_SCANS_HDM_MEMORY`, 16 GB each by default) and a terrain build beside them (8 GB): 40 GB with
+  the defaults, on top of the database and the application;
+- **disk** — nothing to set: a step that fits by itself and not beside what the other scan's step is
+  about to write waits until that one is done, and is refused only when it would not fit alone.
+
+The setting is read when the application starts, so it takes effect when the `api` container is
+recreated (`docker compose … up -d api`); a value other than 1 or 2 stops the application from starting,
+and its log says why. After it is lowered from 2 to 1, two scans that were being processed are both
+finished before the rule of one applies. After a restart, no other scan is started until the
+interrupted one has been taken up again, which can take about three minutes.
 
 **Proving a built image.** `node scripts/scans-worker-check.mjs <cloud.las|cloud.laz>` starts the
 worker image the way the overlay does (no network, read-only, no capabilities, bounded), hands it
@@ -3425,6 +3443,7 @@ the reasoning beside each one.
 | `SILEXGIS__Scans__HdmappingHandoffRoot` | empty (the compose stack sets `/data/scans-hdmapping`) | the HDMapping worker's own hand-off directory, on a volume only it and the application mount. The steps that worker runs (odometry, export and the exported cloud's check) are left here, and its announcement and default parameters are read from here, so it never sees the tiler's jobs. Empty, both workers share `HandoffRoot` |
 | `SILEXGIS__Scans__PickupSeconds` | `300` | how long a job may wait in the hand-off directory before something takes it. Past this the run fails saying no worker is running, rather than waiting for an answer nothing will write |
 | `SILEXGIS__Scans__JobTimeoutSeconds` | `14400` | the most one worker step (estimate, thin, tile) may run before it is called off and the run fails. Four hours: tiling was measured at about a minute per 40 million points |
+| `SILEXGIS__Scans__RunsAtOnce` | `1` | how many scans are processed at the same time: `1` or `2`, and no other value starts the application. Two never use the same worker together, so `2` helps where the HDMapping worker runs beside the tiler, and needs memory for both at once (see *One scan at a time, or two*). Read at start: a change takes effect when the application is restarted |
 | `SILEXGIS__Scans__DisplayWarnPoints` | `50000000` | above this many points, the upload is shown the estimate table and a thinned display copy is suggested |
 | `SILEXGIS__Scans__DisplayAdvisePoints` | `200000000` | above this many points, a thinned display copy is strongly advised |
 | `SILEXGIS__Scans__WarnTileBytes` | `2147483648` | above this many estimated bytes of tiles (2 GiB), a thinned display copy is suggested whatever the point count |

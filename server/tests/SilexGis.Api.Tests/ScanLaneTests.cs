@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
@@ -54,18 +53,18 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
     {
         var tiling = bench.Worker.Hold(Py3dtilesTileStep.StepId);
         var scan = await bench.SendCloudAsync();
-        await using var scans = await RunningAsync<ScanJobWorker>();
+        await using var scans = await bench.StartWorkerAsync<ScanJobWorker>();
         await tiling.Reached;
 
         // Asked for after the scan, and done while the scan's worker has not answered: a removal of
         // test data nobody made, which is the least there is to do on that lane.
         var other = await QueueAsync(ProcessingJobKinds.TestDataRemove, JsonSerializer.Serialize(new { runId = Guid.CreateVersion7() }));
-        await using var terrain = await RunningAsync<TerrainProcessingJobWorker>();
-        await UntilAsync(async () => (await JobAsync(other)).Status == ProcessingJobStatus.Succeeded, "the other long work was not done");
+        await using var terrain = await bench.StartWorkerAsync<TerrainProcessingJobWorker>();
+        await ScanBench.UntilAsync(async () => (await JobAsync(other)).Status == ProcessingJobStatus.Succeeded, "the other long work was not done");
         (await UploadAsync(scan)).Status.ShouldBe(SurveyUploadStatus.Running);
 
         tiling.Release();
-        await UntilAsync(async () => (await UploadAsync(scan)).Status == SurveyUploadStatus.Succeeded, "the scan was not finished");
+        await ScanBench.UntilAsync(async () => (await UploadAsync(scan)).Status == SurveyUploadStatus.Succeeded, "the scan was not finished");
     }
 
     [Theory]
@@ -83,8 +82,8 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
             .SetProperty(j => j.Attempts, lost)
             .SetProperty(j => j.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
 
-        await using var scans = await RunningAsync<ScanJobWorker>();
-        await UntilAsync(
+        await using var scans = await bench.StartWorkerAsync<ScanJobWorker>();
+        await ScanBench.UntilAsync(
             async () => (await UploadAsync(id)).Status is not (SurveyUploadStatus.Queued or SurveyUploadStatus.Running), "the run did not end");
         (await UploadAsync(id)).Status.ShouldBe(ends);
     }
@@ -154,12 +153,12 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
     public async Task The_scans_worker_clears_up_by_itself()
     {
         var left = Leftover(hdmappingRoot, $"{Guid.CreateVersion7():N}-hdmapping-odometry-0a1b2c3d");
-        await using var scans = await RunningAsync<ScanJobWorker>();
-        await UntilAsync(() => Task.FromResult(!Directory.Exists(left)), "the directory was not removed");
+        await using var scans = await bench.StartWorkerAsync<ScanJobWorker>();
+        await ScanBench.UntilAsync(() => Task.FromResult(!Directory.Exists(left)), "the directory was not removed");
 
         // And goes on doing so: not only when the application starts.
         left = Leftover(bench.HandoffRoot, $"{Guid.CreateVersion7():N}-py3dtiles-tile-0a1b2c3d");
-        await UntilAsync(() => Task.FromResult(!Directory.Exists(left)), "the later directory was not removed");
+        await ScanBench.UntilAsync(() => Task.FromResult(!Directory.Exists(left)), "the later directory was not removed");
     }
 
     [Fact]
@@ -303,33 +302,6 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
     {
         await using var scope = bench.Factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<ScanStepRuns>().SweepAsync(CancellationToken.None);
-    }
-
-    /// <summary>Starts a worker of the queue as the application starts it, until it is disposed.</summary>
-    private async Task<RunningWorker> RunningAsync<T>()
-        where T : BackgroundService
-    {
-        var worker = ActivatorUtilities.CreateInstance<T>(bench.Factory.Services);
-        await worker.StartAsync(CancellationToken.None);
-        return new RunningWorker(worker);
-    }
-
-    private sealed class RunningWorker(BackgroundService worker) : IAsyncDisposable
-    {
-        public async ValueTask DisposeAsync()
-        {
-            await worker.StopAsync(CancellationToken.None);
-            worker.Dispose();
-        }
-    }
-
-    private static async Task UntilAsync(Func<Task<bool>> holds, string otherwise)
-    {
-        for (var waited = System.Diagnostics.Stopwatch.StartNew(); !await holds();)
-        {
-            waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60), otherwise);
-            await Task.Delay(100);
-        }
     }
 
     private async Task<long> QueueAsync(string kind, string payload)

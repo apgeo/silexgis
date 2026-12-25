@@ -34,6 +34,19 @@ public sealed class ScanRunTakenOverException(ScanRun run)
 public sealed class ScanRunStoppedException(ScanRun run)
     : Exception($"The run of survey upload {run.UploadId} was asked to stop.");
 
+/// <summary>Whether a run's next step could be handed to its worker.</summary>
+public enum ScanStepTurn
+{
+    /// <summary>The step's row is there and the worker is the run's until it is closed.</summary>
+    Opened,
+
+    /// <summary>The worker has another scan's step.</summary>
+    WorkerTaken,
+
+    /// <summary>The step fits, but not beside what another scan's step is about to write.</summary>
+    RoomTaken,
+}
+
 /// <summary>
 /// Every write of <see cref="ScanStepRun"/>, and with each the rule that only the process holding
 /// the run's job makes it.
@@ -159,20 +172,85 @@ public sealed class ScanStepRuns(
     }
 
     /// <summary>
-    /// Opens a step a worker does, and makes its job directory. The directory is named for the row,
-    /// so a worker slow to let go of a job that was called off cannot write its answer into the
-    /// directory of the next one.
+    /// The row of a step a worker is to do, not written yet: <see cref="TryOpenAsync"/> writes it when
+    /// its turn has come. Its job directory is named for the row, so a worker slow to let go of a job
+    /// that was called off cannot write its answer into the directory of the next one.
     /// </summary>
-    public async Task<(ScanStepRun Row, string Directory)> OpenAsync(
-        ScanRun run, ScanRecipeStep step, Guid[] inputIds, int attempt, CancellationToken ct)
+    public ScanStepRun Plan(ScanRun run, ScanRecipeStep step, Guid[] inputIds, int attempt, ScanStepNeed need)
     {
         var row = Row(run, step, inputIds, attempt);
         // The end of the id and not its beginning: an id starts with the time it was made, and two
         // tries made within a minute of each other start alike.
         row.Directory = $"{run.UploadId:N}-{step.StepId.Replace('.', '-')}-{row.Id.ToString("N")[^8..]}";
-        await AddAsync(run, row, ct);
-        return (row, await handoff.BeginAsync(step.StepId, row.Directory, ct));
+        row.Worker = handoff.WorkerFor(step.StepId);
+        row.EstimatedStoreBytes = need.OutputBytes;
+        row.EstimatedWorkerBytes = need.WorkerBytes;
+        return row;
     }
+
+    /// <summary>
+    /// Opens a planned step when no other scan's step has its worker and it fits beside what theirs
+    /// are about to write. Otherwise nothing is written and the run asks again later: a run that
+    /// waits holds no worker and no room, so the one it waits for never waits for it.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    /// <param name="planned">The step's row, the same one however often it is tried.</param>
+    /// <param name="fits">
+    /// Whether the step fits beside the steps given, of other scans. It throws when it does not fit
+    /// even without them: there is then nothing to wait for.
+    /// </param>
+    /// <param name="ct">The host's stopping.</param>
+    public async Task<ScanStepTurn> TryOpenAsync(
+        ScanRun run, ScanStepRun planned, Func<IReadOnlyList<ScanStepRun>, CancellationToken, Task<bool>> fits, CancellationToken ct)
+    {
+        var turn = ScanStepTurn.Opened;
+        List<ScanStepRun> others = [];
+        try
+        {
+            await HeldAsync(
+                run,
+                async token =>
+                {
+                    await ScanRunsSql.HoldTurnAsync(db, token);
+                    var open = await db.ScanStepRuns.AsNoTracking()
+                        .Where(r => r.Status == ScanStepRunStatus.Running && r.Directory != null)
+                        .ToListAsync(token);
+                    if (open.Any(r => r.Id == planned.Id))
+                    {
+                        // Written by an earlier try whose answer the database never got to give.
+                        return;
+                    }
+
+                    others = open.FindAll(r => r.SurveyUploadId != run.UploadId);
+                    turn = others.Exists(r => r.Worker is null || r.Worker == planned.Worker) ? ScanStepTurn.WorkerTaken
+                        : await fits(others, token) ? ScanStepTurn.Opened
+                        : ScanStepTurn.RoomTaken;
+                    if (turn == ScanStepTurn.Opened)
+                    {
+                        planned.IssuedAt = clock.GetUtcNow();
+                        db.ScanStepRuns.Add(planned);
+                        await db.SaveChangesAsync(token);
+                    }
+                },
+                ct);
+        }
+        finally
+        {
+            db.Entry(planned).State = EntityState.Detached;
+        }
+
+        // A step left open by a run that is over is nobody's to close but the sweep's, and while
+        // every worker of the queue is on a run that waits, none of them sweeps.
+        if (turn != ScanStepTurn.Opened && (await InHandAsync(others, ct)).Count < others.Select(r => r.JobId).Distinct().Count())
+        {
+            await SweepAsync(ct);
+        }
+
+        return turn;
+    }
+
+    /// <summary>Makes the job directory of a step that was opened.</summary>
+    public Task<string> BeginAsync(ScanStepRun row, CancellationToken ct) => handoff.BeginAsync(row.StepId, row.Directory!, ct);
 
     /// <summary>
     /// Starts the step's time limit, just before its request is left for the worker: copying a
@@ -288,12 +366,7 @@ public sealed class ScanStepRuns(
             return;
         }
 
-        var jobIds = open.Select(r => r.JobId).Distinct().ToList();
-        var inHand = await db.ProcessingJobs.AsNoTracking()
-            .Where(j => jobIds.Contains(j.Id)
-                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
-            .Select(j => j.Id)
-            .ToListAsync(ct);
+        var inHand = await InHandAsync(open, ct);
         var closed = 0;
         foreach (var row in open.Where(r => !inHand.Contains(r.JobId)))
         {
@@ -333,6 +406,17 @@ public sealed class ScanStepRuns(
             logger.LogInformation(
                 "Cleared up after scan runs that are over: {Closed} step(s) closed, {Removed} job director(ies) removed", closed, removed);
         }
+    }
+
+    /// <summary>Which of the steps' jobs the queue still has in hand: waiting in it, or running.</summary>
+    private Task<List<long>> InHandAsync(IEnumerable<ScanStepRun> rows, CancellationToken ct)
+    {
+        var jobIds = rows.Select(r => r.JobId).Distinct().ToList();
+        return db.ProcessingJobs.AsNoTracking()
+            .Where(j => jobIds.Contains(j.Id)
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
+            .Select(j => j.Id)
+            .ToListAsync(ct);
     }
 
     /// <summary>The scans a run of which is being carried out by some process now.</summary>

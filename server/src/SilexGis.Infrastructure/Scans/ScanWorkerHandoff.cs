@@ -150,6 +150,13 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
     /// <summary>The hand-off directory of the worker that runs <paramref name="stepId"/>.</summary>
     public string RootFor(string stepId) => HdmappingWorkerSteps.Contains(stepId) ? HdmappingRoot : Root;
 
+    /// <summary>
+    /// A word for the worker that runs <paramref name="stepId"/>: two steps with the same word are
+    /// done one after the other. Workers that share a directory share a word, because from here
+    /// they look like one.
+    /// </summary>
+    public string WorkerFor(string stepId) => HdmappingSeparate && HdmappingWorkerSteps.Contains(stepId) ? "hdmapping" : "tiler";
+
     /// <summary>Whether this installation says it has a worker at all.</summary>
     public bool Enabled => options.Value.ProcessingEnabled;
 

@@ -90,6 +90,24 @@ public sealed class ScanOptions
     /// </summary>
     public int JobTimeoutSeconds { get; set; } = 14_400;
 
+    /// <summary>The most scans that can be processed at the same time: there are two programs that process them, and each does one step at a time.</summary>
+    public const int MostRunsAtOnce = 2;
+
+    /// <summary>
+    /// How many scans are processed at the same time: 1 by default, or 2. Two scans are never in the
+    /// same worker together — one waits for it — so a second helps when one scan is registered while
+    /// another is tiled. Both workers may then need their whole memory at once. Read when the
+    /// application starts; another value refuses the start.
+    /// </summary>
+    public int RunsAtOnce { get; set; } = 1;
+
+    /// <summary>Whether <see cref="RunsAtOnce"/> is a value there is.</summary>
+    public bool RunsAtOnceIsUsable => RunsAtOnce is >= 1 and <= MostRunsAtOnce;
+
+    /// <summary>What a start with an unusable <see cref="RunsAtOnce"/> is refused with.</summary>
+    public const string RunsAtOnceRefusal =
+        "Scans:RunsAtOnce (SILEXGIS__Scans__RunsAtOnce) is how many scans are processed at the same time and must be 1 or 2.";
+
     /// <summary>Above this many points, the run suggests a thinned display copy.</summary>
     public long DisplayWarnPoints { get; set; } = 50_000_000;
 

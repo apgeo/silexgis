@@ -133,8 +133,12 @@ public static class DependencyInjection
             configuration.GetSection(Surveys.SurveyCompilerOptions.SectionName));
         services.Configure<Pipelines.PipelineOptions>(
             configuration.GetSection(Pipelines.PipelineOptions.SectionName));
-        services.Configure<Scans.ScanOptions>(
-            configuration.GetSection(Scans.ScanOptions.SectionName));
+        // Checked while starting: a number of scans at once that does not exist would otherwise be
+        // taken for the nearest one that does, and nobody would hear of it.
+        services.AddOptions<Scans.ScanOptions>()
+            .Bind(configuration.GetSection(Scans.ScanOptions.SectionName))
+            .Validate(o => o.RunsAtOnceIsUsable, Scans.ScanOptions.RunsAtOnceRefusal)
+            .ValidateOnStart();
         services.Configure<Storage.StorageOptions>(
             configuration.GetSection(Storage.StorageOptions.SectionName));
         services.AddScoped<Storage.StorageFiguresService>();
@@ -641,7 +645,13 @@ public static class DependencyInjection
 
         // Scans have a worker of their own too: a run waits for hours on a program outside this
         // process, and neither terrain nor imports have to wait for that.
-        services.AddHostedService<Scans.ScanJobWorker>();
+        // As many as may ever run at once; the claim holds them to the setting. A factory each,
+        // because AddHostedService adds a type once however often it is called.
+        for (var i = 0; i < Scans.ScanOptions.MostRunsAtOnce; i++)
+        {
+            services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService, Scans.ScanJobWorker>(
+                sp => ActivatorUtilities.CreateInstance<Scans.ScanJobWorker>(sp));
+        }
 
         // Render jobs are claimed by render nodes over HTTP — machines the operator runs a render
         // worker on — and by no worker of this process. Their lane is looked after by a sweep of

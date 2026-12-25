@@ -9090,6 +9090,14 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("error_code");
 
+                    b.Property<long?>("EstimatedStoreBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("estimated_store_bytes");
+
+                    b.Property<long?>("EstimatedWorkerBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("estimated_worker_bytes");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
@@ -9143,6 +9151,11 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("tool_version");
 
+                    b.Property<string>("Worker")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("worker");
+
                     b.HasKey("Id")
                         .HasName("pk_scan_step_runs");
 
@@ -9152,6 +9165,11 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex(new[] { "SurveyUploadId" }, "ux_scan_step_runs_running")
                         .IsUnique()
                         .HasDatabaseName("ux_scan_step_runs_running")
+                        .HasFilter("status = 0");
+
+                    b.HasIndex(new[] { "Worker" }, "ux_scan_step_runs_worker")
+                        .IsUnique()
+                        .HasDatabaseName("ux_scan_step_runs_worker")
                         .HasFilter("status = 0");
 
                     b.ToTable("scan_step_runs", (string)null);

@@ -9,6 +9,7 @@ public sealed class ScanStepRunConfiguration : IEntityTypeConfiguration<ScanStep
 {
     public const int StepIdLength = 64;
     public const int DirectoryLength = 120;
+    public const int WorkerLength = 16;
     public const int ToolLength = 100;
     public const int ErrorCodeLength = 64;
 
@@ -22,6 +23,7 @@ public sealed class ScanStepRunConfiguration : IEntityTypeConfiguration<ScanStep
         builder.Property(x => x.ParamsHash).HasMaxLength(ScanArtifactConfiguration.HashLength);
         builder.Property(x => x.InputArtifactIds).HasColumnType("uuid[]").HasDefaultValueSql("'{}'::uuid[]");
         builder.Property(x => x.Directory).HasMaxLength(DirectoryLength);
+        builder.Property(x => x.Worker).HasMaxLength(WorkerLength);
         builder.Property(x => x.Tool).HasMaxLength(ToolLength);
         builder.Property(x => x.ToolVersion).HasMaxLength(ToolLength);
         builder.Property(x => x.ErrorCode).HasMaxLength(ErrorCodeLength);
@@ -38,6 +40,14 @@ public sealed class ScanStepRunConfiguration : IEntityTypeConfiguration<ScanStep
         // the runs to it, so two processes that both think a scan is theirs cannot both issue.
         builder.HasIndex(x => x.SurveyUploadId, "ux_scan_step_runs_running")
             .HasDatabaseName("ux_scan_step_runs_running")
+            .IsUnique()
+            .HasFilter($"status = {(short)ScanStepRunStatus.Running}");
+
+        // A worker does one step at a time, whosever scan it is of. A second one left for it would
+        // lie there unstarted, and be taken for a sign that the worker is not running. Rows without
+        // a worker do not meet in it.
+        builder.HasIndex(x => x.Worker, "ux_scan_step_runs_worker")
+            .HasDatabaseName("ux_scan_step_runs_worker")
             .IsUnique()
             .HasFilter($"status = {(short)ScanStepRunStatus.Running}");
     }
