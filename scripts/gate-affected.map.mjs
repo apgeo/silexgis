@@ -613,6 +613,9 @@ export const groups = {
     'PipelineWorkerApiTests', 'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
     // Which runner a step goes to, and that nothing of a build moves while no worker may have one.
     'StepRouterTests', 'StepRouterWorkerTests', 'RemoteWorkerEngineTests', 'PipelineWorkersOffParityTests',
+    // The worker's program against the application: every case of the step queue run by it, and the
+    // program itself as a process calling over a socket.
+    'RemoteWorkerConformanceTests', 'RemoteWorkerObjectResultConformanceTests', 'PipelineWorkerProcessTests',
   ],
   // The installation's own git server: its settings, the client against a running one, the
   // accounts and tokens made through it and kept in step with the rows, a person's standing
@@ -647,13 +650,17 @@ export const groups = {
     'SandboxedTherionRunnerTests', 'SurveyUploadTherionTests', 'TherionCompileStepRunnerTests',
     'TherionServiceTests', 'TherionServicePathModeTests', 'TherionServiceSecretTests', 'ServiceSurveyCompilerTests',
     'ServiceSurveyCompilerPathModeTests', 'PipelineSharedSweepTests', 'OptionsDocumentationTests',
+    // Which of them an installation or a build worker is given for its settings.
+    'SurveyCompilerRegistrationTests',
   ],
   // The build worker's program, which the compile service's own becomes when it is asked to: its
   // command line, its half of the protocol, the loop that runs a task, the directory it works in,
-  // and what it announces held against what the application plans.
+  // what it announces held against what the application plans, and the program at work for one.
   buildWorker: [
     'WorkerCommandTests', 'WorkerClientTests', 'WorkerLoopTests', 'WorkerStepLogTests', 'WorkerTaskFolderTests',
     'WorkerAnnouncerTests', 'WorkerOptionsDocumentationTests', 'WorkerProtocolSchemaTests',
+    'RemoteWorkerConformanceTests', 'RemoteWorkerObjectResultConformanceTests', 'PipelineWorkerProcessTests',
+    'SurveyCompilerRegistrationTests',
   ],
   // Room in storage: the totals and caps, the checks that refuse an upload or a processing step
   // that does not fit, and the upload quotas those checks are measured beside.
@@ -902,6 +909,7 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Surveys/RunSizeWatch.cs': [...groups.compiler, ...groups.pipelines, ...groups.surveyUploads],
   'server/src/SilexGis.Infrastructure/Surveys/ServiceSurveyCompiler.cs': [...groups.compiler, ...groups.pipelines, ...groups.surveyUploads],
   'server/src/SilexGis.Infrastructure/Surveys/SurveyCompiler.cs': [...groups.compiler, ...groups.pipelines, ...groups.surveyUploads],
+  'server/src/SilexGis.Infrastructure/Surveys/SurveyCompilerRegistration.cs': [...groups.compiler, ...groups.pipelines, ...groups.surveyUploads, ...groups.buildWorker],
   'server/src/SilexGis.Infrastructure/Surveys/SurveyCompilerOptions.cs': [...groups.compiler, ...groups.pipelines, ...groups.surveyUploads],
   'server/src/SilexGis.Infrastructure/Surveys/TherionIni.cs': [...groups.compiler, ...groups.pipelines, ...groups.surveyUploads],
   'server/src/SilexGis.Infrastructure/Scans/': 'surveyUploads',
