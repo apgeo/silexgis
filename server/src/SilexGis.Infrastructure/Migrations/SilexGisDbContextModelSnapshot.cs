@@ -8288,6 +8288,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("protocol");
 
+                    b.Property<DateTimeOffset?>("ReuseStoppedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reuse_stopped_at");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
@@ -8402,6 +8406,13 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<bool>("DisclosesLocation")
                         .HasColumnType("boolean")
                         .HasColumnName("discloses_location");
+
+                    b.Property<string>("Downloads")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("downloads")
+                        .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<DateTimeOffset?>("FirstContactAt")
                         .HasColumnType("timestamp with time zone")

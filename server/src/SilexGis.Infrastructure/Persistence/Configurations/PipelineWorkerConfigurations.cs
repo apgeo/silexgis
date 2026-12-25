@@ -65,6 +65,7 @@ public sealed class PipelineWorkerTaskConfiguration : IEntityTypeConfiguration<P
         builder.Property(x => x.ResourceClass).HasMaxLength(PipelineStepRunConfiguration.ResourceClassLength);
         builder.Property(x => x.Sandbox).HasColumnType("jsonb");
         builder.Property(x => x.Inputs).HasColumnType("jsonb");
+        builder.Property(x => x.Downloads).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
         builder.Property(x => x.State).HasConversion<short>();
         builder.Property(x => x.ClosedAs).HasMaxLength(ClosedAsLength);
         builder.Property(x => x.OutputBytes).HasDefaultValue(0L);

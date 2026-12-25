@@ -16,7 +16,7 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Migrations
 {
     [DbContext(typeof(SilexGisDbContext))]
-    [Migration("20261224093230_PipelineWorkers")]
+    [Migration("20261225180204_PipelineWorkers")]
     partial class PipelineWorkers
     {
         /// <inheritdoc />
@@ -2794,6 +2794,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("visibility");
 
+                    b.Property<Guid?>("WriteUpOfId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("write_up_of_id");
+
                     b.HasKey("Id")
                         .HasName("pk_documents");
 
@@ -2820,6 +2824,10 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex("UploadBatchId")
                         .HasDatabaseName("ix_documents_upload_batch_id")
                         .HasFilter("upload_batch_id is not null");
+
+                    b.HasIndex("WriteUpOfId")
+                        .HasDatabaseName("ix_documents_write_up_of_id")
+                        .HasFilter("write_up_of_id is not null");
 
                     b.ToTable("documents", (string)null);
                 });
@@ -8283,6 +8291,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("protocol");
 
+                    b.Property<DateTimeOffset?>("ReuseStoppedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reuse_stopped_at");
+
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("revoked_at");
@@ -8397,6 +8409,13 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<bool>("DisclosesLocation")
                         .HasColumnType("boolean")
                         .HasColumnName("discloses_location");
+
+                    b.Property<string>("Downloads")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("downloads")
+                        .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<DateTimeOffset?>("FirstContactAt")
                         .HasColumnType("timestamp with time zone")

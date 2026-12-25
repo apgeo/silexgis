@@ -85,6 +85,9 @@ public class PipelineWorker : IAuditable
     /// <summary>When it was withdrawn, or null while its token opens the routes.</summary>
     public DateTimeOffset? RevokedAt { get; set; }
 
+    /// <summary>When what it built was barred from standing in for a later build, or null while it may.</summary>
+    public DateTimeOffset? ReuseStoppedAt { get; set; }
+
     /// <summary>Its last call, to the second, on the database's clock.</summary>
     public DateTimeOffset? LastSeenAt { get; set; }
 
@@ -168,6 +171,9 @@ public class PipelineWorkerTask
 
     /// <summary>The step's inputs, as JSON: port, kind, path, hash and size of each. The files its holder may download, and no others.</summary>
     public required string Inputs { get; set; }
+
+    /// <summary>How often each input was served to a worker, by its hash, as a JSON object.</summary>
+    public string Downloads { get; set; } = "{}";
 
     public PipelineWorkerTaskState State { get; set; }
 
