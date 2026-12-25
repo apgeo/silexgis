@@ -741,6 +741,21 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
             now.DocumentId.ShouldBe(earlier.DocumentId, route);
             (await StatusAsync(deniedViewer, now.FileId)).ShouldBe(HttpStatusCode.OK, route);
             (await StatusAsync(deniedViewer, earlier.FileId)).ShouldBe(HttpStatusCode.NotFound, route);
+
+            // The bytes, the small picture, a page's picture and a page's words each have an address
+            // of their own. Whoever may open the file is handed a signed one; naming the file is not
+            // enough, and no reading that would sign one is given to the person denied the cave.
+            foreach (var part in new[] { "content", "thumbnail", "pages/1/render", "pages/1/text" })
+            {
+                (await deniedViewer.GetAsync($"/api/v1/files/{earlier.FileId}/{part}")).IsSuccessStatusCode
+                    .ShouldBeFalse($"{part} {route}");
+            }
+
+            // Nor can they hang it on the trip they may change and read it there.
+            var hung = await deniedViewer.PostAsJsonAsync(
+                "/api/v1/attachments/",
+                new { fileId = earlier.FileId, entityType = "tripLog", entityId = trip, role = "document", sortOrder = 0 });
+            (await hung.Content.ReadAsStringAsync()).ShouldContain("attachment.file_not_found", Case.Sensitive, route);
             (await deniedViewer.GetAsync($"/api/v1/files/{now.FileId}/versions")).StatusCode
                 .ShouldBe(HttpStatusCode.Forbidden, route);
         }
