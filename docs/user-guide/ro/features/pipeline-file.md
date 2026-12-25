@@ -86,7 +86,7 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 | `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: scara layout-ului folosit de prima hartă PDF, SVG sau XHTML a configurației înseși, iar fără una, valoarea implicită a instalării. |
 | `outputs` | nu | o listă de 1 până la 32 de rezultate | Ce i se cere lui Therion să exporte. Lipsind: rezultatele implicite ale instalării. |
 | `everyCommit` | nu | `true` sau `false` | `true`: fiecare commit nou este compilat și face o versiune nouă, chiar și unul care nu schimbă nimic din ce citește topografia. Lipsind sau `false`: un astfel de commit nu face o versiune nouă, decât dacă instalarea compilează fiecare commit. |
-| `ownExports` | nu | `true` sau `false` | Păstrează comenzile de export ale configurației Therion înseși. Lipsind: sunt oprite și rulează doar cele ale SilexGIS. |
+| `ownExports` | nu | `true` sau `false` | Păstrează comenzile de export ale configurației Therion înseși. Lipsind: sunt oprite și rulează doar cele ale SilexGIS. Păstrate, rulează după cele ale SilexGIS, așa că una care eșuează nu costă modelul; dosarele lipsă în care scriu sunt create, doar în interiorul proiectului. |
 | `caveRecord` | nu | `length` și `depth`, fiecare `keep` sau `update` | Dacă publicarea scrie lungimea și adâncimea topografiei în fișa peșterii. Lipsind: `keep`. |
 
 ### Un rezultat

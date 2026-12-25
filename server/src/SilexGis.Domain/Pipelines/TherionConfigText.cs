@@ -60,6 +60,14 @@ public static class TherionConfigText
             .Select(c => FirstArgument(c.Rest))
             .Where(a => a.Length > 0)];
 
+    /// <summary>The files the configuration's <c>export</c> commands name to write, as written, in order.</summary>
+    public static IReadOnlyList<string> ExportOutputs(string text) =>
+        [.. OutsideBlocks(Commands(text))
+            .Where(c => c.Word == ExportCommand)
+            .Select(c => Option(Words(c.Rest), "-o", "-output"))
+            .OfType<string>()
+            .Where(o => o.Length > 0)];
+
     /// <summary>The configuration with every <c>export</c> command turned into a comment.</summary>
     public static string WithoutExports(string text)
     {

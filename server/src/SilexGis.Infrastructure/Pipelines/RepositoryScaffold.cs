@@ -19,26 +19,35 @@ namespace SilexGis.Infrastructure.Pipelines;
 /// <c>export</c> commands turned into comments (see <see cref="TherionConfigText"/>); it sits in the
 /// same directory so the sources it names are found where the repository's own build finds them,
 /// Therion resolving a source from the directory of the file that names it. At the repository's
-/// root, a configuration of the build's own that inputs that copy and then gives the build's
-/// exports, with a layout of its own for the drawings; the compiler is handed this one, because a
-/// compile is started at the root of what it is given.
+/// root, a configuration of the build's own that gives the build's exports, the model first, with a
+/// layout of its own for the drawings, and then inputs that copy; the compiler is handed this one,
+/// because a compile is started at the root of what it is given. Therion reads every configuration
+/// whole before it writes anything and then writes the exports in the order they were given, up to
+/// the first that fails: with the build's own first, an export of the project's that fails costs
+/// none of what was asked for.
 /// </para>
 /// <para>
 /// The exports and the paths they write are planned by the same library an upload's are, so
 /// what the store stage expects is what the configuration asks for. The configuration the build
-/// gives is the library's, with its one <c>source</c> line replaced by the <c>input</c> of the copy.
+/// gives is the library's, with its one <c>source</c> line taken out and the <c>input</c> of the copy
+/// added at the end.
 /// </para>
 /// <para>
 /// A configuration that gives a <c>system</c> command is refused, as is any file it inputs that
 /// gives one. Files the repository's configuration inputs keep their own exports: they are read
-/// as written, and a build whose inputs export to a folder that does not exist fails as the
-/// repository's own build would.
+/// as written.
 /// </para>
 /// <para>
 /// A build that keeps the configuration's own exports copies it byte for byte instead. The copy
 /// still sits beside the original, and that is what keeps its exports writing where the
 /// repository's own build writes them: Therion resolves an export's relative <c>-o</c> from the
 /// directory of the configuration that gives it, not from where the compile was started.
+/// </para>
+/// <para>
+/// Therion makes no folder for what it writes, and a repository holds no empty one, so the folders
+/// the project's kept exports write into are made here when they are missing — inside the project
+/// only: an absolute path, one that climbs out of it, or one that leads over a link or a file is
+/// left alone, and Therion then says of it what it says anywhere.
 /// </para>
 /// </remarks>
 /// <summary>The two configurations a build writes, as <see cref="RepositoryScaffold.Preview"/> makes them without writing them.</summary>
@@ -73,6 +82,13 @@ public static class RepositoryScaffold
 
     private const int MaxInputDepth = 8;
 
+    /// <summary>The most folders made for the project's own exports.</summary>
+    private const int MaxExportFolders = 1000;
+
+    /// <summary>Names at the root the compile keeps for itself: a folder made there would stop it.</summary>
+    private static readonly string[] CompilesOwnNames =
+        [SandboxedTherionRunner.ScratchDirectoryName, SandboxedTherionRunner.LogFileName, TherionIni.FileName];
+
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>
@@ -104,12 +120,17 @@ public static class RepositoryScaffold
     {
         var root = Path.GetFullPath(projectDirectory);
         var preview = Preview(root, thconfig, outputs, scale, scaleGiven, ownExports);
-        RefuseCommands(root, preview.Thconfig, Utf8.GetString(preview.SourceBytes), depth: 0, visited: new HashSet<string>(StringComparer.Ordinal) { preview.Thconfig });
+        var visited = new HashSet<string>(StringComparer.Ordinal) { preview.Thconfig };
+        RefuseCommands(root, preview.Thconfig, Utf8.GetString(preview.SourceBytes), depth: 0, visited);
 
         ClearTheBuildsNames(root, preview.CopyRelative);
         File.WriteAllBytes(Under(root, preview.CopyRelative), preview.SourceCopy);
         File.WriteAllBytes(Path.Combine(root, ConfigFileName), preview.BuildConfig);
         Directory.CreateDirectory(Path.Combine(root, OutputDirectory));
+
+        // The repository's configuration has its exports only when the build keeps them; what it
+        // inputs is read as written either way.
+        MakeExportFolders(root, visited.Where(f => ownExports || f != preview.Thconfig));
 
         drawnAt = preview.DrawnAt;
         return new SurveyScaffold(
@@ -170,7 +191,7 @@ public static class RepositoryScaffold
             throw new InvalidOperationException("The planned configuration does not name its source once.");
         }
 
-        var config = planned.Replace(sourceLine, string.Create(CultureInfo.InvariantCulture, $"input \"{copyRelative}\"\n"), StringComparison.Ordinal);
+        var config = planned.Remove(at, sourceLine.Length).TrimEnd('\n') + $"\n\n# the repository's configuration\ninput \"{copyRelative}\"\n";
         var expected = TopodroidProjectScaffold.ExpectedOutputs(options);
         return new ScaffoldPreview(
             relative,
@@ -293,6 +314,62 @@ public static class RepositoryScaffold
             foreach (var path in found.Where(visited.Add))
             {
                 RefuseCommands(root, path, File.ReadAllText(Under(root, path)), depth + 1, visited);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes the folders the exports of <paramref name="configurations"/> write into that are not
+    /// there, each path taken from the folder of the file that gives it, as Therion takes it. One
+    /// that cannot be made is left out: its export then fails as it does outside a build.
+    /// </summary>
+    private static void MakeExportFolders(string root, IEnumerable<string> configurations)
+    {
+        var left = MaxExportFolders;
+        foreach (var configuration in configurations)
+        {
+            var directory = configuration.Contains('/') ? configuration[..configuration.LastIndexOf('/')] : "";
+            foreach (var output in TherionConfigText.ExportOutputs(File.ReadAllText(Under(root, configuration))))
+            {
+                if (Resolved(directory, output) is not { } path || path.Contains('\uFFFD'))
+                {
+                    continue;
+                }
+
+                var folders = path.Split('/')[..^1];
+                if (folders.Length == 0 || CompilesOwnNames.Contains(folders[0], StringComparer.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var at = root;
+                    foreach (var folder in folders)
+                    {
+                        at = Path.Combine(at, folder);
+                        if (UntrustedFiles.EntryExists(at))
+                        {
+                            if (UntrustedFiles.IsLink(at) || !Directory.Exists(at))
+                            {
+                                break;
+                            }
+
+                            continue;
+                        }
+
+                        if (left-- <= 0)
+                        {
+                            return;
+                        }
+
+                        Directory.CreateDirectory(at);
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // A name this machine's file system does not take: Therion says so in its log.
+                }
             }
         }
     }
