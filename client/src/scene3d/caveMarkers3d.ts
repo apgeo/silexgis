@@ -11,7 +11,7 @@ import {
   type GeoJsonFeatureLike,
 } from './geoJson3d.ts';
 import { clusterIcon, entranceIcon, surfaceFeatureIcon } from './markerIcons3d.ts';
-import type { ClusterPick, EntrancePick, FeaturePick } from './selection3d.ts';
+import { entrancePicked, type ClusterPick, type EntrancePick, type FeaturePick } from './selection3d.ts';
 import type {
   Scene3DAnchor,
   Scene3DMarker,
@@ -81,7 +81,7 @@ export function entranceMarkers(collection: unknown, zoom: number): Scene3DMarke
 
     const entranceId = stringProperty(properties, 'id');
     const caveId = stringProperty(properties, 'caveId');
-    if (!entranceId || !caveId) {
+    if (!entranceId) {
       continue;
     }
     const icon = entranceIcon(properties.approximate === true);
@@ -91,10 +91,8 @@ export function entranceMarkers(collection: unknown, zoom: number): Scene3DMarke
       // A payload per position rather than one shared across them, because each carries where it
       // is: a feature with several points is several markers, and chrome pinned to one of them
       // must sit on the one that was picked and not on the first of them.
-      const id: EntrancePick = {
-        kind: 'entrance',
-        entranceId,
-        caveId,
+      const id: EntrancePick | FeaturePick = {
+        ...entrancePicked(entranceId, caveId),
         anchor: drawnOnTheGround(position),
         ...(label ? { label } : {}),
         ...names,

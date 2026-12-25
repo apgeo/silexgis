@@ -2833,6 +2833,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/git-server/repositories/{name}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Releases a hosted repository held because the git server's data was newer than the database, with its name typed as confirmation: a number past both sides is written to the server and the row, the act is audited and the reconciliation queued. Full administrators only; git_server.repository_not_held (409) when it is not held, git_server.not_enabled (409) on an installation without a git server. */
+        post: operations["releaseGitHostedRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/git-server/accounts/{userId}/revoke-tokens": {
         parameters: {
             query?: never;
@@ -7362,7 +7379,7 @@ export interface paths {
         /** The trip's follow links — metadata only, never tokens (trip write access). */
         get: operations["tripTrackingPublicationList"];
         put?: never;
-        /** Publish the tracked trip: mints a follow link (trip write access, plus the right to share the trip's cave). The token is returned once and never stored; a trip whose cave is position-protected is refused. */
+        /** Publish the tracked trip: mints a follow link (trip write access, plus the right to share the trip's cave and to read every cave the page shows). The token is returned once and never stored; a trip whose cave is position-protected is refused. */
         post: operations["tripTrackingPublicationMint"];
         delete?: never;
         options?: never;
@@ -7398,7 +7415,7 @@ export interface paths {
         put?: never;
         /**
          * Replace a follow link in one act: the old address stops answering and a fresh one is returned, once.
-         * @description For whoever may publish the trip: trip write access plus the right to share the trip's cave, and a cave whose position is protected is refused as it is at publishing. The fresh link runs out when the old one would have, and nobody is told, because nothing new is published. The watch need not be running, so a finished trip's link can be replaced. A link that was already taken back cannot: 409 tracking.share_revoked.
+         * @description For whoever may publish the trip: trip write access plus the right to share the trip's cave and to read every cave the page shows, and a cave whose position is protected is refused as it is at publishing. The fresh link runs out when the old one would have, and nobody is told, because nothing new is published. The watch need not be running, so a finished trip's link can be replaced. A link that was already taken back cannot: 409 tracking.share_revoked.
          */
         post: operations["tripTrackingPublicationReplace"];
         delete?: never;
@@ -14477,7 +14494,7 @@ export interface components {
         };
         FeatureCenterlineDto: {
             /** Format: uuid */
-            caveFeatureId: string;
+            caveFeatureId: null | string;
             /** Format: uuid */
             surveyModelId: null | string;
             isDefault: boolean;
@@ -14540,7 +14557,7 @@ export interface components {
         };
         FeatureEntranceDto: {
             /** Format: uuid */
-            caveFeatureId: string;
+            caveFeatureId: null | string;
             /** Format: int64 */
             entranceTypeId: number;
             isMain: boolean;
@@ -15478,6 +15495,8 @@ export interface components {
             hiddenCaves: number;
             /** Format: int32 */
             queuedDraftBuilds: number;
+            /** Format: date-time */
+            heldAt: null | string;
         };
         /** @enum {unknown} */
         GitTokenAccess: "read" | "write";
@@ -31727,6 +31746,93 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    releaseGitHostedRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitServerConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

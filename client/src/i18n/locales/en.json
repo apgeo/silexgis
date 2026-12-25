@@ -1788,6 +1788,7 @@
     "deleteAlbum": "Delete album",
     "shareRevoked": "The album is no longer shared.",
     "shareForbidden": "You may not publish this album; sharing it takes the Share right on the album.",
+    "shareWithheldItems": "This album holds something you may not open, so you cannot share it. Take those items out, or ask somebody who can open them all to share it.",
     "albumsLoadFailed": "The albums could not be loaded.",
     "linkNotFound": "This link does not open anything. It may have been revoked.",
     "licences": {
@@ -6227,6 +6228,7 @@
       "name_notify_git_token_created": "A git token made",
       "name_notify_git_token_revoked": "A git token revoked",
       "name_notify_git_server_stale": "Git server access not updated",
+      "name_notify_git_server_held": "Git repositories holding data newer than the database",
       "name_notify_git_server_unowned": "Repositories on the git server that SilexGIS did not make",
       "name_notify_pipeline_webhook_paused": "Repository builds: outside address paused"
     },
@@ -8320,6 +8322,7 @@
       "repositoryInUse": "A link still uses this repository.",
       "caveStillLinked": "A link of this repository still covers this cave.",
       "confirmationMismatch": "The name typed is not the repository's name.",
+      "repositoryNotHeld": "This repository is not held.",
       "syncIncomplete": "The last check finished, but left something on the git server it could not remove. The next check tries again.",
       "signInRefused": "The git server refused SilexGIS's own account. An administrator has to set it up again; try later.",
       "signInRefusedAdmin": "The git server refused SilexGIS's own account, so nothing on it is checked or changed. Run scripts/git-server-init.sh again on the server, then press Check now."
@@ -8379,6 +8382,13 @@
       "releaseCaveConfirm": "Stop holding it",
       "releaseCave": "People who may not see {{cave}} will be able to clone this repository, with everything its history holds about that cave. Type the repository's name to go on.",
       "caveReleased": "The cave was taken out of the repository's set. Access is being updated.",
+      "held": "Held: the git server's data is newer than the database",
+      "heldExplain": "The database seems to have been restored from an earlier moment than the git server. Until it is released, access to this repository is only taken away, never given. Check its links and the caves it is held to, put back what the restore lost, then release it.",
+      "resumeAction": "Release…",
+      "resumeTitle": "Release {{name}}",
+      "resumeConfirm": "Release it",
+      "resume": "From now on, access to this repository follows what the database says again, including anything the restore lost. Type the repository's name to go on.",
+      "resumed": "Released. Access is being updated.",
       "typeName": "Repository name"
     },
     "createdAt": "Made"

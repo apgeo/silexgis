@@ -64,6 +64,7 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
         var project = Guid.CreateVersion7();
         var built = Guid.CreateVersion7();
         var failed = Guid.CreateVersion7();
+        var modelFile = Guid.CreateVersion7();
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
             {MigrationFixtureSql.User(owner, "migration-dataout-owner")}
@@ -76,15 +77,16 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
             INSERT INTO pipeline_runs (id, pipeline_project_id, trigger, ref, status, commit_sha, created_at, updated_at, finished_at)
             VALUES ('{built}', '{project}', 1, 'refs/heads/main', 2, '{new string('a', 40)}', now(), now(), now()),
                    ('{failed}', '{project}', 0, 'refs/heads/main', 3, '{new string('c', 40)}', now(), now(), now());
+            {MigrationFixtureSql.DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), modelFile, "Invented model", (short)FileKind.Survey, "model.lox")}
             """);
 
-        // The tables the update leaves alone are written through the model; the link and its builds,
-        // whose table gains a column, above, by hand, as they were before it.
+        // The tables no update since has touched are written through the model; the link and its
+        // builds, and the document with its file, whose tables gain a column, above, by hand, as they
+        // were before it.
         var store = new PipelineArtefactStore(storeRoot);
         await using (var db = Context(connectionString))
         {
-            var modelFile = ConformanceSeeds.File(db, owner, FileKind.Survey, "lox");
-            var surveyModel = new SurveyModel { CaveFeatureId = cave, Name = "Invented model", FileId = modelFile.Id, Format = SurveyModelFormat.Lox };
+            var surveyModel = new SurveyModel { CaveFeatureId = cave, Name = "Invented model", FileId = modelFile, Format = SurveyModelFormat.Lox };
             db.SurveyModels.Add(surveyModel);
             await db.SaveChangesAsync();
 

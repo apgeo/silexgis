@@ -241,12 +241,17 @@ public static class FeatureEndpoints
         var parents = await PrimaryChainAsync(db, ctx, feature, ct);
         var dto = feature.ToDto(
             featureType?.Code, FeatureMapping.DisplayPolicy(feature, featureType), exact, gridMeters, parents);
+        var caveId = feature.Entrance?.CaveFeatureId ?? feature.Centerline?.CaveFeatureId;
+        var caveReadable = caveId is { } cave
+            && await db.Features.AsNoTracking()
+                .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+                .AnyAsync(f => f.Id == cave, ct);
         return new FeatureEnvelopeDto(
             feature.Kind,
             dto,
             feature.Cave?.ToCaveDto(exact),
-            feature.Entrance?.ToEntranceDto(exact),
-            feature.Centerline?.ToCenterlineDto());
+            feature.Entrance?.ToEntranceDto(exact, caveReadable),
+            feature.Centerline?.ToCenterlineDto(caveReadable));
     }
 
     private static async Task<Results<Created<FeatureDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreateAsync(

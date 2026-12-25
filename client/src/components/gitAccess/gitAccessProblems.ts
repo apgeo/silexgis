@@ -18,6 +18,7 @@ export const GIT_ACCESS_PROBLEM_KEYS: Record<string, string> = {
   'git_server.repository_in_use': 'gitAccess.problems.repositoryInUse',
   'git_server.cave_still_linked': 'gitAccess.problems.caveStillLinked',
   'git_server.confirmation_mismatch': 'gitAccess.problems.confirmationMismatch',
+  'git_server.repository_not_held': 'gitAccess.problems.repositoryNotHeld',
   'git_account.exists': 'gitAccess.problems.accountExists',
   'git_account.not_found': 'gitAccess.problems.accountNotFound',
   'git_account.name_taken': 'gitAccess.problems.nameTaken',

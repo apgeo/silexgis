@@ -1788,6 +1788,7 @@
     "deleteAlbum": "Șterge albumul",
     "shareRevoked": "Albumul nu mai este partajat.",
     "shareForbidden": "Nu poți publica acest album: partajarea lui cere dreptul de partajare asupra albumului.",
+    "shareWithheldItems": "Acest album conține ceva ce nu ai voie să deschizi, așa că nu îl poți partaja. Scoate acele elemente sau roagă pe cineva care le poate deschide pe toate să îl partajeze.",
     "albumsLoadFailed": "Albumele nu au putut fi încărcate.",
     "linkNotFound": "Acest link nu deschide nimic. Este posibil să fi fost revocat.",
     "licences": {
@@ -6227,6 +6228,7 @@
       "name_notify_git_token_created": "Un token git creat",
       "name_notify_git_token_revoked": "Un token git revocat",
       "name_notify_git_server_stale": "Accesul pe serverul git nu a fost actualizat",
+      "name_notify_git_server_held": "Depozite git cu date mai noi decât baza de date",
       "name_notify_git_server_unowned": "Depozite pe serverul git pe care SilexGIS nu le-a creat",
       "name_notify_pipeline_webhook_paused": "Construiri din depozite: adresă externă în pauză"
     },
@@ -8320,6 +8322,7 @@
       "repositoryInUse": "O legătură încă folosește acest depozit.",
       "caveStillLinked": "O legătură a acestui depozit încă acoperă această peșteră.",
       "confirmationMismatch": "Numele tastat nu este numele depozitului.",
+      "repositoryNotHeld": "Acest depozit nu este reținut.",
       "syncIncomplete": "Ultima verificare s-a încheiat, dar a lăsat pe serverul git ceva ce nu a putut șterge. Următoarea verificare încearcă din nou.",
       "signInRefused": "Serverul git a refuzat contul propriu al SilexGIS. Un administrator trebuie să-l configureze din nou; încearcă mai târziu.",
       "signInRefusedAdmin": "Serverul git a refuzat contul propriu al SilexGIS, deci nimic de pe el nu este verificat sau schimbat. Rulează din nou scripts/git-server-init.sh pe server, apoi apasă Verifică acum."
@@ -8379,6 +8382,13 @@
       "releaseCaveConfirm": "Nu-l mai lega",
       "releaseCave": "Persoanele care nu au voie să vadă {{cave}} vor putea clona acest depozit, cu tot ce conține istoricul lui despre această peșteră. Tastează numele depozitului pentru a continua.",
       "caveReleased": "Peștera a fost scoasă din setul depozitului. Accesul se actualizează.",
+      "held": "Reținut: datele serverului git sunt mai noi decât baza de date",
+      "heldExplain": "Baza de date pare restaurată dintr-un moment mai vechi decât serverul git. Până când îl eliberezi, accesul la acest depozit doar se retrage, nu se dă nimănui. Verifică legăturile lui și peșterile la care este legat, pune înapoi ce a pierdut restaurarea, apoi eliberează-l.",
+      "resumeAction": "Eliberează…",
+      "resumeTitle": "Eliberează {{name}}",
+      "resumeConfirm": "Eliberează-l",
+      "resume": "De acum, accesul la acest depozit urmează din nou ce spune baza de date, inclusiv ce a pierdut restaurarea. Scrie numele depozitului ca să continui.",
+      "resumed": "Eliberat. Accesul se actualizează.",
       "typeName": "Numele depozitului"
     },
     "createdAt": "Creat"

@@ -32,6 +32,16 @@ public sealed record AccessFilterSet
 
     public Guid[] AllowCabinetIds { get; init; } = [];
 
+    /// <summary>
+    /// Rows withheld at level 2 because they belong only to caves a deny reaching the caller
+    /// covers (<see cref="CaveDenyReach"/>) — documents alone, and only for callers a cave deny
+    /// reaches. Not built from this slice's own entries: the context adds it, since which rows
+    /// they are is resolved from storage. A deny band: it stands below the object arms and
+    /// before the cabinet band, and a row it names is refused whatever a domain-wide rule or a
+    /// built-in would say.
+    /// </summary>
+    public Guid[] WithheldObjectIds { get; init; } = [];
+
     public bool DenyAll { get; init; }
 
     public bool AllowAll { get; init; }
@@ -60,11 +70,29 @@ public sealed record AccessFilterSet
 
     public Guid[] AllowCavingGroupIds { get; init; } = [];
 
+    /// <summary>
+    /// For an action other than Read, the caller's Read slice when it holds any deny: a row that
+    /// slice refuses by a deny is refused for this action too, before this slice's own bands are
+    /// asked (the rule: <see cref="AccessEvaluator"/>). Added by the context, not built from this
+    /// slice's entries, and null for Read itself and for a caller no deny of Read reaches. It is
+    /// deliberately not part of <see cref="IsEmpty"/>, which speaks of this slice alone.
+    /// </summary>
+    public AccessFilterSet? WithheldByRead { get; init; }
+
+    /// <summary>Whether any band of this slice can refuse a row by an explicit deny.</summary>
+    public bool HoldsDeny =>
+        DenyAll || DenyOwn
+        || DenyObjectIds.Length > 0 || WithheldObjectIds.Length > 0
+        || DenySubtreeRoots.Length > 0 || DenySetIds.Length > 0 || DenyCabinetIds.Length > 0
+        || DenyAllKinds.Length > 0 || DenyOwnKinds.Length > 0
+        || DenyAllTypeIds.Length > 0 || DenyOwnTypeIds.Length > 0
+        || DenyCavingGroupIds.Length > 0;
+
     /// <summary>True when no entry contributes to this slice — the filters can skip
     /// every entry arm and fall straight through to the built-ins.</summary>
     public bool IsEmpty =>
         !DenyAll && !AllowAll && !DenyOwn && !AllowOwn
-        && DenyObjectIds.Length == 0 && AllowObjectIds.Length == 0
+        && DenyObjectIds.Length == 0 && AllowObjectIds.Length == 0 && WithheldObjectIds.Length == 0
         && DenySubtreeRoots.Length == 0 && AllowSubtreeRoots.Length == 0
         && DenySetIds.Length == 0 && AllowSetIds.Length == 0
         && DenyCabinetIds.Length == 0 && AllowCabinetIds.Length == 0
@@ -105,6 +133,14 @@ public sealed record AccessFilterSet
                     if (objectId is { } o)
                     {
                         (deny ? denyObj : allowObj).Add(o);
+                    }
+
+                    // A deny on a cave also stands as a subtree deny rooted at it, which is how
+                    // both filter twins carry it to what the cave contains; the cave itself is
+                    // still decided at level 1 by the object arm above.
+                    if (entry.ReachesCaveContents)
+                    {
+                        denySub.Add(entry.ScopeFeatureId!.Value);
                     }
 
                     break;

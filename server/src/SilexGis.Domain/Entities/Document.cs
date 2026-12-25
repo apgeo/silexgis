@@ -88,6 +88,19 @@ public class Document : IProtectedEntity, ITimestamped, IAuditable
     public Guid? CreatedByDeviceUserId { get; set; }
 
     /// <summary>
+    /// The trip or the camp this document is a write-up of, when the application made it from one.
+    /// Null for everything a person wrote or uploaded, a club's own trip report included.
+    /// <para>
+    /// The write-up also hangs on its trip or camp, but only until a newer one takes its place:
+    /// the document is kept then, for whoever holds it, and nothing else says what it describes.
+    /// Which caves it names is read through this, so a write-up of a trip into a cave denied to
+    /// somebody stays kept from them after it was replaced. No foreign key, as the attachment
+    /// has none: it names one of two tables, and it is a record of where the text came from.
+    /// </para>
+    /// </summary>
+    public Guid? WriteUpOfId { get; set; }
+
+    /// <summary>
     /// When somebody deleted this, if they have.
     ///
     /// <para>

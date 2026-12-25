@@ -59,6 +59,10 @@ public static class NotificationTargetPolicy
                 "About the installation's git server as a whole, sent to full administrators: what it is "
                 + "about is on the git server, not a row here. It names a count only, and links to an "
                 + "administrators' page.",
+            [MessageTemplateCatalog.NotifyGitServerHeld] =
+                "About the installation's git server as a whole, sent to full administrators: what it is "
+                + "about is on the git server, not a row here. It names a count only, and links to an "
+                + "administrators' page.",
             [MessageTemplateCatalog.NotifyJobCompleted] =
                 "Temporary. A geofile import and a raster conversion name their geofile or map, but "
                 + "the other kinds of job (a terrain build, an account export, a basemap extract, "

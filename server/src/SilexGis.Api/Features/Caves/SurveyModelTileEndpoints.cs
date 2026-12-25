@@ -92,6 +92,14 @@ public static class SurveyModelTileEndpoints
         // The token must have been minted over this model's current archive and for its whole
         // bytes; a token for a thumbnail-only reach, for another file, or for the archive this
         // scan had before it was tiled again, opens nothing.
+        //
+        // Nothing here asks the access rules again: the token was minted behind a read of the
+        // cave, and it is the whole of the credential. So a deny written on the cave after the
+        // token was handed out — or any other narrowing — stops the tiles only when the token
+        // lapses, which is the session lifetime of four hours; every route that mints a new one
+        // refuses the denied caller at once. Accepted on purpose: a viewer streams hundreds of
+        // tiles in a sitting, and re-deciding the cave for each one would put the access walk on
+        // the hottest path of the scene for a staleness bounded to one sitting.
         var grant = tokens.Validate(token, model.ConvertedFileId);
         if (grant is null || grant.Delivery != FileDelivery.Full)
         {

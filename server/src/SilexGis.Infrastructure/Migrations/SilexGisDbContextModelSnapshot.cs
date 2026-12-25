@@ -2791,6 +2791,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("visibility");
 
+                    b.Property<Guid?>("WriteUpOfId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("write_up_of_id");
+
                     b.HasKey("Id")
                         .HasName("pk_documents");
 
@@ -2817,6 +2821,10 @@ namespace SilexGis.Infrastructure.Migrations
                     b.HasIndex("UploadBatchId")
                         .HasDatabaseName("ix_documents_upload_batch_id")
                         .HasFilter("upload_batch_id is not null");
+
+                    b.HasIndex("WriteUpOfId")
+                        .HasDatabaseName("ix_documents_write_up_of_id")
+                        .HasFilter("write_up_of_id is not null");
 
                     b.ToTable("documents", (string)null);
                 });
@@ -4722,6 +4730,18 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<long>("Generation")
+                        .HasColumnType("bigint")
+                        .HasColumnName("generation");
+
+                    b.Property<DateTimeOffset?>("HeldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("held_at");
+
+                    b.Property<long?>("HeldServerGeneration")
+                        .HasColumnType("bigint")
+                        .HasColumnName("held_server_generation");
 
                     b.Property<long?>("RemoteId")
                         .HasColumnType("bigint")

@@ -11,6 +11,13 @@ namespace SilexGis.Domain.Access;
 /// weight: whether a rule reaches the caller directly, via a caving group or via a
 /// permission group changes nothing — only scope specificity and effect matter.
 ///
+/// A target that an explicit deny of Read withholds is withheld for every other action too:
+/// changing, removing or publishing a thing one may not see hands it back by another door —
+/// the answer to a write carries it, a link shows it to everybody. Only a deny does this.
+/// A caller who merely holds no Read right keeps the actions they do hold, which is how a role
+/// that may add without reading works; and where a more specific entry allows Read, the target
+/// is not withheld and the other actions are decided by their own entries as ever.
+///
 /// This rule exists in three synchronized forms that may never diverge: this evaluator,
 /// the EF expression twin (<c>AccessQueryExtensions.VisibleTo</c>) and the Dapper
 /// fragment twin (<c>AccessSql</c>) — parity tests pin them against a live database.
@@ -100,6 +107,16 @@ public static class AccessEvaluator
     private static AccessDecision? DecideByLevels(
         AccessContext ctx, AccessDomain domain, AccessAction action, AccessTargetFacts? target)
     {
+        // What Read is refused on by an entry is refused whole, by the same entries at the same
+        // level (the rule and its reasons are in the summary above). A question about a domain
+        // rather than a row has nothing to withhold and is decided by its own entries alone.
+        if (action != AccessAction.Read
+            && target is not null
+            && DecideByLevels(ctx, domain, AccessAction.Read, target) is { Allowed: false } withheld)
+        {
+            return withheld;
+        }
+
         List<AccessEntrySnapshot>? objectLevel = null, collectionLevel = null, globalLevel = null;
         foreach (var entry in ctx.Entries)
         {
@@ -127,6 +144,16 @@ public static class AccessEvaluator
         if (DecideLevel(objectLevel, AccessLevel.Object) is { } atObject)
         {
             return atObject;
+        }
+
+        // A document that belongs only to caves a deny reaching the caller covers is refused at
+        // the collection level, by those denies — below a rule written on the document, above
+        // everything domain-wide and every built-in (the rule and its reasons: CaveDenyReach).
+        if (domain == AccessDomain.Documents
+            && target?.ObjectId is { } documentId
+            && ctx.WithholdsDocument(documentId, action))
+        {
+            (collectionLevel ??= []).AddRange(CaveDenyReach.Deciding(ctx, action));
         }
 
         if (DecideLevel(collectionLevel, AccessLevel.Collection) is { } atCollection)
@@ -230,7 +257,13 @@ public static class AccessEvaluator
             target?.ObjectId is { } objectId
             && objectId == (entry.Domain == AccessDomain.Features ? entry.ScopeFeatureId : entry.ScopeId)
                 ? AccessLevel.Object
-                : null,
+                // A deny on a cave reaches what the cave contains, at the level a subtree deny
+                // rooted at the cave would (the rule and its reasons: ReachesCaveContents).
+                : entry.ReachesCaveContents
+                  && target is not null
+                  && target.AncestorIds.Contains(entry.ScopeFeatureId!.Value)
+                    ? AccessLevel.Collection
+                    : null,
 
         AccessScopeKind.Subtree =>
             target is not null && entry.ScopeFeatureId is { } root && target.AncestorIds.Contains(root)

@@ -50,6 +50,16 @@ export function parseSelectionParam(value: string | null): SelectionRef | null {
 }
 
 /**
+ * The selection of an entrance: on its cave, or as a feature of its own when the server named no
+ * cave — a reader may be let into an entrance and not into the cave it opens.
+ */
+export function entranceSelection(entranceId: string, caveId: unknown): WorkspaceSelection {
+  return typeof caveId === 'string' && caveId !== ''
+    ? { kind: 'entrance', entranceId, caveId }
+    : { kind: 'feature', featureId: entranceId };
+}
+
+/**
  * The selection an address asked for, once the object has been fetched the way any reader fetches
  * it — through the endpoint that decides what this reader may see. Null when what came back is
  * not the kind the address named (an id passed off as a cave that is not one selects nothing).
@@ -60,9 +70,7 @@ export function selectionFromEnvelope(ref: SelectionRef, envelope: FeatureEnvelo
     return ref.kind === 'entrance' ? null : { kind: 'cave', caveId: id };
   }
   if (envelope.kind === 'caveEntrance' && envelope.entrance) {
-    return ref.kind === 'cave'
-      ? null
-      : { kind: 'entrance', entranceId: id, caveId: envelope.entrance.caveFeatureId };
+    return ref.kind === 'cave' ? null : entranceSelection(id, envelope.entrance.caveFeatureId);
   }
   return ref.kind === 'feature' ? { kind: 'feature', featureId: id } : null;
 }

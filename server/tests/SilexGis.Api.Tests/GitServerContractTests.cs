@@ -105,6 +105,20 @@ public sealed class GitServerContractTests(GitServerContainerFixture git)
             await server.RemoveBranchRuleAsync(name, "main", None);
             return "removed";
         });
+        await StepAsync("number of a new repository", async () =>
+            $"description={(await server.RepositoryAsync(name, None)).Description ?? "null"}");
+        await StepAsync("number written", async () =>
+        {
+            await server.SetGenerationAsync(name, 41, None);
+            var listed = (await server.ListAllRepositoriesAsync(None)).Single(r => r.Name == name).Generation;
+            return $"listed={listed} one={(await server.RepositoryAsync(name, None)).Generation}";
+        });
+        await StepAsync("number written over", async () =>
+        {
+            await server.SetGenerationAsync(name, 42, None);
+            return $"one={(await server.RepositoryAsync(name, None)).Generation}";
+        });
+        await StepAsync("number of none", async () => (await server.RepositoryAsync(name + "-none", None)).Name);
         await StepAsync("no pushes yet", async () => (await server.ListPushesAsync(name, 0, None)).Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
         await StepAsync("archived", async () =>
         {

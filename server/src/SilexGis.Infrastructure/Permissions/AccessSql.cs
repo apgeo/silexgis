@@ -45,6 +45,48 @@ public static class AccessSql
     }
 
     /// <summary>
+    /// The feature walk for any one action — what <see cref="FeatureVisibleToFragment"/> is for
+    /// Read. Only Read has the audience arm: being allowed to see something has never been a
+    /// reason to be allowed to change it.
+    /// </summary>
+    public static (string Sql, DynamicParameters Parameters) FeaturePermittedFragment(
+        AccessContext ctx, AccessAction action, string alias)
+    {
+        RequireAlias(alias);
+        var parameters = BaseParameters(ctx);
+        var sql = FeatureWalk(
+            ctx.For(AccessDomain.Features, action),
+            alias,
+            "acc_p",
+            parameters,
+            withVisibilityArm: action == AccessAction.Read);
+        return (sql, parameters);
+    }
+
+    /// <summary>
+    /// The non-feature walk for any one action — what <see cref="VisibleToFragment"/> is for
+    /// Read, on the same tables and under the same conditions.
+    /// </summary>
+    public static (string Sql, DynamicParameters Parameters) PermittedFragment(
+        AccessContext ctx,
+        AccessDomain domain,
+        AccessAction action,
+        string alias,
+        IReadOnlyCollection<Guid>? reachedByAttachment = null)
+    {
+        RequireAlias(alias);
+        var parameters = BaseParameters(ctx);
+        var sql = NonFeatureWalk(
+            ctx.For(domain, action),
+            alias,
+            "acc_p",
+            parameters,
+            reachedByAttachment,
+            withVisibilityArm: action == AccessAction.Read);
+        return (sql, parameters);
+    }
+
+    /// <summary>
     /// Exact-location fragment over a feature row, bit-identical to
     /// <c>LocationProtection.CanViewExactLocation(ctx, row, roots)</c>: full admins and
     /// the row's own owner always qualify; everyone else must hold ViewExactLocation —
@@ -205,18 +247,66 @@ public static class AccessSql
                        {reachArm}
                 """
             : reachArm;
+        var withheldByRead = NonFeatureRefusal(set.WithheldByRead, alias, $"{prefix}_read", parameters);
 
         if (set.IsEmpty)
         {
-            return $"""
+            return Unless(withheldByRead, $"""
                 (@{IsFullAdminParam}
                  OR {alias}.owner_user_id = @{UserIdParam}
                  {visibilityArm})
-                """;
+                """);
         }
 
+        var bands = NonFeatureEntryBands(set, alias, prefix, parameters, refused: "false", admitted: "true");
+        return Unless(withheldByRead, $"""
+            (@{IsFullAdminParam} OR
+             CASE
+               {bands}
+               ELSE @{prefix}_allow_all
+                    OR (@{prefix}_allow_own AND {alias}.owner_user_id = @{UserIdParam})
+                    OR ({alias}.caving_group_id IS NOT NULL
+                        AND {alias}.caving_group_id = ANY(@{prefix}_allow_cg_ids))
+                    OR {alias}.owner_user_id = @{UserIdParam}
+                    {visibilityArm}
+             END)
+            """);
+    }
+
+    /// <summary>
+    /// A walk behind the rule that what Read is denied on is denied whole: nothing extra when no
+    /// deny of Read reaches the caller, else the walk only where the Read slice's own bands do not
+    /// refuse the row. A full administrator is above every deny, here as in the walk itself.
+    /// </summary>
+    private static string Unless(string? withheldByRead, string walk) =>
+        withheldByRead is null ? walk : $"((@{IsFullAdminParam} OR NOT {withheldByRead}) AND {walk})";
+
+    /// <summary>
+    /// Whether an explicit deny is what decides this slice on the row: its bands down to the
+    /// domain-wide denies, answering true where the walk refuses. Null when there is no slice.
+    /// </summary>
+    private static string? NonFeatureRefusal(
+        AccessFilterSet? set, string alias, string prefix, DynamicParameters parameters) =>
+        set is null
+            ? null
+            : $"""
+               (CASE
+                  {NonFeatureEntryBands(set, alias, prefix, parameters, refused: "true", admitted: "false")}
+                  ELSE false
+                END)
+               """;
+
+    /// <summary>
+    /// The bands of the non-feature walk an entry can decide on, object level to the domain-wide
+    /// denies, adding this slice's parameters. Written once, because the walk and the question
+    /// "does a deny decide here" must never come to order them differently.
+    /// </summary>
+    private static string NonFeatureEntryBands(
+        AccessFilterSet set, string alias, string prefix, DynamicParameters parameters, string refused, string admitted)
+    {
         parameters.Add($"{prefix}_deny_obj", UuidArray(set.DenyObjectIds));
         parameters.Add($"{prefix}_allow_obj", UuidArray(set.AllowObjectIds));
+        parameters.Add($"{prefix}_withheld", UuidArray(set.WithheldObjectIds));
         parameters.Add($"{prefix}_deny_all", set.DenyAll);
         parameters.Add($"{prefix}_allow_all", set.AllowAll);
         parameters.Add($"{prefix}_deny_own", set.DenyOwn);
@@ -226,7 +316,9 @@ public static class AccessSql
         parameters.Add($"{prefix}_deny_cabinet_ids", UuidArray(set.DenyCabinetIds));
         parameters.Add($"{prefix}_allow_cabinet_ids", UuidArray(set.AllowCabinetIds));
 
-        // Level 2 for documents: a cabinet entry covers the cabinet and everything filed
+        // Level 2 for documents, first the documents a cave deny withholds — a deny band, so it
+        // stands before the cabinet allow it outranks within the level; empty for every caller no
+        // cave deny reaches, where the arm matches nothing. Then: a cabinet entry covers the cabinet and everything filed
         // below it, matched by overlapping the filed cabinet's ancestor array — flat, one
         // EXISTS, no recursion. Emitted only when such an entry reaches the caller, so
         // every other domain's plan is untouched; the arrays can only be non-empty in the
@@ -238,31 +330,22 @@ public static class AccessSql
                WHEN EXISTS (SELECT 1 FROM cabinet_documents cd
                             JOIN cabinets cab ON cab.id = cd.cabinet_id
                             WHERE cd.document_id = {alias}.id
-                              AND cab.ancestor_ids && @{prefix}_deny_cabinet_ids) THEN false
+                              AND cab.ancestor_ids && @{prefix}_deny_cabinet_ids) THEN {refused}
                WHEN EXISTS (SELECT 1 FROM cabinet_documents cd
                             JOIN cabinets cab ON cab.id = cd.cabinet_id
                             WHERE cd.document_id = {alias}.id
-                              AND cab.ancestor_ids && @{prefix}_allow_cabinet_ids) THEN true
+                              AND cab.ancestor_ids && @{prefix}_allow_cabinet_ids) THEN {admitted}
               """;
 
-        var sql = $"""
-            (@{IsFullAdminParam} OR
-             CASE
-               WHEN {alias}.id = ANY(@{prefix}_deny_obj)  THEN false
-               WHEN {alias}.id = ANY(@{prefix}_allow_obj) THEN true{cabinetBand}
-               WHEN @{prefix}_deny_all
-                    OR (@{prefix}_deny_own AND {alias}.owner_user_id = @{UserIdParam})
-                    OR ({alias}.caving_group_id IS NOT NULL
-                        AND {alias}.caving_group_id = ANY(@{prefix}_deny_cg_ids)) THEN false
-               ELSE @{prefix}_allow_all
-                    OR (@{prefix}_allow_own AND {alias}.owner_user_id = @{UserIdParam})
-                    OR ({alias}.caving_group_id IS NOT NULL
-                        AND {alias}.caving_group_id = ANY(@{prefix}_allow_cg_ids))
-                    OR {alias}.owner_user_id = @{UserIdParam}
-                    {visibilityArm}
-             END)
+        return $"""
+            WHEN {alias}.id = ANY(@{prefix}_deny_obj)  THEN {refused}
+            WHEN {alias}.id = ANY(@{prefix}_allow_obj) THEN {admitted}
+            WHEN {alias}.id = ANY(@{prefix}_withheld)  THEN {refused}{cabinetBand}
+            WHEN @{prefix}_deny_all
+                 OR (@{prefix}_deny_own AND {alias}.owner_user_id = @{UserIdParam})
+                 OR ({alias}.caving_group_id IS NOT NULL
+                     AND {alias}.caving_group_id = ANY(@{prefix}_deny_cg_ids)) THEN {refused}
             """;
-        return sql;
     }
 
     /// <summary>
@@ -305,14 +388,57 @@ public static class AccessSql
                """
             : string.Empty;
 
+        var withheldByRead = FeatureRefusal(set.WithheldByRead, alias, $"{prefix}_read", parameters);
+
         if (set.IsEmpty)
         {
-            return $"""
+            return Unless(withheldByRead, $"""
                 (@{IsFullAdminParam}
                  OR {alias}.owner_user_id = @{UserIdParam}{visibilityArm})
-                """;
+                """);
         }
 
+        var bands = FeatureEntryBands(set, alias, prefix, parameters, refused: "false", admitted: "true");
+        return Unless(withheldByRead, $"""
+            (@{IsFullAdminParam} OR
+             CASE
+               {bands}
+               ELSE @{prefix}_allow_all
+                    OR (@{prefix}_allow_own AND {alias}.owner_user_id = @{UserIdParam})
+                    OR ({alias}.caving_group_id IS NOT NULL
+                        AND {alias}.caving_group_id = ANY(@{prefix}_allow_cg_ids))
+                    OR {alias}.kind = ANY(@{prefix}_allow_all_kinds)
+                    OR ({alias}.feature_type_id IS NOT NULL
+                        AND {alias}.feature_type_id = ANY(@{prefix}_allow_all_type_ids))
+                    OR ({alias}.owner_user_id = @{UserIdParam}
+                        AND ({alias}.kind = ANY(@{prefix}_allow_own_kinds)
+                             OR ({alias}.feature_type_id IS NOT NULL
+                                 AND {alias}.feature_type_id = ANY(@{prefix}_allow_own_type_ids))))
+                    OR {alias}.owner_user_id = @{UserIdParam}{visibilityArm}
+             END)
+            """);
+    }
+
+    /// <summary>The feature form of <see cref="NonFeatureRefusal"/>.</summary>
+    private static string? FeatureRefusal(
+        AccessFilterSet? set, string alias, string prefix, DynamicParameters parameters) =>
+        set is null
+            ? null
+            : $"""
+               (CASE
+                  {FeatureEntryBands(set, alias, prefix, parameters, refused: "true", admitted: "false")}
+                  ELSE false
+                END)
+               """;
+
+    /// <summary>
+    /// The bands of the feature walk an entry can decide on, object level to the domain-wide
+    /// denies, adding this slice's parameters — written once for the walk and for the question
+    /// "does a deny decide here", as in the non-feature form.
+    /// </summary>
+    private static string FeatureEntryBands(
+        AccessFilterSet set, string alias, string prefix, DynamicParameters parameters, string refused, string admitted)
+    {
         parameters.Add($"{prefix}_deny_obj", UuidArray(set.DenyObjectIds));
         parameters.Add($"{prefix}_allow_obj", UuidArray(set.AllowObjectIds));
         parameters.Add($"{prefix}_deny_subtree_roots", UuidArray(set.DenySubtreeRoots));
@@ -347,36 +473,21 @@ public static class AccessSql
         var allowSets = SetScopeArm(set.AllowSetIds, $"{prefix}_allow_set_ids", alias);
 
         return $"""
-            (@{IsFullAdminParam} OR
-             CASE
-               WHEN {alias}.id = ANY(@{prefix}_deny_obj)  THEN false
-               WHEN {alias}.id = ANY(@{prefix}_allow_obj) THEN true
-               WHEN {alias}.ancestor_ids && @{prefix}_deny_subtree_roots{denySets} THEN false
-               WHEN {alias}.ancestor_ids && @{prefix}_allow_subtree_roots{allowSets} THEN true
-               WHEN @{prefix}_deny_all
-                    OR (@{prefix}_deny_own AND {alias}.owner_user_id = @{UserIdParam})
-                    OR ({alias}.caving_group_id IS NOT NULL
-                        AND {alias}.caving_group_id = ANY(@{prefix}_deny_cg_ids))
-                    OR {alias}.kind = ANY(@{prefix}_deny_all_kinds)
-                    OR ({alias}.feature_type_id IS NOT NULL
-                        AND {alias}.feature_type_id = ANY(@{prefix}_deny_all_type_ids))
-                    OR ({alias}.owner_user_id = @{UserIdParam}
-                        AND ({alias}.kind = ANY(@{prefix}_deny_own_kinds)
-                             OR ({alias}.feature_type_id IS NOT NULL
-                                 AND {alias}.feature_type_id = ANY(@{prefix}_deny_own_type_ids)))) THEN false
-               ELSE @{prefix}_allow_all
-                    OR (@{prefix}_allow_own AND {alias}.owner_user_id = @{UserIdParam})
-                    OR ({alias}.caving_group_id IS NOT NULL
-                        AND {alias}.caving_group_id = ANY(@{prefix}_allow_cg_ids))
-                    OR {alias}.kind = ANY(@{prefix}_allow_all_kinds)
-                    OR ({alias}.feature_type_id IS NOT NULL
-                        AND {alias}.feature_type_id = ANY(@{prefix}_allow_all_type_ids))
-                    OR ({alias}.owner_user_id = @{UserIdParam}
-                        AND ({alias}.kind = ANY(@{prefix}_allow_own_kinds)
-                             OR ({alias}.feature_type_id IS NOT NULL
-                                 AND {alias}.feature_type_id = ANY(@{prefix}_allow_own_type_ids))))
-                    OR {alias}.owner_user_id = @{UserIdParam}{visibilityArm}
-             END)
+            WHEN {alias}.id = ANY(@{prefix}_deny_obj)  THEN {refused}
+            WHEN {alias}.id = ANY(@{prefix}_allow_obj) THEN {admitted}
+            WHEN {alias}.ancestor_ids && @{prefix}_deny_subtree_roots{denySets} THEN {refused}
+            WHEN {alias}.ancestor_ids && @{prefix}_allow_subtree_roots{allowSets} THEN {admitted}
+            WHEN @{prefix}_deny_all
+                 OR (@{prefix}_deny_own AND {alias}.owner_user_id = @{UserIdParam})
+                 OR ({alias}.caving_group_id IS NOT NULL
+                     AND {alias}.caving_group_id = ANY(@{prefix}_deny_cg_ids))
+                 OR {alias}.kind = ANY(@{prefix}_deny_all_kinds)
+                 OR ({alias}.feature_type_id IS NOT NULL
+                     AND {alias}.feature_type_id = ANY(@{prefix}_deny_all_type_ids))
+                 OR ({alias}.owner_user_id = @{UserIdParam}
+                     AND ({alias}.kind = ANY(@{prefix}_deny_own_kinds)
+                          OR ({alias}.feature_type_id IS NOT NULL
+                              AND {alias}.feature_type_id = ANY(@{prefix}_deny_own_type_ids)))) THEN {refused}
             """;
     }
 

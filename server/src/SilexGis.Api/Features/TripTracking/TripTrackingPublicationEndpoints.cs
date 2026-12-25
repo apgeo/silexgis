@@ -67,7 +67,8 @@ namespace SilexGis.Api.Features.TripTracking;
 /// and that is what a published page hands over. Deciding it on trip write alone would authorise
 /// one object's exposure from another object's permissions — so minting asks
 /// <see cref="AccessAction.Share"/> on the anchor cave as well, the same right the feature share
-/// and QR publication surfaces ask before handing a cave to somebody outside. Like those, the
+/// and QR publication surfaces ask before handing a cave to somebody outside, and Read on every
+/// cave the page would show, because a role's share right survives a deny of Read on one cave. Like those, the
 /// right is asked when the decision is taken: a link already minted stands until it is revoked.
 /// </para>
 /// <para>
@@ -85,7 +86,7 @@ public static class TripTrackingPublicationEndpoints
         var shares = api.MapGroup("/trip-logs/{tripLogId:guid}/tracking/shares").WithTags("TripTracking");
 
         shares.MapPost("/", MintAsync)
-            .WithSummary("Publish the tracked trip: mints a follow link (trip write access, plus the right to share the trip's cave). The token is returned once and never stored; a trip whose cave is position-protected is refused.");
+            .WithSummary("Publish the tracked trip: mints a follow link (trip write access, plus the right to share the trip's cave and to read every cave the page shows). The token is returned once and never stored; a trip whose cave is position-protected is refused.");
         shares.MapGet("/", ListAsync)
             .WithSummary("The trip's follow links — metadata only, never tokens (trip write access).");
         shares.MapDelete("/{shareId:guid}", RevokeAsync)
@@ -94,7 +95,7 @@ public static class TripTrackingPublicationEndpoints
             .WithSummary("Replace a follow link in one act: the old address stops answering and a fresh one is returned, once.")
             .WithDescription(
                 "For whoever may publish the trip: trip write access plus the right to share the trip's "
-                + "cave, and a cave whose position is protected is refused as it is at publishing. The "
+                + "cave and to read every cave the page shows, and a cave whose position is protected is refused as it is at publishing. The "
                 + "fresh link runs out when the old one would have, and nobody is told, because nothing "
                 + "new is published. The watch need not be running, so a finished trip's link can be "
                 + "replaced. A link that was already taken back cannot: 409 tracking.share_revoked.");
@@ -1875,6 +1876,11 @@ public static class TripTrackingPublicationEndpoints
     /// follow, and the alternative is a link that mints successfully and never opens.
     /// </para>
     /// <para>
+    /// The right to share the cave is not the right to read it, and the page shows more than one
+    /// cave where a report placed somebody in another; so Read is asked of every cave the page
+    /// would show, the trip's own and each a report about a person is anchored to.
+    /// </para>
+    /// <para>
     /// The order is deliberate. A caller who may not share the cave is told that and nothing
     /// else — whether the cave carries protection is a fact about a cave they hold no right on,
     /// so it is not part of their refusal.
@@ -1902,7 +1908,32 @@ public static class TripTrackingPublicationEndpoints
                 "Publishing this trip hands over its cave's survey drawing, which takes the right to share that cave.");
         }
 
-        var publishable = await TrackingWithholding.PublishableCaveIdsAsync(db, protection, [caveId], ct);
+        // Sharing a cave is a right of its own, and a role's share right over every cave survives
+        // a deny of Read written on one of them; so it is not by itself the right to hand out what
+        // the caller may not read. The page shows the trip's cave and the station a report placed
+        // somebody at in any other cave it may publish, and each of them is asked Read too: a cave
+        // the page leaves out is not asked, so a report about it does not stop the trip's writer.
+        // Answered as the missing share right is: it is the same refusal, about a right on a cave.
+        var shownCaveIds = await db.TripPositionEvents.AsNoTracking().AboutPeople()
+            .Where(e => e.TripLogId == tripLogId && e.CaveFeatureId != null)
+            .Select(e => e.CaveFeatureId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+        var publishable = await TrackingWithholding.PublishableCaveIdsAsync(
+            db, protection, [.. shownCaveIds.Append(caveId).Distinct()], ct);
+        shownCaveIds = [.. publishable.Append(caveId).Distinct()];
+        var shownCaves = await db.Features.AsNoTracking()
+            .Where(f => shownCaveIds.Contains(f.Id) && f.Kind == FeatureKind.Cave)
+            .ToListAsync(ct);
+        foreach (var shown in shownCaves)
+        {
+            if (!(await access.DecideAsync(ctx, AccessAction.Read, shown, ct)).Allowed)
+            {
+                return ApiProblems.Forbidden(CaveRefusedCode,
+                    "Publishing this trip shows a cave this account may not read.");
+            }
+        }
+
         return publishable.Contains(caveId)
             ? null
             : ApiProblems.Conflict(TrackingProblemCodes.PublicationRefusedProtected,

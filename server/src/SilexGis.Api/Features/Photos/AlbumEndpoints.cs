@@ -129,6 +129,11 @@ public static class AlbumEndpoints
     /// <summary>The caller may read the album but does not hold the Share right on it.</summary>
     public const string ShareForbiddenCode = "album.share_forbidden";
 
+    /// <summary>
+    /// The album holds a picture the caller may not see, so they may not hand it to others whole.
+    /// </summary>
+    public const string ShareWithheldItemsCode = "album.share_withheld_items";
+
     /// <summary>The album names a subject that does not exist or that the caller cannot read.</summary>
     public const string SubjectNotFoundCode = "album.subject_not_found";
 
@@ -186,10 +191,18 @@ public static class AlbumEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var albums = db.Albums.AsNoTracking().VisibleTo(ctx, AccessDomain.Documents);
+        var albums = db.Albums.AsNoTracking()
+            .VisibleTo(ctx, AccessDomain.Documents, null, (db.CabinetDocuments, db.Cabinets));
         if (subjectEntityId is { } subject)
         {
-            albums = albums.Where(a => a.SubjectEntityId == subject || a.SubjectFeatureId == subject);
+            // An album about a feature is found by that feature only when the caller may read it:
+            // which albums are about a cave kept from them is the cave's fact, not the albums'.
+            var subjectReadable = db.Features
+                .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+                .Where(f => f.Id == subject)
+                .Select(f => f.Id);
+            albums = albums.Where(a => a.SubjectEntityId == subject
+                || (a.SubjectFeatureId == subject && subjectReadable.Any()));
         }
 
         var (p, size) = Paging.Normalize(page, pageSize);
@@ -331,6 +344,15 @@ public static class AlbumEndpoints
         if (problem is not null)
         {
             return problem;
+        }
+
+        // A subject feature the caller may not read was never named to them, so a page saving the
+        // album sends no subject back; that is keeping what they were shown, not clearing it.
+        if (subjectType is null && subjectId is null && subjectFeatureId is null
+            && album.SubjectFeatureId is { } unnamed
+            && !await db.Features.VisibleTo(ctx, db.Features, db.FeatureSetMembers).AnyAsync(f => f.Id == unnamed, ct))
+        {
+            (subjectType, subjectId, subjectFeatureId) = (album.SubjectEntityType, album.SubjectEntityId, album.SubjectFeatureId);
         }
 
         // Asked only when the subject changes, for the reason the club binding is: re-saving an
@@ -585,6 +607,19 @@ public static class AlbumEndpoints
             return ApiProblems.Forbidden(ShareForbiddenCode);
         }
 
+        // A link shows the album whole, whoever opens it. A picture the caller may not see — one
+        // of a cave denied to them — is left out of the album they see, and a link made by them
+        // would show it to everybody; so the album has to be all theirs to see before it is theirs
+        // to hand on. A deleted picture is in no album anybody opens and is not counted.
+        var pictures = await db.Documents.AsNoTracking()
+            .Where(d => db.AlbumItems.Any(i => i.AlbumId == id && i.DocumentId == d.Id))
+            .ToListAsync(ct);
+        if ((await DocumentAccessRules.ReadableAsync(db, access, ctx, pictures, ct)).Count < pictures.Count)
+        {
+            return ApiProblems.Forbidden(
+                ShareWithheldItemsCode, "The album holds pictures you may not see, so you may not share it.");
+        }
+
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var share = new AlbumShare
         {
@@ -693,6 +728,20 @@ public static class AlbumEndpoints
         var ids = albums.Select(a => a.Id).ToList();
         var photographs = await PhotographReads.VisiblePhotographsAsync(db, ctx, ct);
 
+        // The album stays the reader's to see, but its subject is a link to a feature, and a
+        // feature the reader may not read — a cave denied to them — is not named to them.
+        var subjectFeatures = albums.Where(a => a.SubjectFeatureId is not null)
+            .Select(a => a.SubjectFeatureId!.Value)
+            .Distinct()
+            .ToList();
+        var readableSubjects = subjectFeatures.Count == 0
+            ? []
+            : (await db.Features.AsNoTracking()
+                .Where(f => subjectFeatures.Contains(f.Id))
+                .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+                .Select(f => f.Id)
+                .ToListAsync(ct)).ToHashSet();
+
         // One grouped statement rather than a count per album: the access walk inside it would
         // otherwise become a correlated subplan run once per row of a page.
         var counts = await db.AlbumItems.AsNoTracking()
@@ -707,8 +756,9 @@ public static class AlbumEndpoints
             .Distinct()
             .ToListAsync(ct);
 
-        // The same per-row decision the share route makes, so the page offers the link exactly
-        // where minting one would be accepted.
+        // The same per-row decision the share route makes, so the page offers the link where the
+        // album is the reader's to share or to take back. Pictures of it kept from the reader are
+        // not weighed here: the route refuses then and says why, and revoking is still theirs.
         var shareable = await ProtectedWrites.PermittedAsync(access, ctx, AccessAction.Share, albums, ct);
 
         var coverIds = albums.Where(a => a.CoverDocumentId is not null)
@@ -767,12 +817,14 @@ public static class AlbumEndpoints
                         ? null
                         : $"/api/v1/files/{coverFile}/thumbnail?size={PhotoMapping.ThumbnailSize}"
                           + $"&token={Uri.EscapeDataString(tokens.CreateToken(coverFile, FileDelivery.DerivativesOnly))}",
-                    a.SubjectFeatureId is not null
-                        ? AttachmentTargets.FeatureName
+                    a.SubjectFeatureId is { } subjectFeature
+                        ? readableSubjects.Contains(subjectFeature) ? AttachmentTargets.FeatureName : null
                         : a.SubjectEntityType is { } type
                             ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(type.ToString())
                             : null,
-                    a.SubjectFeatureId ?? a.SubjectEntityId,
+                    a.SubjectFeatureId is { } named
+                        ? readableSubjects.Contains(named) ? named : null
+                        : a.SubjectEntityId,
                     a.Visibility,
                     a.CavingGroupId,
                     a.OwnerUserId,

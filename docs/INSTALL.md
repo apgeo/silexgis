@@ -1143,15 +1143,40 @@ git server page and press *Check now***: the application closes on the server wh
 database does not know of — repositories, accounts and tokens made after the copy — makes access
 what the database says, and that page says what it found.
 
+**How the application notices two different moments.** Every change of what a hosted repository
+covers — a link attached or removed, a target bound to a cave, a cave taken out of its set — raises
+a number kept twice: in the repository's row in the database and in the repository's description on
+the git server, which only SilexGIS's own service account can change. Each check compares the two.
+When the git server's number is **ahead** — the database is older than the git server's data for
+that repository — the repository is **held**: the check still takes access away on it as the
+database says, but gives none, raises nobody's level, puts nobody on a push list and does not
+reopen it if it is archived; the git server page marks it *Held*, and the full administrators are
+told once by e-mail. Look at its links and at the caves it is held to, put back by hand what the
+restore lost (link the missing caves again, or bind the targets again), then press *Release…* and
+type the repository's name; from then on access follows the database again, and the release is in
+the audit log. When the database's number is ahead — the git server's data is the older one —
+nothing is held: the database then knows at least everything the repository holds, the check writes
+its number to the server and goes on as always. The numbers begin with the first check after the
+update that brought them: that check numbers every repository, so a database backup taken
+**before** the update holds none, and restoring it over a newer git server's volume holds every
+repository that already had a number, whether or not its caves changed — look at each and release
+it. Until that first check has reached the git server, nothing tells such a backup apart. What the
+number cannot see: a change whose number never reached the git server (it was unreachable at that
+moment, and no check ran before the backup), and anything that is not a change of what a repository
+covers — a link's rights changed on the permission page, for example, come back as the restored
+database has them.
+
 **The other way round is not safe, and is refused.** Which caves each hosted repository is held to
 is recorded only in the application's database. A database restored from an earlier moment than the
 git server's volume has lost every cave a repository gained in between, while the repository still
-holds those caves' surveys, and its first check would give a clone to everybody who places the
-older caves; rights narrowed in between come back wider the same way. So `restore.sh` stops, before
-it changes anything, when the git server is in `COMPOSE_FILE` and the backup holds no `git.tar.gz`.
-Restore a backup that holds it; or, having checked that no hosted repository was linked to another
-cave and no target of a hosted link bound to another cave since the backup was taken, run it again
-with `SILEXGIS_RESTORE_KEEP_GIT=1` to leave the volume as it is.
+holds those caves' surveys. The number above makes the application hold such a repository rather
+than open it, but rights narrowed in between on the permission pages come back wider, and that the
+number does not see. So `restore.sh` stops, before it changes anything, when the git server is in
+`COMPOSE_FILE` and the backup holds no `git.tar.gz`. Restore a backup that holds it; or, having
+checked that no hosted repository was linked to another cave, no target of a hosted link bound to
+another cave and nobody's rights on a hosted link narrowed since the backup was taken, run it again
+with `SILEXGIS_RESTORE_KEEP_GIT=1` to leave the volume as it is — and afterwards release, on the git
+server page, any repository it shows as held, once you have looked at it.
 
 If the administration's page says, after a restore, that **the git server refused SilexGIS's own
 account**, the service password in `.env` was changed after the backup was taken (`.env` is not part

@@ -98,8 +98,9 @@ internal static class PipelineTargetEndpoints
         TimeProvider clock,
         IGitServer gitServer,
         GitServerSyncQueue gitSync,
+        HostedRepositoryGenerations generations,
         CancellationToken ct) =>
-        ChangeAsync(id, targetId, request.CaveId!.Value, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, gitServer, gitSync, ct);
+        ChangeAsync(id, targetId, request.CaveId!.Value, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, gitServer, gitSync, generations, ct);
 
     private static Task<Results<Ok<PipelineTargetsAnswerDto>, UnauthorizedHttpResult, ProblemHttpResult>> UnbindAsync(
         Guid id,
@@ -113,8 +114,9 @@ internal static class PipelineTargetEndpoints
         TimeProvider clock,
         IGitServer gitServer,
         GitServerSyncQueue gitSync,
+        HostedRepositoryGenerations generations,
         CancellationToken ct) =>
-        ChangeAsync(id, targetId, null, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, gitServer, gitSync, ct);
+        ChangeAsync(id, targetId, null, db, access, protection, accessAccessor, autoPublish, ownerFitness, clock, gitServer, gitSync, generations, ct);
 
     /// <param name="caveId">The cave to bind to; null, or the link's own cave, unbinds.</param>
     private static async Task<Results<Ok<PipelineTargetsAnswerDto>, UnauthorizedHttpResult, ProblemHttpResult>> ChangeAsync(
@@ -130,6 +132,7 @@ internal static class PipelineTargetEndpoints
         TimeProvider clock,
         IGitServer gitServer,
         GitServerSyncQueue gitSync,
+        HostedRepositoryGenerations generations,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -252,7 +255,7 @@ internal static class PipelineTargetEndpoints
 
         // A binding is a change of the link's caves: on a hosted link the cave joins its
         // repository's set — which only narrows who may clone it — and the git server follows at once.
-        await PipelineHostedSource.LinkedAsync(project, db, gitServer, gitSync, clock, ct);
+        await PipelineHostedSource.LinkedAsync(project, db, gitServer, gitSync, generations, clock, ct);
         var floor = await PipelineRowFloor.OfAsync(db, access, protection, ctx, project, ct);
         var live = await floor.LiveAsync(id, ct);
         return TypedResults.Ok(new PipelineTargetsAnswerDto(

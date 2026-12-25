@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Trips;
+using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Trips;
@@ -42,8 +43,8 @@ namespace SilexGis.Infrastructure.Trips;
 /// <para>
 /// What it does when it is called. <b>Taken off the trip, not destroyed</b> — the same thing that
 /// happens to a filed write-up when a newer one replaces it. The document stays in the library of
-/// whoever made it, and they and an administrator are the only ones who reach it once nothing
-/// hangs it on a record others read. It is wider than it strictly needs to be, for the reasons
+/// whoever made it, reached by them, by an administrator and by whoever may read every document —
+/// less anybody a cave the trip names is denied to, because it goes on saying which trip it is of. It is wider than it strictly needs to be, for the reasons
 /// above: every generated write-up of every trip that was ever followed in the cave goes. A
 /// report a club wrote and uploaded by hand into the same slot is not the application's to
 /// withdraw and stays where it is.
@@ -100,6 +101,11 @@ public static class FiledTripWriteUps
             .Where(row => TripReportNaming.IsGenerated(row.Attachment.EntityId!.Value, row.OriginalName))
             .Select(row => row.Attachment)
             .ToList();
+        foreach (var trip in generated.GroupBy(a => a.EntityId!.Value))
+        {
+            await GeneratedWriteUps.MarkAsync(db, trip.Key, [.. trip.Select(a => a.FileId)], ct);
+        }
+
         db.Attachments.RemoveRange(generated);
         return generated.Count;
     }

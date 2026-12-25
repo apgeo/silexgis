@@ -53,6 +53,15 @@ public sealed partial class ForgejoGitServer
         using var _ = await SendAsync(HttpMethod.Patch, Own(name), new { archived }, Credential.ServiceToken, ct);
     }
 
+    public async Task<GitRemoteRepository> RepositoryAsync(string name, CancellationToken ct) =>
+        (await GetAsync<RepositoryAnswer>(Own(name), Credential.ServiceToken, ct)).ToRemote();
+
+    public async Task SetGenerationAsync(string name, long generation, CancellationToken ct)
+    {
+        using var _ = await SendAsync(
+            HttpMethod.Patch, Own(name), new { description = GitRepositoryGeneration.Describe(generation) }, Credential.ServiceToken, ct);
+    }
+
     public async Task DeleteRepositoryAsync(string name, CancellationToken ct)
     {
         using var _ = await SendAsync(HttpMethod.Delete, Own(name), null, Credential.Password, ct);
@@ -249,10 +258,10 @@ public sealed partial class ForgejoGitServer
     private sealed record ActivityAnswer(long Id, string? OpType, long? ActUserId, string? RefName, string? Content, DateTimeOffset Created);
 
     private sealed record RepositoryAnswer(
-        long Id, OwnerAnswer? Owner, string Name, bool Private, bool Archived, bool Fork, bool Empty, long Size)
+        long Id, OwnerAnswer? Owner, string Name, bool Private, bool Archived, bool Fork, bool Empty, long Size, string? Description)
     {
         // The server gives a repository's size in kibibytes.
         public GitRemoteRepository ToRemote() =>
-            new(Id, Owner?.Login ?? string.Empty, Name, Private, Archived, Fork, Empty, Size * 1024);
+            new(Id, Owner?.Login ?? string.Empty, Name, Private, Archived, Fork, Empty, Size * 1024, Description);
     }
 }

@@ -34,6 +34,7 @@ public sealed class HostedRepositories(
     SilexGisDbContext db,
     IGitServer server,
     GitServerSyncQueue sync,
+    HostedRepositoryGenerations generations,
     IOptions<GitServerOptions> options,
     TimeProvider clock,
     ILogger<HostedRepositories> logger)
@@ -115,7 +116,8 @@ public sealed class HostedRepositories(
         }
 
         var now = clock.GetUtcNow();
-        var row = new GitHostedRepository { Name = name, CreatedBy = createdBy };
+        // Its first number, written to the repository with it below.
+        var row = new GitHostedRepository { Name = name, CreatedBy = createdBy, Generation = 1 };
         db.GitHostedRepositories.Add(row);
         db.GitHostedRepositoryCaves.Add(new GitHostedRepositoryCave
         {
@@ -158,6 +160,16 @@ public sealed class HostedRepositories(
             return new(null, GitAccessCodes.ServerUnreachable);
         }
 
+        try
+        {
+            await server.SetGenerationAsync(name, row.Generation, ct);
+        }
+        catch (GitServerException e)
+        {
+            // The row is ahead of the server, the safe side: the reconciliation writes the number.
+            logger.LogWarning("A new hosted repository's number could not be written now ({Failure})", e.Failure);
+        }
+
         return new(row, null);
     }
 
@@ -182,7 +194,9 @@ public sealed class HostedRepositories(
 
     /// <summary>
     /// After a link's branch changed: the old branch's rule goes unless another link builds it, the
-    /// new branch's is set, and the reconciliation puts the push list back at once.
+    /// new branch's is set, and the reconciliation puts the push list back at once. A held repository
+    /// keeps the old branch's rule: whoever may still write to the repository could push to a branch
+    /// without one, and while it is held access is only taken away.
     /// </summary>
     public async Task BranchChangedAsync(PipelineProject project, string oldBranch, CancellationToken ct)
     {
@@ -194,7 +208,7 @@ public sealed class HostedRepositories(
 
         try
         {
-            if (!await BuiltByAnotherAsync(name, oldBranch, project.Id, ct))
+            if (!await HeldAsync(name, ct) && !await BuiltByAnotherAsync(name, oldBranch, project.Id, ct))
             {
                 await RemoveRuleAsync(name, oldBranch, ct);
             }
@@ -215,7 +229,8 @@ public sealed class HostedRepositories(
     /// <summary>
     /// After a link of <paramref name="name"/> was removed. Its caves stay in the repository's set.
     /// When it was the last link: every collaborator removed, then the repository archived — now when
-    /// the server answers, else by the reconciliation.
+    /// the server answers, else by the reconciliation. A held repository keeps the branch's rule, as
+    /// <see cref="BranchChangedAsync"/> says.
     /// </summary>
     public async Task UnlinkedAsync(string name, string branch, CancellationToken ct)
     {
@@ -228,7 +243,7 @@ public sealed class HostedRepositories(
         var stillUsed = await db.PipelineProjects.AnyAsync(p => p.HostedRepository == name, ct);
         try
         {
-            if (!await BuiltByAnotherAsync(name, branch, null, ct))
+            if (row.HeldAt is null && !await BuiltByAnotherAsync(name, branch, null, ct))
             {
                 await RemoveRuleAsync(name, branch, ct);
             }
@@ -255,8 +270,13 @@ public sealed class HostedRepositories(
             await db.SaveChangesAsync(ct);
         }
 
+        // One link fewer is a change of what the repository covers.
+        await generations.ChangedAsync(name, ct);
         await sync.NowAsync(ct);
     }
+
+    private Task<bool> HeldAsync(string name, CancellationToken ct) =>
+        db.GitHostedRepositories.AnyAsync(r => r.Name == name && r.HeldAt != null, ct);
 
     private Task<bool> BuiltByAnotherAsync(string name, string branch, Guid? except, CancellationToken ct) =>
         db.PipelineProjects.AnyAsync(p => p.HostedRepository == name && p.Branch == branch && p.Id != except, ct);
@@ -296,14 +316,15 @@ public static class HostedRepositoryCaves
     /// repository closed to whoever cannot place it. A binding whose cave was purged names no cave
     /// and adds nothing. Never removes.
     /// </summary>
-    public static async Task RecordAsync(SilexGisDbContext db, PipelineProject project, TimeProvider clock, CancellationToken ct)
+    /// <returns>How many caves it added.</returns>
+    public static async Task<int> RecordAsync(SilexGisDbContext db, PipelineProject project, TimeProvider clock, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(clock);
         if (project.HostedRepository is not { } name)
         {
-            return;
+            return 0;
         }
 
         var caves = (await PipelineCaves.HeldByBuildAsync(db, project, ct)).Where(c => c != PipelineCaves.GoneCave).ToList();
@@ -313,7 +334,7 @@ public static class HostedRepositoryCaves
             .ToListAsync(ct);
         // Another request may record one of them meanwhile: the set holds it either way, and the
         // others are recorded all the same.
-        await GitServerSql.AddRepositoryCavesAsync(
+        return await GitServerSql.AddRepositoryCavesAsync(
             db, name, [.. caves.Where(c => !known.Contains(c))], project.Id, clock.GetUtcNow(), ct);
     }
 

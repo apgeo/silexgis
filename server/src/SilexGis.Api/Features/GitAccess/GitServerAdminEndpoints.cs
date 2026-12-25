@@ -28,7 +28,7 @@ public static class GitServerAdminEndpoints
     public const string ForbiddenCode = "access.forbidden";
 
     // How the audit log names a hosted repository; its id there is the repository's name.
-    public const string HostedRepositoryAuditType = "GitHostedRepository";
+    public const string HostedRepositoryAuditType = HostedRepositoryGenerations.HostedRepositoryAuditType;
 
     public static RouteGroupBuilder MapGitServerAdminEndpoints(this RouteGroupBuilder api)
     {
@@ -58,6 +58,15 @@ public static class GitServerAdminEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .WithSummary("Takes a cave out of the set a hosted repository is held to, with the repository's name typed as confirmation. Full administrators who may place the cave; git_server.not_enabled (409) on an installation without a git server.");
+        admin.MapPost("/repositories/{name}/release", ReleaseAsync)
+            .WithName("releaseGitHostedRepository")
+            .WithValidation<GitServerConfirmRequest>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .WithSummary("Releases a hosted repository held because the git server's data was newer than the database, with its name typed as confirmation: a number past both sides is written to the server and the row, the act is audited and the reconciliation queued. Full administrators only; git_server.repository_not_held (409) when it is not held, git_server.not_enabled (409) on an installation without a git server.");
         admin.MapPost("/accounts/{userId:guid}/revoke-tokens", RevokeTokensAsync)
             .WithName("revokeGitTokensOfAccount")
             .ProducesProblem(StatusCodes.Status403Forbidden)
@@ -226,6 +235,7 @@ public static class GitServerAdminEndpoints
         GitServerBootstrap bootstrap,
         PipelineLinkRights rights,
         GitServerSyncQueue queue,
+        HostedRepositoryGenerations generations,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -283,6 +293,59 @@ public static class GitServerAdminEndpoints
             }),
         });
         await db.SaveChangesAsync(ct);
+        await generations.ChangedAsync(name, ct);
+        await queue.NowAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// A held repository released by a full administrator who has looked at it: from then on the
+    /// reconciliation gives access on it as the database says again.
+    /// </summary>
+    private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> ReleaseAsync(
+        string name,
+        [FromBody] GitServerConfirmRequest request,
+        IAccessContextAccessor accessAccessor,
+        GitServerBootstrap bootstrap,
+        HostedRepositoryGenerations generations,
+        GitServerSyncQueue queue,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(request);
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!ctx.IsFullAdmin)
+        {
+            return ApiProblems.Forbidden(ForbiddenCode);
+        }
+
+        if (GitServerProblems.Of(await bootstrap.RefusalAsync(ct)) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (!string.Equals(request.Confirm, name, StringComparison.Ordinal))
+        {
+            return ConfirmationMismatch();
+        }
+
+        switch (await generations.ReleaseAsync(name, ctx.UserId, ct))
+        {
+            case null:
+                break;
+            case GitAccessCodes.RepositoryNotFound:
+                return ApiProblems.NotFound(GitAccessCodes.RepositoryNotFound);
+            case GitAccessCodes.RepositoryNotHeld:
+                return ApiProblems.Conflict(GitAccessCodes.RepositoryNotHeld, "This repository is not held.");
+            default:
+                return GitServerProblems.Of(GitAccessCodes.ServerUnreachable)!;
+        }
+
         await queue.NowAsync(ct);
         return TypedResults.NoContent();
     }
@@ -357,7 +420,8 @@ public static class GitServerAdminEndpoints
                 hiddenLinks,
                 shownCaves,
                 hiddenCaves,
-                QueuedDraftBuilds: 0));
+                QueuedDraftBuilds: 0,
+                HeldAt: row.HeldAt));
         }
 
         return answer;

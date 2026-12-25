@@ -48,6 +48,8 @@ public class GeoreferencedMapReadCoverageTests
             new(1, "whether a stored file is still a map's before it is removed; yes or no, to the clean-up"),
         ["server/src/SilexGis.Infrastructure/Features/FeatureIntegrityVerifier.cs"] =
             new(1, "the nightly check that what attachments name exists; ids, to the administrators' report"),
+        ["server/src/SilexGis.Infrastructure/Permissions/CaveDeniedDocuments.cs"] =
+            new(2, "which documents a map's cave withholds from a person the cave is denied to; it only takes away, and answers no map"),
         ["server/src/SilexGis.Infrastructure/Persistence/SilexGisDbContext.cs"] = new(1, "declares the set"),
         ["server/src/SilexGis.Infrastructure/TestData/TestDataRemoval.cs"] =
             new(1, "which caves generated test data may not remove because a map is tied to them; answers nobody"),
@@ -107,6 +109,7 @@ public class GeoreferencedMapReadCoverageTests
             ["server/src/SilexGis.Api/Features/Permissions/ObjectAccessEndpoints.cs"] = "the rules of a map resolved through the rule",
             ["server/src/SilexGis.Infrastructure/Documents/FileAccessRules.cs"] = "reach through a map, decided through the rule",
             ["server/src/SilexGis.Infrastructure/Geodata/CaveTies.cs"] = "removes what points at a sheet the purge removes",
+            ["server/src/SilexGis.Infrastructure/Permissions/CaveDeniedDocuments.cs"] = "withholds what hangs on a denied cave's map; answers no map",
             ["server/src/SilexGis.Infrastructure/Permissions/PhotoPositionDisclosure.cs"] = "which kinds guard a photograph's position; reads no row",
             ["server/src/SilexGis.Infrastructure/Features/FeatureIntegrityVerifier.cs"] = "the nightly check that what attachments name exists",
         }),

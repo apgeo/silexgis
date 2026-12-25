@@ -54,8 +54,7 @@ public static class AccessContextResolver
                 || (e.SubjectKind == AccessSubjectKind.CavingGroup && e.SubjectId == cavingGroupId))
             .ToListAsync(ct);
 
-        return new AccessContext(
-            Guid.Empty, isFullAdmin, [cavingGroupId], [.. entries.Select(e => e.ToSnapshot())]);
+        return await ContextAsync(db, Guid.Empty, isFullAdmin, [cavingGroupId], entries, ct);
     }
 
     /// <summary>
@@ -108,11 +107,77 @@ public static class AccessContextResolver
                     && e.SubjectId != null && cavingGroupIds.Contains(e.SubjectId.Value)))
             .ToListAsync(ct);
 
+        return await ContextAsync(db, userId, isFullAdmin, cavingGroupIds, entries, ct);
+    }
+
+    /// <summary>
+    /// The context from the caller's resolved facts: the entries as snapshots, and — when a deny
+    /// on a cave reaches the caller — the way to find the documents it withholds from them, asked
+    /// on the first question about a document and once, so that every decision, list and search of
+    /// the request asks the same answer and a request about no document asks nothing. A full
+    /// administrator is above every deny, so there is nothing to find for one.
+    /// </summary>
+    /// <remarks>
+    /// The finding runs on <paramref name="db"/>, so a context answers about documents only while
+    /// the scope it was resolved in is open — which is how every caller uses one: a context is
+    /// resolved per request or per job step and never kept.
+    /// </remarks>
+    private static async Task<AccessContext> ContextAsync(
+        SilexGisDbContext db,
+        Guid userId,
+        bool isFullAdmin,
+        IReadOnlyList<Guid> cavingGroupIds,
+        List<AccessEntry> entries,
+        CancellationToken ct)
+    {
+        var snapshots = await SnapshotsAsync(db, entries, ct);
         return new AccessContext(
             userId,
             isFullAdmin,
             cavingGroupIds,
-            [.. entries.Select(e => e.ToSnapshot())]);
+            snapshots,
+            isFullAdmin || !snapshots.Any(s => s.ReachesCaveContents)
+                ? null
+                : () => CaveDeniedDocuments.Resolve(db, snapshots));
+    }
+
+    /// <summary>
+    /// The entries as the evaluator consumes them, each Object-scope feature deny told whether
+    /// the feature it hangs on is a cave — the one fact about an anchor the rule needs, because a
+    /// deny on a cave reaches what the cave contains. Asked only when such a deny reaches the
+    /// caller, which is rare, so most contexts cost no query here at all. A deleted anchor is still
+    /// asked about: a cave in the bin is still the cave its parts belong to.
+    /// </summary>
+    private static async Task<AccessEntrySnapshot[]> SnapshotsAsync(
+        SilexGisDbContext db, List<AccessEntry> entries, CancellationToken ct)
+    {
+        var anchors = entries
+            .Where(e => e is
+            {
+                Effect: AccessEffect.Deny,
+                Domain: AccessDomain.Features,
+                ScopeKind: AccessScopeKind.Object,
+                ScopeFeatureId: not null,
+            })
+            .Select(e => e.ScopeFeatureId!.Value)
+            .Distinct()
+            .ToArray();
+
+        HashSet<Guid> caves = [];
+        if (anchors.Length > 0)
+        {
+            caves = [.. await db.Features.AsNoTracking().IgnoreQueryFilters()
+                .Where(f => anchors.Contains(f.Id) && f.Kind == FeatureKind.Cave)
+                .Select(f => f.Id)
+                .ToListAsync(ct)];
+        }
+
+        return
+        [
+            .. entries.Select(e => e.ScopeFeatureId is { } anchor && caves.Contains(anchor)
+                ? e.ToSnapshot() with { ScopeFeatureIsCave = true }
+                : e.ToSnapshot()),
+        ];
     }
 
     /// <summary>

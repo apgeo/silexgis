@@ -163,6 +163,68 @@ public class AccessEvaluatorTests
         Decide(ctx, Row(owner: CallerId, visibility: Visibility.Public)).Allowed.ShouldBeFalse();
     }
 
+    /// <summary>Every single action but Read, which the rule below speaks about.</summary>
+    public static TheoryData<AccessAction> EveryOtherAction =>
+        [.. Enum.GetValues<AccessAction>().Where(a => a is not (AccessAction.None or AccessAction.Read))];
+
+    [Theory]
+    [MemberData(nameof(EveryOtherAction))]
+    public void What_a_deny_of_read_withholds_is_withheld_for_every_other_action(AccessAction action)
+    {
+        // An editor's role: every action over every feature. The deny carries Read alone, which
+        // is what the permissions dialog writes for a new rule.
+        var everything = AccessActions.Everything;
+        AccessEntrySnapshot[] denies =
+        [
+            Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.Object, scopeFeatureId: RowId),
+            Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.Subtree, scopeFeatureId: AreaId),
+        ];
+        foreach (var deny in denies)
+        {
+            var ctx = Context(Entry(AccessEffect.Allow, everything, AccessScopeKind.All), deny);
+            var refused = Decide(ctx, Row(), action);
+            refused.Allowed.ShouldBeFalse();
+            refused.DecidingEntries.ShouldBe([deny]);
+
+            // Neither being the owner nor holding the action by a narrower rule of its own opens it.
+            Decide(ctx, Row(owner: CallerId), action).Allowed.ShouldBeFalse();
+        }
+
+        Decide(
+                Context(
+                    Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.Subtree, scopeFeatureId: AreaId),
+                    Entry(AccessEffect.Allow, action, AccessScopeKind.Object, scopeFeatureId: RowId)),
+                Row(),
+                action)
+            .Allowed.ShouldBeFalse("an allow of one action does not make a row the caller may not see theirs to act on");
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryOtherAction))]
+    public void Only_a_deny_that_decides_read_withholds_the_other_actions(AccessAction action)
+    {
+        // No Read right at all is not a deny: a role that may add without reading keeps working.
+        Decide(Context(Entry(AccessEffect.Allow, action, AccessScopeKind.All)), Row(), action).Allowed.ShouldBeTrue();
+
+        // An allow of Read on the row outranks the wider deny, so the other actions are decided by
+        // their own entries, as if the deny were not there.
+        var keepsThePart = Context(
+            Entry(AccessEffect.Allow, AccessActions.Everything, AccessScopeKind.All),
+            Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.Subtree, scopeFeatureId: AreaId),
+            Entry(AccessEffect.Allow, AccessAction.Read, AccessScopeKind.Object, scopeFeatureId: RowId));
+        Decide(keepsThePart, Row(), action).Allowed.ShouldBeTrue();
+
+        // A question about the domain, not about a row, has nothing withheld.
+        AccessEvaluator.Decide(
+                Context(
+                    Entry(AccessEffect.Allow, action, AccessScopeKind.All),
+                    Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.All)),
+                AccessDomain.Features,
+                action,
+                null)
+            .Allowed.ShouldBeTrue();
+    }
+
     [Fact]
     public void Membership_path_never_affects_weight()
     {

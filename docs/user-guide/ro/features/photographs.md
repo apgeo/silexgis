@@ -116,7 +116,9 @@ Un album mare spune *„Se arată primele n din m fotografii. Rearanjarea se apl
 ### Partajarea unui album
 
 Un album poate fi dat printr-un **link de partajare**. Linkul este afișat **o singură dată** —
-copiază-l atunci; nu îl poți recupera, ci doar revoca și genera altul.
+copiază-l atunci; nu îl poți recupera, ci doar revoca și genera altul. Poți partaja un album doar
+dacă poți deschide tot ce conține: linkul arată albumul întreg, așa că un element la care nu ai acces
+trebuie scos mai întâi, sau albumul partajat de cineva care îl poate deschide.
 
 ---
 

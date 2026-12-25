@@ -144,18 +144,27 @@ internal static class PipelineHostedSource
 
     /// <summary>
     /// After a hosted link was written or its caves changed: its caves joined to its repository's
-    /// set, its branch's rule there if it has none, and the reconciliation queued at once.
+    /// set, the repository's number raised on both sides, its branch's rule there if it has none, and
+    /// the reconciliation queued at once.
     /// </summary>
     public static async Task LinkedAsync(
-        PipelineProject project, SilexGisDbContext db, IGitServer server, GitServerSyncQueue sync, TimeProvider clock, CancellationToken ct)
+        PipelineProject project,
+        SilexGisDbContext db,
+        IGitServer server,
+        GitServerSyncQueue sync,
+        HostedRepositoryGenerations generations,
+        TimeProvider clock,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(generations);
         if (project.HostedRepository is not { } name)
         {
             return;
         }
 
         await HostedRepositoryCaves.RecordAsync(db, project, clock, ct);
+        await generations.ChangedAsync(name, ct);
         try
         {
             if (await server.BranchRuleAsync(name, project.Branch, ct) is null)

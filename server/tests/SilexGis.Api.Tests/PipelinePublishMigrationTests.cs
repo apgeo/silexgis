@@ -64,6 +64,9 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
         var trial = Guid.CreateVersion7();
         var failed = Guid.CreateVersion7();
         var geofile = Guid.CreateVersion7();
+        var modelFile = Guid.CreateVersion7();
+        var sheetFile = Guid.CreateVersion7();
+        var layerFile = Guid.CreateVersion7();
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
             {MigrationFixtureSql.User(owner, "migration-publish-owner")}
@@ -76,16 +79,17 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             VALUES ('{built}', '{project}', 1, 'refs/heads/main', 2, '{new string('a', 40)}', NULL, now(), now(), now()),
                    ('{trial}', '{project}', 0, 'refs/heads/main', 2, '{new string('b', 40)}', 2000, now(), now(), now()),
                    ('{failed}', '{project}', 0, 'refs/heads/main', 3, '{new string('c', 40)}', NULL, now(), now(), now());
+            {MigrationFixtureSql.DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), modelFile, "Invented model", (short)FileKind.Survey, "model.lox")}
+            {MigrationFixtureSql.DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), sheetFile, "Invented sheet", (short)FileKind.Raster, "sheet.tif")}
+            {MigrationFixtureSql.DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), layerFile, "Invented layer", (short)FileKind.Vector, "layer.kml")}
             """);
 
-        // Tables the update leaves alone are written through the model; the three it adds columns to,
-        // above and below, by hand, as they were before it.
-        Guid survey, version, model, sheet, layerFile;
+        // Tables no update since has touched are written through the model; the three this one adds
+        // columns to, and the documents with their files, above and below, by hand, as they were
+        // before it.
+        Guid survey, version, model, sheet;
         await using (var db = Context(connectionString))
         {
-            var modelFile = ConformanceSeeds.File(db, owner, FileKind.Survey, "lox");
-            var sheetFile = ConformanceSeeds.File(db, owner, FileKind.Raster, "tif");
-            var vectorFile = ConformanceSeeds.File(db, owner, FileKind.Vector, "kml");
             var caveSurvey = new CaveSurvey { CaveFeatureId = cave, Title = "Invented survey", Source = SurveyOrigin.Therion };
             db.CaveSurveys.Add(caveSurvey);
             var batch = new UploadBatch { StartedByUserId = owner, Source = UploadSource.Interactive, Label = "invented upload" };
@@ -107,7 +111,7 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             {
                 CaveFeatureId = cave,
                 Name = "Invented model",
-                FileId = modelFile.Id,
+                FileId = modelFile,
                 Format = SurveyModelFormat.Lox,
                 IsCurrent = true,
                 SurveyUploadId = upload.Id,
@@ -116,7 +120,7 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             var map = new GeoreferencedMap
             {
                 Name = "Invented sheet",
-                FileId = sheetFile.Id,
+                FileId = sheetFile,
                 OwnerUserId = owner,
                 CaveFeatureId = cave,
                 Status = RasterStatus.Ready,
@@ -124,7 +128,7 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             };
             db.GeoreferencedMaps.Add(map);
             await db.SaveChangesAsync();
-            (survey, version, model, sheet, layerFile) = (caveSurvey.Id, upload.Id, surveyModel.Id, map.Id, vectorFile.Id);
+            (survey, version, model, sheet) = (caveSurvey.Id, upload.Id, surveyModel.Id, map.Id);
         }
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""

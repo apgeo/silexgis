@@ -9,6 +9,7 @@ using Shouldly;
 using SilexGis.Api.Features.Filters;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Filters;
 using SilexGis.Domain.Messaging;
@@ -53,6 +54,9 @@ public sealed class GeofileCaveLinkTests : IAsyncLifetime, IDisposable, IClassFi
 
     private Guid protectedCave;
 
+    /// <summary>The cave <see cref="openTied"/> is tied to; its location is not protected.</summary>
+    private Guid openCave;
+
     public GeofileCaveLinkTests(PostgresFixture postgres)
     {
         filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-files-{Guid.NewGuid():N}");
@@ -71,7 +75,7 @@ public sealed class GeofileCaveLinkTests : IAsyncLifetime, IDisposable, IClassFi
         reader = await AuthHelper.BearerClientAsync(factory, $"gcl-read-{tag}@t.local");
 
         protectedCave = await CreateCaveAsync("authenticated", locationProtected: true);
-        var openCave = await CreateCaveAsync("authenticated", locationProtected: false);
+        openCave = await CreateCaveAsync("authenticated", locationProtected: false);
 
         tied = await UploadAsync($"Tied {tag}");
         untied = await UploadAsync($"Untied {tag}");
@@ -98,6 +102,41 @@ public sealed class GeofileCaveLinkTests : IAsyncLifetime, IDisposable, IClassFi
     {
         (await ListedAsync(reader)).ShouldBe([untied, openTied], ignoreOrder: true);
         (await ListedAsync(owner)).ShouldBe([tied, untied, openTied], ignoreOrder: true);
+    }
+
+    /// <summary>
+    /// A deny written on the open cave for one reader keeps its layer from that reader, though the
+    /// cave's position is not protected and the layer's own audience admits them: what is drawn of
+    /// a cave goes with the cave. Everybody else still reads it.
+    /// </summary>
+    [Fact]
+    public async Task A_layer_of_a_cave_the_reader_is_denied_is_not_there_for_them()
+    {
+        var deniedEmail = $"gcl-deny-{Guid.NewGuid():N}"[..20] + "@t.local";
+        var deniedId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, deniedEmail);
+        var denied = await AuthHelper.BearerClientAsync(factory, deniedEmail);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = deniedId,
+                Effect = AccessEffect.Deny,
+                Domain = AccessDomain.Features,
+                Actions = AccessAction.Read,
+                ScopeKind = AccessScopeKind.Object,
+                ScopeFeatureId = openCave,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        (await ListedAsync(denied)).ShouldBe([untied]);
+        (await denied.GetAsync($"/api/v1/geofiles/{openTied}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await denied.GetAsync($"/api/v1/geofiles/{untied}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await ListedAsync(reader)).ShouldBe([untied, openTied], ignoreOrder: true);
+        (await reader.GetAsync($"/api/v1/geofiles/{openTied}")).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]

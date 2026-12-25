@@ -84,7 +84,7 @@ public sealed class AccessExplainer(SilexGisDbContext db)
             return new AccessExplanation(action, decision.Allowed, decision.Source, decision.Level, null, false);
         }
 
-        var key = AnchorKey(deciding);
+        var key = AnchorKey(deciding, decision.Level);
         var name = anchors.GetValueOrDefault(key);
         return new AccessExplanation(
             action,
@@ -133,7 +133,8 @@ public sealed class AccessExplainer(SilexGisDbContext db)
 
         // A collection-level entry is explained by the thing it hangs on, when that thing
         // is itself readable.
-        var featureIds = deciding.Where(e => e.ScopeKind == AccessScopeKind.Subtree && e.ScopeFeatureId is not null)
+        var featureIds = deciding
+            .Where(e => (e.ScopeKind == AccessScopeKind.Subtree || e.ReachesCaveContents) && e.ScopeFeatureId is not null)
             .Select(e => e.ScopeFeatureId!.Value).Distinct().ToArray();
         if (featureIds.Length > 0)
         {
@@ -186,10 +187,16 @@ public sealed class AccessExplainer(SilexGisDbContext db)
     /// <summary>A direct rule on the evaluated object — nothing to name, nothing to hide.</summary>
     private const string DirectAnchor = "direct";
 
-    private static string AnchorKey(AccessEntrySnapshot entry) => entry switch
+    /// <remarks>
+    /// A deny written on a cave that decided one of the cave's parts decided it at the collection
+    /// level, like a subtree rule rooted at the cave, and is named the same way: it hangs on the
+    /// cave, not on the part being explained.
+    /// </remarks>
+    private static string AnchorKey(AccessEntrySnapshot entry, AccessLevel? level) => entry switch
     {
         { PermissionGroupId: { } id } => $"group:{id}",
         { ScopeKind: AccessScopeKind.Subtree, ScopeFeatureId: { } id } => $"subtree:{id}",
+        { ReachesCaveContents: true, ScopeFeatureId: { } id } when level == AccessLevel.Collection => $"subtree:{id}",
         { ScopeKind: AccessScopeKind.FeatureSet, ScopeId: { } id } => $"set:{id}",
         { ScopeKind: AccessScopeKind.Cabinet, ScopeId: { } id } => $"cabinet:{id}",
         _ => DirectAnchor,

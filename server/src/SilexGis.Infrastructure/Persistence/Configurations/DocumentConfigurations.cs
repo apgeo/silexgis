@@ -56,6 +56,10 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         builder.HasIndex(x => x.CreatedByDeviceUserId).HasFilter("created_by_device_user_id is not null")
             .HasDatabaseName("ix_documents_created_by_device_user_id");
 
+        // The write-ups of one trip or camp, asked when a cave is denied to somebody: almost every
+        // row is null.
+        builder.HasIndex(x => x.WriteUpOfId).HasFilter("write_up_of_id is not null");
+
         // The purge sweep reads by this and nothing else, and almost every row is null: a
         // filtered index over the deleted ones is small however large the archive is.
         builder.HasIndex(x => x.DeletedAt).HasFilter("deleted_at is not null");

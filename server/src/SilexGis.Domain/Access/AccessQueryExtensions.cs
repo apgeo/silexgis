@@ -156,7 +156,10 @@ public static class AccessQueryExtensions
     /// actually carries, which is why a domain reaches this overload only when its rows
     /// carry the owner/caving-group/visibility trio.
     /// <para>
-    /// One collection band does apply here: documents can be filed in cabinets, and a
+    /// Two collection bands do apply here, both to documents alone. A document that belongs
+    /// only to caves a deny reaching the caller covers is refused at level 2 by that deny
+    /// (<see cref="AccessFilterSet.WithheldObjectIds"/>), ahead of the cabinet band since a deny
+    /// wins within a level. And documents can be filed in cabinets, and a
     /// cabinet entry decides at level 2 like any other collection. It is an entry band, not
     /// a built-in — it sits inside the conditional chain so a cabinet deny stops a
     /// domain-wide allow, and a per-document entry still overrules it.
@@ -206,6 +209,7 @@ public static class AccessQueryExtensions
 
         var denyObj = set.DenyObjectIds;
         var allowObj = set.AllowObjectIds;
+        var withheld = set.WithheldObjectIds;
         var denyCg = set.DenyCavingGroupIds;
         var allowCg = set.AllowCavingGroupIds;
         var denyCab = set.DenyCabinetIds;
@@ -225,6 +229,7 @@ public static class AccessQueryExtensions
             return query.Where(e =>
                 denyObj.Contains(e.Id) ? false
                 : allowObj.Contains(e.Id) ? true
+                : withheld.Contains(e.Id) ? false
                 : denyAll
                   || (denyOwn && e.OwnerUserId == userId)
                   || (e.CavingGroupId != null && denyCg.Contains(e.CavingGroupId.Value)) ? false
@@ -253,6 +258,7 @@ public static class AccessQueryExtensions
         return query.Where(e =>
             denyObj.Contains(e.Id) ? false
             : allowObj.Contains(e.Id) ? true
+            : withheld.Contains(e.Id) ? false
             : memberships.Any(m => m.DocumentId == e.Id
                 && cabinets.Any(c => c.Id == m.CabinetId
                     && c.AncestorIds.Any(a => denyCab.Contains(a)))) ? false
