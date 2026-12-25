@@ -353,10 +353,12 @@ feature and walkthroughs of whole jobs.
   wrong, by who was there and by the area worked in; several values in one of those means *any of
   them*, and different ones together means *all of them*. Beside every choice is the number of trips
   it would leave you with — counted over the trips **you** may read, so two people legitimately see
-  different numbers beside the same option and neither is being misled. Above the table, a plain
+  different numbers beside the same option and neither is being misled. The people and areas offered
+  are the most-named ones, and typing part of a name finds any other that stands on a trip you may
+  read. Above the table, a plain
   count of how many the filter left out of how many there are, so a narrowing is never a mystery.
   The whole filter sits in the address, so a view is a link you can send somebody and the back button
-  walks the views you chose. You can arrange the result into groups, two levels deep — by year, kind,
+  walks the views you chose; **Show on map** draws the same trips. You can arrange the result into groups, two levels deep — by year, kind,
   state, audience, incident, area or person — each group saying how many trips, over what span of
   dates, the commonest kinds and the people who appear most, with their counts. Where a trip can
   belong to more than one group at once, the screen says so rather than letting the totals quietly
@@ -481,7 +483,8 @@ feature and walkthroughs of whole jobs.
   a club's own, or narrow to your own. The list opens on **today**, with a line where it crosses today
   and the last things that happened and the next things coming on one screen, and everything chosen is
   carried in the page's address so a narrowed calendar is a link. In the month and week readings a
-  record lasting several days reads as one record rather than as several sharing a title. It shows what is still to come and what already happened, marks a
+  record lasting several days reads as one record rather than as several sharing a title. Its map draws
+  trips standing close together as one numbered circle until you look closer. It shows what is still to come and what already happened, marks a
   trip that has been called off and lets you switch those off, and lists a postponed one with a
   postponed mark rather than pretending the date it still carries is one anybody is going on. A trip
   that nobody has been shown yet is not on it — but that is only about what gets drawn: it stays exactly

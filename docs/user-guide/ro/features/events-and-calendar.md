@@ -28,6 +28,10 @@ limită.
 | **Locuri** | Câți oameni încap |
 | **Stare** | |
 
+**Lista începe cu ce urmează**, cel mai apropiat întâi; ce s-a încheiat vine după, cel mai recent
+întâi. Un eveniment care încă se desfășoară se numără la ce urmează. Ziua de azi este cea din
+calendarul tău.
+
 ## Orele sunt ceasul de perete al clubului
 
 **O ședință de la ora 19:00 se citește ca 19:00 pentru toată lumea, oriunde s-ar afla.** Asta
@@ -94,7 +98,10 @@ fiecare este evidența a ceva ce s-a întâmplat.
 
 Se citește ca **listă, lună, săptămână, an sau agendă**, peste o hartă. Harta desenează turele și taberele
 zilelor de pe ecran — o tură acolo unde a lucrat și unde s-a întâlnit echipa, o tabără ca zona de lucru
-trasată pe planul ei — și nimic pentru o dată a clubului, care nu are nicio formă.
+trasată pe planul ei — și nimic pentru o dată a clubului, care nu are nicio formă. De departe, turele
+aflate aproape una de alta sunt un singur **cerc cu un număr**: apasă-l ca să privești mai de
+aproape. Numărul cuprinde doar turele pe care le poți citi, iar cercul nu este așezat niciodată mai
+precis decât îți sunt arătate acele ture.
 
 Poți:
 
@@ -105,7 +112,8 @@ Poți:
 - să îngustezi evenimentele la tipurile pe care le alegi,
 - să-l îngustezi la cele ale unui club,
 - să-l îngustezi la ale tale,
-- să vezi ce urmează și ce s-a întâmplat deja,
+- să vezi ce urmează și ce s-a întâmplat deja — cu **Trecute** stins, calendarul începe din ziua de
+  azi a calendarului tău,
 - să stingi intrările anulate (sunt marcate, nu ascunse implicit),
 - să vezi o intrare **amânată** cu un marcaj de amânare, în loc să se prefacă că data pe care o
   poartă încă este una pe care merge cineva.
