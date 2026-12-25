@@ -3,6 +3,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +62,9 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
 
     public SilexGisApiFactory Factory { get; }
 
+    /// <summary>Where the application of a world on a socket is reached.</summary>
+    public string Address => Factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+
     public string FilesRoot { get; }
 
     public FakeSurveyCompiler Compiler { get; }
@@ -112,16 +118,28 @@ internal sealed class PipelineRightsWorld : IAsyncDisposable
     /// <param name="compiler">The stand-in compiler builds use; one that writes every output unless given.</param>
     /// <param name="configure">Changes to the host's services after the world's own: stand-ins a test needs.</param>
     /// <param name="settings">Settings beside the world's own, which they override.</param>
+    /// <param name="onSocket">
+    /// The application listens on a port of this machine (<see cref="Address"/>), for a program beside
+    /// the test. The world's clients speak to it there as well.
+    /// </param>
     public static async Task<PipelineRightsWorld> CreateAsync(
         string connectionString,
         bool enabled = true,
         FakeSurveyCompiler? compiler = null,
         Action<IServiceCollection>? configure = null,
-        IReadOnlyDictionary<string, string?>? settings = null)
+        IReadOnlyDictionary<string, string?>? settings = null,
+        bool onSocket = false)
     {
         var filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-pipeline-rights-{Guid.NewGuid():N}");
         compiler ??= new FakeSurveyCompiler();
-        var world = new PipelineRightsWorld(Host(connectionString, filesRoot, compiler, enabled, configure, settings), filesRoot, compiler);
+        var factory = Host(connectionString, filesRoot, compiler, enabled, configure, settings);
+        if (onSocket)
+        {
+            factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
+            factory.StartServer();
+        }
+
+        var world = new PipelineRightsWorld(factory, filesRoot, compiler);
         await world.AddAsync("admin", GlobalRoles.Admin);
         await world.AddAsync("owner", GlobalRoles.Editor);
         await using (var scope = world.Factory.Services.CreateAsyncScope())

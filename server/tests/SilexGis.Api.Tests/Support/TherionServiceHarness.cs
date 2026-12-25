@@ -2,6 +2,8 @@
 using System.Formats.Tar;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -110,8 +112,12 @@ internal sealed class TherionServiceHarness : IAsyncDisposable, IHttpClientFacto
     /// <summary>Where the service makes its runs.</summary>
     public string WorkDir { get; }
 
+    /// <param name="onSocket">
+    /// Listens at an address of this machine (<see cref="Address"/>) for a program beside the test,
+    /// instead of being reached from inside the test alone.
+    /// </param>
     public static async Task<TherionServiceHarness> StartAsync(
-        ISurveyCompiler compiler, IReadOnlyDictionary<string, string?>? settings = null, string? workDir = null)
+        ISurveyCompiler compiler, IReadOnlyDictionary<string, string?>? settings = null, string? workDir = null, bool onSocket = false)
     {
         var work = workDir ?? Path.Combine(TestScratch.Root, $"silexgis-test-therionservice-{Guid.NewGuid():N}");
         Directory.CreateDirectory(work);
@@ -119,7 +125,15 @@ internal sealed class TherionServiceHarness : IAsyncDisposable, IHttpClientFacto
         var warnings = new WarningLog();
         var app = TherionServiceHost.Build([], builder =>
         {
-            builder.WebHost.UseTestServer();
+            if (onSocket)
+            {
+                builder.WebHost.UseSetting("urls", "http://127.0.0.1:0");
+            }
+            else
+            {
+                builder.WebHost.UseTestServer();
+            }
+
             var values = new Dictionary<string, string?>
             {
                 ["SurveyCompiler:WorkDir"] = work,
@@ -173,6 +187,9 @@ internal sealed class TherionServiceHarness : IAsyncDisposable, IHttpClientFacto
 
     // The application's compiler is handed clients without the secret: what it sends is its own.
     HttpClient IHttpClientFactory.CreateClient(string name) => Bare();
+
+    /// <summary>Where a service that listens on a socket is reached.</summary>
+    public string Address => App.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
 
     /// <summary>Where tar-mode runs are unpacked.</summary>
     public string TarDir => Path.Combine(WorkDir, SurveyCompilerServiceProtocol.TarFolder);

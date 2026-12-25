@@ -34,7 +34,7 @@ internal static class WorkerWorld
     /// <summary>Issues a worker as the account named <paramref name="by"/>, vouched for unless told otherwise.</summary>
     public static async Task<Issued> IssueAsync(
         this PipelineRightsWorld world, string by = "admin", Guid? operatorId = null, bool exactLocations = false,
-        bool attested = true, string? name = null)
+        bool attested = true, string? name = null, bool onDemand = false)
     {
         var response = await world[by].Client.PostAsJsonAsync(Admin, new
         {
@@ -43,6 +43,7 @@ internal static class WorkerWorld
             operatorUserId = operatorId,
             exactLocations,
             sandboxAttested = attested,
+            onDemand,
         });
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
         var answer = await response.Content.ReadFromJsonAsync<JsonElement>();

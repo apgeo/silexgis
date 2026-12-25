@@ -66,7 +66,7 @@ public static class AuthHelper
     public static async Task<HttpClient> BearerClientAsync(
         SilexGisApiFactory factory, string email, string? password = null)
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = FollowingNothing(factory);
 
         var login = await client.PostAsJsonAsync(
             "/api/v1/auth/login", new { email, password = password ?? Password });
@@ -113,8 +113,16 @@ public static class AuthHelper
     /// <summary>A client that carries nothing but a personal access key, as a field device does.</summary>
     public static HttpClient AccessKeyClient(SilexGisApiFactory factory, string key)
     {
-        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = FollowingNothing(factory);
         client.DefaultRequestHeaders.Authorization = new("Bearer", key);
         return client;
     }
+
+    /// <summary>
+    /// A client that shows a redirect instead of following it. For an application that listens on a
+    /// socket it is made here: the factory's own client for one follows redirects whatever it is told.
+    /// </summary>
+    private static HttpClient FollowingNothing(SilexGisApiFactory factory) => factory.ClientOptions.BaseAddress.IsDefaultPort
+        ? factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false })
+        : new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { BaseAddress = factory.ClientOptions.BaseAddress };
 }
