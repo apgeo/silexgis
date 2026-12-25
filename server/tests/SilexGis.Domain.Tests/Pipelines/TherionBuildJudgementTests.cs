@@ -74,6 +74,35 @@ public class TherionBuildJudgementTests
         TherionConfigText.LayoutScale("layout a\n  scale 1 2000\nendlayout\nexport map -o plan.pdf\n").ShouldBe(2000);
     }
 
+    private const string Layouts = "layout sketching\n  scale 1 50\nendlayout\nlayout print\n  scale 1 500\nendlayout\n";
+
+    [Theory]
+    [InlineData("export map -fmt xvi -o back.xvi -layout sketching\nexport map -fmt pdf -o plan.pdf -layout print\n", 500)]
+    [InlineData("export map -o back.XVI -layout sketching\nexport map -o plan.pdf -layout print\n", 500)]
+    [InlineData("export map -format kml -o outline.kml -layout sketching\nexport map -output plan.svg -layout print\n", 500)]
+    [InlineData("export atlas -o atlas.pdf -layout sketching\nexport map -o plan.pdf -layout print\n", 500)]
+    [InlineData("export map -o back.xvi -layout sketching\nexport atlas -o atlas.pdf -layout print\n", 500)]
+    [InlineData("export map -o plan -layout print\n", 500)]
+    [InlineData("export map -fmt pdf -o plan.xvi -layout sketching\n", 50)]
+    public void A_sketching_background_or_an_outline_does_not_give_the_scale_a_drawing_is_made_at(string exports, int scale) =>
+        TherionConfigText.LayoutScale(Layouts + exports).ShouldBe(scale);
+
+    [Fact]
+    public void A_configuration_that_exports_maps_and_no_drawing_for_reading_gives_no_scale()
+    {
+        TherionConfigText.LayoutScale(Layouts + "export map -fmt xvi -o back.xvi -layout sketching\n").ShouldBeNull();
+        TherionConfigText.LayoutScale(Layouts + "export model -o cave.lox\nexport map -o outline.kml\n").ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_drawing_that_names_no_layout_does_not_take_a_sketching_backgrounds()
+    {
+        TherionConfigText.LayoutScaleAt(Layouts + "export map -o back.xvi -layout sketching\nexport map -o plan.pdf\n")
+            .ShouldBe(new TherionLayoutScale(500, 5));
+        TherionConfigText.LayoutScale("layout sketching\n  scale 1 50\nendlayout\nexport map -o back.xvi -layout sketching\nexport map -o plan.pdf\n")
+            .ShouldBeNull();
+    }
+
     [Theory]
     [InlineData("  scale 1 cm 5 m", 500)]
     [InlineData("  scale 1 cm 50 m", 5000)]
