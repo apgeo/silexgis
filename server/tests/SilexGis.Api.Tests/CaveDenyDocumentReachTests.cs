@@ -386,6 +386,96 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
     }
 
     /// <summary>
+    /// The sources of the map: a layer and a georeferenced sheet tied to the cave are kept from the
+    /// denied, and so are the files they were made from, each of a sheet's four and whatever hangs
+    /// on either. The same files of a layer and a sheet of no cave stay everybody's.
+    /// </summary>
+    [Fact]
+    public async Task The_files_behind_a_layer_and_a_map_of_the_cave_are_not_found_and_not_listed()
+    {
+        var layerSource = await StoredDocumentAsync("layer-source");
+        var picture = await StoredDocumentAsync("map-picture");
+        var page = await StoredDocumentAsync("map-page");
+        var master = await StoredDocumentAsync("map-master");
+        var preview = await StoredDocumentAsync("map-preview");
+        var onLayer = await StoredDocumentAsync("on-layer");
+        var onMap = await StoredDocumentAsync("on-map");
+        var freeSource = await StoredDocumentAsync("free-source");
+        var freePicture = await StoredDocumentAsync("free-picture");
+        var onFreeLayer = await StoredDocumentAsync("on-free-layer");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var layer = new Geofile
+            {
+                Name = $"Invented layer {marker}", FileId = layerSource.FileId, OwnerUserId = ownerId, CaveFeatureId = cave,
+            };
+            var map = new GeoreferencedMap
+            {
+                Name = $"Invented map {marker}", FileId = picture.FileId, SourceFileId = page.FileId,
+                MasterFileId = master.FileId, PreviewFileId = preview.FileId, OwnerUserId = ownerId, CaveFeatureId = cave,
+            };
+            var freeLayer = new Geofile
+            {
+                Name = $"Invented free layer {marker}", FileId = freeSource.FileId, OwnerUserId = ownerId,
+            };
+            db.Geofiles.AddRange(layer, freeLayer);
+            db.GeoreferencedMaps.AddRange(map, new GeoreferencedMap
+            {
+                Name = $"Invented free map {marker}", FileId = freePicture.FileId, OwnerUserId = ownerId,
+            });
+            db.Attachments.AddRange(
+                Hung(onLayer, AttachedEntityType.Geofile, layer.Id),
+                Hung(onMap, AttachedEntityType.GeoreferencedMap, map.Id),
+                Hung(onFreeLayer, AttachedEntityType.Geofile, freeLayer.Id));
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectWithheldAsync(layerSource, picture, page, master, preview, onLayer, onMap);
+        await ExpectShownAsync(freeSource, freePicture, onFreeLayer);
+    }
+
+    /// <summary>
+    /// What a phone recorded in the cave: a file on the recording is the recording's cave's; one on
+    /// a scan is of the place that was scanned, which may be another cave's, or without a place of
+    /// the recording's cave.
+    /// </summary>
+    [Fact]
+    public async Task The_files_of_a_recording_in_the_cave_and_of_its_scans_are_not_found_and_not_listed()
+    {
+        var onRecording = await StoredDocumentAsync("on-recording");
+        var onPlacedScan = await StoredDocumentAsync("on-placed-scan");
+        var onLooseScan = await StoredDocumentAsync("on-loose-scan");
+        var onScanElsewhere = await StoredDocumentAsync("on-scan-elsewhere");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            TripRecordingPoint Scan(Guid? place) => new()
+            {
+                Id = Guid.CreateVersion7(), PlaceFeatureId = place, ScannedAt = DateTimeOffset.UtcNow,
+            };
+            var placed = Scan(entrance);
+            var loose = Scan(null);
+            var elsewhere = Scan(otherCave);
+            var recording = new TripRecording
+            {
+                Id = Guid.CreateVersion7(), CaveFeatureId = cave, Title = $"Invented recording {marker}",
+                StartedAt = DateTimeOffset.UtcNow, OwnerUserId = ownerId, Points = [placed, loose, elsewhere],
+            };
+            db.TripRecordings.Add(recording);
+            db.Attachments.AddRange(
+                Hung(onRecording, AttachedEntityType.TripRecording, recording.Id),
+                Hung(onPlacedScan, AttachedEntityType.TripRecordingPoint, placed.Id),
+                Hung(onLooseScan, AttachedEntityType.TripRecordingPoint, loose.Id),
+                Hung(onScanElsewhere, AttachedEntityType.TripRecordingPoint, elsewhere.Id));
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectWithheldAsync(onRecording, onPlacedScan, onLooseScan);
+        await ExpectShownAsync(onScanElsewhere);
+    }
+
+    /// <summary>
     /// A linked repository's shares list the documents it published into the cave, and its data
     /// routes name the cave's stations and the features they are bound to; both are signed-in
     /// routes, so the person the cave is denied to is told there is no such repository.
@@ -515,6 +605,47 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         }
     }
 
+    /// <summary>
+    /// Building a trip's or a camp's report again takes the earlier one off it and leaves it in the
+    /// library, hanging on nothing: it still names the caves it named, and stays kept from whoever
+    /// one of them is denied to. An earlier report about the readable cave alone stays theirs.
+    /// </summary>
+    [Fact]
+    public async Task A_report_replaced_by_a_newer_one_is_still_withheld()
+    {
+        var trip = await TripAsync("Invented trip", cave, otherCave);
+        var elsewhere = await TripAsync("Invented trip elsewhere", otherCave);
+        var camp = await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/expeditions/", new
+        {
+            name = $"Invented camp {marker}",
+            startDate = "2026-07-01",
+            endDate = "2026-07-14",
+            visibility = "authenticated",
+        }));
+        var joined = await owner.PostAsJsonAsync($"/api/v1/expeditions/{camp}/trips", new { tripLogId = trip });
+        joined.StatusCode.ShouldBe(HttpStatusCode.OK, await joined.Content.ReadAsStringAsync());
+
+        List<Stored> earlier = [], kept = [];
+        foreach (var route in new[] { $"/api/v1/trip-logs/{trip}/report", $"/api/v1/expeditions/{camp}/report" })
+        {
+            earlier.Add(await FiledReportAsync(route));
+            earlier.Add(await FiledReportAsync(route));
+            await FiledReportAsync(route);
+        }
+
+        kept.Add(await FiledReportAsync($"/api/v1/trip-logs/{elsewhere}/report"));
+        await FiledReportAsync($"/api/v1/trip-logs/{elsewhere}/report");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var files = earlier.Concat(kept).Select(e => e.FileId).ToList();
+            (await db.Attachments.CountAsync(a => files.Contains(a.FileId))).ShouldBe(0, "the fixture: they hang on nothing");
+        }
+
+        await ExpectWithheldAsync([.. earlier]);
+        await ExpectShownAsync([.. kept]);
+    }
+
     // ---- the three forms of the rule ----------------------------------------------------------
 
     /// <summary>
@@ -608,6 +739,25 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
             }
         }
     }
+
+    /// <summary>Each document is answered to the denied and to everyone else alike.</summary>
+    private async Task ExpectShownAsync(params Stored[] documents)
+    {
+        foreach (var (who, client) in Denied.Concat(Shown))
+        {
+            foreach (var document in documents)
+            {
+                (await client.GetAsync($"/api/v1/documents/{document.DocumentId}")).StatusCode
+                    .ShouldBe(HttpStatusCode.OK, $"{who} document {document.DocumentId}");
+            }
+        }
+    }
+
+    /// <summary>An attachment of the document on something that is not a feature, unsaved.</summary>
+    private static Attachment Hung(Stored document, AttachedEntityType type, Guid entityId) => new()
+    {
+        FileId = document.FileId, EntityType = type, EntityId = entityId, Role = AttachmentRole.Document,
+    };
 
     /// <summary>A survey upload of the cave, with the survey and the upload batch it needs, added unsaved.</summary>
     private SurveyUpload SurveyUploadOfTheCave(SilexGisDbContext db)

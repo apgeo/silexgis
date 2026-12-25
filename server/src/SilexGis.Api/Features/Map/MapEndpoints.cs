@@ -705,7 +705,8 @@ public static class MapEndpoints
             var properties = new Dictionary<string, object?>
             {
                 ["id"] = row.Id,
-                ["caveId"] = row.CaveId,
+                // A survey readable by a rule of its own does not name a cave the caller may not read.
+                ["caveId"] = row.CaveReadable ? row.CaveId : null,
                 ["name"] = row.Name,
                 ["lengthM"] = row.LengthM,
                 ["paths"] = row.Paths,
@@ -1694,8 +1695,8 @@ public static class MapEndpoints
         var placeableIds = await protection.PlaceableIdsAsync(
             ctx, [.. rows.Select(r => (r.Id, r.IsProtectedEffective))], ct);
 
-        // Cave names resolve through the visibility filter: an entrance readable through
-        // its own grant must not disclose the name of a cave the caller cannot read.
+        // Caves resolve through the visibility filter: an entrance readable through its own grant
+        // must not disclose the name, or the id, of a cave the caller cannot read.
         var caveIds = rows.Select(r => r.CaveId).Distinct().ToList();
         var caveNames = await db.Features.AsNoTracking()
             .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
@@ -1712,7 +1713,7 @@ public static class MapEndpoints
             return GeoFeature.Of(geom, new Dictionary<string, object?>
             {
                 ["id"] = row.Id,
-                ["caveId"] = row.CaveId,
+                ["caveId"] = caveNames.ContainsKey(row.CaveId) ? row.CaveId : null,
                 ["name"] = row.Name ?? caveName,
                 ["caveName"] = caveName,
                 ["isMain"] = row.IsMain,

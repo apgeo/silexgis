@@ -16,7 +16,8 @@ namespace SilexGis.Api.Features.Map;
 /// <see cref="HasZ"/> reports what the served geometry actually carries — a caller that asked
 /// for altitudes can be handed a flat representation (see the query), and must be told.
 /// <see cref="TopZ"/> describes the whole centerline rather than the part being served, which is
-/// why it cannot be read off the payload.
+/// why it cannot be read off the payload. <see cref="CaveReadable"/> says whether the caller may
+/// read the cave itself: a centerline readable by a rule of its own does not name a cave that is not.
 /// </summary>
 public sealed record CenterlineMapRow(
     Guid Id,
@@ -29,7 +30,8 @@ public sealed record CenterlineMapRow(
     bool Withheld,
     bool HasZ,
     double? TopZ,
-    string? GeoJson);
+    string? GeoJson,
+    bool CaveReadable);
 
 /// <summary>
 /// Dapper SQL for the centerline overlay (raw SQL lives only in *Sql.cs files).
@@ -121,6 +123,10 @@ public static class CenterlineMapSql
         // from the allow-list and is simply not served, whereas a deny-list would serve it
         // at full survey precision without ever having checked it.
         parameters.Add("exact_ids", AccessSql.UuidArray([.. exactViewCenterlineIds]));
+
+        // The same walk over the cave's own row, asked by key for the rows that are served alone.
+        // It is the same caller, so the parameters above are the ones it reads.
+        var (caveVisibilitySql, _) = AccessSql.FeatureVisibleToFragment(ctx, "cave");
 
         // ST_ClipByBox2D is 2D-only, hence the ST_Force2D first; it is also the reason the
         // skeleton is stored flat. The clip box is the viewport, so a stroke whose line leaves
@@ -264,7 +270,14 @@ public static class CenterlineMapSql
                    top_z AS "TopZ",
                    CASE WHEN NOT gated AND paths > 0 AND running <= @max_paths
                         THEN ST_AsGeoJSON(ST_Simplify(g, @tolerance), 15)
-                   END AS "GeoJson"
+                   END AS "GeoJson",
+                   CASE WHEN NOT gated AND paths > 0 AND running <= @max_paths
+                        THEN EXISTS (SELECT 1 FROM features cave
+                                     WHERE cave.id = ranked.cave_id
+                                       AND cave.deleted_at IS NULL
+                                       AND {caveVisibilitySql})
+                        ELSE false
+                   END AS "CaveReadable"
             FROM ranked
             ORDER BY paths, id
             """;

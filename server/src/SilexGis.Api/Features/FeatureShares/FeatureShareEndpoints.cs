@@ -63,12 +63,16 @@ public static class FeatureShareEndpoints
             return ApiProblems.NotFound("feature.not_found");
         }
 
+        // Read before Share: a link shows the feature to whoever holds it, so nobody mints one to
+        // something they may not see themselves. Its existence is not disclosed to them either.
+        if (!(await access.DecideAsync(ctx, AccessAction.Read, feature, ct)).Allowed)
+        {
+            return ApiProblems.NotFound("feature.not_found");
+        }
+
         if (!(await access.DecideAsync(ctx, AccessAction.Share, feature, ct)).Allowed)
         {
-            // Existence of a feature the caller cannot read is not disclosed.
-            return (await access.DecideAsync(ctx, AccessAction.Read, feature, ct)).Allowed
-                ? ApiProblems.Forbidden()
-                : ApiProblems.NotFound("feature.not_found");
+            return ApiProblems.Forbidden();
         }
 
         // 32 random bytes, base64url-encoded, become the URL token; only its SHA-256 is
@@ -173,9 +177,10 @@ public static class FeatureShareEndpoints
     private static async Task<Results<Ok<SharedFeatureEnvelopeDto>, ProblemHttpResult>> SharedAsync(
         string token,
         SilexGisDbContext db,
+        IAccessService access,
         FeatureProtection protection,
         IAccessContextAccessor accessAccessor,
-        IOptions<AccessOptions> access,
+        IOptions<AccessOptions> options,
         CancellationToken ct)
     {
         // Malformed, unknown and revoked tokens answer identically: the token is the only
@@ -204,6 +209,7 @@ public static class FeatureShareEndpoints
         }
 
         AccessContext? viewer = null;
+        AccessContext reader;
         if (share.Mode == FeatureShareMode.RequiresLogin)
         {
             viewer = await accessAccessor.GetAsync(ct);
@@ -220,13 +226,31 @@ public static class FeatureShareEndpoints
             {
                 return ApiProblems.NotFound("share.not_found");
             }
+
+            reader = viewer;
+        }
+        else
+        {
+            // Public mode: the link hands on what whoever made it may read, asked now and not on
+            // the day it was made. A person a cave is denied to publishes nothing of that cave —
+            // not by a link to it, and not by a link to the area above it — and a deny written
+            // later takes the cave out of the links they made before it.
+            reader = await AccessContextResolver.ResolveAsync(db, share.CreatedBy, ct);
+            if ((await access.DecideAsync(reader, AccessAction.Read, feature, ct))
+                is { Allowed: false, Source: AccessDecisionSource.Entries })
+            {
+                // Only a deny withdraws the shared feature itself. A maker who has merely stopped
+                // being able to read it — left the club, changed role — published it when they
+                // could, and that act stands until somebody revokes the link.
+                return ApiProblems.NotFound("share.not_found");
+            }
         }
 
-        // Public mode: the share itself grants Read of this envelope, but for location
-        // protection the viewer stays anonymous (no grants), so a protected chain is
-        // always obfuscated — a link can never widen what coordinates it shows.
+        // For location protection the viewer of a public link stays anonymous (no grants), so a
+        // protected chain is always obfuscated — a link can never widen what coordinates it shows,
+        // whatever its maker may see.
         var children = share.IncludeSubtree
-            ? await LoadPrimarySubtreeAsync(db, viewer, feature.Id, ct)
+            ? await LoadPrimarySubtreeAsync(db, reader, feature.Id, ct)
             : null;
 
         var allIds = new List<Guid> { feature.Id };
@@ -252,7 +276,7 @@ public static class FeatureShareEndpoints
             .ToList();
 
         return TypedResults.Ok(ToEnvelope(
-            feature, exactIds.Contains(feature.Id), access.Value.LocationGridMeters, childDtos));
+            feature, exactIds.Contains(feature.Id), options.Value.LocationGridMeters, childDtos));
     }
 
     /// <summary>SHA-256 of the URL token, base64url — the stored/looked-up form; the plaintext never persists.</summary>
@@ -265,21 +289,17 @@ public static class FeatureShareEndpoints
     /// The share's subtree: descendants reachable from the shared feature by following
     /// PRIMARY hierarchy edges only (secondary DAG memberships do not extend a share).
     /// Candidates come from the flat ancestor arrays; the primary-chain membership is
-    /// decided in memory over their primary-parent edges. For a requires-login share the
-    /// caller's read filter applies first, so an invisible intermediate feature also
-    /// hides everything hanging below it.
+    /// decided in memory over their primary-parent edges. The read filter of
+    /// <paramref name="reader"/> — the caller of a requires-login share, the maker of a public
+    /// one — applies first, so an invisible intermediate feature also hides everything hanging
+    /// below it.
     /// </summary>
     private static async Task<List<SubtreeRow>> LoadPrimarySubtreeAsync(
-        SilexGisDbContext db, AccessContext? viewer, Guid rootId, CancellationToken ct)
+        SilexGisDbContext db, AccessContext reader, Guid rootId, CancellationToken ct)
     {
-        var candidates = db.Features.AsNoTracking()
-            .Where(f => f.Id != rootId && f.AncestorIds.Contains(rootId));
-        if (viewer is not null)
-        {
-            candidates = candidates.VisibleTo(viewer, db.Features, db.FeatureSetMembers);
-        }
-
-        var rows = await candidates
+        var rows = await db.Features.AsNoTracking()
+            .Where(f => f.Id != rootId && f.AncestorIds.Contains(rootId))
+            .VisibleTo(reader, db.Features, db.FeatureSetMembers)
             .Select(f => new SubtreeRow(f.Id, f.Kind, f.Name, f.FeatureTypeId))
             .ToListAsync(ct);
         if (rows.Count == 0)

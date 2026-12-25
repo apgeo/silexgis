@@ -59,6 +59,15 @@ describe('selectionFromEnvelope', () => {
     ).toEqual({ kind: 'entrance', entranceId: ID, caveId: CAVE_ID });
   });
 
+  it('selects an entrance as a feature of its own when its cave was not named', () => {
+    expect(
+      selectionFromEnvelope(
+        { kind: 'entrance', id: ID },
+        envelope('caveEntrance', { entrance: { caveFeatureId: null } as FeatureEnvelope['entrance'] }),
+      ),
+    ).toEqual({ kind: 'feature', featureId: ID });
+  });
+
   it('selects nothing when the object is not the kind the address named', () => {
     expect(selectionFromEnvelope({ kind: 'cave', id: ID }, envelope('generic'))).toBeNull();
     expect(selectionFromEnvelope({ kind: 'entrance', id: ID }, envelope('cave'))).toBeNull();

@@ -47,6 +47,12 @@ O înregistrare partajată se randează ca o **vedere doar-citire**, cu înregis
 listate. Un link care cere autentificare îi spune vizitatorului anonim să **se autentifice**, în
 loc să nu-i arate nimic.
 
+**Un link public arată doar ce poate vedea cel care l-a făcut.** Ca să faci unul îți trebuie dreptul
+de a vedea înregistrarea, pe lângă dreptul de a o partaja. O înregistrare conținută pe care autorul
+linkului nu o poate vedea este lăsată deoparte, iar asta se verifică la fiecare deschidere: dacă
+refuzi cuiva o peșteră, linkurile lui către zona din jur nu o mai arată, iar un link făcut de el
+chiar către peșteră nu mai funcționează. Linkurile făcute de alții merg mai departe.
+
 > **O partajare nu dezvăluie niciodată o locație protejată.** Partajarea nu este o cale de
 > ocolire a [protecției locațiilor](../admin/location-protection.md) și a fost proiectată ca să
 > nu poată deveni una.

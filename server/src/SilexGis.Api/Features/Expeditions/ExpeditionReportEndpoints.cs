@@ -221,11 +221,13 @@ internal static class ExpeditionReportEndpoints
                 && a.FileId != outcome.Content.File.Id
                 && db.StoredFiles.Any(f => f.Id == a.FileId && f.OriginalName.StartsWith(prefix)))
             .ToListAsync(ct);
-        if (superseded.Count > 0)
-        {
-            db.Attachments.RemoveRange(superseded);
-            await db.SaveChangesAsync(ct);
-        }
+
+        // Taken off the camp and kept: the document stays with whoever holds it, and goes on
+        // saying which camp it is of, because it still describes the caves that camp's trips name.
+        await GeneratedWriteUps.MarkAsync(
+            db, id, [outcome.Content.File.Id, .. superseded.Select(a => a.FileId)], ct);
+        db.Attachments.RemoveRange(superseded);
+        await db.SaveChangesAsync(ct);
 
         return TypedResults.Ok(new ExpeditionReportSavedDto(
             outcome.DocumentId ?? Guid.Empty, outcome.Content.File.Id, built.FileName!));

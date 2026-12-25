@@ -86,6 +86,17 @@ export interface ClusterPick extends Scene3DPickChrome {
 export type Scene3DPickPayload = EntrancePick | FeaturePick | CenterlinePick | ClusterPick;
 
 /**
+ * What picking an entrance picks: the entrance on its cave, or — when the server answered no cave,
+ * because this reader may open the entrance and not the cave — the entrance as a feature of its own.
+ */
+export function entrancePicked(
+  entranceId: string,
+  caveId: string | undefined,
+): { kind: 'entrance'; entranceId: string; caveId: string } | { kind: 'feature'; featureId: string } {
+  return caveId ? { kind: 'entrance', entranceId, caveId } : { kind: 'feature', featureId: entranceId };
+}
+
+/**
  * The workspace selection a pick stands for, or null when the click landed on nothing the
  * application knows about — bare ground, the sky, or an item from some other source.
  */

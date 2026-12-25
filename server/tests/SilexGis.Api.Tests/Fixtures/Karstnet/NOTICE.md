@@ -38,6 +38,23 @@ Regenerate with `node scripts/karstnet-oracle.mjs`; verify the committed values 
 every transitive package, because a metric that changes quietly with a dependency upgrade is
 worse than one that fails to install.
 
+## The networks that are not here
+
+Since its 2.0 release the reference implementation also ships three published cave surveys —
+Migovec, Rêve Éveillé and Seefeldhöhle — under CC BY-NC-SA 4.0. That licence does not fit this
+repository, so they are never committed. They are checked on a developer's machine instead:
+
+    node scripts/karstnet-oracle.mjs --local /srv/data/karstnet-local
+    SILEXGIS_KARSTNET_LOCAL_DIR=/srv/data/karstnet-local/networks \
+      dotnet test server/tests/SilexGis.Api.Tests/SilexGis.Api.Tests.csproj \
+      --filter "FullyQualifiedName~SurveyTopologyTests"
+
+The first command fetches the reference repository at a pinned commit, reads each network with the
+reference's own reader, and writes it as a node/link pair beside its golden — outside the working
+tree, which the script refuses to write into. The second compares every figure the production
+analyzer computes with those goldens. Without the variable the comparison is reported as skipped,
+never as passed, so a green run says which networks it covered.
+
 ## Provenance and licence
 
 These four data files are redistributed unmodified from the reference implementation's own

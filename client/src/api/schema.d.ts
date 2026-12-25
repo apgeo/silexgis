@@ -3502,7 +3502,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What kind of cave one survey's shape suggests, with every rule applied to reach it. Withheld from a caller who may not place the cave exactly. */
+        /** What kind of cave one survey's shape suggests, with every rule applied to reach it. Answered to every reader of the cave: it holds no position. */
         get: operations["cavePatternPattern"];
         put?: never;
         post?: never;
@@ -14456,7 +14456,7 @@ export interface components {
         };
         FeatureCenterlineDto: {
             /** Format: uuid */
-            caveFeatureId: string;
+            caveFeatureId: null | string;
             /** Format: uuid */
             surveyModelId: null | string;
             isDefault: boolean;
@@ -14519,7 +14519,7 @@ export interface components {
         };
         FeatureEntranceDto: {
             /** Format: uuid */
-            caveFeatureId: string;
+            caveFeatureId: null | string;
             /** Format: int64 */
             entranceTypeId: number;
             isMain: boolean;

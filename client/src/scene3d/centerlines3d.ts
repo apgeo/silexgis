@@ -3,7 +3,7 @@ import { centerlinePalette } from '../map/markerPalette.ts';
 import { ANCHORED_TO_SURFACE, drawnTopHeight } from './altitude3d.ts';
 import type { Altitude3DPlacement } from './altitude3d.ts';
 import { featuresOf, lineStrings, propertiesOf, stringProperty } from './geoJson3d.ts';
-import type { CenterlinePick } from './selection3d.ts';
+import type { CenterlinePick, FeaturePick } from './selection3d.ts';
 import type { Scene3DBounds, Scene3DPolyline, Scene3DPosition } from './scene3dEngine.ts';
 
 // Cave survey lines, at the depths they were surveyed at.
@@ -198,7 +198,7 @@ export function centerlinePolylines(
     const properties = propertiesOf(feature);
     const centerlineId = stringProperty(properties, 'id');
     const caveId = stringProperty(properties, 'caveId');
-    if (!centerlineId || !caveId) {
+    if (!centerlineId) {
       continue; // Not a row this application can act on; drawing an unselectable line is worse.
     }
     const components = lineStrings(feature);
@@ -220,10 +220,11 @@ export function centerlinePolylines(
     // the only name this response carries.
     const label = stringProperty(properties, 'name');
     const top = highestPosition(components);
-    const id: CenterlinePick = {
-      kind: 'centerline',
-      caveId,
-      centerlineId,
+    // A survey whose cave this reader may not open arrives without it, and is selected as itself.
+    const id: CenterlinePick | FeaturePick = {
+      ...(caveId
+        ? { kind: 'centerline' as const, caveId, centerlineId }
+        : { kind: 'feature' as const, featureId: centerlineId }),
       ...(label ? { label } : {}),
       ...(top
         ? {

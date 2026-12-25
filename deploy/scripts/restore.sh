@@ -61,11 +61,14 @@ GIT_SERVER=$(printf '%s' "$CONFIG" | python3 -c 'import json,sys; print("yes" if
 # left running. The set of caves each hosted repository is held to lives only in the database, so
 # the restored one has lost every cave a repository gained since, while the repository still holds
 # those caves' surveys. The application holds a repository whose number on the git server is ahead
-# of the database's -- it then only takes access away on it until an administrator releases it --
-# but rights narrowed since on the permission pages come back wider, which no number shows. So that
+# of the database's -- it then only takes access away on it until an administrator releases it.
+# Numbers begin with the first check of the git server by a version that keeps them: a backup older
+# than that holds none, and every repository numbered since is held after it. A server never checked
+# by such a version shows nothing. Rights narrowed since on the permission pages come back wider,
+# which no number shows. So that
 # is refused unless the operator says, knowing it, that the volume is to stay as it is.
 if [ -n "$GIT_SERVER" ] && [ ! -f "$SRC_ABS/git.tar.gz" ] && [ "${SILEXGIS_RESTORE_KEEP_GIT:-}" != 1 ]; then
-	fail "this backup holds no git.tar.gz, and the git server is in COMPOSE_FILE: its volume would stay newer than the restored database. A repository whose caves changed since is held by the application until an administrator releases it, but rights narrowed since come back wider -- nothing was changed. Restore a backup that holds git.tar.gz, or run again with SILEXGIS_RESTORE_KEEP_GIT=1 once you have checked that no hosted repository gained a cave and nobody's rights on a hosted link were narrowed since this backup"
+	fail "this backup holds no git.tar.gz, and the git server is in COMPOSE_FILE: its volume would stay newer than the restored database. A repository whose number on the git server is ahead of the backup's is held by the application until an administrator releases it, but a change that never reached the git server is not noticed, and rights narrowed since come back wider -- nothing was changed. Restore a backup that holds git.tar.gz, or run again with SILEXGIS_RESTORE_KEEP_GIT=1 once you have checked that no hosted repository gained a cave and nobody's rights on a hosted link were narrowed since this backup"
 fi
 
 echo "==> Restoring database from $SRC_ABS/db.sql.gz"
@@ -173,8 +176,9 @@ elif [ -f "$SRC_ABS/git.tar.gz" ]; then
 elif [ -n "$GIT_SERVER" ]; then
 	echo "==> No git.tar.gz in this backup -- the git server's volume is left as it is (SILEXGIS_RESTORE_KEEP_GIT=1)"
 	echo "    after docker compose up -d, open the administration's git server page and press Check now:"
-	echo "    a repository whose caves changed since this backup is marked Held and only loses access"
-	echo "    until you release it; rights narrowed since on the permission pages are as this backup has them"
+	echo "    a repository whose number there is ahead of this backup's is marked Held and only loses access"
+	echo "    until you release it (all of them, for a backup from before the numbers were kept);"
+	echo "    rights narrowed since on the permission pages are as this backup has them"
 fi
 
 echo "==> Done. Start the stack: docker compose up -d"

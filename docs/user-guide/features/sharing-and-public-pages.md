@@ -46,6 +46,12 @@ A shared record renders as a **read-only view**, with the included records liste
 sign-in-required link tells an anonymous visitor to **sign in** rather than showing them
 nothing.
 
+**A public link shows only what its maker may see.** To make one you need the right to see the
+record as well as the right to share it. A contained record the maker may not see is left out, and
+that is asked again each time the link is opened: deny somebody a cave, and the links they made to
+the area around it stop listing it, while a link they made to the cave itself stops working. Links
+made by other people go on.
+
 > **A share never reveals a protected location.** Sharing is not a route around
 > [location protection](../admin/location-protection.md), and it was designed so it could not
 > become one.

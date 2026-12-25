@@ -1786,6 +1786,7 @@
     "deleteAlbum": "Șterge albumul",
     "shareRevoked": "Albumul nu mai este partajat.",
     "shareForbidden": "Nu poți publica acest album: partajarea lui cere dreptul de partajare asupra albumului.",
+    "shareWithheldItems": "Acest album conține ceva ce nu ai voie să deschizi, așa că nu îl poți partaja. Scoate acele elemente sau roagă pe cineva care le poate deschide pe toate să îl partajeze.",
     "albumsLoadFailed": "Albumele nu au putut fi încărcate.",
     "linkNotFound": "Acest link nu deschide nimic. Este posibil să fi fost revocat.",
     "licences": {

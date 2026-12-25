@@ -112,6 +112,41 @@ public sealed class AlbumAndPublicGalleryTests : IAsyncLifetime, IDisposable, IC
         (await AlbumOrderAsync(albumId)).ShouldBe([a, c, b]);
     }
 
+    /// <summary>
+    /// A rule about one cabinet's documents says nothing about albums, which are filed in none, and
+    /// a caller it reaches lists the albums like anybody else.
+    /// </summary>
+    [Fact]
+    public async Task A_caller_with_a_rule_on_a_cabinet_lists_the_albums()
+    {
+        var albumId = await CreateAlbumAsync();
+        var created = await owner.PostAsJsonAsync("/api/v1/cabinets/", new { name = $"Invented {Guid.NewGuid():N}"[..24], parentId = (Guid?)null });
+        var payload = await created.Content.ReadAsStringAsync();
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
+        var cabinetId = JsonDocument.Parse(payload).RootElement.GetProperty("id").GetGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = memberId,
+                Effect = AccessEffect.Deny,
+                Domain = AccessDomain.Documents,
+                Actions = AccessAction.Read,
+                ScopeKind = AccessScopeKind.Cabinet,
+                ScopeId = cabinetId,
+            });
+            await db.SaveChangesAsync();
+            await db.Albums.Where(a => a.Id == albumId)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.Visibility, Visibility.Authenticated));
+        }
+
+        var listed = await member.GetAsync("/api/v1/albums");
+        listed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await listed.Content.ReadAsStringAsync()).ShouldContain(albumId.ToString());
+    }
+
     [Fact]
     public async Task Adding_the_same_picture_twice_is_the_same_fact()
     {

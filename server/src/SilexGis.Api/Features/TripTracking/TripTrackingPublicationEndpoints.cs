@@ -1911,14 +1911,17 @@ public static class TripTrackingPublicationEndpoints
         // Sharing a cave is a right of its own, and a role's share right over every cave survives
         // a deny of Read written on one of them; so it is not by itself the right to hand out what
         // the caller may not read. The page shows the trip's cave and the station a report placed
-        // somebody at in any other cave, and each of them is asked Read too. Answered as the
-        // missing share right is: it is the same refusal, about a right on a cave.
+        // somebody at in any other cave it may publish, and each of them is asked Read too: a cave
+        // the page leaves out is not asked, so a report about it does not stop the trip's writer.
+        // Answered as the missing share right is: it is the same refusal, about a right on a cave.
         var shownCaveIds = await db.TripPositionEvents.AsNoTracking().AboutPeople()
             .Where(e => e.TripLogId == tripLogId && e.CaveFeatureId != null)
             .Select(e => e.CaveFeatureId!.Value)
             .Distinct()
             .ToListAsync(ct);
-        shownCaveIds.Add(caveId);
+        var publishable = await TrackingWithholding.PublishableCaveIdsAsync(
+            db, protection, [.. shownCaveIds.Append(caveId).Distinct()], ct);
+        shownCaveIds = [.. publishable.Append(caveId).Distinct()];
         var shownCaves = await db.Features.AsNoTracking()
             .Where(f => shownCaveIds.Contains(f.Id) && f.Kind == FeatureKind.Cave)
             .ToListAsync(ct);
@@ -1931,7 +1934,6 @@ public static class TripTrackingPublicationEndpoints
             }
         }
 
-        var publishable = await TrackingWithholding.PublishableCaveIdsAsync(db, protection, [caveId], ct);
         return publishable.Contains(caveId)
             ? null
             : ApiProblems.Conflict(TrackingProblemCodes.PublicationRefusedProtected,

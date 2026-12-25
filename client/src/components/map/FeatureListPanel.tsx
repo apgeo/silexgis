@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { getEntranceSource } from '../../map/entranceLayer.ts';
 import { getFeatureTypeNameByCode, getSurfaceFeatureSource } from '../../map/featureLayer.ts';
 import { fitExtent } from '../../map/mapContext.ts';
+import { entranceSelection } from '../../map/selectionUrl.ts';
 import { useWorkspaceStore } from '../../stores/workspaceStore.ts';
 
 // The grids receive the same OL feature instances the map layers render, so
@@ -266,8 +267,8 @@ export default function FeatureListPanel({ layout = 'column' }: { layout?: 'colu
           nameTitle={t('caves.name')}
           onPick={(feature) => {
             const props = feature.getProperties();
-            if (typeof props.id === 'string' && typeof props.caveId === 'string') {
-              setSelection({ kind: 'entrance', entranceId: props.id, caveId: props.caveId });
+            if (typeof props.id === 'string') {
+              setSelection(entranceSelection(props.id, props.caveId));
             }
             const geometry = feature.getGeometry();
             if (geometry) {

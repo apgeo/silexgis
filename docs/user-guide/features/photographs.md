@@ -114,7 +114,9 @@ Deleting an album does not delete the photographs in it, and says so.
 ### Sharing an album
 
 An album can be handed out by a **share link**. The link is shown **once** — copy it then;
-you cannot recover it, only revoke it and mint a new one.
+you cannot recover it, only revoke it and mint a new one. You can share an album only when you may
+open everything in it: the link shows the whole album, so an item kept from you has to be taken out
+first, or the album shared by somebody who may open it.
 
 ---
 

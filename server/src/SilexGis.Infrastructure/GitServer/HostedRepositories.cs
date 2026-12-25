@@ -194,7 +194,9 @@ public sealed class HostedRepositories(
 
     /// <summary>
     /// After a link's branch changed: the old branch's rule goes unless another link builds it, the
-    /// new branch's is set, and the reconciliation puts the push list back at once.
+    /// new branch's is set, and the reconciliation puts the push list back at once. A held repository
+    /// keeps the old branch's rule: whoever may still write to the repository could push to a branch
+    /// without one, and while it is held access is only taken away.
     /// </summary>
     public async Task BranchChangedAsync(PipelineProject project, string oldBranch, CancellationToken ct)
     {
@@ -206,7 +208,7 @@ public sealed class HostedRepositories(
 
         try
         {
-            if (!await BuiltByAnotherAsync(name, oldBranch, project.Id, ct))
+            if (!await HeldAsync(name, ct) && !await BuiltByAnotherAsync(name, oldBranch, project.Id, ct))
             {
                 await RemoveRuleAsync(name, oldBranch, ct);
             }
@@ -227,7 +229,8 @@ public sealed class HostedRepositories(
     /// <summary>
     /// After a link of <paramref name="name"/> was removed. Its caves stay in the repository's set.
     /// When it was the last link: every collaborator removed, then the repository archived — now when
-    /// the server answers, else by the reconciliation.
+    /// the server answers, else by the reconciliation. A held repository keeps the branch's rule, as
+    /// <see cref="BranchChangedAsync"/> says.
     /// </summary>
     public async Task UnlinkedAsync(string name, string branch, CancellationToken ct)
     {
@@ -240,7 +243,7 @@ public sealed class HostedRepositories(
         var stillUsed = await db.PipelineProjects.AnyAsync(p => p.HostedRepository == name, ct);
         try
         {
-            if (!await BuiltByAnotherAsync(name, branch, null, ct))
+            if (row.HeldAt is null && !await BuiltByAnotherAsync(name, branch, null, ct))
             {
                 await RemoveRuleAsync(name, branch, ct);
             }
@@ -271,6 +274,9 @@ public sealed class HostedRepositories(
         await generations.ChangedAsync(name, ct);
         await sync.NowAsync(ct);
     }
+
+    private Task<bool> HeldAsync(string name, CancellationToken ct) =>
+        db.GitHostedRepositories.AnyAsync(r => r.Name == name && r.HeldAt != null, ct);
 
     private Task<bool> BuiltByAnotherAsync(string name, string branch, Guid? except, CancellationToken ct) =>
         db.PipelineProjects.AnyAsync(p => p.HostedRepository == name && p.Branch == branch && p.Id != except, ct);
