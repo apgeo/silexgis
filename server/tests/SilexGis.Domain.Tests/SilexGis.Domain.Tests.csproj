@@ -29,4 +29,9 @@
     <ProjectReference Include="..\..\src\SilexGis.Domain\SilexGis.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Read by the client's tests as well, from where it stands. -->
+    <EmbeddedResource Include="TripDurationCases.json" LogicalName="TripDurationCases.json" />
+  </ItemGroup>
+
 </Project>
