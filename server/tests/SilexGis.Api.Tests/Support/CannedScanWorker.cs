@@ -210,7 +210,7 @@ internal sealed class CannedScanWorker : IAsyncDisposable
     }
 
     /// <summary>Writes the result the way the worker does: under a temporary name, then renamed into place.</summary>
-    public static void Finish(string directory, string status, object[] outputs, object? data = null, string reason = "", string tool = "laspy", string toolVersion = "test-1.0")
+    public static void Finish(string directory, string status, object[] outputs, object? data = null, string reason = "", string tool = "laspy", string toolVersion = "test-1.0", double seconds = 1.5)
     {
         var result = new
         {
@@ -219,7 +219,7 @@ internal sealed class CannedScanWorker : IAsyncDisposable
             outputs,
             tool,
             toolVersion,
-            seconds = 1.5,
+            seconds,
             logTail = new[] { "line one", "line two" },
             data = data ?? new { },
         };

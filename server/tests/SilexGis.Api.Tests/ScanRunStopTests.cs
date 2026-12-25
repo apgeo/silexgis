@@ -541,7 +541,7 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
                 return ScanBench.Answer(directory, request);
             }
 
-            CannedScanWorker.Finish(directory, "interrupted", [], reason: "the worker stopped during the step");
+            CannedScanWorker.Finish(directory, "interrupted", [], reason: "the worker stopped during the step", seconds: 0);
             return Task.CompletedTask;
         };
         var id = await bench.SendCloudAsync();
@@ -554,6 +554,8 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
         var steps = shown.GetProperty("steps").EnumerateArray().ToList();
         steps.Select(s => s.GetProperty("attempt").GetInt32()).ShouldBe([1, 1, 2]);
         steps[1].GetProperty("errorCode").GetString().ShouldBe(SurveyPipelineFailures.WorkerInterrupted);
+        // The worker that found the step cut short did none of it: its own nought is not how long the step took.
+        steps[1].GetProperty("seconds").ValueKind.ShouldBe(JsonValueKind.Null);
         steps[2].GetProperty("tool").GetString().ShouldBe("py3dtiles");
         steps[2].GetProperty("toolVersion").GetString().ShouldBe("test-1.0");
         steps[2].GetProperty("finishedAt").GetDateTimeOffset().ShouldBeGreaterThanOrEqualTo(steps[2].GetProperty("startedAt").GetDateTimeOffset());

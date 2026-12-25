@@ -514,7 +514,10 @@ public sealed class ScanStepRuns(
         var now = clock.GetUtcNow();
         var tool = Cut(result?.Tool);
         var version = Cut(result?.ToolVersion);
-        var seconds = Believable(result?.Seconds, now - row.IssuedAt);
+        // A job its worker was stopped in is answered by the worker started after it, which did none
+        // of the work and measured only its own look at the directory.
+        var measured = result is { Status: ScanJobStatus.Interrupted } ? null : result?.Seconds;
+        var seconds = Believable(measured, now - row.IssuedAt);
         var error = code is { Length: > ScanStepRunConfiguration.ErrorCodeLength } ? code[..ScanStepRunConfiguration.ErrorCodeLength] : code;
         var closed = await db.ScanStepRuns
             .Where(r => r.Id == row.Id && r.Status == ScanStepRunStatus.Running)
