@@ -16,7 +16,8 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
-  buildProblems, compileProcesses, composeOverride, exposureProblems, LAST_CHECK, leftovers, parseArgs, SETUPS, unlikeOutputs,
+  applicationOverride, buildProblems, compileProcesses, composeOverride, exposureProblems, LAST_CHECK, leftovers, parseArgs,
+  PARTS, placementProblems, SETUPS, unlikeOutputs,
 } from './pipeline-worker-check.mjs';
 import { BASE_PATH, createStandIn, isOutputPath, protocolServer, refusalOf, steering, violations } from './pipeline-worker-standin.mjs';
 
@@ -41,16 +42,22 @@ async function listening(server, use) {
 describe('the command line', () => {
   it('has a default for everything', () => {
     assert.deepEqual(parseArgs([]), {
-      build: true, keep: false, image: 'silexgis-pipeline-worker-check:local', prefix: 'silexgis-worker-check', with: null, only: null,
+      part: 'a', build: true, keep: false, image: 'silexgis-pipeline-worker-check:local',
+      appImage: 'silexgis-pipeline-worker-check-app:local', prefix: 'silexgis-worker-check', with: null, only: null,
     });
   });
   it('takes its options', () => {
     const options = parseArgs(['--no-build', '--keep', '--image', 'x:y', '--prefix', 'mine', '--only', '2,5', '--with', '/tmp/more.yml']);
-    assert.deepEqual(options, { build: false, keep: true, image: 'x:y', prefix: 'mine', with: '/tmp/more.yml', only: [2, 5] });
+    assert.deepEqual(options, {
+      part: 'a', build: false, keep: true, image: 'x:y', appImage: 'silexgis-pipeline-worker-check-app:local', prefix: 'mine', with: '/tmp/more.yml', only: [2, 5],
+    });
+    const other = parseArgs(['--part', 'b', '--app-image', 'y:z', '--only', '11']);
+    assert.deepEqual([other.part, other.appImage, other.only], ['b', 'y:z', [11]]);
   });
-  for (const bad of [['--only', '0'], ['--only', String(LAST_CHECK + 1)], ['--only'], ['--image', '--keep'], ['--prefix', 'A b'], ['what']]) {
+  for (const bad of [['--only', '0'], ['--only', String(LAST_CHECK + 1)], ['--only'], ['--image', '--keep'], ['--prefix', 'A b'], ['--part', 'c'], ['--only', '11'], ['--part', 'b', '--only', '2'], ['what']]) {
     it(`refuses ${bad.join(' ')}`, () => assert.throws(() => parseArgs(bad)));
   }
+  it('runs every set-up in one part', () => assert.deepEqual(Object.values(PARTS).flat().sort(), Object.keys(SETUPS).sort()));
   it('runs every check in one set-up', () => {
     assert.deepEqual(Object.values(SETUPS).flat().sort((a, b) => a - b), Array.from({ length: LAST_CHECK }, (_, i) => i + 1));
   });
@@ -73,6 +80,42 @@ describe('the check\'s own compose file', () => {
   it('gives the stand-in the token\'s hash and not the token', () => {
     assert.equal(made().server.environment.STANDIN_TOKEN_SHA256, sha256(TOKEN));
     assert.ok(!JSON.stringify(made()).includes(TOKEN));
+  });
+});
+
+describe('the compose file with the application', () => {
+  const { services } = JSON.parse(applicationOverride({
+    image: 'the:image', appImage: 'app:image', port: 4711, admin: { email: 'a@invented.local', password: 'p' }, databasePassword: 'd',
+  }));
+  it('publishes the application alone, on the loopback address', () => {
+    assert.deepEqual(Object.values(services).flatMap((s) => s.ports ?? []), ['127.0.0.1:4711:8080']);
+  });
+  it('changes nothing of the worker\'s two services but their image', () => {
+    assert.deepEqual([services.worker, services.therion], [{ image: 'the:image' }, { image: 'the:image' }]);
+  });
+  it('gives the application no compiler, and its database no network of the worker\'s', () => {
+    assert.equal(services.server.environment.SILEXGIS__SurveyCompiler__Mode, 'none');
+    assert.deepEqual(services.db.networks, ['installation']);
+  });
+});
+
+describe('where a build of the application is taken to have run', () => {
+  const build = (compileAt, fetchAt = null, more = {}) => ({
+    status: 'succeeded', errorCode: null, ...more,
+    steps: [
+      { stepId: 'fetch', stepType: 'git.fetch@1', worker: fetchAt, errorCode: null },
+      { stepId: 'compile', stepType: 'therion.compile@1', worker: compileAt, errorCode: null },
+    ],
+  });
+  it('is satisfied with a compile at the worker and the rest at the server', () => assert.deepEqual(placementProblems(build('box'), 'box'), []));
+  it('finds a compile at the server, or at another worker', () => {
+    assert.match(placementProblems(build(null), 'box')[0], /compile says it ran at the server/);
+    assert.match(placementProblems(build('other'), 'box')[0], /at other/);
+  });
+  it('finds another step at the worker', () => assert.match(placementProblems(build('box', 'box'), 'box')[0], /^fetch/));
+  it('finds a build that failed, and one that compiled nothing', () => {
+    assert.match(placementProblems(build('box', null, { status: 'failed', errorCode: 'x' }), 'box')[0], /failed, x/);
+    assert.match(placementProblems({ status: 'succeeded', steps: [] }, 'box')[0], /no compile/);
   });
 });
 

@@ -244,18 +244,18 @@ async function waitFor(label, check, seconds) {
 }
 
 /** A signed-in client of the application: the bearer token the browser's code exchange gives. */
-async function signIn(base) {
+export async function signIn(base, { email = ADMIN_EMAIL, password = ADMIN_PASSWORD, redirect = REDIRECT } = {}) {
   const login = await fetch(`${base}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    body: JSON.stringify({ email, password }),
   });
   if (!login.ok) throw new Error(`sign-in answered ${login.status}: ${await login.text()}`);
   const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   const verifier = randomBytes(48).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const authorize = await fetch(
-    `${base}/connect/authorize?client_id=silexgis-spa&redirect_uri=${encodeURIComponent(REDIRECT)}`
+    `${base}/connect/authorize?client_id=silexgis-spa&redirect_uri=${encodeURIComponent(redirect)}`
       + `&response_type=code&scope=${encodeURIComponent('openid profile email roles offline_access')}`
       + `&code_challenge=${challenge}&code_challenge_method=S256&state=s`,
     { headers: { cookie }, redirect: 'manual' },
@@ -266,7 +266,7 @@ async function signIn(base) {
   const token = await fetch(`${base}/connect/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, client_id: 'silexgis-spa', code_verifier: verifier }),
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id: 'silexgis-spa', code_verifier: verifier }),
   });
   const answer = await token.json();
   if (!token.ok) throw new Error(`the token exchange answered ${token.status}`);
@@ -287,6 +287,7 @@ async function signIn(base) {
       const response = await call(method, path, body, expect);
       return response.status === 204 ? null : response.json();
     },
+    text: async (path) => (await call('GET', path)).text(),
     sha: async (path) => createHash('sha256').update(Buffer.from(await (await call('GET', path)).arrayBuffer())).digest('hex'),
   };
 }

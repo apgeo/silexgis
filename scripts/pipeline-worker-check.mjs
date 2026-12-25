@@ -37,11 +37,21 @@
 //      later process too, and removed once it is old enough; the folder of a build that another
 //      process is at work on is left alone however old it looks
 //
+// Those are part a. Part b puts the application itself where part a has the stand-in: its own image
+// beside a database, with no compiler, on the worker's outward network; the worker is issued through
+// the administrators' route, and an invented repository inside the application's container is built.
+//  11  the build succeeds; the compile of each target says it ran at that worker and no other step
+//      does; Therion was seen in the worker's compiler container and in neither the worker's nor the
+//      application's; the model is among the results and reads back as the bytes the build recorded;
+//      nothing of the build is left on the worker's volumes
+//
 // Usage:
-//   node scripts/pipeline-worker-check.mjs [--no-build] [--image <tag>] [--only <n,...>] [--with <file>]
-//                                          [--prefix <name>] [--keep]
+//   node scripts/pipeline-worker-check.mjs [--part a|b] [--no-build] [--image <tag>] [--app-image <tag>]
+//                                          [--only <n,...>] [--with <file>] [--prefix <name>] [--keep]
+//     --part a|b       which part to run (default a)
 //     --no-build       use the image already tagged (default tag silexgis-pipeline-worker-check:local)
 //     --image <tag>    the image's tag
+//     --app-image <tag>  the application's image, for part b (default silexgis-pipeline-worker-check-app:local)
 //     --only <n,...>   run only these checks
 //     --with <file>    one more compose file on top, to see that a set-up made worse is noticed
 //     --prefix <name>  what the names of the containers, networks and volumes start with
@@ -54,7 +64,8 @@
 //
 // The stand-in runs in a container on the worker's outward network, because a firewall may keep
 // containers from this machine itself. It speaks plain HTTP, which the worker is told to allow; the
-// one thing published is what steers the stand-in, at a free port of 127.0.0.1.
+// one thing published is what steers the stand-in, at a free port of 127.0.0.1; in part b it is the
+// application, for this script to call as a browser would.
 //
 // Needs Linux and Docker; elsewhere it says so and exits 0. The image is built behind the shared
 // heavy lock; the checks run outside it.
@@ -67,6 +78,7 @@ import { dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
+import { linkDefinition, projectFiles, signIn } from './pipeline-publish-check.mjs';
 import { endlessConfig, hardeningProblems, LAUNCHER, launcherArgs, writeTar } from './therion-sandbox-check.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,11 +90,17 @@ const scratchRoot = '/srv/data/silexgis/scratch/pipeline-worker-check';
 /** The image the client is built with, so the one Node this repository names. */
 const NODE_IMAGE = 'node:24-alpine';
 
+/** The database an installation runs. */
+const DATABASE_IMAGE = 'postgis/postgis:17-3.5';
+
 /** The number of the last check. */
-export const LAST_CHECK = 10;
+export const LAST_CHECK = 11;
 
 /** Which checks run in which set-up, in their order. */
-export const SETUPS = { a: [1, 2, 3, 4, 5, 6, 7], b: [8, 9], c: [10] };
+export const SETUPS = { a: [1, 2, 3, 4, 5, 6, 7], b: [8, 9], c: [10], app: [11] };
+
+/** Which set-ups a part runs. */
+export const PARTS = { a: ['a', 'b', 'c'], b: ['app'] };
 
 // The whole run's limit; what is still running then is a failure.
 const RUN_MINUTES = 20;
@@ -94,7 +112,9 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Parses the command line; throws on a bad call. */
 export function parseArgs(argv) {
-  const options = { build: true, keep: false, image: 'silexgis-pipeline-worker-check:local', prefix: 'silexgis-worker-check', with: null, only: null };
+  const options = {
+    part: 'a', build: true, keep: false, image: 'silexgis-pipeline-worker-check:local', appImage: 'silexgis-pipeline-worker-check-app:local', prefix: 'silexgis-worker-check', with: null, only: null,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const value = () => {
@@ -105,7 +125,11 @@ export function parseArgs(argv) {
     if (arg === '--no-build') options.build = false;
     else if (arg === '--keep') options.keep = true;
     else if (arg === '--image') options.image = value();
-    else if (arg === '--with') options.with = resolve(value());
+    else if (arg === '--app-image') options.appImage = value();
+    else if (arg === '--part') {
+      options.part = value();
+      if (!Object.hasOwn(PARTS, options.part)) throw new Error(`--part takes ${Object.keys(PARTS).join(' or ')}`);
+    } else if (arg === '--with') options.with = resolve(value());
     else if (arg === '--prefix') {
       options.prefix = value();
       if (!/^[a-z0-9][a-z0-9-]*$/.test(options.prefix)) throw new Error('--prefix takes lower-case letters, digits and hyphens');
@@ -114,6 +138,9 @@ export function parseArgs(argv) {
       if (options.only.some((n) => !Number.isInteger(n) || n < 1 || n > LAST_CHECK)) throw new Error(`--only takes numbers from 1 to ${LAST_CHECK}`);
     } else throw new Error(`unknown argument: ${arg}`);
   }
+  const ofPart = PARTS[options.part].flatMap((letter) => SETUPS[letter]);
+  const elsewhere = options.only?.filter((n) => !ofPart.includes(n)) ?? [];
+  if (elsewhere.length > 0) throw new Error(`part ${options.part} has no check ${elsewhere.join(', ')}`);
   return options;
 }
 
@@ -149,6 +176,63 @@ export function composeOverride({ image, steerPort, standIn, schemas, tokenSha25
   };
   // JSON is YAML, and quotes itself.
   return JSON.stringify({ services }, null, 2);
+}
+
+/**
+ * The compose file on top of the shipped one when the application itself is what the worker calls:
+ * its image as an installation without a compiler runs it, and its database on a network the worker
+ * is not on.
+ */
+export function applicationOverride({ image, appImage, port, admin, databasePassword }) {
+  return JSON.stringify({
+    services: {
+      worker: { image },
+      therion: { image },
+      db: {
+        image: DATABASE_IMAGE,
+        networks: ['installation'],
+        environment: { POSTGRES_DB: 'silexgis', POSTGRES_USER: 'silexgis', POSTGRES_PASSWORD: databasePassword },
+        healthcheck: { test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U silexgis -d silexgis'], interval: '2s', timeout: '3s', retries: 60 },
+      },
+      server: {
+        image: appImage,
+        cap_drop: ['ALL'],
+        security_opt: ['no-new-privileges:true'],
+        networks: ['installation', 'egress'],
+        ports: [`127.0.0.1:${port}:8080`],
+        depends_on: { db: { condition: 'service_healthy' } },
+        environment: {
+          SILEXGIS__Db__ConnectionString: `Host=db;Port=5432;Database=silexgis;Username=silexgis;Password=${databasePassword}`,
+          SILEXGIS__PublicUrl: `http://127.0.0.1:${port}`,
+          SILEXGIS__Admin__Email: admin.email,
+          SILEXGIS__Admin__Password: admin.password,
+          SILEXGIS__Files__Root: '/data/files',
+          SILEXGIS__Keys__Path: '/data/keys',
+          SILEXGIS__SurveyCompiler__Mode: 'none',
+          SILEXGIS__Pipeline__Enabled: 'true',
+          SILEXGIS__Pipeline__AllowLocalRepositories: 'true',
+          SILEXGIS__Pipeline__PollInterval: '00:00:00',
+          SILEXGIS__Pipeline__Workers__Enabled: 'true',
+        },
+      },
+    },
+    networks: { installation: {} },
+  }, null, 2);
+}
+
+/** What is wrong with a build of the application whose every compile was to run at one worker; empty when nothing is. */
+export function placementProblems(run, worker) {
+  if (run.status !== 'succeeded') {
+    const failed = run.steps.filter((s) => s.errorCode).map((s) => `${s.stepId} ${s.errorCode}`);
+    return [`the build ended ${run.status}, ${run.errorCode ?? 'with no code'}: ${failed.join(', ') || 'no step says why'}`];
+  }
+  const compiles = run.steps.filter((s) => s.stepType.startsWith('therion.compile@'));
+  const problems = compiles.length > 0 ? [] : ['the build has no compile'];
+  for (const step of run.steps) {
+    const wanted = compiles.includes(step) ? worker : null;
+    if (step.worker !== wanted) problems.push(`${step.stepId} says it ran at ${step.worker ?? 'the server'}, not ${wanted ?? 'the server'}`);
+  }
+  return problems;
 }
 
 /** What is wrong with how a container is reached and what it may do; empty when nothing is. */
@@ -349,22 +433,40 @@ class SetUp {
     return docker(['compose', '-p', this.project, '--env-file', join(this.folder, 'env'), ...files.flatMap((f) => ['-f', f]), ...args], { ...options, env });
   }
 
-  async start() {
+  /** The files the containers are started from; `override` is the compose file on top of the shipped one. */
+  prepare(override) {
     // The folder is this account's alone; the token's file in it must be readable by the container's.
     mkdirSync(this.folder, { recursive: true, mode: 0o700 });
     chmodSync(this.folder, 0o700);
-    const tokenFile = join(this.folder, 'token');
-    writeFileSync(tokenFile, `${this.token}\n`, { mode: 0o444 });
-    this.steerPort = await freePort();
+    this.tokenFile = join(this.folder, 'token');
     writeFileSync(join(this.folder, 'env'), [
       'SILEXGIS__Worker__Server=http://server:8080',
       'SILEXGIS__Worker__AllowInsecureServer=true',
       'SILEXGIS__SurveyCompiler__Mode=service',
       `SILEXGIS__SurveyCompiler__ServiceSecret=${randomBytes(24).toString('hex')}`,
-      `SILEXGIS_WORKER_TOKEN_FILE=${tokenFile}`,
+      `SILEXGIS_WORKER_TOKEN_FILE=${this.tokenFile}`,
       '',
     ].join('\n'), { mode: 0o600 });
-    writeFileSync(join(this.folder, 'compose.json'), composeOverride({
+    writeFileSync(join(this.folder, 'compose.json'), override, { mode: 0o600 });
+  }
+
+  giveToken() {
+    writeFileSync(this.tokenFile, `${this.token}\n`, { mode: 0o444 });
+  }
+
+  /** Learns which containers run the services named. */
+  async find(services) {
+    this.containers ??= {};
+    for (const service of services) {
+      const [id] = (await must(`finding ${service}`, this.compose(['ps', '-a', '-q', service]))).trim().split('\n');
+      need(id, `there is no container of ${service}`);
+      this.containers[service] = id;
+    }
+  }
+
+  async start() {
+    this.steerPort = await freePort();
+    this.prepare(composeOverride({
       image: this.options.image,
       steerPort: this.steerPort,
       standIn: join(repoRoot, 'scripts', 'pipeline-worker-standin.mjs'),
@@ -373,13 +475,9 @@ class SetUp {
       stepType: this.stepType,
       unconfirmed: this.letter === 'c',
     }));
+    this.giveToken();
     await must('starting the containers', this.compose(['up', '-d', '--no-build'], { seconds: 150 }));
-    this.containers = {};
-    for (const service of ['worker', 'therion', 'server']) {
-      const [id] = (await must(`finding ${service}`, this.compose(['ps', '-a', '-q', service]))).trim().split('\n');
-      need(id, `there is no container of ${service}`);
-      this.containers[service] = id;
-    }
+    await this.find(['worker', 'therion', 'server']);
     await until('the stand-in answers', 30, () => this.state().catch(() => null));
     await this.untilHealth('healthy', 60);
   }
@@ -478,6 +576,49 @@ class SetUp {
       const { stdout } = await docker(['inspect', '-f', '{{.State.Health.Status}}', this.containers.worker]);
       return stdout.trim() === wanted;
     }, 1000);
+  }
+}
+
+/** The same worker and compiler with the application in the stand-in's place, and an administrator signed in to it. */
+class ApplicationSetUp extends SetUp {
+  async start() {
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    const admin = { email: 'worker-check-admin@invented.local', password: `Invented-${randomBytes(12).toString('hex')}` };
+    this.prepare(applicationOverride({
+      image: this.options.image, appImage: this.options.appImage, port, admin, databasePassword: randomBytes(24).toString('hex'),
+    }));
+    // The token's file has to be there for the compose file to be read at all; what is in it comes later.
+    writeFileSync(this.tokenFile, '', { mode: 0o644 });
+    await must('starting the application', this.compose(['up', '-d', '--no-build', 'server'], { seconds: 200 }));
+    await this.find(['server']);
+    await until('the application answers', 180, async () => {
+      if ((await this.inspect('server')).State.Running) return fetch(`${base}/health/ready`).then((r) => r.ok, () => false);
+      const { stdout, stderr } = await docker(['logs', '--tail', '20', this.containers.server]);
+      throw new Error(`the application ended: ${`${stdout}${stderr}`.trim().slice(-600)}`);
+    }, 1000);
+    this.client = await signIn(base, { ...admin, redirect: `${base}/auth/callback` });
+
+    this.name = `Invented machine #${randomBytes(2).toString('hex')}`;
+    const issued = await this.client.json('POST', '/api/v1/admin/pipeline-workers', {
+      name: this.name, capabilities: ['therion'], operatorUserId: null, exactLocations: false, sandboxAttested: true, onDemand: false,
+    }, [201]);
+    this.token = issued.token;
+    this.giveToken();
+    await must('starting the worker', this.compose(['up', '-d', '--no-build'], { seconds: 150 }));
+    await this.find(['worker', 'therion']);
+    await this.untilHealth('healthy', 60);
+  }
+
+  /** An invented project committed inside the application's container, by the account that will read it. */
+  async repository() {
+    const at = '/tmp/invented-repository';
+    const files = Object.entries(projectFiles(1)).map(([name, text]) => ({ name, data: Buffer.from(text) }));
+    await must('making the repository', this.inside('server', ['sh', '-ec',
+      `mkdir ${at} && cd ${at} && tar -x && git init -q -b main && git add -A `
+        + '&& git -c user.name="Invented Author" -c user.email=author@invented.local commit -q -m "invented survey"'],
+    { as: ['-e', 'HOME=/tmp'], input: writeTar(files) }));
+    return `file://${at}`;
   }
 }
 
@@ -708,6 +849,42 @@ const checks = {
     none(await s.problems());
     return 'given up as unsettled, kept while young, removed when old; a sibling\'s left alone';
   } },
+
+  11: { seconds: 400, about: 'a build of the application', async run(s) {
+    const { client } = s;
+    const [type] = await client.json('GET', '/api/v1/cave-types');
+    const cave = await client.json('POST', '/api/v1/caves', {
+      name: 'Invented worker cave', caveTypeId: type.id, visibility: 'authenticated', locationProtected: false,
+      explorationStatus: 'Unknown', isShowCave: false,
+    }, [201]);
+    const link = await client.json('POST', `/api/v1/caves/${cave.id}/pipeline-projects`, {
+      name: 'Invented repository', repositoryUrl: await s.repository(), branch: 'main', username: null, token: null,
+      clearToken: false, watching: false, definition: linkDefinition(),
+    }, [201]);
+    const { id } = await client.json('POST', `/api/v1/pipeline-projects/${link.id}/builds`, {}, [202]);
+    const at = `/api/v1/pipeline-runs/${id}`;
+
+    const seen = new Set();
+    const run = await until('the build ends', 300, async () => {
+      for (const service of ['therion', 'worker', 'server']) if ((await s.compiling(service)).length > 0) seen.add(service);
+      const now = await client.json('GET', at);
+      return now.finishedAt && now;
+    }, 50);
+    none(placementProblems(run, s.name));
+    need(seen.has('therion'), 'Therion was never seen in the worker\'s compiler container');
+    need(seen.size === 1, `a compile ran in the container of ${[...seen].filter((n) => n !== 'therion').join(' and ')} too`);
+
+    const compiles = run.steps.filter((step) => step.worker);
+    const log = await client.text(`${at}/steps/${encodeURIComponent(compiles[0].stepId)}/log`);
+    need(/therion/i.test(log), 'the log the application keeps of the compile is not Therion\'s');
+    const models = (await client.json('GET', `${at}/artefacts`)).filter((a) => a.path.endsWith('.lox') && a.available);
+    need(models.length > 0, 'the model is not among the results');
+    for (const model of models) {
+      need(model.sizeBytes > 0 && (await client.sha(`${at}/artefacts/${model.id}`)) === model.sha256, `${model.path} does not read back as the build recorded it`);
+    }
+    await s.untilClean('after the build');
+    return `${compiles.length} compiles at "${s.name}", ${models.length} model read back`;
+  } },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -729,13 +906,20 @@ async function main() {
   }
 
   const runId = randomBytes(3).toString('hex');
-  if (options.build) {
-    const args = ['docker', 'build', '-f', join(repoRoot, 'deploy', 'therion', 'Dockerfile'), '-t', options.image, join(repoRoot, 'server')];
+  const images = [[options.image, join('deploy', 'therion', 'Dockerfile')]];
+  if (options.part === 'b') images.push([options.appImage, join('server', 'Dockerfile')]);
+  for (const [image, dockerfile] of images) {
+    if (!options.build) {
+      await must(`finding the image ${image}`, docker(['image', 'inspect', '-f', '{{.Id}}', image]));
+      continue;
+    }
+    const args = ['docker', 'build', '-f', join(repoRoot, dockerfile), '-t', image, join(repoRoot, 'server')];
     const locked = existsSync(dirname(heavyLock));
-    console.log(`building ${options.image}${locked ? ', once the heavy lock is free' : ''}`);
+    console.log(`building ${image}${locked ? ', once the heavy lock is free' : ''}`);
     await must('building the image', locked ? run('flock', ['-o', heavyLock, 'nice', '-n', '19', ...args], { seconds: 7200 }) : run(args[0], args.slice(1), { seconds: 7200 }));
-  } else await must(`finding the image ${options.image}`, docker(['image', 'inspect', '-f', '{{.Id}}', options.image]));
-  await must(`finding ${NODE_IMAGE}`, docker(['image', 'inspect', '-f', '{{.Id}}', NODE_IMAGE]).then((r) => (r.code === 0 ? r : docker(['pull', '-q', NODE_IMAGE], { seconds: 600 }))));
+  }
+  const beside = options.part === 'b' ? DATABASE_IMAGE : NODE_IMAGE;
+  await must(`finding ${beside}`, docker(['image', 'inspect', '-f', '{{.Id}}', beside]).then((r) => (r.code === 0 ? r : docker(['pull', '-q', beside], { seconds: 600 }))));
 
   let failed = 0;
   const report = (number, passed, what) => {
@@ -744,11 +928,11 @@ async function main() {
   };
   const setUps = [];
   async function runSetUp(letter, wanted) {
-    const setUp = new SetUp(options, letter, runId);
+    const setUp = new (letter === 'app' ? ApplicationSetUp : SetUp)(options, letter, runId);
     setUps.push(setUp);
     const left = [...wanted];
     try {
-      await within(240, setUp.start());
+      await within(letter === 'app' ? 500 : 240, setUp.start());
       while (left.length > 0) {
         const number = left[0];
         const started = Date.now();
@@ -784,8 +968,8 @@ async function main() {
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => giveUp('stopped'));
   const limit = setTimeout(() => giveUp(`not done within ${RUN_MINUTES} minutes`), RUN_MINUTES * 60_000);
 
-  await Promise.all(Object.entries(SETUPS).map(([letter, numbers]) => {
-    const wanted = numbers.filter((n) => !options.only || options.only.includes(n));
+  await Promise.all(PARTS[options.part].map((letter) => {
+    const wanted = SETUPS[letter].filter((n) => !options.only || options.only.includes(n));
     return wanted.length > 0 ? runSetUp(letter, wanted) : null;
   }));
   clearTimeout(limit);
@@ -793,7 +977,7 @@ async function main() {
   ending = true;
   await clean();
   if (options.keep) console.log(`kept: ${setUps.map((s) => `${s.project} (${s.folder})`).join(', ')}`);
-  else if (options.build) await docker(['image', 'rm', options.image]);
+  else if (options.build) await docker(['image', 'rm', ...images.map(([image]) => image)]);
   console.log(failed === 0 ? 'pipeline-worker-check: every check passed' : `pipeline-worker-check: ${failed} failed`);
   return failed === 0 ? 0 : 1;
 }
