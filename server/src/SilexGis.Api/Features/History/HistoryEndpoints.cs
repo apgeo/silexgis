@@ -8,6 +8,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Geo;
 using SilexGis.Domain.Permissions;
+using SilexGis.Domain.Pipelines.Workers;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Documents;
@@ -20,7 +21,7 @@ public sealed record HistoryEventDto(
     DateTimeOffset At,
     Guid? UserId,
     string? UserName,
-    /// <summary>created | updated | deleted.</summary>
+    /// <summary>created | updated | deleted | exported (a cave's survey sent to a build machine).</summary>
     string Action,
     /// <summary>Audit type name: "Feature:Cave" | "Feature:CaveEntrance" | "Attachment" | "TripLog" | …</summary>
     string EntityType,
@@ -37,7 +38,17 @@ public sealed record HistoryEventDto(
     /// <summary>Groups every event one logical action wrote (one request, one upload, one undo). Null for older history.</summary>
     Guid? ChangeSetId,
     /// <summary>The import batch (an upload or a file import) the change belongs to, when it belongs to one.</summary>
-    Guid? ImportBatchId);
+    Guid? ImportBatchId,
+    /// <summary>
+    /// For an "exported" event of a cave: the build machine its survey was sent to. Such events are
+    /// shown only to who may change the cave.
+    /// </summary>
+    HistorySentToDto? SentTo = null);
+
+/// <summary>The machine a file of a cave's survey was sent to, to be built there.</summary>
+/// <param name="Machine">Its name then.</param>
+/// <param name="AnswersForIt">Who answered for it then; null when that account is gone.</param>
+public sealed record HistorySentToDto(string Machine, string? AnswersForIt);
 
 /// <summary>
 /// Per-entity change history, derived from the audit trail. A feature's timeline covers its
@@ -120,16 +131,25 @@ public static class HistoryEndpoints
             .Skip(Paging.Offset(p, size)).Take(size)
             .ToListAsync(ct);
 
+        // What a build machine was sent has a record with more in it than a cave's timeline may say:
+        // two names are taken out of it, and it is not shown as the row's changes.
+        var sent = rows
+            .Where(r => r.EntityType == WorkerDownloadAudit.EntityType)
+            .Select(r => (r.Id, Served: WorkerDownloadAudit.Parse(r.Changes)))
+            .Where(r => r.Served is not null)
+            .ToDictionary(r => r.Id, r => r.Served!);
+
         // Names are resolved after the page materialises rather than joined in: the label a user
         // may be shown under is a rule, not a column, and it lives in one place.
         var labels = await ProfileDirectory.ResolveLabelsAsync(
-            db, user, rows.Where(r => r.UserId is not null).Select(r => r.UserId!.Value), ct);
+            db, user, rows.Where(r => r.UserId is not null).Select(r => r.UserId!.Value)
+                .Concat(sent.Values.Select(d => d.OperatorUserId).OfType<Guid>()), ct);
 
         var parsed = rows
             .Select(r => (
                 Row: r,
                 UserName: r.UserId is { } actor ? labels.GetValueOrDefault(actor) : null,
-                Changes: ParseChanges(r.Changes)))
+                Changes: r.EntityType == WorkerDownloadAudit.EntityType ? null : ParseChanges(r.Changes)))
             .ToList();
 
         // Protection-of-history: one batched lookup drives both redaction inputs. A row's own
@@ -194,7 +214,11 @@ public static class HistoryEndpoints
                 [.. redacted],
                 r.Row.Source,
                 r.Row.ChangeSetId,
-                r.Row.ImportBatchId);
+                r.Row.ImportBatchId,
+                sent.GetValueOrDefault(r.Row.Id) is { } served
+                    ? new HistorySentToDto(
+                        served.WorkerName, served.OperatorUserId is { } answers ? labels.GetValueOrDefault(answers) : null)
+                    : null);
         }).ToList();
 
         return TypedResults.Ok(new PagedResult<HistoryEventDto>(items, p, size, total));
@@ -266,7 +290,8 @@ public static class HistoryEndpoints
     private static async Task<IQueryable<AuditEntry>?> TimelineAsync(
         SilexGisDbContext db, IAccessService access, AccessContext ctx, string entityType, Guid entityId, CancellationToken ct)
     {
-        var rows = db.AuditEntries.AsNoTracking()
+        var all = db.AuditEntries.AsNoTracking();
+        var rows = all
             .Where(a => a.Action == AuditActions.Created
                 || a.Action == AuditActions.Updated
                 || a.Action == AuditActions.Deleted)
@@ -297,11 +322,19 @@ public static class HistoryEndpoints
             // The trail keys entities as text (it spans mixed key types), so the id set crosses
             // the boundary as strings — same format the audit interceptor writes.
             var keys = scope.Select(id => id.ToString()).ToList();
-            return rows.Where(a =>
+            var changes = rows.Where(a =>
                 (a.EntityType != null && FeatureTypeNames.Contains(a.EntityType)
                     && a.EntityId != null && keys.Contains(a.EntityId))
                 || (a.RootEntityType == FeatureAudit.RootName
                     && a.RootEntityId != null && keys.Contains(a.RootEntityId)));
+
+            // To which machines a cave's survey was sent is told to whoever may change that cave, and
+            // a reader is not told that anything was left out.
+            var changeable = await SentCavesTheCallerMayChangeAsync(db, access, ctx, keys, ct);
+            return changeable.Count == 0
+                ? changes
+                : changes.Concat(all.Where(a => a.Action == AuditActions.Exported
+                    && a.EntityType == WorkerDownloadAudit.EntityType && a.EntityId != null && changeable.Contains(a.EntityId)));
         }
 
         // A phone's recording and its scans have no timeline here: their rows name the recording's
@@ -318,6 +351,30 @@ public static class HistoryEndpoints
         var key = entityId.ToString();
         return rows.Where(a => (a.EntityType == clr && a.EntityId == key)
             || (a.RootEntityType == clr && a.RootEntityId == key));
+    }
+
+    /// <summary>Of the caves with these keys, those a build machine was sent files of and the caller may change.</summary>
+    private static async Task<List<string>> SentCavesTheCallerMayChangeAsync(
+        SilexGisDbContext db, IAccessService access, AccessContext ctx, List<string> keys, CancellationToken ct)
+    {
+        var sent = await db.AuditEntries.AsNoTracking()
+            .Where(a => a.EntityType == WorkerDownloadAudit.EntityType && a.EntityId != null && keys.Contains(a.EntityId))
+            .Select(a => a.EntityId!)
+            .Distinct()
+            .ToListAsync(ct);
+        var changeable = new List<string>();
+        foreach (var key in sent)
+        {
+            var cave = ParseGuid(key) is { } id
+                ? await db.Features.AsNoTracking().IgnoreQueryFilters().FirstOrDefaultAsync(f => f.Id == id, ct)
+                : null;
+            if (cave is not null && (await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed)
+            {
+                changeable.Add(key);
+            }
+        }
+
+        return changeable;
     }
 
     private static JsonObject? ParseChanges(string? json) =>
