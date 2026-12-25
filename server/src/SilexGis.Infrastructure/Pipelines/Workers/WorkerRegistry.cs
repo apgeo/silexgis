@@ -288,7 +288,9 @@ public sealed class WorkerRegistry(SilexGisDbContext db, TimeProvider clock)
             return false;
         }
 
-        worker.RevokedAt ??= clock.GetUtcNow();
+        var now = clock.GetUtcNow();
+        worker.RevokedAt ??= now;
+        worker.ReuseStoppedAt ??= stopReuse ? now : null;
         await db.SaveChangesAsync(ct);
         await WorkerTasksSql.CloseHeldAsync(db, id, ct);
         if (stopReuse)

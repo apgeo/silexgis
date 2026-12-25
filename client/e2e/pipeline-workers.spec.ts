@@ -108,6 +108,11 @@ test('an administrator issues a build worker, sees its token once, trusts it wit
   await expect(page.getByTestId(`pipeline-worker-state-${name}`)).toContainText('Withdrawn');
   await expect(page.getByTestId(`pipeline-worker-edit-${name}`)).toHaveCount(0);
 
+  // Thought of afterwards: what it built is stopped from being reused, once.
+  await page.getByTestId(`pipeline-worker-stop-reuse-${name}`).click();
+  await page.getByTestId('pipeline-worker-stop-reuse-confirm').click();
+  await expect(page.getByTestId(`pipeline-worker-stop-reuse-${name}`)).toHaveCount(0);
+
   // A fresh load of the page has neither token on it: only its beginning, to tell it apart by.
   await gotoRoute(page, '/admin/pipeline-workers');
   await expect(page.getByTestId(`pipeline-worker-state-${name}`)).toBeVisible();

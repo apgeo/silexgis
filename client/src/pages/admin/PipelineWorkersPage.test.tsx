@@ -57,6 +57,7 @@ function worker(over: Partial<PipelineWorker> = {}): PipelineWorker {
     enabled: true,
     createdAt: '2026-12-20T10:00:00Z',
     revokedAt: null,
+    reuseStoppedAt: null,
     lastSeenAt: '2026-12-25T09:59:00Z',
     online: true,
     software: 'silexgis 0.1',
@@ -230,7 +231,8 @@ describe('the build workers page', () => {
     expect(row('invented-ci')).toHaveTextContent('Started on demand');
     expect(row('invented-old')).toHaveTextContent('Switched off');
     expect(row('invented-gone')).toHaveTextContent('Withdrawn');
-    expect(within(row('invented-gone')).queryAllByRole('button')).toHaveLength(0);
+    // Nothing is left to do with it but what was not chosen when it was withdrawn.
+    expect(within(row('invented-gone')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Stop reusing its results…']);
   });
 
   it('says that workers are switched off and names the setting, and still works', () => {
@@ -365,6 +367,17 @@ describe('the build workers page', () => {
     fireEvent.click(screen.getByTestId('pipeline-worker-withdraw-stop-reuse'));
     press('pipeline-worker-withdraw-confirm');
     await waitFor(() => expect(state.withdrawn.at(-1)).toEqual({ id: 'w1', stopReuse: true }));
+  });
+
+  it('keeps "stop reusing its results" within reach on a withdrawn worker until it was done', async () => {
+    const gone = worker({ revokedAt: '2026-12-22T10:00:00Z', mayEdit: false });
+    state.workers = [gone, worker({ id: 'w2', name: 'invented-done', revokedAt: '2026-12-22T10:00:00Z', reuseStoppedAt: '2026-12-22T10:00:00Z' })];
+    show();
+    expect(screen.queryByTestId('pipeline-worker-withdraw-invented-workstation')).toBeNull();
+    expect(screen.queryByTestId('pipeline-worker-stop-reuse-invented-done')).toBeNull();
+    press('pipeline-worker-stop-reuse-invented-workstation');
+    fireEvent.click(await screen.findByTestId('pipeline-worker-stop-reuse-confirm'));
+    await waitFor(() => expect(state.withdrawn).toEqual([{ id: 'w1', stopReuse: true }]));
   });
 
   it('keeps the protected-caves switch and the person from an administrator who is not a full one, and says why', () => {

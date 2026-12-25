@@ -409,10 +409,15 @@ public sealed class PipelineWorkerAdminTests(PostgresFixture postgres) : IAsyncL
 
         (await DeleteAsync("admin", gone.Id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await KeysAsync()).Count.ShouldBe(8, "withdrawing alone leaves what it built");
+        (await StoppedAtAsync()).ValueKind.ShouldBe(JsonValueKind.Null, "and the page can offer the rest");
 
         // Thought of afterwards: asked again of the worker already withdrawn.
         (await world["admin"].Client.DeleteAsync($"{WorkerWorld.Admin}/{gone.Id}?stopReuse=true")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await KeysAsync()).ShouldBe(["lost-source-of-the-servers", "the-servers-own", "their-copy", "theirs"], ignoreOrder: true);
+        (await StoppedAtAsync()).ValueKind.ShouldBe(JsonValueKind.String);
+
+        async Task<JsonElement> StoppedAtAsync() => (await world["admin"].Client.GetFromJsonAsync<JsonElement>(WorkerWorld.Admin))
+            .GetProperty("workers").EnumerateArray().Single(w => w.GetProperty("id").GetGuid() == gone.Id).GetProperty("reuseStoppedAt");
 
         Task<List<string>> KeysAsync() => world.DbAsync(db => db.PipelineStepRuns.AsNoTracking()
             .Where(s => s.PipelineRunId == runId && s.StepId.StartsWith("invented-") && s.ReuseKey != null)

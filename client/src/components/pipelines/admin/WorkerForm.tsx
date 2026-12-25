@@ -123,6 +123,7 @@ function WorkerFields({
       <Form.Item
         name="name"
         label={t('pipelineWorkers.form.name')}
+        extra={t('pipelineWorkers.form.nameHelp')}
         rules={[{ required: true, whitespace: true, message: t('pipelineWorkers.form.nameRequired') }]}
       >
         <Input

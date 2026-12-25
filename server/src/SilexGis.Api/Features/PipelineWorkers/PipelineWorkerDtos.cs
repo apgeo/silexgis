@@ -23,6 +23,7 @@ public sealed record PipelineWorkerReportedDto(
 /// <param name="ExactLocations">Whether it may be sent builds of caves under location protection.</param>
 /// <param name="SandboxAttested">Whether an administrator vouched that it runs the shipped set-up, unchanged.</param>
 /// <param name="OnDemand">It is started when there is work, so its silence does not mean it is lost.</param>
+/// <param name="ReuseStoppedAt">When what it built was barred from standing in for a later build; null while it may.</param>
 /// <param name="Online">Whether it called recently enough to count as there.</param>
 /// <param name="Reported">What it last said of itself; null when it never checked in.</param>
 /// <param name="Offers">For each capability, whether it can be offered anything at all, and why not.</param>
@@ -50,6 +51,7 @@ public sealed record PipelineWorkerDto(
     bool Enabled,
     DateTimeOffset CreatedAt,
     DateTimeOffset? RevokedAt,
+    DateTimeOffset? ReuseStoppedAt,
     DateTimeOffset? LastSeenAt,
     bool Online,
     string? Software,

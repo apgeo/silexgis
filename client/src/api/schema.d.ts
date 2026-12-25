@@ -18788,6 +18788,8 @@ export interface components {
             /** Format: date-time */
             revokedAt: null | string;
             /** Format: date-time */
+            reuseStoppedAt: null | string;
+            /** Format: date-time */
             lastSeenAt: null | string;
             online: boolean;
             software: null | string;

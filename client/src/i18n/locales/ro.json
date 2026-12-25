@@ -13509,6 +13509,7 @@
     },
     "form": {
       "name": "Calculator",
+      "nameHelp": "Numele îl vede oricine poate deschide o construire.",
       "namePlaceholder": "de ex. stația clubului",
       "nameRequired": "Dă-i calculatorului un nume, ca să îl poți deosebi mai târziu.",
       "capabilities": "Ce poate face",
@@ -13550,6 +13551,13 @@
       },
       "offer": "Oricine are acel token primește toate acestea. Dacă nu ești sigur cine îl are, dă-i calculatorului unul nou.",
       "keep": "Păstrează tokenul de acum"
+    },
+    "stopReuse": {
+      "action": "Oprește refolosirea rezultatelor…",
+      "confirm": "Oprești refolosirea rezultatelor nodului „{{name}}”?",
+      "explanation": "Construirile care ar fi primit rezultatele lui anterioare sunt compilate din nou. Nu poți reveni asupra alegerii.",
+      "ok": "Oprește refolosirea",
+      "done": "Ce a construit nu mai este refolosit."
     },
     "withdraw": {
       "action": "Retrage…",

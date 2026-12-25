@@ -13509,6 +13509,7 @@
     },
     "form": {
       "name": "Machine",
+      "nameHelp": "Everybody who may open a build sees this name.",
       "namePlaceholder": "e.g. the club's workstation",
       "nameRequired": "Give the machine a name, so that you can tell it apart later.",
       "capabilities": "What it may do",
@@ -13550,6 +13551,13 @@
       },
       "offer": "Whoever has that token is sent all of this. If you are not sure who has it, give the machine a new one.",
       "keep": "Keep the present token"
+    },
+    "stopReuse": {
+      "action": "Stop reusing its results…",
+      "confirm": "Stop reusing what “{{name}}” built?",
+      "explanation": "Builds that would have been answered from its earlier results are compiled again. This cannot be undone.",
+      "ok": "Stop reusing",
+      "done": "What it built is not reused any more."
     },
     "withdraw": {
       "action": "Withdraw…",

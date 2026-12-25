@@ -226,7 +226,28 @@ function Workers({ canWrite }: { canWrite: boolean }) {
                   width: wide(230),
                   title: <HiddenTitle>{t('pipelineWorkers.columns.actions')}</HiddenTitle>,
                   render: (_: unknown, worker: PipelineWorker) =>
-                    worker.revokedAt ? null : (
+                    worker.revokedAt ? (
+                      // Withdrawn without it, its results still stand in for later builds: the second thought.
+                      !worker.reuseStoppedAt && (
+                        <Popconfirm
+                          title={t('pipelineWorkers.stopReuse.confirm', { name: worker.name })}
+                          description={<div style={{ maxWidth: 320 }}>{t('pipelineWorkers.stopReuse.explanation')}</div>}
+                          okText={t('pipelineWorkers.stopReuse.ok')}
+                          okButtonProps={{ danger: true, 'data-testid': 'pipeline-worker-stop-reuse-confirm' } as ButtonProps}
+                          cancelText={t('common.cancel')}
+                          onConfirm={() =>
+                            withdraw
+                              .mutateAsync({ id: worker.id, stopReuse: true })
+                              .then(() => void message.success(t('pipelineWorkers.stopReuse.done')))
+                              .catch(failed)
+                          }
+                        >
+                          <Button size="small" danger data-testid={`pipeline-worker-stop-reuse-${worker.name}`}>
+                            {t('pipelineWorkers.stopReuse.action')}
+                          </Button>
+                        </Popconfirm>
+                      )
+                    ) : (
                       <Flex vertical gap={4} style={{ maxWidth: 260 }}>
                         <Flex gap={4} wrap>
                           <Button

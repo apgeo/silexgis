@@ -235,6 +235,7 @@ public sealed class PipelineWorkerView(
                 worker.Enabled,
                 worker.CreatedAt,
                 worker.RevokedAt,
+                worker.ReuseStoppedAt,
                 worker.LastSeenAt,
                 online.Contains(worker.Id),
                 worker.Software,
