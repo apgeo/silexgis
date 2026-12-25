@@ -72,6 +72,7 @@ not a protection.
 | **A `.stl` origin** | The pre-filled origin says it is deliberately approximate and asks for the true point |
 | **Point clouds (laser scans)** | The scan, its figures and its own viewer: the ordinary survey-file rules, because its tiles are drawn in the scan's own metres and carry no position. Its **placement**, the scan **in the 3D scene**, its **trajectory**, and the download of an **original that carries real coordinates** (a cloud whose header names a coordinate system, a recording with a satellite log): not given at all. See [Point clouds](../features/point-clouds.md#who-sees-what) |
 | **Map sheets linked to a cave** | The placement editor warns that sharing the sheet's original document shares the cave's location |
+| **Build workers** (other computers that compile a cave's repository) | Sent nothing of a protected cave unless a full administrator lets that one machine have protected caves, and then only what the person who answers for it could download. Every download is recorded. See [Build workers](build-workers.md#what-it-is-sent-and-what-it-is-not) |
 | **QR landing pages** | No cave, no place, no position — for anybody, account or not |
 | **The phone sync API** | A position you may not have is **simply absent** |
 | **Links** | A link shows each reader only the ends they may see |

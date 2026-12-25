@@ -290,6 +290,9 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   (**Fetch**, **Read**, **Compile**, **Store**) with its time and attempt, and, once it has become one,
   **Open the version** — the version's status page, with the outputs. Each step has a **Log**,
   followed as it grows while the step runs; it says, among other things, which commit was built.
+- The compile may run on another computer, a [build worker](../admin/build-workers.md), where the
+  installation has one. The **Compile** step then says **On** and that machine's name; while the build waits
+  for a machine it says *Waiting for a worker.*
 - A build of a commit that was already built with the same settings and the same compiler
   finishes at once: its steps show as **Reused**, and no second version is made.
 - Before compiling, a build **reads** the configuration and lists the files it reaches: the

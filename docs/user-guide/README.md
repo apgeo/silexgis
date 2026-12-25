@@ -114,6 +114,7 @@ install is in [INSTALL.md](../INSTALL.md) and [DEPLOY-SERVER.md](../DEPLOY-SERVE
 - [Installation settings and message delivery](admin/messaging.md)
 - [Building terrain](admin/terrain-builds.md)
 - [Storage](admin/storage.md)
+- [Build workers](admin/build-workers.md)
 - [Maintenance sweeps](admin/maintenance.md)
 - [Outside addresses and public shares](admin/outside-addresses-and-public-shares.md)
 

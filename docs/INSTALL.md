@@ -1006,7 +1006,8 @@ build, downloads the commit, compiles it on its machine and sends back what came
 never connects to a worker**, so one behind a home router needs nothing opened, and nothing on it
 listens. Only the compile moves: fetching the repository, reading the results and making survey
 versions of them stay on the server. Uploads from TopoDroid are compiled by the server's own
-compiler as before.
+compiler as before. The user guide has a page for whoever looks after the workers from the
+application, step by step and without the settings: [Build workers](user-guide/admin/build-workers.md).
 
 It is off as installed. `SILEXGIS__Pipeline__Workers__Enabled=true` on the server switches it on;
 the other settings of that group are in the [configuration reference](#configuration-reference), and
@@ -1036,7 +1037,9 @@ the server does and does not check:
   Until then the worker is offered nothing. This is a statement and not a test: a worker reports how
   it confines its compiles, and the server refuses one that says it does not, but it cannot look at
   the machine. Nor can it tell whether a result is what Therion really makes of the survey.
-- Every download is recorded in the audit view, under each cave it concerns.
+- Every download is recorded in the audit view, under each cave it concerns. The first of each build
+  and machine is also a line of the cave's own history, for whoever may change the cave and see where
+  it is.
 
 Who may do what: an administrator who may change settings can issue and manage workers that they are
 responsible for themselves, without protected caves. Everything that would give a machine more than
@@ -1150,18 +1153,19 @@ itself; the containers under WSL 2 have not been tried.
 ### Keeping one up to date
 
 **Update the server first, then its workers, to the same version**: `git pull` (or check out the
-server's version) and the `up -d --build` line again. In between, a worker that does not know the
-new version of a step is not offered it. The build is compiled by the server; on a server without a
-compiler the commit is archived and not compiled, with the warning that there is no survey compiler,
-and is not looked at again: start the build by hand once the worker is updated. A worker that is only
-**away** is waited for: the build is tried again for a few minutes, then fails saying that no worker
-is there, and can be started again. The page of workers shows each one's version and what it is not
-offered, and why. A worker started only on demand has to be rebuilt **with** the server: nothing
-starts it but work it can take, and it can take none until it was updated.
+server's version), `git submodule update --init --recursive`, and the `up -d --build` line again. In
+between, a worker that does not know the new version of a step is not offered it. The build is
+compiled by the server; on a server without a compiler the commit is archived and not compiled, with
+the warning that there is no survey compiler, and is not looked at again: start the build by hand
+once the worker is updated. A worker that is only **away** is waited for: the build is tried again
+for a few minutes, then fails saying that no worker is there, and can be started again. The page of
+workers shows each one's version and what it is not offered, and why. A worker started only on
+demand has to be rebuilt **with** the server: nothing starts it but work it can take, and it can
+take none until it was updated.
 
-**Replacing a token:** issue a new one on the page, write it to `deploy/worker-token` as above and
-restart the worker (`… restart worker`). The old one stops at once; what the machine was building is
-tried again.
+**Replacing a token:** make a new one on the page (**New token…**), write it to
+`deploy/worker-token` as above and restart the worker (`… restart worker`). The old one stops at
+once; what the machine was building is tried again.
 
 ### What stays on the machine
 
@@ -1170,8 +1174,8 @@ exceptions. A compile that could not be confirmed stopped keeps its files until 
 that nothing can be working on them, a few hours. After a power cut, or containers that were killed,
 whatever was there stays until a worker is next started on the same volumes, and is deleted then.
 And the image and the logs stay; the logs name builds by their ids and hold no survey. To retire a
-machine, withdraw the worker on the server and remove its containers **with their volumes**, then
-delete the token's file:
+machine, withdraw the worker on the server — where you can also have its results reused no more,
+then or later — and remove its containers **with their volumes**, then delete the token's file:
 
 ```bash
 docker compose -f deploy/docker-compose.worker.yml --env-file deploy/.env.worker down -v

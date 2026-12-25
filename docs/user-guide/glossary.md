@@ -39,6 +39,10 @@ account's rights, and is not an accuracy. → [Cave potential](features/cave-pot
 **Audit trail** — The installation-wide record of what happened. Distinct from a record's own
 **history**. → [History and audit](features/history-and-audit.md)
 
+**Build worker** — Another computer that compiles linked repositories in the server's place. It calls
+the server with a token of its own and is sent the whole survey, so somebody of the installation
+answers for it. → [Build workers](admin/build-workers.md)
+
 **Cabinet** — A shelf in the filing tree that documents live in, and the unit permissions are
 granted on. A document can sit in several at once.
 → [Documents and cabinets](features/documents-and-cabinets.md#cabinets)

@@ -119,6 +119,7 @@ instalarea propriu-zisă se află în [INSTALL.md](../../INSTALL.md) și
 - [Setările instalației și trimiterea mesajelor](admin/messaging.md)
 - [Generarea reliefului](admin/terrain-builds.md)
 - [Spațiu de stocare](admin/storage.md)
+- [Noduri de construire](admin/build-workers.md)
 - [Operațiuni de întreținere](admin/maintenance.md)
 - [Adrese externe și partajări publice](admin/outside-addresses-and-public-shares.md)
 

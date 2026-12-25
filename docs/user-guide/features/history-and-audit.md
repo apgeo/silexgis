@@ -75,6 +75,12 @@ more. Somebody the list only counts is not named here either, nor is who wrote t
 the people you may see, you read the answer that stands now, not the ones it replaced. Whoever may
 correct the trip or the event sees every change.
 
+### What was sent to another computer
+
+Where the installation has [build workers](../admin/build-workers.md), a cave's history also says when its
+survey files went to one: *Sent to a build worker*, with the machine and the person who answered for it.
+Only somebody who may change the cave and see its exact position is shown the entry.
+
 ### Large shapes are summarised
 
 A small shape — an entrance's point, a feature's outline — is recorded in full, so a moved point

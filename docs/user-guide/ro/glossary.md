@@ -182,6 +182,10 @@ favorabilitate*.
 **Model de raport** — Un model scris de club pentru documentul Word pe care îl generează o tură.
 Poate cere doar lucruri care i-au fost deja date cititorului.
 
+**Nod de construire** — Un alt calculator care compilează depozitele legate în locul serverului. Se
+anunță la server cu tokenul lui și primește toată topografia, așa că cineva din instalare răspunde de
+el. → [Noduri de construire](admin/build-workers.md)
+
 **Nor de puncte** — O scanare laser a unei peșteri: milioane de puncte măsurate ale pereților ei,
 păstrate printre topografiile peșterii ca **scanare**. Desenat în metrii lui proprii până când este
 plasat pe hartă. → [Nori de puncte](features/point-clouds.md)

@@ -70,6 +70,7 @@ protecție.
 | **Originea unui `.stl`** | Originea precompletată spune că este deliberat aproximativă și cere punctul adevărat |
 | **Nori de puncte (scanări laser)** | Scanarea, cifrele ei și vizualizatorul ei propriu: regulile obișnuite ale fișierelor topografice, pentru că dalele ei sunt desenate în metrii proprii ai scanării și nu poartă nicio poziție. **Plasarea** ei, scanarea **în scena 3D**, **traiectoria** ei și descărcarea unui **original care poartă coordonate reale** (un nor al cărui antet numește un sistem de coordonate, o înregistrare cu jurnal de satelit): nu sunt date deloc. Vezi [Nori de puncte](../features/point-clouds.md#cine-ce-vede) |
 | **Planșe legate de o peșteră** | Editorul de poziționare avertizează că partajarea documentului original al planșei partajează locația peșterii |
+| **Noduri de construire** (alte calculatoare care compilează depozitul unei peșteri) | Nu primesc nimic dintr-o peșteră protejată, dacă un administrator deplin nu lasă anume acel calculator să primească peșteri protejate, și atunci doar ce ar putea descărca persoana care răspunde de el. Fiecare descărcare este înregistrată. Vezi [Noduri de construire](build-workers.md#ce-primește-și-ce-nu-primește) |
 | **Paginile QR** | Nicio peșteră, niciun loc, nicio poziție — pentru nimeni, cu sau fără cont |
 | **Sincronizarea cu telefonul** | O poziție pe care nu ai voie s-o ai este **pur și simplu absentă** |
 | **Legături** | O legătură arată fiecărui cititor doar capetele pe care le poate vedea |

@@ -77,6 +77,13 @@ nimic în plus. Cineva pe care lista doar îl numără nu este numit nici aici, 
 intrarea; iar despre cei pe care îi poți vedea citești răspunsul de acum, nu pe cele pe care le-a
 înlocuit. Cine poate corecta tura sau evenimentul vede fiecare modificare.
 
+### Ce s-a trimis altui calculator
+
+Unde instalarea are [noduri de construire](../admin/build-workers.md), istoricul unei peșteri spune și când
+i-au ajuns fișierele topografiei la unul dintre ele: *Trimis unui nod de construire*, cu numele calculatorului
+și al persoanei care răspundea de el. Intrarea o vede doar cine poate modifica peștera și îi vede poziția
+exactă.
+
 ### Formele mari sunt rezumate
 
 O formă mică — punctul unei intrări, conturul unui obiect — este înregistrată integral, astfel

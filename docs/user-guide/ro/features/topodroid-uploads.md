@@ -295,6 +295,9 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   una, **Deschide versiunea** — pagina de stare a versiunii, cu rezultatele. Fiecare pas are un
   **Jurnal**, urmărit pe măsură ce crește cât timp pasul rulează; el spune, între altele, ce commit
   a fost construit.
+- Compilarea poate rula pe alt calculator, un [nod de construire](../admin/build-workers.md), unde
+  instalarea are unul. Pasul **Compilare** spune atunci **Pe** și numele acelui calculator; cât timp
+  construirea așteaptă un calculator, spune *Se așteaptă un nod de construire.*
 - O construire a unui commit deja construit cu aceleași setări și același compilator se termină
   imediat: pașii ei apar ca **Refolosită** și nu se face o a doua versiune.
 - Înainte de compilare, o construire **citește** configurația și listează fișierele la care

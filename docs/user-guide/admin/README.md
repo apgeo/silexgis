@@ -22,6 +22,7 @@ For installing, upgrading, backing up and TLS, see [INSTALL.md](../../INSTALL.md
 | [Building terrain](terrain-builds.md) | Turning elevation data into the ground the 3D scene draws |
 | [Storage](storage.md) | The caps on what the installation stores, the warnings as it fills, what fills it, and deleting what is no longer needed |
 | [Render nodes](render-nodes.md) | Machines with Blender that render flybys for the server: issuing and withdrawing their tokens |
+| [Build workers](build-workers.md) | Other computers that compile linked repositories for the server: when one is worth having, setting it up, what it is sent, a new token, withdrawing it |
 | [Test data](test-data.md) | Filling the installation with invented, realistic data to try or test it with, and taking it away again |
 | [Maintenance sweeps](maintenance.md) | Backfilling text, document pages and photo positions for files that arrived before those worked; where errors seen in members' browsers are recorded |
 | [Published trips](../features/live-tracking.md#everything-published-for-full-administrators) | Every follow link the installation has handed out and what each opens; replacing a link, unpublishing a trip or everything, and the "protected cave nearby?" warning |
@@ -57,6 +58,7 @@ change that would leave no active Full Administrator able to sign in.
 | [Published trips](../features/live-tracking.md#everything-published-for-full-administrators) | Full Administrators — it lists every trip's links whatever the trip's own access rules say, and can take all of them back |
 | Detection rules | Anybody who can create features. Only *promoting* a set to what a group or the installation inherits is an administrator's act |
 | [Storage](storage.md) | Full Administrators |
+| [Build workers](build-workers.md#who-may-do-what) | **Read** on **settings** to see them; **Write** to issue one you answer for, and to switch off or withdraw any; Full Administrators for protected caves and for a machine somebody else answers for |
 | [Processing profiles](../features/point-clouds.md#processing-profiles) of a caving group or the installation | Rights over the **Scans · Processing profiles** domain (Create, Write, Delete to manage them; Read to see every group's). Personal profiles need no right |
 | [Maintenance sweeps](maintenance.md) | **Read** on the **jobs** domain to see them on **Administration → Maintenance**; **Run** to start one |
 | [Outside addresses](outside-addresses-and-public-shares.md#outside-addresses) | **Read** on **settings** to see them and what was sent; **Write** to add, change or delete one and to see its whole address; **Run** to send a test |

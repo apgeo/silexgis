@@ -448,6 +448,23 @@ O hartă scanată se **poziționează** (*Poziționează pe hartă…*, *poziți
 **plasează** (*Plasează pe hartă*, *plasare*): așa le numește interfața, iar ghidul păstrează
 deosebirea.
 
+## Noduri de construire
+
+| Engleză | Română |
+|---|---|
+| Build worker · Build workers (the page) | Nod de construire · Noduri de construire |
+| Machine (a build worker, on its page) | Calculator |
+| Build (of a linked repository) | Construire |
+| Token · New token… | Token · Token nou… |
+| Issue a build worker… · Issue the token | Emite un nod de construire… · Emite tokenul |
+| Who answers for it | Cine răspunde de el |
+| Runs the shipped set-up · Set-up vouched for | Rulează configurația livrată · Configurație garantată |
+| Protected caves (what a machine may be sent) | Peșteri protejate |
+| Calling in · Not calling · Started on demand | Se anunță · Nu se anunță · Pornit la cerere |
+| Switched off · Withdrawn | Oprit · Retras |
+| Stop reusing its results… | Oprește refolosirea rezultatelor… |
+| Sent to a build worker (a history entry) | Trimis unui nod de construire |
+
 ## Geologie
 
 | Engleză | Română |
