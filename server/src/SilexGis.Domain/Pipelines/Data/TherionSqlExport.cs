@@ -14,6 +14,9 @@ public sealed record SqlPerson(string? Given, string? Surname);
 /// A survey session: one centreline of a survey with its dates, lengths and team. The team names
 /// people by their place in <see cref="SqlExport.People"/>, never by the export's own numbers.
 /// </summary>
+/// <param name="SurveyPath">
+/// The survey's path; empty for a centreline outside every named survey, which is the whole project's.
+/// </param>
 public sealed record SqlSession(
     string SurveyPath,
     string? SurveyTitle,
@@ -96,7 +99,8 @@ public sealed record SqlExportLimits
 /// What the compiler writes, as a compile of an invented project showed: each statement is
 /// <c>insert into NAME values (…);</c> with the values in the order of the table's columns, strings
 /// in single quotes with a quote doubled, <c>NULL</c> for nothing, dates as <c>'YYYY-MM-DD'</c>. The
-/// survey tree has an unnamed root whose parent is 0; each survey's own full name is written child
+/// survey tree has an unnamed root whose parent is 0, which holds the centrelines a project writes
+/// outside every survey and is all the tree there is of a project that names none; each survey's own full name is written child
 /// first, and is not trusted — a path is built by walking the parents. Every survey has a centreline
 /// of its own with no length and nobody in it, which is no session.
 /// </para>
@@ -592,14 +596,8 @@ public static class TherionSqlExport
                     continue;
                 }
 
-                var path = paths[row.Survey];
-                if (path.Length == 0)
-                {
-                    continue;
-                }
-
                 sessions.Add(new SqlSession(
-                    path, survey.Title, row.Title, row.Topo, row.Explo, row.Length, row.Surface, row.Duplicate, team, explorers));
+                    paths[row.Survey], survey.Title, row.Title, row.Topo, row.Explo, row.Length, row.Surface, row.Duplicate, team, explorers));
             }
 
             var kept = surveys

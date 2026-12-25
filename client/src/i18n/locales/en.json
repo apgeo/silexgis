@@ -9804,6 +9804,7 @@
       "date": "Date",
       "undated": "Undated",
       "survey": "Survey",
+      "wholeProject": "The whole project",
       "length": "Length",
       "metres": "{{value}} m",
       "team": "Team",

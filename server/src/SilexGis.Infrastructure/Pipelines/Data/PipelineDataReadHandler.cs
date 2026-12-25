@@ -187,9 +187,10 @@ public sealed class PipelineDataReadHandler(
         IReadOnlySet<string>? surveys = null;
         if (filterId is { } modelId)
         {
+            // A station of no named survey is of the project as a whole, whose path is empty.
             var names = await db.SurveyStations.AsNoTracking()
-                .Where(s => s.SurveyModelId == modelId && s.SurveyName != null)
-                .Select(s => s.SurveyName!)
+                .Where(s => s.SurveyModelId == modelId)
+                .Select(s => s.SurveyName ?? "")
                 .Distinct()
                 .ToListAsync(budget);
             surveys = names.ToHashSet(StringComparer.Ordinal);

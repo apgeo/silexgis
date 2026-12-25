@@ -68,6 +68,24 @@ public class TherionSqlExportTests
     }
 
     [Fact]
+    public void A_project_with_no_named_survey_keeps_its_sessions_and_people_on_the_whole_project()
+    {
+        var export = ReadWhole("""
+            insert into SURVEY values (1, 0, '', '', NULL);
+            insert into CENTRELINE values (2, 1, NULL, NULL, NULL, 0.00, 0.00, 0.00);
+            insert into CENTRELINE values (3, 1, NULL, '2026-01-02', NULL, 15.50, 0.00, 0.00);
+            insert into PERSON values (1, 'Ion', 'A.');
+            insert into TOPO values (1, 3);
+            """);
+
+        export.Surveys.ShouldBeEmpty("the root is no survey anybody named");
+        var session = export.Sessions.ShouldHaveSingleItem();
+        (session.SurveyPath, session.TopoDate, session.LengthM).ShouldBe(("", new DateOnly(2026, 1, 2), 15.50m));
+        session.Topo.ShouldBe([0]);
+        SurveySessionKeys.For(export).ShouldBe(["|2026-01-02|1"]);
+    }
+
+    [Fact]
     public void A_station_row_with_coordinates_leaves_no_trace_in_the_result()
     {
         var export = ReadWhole(Invented);

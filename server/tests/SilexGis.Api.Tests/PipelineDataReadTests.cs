@@ -261,6 +261,24 @@ public sealed class PipelineDataReadTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
+    public async Task The_sessions_and_people_of_a_project_with_no_named_survey_are_kept_on_the_whole_project()
+    {
+        await AllowAsync("main");
+        await world.World.DbAsync(db => InventedSqlExport.ModelAsync(
+            db, world.LinkId, world.CaveId, world.World["owner"].Id, "main", read: true, ""));
+        await PublishAsync(InventedSqlExport.Of(new InventedSqlExport.Session("", "2024-08-03", 15.5m, "Ion A.", "Maria Ionescu")));
+
+        await RunReadingsAsync();
+
+        var session = (await SessionsAsync()).ShouldHaveSingleItem();
+        (session.SurveyFullName, session.TopoDate, session.LengthM).ShouldBe(("", new DateOnly(2024, 8, 3), 15.50m));
+        (await PeopleAsync()).Select(p => p.Given).ShouldBe(["Ion", "Maria"]);
+        JsonDocument.Parse((await StateAsync()).Counts).RootElement.GetProperty("leftOut").GetInt32().ShouldBe(0);
+        var listed = await world.World["owner"].Client.GetFromJsonAsync<JsonElement>($"/api/v1/pipeline-projects/{world.LinkId}/data/sessions");
+        listed.GetProperty("items")[0].GetProperty("surveyPath").GetString().ShouldBe("");
+    }
+
+    [Fact]
     public async Task A_rollback_is_read_as_any_publication_is()
     {
         await AllowAsync("main");

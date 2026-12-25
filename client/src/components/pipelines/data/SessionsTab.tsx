@@ -61,7 +61,7 @@ export default function SessionsTab({ projectId, canBind }: { projectId: string;
             title: t('pipelineData.sessions.survey'),
             render: (_, row) => (
               <Space orientation="vertical" size={0}>
-                <span>{row.surveyTitle ?? row.surveyPath}</span>
+                <span>{row.surveyTitle ?? (row.surveyPath || t('pipelineData.sessions.wholeProject'))}</span>
                 {row.title && <Typography.Text type="secondary">{row.title}</Typography.Text>}
                 {!row.present && <Typography.Text type="secondary">{t('pipelineData.gone')}</Typography.Text>}
               </Space>

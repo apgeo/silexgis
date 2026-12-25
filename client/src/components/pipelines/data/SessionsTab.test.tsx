@@ -77,6 +77,15 @@ describe("the survey's sessions on a repository's card", () => {
     expect(within(row).getByRole('button', { name: 'Unbind' })).toBeTruthy();
   });
 
+  it('names the whole project for a session outside every named survey, in both languages', async () => {
+    get.mockResolvedValue(ok({ items: [session('s1', { surveyPath: '', surveyTitle: null })], page: 1, pageSize: 50, totalItems: 1 }));
+    show();
+    expect(await screen.findByText('The whole project')).toBeTruthy();
+
+    await i18n.changeLanguage('ro');
+    expect(await screen.findByText('Întregul proiect')).toBeTruthy();
+  });
+
   it('offers the trips the server suggests, says where a cave is added to a trip, and binds the one chosen', async () => {
     get.mockImplementation((path: string) =>
       Promise.resolve(

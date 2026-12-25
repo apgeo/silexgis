@@ -128,6 +128,9 @@ The SQL export covers the whole project, whatever the configuration selects. Whe
 3D model, only the sessions of that model's surveys are kept. Without one, the panel warns that the list may
 include surveys outside this part of the repository.
 
+A centreline written outside every named survey belongs to the project as a whole. Its sessions are kept like
+the others, with **The whole project** in place of a survey's name.
+
 ### Nothing is written without a person
 
 What is read is **evidence**: rows of the repository, shown on its card, that change nothing else. Each row

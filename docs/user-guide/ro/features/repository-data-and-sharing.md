@@ -128,6 +128,9 @@ Exportul SQL acoperă tot proiectul, orice ar selecta configurația. Când țint
 doar sesiunile ridicărilor acelui model. Fără el, panoul avertizează că lista poate include ridicări din afara
 acestei părți a depozitului.
 
+O linie centrală scrisă în afara oricărei ridicări cu nume ține de întregul proiect. Sesiunile ei se păstrează la
+fel ca celelalte, cu **Întregul proiect** în locul numelui ridicării.
+
 ### Nimic nu se scrie fără o persoană
 
 Ce se citește sunt **dovezi**: rânduri ale depozitului, arătate pe cardul lui, care nu schimbă nimic altceva.
