@@ -838,8 +838,11 @@ const checks = {
     need(!(await has(folder)), 'its folder was still there once it was old');
 
     const running = await s.offer(endless('a sibling\'s', { for: 'service' }));
-    await s.untilTexRuns(running);
-    const held = await folderOf(running);
+    // What the killed compile left still runs, so that TeX runs says nothing of this build: its folder does.
+    const held = await until('the other build is at work', 60, async () => {
+      const at = await folderOf(running);
+      return at && (await has(`${at}/in/source/source.tar`)) && at;
+    });
     await must('making it look old', s.inside('worker', ['find', dirname(held), '-exec', 'touch', '-d', '30 days ago', '{}', '+']));
     await sweep();
     need(await has(`${held}/in/source/source.tar`), 'the folder of a build another process works on was cleared');
