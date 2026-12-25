@@ -6277,6 +6277,7 @@
         "service": "Compile service"
       },
       "noCompiler": "No compiler: builds are archived, not compiled.",
+      "workersCompile": "This server has no compiler of its own: the build workers below compile for it. A build that none of them may or can take is archived, not compiled.",
       "serviceNotAnswering": "The compile service cannot compile now. Compiles asked for meanwhile wait and are tried again.",
       "serviceStateLabel": "Service's last answer",
       "serviceStateAge": "{{state}}, {{seconds}} s ago",

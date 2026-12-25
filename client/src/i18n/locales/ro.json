@@ -6277,6 +6277,7 @@
         "service": "Serviciu de compilare"
       },
       "noCompiler": "Niciun compilator: construirile sunt arhivate, nu compilate.",
+      "workersCompile": "Acest server nu are compilatorul lui: compilează pentru el nodurile de construire de mai jos. O construire pe care niciunul nu o poate prelua sau nu are voie s-o primească este arhivată, nu compilată.",
       "serviceNotAnswering": "Serviciul de compilare nu poate compila acum. Compilările cerute între timp așteaptă și sunt încercate din nou.",
       "serviceStateLabel": "Ultimul răspuns al serviciului",
       "serviceStateAge": "{{state}}, acum {{seconds}} s",

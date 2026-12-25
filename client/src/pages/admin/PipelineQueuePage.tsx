@@ -243,8 +243,11 @@ function CompilerPanel({ queue }: { queue: PipelineQueue }) {
   return (
     <Card size="small" title={t('admin.pipelines.compiler')} data-testid="pipeline-queue-compiler">
       <Flex vertical gap={12}>
-        {!compiler.available && serviceState === null && (
+        {!compiler.available && serviceState === null && queue.workers.length === 0 && (
           <Alert type="warning" showIcon title={t('admin.pipelines.noCompiler')} data-testid="pipeline-queue-no-compiler" />
+        )}
+        {!compiler.available && serviceState === null && queue.workers.length > 0 && (
+          <Alert type="info" showIcon title={t('admin.pipelines.workersCompile')} data-testid="pipeline-queue-workers-compile" />
         )}
         {!compiler.available && serviceState !== null && (
           <Alert

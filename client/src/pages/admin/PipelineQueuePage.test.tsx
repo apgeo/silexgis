@@ -272,6 +272,17 @@ describe('the builds and queue page', () => {
     show();
     expect(screen.getByTestId('pipeline-queue-no-compiler').textContent).toContain('No compiler');
     expect(screen.queryByTestId('pipeline-queue-launcher-needed')).toBeNull();
+    expect(screen.queryByTestId('pipeline-queue-workers-compile')).toBeNull();
+  });
+
+  it('does not say that nothing is compiled where build workers do it for a server without a compiler', () => {
+    state.queue = queue({
+      compiler: { ...queue().compiler, mode: 'none', available: false, version: null, confinement: 'none' },
+      workers: [{ name: 'invented-workstation', online: true, onDemand: false, holding: 0, maxConcurrent: 1 }],
+    });
+    show();
+    expect(screen.queryByTestId('pipeline-queue-no-compiler')).toBeNull();
+    expect(screen.getByTestId('pipeline-queue-workers-compile').textContent).toContain('the build workers below compile');
   });
 
   it('says when the compile service cannot compile now, and what it last answered', () => {
