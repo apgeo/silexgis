@@ -322,6 +322,9 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   desenele oricui are o adresă — este în
   [Datele topografiei, alte sisteme și partajările publice](repository-data-and-sharing.md). Nimic
   din toate acestea nu face ceva până nu cere cineva.
+- Therion poate termina fără eroare și totuși să nu scrie tot ce s-a cerut: un KML, de exemplu, are
+  nevoie de o topografie cu o poziție fixată. Construirea reușește atunci cu o notă care spune asta
+  și arată ce lipsește.
 - Când o hartă este **prea mare pentru o pagină** la scara construirii, Therion face totuși modelul
   3D și celelalte desene, iar construirea spune asta, cu cât de mare ar fi fost pagina, aproximativ.
   **Încearcă o scară mai mică…** oferă până la trei scări care, după mărimea măsurată a peșterii,

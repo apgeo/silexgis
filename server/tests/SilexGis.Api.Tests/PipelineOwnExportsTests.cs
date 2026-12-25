@@ -149,7 +149,7 @@ public sealed class PipelineOwnExportsTests : IDisposable
         var result = outcome.Result.ShouldNotBeNull();
         result.Status.ShouldBe(StepContract.StatusOk, result.ErrorCode);
         result.Outputs.Where(o => o.Port == "outputs").Select(o => o.OutputId).ShouldBe(["lox"]);
-        Missing(result).ShouldBe(["later"]);
+        Missing(result, PipelinePlanner.OutputsMissingWarning).ShouldBe(["later"]);
     }
 
     private static List<(string Name, string Text)> InventedCave(string thconfig)
@@ -209,10 +209,11 @@ public sealed class PipelineOwnExportsTests : IDisposable
             .ShouldAllBe(f => !File.ReadAllText(f).Contains("invented secret", StringComparison.Ordinal));
     }
 
-    private static List<string?> Missing(StepResult result)
+    /// <summary>The ids of the files to take that are not there, on a build that carries <paramref name="warning"/>.</summary>
+    private static List<string?> Missing(StepResult result, string warning = PipelinePlanner.OutputsSkippedWarning)
     {
         using var data = JsonDocument.Parse(result.Data!.Value.GetRawText());
-        data.RootElement.GetProperty("warning").GetString().ShouldBe(PipelinePlanner.OutputsMissingWarning);
+        data.RootElement.GetProperty("warning").GetString().ShouldBe(warning);
         return [.. data.RootElement.GetProperty("takenMissing").EnumerateArray().Select(e => e.GetString())];
     }
 

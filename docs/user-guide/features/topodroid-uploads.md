@@ -312,6 +312,9 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   that something was built or published, and hand its drawings to anybody with an address — is in
   [Survey data, other systems and public shares](repository-data-and-sharing.md). None of it does
   anything until somebody asks for it.
+- Therion can finish without an error and still not write everything asked for: a KML, say, needs a
+  survey with a fixed position. The build then succeeds with a note that says so, and lists what is
+  missing.
 - When a map is **too large for a page** at the build's scale, Therion still makes the 3D model
   and the other drawings, and the build says so with about how large the page would have been.
   **Try a smaller scale…** offers up to three scales reckoned from the cave's measured size to fit,

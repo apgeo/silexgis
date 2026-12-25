@@ -69,6 +69,18 @@ public class PipelineRunNotesTests
     }
 
     [Fact]
+    public void A_compile_that_finished_without_writing_everything_asked_for_is_noted_once()
+    {
+        var steps = Build(false, false, compileData: """{"warning":"pipeline.outputs_skipped"}""");
+        steps.Add(Step("compile.other", PipelineSteps.TherionCompile, 4, data: """{"warning":"pipeline.outputs_skipped"}"""));
+
+        var note = PipelineRunNotes.For(steps).ShouldHaveSingleItem();
+
+        note.Code.ShouldBe(PipelinePlanner.OutputsSkippedWarning);
+        note.Message.ShouldBe(SurveyPipelineNotes.OutputsSkipped);
+    }
+
+    [Fact]
     public void A_compile_that_left_lines_of_the_repositorys_therion_ini_out_says_how_many_once()
     {
         var steps = Build(false, false, compileData: """{"therionIniLinesDropped":2}""");

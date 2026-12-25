@@ -439,8 +439,9 @@ public sealed class TherionCompileStepRunner(
 
         var names = scaffold.ExpectedOutputs.ToLookup(o => o.RelativePath, o => o.Name, StringComparer.Ordinal);
         var modelProduced = reconciled.Produced.Any(p => names[p].Any(SurveyCompileOutcome.IsModel));
-        switch (SurveyCompileOutcome.JudgeBuild(
-            compiled.ExitCode, log is null || log.Outcome == TherionLogOutcome.Failed, reconciled.Produced.Count + taken.Count, modelProduced))
+        var verdict = SurveyCompileOutcome.JudgeBuild(
+            compiled.ExitCode, log is null || log.Outcome == TherionLogOutcome.Failed, reconciled.Produced.Count + taken.Count, modelProduced);
+        switch (verdict)
         {
             case SurveyCompileVerdict.CompilerFailed:
                 step.Log.Write(StepLogStreams.Engine, log is null
@@ -479,6 +480,22 @@ public sealed class TherionCompileStepRunner(
                 break;
         }
 
+        // Therion ends well when it passes over an export it has nothing to make of, and says so
+        // only in its log: what is not there is said on the build whichever way the compile ended.
+        var missingWarning = verdict == SurveyCompileVerdict.ModelProduced
+            ? PipelinePlanner.OutputsMissingWarning
+            : PipelinePlanner.OutputsSkippedWarning;
+        if (reconciled.Missing.Count > 0)
+        {
+            data["warning"] = missingWarning;
+            if (verdict != SurveyCompileVerdict.ModelProduced)
+            {
+                step.Log.Write(StepLogStreams.Engine, string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Therion finished but did not write {reconciled.Missing.Count} of the outputs asked for; its log says why.\n"));
+            }
+        }
+
         Report(step, 0.9, "Collecting what Therion wrote.");
         var collected = new List<StepResultOutput> { configuration };
         var collector = copier.Over(outputs);
@@ -507,7 +524,7 @@ public sealed class TherionCompileStepRunner(
             step.Log.Write(StepLogStreams.Engine, string.Create(
                 CultureInfo.InvariantCulture,
                 $"{takenMissing.Count} file(s) the configuration's own exports were to write are not there; they are missing from this build.\n"));
-            data["warning"] = PipelinePlanner.OutputsMissingWarning;
+            data["warning"] = missingWarning;
         }
 
         if (!string.IsNullOrEmpty(compiled.LogText))

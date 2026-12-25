@@ -309,6 +309,10 @@ public static class SurveyPipelineNotes
     public const string OutputsMissing =
         "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing.";
 
+    /// <summary>The warning of a repository build whose compile finished without writing everything asked for.</summary>
+    public const string OutputsSkipped =
+        "Therion finished but did not write everything asked for; what it did not write is listed as missing. A KML, for example, needs a survey with a fixed position.";
+
     /// <summary>
     /// The warning of a repository build whose top-level <c>therion.ini</c> had lines left out, with
     /// how many: the repository's own Therion settings that name a program, a path or anything but

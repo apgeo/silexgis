@@ -8920,6 +8920,7 @@
       "compiler_unconfined": "Arhivată, necompilată: compilatorul acestui server nu rulează într-un mediu izolat.",
       "retry_step_gone": "Pasul de la care s-a rulat din nou construirea nu mai există în construire, așa că nu s-a refolosit nimic anterior.",
       "outputs_missing": "Therion s-a oprit cu o eroare după ce a scris modelul topografiei. Modelul a fost importat; rezultatele pe care nu le-a scris apar ca lipsă.",
+      "outputs_skipped": "Therion a terminat, dar nu a scris tot ce s-a cerut; ce nu a scris apare ca lipsă. Un KML, de exemplu, are nevoie de o topografie cu o poziție fixată.",
       "template_retired": "Șablonul numit este retras; construiește în continuare.",
       "template_local": "Acesta numește un șablon al acestei instalări; doar instalările care îl au pot construi acest fișier.",
       "validate_repository_unchecked": "Dacă configurația Therion este în depozit și dacă se compilează se află doar la construire.",

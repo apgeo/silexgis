@@ -33,9 +33,9 @@ public static class PipelineRunNotes
     public const string EngineMember = "engine";
 
     /// <summary>
-    /// The notes of a build's steps, each once, in a fixed order: outputs missing, lines of the
-    /// repository's <c>therion.ini</c> left out (with the first count a compile gave), nothing
-    /// changed, every commit or the whole commit as the key, outputs not repeatable.
+    /// The notes of a build's steps, each once, in a fixed order: outputs missing, outputs
+    /// skipped, lines of the repository's <c>therion.ini</c> left out (with the first count a
+    /// compile gave), nothing changed, every commit or the whole commit as the key, outputs not repeatable.
     /// </summary>
     public static IReadOnlyList<PipelineProblem> For(IReadOnlyCollection<PipelineStepRun> steps)
     {
@@ -45,6 +45,11 @@ public static class PipelineRunNotes
         if (succeeded.Any(s => Data(s) is { } data && Text(data, "warning") == PipelinePlanner.OutputsMissingWarning))
         {
             notes.Add(new PipelineProblem(PipelinePlanner.OutputsMissingWarning, SurveyPipelineNotes.OutputsMissing));
+        }
+
+        if (succeeded.Any(s => Data(s) is { } data && Text(data, "warning") == PipelinePlanner.OutputsSkippedWarning))
+        {
+            notes.Add(new PipelineProblem(PipelinePlanner.OutputsSkippedWarning, SurveyPipelineNotes.OutputsSkipped));
         }
 
         if (succeeded.Select(IniLinesDropped).FirstOrDefault(n => n > 0) is var dropped and > 0)

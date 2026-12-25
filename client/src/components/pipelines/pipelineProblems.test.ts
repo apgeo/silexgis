@@ -70,7 +70,7 @@ describe("the wording for a build's problems", () => {
 
   it("has an English and a Romanian sentence for every warning a build can carry, its plan's and its steps'", () => {
     const codes = [...server('SilexGis.Domain/Pipelines/PipelinePlanner.cs').matchAll(/Warning = "(pipeline\.[a-z_]+)"/g)].map((m) => m[1]);
-    expect(codes.length).toBe(5);
+    expect(codes.length).toBe(6);
     for (const code of codes) {
       const key = `pipelines.warnings.${codeTail(code)}`;
       expect(typeof lookup(en, key), `en ${key}`).toBe('string');

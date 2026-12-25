@@ -454,6 +454,38 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_compile_that_finished_without_writing_everything_asked_for_says_so()
+    {
+        var lines = new Lines();
+
+        var (outcome, _) = await RunAsync(Runner(new StandInCompiler { LeaveOut = ["kml"] }), ["lox", "kml"], lines: lines);
+
+        outcome.ExitCode.ShouldBe(StepExitCodes.Ok);
+        using var data = JsonDocument.Parse(outcome.Result!.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("warning").GetString().ShouldBe(PipelinePlanner.OutputsSkippedWarning);
+        data.RootElement.GetProperty("missing").GetArrayLength().ShouldBe(1);
+        data.RootElement.TryGetProperty("mapTooLarge", out _).ShouldBeFalse();
+        lines.Text.ShouldContain("did not write 1 of the outputs asked for");
+    }
+
+    /// <summary>The real compiler over an invented survey fixed to no position, which has no KML: Therion warns and ends well.</summary>
+    [TherionFact]
+    public async Task The_real_compiler_that_passes_over_a_kml_of_a_survey_without_a_position_leaves_a_note()
+    {
+        const string survey = "encoding utf-8\nsurvey invented\n  centreline\n    data normal from to length compass clino\n    0 1 10 90 0\n  endcentreline\nendsurvey\n";
+        var lines = new Lines();
+
+        var (outcome, _) = await RunAsync(
+            RealRunner(), ["lox", "kml"], config: "encoding utf-8\nsource cave.th\nexport model -o cave.lox\n", survey: survey, scaleGiven: false, lines: lines);
+
+        outcome.ExitCode.ShouldBe(StepExitCodes.Ok, lines.Text);
+        outcome.Result!.Outputs.Where(o => o.Port == "outputs").Select(o => o.OutputId).ShouldBe(["lox"], lines.Text);
+        using var data = JsonDocument.Parse(outcome.Result.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("therionExitCode").GetInt32().ShouldBe(0);
+        data.RootElement.GetProperty("warning").GetString().ShouldBe(PipelinePlanner.OutputsSkippedWarning);
+    }
+
+    [Fact]
     public async Task Without_a_scale_given_the_compile_draws_at_the_projects_own_layouts_scale()
     {
         const string config = "source cave.th\nlayout big\n  scale 1 5000\nendlayout\nexport map -o plan.pdf -layout big\n";

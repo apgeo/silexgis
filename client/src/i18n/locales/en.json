@@ -8920,6 +8920,7 @@
       "compiler_unconfined": "Archived, not compiled: this server's compiler does not run in a sandbox.",
       "retry_step_gone": "The step this build was run again from is no longer in the build, so nothing earlier was reused.",
       "outputs_missing": "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing.",
+      "outputs_skipped": "Therion finished but did not write everything asked for; what it did not write is listed as missing. A KML, for example, needs a survey with a fixed position.",
       "template_retired": "The template this names is retired; it still builds.",
       "template_local": "This names a template of this installation; only installations that have it can build this file.",
       "validate_repository_unchecked": "Whether the Therion configuration is in the repository, and whether it compiles, is known only when it is built.",
