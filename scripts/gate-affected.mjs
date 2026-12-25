@@ -38,6 +38,15 @@ const DEFAULT_MAP = path.join(HERE, 'gate-affected.map.mjs');
 const TEST_NAMESPACE = 'SilexGis.Api.Tests';
 
 /**
+ * The groups an area names: one, or several in a list. Null for a list of test classes written out,
+ * which every class's name shows by its ending, and for the empty list, which has no owner yet.
+ */
+export function groupsOf(owner) {
+  const names = [owner].flat();
+  return names.length > 0 && names.every((name) => !name.endsWith('Tests')) ? names : null;
+}
+
+/**
  * Pure classification: changed paths + the map in, verdict out. Exported for the tests.
  * Returns { mode: 'full'|'targeted'|'none', classes: string[], reasons: string[] }.
  */
@@ -83,10 +92,12 @@ export function classify(changedPaths, map) {
       if (p.startsWith(prefix) && (!best || prefix.length > best[0].length)) best = [prefix, owner];
     }
     if (best) {
-      const owner = typeof best[1] === 'string' ? map.groups[best[1]] : best[1];
-      if (owner === undefined) {
+      const names = groupsOf(best[1]);
+      const unknown = names?.find((name) => map.groups[name] === undefined);
+      const owner = names ? names.flatMap((name) => map.groups[name] ?? []) : best[1];
+      if (unknown !== undefined) {
         full = true;
-        reasons.push(`${p}: area names unknown group '${best[1]}' -> full suite`);
+        reasons.push(`${p}: area names unknown group '${unknown}' -> full suite`);
       } else if (owner.length === 0) {
         full = true;
         reasons.push(`${p}: area '${best[0]}' has no owning classes recorded yet -> full suite`);

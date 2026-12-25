@@ -23,6 +23,7 @@ import {
   classify,
   deriveCrossCutting,
   filterExpression,
+  groupsOf,
   withCrossCutting,
 } from './gate-affected.mjs';
 import * as map from './gate-affected.map.mjs';
@@ -111,6 +112,20 @@ describe('classification', () => {
     assert.equal(r.mode, 'full');
   });
 
+  it('an area of several groups takes the classes of each, and an unknown name among them fails closed', () => {
+    const small = {
+      groups: { a: ['ATests'], b: ['BTests'] },
+      areas: { 'server/src/Both/': ['a', 'b'], 'server/src/Typo/': ['a', 'c'], 'server/src/Written/': ['CTests'] },
+      full: [],
+      crossCutting: { triggers: [] },
+    };
+    const both = classify(['server/src/Both/X.cs'], small);
+    assert.equal(both.mode, 'targeted');
+    assert.deepEqual(both.classes, ['ATests', 'BTests']);
+    assert.equal(classify(['server/src/Typo/X.cs'], small).mode, 'full');
+    assert.deepEqual(classify(['server/src/Written/X.cs'], small).classes, ['CTests']);
+  });
+
   it('the filter expression pins each class with the namespace and a trailing dot', () => {
     const f = filterExpression(['CalendarTests']);
     assert.equal(f, 'FullyQualifiedName~SilexGis.Api.Tests.CalendarTests.');
@@ -195,8 +210,8 @@ describe('the map cannot rot', () => {
 
   it('every area names a group that exists', () => {
     for (const [prefix, owner] of Object.entries(map.areas)) {
-      if (typeof owner === 'string') {
-        assert.ok(map.groups[owner], `${prefix} names unknown group '${owner}'`);
+      for (const name of groupsOf(owner) ?? []) {
+        assert.ok(map.groups[name], `${prefix} names unknown group '${name}'`);
       }
     }
   });

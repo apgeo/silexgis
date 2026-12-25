@@ -15,7 +15,7 @@ import process from 'node:process';
 
 import * as browser from './e2e-affected.map.mjs';
 import * as server from './gate-affected.map.mjs';
-import { changedFiles } from './gate-affected.mjs';
+import { changedFiles, groupsOf } from './gate-affected.mjs';
 
 /** The longest of `prefixes` that `path` starts with, or null. */
 function longest(path, prefixes) {
@@ -75,8 +75,8 @@ export function select(changedPaths, specsOnDisk, maps = { browser, server }) {
         continue;
       }
       const claimed = longest(path, Object.keys(maps.server.areas));
-      const area = claimed ? maps.server.areas[claimed] : null;
-      if (typeof area === 'string') take(path, area);
+      const areas = claimed ? groupsOf(maps.server.areas[claimed]) : null;
+      if (areas) take(path, areas);
       else everythingBecause(path, claimed ? 'its area names no group' : 'claimed by no area');
       continue;
     }

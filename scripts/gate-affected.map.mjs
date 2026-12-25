@@ -734,7 +734,9 @@ export const groups = {
   cavePotential: ['CavePotentialModelTests', 'CavePotentialEvidenceTests', 'CavePotentialResultTests'],
 };
 
-// Path prefix (repo-relative, forward slashes) -> group name or inline class list.
+// Path prefix (repo-relative, forward slashes) -> a group's name, several groups' names in a list, or
+// an inline class list. Name the groups where the area is theirs: the browser map reads the names, and
+// to it a change under an inline list is a change to everything.
 // Longest matching prefix wins. A path under server/ that matches nothing here and
 // nothing in `full` selects the full suite.
 export const areas = {
@@ -813,7 +815,7 @@ export const areas = {
   'server/src/SilexGis.Domain/Catalogue/': 'catalogue',
   'server/src/SilexGis.Domain/Documents/': 'documents',
   'server/src/SilexGis.Domain/GitAccess/': 'gitServer',
-  'server/src/SilexGis.Domain/Pipelines/': [...groups.pipelines, ...groups.buildWorker],
+  'server/src/SilexGis.Domain/Pipelines/': ['pipelines', 'buildWorker'],
   // The one canonical JSON form: a build step's reuse key and a point-cloud recipe's parameter hash.
   'server/src/SilexGis.Domain/Json/': [...groups.pipelines, ...groups.surveys],
   // The entry-count pre-check every reader of an uploaded archive runs before opening it:
@@ -847,7 +849,7 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Catalogue/': 'catalogue',
   'server/src/SilexGis.Infrastructure/Documents/': 'documents',
   'server/src/SilexGis.Infrastructure/GitServer/': 'gitServer',
-  'server/src/SilexGis.Infrastructure/Pipelines/': [...groups.pipelines, ...groups.buildWorker],
+  'server/src/SilexGis.Infrastructure/Pipelines/': ['pipelines', 'buildWorker'],
   // The pipeline file's reader and validator and the template check: a library of their own, which
   // the infrastructure layer and the command-line checker both reference.
   'server/src/SilexGis.Pipelines.Files/': 'pipelines',
