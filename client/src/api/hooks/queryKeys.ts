@@ -428,6 +428,7 @@ export const queryKeys = {
   pipelineSlotByEntity: (kind: string, id: string) => ['pipelines', 'by-entity', kind, id] as const,
   pipelineQueue: ['pipelines', 'admin', 'queue'] as const,
   pipelineAdminBuilds: ['pipelines', 'admin', 'builds'] as const,
+  pipelineWorkers: ['pipeline-workers'] as const,
   publicSurveyUpload: (token: string) => ['public-survey-uploads', token] as const,
   surveyUploadFigures: (id: string) => ['survey-uploads', 'figures', id] as const,
   surveyUploadGeodata: (id: string) => ['survey-uploads', 'geodata', id] as const,

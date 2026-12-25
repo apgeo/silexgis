@@ -10,6 +10,7 @@ import {
   BoxPlotOutlined,
   HeatMapOutlined,
   BorderOuterOutlined,
+  BuildOutlined,
   CalculatorOutlined,
   CalendarOutlined,
   CameraOutlined,
@@ -180,6 +181,10 @@ export function buildNavItems(t: TFunction, gates: NavGates): NavEntry[] {
     // installation, so it goes with the settings.
     ...(gates.can('settings')
       ? [{ key: 'admin/render-nodes', icon: <CloudServerOutlined />, label: t('nav.renderNodes') }]
+      : []),
+    // The machines that compile linked repositories for this server: admitted the same way.
+    ...(gates.can('settings')
+      ? [{ key: 'admin/pipeline-workers', icon: <BuildOutlined />, label: t('nav.pipelineWorkers') }]
       : []),
     ...(gates.can('settings')
       ? [{

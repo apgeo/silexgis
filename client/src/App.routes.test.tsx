@@ -109,6 +109,11 @@ describe('the addresses this application hands out', () => {
     expect(pageFor('/admin/pipelines')).toBeTruthy();
   });
 
+  // The build workers: offered by the sidebar beside the render nodes, and reached from nowhere else.
+  it('include the build workers page the sidebar offers', () => {
+    expect(pageFor('/admin/pipeline-workers')).toBeTruthy();
+  });
+
   // The sidebar is the only way in to this one too, and only for full administrators — so a
   // missing route would be seen by the handful of people who are also the only ones who can use it.
   it('include the page of everything published that the sidebar offers', () => {

@@ -70,6 +70,7 @@
     "publishedTrips": "Published trips",
     "testData": "Test data",
     "renderNodes": "Render nodes",
+    "pipelineWorkers": "Build workers",
     "maintenance": "Maintenance",
     "activityLog": "Activity log",
     "pipelineQueue": "Builds and queue",
@@ -3584,7 +3585,8 @@
       "created": "Created",
       "updated": "Updated",
       "deleted": "Deleted",
-      "children_removed": "Removed with it"
+      "children_removed": "Removed with it",
+      "exported": "Sent to a build worker"
     },
     "entity": {
       "Cave": "Cave",
@@ -3600,13 +3602,19 @@
       "ExpeditionTrip": "Expedition trip",
       "ExpeditionRosterEntry": "Roster entry",
       "TripInvitation": "Invitation",
-      "Event": "Event"
+      "Event": "Event",
+      "PipelineWorkerDownload": "Survey files",
+      "PipelineWorker": "Build worker"
     },
     "rosterTimes": {
       "written": "Entry and exit times on the roster were taken from the tracking log.",
       "people": "People: {{n}}",
       "rows": "Roster rows: {{n}}",
       "zone": "Read on the clocks of {{zone}}."
+    },
+    "sentTo": {
+      "answered": "To “{{machine}}”, for which {{person}} answered.",
+      "accountGone": "To “{{machine}}”; the account that answered for it is gone."
     },
     "field": {
       "name": "Name",
@@ -6294,6 +6302,10 @@
       "networkIsolation": "No network",
       "inputProtection": "Inputs",
       "toolVersion": "Tool",
+      "workers": "Build workers",
+      "workerName": "Machine",
+      "workerState": "State",
+      "workerHolding": "Builds it holds",
       "store": "Build store",
       "storeNamed": "Used by kept builds",
       "storeFree": "Free on its disk",
@@ -8918,10 +8930,11 @@
     "duration": "Time",
     "seconds": "{{value}} s",
     "attempt": "Attempt {{attempt}}",
+    "ranOnWorker": "On {{worker}}",
     "warnings": {
       "compiler_unavailable": "Archived, not compiled: this server has no survey compiler.",
       "compiler_unconfined": "Archived, not compiled: this server's compiler does not run in a sandbox.",
-      "workers_may_not_receive": "Archived, not compiled: no build machine of this installation may receive this repository, and this server has no survey compiler.",
+      "workers_may_not_receive": "Archived, not compiled: no build worker of this installation may receive this repository, and this server has no survey compiler.",
       "retry_step_gone": "The step this build was run again from is no longer in the build, so nothing earlier was reused.",
       "outputs_missing": "Therion stopped with an error after writing the survey's model. The model was imported; the outputs it did not write are listed as missing.",
       "template_retired": "The template this names is retired; it still builds.",
@@ -13420,6 +13433,150 @@
       "container": "Left {{count}} waiting renders to other nodes: their film format is one this node does not write.",
       "disk_one": "Left 1 waiting render to other nodes: it needs about {{needs}} of disk, and this node said it has {{free}} free.",
       "disk": "Left {{count}} waiting renders to other nodes: one needs about {{needs}} of disk, and this node said it has {{free}} free."
+    }
+  },
+  "pipelineWorkers": {
+    "title": "Build workers",
+    "intro": "A build worker is a machine that compiles linked repositories for this server. The server never connects to it: the machine calls in with its token, asks for a build, downloads the commit, compiles it and sends back what came out. Issue one token for each machine.",
+    "prefer": {
+      "local": "This server's own compiler comes first; a worker is asked only when the server has none.",
+      "workers": "A worker that may be sent a build comes first; this server compiles only when there is none."
+    },
+    "off": "Build workers are switched off, so no machine is offered a build. You can prepare them here before they are switched on.",
+    "offHow": "The server's operator switches them on with this setting:",
+    "whatIsSent": "A worker is sent the whole repository at the commit it builds: the survey, the exact position of the cave, the drawings and the names of the surveyors. What a machine has received cannot be taken back, and a download that has begun runs to its end. Give a token only to a machine whose owner may have those files.",
+    "loadFailed": "The build workers could not be loaded.",
+    "empty": "No build worker is issued.",
+    "issueAction": "Issue a build worker…",
+    "issueTitle": "Issue a build worker",
+    "issue": "Issue the token",
+    "edit": "Change…",
+    "editTitle": "Change “{{name}}”",
+    "saved": "The build worker was changed.",
+    "switchOff": "Switch off",
+    "switchOffConfirm": "Switch “{{name}}” off? It is offered no more builds; one it is running now goes on.",
+    "switchOffForGood": "You cannot switch it on again: only a full administrator can.",
+    "switchOn": "Switch on",
+    "columns": {
+      "machine": "Machine",
+      "state": "State",
+      "operator": "Who answers for it",
+      "trust": "What it may be sent",
+      "notOffered": "Why it is not offered builds",
+      "actions": "Actions"
+    },
+    "states": {
+      "online": "Calling in",
+      "onDemand": "Started on demand",
+      "quiet": "Not calling",
+      "off": "Switched off",
+      "withdrawn": "Withdrawn"
+    },
+    "tokenLabel": "Token",
+    "by": "{{who}}, {{when}}",
+    "holding": "Builds it holds: {{holding}} of at most {{most}}",
+    "lastSeen": "Last called {{when}}",
+    "neverSeen": "Never called",
+    "operator": {
+      "nobody": "Nobody",
+      "gone": "An account that is gone",
+      "cannotSignIn": "Cannot sign in"
+    },
+    "capability": {
+      "therion": "Compiling with Therion"
+    },
+    "sandbox": {
+      "vouched": "Set-up vouched for",
+      "notVouched": "Set-up not vouched for"
+    },
+    "protected": {
+      "on": "Protected caves too",
+      "off": "No protected caves"
+    },
+    "buildsLeft": "Builds left at its last request: {{n}}.",
+    "reason": {
+      "disabled": "It is switched off.",
+      "capability_not_allowed": "This kind of work is not among what it may do.",
+      "step_type_not_announced": "It has not said that it can run the steps of this server's version. Start it, or bring it to the server's version.",
+      "limits_too_small": "Its own limits are smaller than a build needs. On that machine, raise SILEXGIS__SurveyCompiler__TimeoutSeconds, SILEXGIS__SurveyCompiler__MaxOutputBytes and SILEXGIS__Pipeline__MaxRepositoryBytes to this server's values.",
+      "sandbox_not_attested": "Nobody has stated that it runs the set-up shipped with SilexGIS, unchanged.",
+      "sandbox_unmet": "The machine says that it does not confine its compiles as a build requires.",
+      "operator_missing": "Nobody who can sign in answers for it.",
+      "operator_may_not_hold": "The person who answers for it could not download the files of these builds.",
+      "exact_locations_off": "These builds are of protected caves, which it may not be sent.",
+      "busy": "It already held as many builds as it may."
+    },
+    "form": {
+      "name": "Machine",
+      "namePlaceholder": "e.g. the club's workstation",
+      "nameRequired": "Give the machine a name, so that you can tell it apart later.",
+      "capabilities": "What it may do",
+      "capabilitiesRequired": "Choose at least one.",
+      "operator": "Who answers for it",
+      "operatorHelp": "The machine is sent only builds whose files this person could download themselves.",
+      "onlyFullAdmins": "Only a full administrator can change this.",
+      "sandbox": "Runs the shipped set-up",
+      "sandboxHelp": "You state that this machine runs the worker set-up shipped with SilexGIS, unchanged. The server cannot check this.",
+      "sandboxConfirm": "State that this machine runs the shipped set-up?",
+      "sandboxOk": "I state it",
+      "sandboxNote": "Note",
+      "sandboxNoteHelp": "What you know of the machine and who looks after it. Everybody who may read the settings sees it.",
+      "protected": "Protected caves",
+      "protectedHelp": "This machine will be sent the survey files of caves whose location is protected — for the caves its operator may open. Files it has received cannot be taken back.",
+      "protectedConfirm": "Let this machine have protected caves?",
+      "protectedOk": "Let it have them",
+      "onDemand": "Started on demand",
+      "onDemandHelp": "Something starts this machine when there is work, so its silence is not a fault.",
+      "maxConcurrent": "Builds it may hold at once",
+      "maxConcurrentRequired": "Give a number from 1 to 8."
+    },
+    "mayNotEdit": {
+      "operator": "Somebody else answers for this machine, or nobody does, so only a full administrator can change it or give it a new token.",
+      "protected": "This machine may have protected caves, so only a full administrator can change it or give it a new token."
+    },
+    "newToken": {
+      "action": "New token…",
+      "title": "A new token for “{{name}}”?",
+      "explanation": "The machine stops working until the new token is put on it. Builds it is running now are tried again.",
+      "ok": "Make a new token"
+    },
+    "opened": {
+      "title": "The token handed out for “{{name}}” now opens more",
+      "what": {
+        "protected": "The survey files of protected caves.",
+        "operator": "What the person who answers for it now may open.",
+        "capability": "Another kind of work."
+      },
+      "offer": "Whoever has that token is sent all of this. If you are not sure who has it, give the machine a new one.",
+      "keep": "Keep the present token"
+    },
+    "withdraw": {
+      "action": "Withdraw…",
+      "title": "Withdraw “{{name}}”?",
+      "explanation": "Its token stops for good, and builds it is running now are tried again. What the machine has received stays on it.",
+      "stopReuse": "Also stop reusing what this machine built. Builds that would have been answered from its earlier results are compiled again.",
+      "ok": "Withdraw",
+      "done": "The build worker was withdrawn."
+    },
+    "token": {
+      "title": "The token for “{{name}}”",
+      "once": "Copy the token now. After you close this nobody can read it again, not even you; if it is lost, make a new one.",
+      "done": "I have the token",
+      "where": "On the worker's machine, in a checkout of SilexGIS at this server's version:",
+      "whereRenewed": "On the worker's machine, in the checkout it was set up from:",
+      "writeToken": "Start this, paste the token, press Enter, then Ctrl+D:",
+      "writeSettings": "Write its settings, with this server's address:",
+      "start": "Start it:",
+      "restart": "Restart the worker:",
+      "check": "Then ask it whether all is well:"
+    },
+    "refusals": {
+      "notFound": "This build worker is no longer there.",
+      "nameTaken": "A build worker of that name is already issued.",
+      "capabilityUnknown": "No build asks for that kind of work any more.",
+      "operatorUnknown": "The person who answers for it must be somebody who can sign in.",
+      "operatorForbidden": "Only a full administrator can do this to a machine somebody else answers for.",
+      "exactLocationsForbidden": "Only a full administrator can do this to a machine that may have protected caves."
     }
   },
   "welcome": {

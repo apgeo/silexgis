@@ -80,6 +80,14 @@ import {
   type TerrainDerivativeStaleReason,
 } from '../pages/admin/terrain/terrainDerivative.ts';
 import { TERRAIN_PROBLEM_MESSAGE_KEYS } from '../pages/admin/terrain/terrainProblems.ts';
+import {
+  WORKER_BUILD_REASONS,
+  WORKER_CAPABILITIES,
+  WORKER_OPENINGS,
+  WORKER_OWN_REASONS,
+  WORKER_REFUSAL_KEYS,
+  WORKER_STATES,
+} from '../components/pipelines/admin/pipelineWorkerWords.ts';
 import { SURVEY_MODEL_PROBLEM_MESSAGE_KEYS } from '../pages/caves/surveyModelProblems.ts';
 import {
   ARTEFACT_KINDS,
@@ -276,6 +284,11 @@ const pipelineTriggers: Record<components['schemas']['PipelineTrigger'], true> =
   poll: true,
   manual: true,
   retry: true,
+};
+
+const workerPreferences: Record<components['schemas']['WorkerPreference'], true> = {
+  local: true,
+  workers: true,
 };
 
 const uploadSources: Record<components['schemas']['UploadSource'], true> = {
@@ -1005,6 +1018,23 @@ describe('i18n locales', () => {
         [SERVICE_STATES, locale.admin.pipelines.serviceState],
       ] as const) {
         expect(leaves(branch).sort()).toEqual([...values].sort());
+      }
+    }
+  });
+
+  // The build workers' page builds each of these from what the server answers, or from what a change
+  // on the page opened; a refusal's words are looked up through a table.
+  it('every state, kind of work, reason, opening and refusal of a build worker is named in both locales, and nothing else', () => {
+    for (const { pipelineWorkers: words } of [en, ro]) {
+      for (const [values, branch] of [
+        [WORKER_STATES, words.states],
+        [WORKER_CAPABILITIES, words.capability],
+        [[...WORKER_OWN_REASONS, ...WORKER_BUILD_REASONS], words.reason],
+        [WORKER_OPENINGS, words.opened.what],
+        [Object.keys(workerPreferences), words.prefer],
+        [Object.values(WORKER_REFUSAL_KEYS).map((key) => key.split('.').at(-1)!), words.refusals],
+      ] as const) {
+        expect(Object.keys(branch).sort()).toEqual([...values].sort());
       }
     }
   });

@@ -80,6 +80,7 @@ const NotificationHealthPage = lazyRetrying(() => import('./pages/admin/Notifica
 const StoragePage = lazyRetrying(() => import('./pages/admin/StoragePage.tsx'));
 const MaintenancePage = lazyRetrying(() => import('./pages/admin/MaintenancePage.tsx'));
 const RenderNodesPage = lazyRetrying(() => import('./pages/admin/RenderNodesPage.tsx'));
+const PipelineWorkersPage = lazyRetrying(() => import('./pages/admin/PipelineWorkersPage.tsx'));
 const PipelineQueuePage = lazyRetrying(() => import('./pages/admin/PipelineQueuePage.tsx'));
 const GitServerPage = lazyRetrying(() => import('./pages/admin/GitServerPage.tsx'));
 const TestDataPage = lazyRetrying(() => import('./pages/admin/TestDataPage.tsx'));
@@ -293,6 +294,7 @@ export const routes: RouteObject[] = guarded([
           { path: '/admin/storage', element: <Loadable><StoragePage /></Loadable> },
           { path: '/admin/maintenance', element: <Loadable><MaintenancePage /></Loadable> },
           { path: '/admin/render-nodes', element: <Loadable><RenderNodesPage /></Loadable> },
+          { path: '/admin/pipeline-workers', element: <Loadable><PipelineWorkersPage /></Loadable> },
           { path: '/admin/pipelines', element: <Loadable><PipelineQueuePage /></Loadable> },
           { path: '/admin/git-server', element: <Loadable><GitServerPage /></Loadable> },
           { path: '/admin/test-data', element: <Loadable><TestDataPage /></Loadable> },
