@@ -584,6 +584,15 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
         {
             if (Directory.Exists(directory))
             {
+                // The request goes first. The rest goes file by file, and a worker looking in between
+                // would find a request whose answer is already gone: it would answer it once more, or
+                // begin it again, in a directory on its way out. Not through a link, though: what a
+                // link points to is not the application's to empty.
+                if (new DirectoryInfo(directory).LinkTarget is null)
+                {
+                    File.Delete(Path.Combine(directory, RequestFile));
+                }
+
                 Directory.Delete(directory, recursive: true);
             }
         }

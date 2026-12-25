@@ -131,6 +131,50 @@ public sealed class ScanWorkerHandoffFilesTests : IDisposable
         tail[^1].ShouldBe("line 40");
     }
 
+    /// <summary>
+    /// A worker takes a directory with a request and no answer for a job to do. The files go one by
+    /// one, so whichever goes first decides what a worker looking at that moment believes.
+    /// </summary>
+    [Fact]
+    public async Task A_job_directory_is_removed_with_its_request_first()
+    {
+        var job = await handoff.BeginAsync("py3dtiles.tile", "job-removed", TestContext.Current.CancellationToken);
+        foreach (var name in Enumerable.Range(1, 60).Select(i => $"part-{i}").Append(ScanWorkerHandoff.ResultFile).Append(ScanWorkerHandoff.RequestFile))
+        {
+            File.WriteAllText(Path.Combine(job, name), "{}");
+        }
+
+        var gone = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        using var watcher = new FileSystemWatcher(job) { InternalBufferSize = 64 * 1024 };
+        watcher.Deleted += (_, e) => gone.Enqueue(e.Name);
+        watcher.EnableRaisingEvents = true;
+
+        handoff.Forget(job);
+
+        Directory.Exists(job).ShouldBeFalse();
+        for (var i = 0; i < 200 && gone.IsEmpty; i++)
+        {
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+        }
+
+        gone.TryPeek(out var first).ShouldBeTrue();
+        first.ShouldBe(ScanWorkerHandoff.RequestFile);
+    }
+
+    [Fact]
+    public void A_job_directory_that_has_become_a_link_is_removed_and_what_it_points_to_is_not()
+    {
+        var request = Path.Combine(outside, ScanWorkerHandoff.RequestFile);
+        File.WriteAllText(request, "the application's own");
+        var job = Path.Combine(root, ScanWorkerHandoff.JobsDirectory, "job-turned-link");
+        Directory.CreateSymbolicLink(job, outside);
+
+        handoff.Forget(job);
+
+        new DirectoryInfo(job).LinkTarget.ShouldBeNull();
+        File.ReadAllText(request).ShouldBe("the application's own");
+    }
+
     [Fact]
     public void An_announcement_that_is_a_link_is_no_announcement()
     {
