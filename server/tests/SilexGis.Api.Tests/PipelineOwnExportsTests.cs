@@ -20,7 +20,7 @@ namespace SilexGis.Api.Tests;
 /// project or a file that is a link is refused, and a file not written is a missing output.
 /// </summary>
 /// <remarks>
-/// The compiler is the tests' stand-in, which writes a configuration's exports as Therion does —
+/// But for one test, the compiler is the tests' stand-in, which writes a configuration's exports as Therion does —
 /// relative to the folder of the configuration that gives them — and the project is invented.
 /// </remarks>
 public sealed class PipelineOwnExportsTests : IDisposable
@@ -97,6 +97,30 @@ public sealed class PipelineOwnExportsTests : IDisposable
         Missing(result).ShouldBe(["old"]);
     }
 
+    /// <summary>
+    /// With the real compiler: beside an export of the configuration's own, Therion ends the line
+    /// that says it wrote the model with a progress dot more, and the model must still be found.
+    /// </summary>
+    [TherionFact]
+    public async Task A_model_asked_for_is_kept_when_the_configuration_has_an_export_of_its_own()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "therion-inputs", "basic");
+        var project = Directory.EnumerateFiles(fixture, "*.th*")
+            .Where(f => Path.GetExtension(f) is ".th" or ".th2")
+            .Select(f => ("cave/" + Path.GetFileName(f), File.ReadAllText(f)))
+            .Append((Thconfig, "encoding utf-8\nsource spike.th\nexport database -fmt sql -o own.sql\n"))
+            .ToList();
+
+        var (outcome, folders) = await RunAsync(CompileTwice.Compiler(), ownExports: true, take: [("own", "cave/own.sql")], project: project);
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldBe(StepContract.StatusOk, result.ErrorCode);
+        result.Data!.Value.TryGetProperty("warning", out _).ShouldBeFalse();
+        result.Outputs.ShouldContain(o => o.OutputId == "own");
+        var model = result.Outputs.Where(o => o.Path.EndsWith(".lox", StringComparison.Ordinal)).ShouldHaveSingleItem();
+        new FileInfo(Path.Combine(folders.Output, model.Path)).Length.ShouldBeGreaterThan(0);
+    }
+
     [Theory]
     [InlineData("../outside.kml")]
     [InlineData("/etc/hostname")]
@@ -159,7 +183,8 @@ public sealed class PipelineOwnExportsTests : IDisposable
         ISurveyCompiler compiler,
         bool ownExports,
         IReadOnlyList<(string Id, string Path)> take,
-        IReadOnlyList<(string Name, string Text)>? extra = null)
+        IReadOnlyList<(string Name, string Text)>? extra = null,
+        IReadOnlyList<(string Name, string Text)>? project = null)
     {
         var attempt = Guid.NewGuid();
         var folders = StepFolders.Create(Path.Combine(root, "work"), attempt);
@@ -168,7 +193,7 @@ public sealed class PipelineOwnExportsTests : IDisposable
         await using (var file = File.Create(snapshot))
         await using (var writer = new TarWriter(file, TarEntryFormat.Pax))
         {
-            foreach (var (name, text) in new[] { (Thconfig, Config), ("cave/cave.th", "survey invented\nendsurvey\n") }.Concat(extra ?? []))
+            foreach (var (name, text) in (project ?? [(Thconfig, Config), ("cave/cave.th", "survey invented\nendsurvey\n")]).Concat(extra ?? []))
             {
                 await writer.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Encoding.UTF8.GetBytes(text)) });
             }
