@@ -6226,6 +6226,7 @@
       "lane": {
         "general": "General",
         "heavy": "Lucrări grele",
+        "scans": "Scanări",
         "render-node": "Noduri de randare",
         "pipeline": "Construiri de depozite",
         "publish": "Publicări",
@@ -6238,6 +6239,8 @@
       "stepWorkers": "Pași de construire rulați deodată",
       "runningSteps": "Pași de construire în curs",
       "noRunningSteps": "Niciun pas de construire nu rulează.",
+      "runningScanSteps": "Pași de procesare a scanărilor în curs",
+      "noRunningScanSteps": "Nicio scanare nu este în procesare.",
       "job": "Lucrare",
       "stepType": "Pas",
       "attempt": "Încercare",

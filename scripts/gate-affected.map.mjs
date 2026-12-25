@@ -254,6 +254,8 @@ export const groups = {
     'ChangeAttributionTests',
     // A job's lease, its renewal, the sweep that takes lost jobs back, and the attempt ceiling.
     'JobLeaseTests',
+    // The lanes, and the scans' own: how often a lost run is taken up, and what is cleared up after it.
+    'JobQueueLaneTests', 'ScanLaneTests',
   ],
   map: [
     // Which of a cave's meshes it is drawn by is one rule, read here and by the render bundle.
@@ -509,6 +511,8 @@ export const groups = {
     'ProcessingProfileUseTests', 'ScanExternalOutputCheckTests', 'ScanWorkerHandoffFilesTests', 'ScanWorkerHandoffRootsTests',
     // A scan's run across a restart of the application, asked to stop, and what its worker is sent.
     'ScanRunResumeTests', 'ScanRunStopTests', 'ScanRunWatchTests', 'ScanRequestParityTests',
+    // Their own line in the queue, what a lost run leaves behind, and a removal that asks a scan to stop.
+    'ScanLaneTests',
     // The real compiler in its sandbox, where the machine has it.
     'SurveyUploadTherionTests',
     // A version's page saying a repository's publication took its model over.
@@ -643,6 +647,8 @@ export const groups = {
   testData: [
     'TestDataGeneratorTests', 'OptionsDocumentationTests', 'JobFailureRecordingTests', 'EnumBindingTests',
     'TestDataPeopleTests', 'TestDataUndergroundTests', 'TestDataActivityTests', 'TestDataDocumentsTests', 'TestDataGeodataTests', 'TestDataLanguageAndTerrainTests', 'TestDataHotspotsTests',
+    // A removal asks the scans among its rows to stop first.
+    'ScanLaneTests',
   ],
   // Processing profiles: the named parameter sets a scan step runs with, who sees and changes
   // them, and the parameter schema they are checked against.

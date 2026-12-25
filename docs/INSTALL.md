@@ -2072,7 +2072,17 @@ answer that came meanwhile, and carries on from there. The step's time limit cou
 handed over, so it runs on while the application is away. Restarting the *worker* loses the step it
 was on: when it is back, the application has the step done once more by itself, and if the worker is
 stopped in it a second time the upload fails, says so, and can be run again with *Rerun* — which keeps
-the steps that were finished.
+the steps that were finished. What a run that ended badly leaves in the shared directories is removed
+by the application within about a minute, or as soon as the scan it is working on is done.
+
+**Beside other work.** Scans have a line of their own in the application's queue: a scan waits for the
+scans before it and for nothing else, and a terrain build no longer waits behind a scan or a scan
+behind a terrain build. The two can therefore run **at the same time**, so give the machine memory for
+both: the terrain worker's limit (`SILEXGIS_TERRAIN_WORKER_MEMORY`, 8 GB by default) **and** the larger
+of the two scan workers' (16 GB each by default). A limit is each container's own and says nothing
+about their sum; a machine that cannot hold both has to be given smaller limits, or the kernel ends one
+of them in the middle of its work. *Administration → Builds and queue* shows how many scans wait and
+which step the one being processed is in.
 
 **Proving a built image.** `node scripts/scans-worker-check.mjs <cloud.las|cloud.laz>` starts the
 worker image the way the overlay does (no network, read-only, no capabilities, bounded), hands it

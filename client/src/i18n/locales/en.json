@@ -6226,6 +6226,7 @@
       "lane": {
         "general": "General",
         "heavy": "Heavy",
+        "scans": "Scans",
         "render-node": "Render nodes",
         "pipeline": "Repository builds",
         "publish": "Publications",
@@ -6238,6 +6239,8 @@
       "stepWorkers": "Build steps run at once",
       "runningSteps": "Build steps running",
       "noRunningSteps": "No build step is running.",
+      "runningScanSteps": "Scan steps running",
+      "noRunningScanSteps": "No scan is being processed.",
       "job": "Job",
       "stepType": "Step",
       "attempt": "Attempt",

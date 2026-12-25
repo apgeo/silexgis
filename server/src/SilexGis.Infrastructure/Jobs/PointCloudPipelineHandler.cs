@@ -16,7 +16,7 @@ namespace SilexGis.Infrastructure.Jobs;
 /// <summary>
 /// The survey upload run under the kind a point cloud is queued as. The run is the survey
 /// upload's — the same stages, writes and notices, branching on the upload's origin — and only
-/// the kind differs, because the kind is what puts the job on the long-work lane, where a wait
+/// the kind differs, because the kind is what puts the job on the scans' lane, where a wait
 /// of minutes to hours on the worker stands in front of nothing anybody is watching.
 /// </summary>
 public sealed class PointCloudPipelineHandler(

@@ -361,6 +361,37 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
         return found;
     }
 
+    /// <summary>
+    /// Every job directory there is under either root, with the scan its name says it is for. One
+    /// whose name does not begin with a scan's id is not the application's, and is left out.
+    /// </summary>
+    public IReadOnlyList<(Guid UploadId, string Directory)> AllJobDirectories()
+    {
+        const int IdLength = 32;
+        var found = new List<(Guid, string)>();
+        foreach (var root in Roots)
+        {
+            try
+            {
+                foreach (var directory in Directory.EnumerateDirectories(Path.Combine(root, JobsDirectory)))
+                {
+                    var name = Path.GetFileName(directory);
+                    if (name.Length > IdLength && name[IdLength] == '-'
+                        && Guid.TryParseExact(name[..IdLength], "N", out var uploadId))
+                    {
+                        found.Add((uploadId, directory));
+                    }
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // No worker has ever been started there.
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>Whether a job directory holds a request: everything the worker needs was copied in before it was written.</summary>
     public bool WasIssued(string directory) => File.Exists(Path.Combine(directory, RequestFile));
 

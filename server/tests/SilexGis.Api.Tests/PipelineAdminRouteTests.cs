@@ -195,7 +195,7 @@ public sealed class PipelineAdminRouteTests : IAsyncLifetime, IDisposable, IClas
         var answer = JsonDocument.Parse(queueBody).RootElement;
         answer.GetProperty("enabled").GetBoolean().ShouldBeTrue();
         answer.GetProperty("lanes").EnumerateArray().Select(l => l.GetProperty("lane").GetString())
-            .ShouldBe(["general", "heavy", "render-node", "pipeline", "publish"]);
+            .ShouldBe(["general", "heavy", "scans", "render-node", "pipeline", "publish"]);
         var pipeline = answer.GetProperty("lanes").EnumerateArray().Single(l => l.GetProperty("lane").GetString() == "pipeline");
         pipeline.GetProperty("queued").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
         pipeline.GetProperty("oldestQueuedSeconds").GetInt32().ShouldBeGreaterThanOrEqualTo(0);

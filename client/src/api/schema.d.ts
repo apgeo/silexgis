@@ -11063,7 +11063,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How the queue's lanes, the build steps, the compiler and the build store stand; requires Read on the Jobs domain. Names no cave, repository or person, and answers with builds switched off too. */
+        /** How the queue's lanes, the build steps, the scans' steps, the compiler and the build store stand; requires Read on the Jobs domain. Names no cave, repository or person, and answers with builds switched off too. */
         get: operations["getPipelineQueue"];
         put?: never;
         post?: never;
@@ -18115,6 +18115,7 @@ export interface components {
             /** Format: int32 */
             stepWorkers: number;
             runningSteps: components["schemas"]["PipelineRunningStepDto"][];
+            runningScanSteps: components["schemas"]["PipelineRunningScanStepDto"][];
             compiler: components["schemas"]["PipelineCompilerDto"];
             runners: components["schemas"]["PipelineRunnerDto"][];
             store: components["schemas"]["PipelineStoreDto"];
@@ -18209,6 +18210,15 @@ export interface components {
             networkIsolation: boolean;
             inputProtection: string;
             toolVersion: null | string;
+        };
+        PipelineRunningScanStepDto: {
+            /** Format: int64 */
+            jobId: number;
+            stepId: string;
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            startedAt: string;
         };
         PipelineRunningStepDto: {
             /** Format: int64 */

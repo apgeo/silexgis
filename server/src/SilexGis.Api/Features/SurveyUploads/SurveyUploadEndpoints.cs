@@ -767,7 +767,7 @@ public static partial class SurveyUploadEndpoints
         db.ProcessingJobs.Add(new ProcessingJob
         {
             // A point cloud waits on a worker for minutes to hours, so its run goes on the
-            // long-work lane under a kind of its own; the run itself is the same.
+            // scans' lane under a kind of its own; the run itself is the same.
             Kind = ScanOrigins.IsScan(upload.Source) ? ProcessingJobKinds.PointCloudPipeline : ProcessingJobKinds.SurveyUploadPipeline,
             Payload = JsonSerializer.Serialize(new SurveyUploadPipelinePayload(upload.Id), JsonSerializerOptions.Web),
         });

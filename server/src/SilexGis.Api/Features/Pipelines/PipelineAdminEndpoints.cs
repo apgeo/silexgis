@@ -48,6 +48,7 @@ public static class PipelineAdminEndpoints
 
     public const string LaneGeneral = "general";
     public const string LaneHeavy = "heavy";
+    public const string LaneScans = "scans";
     public const string LaneRenderNode = "render-node";
     public const string LanePipeline = "pipeline";
     public const string LanePublish = "publish";
@@ -59,7 +60,7 @@ public static class PipelineAdminEndpoints
         admin.MapGet("/queue", QueueAsync)
             .WithName("getPipelineQueue")
             .ProducesProblem(StatusCodes.Status403Forbidden)
-            .WithSummary("How the queue's lanes, the build steps, the compiler and the build store stand; requires Read on the Jobs domain. Names no cave, repository or person, and answers with builds switched off too.");
+            .WithSummary("How the queue's lanes, the build steps, the scans' steps, the compiler and the build store stand; requires Read on the Jobs domain. Names no cave, repository or person, and answers with builds switched off too.");
         admin.MapGet("/builds", BuildsAsync)
             .WithName("listPipelineBuildsAdmin")
             .AddEndpointFilter<PipelineEnabledFilter>()
@@ -125,6 +126,7 @@ public static class PipelineAdminEndpoints
             await LanesAsync(db, configuration, now, ct),
             options.EffectiveStepWorkers,
             await RunningStepsAsync(db, ct),
+            await RunningScanStepsAsync(db, ct),
             Compiler(compilerOptions.Value, compiler, turns, now),
             [.. runners.Select(r => new PipelineRunnerDto(
                 r.Name,
@@ -164,6 +166,7 @@ public static class PipelineAdminEndpoints
         [
             (LaneGeneral, JobLane.GeneralFor(configuration)),
             (LaneHeavy, JobLane.TerrainFor(configuration)),
+            (LaneScans, JobLane.Scans),
             (LaneRenderNode, JobLane.RenderNode),
             (LanePipeline, JobLane.Pipeline),
             (LanePublish, JobLane.Publish),
@@ -220,6 +223,14 @@ public static class PipelineAdminEndpoints
                     step.ProgressFraction);
             })];
     }
+
+    /// <summary>The step each scan being processed is in, oldest first.</summary>
+    private static async Task<IReadOnlyList<PipelineRunningScanStepDto>> RunningScanStepsAsync(SilexGisDbContext db, CancellationToken ct) =>
+        await db.ScanStepRuns.AsNoTracking()
+            .Where(r => r.Status == ScanStepRunStatus.Running)
+            .OrderBy(r => r.IssuedAt).ThenBy(r => r.Id)
+            .Select(r => new PipelineRunningScanStepDto(r.JobId, r.StepId, r.Attempt, r.IssuedAt))
+            .ToListAsync(ct);
 
     /// <summary>
     /// The compiler as this application knows it, from what the compiler says of itself: what

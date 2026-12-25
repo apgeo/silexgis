@@ -93,7 +93,7 @@ public class SurveyUploadPipelineHandler(
 
     /// <summary>
     /// The survey archive's kind here; a point cloud's run is queued under a kind of its own so
-    /// that it waits on the long-work lane, and is handled by the same code through
+    /// that it waits on the scans' lane, and is handled by the same code through
     /// <see cref="PointCloudPipelineHandler"/>.
     /// </summary>
     public virtual string Kind => ProcessingJobKinds.SurveyUploadPipeline;

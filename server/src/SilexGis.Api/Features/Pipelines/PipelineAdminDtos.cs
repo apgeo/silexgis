@@ -14,6 +14,7 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <param name="Lanes">The queue's lanes, each with its counts.</param>
 /// <param name="StepWorkers">How many build steps this application runs at once.</param>
 /// <param name="RunningSteps">The build steps running now, by job.</param>
+/// <param name="RunningScanSteps">The steps scans are in now. Answered with repository builds switched off too: scans have nothing to do with them.</param>
 /// <param name="Compiler">The survey compiler and how it is confined.</param>
 /// <param name="Runners">Where build steps run, with what each can hold a step to.</param>
 /// <param name="Store">The build store's space and its limits.</param>
@@ -22,12 +23,13 @@ public sealed record PipelineQueueDto(
     IReadOnlyList<PipelineLaneDto> Lanes,
     int StepWorkers,
     IReadOnlyList<PipelineRunningStepDto> RunningSteps,
+    IReadOnlyList<PipelineRunningScanStepDto> RunningScanSteps,
     PipelineCompilerDto Compiler,
     IReadOnlyList<PipelineRunnerDto> Runners,
     PipelineStoreDto Store);
 
 /// <summary>One lane of the queue.</summary>
-/// <param name="Lane"><c>general</c>, <c>heavy</c>, <c>render-node</c> or <c>pipeline</c>.</param>
+/// <param name="Lane"><c>general</c>, <c>heavy</c>, <c>scans</c>, <c>render-node</c>, <c>pipeline</c>, <c>publish</c> or <c>git-server</c>.</param>
 /// <param name="Queued">Jobs waiting.</param>
 /// <param name="Running">Jobs running.</param>
 /// <param name="OldestQueuedSeconds">How long the oldest waiting job has waited, in seconds; null when none waits.</param>
@@ -43,6 +45,13 @@ public sealed record PipelineLaneDto(string Lane, int Queued, int Running, int? 
 /// <param name="ProgressFraction">How far it says it has got, from 0 to 1.</param>
 public sealed record PipelineRunningStepDto(
     long JobId, int Attempt, string StepType, DateTimeOffset StartedAt, string? ProgressCode, float? ProgressFraction);
+
+/// <summary>A step of a scan's processing under way now. It names the scan's job and nothing of the scan, its cave or its uploader.</summary>
+/// <param name="JobId">The run's job in the queue.</param>
+/// <param name="StepId">The step, by its registry id, such as <c>py3dtiles.tile</c>.</param>
+/// <param name="Attempt">Which try at the step it is, from 1.</param>
+/// <param name="StartedAt">When it was handed to its worker, or begun by the application.</param>
+public sealed record PipelineRunningScanStepDto(long JobId, string StepId, int Attempt, DateTimeOffset StartedAt);
 
 /// <summary>The survey compiler as the application sees it.</summary>
 /// <param name="Mode"><c>none</c>, <c>local</c> or <c>service</c>.</param>

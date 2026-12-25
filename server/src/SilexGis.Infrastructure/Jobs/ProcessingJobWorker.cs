@@ -42,6 +42,14 @@ public abstract class ProcessingJobWorkerBase(
     /// <summary>How this worker polls and sweeps, as configured.</summary>
     protected JobQueueOptions QueueOptions => options;
 
+    /// <summary>
+    /// How many runners a job of this lane may lose before it is given up. A job that takes its
+    /// runner down with it is what the bound is for, and a few tries tell; a lane whose jobs run for
+    /// hours and are taken up where they were allows more, because the application being updated
+    /// while one runs costs it a runner too.
+    /// </summary>
+    protected virtual int MaxLostRunners => JobRetry.MaxAttempts;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var pollSeconds = options.PollSeconds;
@@ -331,7 +339,7 @@ public abstract class ProcessingJobWorkerBase(
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var failed = await JobsSql.ReturnStaleAsync(db, lane, JobRetry.MaxAttempts, InterruptedError, ct);
+        var failed = await JobsSql.ReturnStaleAsync(db, lane, MaxLostRunners, InterruptedError, ct);
         if (failed.Count > 0)
         {
             logger.LogWarning(

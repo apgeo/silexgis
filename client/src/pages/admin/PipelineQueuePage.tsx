@@ -29,6 +29,7 @@ import {
   STEP_TYPES,
   stageText,
 } from '../../components/pipelines/pipelineResources.ts';
+import { SCAN_STEP_LABEL_KEYS } from '../../components/surveyUploads/scanSteps.ts';
 
 /** The refusal of a clean-up asked for while one is queued or running. */
 const SWEEP_IN_PROGRESS_CODE = 'job.sweep_in_progress';
@@ -60,8 +61,8 @@ function formatWait(seconds: number): string {
 }
 
 /**
- * How the queue and the repository builds stand: the queue's lanes, the build steps running, the
- * survey compiler, where steps run, and the build store's space and its limits — and, for a full
+ * How the queue and the repository builds stand: the queue's lanes, the build steps and the steps
+ * of scans running, the survey compiler, where steps run, and the build store's space and its limits — and, for a full
  * administrator, the builds across every cave with the repositories that take the most space.
  *
  * Reading the queue needs the right to read jobs; it names no cave, repository or person. The
@@ -221,6 +222,31 @@ function LanesPanel({ queue }: { queue: PipelineQueue }) {
                 const fraction = step.progressFraction == null ? null : `${Math.round(step.progressFraction * 100)} %`;
                 return [stage, fraction].filter(Boolean).join(' · ') || '—';
               },
+            },
+          ]}
+        />
+        <Typography.Text strong>{t('admin.pipelines.runningScanSteps')}</Typography.Text>
+        <Table
+          size="small"
+          rowKey="jobId"
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          dataSource={queue.runningScanSteps}
+          locale={{ emptyText: t('admin.pipelines.noRunningScanSteps') }}
+          data-testid="pipeline-queue-running-scan-steps"
+          columns={[
+            { title: t('admin.pipelines.job'), dataIndex: 'jobId' },
+            {
+              title: t('admin.pipelines.stepType'),
+              render: (_, step) => {
+                const words = SCAN_STEP_LABEL_KEYS[step.stepId];
+                return words ? t(words) : step.stepId;
+              },
+            },
+            { title: t('admin.pipelines.attempt'), dataIndex: 'attempt' },
+            {
+              title: t('admin.pipelines.started'),
+              render: (_, step) => new Date(step.startedAt).toLocaleString(i18n.language),
             },
           ]}
         />

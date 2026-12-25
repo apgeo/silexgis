@@ -61,6 +61,7 @@ function queue(over: Partial<PipelineQueue> = {}): PipelineQueue {
     lanes: [
       { lane: 'general', queued: 2, running: 1, oldestQueuedSeconds: 45, failedLastDay: 0 },
       { lane: 'heavy', queued: 0, running: 0, oldestQueuedSeconds: null, failedLastDay: 0 },
+      { lane: 'scans', queued: 1, running: 1, oldestQueuedSeconds: 30, failedLastDay: 0 },
       { lane: 'render-node', queued: 0, running: 0, oldestQueuedSeconds: null, failedLastDay: 0 },
       { lane: 'pipeline', queued: 3, running: 1, oldestQueuedSeconds: 600, failedLastDay: 2 },
     ],
@@ -68,6 +69,7 @@ function queue(over: Partial<PipelineQueue> = {}): PipelineQueue {
     runningSteps: [
       { jobId: 91, attempt: 1, stepType: 'therion.compile@3', startedAt: '2026-12-18T10:00:00Z', progressCode: 'compile.waiting', progressFraction: 0.25 },
     ],
+    runningScanSteps: [{ jobId: 92, stepId: 'py3dtiles.tile', attempt: 2, startedAt: '2026-12-18T10:05:00Z' }],
     compiler: {
       mode: 'local',
       available: true,
@@ -179,6 +181,26 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('the builds and queue page', () => {
+  it('shows the step each scan is in, with builds switched off too', () => {
+    state.queue = queue({ enabled: false });
+    const { unmount } = show();
+    expect(within(screen.getByTestId('pipeline-queue-lanes')).getByText('Scans')).toBeTruthy();
+    const scans = screen.getByTestId('pipeline-queue-running-scan-steps');
+    expect(within(scans).getByText('Tiling')).toBeTruthy();
+    expect(within(scans).getByText('92')).toBeTruthy();
+    expect(within(scans).getByText('2')).toBeTruthy();
+    unmount();
+
+    // A step this client has no words for is shown as the server names it; and none, as none.
+    state.queue = queue({ runningScanSteps: [{ jobId: 93, stepId: 'invented.step', attempt: 1, startedAt: '2026-12-18T10:05:00Z' }] });
+    const second = show();
+    expect(within(screen.getByTestId('pipeline-queue-running-scan-steps')).getByText('invented.step')).toBeTruthy();
+    second.unmount();
+    state.queue = queue({ runningScanSteps: [] });
+    show();
+    expect(within(screen.getByTestId('pipeline-queue-running-scan-steps')).getByText('No scan is being processed.')).toBeTruthy();
+  });
+
   it('is refused to an account that may not read jobs', () => {
     state.capabilities = { domains: {}, isFullAdmin: false };
     show();

@@ -257,6 +257,97 @@ public sealed class ScanStepRuns(
                 .SetProperty(r => r.Status, ScanStepRunStatus.Lost)
                 .SetProperty(r => r.FinishedAt, now), ct);
 
+    /// <summary>
+    /// Clears up what runs that are over left behind: a step still open whose job is neither queued
+    /// nor running is called off and closed as lost, and a job directory nothing wants any more is
+    /// called off and removed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A run normally does this itself, and the scan's next run does it for one that was lost. This
+    /// is for the scan nobody runs again, whose recording of many gigabytes would lie in the hand-off
+    /// directory for good, and which may have been deleted since.
+    /// </para>
+    /// <para>
+    /// What is there is listed before the rows are read, and the rows before the jobs. A step's row
+    /// is written before its directory is made and its job is claimed before either, so whatever is
+    /// started while this looks is either not on the list or has its row, and its job, by the time
+    /// they are read. A directory is spared when an open step names it; and, whatever the rows say,
+    /// while a run of its scan is under way — an application from before these rows were kept makes
+    /// directories that no row names, and may still be storing what is in one.
+    /// </para>
+    /// </remarks>
+    public async Task SweepAsync(CancellationToken ct)
+    {
+        var directories = handoff.AllJobDirectories();
+        var open = await db.ScanStepRuns.AsNoTracking()
+            .Where(r => r.Status == ScanStepRunStatus.Running)
+            .ToListAsync(ct);
+        if (directories.Count == 0 && open.Count == 0)
+        {
+            return;
+        }
+
+        var jobIds = open.Select(r => r.JobId).Distinct().ToList();
+        var inHand = await db.ProcessingJobs.AsNoTracking()
+            .Where(j => jobIds.Contains(j.Id)
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
+            .Select(j => j.Id)
+            .ToListAsync(ct);
+        var closed = 0;
+        foreach (var row in open.Where(r => !inHand.Contains(r.JobId)))
+        {
+            if (row.Directory is { } directory)
+            {
+                await handoff.DiscardAsync(handoff.JobDirectory(row.StepId, directory), ct);
+            }
+
+            var now = clock.GetUtcNow();
+            closed += await db.ScanStepRuns
+                .Where(r => r.Id == row.Id && r.Status == ScanStepRunStatus.Running)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.Status, ScanStepRunStatus.Lost)
+                    .SetProperty(r => r.FinishedAt, now), ct);
+        }
+
+        var wanted = open.Where(r => inHand.Contains(r.JobId) && r.Directory is not null)
+            .Select(r => r.Directory!)
+            .ToHashSet(StringComparer.Ordinal);
+        var removed = 0;
+        foreach (var (uploadId, directory) in directories)
+        {
+            // Whether a run is under way is asked for each: calling a job off can take a while, and
+            // an answer from before the last one was called off would be an old one.
+            if (wanted.Contains(Path.GetFileName(directory)) || !Directory.Exists(directory)
+                || (await UnderWayAsync(ct)).Contains(uploadId))
+            {
+                continue;
+            }
+
+            await handoff.DiscardAsync(directory, ct);
+            removed += Directory.Exists(directory) ? 0 : 1;
+        }
+
+        if (closed + removed > 0)
+        {
+            logger.LogInformation(
+                "Cleared up after scan runs that are over: {Closed} step(s) closed, {Removed} job director(ies) removed", closed, removed);
+        }
+    }
+
+    /// <summary>The scans a run of which is being carried out by some process now.</summary>
+    private async Task<HashSet<Guid>> UnderWayAsync(CancellationToken ct)
+    {
+        var running = await db.ProcessingJobs.AsNoTracking()
+            .Where(j => (j.Kind == ProcessingJobKinds.PointCloudPipeline || j.Kind == ProcessingJobKinds.SurveyUploadPipeline)
+                && j.Status == ProcessingJobStatus.Running)
+            .ToListAsync(ct);
+        return [.. running
+            .Select(AbandonedJob.PayloadOf<SurveyUploadPipelinePayload>)
+            .OfType<SurveyUploadPipelinePayload>()
+            .Select(p => p.SurveyUploadId)];
+    }
+
     /// <summary>Removes a closed step's job directory.</summary>
     public void Forget(ScanStepRun row)
     {

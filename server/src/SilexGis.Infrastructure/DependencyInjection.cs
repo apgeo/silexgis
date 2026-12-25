@@ -639,6 +639,10 @@ public static class DependencyInjection
         // for its whole duration.
         services.AddHostedService<TerrainProcessingJobWorker>();
 
+        // Scans have a worker of their own too: a run waits for hours on a program outside this
+        // process, and neither terrain nor imports have to wait for that.
+        services.AddHostedService<Scans.ScanJobWorker>();
+
         // Render jobs are claimed by render nodes over HTTP — machines the operator runs a render
         // worker on — and by no worker of this process. Their lane is looked after by a sweep of
         // its own: leases that ran out, renders stopped while nobody was there, films past keeping.
