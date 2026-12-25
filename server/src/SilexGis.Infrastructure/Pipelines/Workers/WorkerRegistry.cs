@@ -92,6 +92,18 @@ public sealed class WorkerRegistry(SilexGisDbContext db, TimeProvider clock)
             .FirstOrDefaultAsync(w => w.TokenHash == hash && w.RevokedAt == null, ct);
     }
 
+    /// <summary>
+    /// The row of a worker that has already been let in, as it is now; null when it was withdrawn or
+    /// given another token since. What a call is decided on is read here, not taken from its start:
+    /// a claim is held open for many seconds, and an upload lasts minutes.
+    /// </summary>
+    public async Task<PipelineWorker?> CurrentAsync(PipelineWorker worker, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(worker);
+        return await db.PipelineWorkers.AsNoTracking()
+            .FirstOrDefaultAsync(w => w.Id == worker.Id && w.TokenHash == worker.TokenHash && w.RevokedAt == null, ct);
+    }
+
     /// <summary>Every worker, the withdrawn ones last, each group by name.</summary>
     public async Task<IReadOnlyList<PipelineWorker>> ListAsync(CancellationToken ct) =>
         await db.PipelineWorkers.AsNoTracking()

@@ -151,3 +151,22 @@ public sealed class WorkerHelloValidator() : WorkerMessageValidator<WorkerAnnoun
 
     protected override IReadOnlyList<string> Beyond(WorkerAnnouncement message) => TooLarge(message);
 }
+
+/// <summary>A claim: an announcement, small enough to be kept, and how long to wait.</summary>
+public sealed class WorkerClaimValidator() : WorkerMessageValidator<WorkerClaim>(WorkerSchemas.Claim)
+{
+    protected override IReadOnlyList<string> Beyond(WorkerClaim message) => WorkerHelloValidator.TooLarge(message.Announcement());
+}
+
+/// <summary>A sign of life, with no more of the log than one may carry.</summary>
+public sealed class WorkerHeartbeatValidator() : WorkerMessageValidator<WorkerHeartbeat>(WorkerSchemas.Heartbeat)
+{
+    protected override IReadOnlyList<string> Beyond(WorkerHeartbeat message) =>
+        message.Log is { } piece && piece.ByteCount > WorkerProtocol.MaxLogPieceBytes
+            ? [$"/log: is more than {WorkerProtocol.MaxLogPieceBytes} bytes"]
+            : [];
+}
+
+public sealed class WorkerCompleteValidator() : WorkerMessageValidator<WorkerComplete>(WorkerSchemas.Complete);
+
+public sealed class WorkerFailValidator() : WorkerMessageValidator<WorkerFail>(WorkerSchemas.Fail);

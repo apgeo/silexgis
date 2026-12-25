@@ -46,10 +46,7 @@ internal sealed class WorkerGate(IOptions<PipelineWorkerOptions> options, int ma
         var registry = http.RequestServices.GetRequiredService<WorkerRegistry>();
         if (await registry.AuthenticateAsync(AccessKeySchemes.BearerValue(http.Request), http.RequestAborted) is not { } worker)
         {
-            return TypedResults.Problem(
-                detail: "This route needs the token of a build worker, as 'Authorization: Bearer <token>'.",
-                statusCode: StatusCodes.Status401Unauthorized,
-                extensions: new Dictionary<string, object?> { ["code"] = WorkerProtocol.Unauthorized });
+            return WorkerProblems.Of(WorkerProtocol.Unauthorized);
         }
 
         http.Features.Set(worker);

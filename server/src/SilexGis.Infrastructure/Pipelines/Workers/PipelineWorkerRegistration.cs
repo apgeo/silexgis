@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace SilexGis.Infrastructure.Pipelines.Workers;
 
-/// <summary>Build workers: their settings, checked when the application starts, their records, and who may be sent what.</summary>
+/// <summary>Build workers: their settings, checked when the application starts, their records, who may be sent what, and the steps they hold.</summary>
 public static class PipelineWorkerRegistration
 {
     public static IServiceCollection AddPipelineWorkers(this IServiceCollection services)
@@ -16,6 +16,8 @@ public static class PipelineWorkerRegistration
         services.AddScoped<WorkerRegistry>();
         services.AddScoped<WorkerTrust>();
         services.AddScoped<WorkerDownloads>();
+        services.AddScoped<WorkerTasks>();
+        services.AddSingleton<WorkerStepSinks>();
         return services;
     }
 }

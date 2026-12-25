@@ -30,57 +30,18 @@ public sealed class PipelineWorkerTrustTests(PostgresFixture postgres) : IAsyncL
 
     private PipelineRightsWorld world = null!;
 
-    public async ValueTask InitializeAsync() => world = await PipelineRightsWorld.CreateAsync(postgres.ConnectionString, settings: WorkerWorld.On);
+    public async ValueTask InitializeAsync()
+    {
+        world = await PipelineRightsWorld.CreateAsync(postgres.ConnectionString, settings: WorkerWorld.On);
+        await world.ForgetWorkersAsync();
+    }
 
     public async ValueTask DisposeAsync() => await world.DisposeAsync();
 
     [Fact]
     public async Task An_operator_answers_for_the_builds_whose_snapshot_the_route_would_give_them_and_the_switch_for_protected_ones()
     {
-        var places = await world.AddAsync("places", GlobalRoles.Viewer);
-        var cannotPlace = await world.AddAsync("cannotPlace", GlobalRoles.Viewer);
-        var reads = await world.AddAsync("reads", GlobalRoles.Viewer);
-        await world.AddAsync("nothing", GlobalRoles.Viewer);
-        var cannotSignIn = await world.AddAsync("cannotSignIn", GlobalRoles.Viewer);
-
-        var area = await ProtectedAreaAsync();
-        var caves = new Dictionary<string, Guid>
-        {
-            ["open"] = await world.CreateCaveAsync(),
-            ["protected"] = await world.CreateCaveAsync(locationProtected: true),
-            ["protectedByAncestor"] = await CaveUnderAsync(area),
-            ["deleted"] = await world.CreateCaveAsync(),
-        };
-        await world.GrantOnCaveAsync(area,
-            (places.Id, "read, viewExactLocation", "allow"), (reads.Id, "read, viewExactLocation", "allow"),
-            (cannotSignIn.Id, "read, viewExactLocation", "allow"));
-        var builds = new Dictionary<string, Guid>();
-        foreach (var (name, caveId) in caves)
-        {
-            await world.GrantOnCaveAsync(caveId,
-                (places.Id, "read, viewExactLocation", "allow"), (reads.Id, "read, viewExactLocation", "allow"),
-                (cannotPlace.Id, "read", "allow"), (cannotSignIn.Id, "read, viewExactLocation", "allow"));
-            builds[name] = await BuiltAsync(caveId,
-                (places.Id, "read, execute"), (cannotPlace.Id, "read, execute"), (cannotSignIn.Id, "read, execute"), (reads.Id, "read"));
-        }
-
-        (await world.DbAsync(db => db.Features.AsNoTracking().Where(f => f.Id == caves["protectedByAncestor"]).Select(f => f.LocationProtected).SingleAsync()))
-            .ShouldBeFalse("the fixture: this cave is protected by what it lies in, not by its own flag");
-        (await world["owner"].Client.DeleteAsync($"/api/v1/caves/{caves["deleted"]}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        await world.DbAsync(db => db.Users.Where(u => u.Id == cannotSignIn.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, DateTimeOffset.UtcNow.AddDays(1))));
-
-        // What each may hold: every cell, with nothing left to what the code answers.
-        var expected = new Dictionary<string, string[]>
-        {
-            ["admin"] = ["open", "protected", "protectedByAncestor"],
-            ["owner"] = ["open", "protected", "protectedByAncestor"],
-            ["places"] = ["open", "protected", "protectedByAncestor"],
-            ["cannotPlace"] = ["open"],
-            ["reads"] = [],
-            ["nothing"] = [],
-            ["cannotSignIn"] = [],
-        };
+        var (builds, expected, _, _) = await MatrixAsync();
         foreach (var (account, holds) in expected)
         {
             foreach (var (cave, runId) in builds)
@@ -317,6 +278,182 @@ public sealed class PipelineWorkerTrustTests(PostgresFixture postgres) : IAsyncL
             .MayReceiveAsync(Ready(member.Id, exact: true), WorkerWorld.Compile(runId), CancellationToken.None)).Refusal.ShouldBe(WorkerRefusal.None);
 
         reads.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_claim_is_given_exactly_what_the_worker_may_be_sent_and_no_answer_says_what_was_kept_from_it()
+    {
+        var (builds, expected, caves, addresses) = await MatrixAsync();
+        var issued = await world.IssueAsync();
+        using var client = new WorkerClient(world, issued.Token);
+        foreach (var (cave, runId) in builds)
+        {
+            var task = await world.OfferAsync(runId);
+            foreach (var (account, holds) in expected.Append(new("nobody", [])))
+            {
+                foreach (var exact in new[] { false, true })
+                {
+                    await SetAsync(issued.Id, account == "nobody" ? null : world[account].Id, exact);
+                    var refusal = account is "nobody" or "cannotSignIn" ? "operator_missing"
+                        : !holds.Contains(cave) ? "operator_may_not_hold"
+                        : cave is "protected" or "protectedByAncestor" && !exact ? "exact_locations_off"
+                        : null;
+                    var held = await client.ClaimAsync();
+                    (held?.Id == task.Id).ShouldBe(refusal is null, $"{account} of {cave}, let have protected caves: {exact}");
+                    string.Join(' ', WorkerRegistry.NotOfferedOf(await world.WorkerAsync(issued.Id)).Select(n => $"{n.Reason} {n.Count}"))
+                        .ShouldBe(refusal is null ? string.Empty : refusal + " 1", $"{account} of {cave}, {exact}");
+                    if (held is null)
+                    {
+                        continue;
+                    }
+
+                    var row = await world.TaskAsync(task.Id);
+                    row.ProtectedAtClaim.ShouldBe(cave is "protected" or "protectedByAncestor");
+
+                    // And the build's files are its: each cell's downloads are part of what is looked through.
+                    foreach (var sha256 in WorkerOffers.Inputs.Keys)
+                    {
+                        (await client.InputAsync(held, sha256)).StatusCode.ShouldBe(HttpStatusCode.OK);
+                    }
+
+                    await world.DbAsync(db => db.PipelineWorkerTasks.Where(t => t.Id == task.Id)
+                        .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, PipelineWorkerTaskState.Offered).SetProperty(t => t.WorkerId, (Guid?)null)));
+                }
+            }
+
+            await world.DbAsync(db => WorkerTasksSql.CloseAsync(db, task.Id, WorkerTaskClosings.Withdrawn, CancellationToken.None));
+        }
+
+        // Every byte this worker was ever answered, headers too.
+        var answered = client.Answered.ToString();
+        answered.ShouldContain("bd2127646cc9");
+        var names = await world.DbAsync(db => db.Features.IgnoreQueryFilters().Where(f => caves.Values.Contains(f.Id)).Select(f => f.Name).ToListAsync());
+        names.Count.ShouldBe(4);
+        addresses.Count.ShouldBeGreaterThanOrEqualTo(4);
+        foreach (var secret in names.Concat(addresses).Concat(caves.Values.Select(c => c.ToString())).Append("exact_locations_off").Append("may_not_hold"))
+        {
+            secret.ShouldNotBeNullOrWhiteSpace();
+            answered.ShouldNotContain(secret, Case.Insensitive);
+        }
+    }
+
+    [Fact]
+    public async Task What_is_asked_at_the_offer_is_asked_again_at_the_claim_and_at_each_download()
+    {
+        var member = await world.AddAsync("member", GlobalRoles.Viewer);
+        var cave = await world.CreateCaveAsync();
+        await world.GrantOnCaveAsync(cave, (member.Id, "read, viewExactLocation", "allow"));
+        var linkId = await LinkAsync(cave, (member.Id, "read, execute"));
+        var runId = await RunAsync(linkId);
+        var issued = await world.IssueAsync(operatorId: member.Id);
+        using var client = new WorkerClient(world, issued.Token);
+        (await world.HelloAsync(issued.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var task = await world.OfferAsync(runId);
+        (await WaitingAsync()).ShouldBe(1);
+
+        // Protection switched on between the offer and the claim.
+        await ProtectAsync(cave, true);
+        (await WaitingAsync()).ShouldBe(0);
+        (await client.ClaimAsync()).ShouldBeNull();
+        await ProtectAsync(cave, false);
+
+        // The statement about the machine taken back: what it says of itself counts for nothing then.
+        await world.DbAsync(db => db.PipelineWorkers.Where(w => w.Id == issued.Id).ExecuteUpdateAsync(s => s.SetProperty(w => w.SandboxAttested, false)));
+        (await client.ClaimAsync()).ShouldBeNull();
+        WorkerRegistry.NotOfferedOf(await world.WorkerAsync(issued.Id)).ShouldBe([new WorkerNotOffered("sandbox_not_attested", 1)]);
+        await world.DbAsync(db => db.PipelineWorkers.Where(w => w.Id == issued.Id).ExecuteUpdateAsync(s => s.SetProperty(w => w.SandboxAttested, true)));
+
+        // Another thing it announces with the claim counts, not what it said before.
+        var small = WorkerWorld.Announcement();
+        small["waitSeconds"] = 0;
+        small["steps"]![0]!["timeoutSeconds"] = 60;
+        (await client.PostAsync("/claim", null, small)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        WorkerRegistry.NotOfferedOf(await world.WorkerAsync(issued.Id)).ShouldBe([new WorkerNotOffered("limits_too_small", 1)]);
+
+        // Between two files of one task: the second is not served, and the task is taken back.
+        var held = (await client.ClaimAsync()).ShouldNotBeNull();
+        var files = WorkerOffers.Inputs.Keys.ToList();
+        (await client.InputAsync(held, files[0])).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await ProtectAsync(cave, true);
+        (await client.InputAsync(held, files[0])).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var row = await world.TaskAsync(task.Id);
+        (row.State, row.ClosedAs).ShouldBe((PipelineWorkerTaskState.Closed, WorkerTaskClosings.Withdrawn));
+        await ProtectAsync(cave, false);
+        foreach (var answer in new[]
+        {
+            await client.InputAsync(held, files[1]), await client.BeatAsync(held), await client.PutAsync(held, "files/one", "x"), await client.CompleteAsync(held),
+        })
+        {
+            answer.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+            (await PipelineRightsWorld.CodeAsync(answer)).ShouldBe(WorkerProtocol.NotHeld);
+        }
+
+        world.FilesOf(row.AttemptId).ShouldBeEmpty();
+        (await world.DbAsync(db => db.AuditEntries.CountAsync(a => a.EntityType == WorkerDownloadAudit.EntityType && a.EntityId == cave.ToString())))
+            .ShouldBe(1, "one file was served, whatever was asked for");
+
+        async Task<int> WaitingAsync()
+        {
+            using var response = await client.SendAsync(HttpMethod.Get, "/waiting");
+            using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return answer.RootElement.GetProperty("waiting")[0].GetProperty("count").GetInt32();
+        }
+    }
+
+    private Task SetAsync(Guid workerId, Guid? operatorId, bool exact) => world.DbAsync(db => db.PipelineWorkers.Where(w => w.Id == workerId)
+        .ExecuteUpdateAsync(s => s.SetProperty(w => w.OperatorUserId, operatorId).SetProperty(w => w.ExactLocations, exact)));
+
+    /// <summary>
+    /// The accounts and the builds of the matrix: which account may hold the build of which cave, every
+    /// cell said here and nothing left to what the code answers; the caves, and the repositories' addresses.
+    /// </summary>
+    private async Task<(Dictionary<string, Guid> Builds, Dictionary<string, string[]> Expected, Dictionary<string, Guid> Caves, List<string> Addresses)> MatrixAsync()
+    {
+        var places = await world.AddAsync("places", GlobalRoles.Viewer);
+        var cannotPlace = await world.AddAsync("cannotPlace", GlobalRoles.Viewer);
+        var reads = await world.AddAsync("reads", GlobalRoles.Viewer);
+        await world.AddAsync("nothing", GlobalRoles.Viewer);
+        var cannotSignIn = await world.AddAsync("cannotSignIn", GlobalRoles.Viewer);
+
+        var area = await ProtectedAreaAsync();
+        var caves = new Dictionary<string, Guid>
+        {
+            ["open"] = await world.CreateCaveAsync(),
+            ["protected"] = await world.CreateCaveAsync(locationProtected: true),
+            ["protectedByAncestor"] = await CaveUnderAsync(area),
+            ["deleted"] = await world.CreateCaveAsync(),
+        };
+        await world.GrantOnCaveAsync(area,
+            (places.Id, "read, viewExactLocation", "allow"), (reads.Id, "read, viewExactLocation", "allow"),
+            (cannotSignIn.Id, "read, viewExactLocation", "allow"));
+        var builds = new Dictionary<string, Guid>();
+        var addresses = new List<string>();
+        foreach (var (name, caveId) in caves)
+        {
+            await world.GrantOnCaveAsync(caveId,
+                (places.Id, "read, viewExactLocation", "allow"), (reads.Id, "read, viewExactLocation", "allow"),
+                (cannotPlace.Id, "read", "allow"), (cannotSignIn.Id, "read, viewExactLocation", "allow"));
+            builds[name] = await BuiltAsync(caveId,
+                (places.Id, "read, execute"), (cannotPlace.Id, "read, execute"), (cannotSignIn.Id, "read, execute"), (reads.Id, "read"));
+        }
+
+        addresses.AddRange(await world.DbAsync(db => db.PipelineProjects.Select(p => p.RepositoryUrl).ToListAsync()));
+        (await world.DbAsync(db => db.Features.AsNoTracking().Where(f => f.Id == caves["protectedByAncestor"]).Select(f => f.LocationProtected).SingleAsync()))
+            .ShouldBeFalse("the fixture: this cave is protected by what it lies in, not by its own flag");
+        (await world["owner"].Client.DeleteAsync($"/api/v1/caves/{caves["deleted"]}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await world.DbAsync(db => db.Users.Where(u => u.Id == cannotSignIn.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, DateTimeOffset.UtcNow.AddDays(1))));
+
+        return (builds, new Dictionary<string, string[]>
+        {
+            ["admin"] = ["open", "protected", "protectedByAncestor"],
+            ["owner"] = ["open", "protected", "protectedByAncestor"],
+            ["places"] = ["open", "protected", "protectedByAncestor"],
+            ["cannotPlace"] = ["open"],
+            ["reads"] = [],
+            ["nothing"] = [],
+            ["cannotSignIn"] = [],
+        }, caves, addresses);
     }
 
     /// <summary>A worker that wants for nothing but what the question is about.</summary>

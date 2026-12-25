@@ -598,10 +598,10 @@ export const groups = {
     'PipelineDataOutEndToEndTests',
     'GitRemoteTrustTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineGitServerMigrationTests',
     // Build workers: the tables, the settings, who may keep which worker and what each may be
-    // sent, the messages against their schemas and the recorded conversations, and the one rule for
-    // the path of an output.
+    // sent, the messages against their schemas and the recorded conversations, those played against
+    // the routes, and the one rule for the path of an output.
     'PipelineWorkersMigrationTests', 'PipelineWorkerOptionsTests', 'PipelineWorkerAdminTests', 'PipelineWorkerTrustTests',
-    'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
+    'PipelineWorkerApiTests', 'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
   ],
   // The installation's own git server: its settings, the client against a running one, the
   // accounts and tokens made through it and kept in step with the rows, a person's standing
@@ -1070,7 +1070,7 @@ export const crossCutting = {
     'PipelineSlotDocumentTests', 'PipelineSlotLayerTests', 'PipelineSlotModelTests',
     'PipelineSlotProvenanceTests', 'PipelineSlotSheetTests', 'PipelineTemplateTests',
     'PipelineTherionBuildTests', 'PipelineTrialBuildTests', 'PipelineWebhookProtectionTests',
-    'PipelineWorkerTrustTests',
+    'PipelineWorkerApiTests', 'PipelineWorkerTrustTests',
     'PlacePointProtectionTests', 'PlacePointWriteTests', 'PlaceStationProtectionTests',
     'PlaceStationTests', 'PolygonMorphometryTests', 'ProcessingProfileUseTests',
     'ProtectedCaveSlotDocumentTests', 'ProtectionDepthTests', 'PublicTripCachingTests',

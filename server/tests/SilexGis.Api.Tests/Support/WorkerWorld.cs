@@ -50,6 +50,17 @@ internal static class WorkerWorld
         return new Issued(worker.GetProperty("id").GetGuid(), answer.GetProperty("token").GetString()!, worker);
     }
 
+    /// <summary>
+    /// Leaves a database a class shares among its tests as if no test had been there: no worker, no
+    /// task of one, and no step waiting to be run. What waits first is what a claim is given.
+    /// </summary>
+    public static Task ForgetWorkersAsync(this PipelineRightsWorld world) => world.DbAsync(async db =>
+    {
+        await db.PipelineWorkerTasks.ExecuteDeleteAsync();
+        await db.PipelineWorkers.ExecuteDeleteAsync();
+        await db.ProcessingJobs.Where(j => j.Kind == ProcessingJobKinds.PipelineStep).ExecuteDeleteAsync();
+    });
+
     /// <summary>What the shipped worker program announces on an ordinary machine.</summary>
     public static JsonObject Announcement() => (JsonObject)JsonNode.Parse(WorkerProtocol.ToJson(new WorkerAnnouncement(
         WorkerProtocol.Version,
