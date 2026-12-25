@@ -52,7 +52,8 @@ of publishing; **Back to draft** un-announces.
 **An event is answered the way a trip is.** Somebody is asked, each person says yes, no or
 maybe, and if the event sets a number of places the answers decide who is in and who is
 waiting — the same list, in the order people answered, with the organiser free to pick
-somebody out of turn. A limit never refuses an answer.
+somebody out of turn. A limit never refuses an answer. Taking somebody off withdraws their
+invitation and keeps a record of it for whoever runs the event, exactly as on a trip.
 
 Two differences from a trip:
 

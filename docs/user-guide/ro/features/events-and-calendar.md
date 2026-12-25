@@ -53,7 +53,8 @@ apoi **Stabilește o dată nouă**) și **Anulează**. **Anunță** este echival
 **Un eveniment se răspunde la fel ca o tură.** Cineva este întrebat, fiecare spune da, nu sau
 poate, iar dacă evenimentul are un număr de locuri, răspunsurile decid cine intră și cine
 așteaptă — aceeași listă, în ordinea în care au răspuns oamenii, cu organizatorul liber să aleagă
-pe cineva peste rând. O limită nu refuză niciodată un răspuns.
+pe cineva peste rând. O limită nu refuză niciodată un răspuns. Scoaterea cuiva de pe listă îi
+retrage invitația și îi păstrează urma pentru cine organizează evenimentul, exact ca la o tură.
 
 Două diferențe față de o tură:
 

@@ -53,6 +53,10 @@ the feature but not its position, altitude or quality; the earlier shape was not
 change was recorded before large shapes were saved in full; or history cannot put that kind of
 value back at all. The others are still restored.
 
+A trip's and a camp's values are put back through an ordinary save of the record, so they need the
+same right as editing it, and are refused if somebody changed it while you were reading. A trip
+offers its earlier values on its page's **History** tab, and so does a camp.
+
 This is what makes it safe for several people to maintain the same records. A wrong bulk edit
 is a nuisance, not a disaster.
 
@@ -63,6 +67,13 @@ rather than being exposed.
 
 That matters more than it sounds: a change history is exactly the sort of side door through
 which a withheld coordinate escapes, and it is closed.
+
+### Invitations in history
+
+The history of a trip or an event tells you about its invitations what its list tells you, and no
+more. Somebody the list only counts is not named here either, nor is who wrote the entry; and of
+the people you may see, you read the answer that stands now, not the ones it replaced. Whoever may
+correct the trip or the event sees every change.
 
 ### Large shapes are summarised
 

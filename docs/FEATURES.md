@@ -794,8 +794,9 @@ feature and walkthroughs of whole jobs.
   for a report: it is downloaded by somebody signed in who may read the trip. Where the
   installation runs its optional document converter, the same write-up — a trip's or a camp's,
   map included — can be downloaded **as a PDF**: the Word document is passed through the
-  converter inside the request and nothing is stored. Without the converter the button is not
-  offered, and the page's print view is the way to a PDF.
+  converter inside the request and nothing is stored. Without the converter, or while it is not
+  answering, the button is not offered, and the page's print view is the way to a PDF. The words
+  the document says by itself follow its reader's language, English or Romanian.
   A club can write **its own layout** for the document: download the standard one, which is a short
   text file that explains itself in its own comments, edit it, upload it, and choose it. A layout can
   only ask for things the reader was already given, and a line whose contents turn out to be empty
@@ -829,6 +830,10 @@ feature and walkthroughs of whole jobs.
   trip's text is exactly what that trip's own write-up would show the same reader, decided in one
   place for both documents, so a camp's write-up can never print what a trip's withholds; the copy
   filed against the camp carries each trip only as any account may read it.
+- **Taking somebody off a trip's or an event's list keeps the record of it.** The invitation is
+  withdrawn rather than erased: the person no longer counts and is no longer reminded, and whoever
+  runs the trip or the event still sees that they were asked, when they were taken off and what
+  they had answered, and can ask them again.
 - **Tags, saved & shareable map views**, and **multi-window** pop-out panels. A shared view's
   link opens for somebody with no account over the background it was saved with and — if the view
   had them on — the cave entrances and surface features that are public in their own right, only

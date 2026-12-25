@@ -90,6 +90,12 @@ Fără: *„n vin. Această tură nu are limită de participanți."*
 Cineva de pe listă despre care nu ai voie să fii informat este **numărat, nu numit**: *„n pe
 listă, care nu îți sunt arătați."*
 
+**Scoaterea cuiva de pe listă îi retrage invitația; nu o șterge.** Persoana nu mai este numărată,
+nu mai primește mementouri, iar locul pe care îl ținea trece la următorul. Cine poate corecta tura
+o vede în continuare la *Scoși de pe listă*, cu ziua și cu răspunsul pe care îl dăduse — așa că „invitat și
+a spus nu” și „niciodată invitat” rămân lucruri diferite — și o poate întreba iar cu **Invită din nou**,
+ceea ce o ia de la capăt, fără răspuns. Toți ceilalți pur și simplu nu o mai văd pe listă.
+
 ### Transformarea răspunsurilor într-o echipă
 
 **Trece aceste persoane în tură** transformă pe toți cei care dețin un loc în oameni care au fost
@@ -291,11 +297,17 @@ Vezi [Liste de verificare și apelul de urgență](checklists-and-callout.md#ape
 - **Descărcarea conține o hartă a turei** — vezi mai jos. Schița rămâne scrisă și în cuvinte,
   lângă hartă.
 - **Nicio adresă publică.** Un raport se descarcă de cineva autentificat care poate citi tura.
+- **În limba ta.** Cuvintele pe care documentul le spune de la sine — titlurile modelului
+  standard, numărătorile, rândurile care spun ce lasă deoparte copia sau a cui vedere este — sunt
+  în engleză sau în română, după cum folosești aplicația. O copie clasată pe tură este în limba
+  celui care a clasat-o. Ce au scris oamenii rămâne așa cum au scris, la fel și formulările unui
+  model făcut de club. Cele două limbi spun aceleași lucruri: niciuna nu îți spune mai mult decât
+  cealaltă.
 - **Ca PDF, acolo unde instalarea îl poate produce.** Dacă cine administrează instalarea a
   pornit convertorul de documente, **Descarcă PDF** apare lângă **Descarcă documentul** și îți dă
   același raport — același model, aceeași hartă — ca PDF. Nimic din el nu se păstrează pe
-  server. Dacă butonul lipsește, instalarea nu rulează convertorul: folosește **Tipărește** și
-  alege *Salvează ca PDF* în browser. Dacă convertorul nu răspunde, pagina o spune; încearcă
+  server. Dacă butonul lipsește, instalarea nu rulează convertorul sau convertorul nu răspunde în
+  acest moment: folosește **Tipărește** și alege *Salvează ca PDF* în browser. Dacă convertorul nu răspunde, pagina o spune; încearcă
   din nou sau ia documentul Word. Copia **clasată pe tură** este întotdeauna un document
   Word, pentru că pe acela îl editează clubul ulterior.
 

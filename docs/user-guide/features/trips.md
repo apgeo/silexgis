@@ -90,6 +90,12 @@ Without: *"n coming. This trip sets no limit on how many."*
 Somebody on the list you may not be told about is **counted, not named**: *"n on the list,
 not shown to you."*
 
+**Taking somebody off the list withdraws their invitation; it does not erase it.** They no longer
+count, get no reminders, and a place they held goes to the next in line. Whoever may correct the
+trip still sees them under *Taken off the list*, with the day and the answer they had given — so "asked,
+and said no" and "never asked" stay different things — and can **Ask again**, which starts them
+afresh as not answered. Everybody else simply no longer sees them on the list.
+
 ### Turning answers into a roster
 
 **Write these people onto the trip** turns everybody holding a place into people who were
@@ -287,11 +293,17 @@ See [Checklists and the callout](checklists-and-callout.md#the-callout).
 - **The download carries a map of the trip** — see below. The sketch is still written out in
   words beside it.
 - **No public address.** A report is downloaded by somebody signed in who may read the trip.
+- **In your language.** The words the document says by itself — the standard layout's headings,
+  the counts, the lines saying what the copy leaves out or whose view it is — are in English or
+  Romanian, as you use the application. A copy filed against the trip is in the language of
+  whoever filed it. What people wrote stays as they wrote it, and so does the wording of a layout
+  your club made. The two languages say the same things: neither tells you more than the other.
 - **As a PDF, where your installation can make one.** If whoever runs your installation has
   switched on its document converter, **Download PDF** sits beside **Download document** and
   gives you the same write-up — same layout, same map — as a PDF. Nothing is kept of it on the
-  server. If the button is not there, your installation does not run the converter: use
-  **Print** and choose *Save as PDF* in the browser instead. If the converter does not answer,
+  server. If the button is not there, your installation does not run the converter, or the
+  converter is not answering at the moment: use **Print** and choose *Save as PDF* in the browser
+  instead. If the converter does not answer,
   the page says so; try again, or take the Word document. The copy **filed against the trip**
   is always a Word document, because that is the one a club edits afterwards.
 
