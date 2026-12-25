@@ -13559,7 +13559,7 @@
       "sandboxNote": "Note",
       "sandboxNoteHelp": "What you know of the machine and who looks after it. Everybody who may read the settings sees it.",
       "protected": "Protected caves",
-      "protectedHelp": "This machine will be sent the survey files of caves whose location is protected — for the caves its operator may open. Files it has received cannot be taken back.",
+      "protectedHelp": "This machine will be sent the survey files of caves whose location is protected — for the caves the person who answers for it may open. Files it has received cannot be taken back.",
       "protectedConfirm": "Let this machine have protected caves?",
       "protectedOk": "Let it have them",
       "onDemand": "Started on demand",
