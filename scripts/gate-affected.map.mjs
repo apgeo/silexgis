@@ -571,7 +571,7 @@ export const groups = {
     // The release a build records, the builds a held release keeps, and the routes of releases:
     // "latest" per target and output, the route itself, and two releases compared.
     'PipelineReleaseTests', 'PipelineRetentionReleaseTests', 'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests',
-    'PipelineReleaseCompareTests',
+    'PipelineReleaseCompareTests', 'PipelineReleaseFiguresTests',
     // The writers of a publication: the slot's model and document, a protected cave's document,
     // the survey version a publication makes, the cave record's figures, a model the reader could
     // not read, and the routes of slots and of what a slot's entity was published from.
@@ -647,7 +647,7 @@ export const groups = {
   // settling after it, and the compile service with path mode.
   compiler: [
     'CompileConfinementTests', 'CompileEpochTests', 'CompileLauncherTests', 'CompileTurnsTests', 'LayoutTexInputTests',
-    'LocalSurveyCompilerSettlingTests', 'RunSizeWatchTests', 'TherionIniTests', 'TherionCompileTwiceTests',
+    'LocalSurveyCompilerProgressTests', 'LocalSurveyCompilerSettlingTests', 'RunSizeWatchTests', 'TherionIniTests', 'TherionCompileTwiceTests',
     'SandboxedTherionRunnerTests', 'SurveyUploadTherionTests', 'TherionCompileStepRunnerTests',
     'TherionServiceTests', 'TherionServicePathModeTests', 'TherionServiceSecretTests', 'ServiceSurveyCompilerTests',
     'ServiceSurveyCompilerPathModeTests', 'PipelineSharedSweepTests', 'OptionsDocumentationTests',
