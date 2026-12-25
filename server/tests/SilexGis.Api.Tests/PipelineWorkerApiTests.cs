@@ -396,6 +396,57 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
     }
 
     [Fact]
+    public async Task A_worker_has_two_claims_held_open_and_one_more_is_answered_at_once_with_nothing()
+    {
+        var (_, runId) = await BuiltAsync();
+        var issued = await world.IssueAsync();
+        using var client = new WorkerRoutes(world, issued.Token);
+        using var other = new WorkerRoutes(world, (await world.IssueAsync()).Token);
+        await world.DbAsync(db => db.PipelineWorkers.Where(w => w.Id == issued.Id).ExecuteUpdateAsync(s => s.SetProperty(w => w.MaxConcurrent, 8)));
+        var claims = world.Factory.Services.GetRequiredService<WorkerHeldClaims>();
+        var held = new[] { client.ClaimAsync(waitSeconds: 20), client.ClaimAsync(waitSeconds: 20) };
+        await UntilAsync(() =>
+        {
+            using var place = claims.TryHold(issued.Id);
+            return Task.FromResult(place is null);
+        });
+
+        var asked = System.Diagnostics.Stopwatch.StartNew();
+        (await client.ClaimAsync(waitSeconds: 20)).ShouldBeNull();
+        asked.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(15));
+        held.ShouldAllBe(c => !c.IsCompleted);
+
+        // Nobody else's place is taken, and the two are given what comes.
+        var elsewhere = other.ClaimAsync(waitSeconds: 1);
+        (await elsewhere).ShouldBeNull();
+        await world.OfferAsync(runId);
+        await world.OfferAsync(runId);
+        (await Task.WhenAll(held)).ShouldAllBe(t => t != null);
+
+        // And their places are free again.
+        using var one = claims.TryHold(issued.Id);
+        using var two = claims.TryHold(issued.Id);
+        one.ShouldNotBeNull();
+        two.ShouldNotBeNull();
+        claims.TryHold(issued.Id).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Steps_a_worker_is_not_let_have_do_not_stand_before_the_one_it_may()
+    {
+        var (_, runId) = await BuiltAsync();
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
+        for (var i = 0; i < WorkerTasks.TasksLookedAt; i++)
+        {
+            await world.OfferAsync(runId);
+        }
+
+        await world.DbAsync(db => db.PipelineWorkerTasks.ExecuteUpdateAsync(s => s.SetProperty(t => t.Capability, "invented")));
+        var task = await world.OfferAsync(runId);
+        (await client.ClaimAsync()).ShouldNotBeNull().Id.ShouldBe(task.Id);
+    }
+
+    [Fact]
     public async Task An_output_that_cannot_be_put_in_place_is_refused_for_good_and_a_full_disk_is_not_that()
     {
         var (_, runId) = await BuiltAsync();

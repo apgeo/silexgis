@@ -61,6 +61,7 @@ public sealed class WorkerTasks(
     WorkerTrust trust,
     WorkerDownloads downloads,
     WorkerStepSinks sinks,
+    WorkerHeldClaims claims,
     PipelineArtefactStore store,
     IOptions<PipelineWorkerOptions> options,
     IOptions<PipelineOptions> pipeline,
@@ -101,7 +102,8 @@ public sealed class WorkerTasks(
     /// The worker is read again at each look and judged as it is then; the rights of the account that
     /// answers for it are read once, at the call's start, unless the worker is given another account
     /// meanwhile. What it announces with this call is what counts, not what another process of the
-    /// same worker said since.
+    /// same worker said since. A worker has at most <see cref="WorkerHeldClaims.Most"/> claims held
+    /// open; one more is answered at once, with nothing.
     /// </remarks>
     public async Task<WorkerAnswer<WorkerTaskOffer>> ClaimAsync(
         PipelineWorker worker, WorkerAnnouncement announcement, int waitSeconds, CancellationToken ct)
@@ -111,6 +113,12 @@ public sealed class WorkerTasks(
         var caller = new Caller(worker, worker.Announcement, null, null);
         caller = caller with { Operator = await trust.OperatorAsync(worker, ct), OperatorFor = worker.OperatorUserId };
         var hold = TimeSpan.FromSeconds(Math.Clamp(waitSeconds, 0, options.Value.ClaimHoldSeconds));
+        using var held = hold > TimeSpan.Zero ? claims.TryHold(worker.Id) : null;
+        if (hold > TimeSpan.Zero && held is null)
+        {
+            return new WorkerAnswer<WorkerTaskOffer>(null);
+        }
+
         var started = clock.GetTimestamp();
         while (true)
         {

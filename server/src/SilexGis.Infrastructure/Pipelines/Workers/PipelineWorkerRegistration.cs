@@ -19,6 +19,7 @@ public static class PipelineWorkerRegistration
         services.AddScoped<WorkerDownloads>();
         services.AddScoped<WorkerTasks>();
         services.AddSingleton<WorkerStepSinks>();
+        services.AddSingleton<WorkerHeldClaims>();
 
         // By its own type and not as a step runner: it is not one of this installation's, and only
         // the router hands it a step.
