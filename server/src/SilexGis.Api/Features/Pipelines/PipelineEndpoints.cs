@@ -299,6 +299,7 @@ public static class PipelineEndpoints
         GitServerBootstrap gitBootstrap,
         HostedRepositories hostedRepositories,
         HostedRepositoryGenerations generations,
+        GitServerAccessSync gitAccess,
         IGitServer gitServerClient,
         GitServerSyncQueue gitSync,
         TimeProvider clock,
@@ -393,6 +394,11 @@ public static class PipelineEndpoints
         }
 
         await PipelineHostedSource.LinkedAsync(project, db, gitServerClient, gitSync, generations, clock, ct);
+        if (madeRepository)
+        {
+            await gitAccess.AdmitMakerAsync(project.HostedRepository!, ctx.UserId, ct);
+        }
+
         return TypedResults.Created(
             $"/api/v1/pipeline-projects/{project.Id}",
             await AnswerAsync(db, access, protection, settings, ctx, await userAccessor.GetAsync(ct), project, cave, shares, ct));

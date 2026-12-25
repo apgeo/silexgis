@@ -55,6 +55,44 @@ public sealed class HostedLinkTests(PostgresFixture postgres) : IAsyncLifetime, 
     }
 
     [Fact]
+    public async Task Whoever_makes_a_repository_may_push_to_it_when_the_request_returns_and_nobody_else_is_added_by_it()
+    {
+        await world.Rights.AddAsync("helper", GlobalRoles.Editor);
+        await world.GitAccountAsync("owner");
+        await world.GitAccountAsync("helper");
+        var cave = await world.Rights.CreateCaveAsync();
+        var repository = world.Unique("first-push");
+
+        await world.HostedLinkAsync(cave, repository);
+
+        // No reconciliation has run: it is only queued.
+        (await world.LevelAsync(repository, "owner")).ShouldBe(GitCollaboration.Write);
+        (await world.PushersAsync(repository)).ShouldNotBeNull().Count.ShouldBe(1);
+        (await world.Server.ListCollaboratorsAsync(repository, None)).Count.ShouldBe(1);
+        (await world.QueuedRunsAsync()).ShouldBe(1);
+
+        // The run leaves the maker as the request did.
+        await world.SyncAsync();
+        (await world.LevelAsync(repository, "owner")).ShouldBe(GitCollaboration.Write);
+    }
+
+    [Fact]
+    public async Task A_maker_the_server_could_not_let_in_at_once_is_let_in_by_the_run()
+    {
+        await world.GitAccountAsync("owner");
+        var cave = await world.Rights.CreateCaveAsync();
+        var repository = world.Unique("later");
+        world.Server.Failing[nameof(IGitServer.SetCollaboratorAsync)] = GitServerFailure.Unreachable;
+
+        await world.HostedLinkAsync(cave, repository);
+        (await world.LevelAsync(repository, "owner")).ShouldBe(GitCollaboration.None);
+
+        world.Server.Failing.Clear();
+        await world.SyncAsync();
+        (await world.LevelAsync(repository, "owner")).ShouldBe(GitCollaboration.Write);
+    }
+
+    [Fact]
     public async Task Attaching_is_404_without_edit_source_on_a_link_that_builds_the_repository_and_for_a_name_nobody_builds()
     {
         // Not on the club's roster: what the reader holds on the link is what its rules give.
