@@ -144,6 +144,7 @@ internal static class ExpeditionReportEndpoints
         IDocumentWriter writer,
         ContentIntake intake,
         UploadIngestService ingest,
+        DocumentWriteService documents,
         IFileStore fileStore,
         CancellationToken ct)
     {
@@ -189,51 +190,68 @@ internal static class ExpeditionReportEndpoints
         using var bytes = new MemoryStream(built.Bytes!);
         var content = await intake.FromStreamAsync(bytes, built.FileName!, writer.ContentType, ct);
 
-        // Allowed to be a duplicate on purpose: the document is built from fixed metrics and is
-        // byte-identical when nothing about the camp changed, and regenerating an unchanged
-        // write-up must file a report rather than quietly refuse one.
-        var outcome = await ingest.RecordAsync(
-            content,
-            built.FileName!,
-            ctx,
-            new UploadDestination(
-                AttachEntityType: AttachedEntityType.Expedition,
-                AttachEntityId: id,
-                AttachRole: AttachmentRole.Report),
-            null,
-            allowDuplicate: true,
-            ct);
-
-        if (outcome.Outcome != UploadItemOutcome.Stored || outcome.Content is null)
+        // The next version of the write-up filed before, where that is still only ours to replace;
+        // a document of its own otherwise. Its earlier versions go on saying what they said, so who
+        // may open them is decided where every file is, and not by who may change the camp.
+        var filed = await GeneratedWriteUps.FileAsNextVersionAsync(
+            db, documents, id, ctx.UserId, await GeneratedOnAsync(db, id, ct), content, ct);
+        if (filed is null)
         {
-            // Bytes land before the write path decides whether they belong to a document at all;
-            // anything that did not become one takes its bytes back out.
-            await fileStore.DeleteAsync(content.StoragePath, CancellationToken.None);
-            return ApiProblems.BadRequest(
-                "expedition.report_not_stored", outcome.Reason ?? "The report could not be stored.");
+            // Allowed to be a duplicate on purpose: the document is built from fixed metrics and is
+            // byte-identical when nothing about the camp changed, and regenerating an unchanged
+            // write-up must file a report rather than quietly refuse one.
+            var outcome = await ingest.RecordAsync(
+                content,
+                built.FileName!,
+                ctx,
+                new UploadDestination(
+                    AttachEntityType: AttachedEntityType.Expedition,
+                    AttachEntityId: id,
+                    AttachRole: AttachmentRole.Report),
+                null,
+                allowDuplicate: true,
+                ct);
+
+            if (outcome.Outcome != UploadItemOutcome.Stored || outcome.Content is null)
+            {
+                // Bytes land before the write path decides whether they belong to a document at all;
+                // anything that did not become one takes its bytes back out.
+                await fileStore.DeleteAsync(content.StoragePath, CancellationToken.None);
+                return ApiProblems.BadRequest(
+                    "expedition.report_not_stored", outcome.Reason ?? "The report could not be stored.");
+            }
+
+            filed = outcome.Content;
         }
+
+        GeneratedWriteUps.MarkVersion(db, filed);
 
         // Only what this endpoint produced before, recognised by the name it gives its own output.
         // A club's own written report sits in the same slot and is left exactly where it is:
         // producing a document is not a licence to remove one nobody was asked about.
-        var prefix = ExpeditionReportNaming.GeneratedPrefix(id);
-        var superseded = await db.Attachments
-            .Where(a => a.EntityType == AttachedEntityType.Expedition
-                && a.EntityId == id
-                && a.Role == AttachmentRole.Report
-                && a.FileId != outcome.Content.File.Id
-                && db.StoredFiles.Any(f => f.Id == a.FileId && f.OriginalName.StartsWith(prefix)))
-            .ToListAsync(ct);
+        var superseded = (await GeneratedOnAsync(db, id, ct)).Where(a => a.FileId != filed.File.Id).ToList();
 
         // Taken off the camp and kept: the document stays with whoever holds it, and goes on
         // saying which camp it is of, because it still describes the caves that camp's trips name.
         await GeneratedWriteUps.MarkAsync(
-            db, id, [outcome.Content.File.Id, .. superseded.Select(a => a.FileId)], ct);
+            db, id, [filed.File.Id, .. superseded.Select(a => a.FileId)], ct);
         db.Attachments.RemoveRange(superseded);
         await db.SaveChangesAsync(ct);
 
         return TypedResults.Ok(new ExpeditionReportSavedDto(
-            outcome.DocumentId ?? Guid.Empty, outcome.Content.File.Id, built.FileName!));
+            filed.Version.DocumentId, filed.File.Id, built.FileName!));
+    }
+
+    /// <summary>The write-ups this route filed on the camp and that hang there now, tracked.</summary>
+    private static Task<List<Attachment>> GeneratedOnAsync(SilexGisDbContext db, Guid campId, CancellationToken ct)
+    {
+        var prefix = ExpeditionReportNaming.GeneratedPrefix(campId);
+        return db.Attachments
+            .Where(a => a.EntityType == AttachedEntityType.Expedition
+                && a.EntityId == campId
+                && a.Role == AttachmentRole.Report
+                && db.StoredFiles.Any(f => f.Id == a.FileId && f.OriginalName.StartsWith(prefix)))
+            .ToListAsync(ct);
     }
 
     /// <summary>The bytes of a write-up, or the refusal the camp's own read would have given.</summary>

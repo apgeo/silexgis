@@ -351,6 +351,13 @@ your own, under a heading of your choosing (`heading: Followed underground`, the
 - **A removed report is not printed.** The journal is the log as it stands when the document is
   made: a report removed *after* a copy was filed is still in that copy, until the write-up is
   filed again.
+- **Filing the write-up again makes a new version of the same document**, for a trip and for a camp.
+  Readers of the trip open the new version. The earlier ones stay under the document's versions for
+  its owner and for administrators, not for everybody who may edit the trip, because they still name
+  whatever the trip named then. The new write-up is a separate document instead when the one before
+  it is no longer just the application's copy: somebody uploaded their own version of it, shared it
+  or opened it to more people, put it in a cabinet, an album or on something else, or it was filed by
+  another person.
 - **On a trip that was never followed, the line prints nothing**, and a heading left with nothing
   under it disappears with it.
 - **A very long log is cut short, and the document says by how much**: how many reports it

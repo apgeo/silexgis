@@ -829,6 +829,8 @@ feature and walkthroughs of whole jobs.
   the filed copy and write the trip up again, which names no station it may not. Withdrawing those
   copies by itself was built and then switched off, judged more machinery than it buys, and is to
   be looked at again.
+  Filing a write-up again makes a new version of the same document; the earlier versions stay with
+  its owner and administrators, and a copy somebody edited or shared is left alone.
   **A camp writes itself up too**, as one document over the trips it gathered — day by day, team by
   team, in a layout of its own kind — and it carries **what each trip wrote about itself**: the
   trip's account, its results and the answers on its form, under the trip's date and title. Each

@@ -360,6 +360,13 @@ pune cuvântul într-un model propriu, sub un titlu ales de tine
 - **Un raport scos nu este tipărit.** Jurnalul este cel din momentul în care este făcut
   documentul: un raport scos *după* ce o copie a fost clasată rămâne în copia aceea, până când
   raportul turei este clasat din nou.
+- **Clasarea din nou a raportului face o versiune nouă a aceluiași document**, la o tură ca și la o
+  tabără. Cine citește tura deschide versiunea nouă. Cele dinainte rămân la versiunile documentului
+  pentru proprietarul lui și pentru administratori, nu pentru oricine poate modifica tura, fiindcă
+  numesc în continuare tot ce numea tura atunci. Raportul nou este un document separat atunci când
+  cel dinainte nu mai este doar copia făcută de aplicație: cineva a încărcat o versiune proprie, l-a
+  partajat sau l-a deschis mai multor persoane, l-a pus într-un dulap, într-un album sau pe altceva,
+  ori l-a clasat altă persoană.
 - **La o tură care nu a fost urmărită, rândul nu tipărește nimic**, iar un titlu rămas fără nimic
   sub el dispare odată cu el.
 - **Un jurnal foarte lung este scurtat, iar documentul spune cu cât**: câte rapoarte a tipărit și

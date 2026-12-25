@@ -79,7 +79,12 @@ public static partial class FileEndpoints
         // The write rule is the document's own, evaluated against the file that document
         // currently serves — the row attachments point at — whichever of its files was named.
         var subject = await DocumentQueries.FileSubjectAsync(db, id, ct);
-        if (subject is null || !await DocumentAccessRules.CanWriteFileAsync(db, access, ctx, subject, ct))
+        // The answer carries a delivery address, so a superseded revision is asked about as on a read.
+        if (subject is null
+            || !await DocumentAccessRules.CanWriteFileAsync(db, access, ctx, subject, ct)
+            || (!subject.Version.IsCurrent
+                && !await DocumentAccessRules.CanReadSupersededAsync(
+                    db, access, ctx, subject.Document, subject.CurrentFile, ct)))
         {
             return ApiProblems.NotFound("file.not_found"); // existence not disclosed to non-writers
         }

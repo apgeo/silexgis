@@ -279,6 +279,7 @@ internal static class TripReportEndpoints
         IDocumentWriter writer,
         ContentIntake intake,
         UploadIngestService ingest,
+        DocumentWriteService documents,
         IFileStore fileStore,
         ITripTrackingJournal tracking,
         ITripSurveyStations surveyStations,
@@ -346,57 +347,71 @@ internal static class TripReportEndpoints
         using var bytes = new MemoryStream(built.Bytes!);
         var content = await intake.FromStreamAsync(bytes, built.FileName!, writer.ContentType, ct);
 
-        // Allowed to be a duplicate on purpose: the document is built from fixed metrics and is
-        // byte-identical when nothing about the trip changed, and regenerating an unchanged
-        // write-up must file a report rather than quietly refuse one.
-        var outcome = await ingest.RecordAsync(
-            content,
-            built.FileName!,
-            ctx,
-            new UploadDestination(
-                AttachEntityType: AttachedEntityType.TripLog,
-                AttachEntityId: id,
-                AttachRole: AttachmentRole.Report),
-            null,
-            allowDuplicate: true,
-            ct);
-
-        if (outcome.Outcome != UploadItemOutcome.Stored || outcome.Content is null)
+        // The next version of the write-up filed before, where that is still only ours to replace;
+        // a document of its own otherwise. Its earlier versions go on saying what they said, so who
+        // may open them is decided where every file is, and not by who may change the trip.
+        var filed = await GeneratedWriteUps.FileAsNextVersionAsync(
+            db, documents, id, ctx.UserId, await GeneratedOnAsync(db, id, ct), content, ct);
+        if (filed is null)
         {
-            // Bytes land before the write path decides whether they belong to a document at all;
-            // anything that did not become one takes its bytes back out.
-            await fileStore.DeleteAsync(content.StoragePath, CancellationToken.None);
-            return ApiProblems.BadRequest(
-                "trip_log.report_not_stored", outcome.Reason ?? "The report could not be stored.");
+            // Allowed to be a duplicate on purpose: the document is built from fixed metrics and is
+            // byte-identical when nothing about the trip changed, and regenerating an unchanged
+            // write-up must file a report rather than quietly refuse one.
+            var outcome = await ingest.RecordAsync(
+                content,
+                built.FileName!,
+                ctx,
+                new UploadDestination(
+                    AttachEntityType: AttachedEntityType.TripLog,
+                    AttachEntityId: id,
+                    AttachRole: AttachmentRole.Report),
+                null,
+                allowDuplicate: true,
+                ct);
+
+            if (outcome.Outcome != UploadItemOutcome.Stored || outcome.Content is null)
+            {
+                // Bytes land before the write path decides whether they belong to a document at all;
+                // anything that did not become one takes its bytes back out.
+                await fileStore.DeleteAsync(content.StoragePath, CancellationToken.None);
+                return ApiProblems.BadRequest(
+                    "trip_log.report_not_stored", outcome.Reason ?? "The report could not be stored.");
+            }
+
+            filed = outcome.Content;
         }
+
+        GeneratedWriteUps.MarkVersion(db, filed);
 
         // Only what this endpoint produced before. A club's own written report sits in the same
         // slot, and it is reachable through the trip and nowhere else — taking it off the trip
         // would leave nobody but whoever uploaded it able to find it again, silently, because
         // somebody else generated a write-up.
-        var inSlot = await (
-            from attachment in db.Attachments
-            join file in db.StoredFiles on attachment.FileId equals file.Id
-            where attachment.EntityType == AttachedEntityType.TripLog
-                && attachment.EntityId == id
-                && attachment.Role == AttachmentRole.Report
-                && attachment.FileId != outcome.Content.File.Id
-            select new { Attachment = attachment, file.OriginalName })
-            .ToListAsync(ct);
-        var superseded = inSlot
-            .Where(row => TripReportNaming.IsGenerated(id, row.OriginalName))
-            .Select(row => row.Attachment)
-            .ToList();
+        var superseded = (await GeneratedOnAsync(db, id, ct)).Where(a => a.FileId != filed.File.Id).ToList();
 
         // Taken off the trip and kept: the document stays with whoever holds it, and goes on
         // saying which trip it is of, because it still describes the caves that trip names.
         await GeneratedWriteUps.MarkAsync(
-            db, id, [outcome.Content.File.Id, .. superseded.Select(a => a.FileId)], ct);
+            db, id, [filed.File.Id, .. superseded.Select(a => a.FileId)], ct);
         db.Attachments.RemoveRange(superseded);
         await db.SaveChangesAsync(ct);
 
         return TypedResults.Ok(new TripReportSavedDto(
-            outcome.DocumentId ?? Guid.Empty, outcome.Content.File.Id, built.FileName!));
+            filed.Version.DocumentId, filed.File.Id, built.FileName!));
+    }
+
+    /// <summary>The write-ups this route filed on the trip and that hang there now, tracked.</summary>
+    private static async Task<List<Attachment>> GeneratedOnAsync(SilexGisDbContext db, Guid tripId, CancellationToken ct)
+    {
+        var inSlot = await (
+            from attachment in db.Attachments
+            join file in db.StoredFiles on attachment.FileId equals file.Id
+            where attachment.EntityType == AttachedEntityType.TripLog
+                && attachment.EntityId == tripId
+                && attachment.Role == AttachmentRole.Report
+            select new { Attachment = attachment, file.OriginalName })
+            .ToListAsync(ct);
+        return [.. inSlot.Where(row => TripReportNaming.IsGenerated(tripId, row.OriginalName)).Select(row => row.Attachment)];
     }
 
     /// <summary>The bytes of a write-up, or the refusal the trip's own read would have given.</summary>
