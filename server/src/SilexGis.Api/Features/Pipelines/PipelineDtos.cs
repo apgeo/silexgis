@@ -15,7 +15,7 @@ namespace SilexGis.Api.Features.Pipelines;
 
 /// <summary>Whether repository builds are offered here, and what a build has to work with.</summary>
 /// <param name="Enabled">Whether builds are offered at all; when not, every other pipeline route answers not-found.</param>
-/// <param name="CompilerAvailable">Whether builds are compiled; without a compiler, or with one that runs unsandboxed, they are archived only.</param>
+/// <param name="CompilerAvailable">Whether builds are compiled, here or by a build worker; without either, or with a compiler that runs unsandboxed, they are archived only.</param>
 /// <param name="PollMinutes">How often watched branches are looked at, in minutes; zero when nothing is watched.</param>
 /// <param name="LocalRepositories">Whether a repository may be named by a path on the server.</param>
 /// <param name="FileSchema">The name the pipeline file's JSON Schema is served under, at <c>/api/v1/pipelines/schema/{name}</c>.</param>

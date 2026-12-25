@@ -220,6 +220,8 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         var (guardedLink, guardedRun) = await QueuedAsync(await world.CreateCaveAsync(locationProtected: true));
         own.IsAvailable = false;
         (await StateAsync(openLink)).ShouldBe((false, false, null), "no worker, the usual warning");
+        (await StateAsync(null)).ShouldBe((false, false, null));
+        (await CompilesAsync()).ShouldBeFalse();
         var worker = await WorkerAsync();
         foreach (var prefer in new[] { WorkerPreference.Local, WorkerPreference.Workers })
         {
@@ -227,7 +229,8 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
             own.IsAvailable = false;
             (await StateAsync(openLink)).ShouldBe((true, true, null));
             (await StateAsync(guardedLink)).ShouldBe((false, false, PipelinePlanner.WorkersMayNotReceiveWarning));
-            (await StateAsync(null)).ShouldBe((false, false, null), "with no link, this server alone");
+            (await StateAsync(null)).ShouldBe((true, true, null), "with no link, whether builds are compiled here at all");
+            (await CompilesAsync()).ShouldBeTrue("what a cave's page says of builds");
             (await StateAsync(Guid.NewGuid())).ShouldBe((false, false, null));
             own.IsAvailable = true;
             (await StateAsync(guardedLink)).ShouldBe((true, true, null));
@@ -254,6 +257,7 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         (await StateAsync(guardedLink)).ShouldBe((true, true, null));
         await SetAsync(worker, w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
         (await StateAsync(guardedLink)).ShouldBe((true, true, null));
+        (await StateAsync(null)).ShouldBe((true, true, null));
         (own.IsAvailable, own.Confined) = (true, false);
         (await StateAsync(guardedLink)).ShouldBe((true, false, null));
         (own.IsAvailable, own.Confined) = (false, true);
@@ -261,6 +265,7 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         // Its program too old for the step, it is not one that may have it: waiting would not help.
         await SetAsync(worker, w => w.Announcement = w.Announcement!.Replace(PipelineSteps.TherionCompile, "invented.step@1", StringComparison.Ordinal));
         (await StateAsync(guardedLink)).ShouldBe((false, false, null));
+        (await StateAsync(null)).ShouldBe((false, false, null));
         Settings.Enabled = false;
         (await StateAsync(openLink)).ShouldBe((false, false, null));
     }
@@ -313,6 +318,10 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
     private Task<string?> ToolAsync() => Router.ToolEntryAsync(Facts(openRun), Compile.Placement, CancellationToken.None);
 
     private Task<(bool Available, bool Confined, string? Warning)> StateAsync(Guid? linkId) => Router.CompileStateAsync(linkId, CancellationToken.None);
+
+    /// <summary>Whether the application tells its accounts that builds are compiled.</summary>
+    private async Task<bool> CompilesAsync() =>
+        (await world["admin"].Client.GetFromJsonAsync<JsonElement>("/api/v1/pipelines/status")).GetProperty("compilerAvailable").GetBoolean();
 
     /// <summary>A link of the cave's and a build of it nobody has begun.</summary>
     private async Task<(Guid Link, Guid Run)> QueuedAsync(Guid caveId)

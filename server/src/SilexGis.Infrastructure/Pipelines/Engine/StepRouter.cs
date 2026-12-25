@@ -137,7 +137,8 @@ public sealed class StepRouter(
 
     /// <summary>
     /// Whether a build of the link <paramref name="projectId"/> is to be compiled, and confined; with
-    /// no link, whether this installation's own compiler can.
+    /// no link, whether builds are compiled here at all: by this installation's own compiler, or by a
+    /// worker that could be given a compile of some build — which one, is each build's own question.
     /// </summary>
     /// <remarks>
     /// Where nothing here can compile, a worker that may have the build is counted on also while it
@@ -153,16 +154,20 @@ public sealed class StepRouter(
     {
         var settings = workers.Value;
         var here = (Available: compiler.IsAvailable, Confined: compiler.IsAvailable && compiler.Confined);
-        if (!settings.Enabled || projectId is not { } id || here.Confined || (here.Available && settings.Prefer == WorkerPreference.Local))
+        if (!settings.Enabled || here.Confined || (here.Available && settings.Prefer == WorkerPreference.Local))
         {
             return (here.Available, here.Confined, null);
         }
 
         var type = PipelineSteps.Find(PipelineSteps.TherionCompile)!;
         var limits = compilerOptions.Value;
-        var field = await AskWorkersAsync(
-            FactsOf(type, Guid.Empty, type.Placement, null, (int)(limits.Timeout + PipelinePlanner.CompileAllowance).TotalSeconds, 0, limits.MaxOutputBytes),
-            id, ct);
+        var step = FactsOf(type, Guid.Empty, type.Placement, null, (int)(limits.Timeout + PipelinePlanner.CompileAllowance).TotalSeconds, 0, limits.MaxOutputBytes);
+        if (projectId is not { } id)
+        {
+            return await AnyWorkerCouldAsync(step, ct) ? (true, true, null) : (here.Available, false, null);
+        }
+
+        var field = await AskWorkersAsync(step, id, ct);
         return field.Ready.Count > 0 || (!here.Available && field.Able) ? (true, true, null)
             : (here.Available, false,
                 !here.Available && field.Refusals.Count > 0 && field.Refusals.All(IsAboutTheBuild)
@@ -201,6 +206,23 @@ public sealed class StepRouter(
 
         var field = await AskWorkersAsync(step, null, ct);
         return field.Ready.Count == 0 && here is not null ? (here, null) : (null, field);
+    }
+
+    /// <summary>Whether a worker, calling or not, could be given such a step of some build: everything but whose build it is.</summary>
+    private async Task<bool> AnyWorkerCouldAsync(WorkerTaskFacts step, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var trust = scope.ServiceProvider.GetRequiredService<WorkerTrust>();
+        foreach (var worker in await scope.ServiceProvider.GetRequiredService<WorkerRegistry>().ListAsync(ct))
+        {
+            var facts = WorkerTrust.FactsOf(worker, await trust.HasOperatorAsync(worker, ct));
+            if (WorkerOffer.Refusal(facts, WorkerTrust.AnnouncementOf(worker), step) == WorkerRefusal.None)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Asks of every worker whether it may be sent a step of its build, or, with a link, of the link's builds in general.</summary>
