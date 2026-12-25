@@ -500,8 +500,8 @@ feature and walkthroughs of whole jobs.
   collected, gear booked, whatever the club actually checks), keep it to themselves, share it with their
   club or make it readable by everyone; an administrator's published default is nothing more than a list
   with a wide audience. One list can also be handed to one person or one group by name. A trip purpose
-  points at the list trips of that kind work through — the shipped purposes start out with the shipped
-  list, and deleting a list says how many purposes would be left without one — and the trip's
+  points at the list trips of that kind work through — on a new installation the shipped purposes
+  start out with the shipped list, and deleting a list says how many purposes would be left without one — and the trip's
   own page shows it as lines to tick off, with a quiet *3 of 7* on the trip listings. Ticking records who
   said so and when, and rewording a line later does not lose what was already confirmed. **Nothing is
   ever refused because a list is unfinished** — it tells the party where they are, it does not stand in

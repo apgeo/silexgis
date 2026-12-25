@@ -40,8 +40,9 @@ is shown to the list's owner and to anybody given *Manage permissions* over it.
 A **trip purpose** points at the list trips of that kind work through. So "every survey trip
 works through the survey checklist" is one setting on the purpose, not a step on every trip.
 
-The purposes that ship with SilexGIS start out pointing at **Before a trip**. This is offered once: a
-purpose your administrator has already edited is left as it is, and one set to no list stays without.
+On a new installation, the purposes that ship with SilexGIS start out pointing at **Before a trip**.
+An installation already in use keeps its purposes as they are when it is updated: an administrator
+chooses the list on each purpose that should have one.
 
 ## Using one on a trip
 

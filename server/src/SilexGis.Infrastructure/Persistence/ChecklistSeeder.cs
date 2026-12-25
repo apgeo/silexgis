@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
@@ -10,7 +9,7 @@ namespace SilexGis.Infrastructure.Persistence;
 
 /// <summary>
 /// Seeds the one checklist the product ships, owned by the installation's administrator and
-/// published to every account, and names it on the trip purposes the product ships.
+/// published to every account, and on a fresh installation names it on the shipped trip purposes.
 /// </summary>
 /// <remarks>
 /// An ordinary list and not a special row: a published default is that same shape with a wide
@@ -21,22 +20,29 @@ namespace SilexGis.Infrastructure.Persistence;
 /// title, so renaming it does not make a second one appear, and a list of somebody's own with the
 /// same title does not keep the shipped one away.
 /// <para>
-/// Each shipped purpose is offered the list once, and the offer is recorded. It is taken only by a
-/// purpose nobody has saved since it was seeded and that names no list; any other purpose is
-/// somebody's own arrangement, "no list" included, and is left as it is. Afterwards the choice is
-/// the administrator's alone: a purpose set to no list, or left without one because the list was
-/// deleted, is not given one again on a later start.
+/// The shipped purposes are pointed at the list only when a fresh installation is given it for the
+/// first time, and only those that name no list and that nobody has saved. An installation already in
+/// use is left as it is: its past trips take their list from their purpose, so naming one there would
+/// show every one of them as a trip with nothing settled. A deleted list is put back without being
+/// named anywhere, which takes a record, because a deleted list leaves no row to recognise.
 /// </para>
 /// </remarks>
 public static class ChecklistSeeder
 {
     public static async Task SeedAsync(SilexGisDbContext db, Guid adminUserId, CancellationToken ct = default)
     {
-        var seeded = await db.Checklists.IgnoreQueryFilters()
-            .Where(c => c.IsSeeded)
-            .Select(c => (Guid?)c.Id)
-            .FirstOrDefaultAsync(ct);
-        await OfferToShippedPurposesAsync(db, seeded ?? AddShippedList(db, adminUserId), ct);
+        if (await db.Checklists.IgnoreQueryFilters().AnyAsync(c => c.IsSeeded, ct))
+        {
+            return;
+        }
+
+        var listId = AddShippedList(db, adminUserId);
+        if (!await db.AppSettings.AnyAsync(s => s.Key == AppSettingSections.ShippedChecklistGiven, ct))
+        {
+            await NameOnShippedPurposesAsync(db, listId, ct);
+            db.AppSettings.Add(new AppSetting { Key = AppSettingSections.ShippedChecklistGiven, Value = "true" });
+        }
+
         await db.SaveChangesAsync(ct);
     }
 
@@ -61,34 +67,18 @@ public static class ChecklistSeeder
         return list.Id;
     }
 
-    private static async Task OfferToShippedPurposesAsync(
+    private static async Task NameOnShippedPurposesAsync(
         SilexGisDbContext db, Guid checklistId, CancellationToken ct)
     {
-        var record = await db.AppSettings.FirstOrDefaultAsync(
-            s => s.Key == AppSettingSections.ChecklistOfferedTripTypes, ct);
-        var offered = record is null ? [] : JsonSerializer.Deserialize<string[]>(record.Value) ?? [];
-        var codes = TripTypeSeeds.All.Select(s => s.Code).Except(offered).ToList();
-        if (codes.Count == 0)
-        {
-            return;
-        }
-
         // A row carries one moment in both stamps until it is first saved, and every save moves the
         // second. That is what tells "nobody has looked at this" from "somebody chose no list".
-        var purposes = await db.TripTypes.Where(t => codes.Contains(t.Code)).ToListAsync(ct);
-        foreach (var purpose in purposes.Where(t => t.DefaultChecklistId is null && t.UpdatedAt == t.CreatedAt))
+        var codes = TripTypeSeeds.All.Select(s => s.Code).ToList();
+        var purposes = await db.TripTypes
+            .Where(t => codes.Contains(t.Code) && t.DefaultChecklistId == null && t.UpdatedAt == t.CreatedAt)
+            .ToListAsync(ct);
+        foreach (var purpose in purposes)
         {
             purpose.DefaultChecklistId = checklistId;
-        }
-
-        var value = JsonSerializer.Serialize(offered.Concat(purposes.Select(t => t.Code)).ToArray());
-        if (record is null)
-        {
-            db.AppSettings.Add(new AppSetting { Key = AppSettingSections.ChecklistOfferedTripTypes, Value = value });
-        }
-        else
-        {
-            record.Value = value;
         }
     }
 }

@@ -41,9 +41,9 @@ permisiunile.
 Un **scop de tură** indică lista pe care o parcurg turele de acel fel. Așa că „fiecare tură de
 cartare parcurge lista de cartare" este o singură setare pe scop, nu un pas pe fiecare tură.
 
-Scopurile care vin odată cu SilexGIS pornesc cu lista **Înainte de tură**. Lista le este propusă o
-singură dată: un scop pe care administratorul l-a modificat deja rămâne cum este, iar unul lăsat fără
-listă rămâne fără.
+La o instalare nouă, scopurile care vin odată cu SilexGIS pornesc cu lista **Înainte de tură**. O
+instalare deja folosită își păstrează scopurile așa cum sunt atunci când este actualizată: un
+administrator alege lista pentru fiecare scop care trebuie să aibă una.
 
 ## Folosirea pe o tură
 
