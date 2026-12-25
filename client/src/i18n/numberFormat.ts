@@ -30,3 +30,11 @@ export function formatSignificant(value: number | null | undefined, language: st
     ? '—'
     : new Intl.NumberFormat(language, { maximumSignificantDigits: digits }).format(value);
 }
+
+/**
+ * A figure rounded as far as it can be and still be told from its neighbours: a length in metres to the
+ * whole metre, a ratio or a dimension, which is a small number, to two decimals.
+ */
+export function roundToSize(value: number): number {
+  return Math.abs(value) < 10 ? Math.round(value * 100) / 100 : Math.round(value);
+}

@@ -2,8 +2,10 @@
 using Dapper;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Permissions;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Statistics;
 
@@ -53,25 +55,70 @@ namespace SilexGis.Infrastructure.Statistics;
 public static class RegistryStatisticsSql
 {
     /// <summary>
-    /// The cave column each measure reads. Never a caller-supplied string: a column name cannot be
+    /// The column each measure reads, with the alias <see cref="From"/> gives its table. Never a caller-supplied string: a column name cannot be
     /// a parameter, so the only safe way to interpolate one is for it never to have come from
     /// outside, and the enumeration is what guarantees that.
     /// </summary>
     public static string ColumnOf(RegistryMeasure measure) => measure switch
     {
-        RegistryMeasure.SurveyedLength => "surveyed_length",
-        RegistryMeasure.EstimatedLength => "estimated_length",
-        RegistryMeasure.Depth => "depth",
-        RegistryMeasure.PositiveDepth => "positive_depth",
-        RegistryMeasure.NegativeDepth => "negative_depth",
-        RegistryMeasure.RealExtension => "real_extension",
-        RegistryMeasure.ProjectedExtension => "projected_extension",
-        RegistryMeasure.Volume => "volume",
-        RegistryMeasure.Area => "area",
-        RegistryMeasure.RamificationIndex => "ramification_index",
+        RegistryMeasure.SurveyedLength => "c.surveyed_length",
+        RegistryMeasure.EstimatedLength => "c.estimated_length",
+        RegistryMeasure.Depth => "c.depth",
+        RegistryMeasure.PositiveDepth => "c.positive_depth",
+        RegistryMeasure.NegativeDepth => "c.negative_depth",
+        RegistryMeasure.RealExtension => "c.real_extension",
+        RegistryMeasure.ProjectedExtension => "c.projected_extension",
+        RegistryMeasure.Volume => "c.volume",
+        RegistryMeasure.Area => "c.area",
+        RegistryMeasure.RamificationIndex => "c.ramification_index",
+        RegistryMeasure.OrientationEntropy3D => "net.orientation_entropy3d",
+        RegistryMeasure.FractalDimension => "net.fractal_dimension",
+        RegistryMeasure.ConductanceExponent => "net.conductance_exponent",
         _ => throw new ArgumentOutOfRangeException(
             nameof(measure), measure, "no cave column is declared for this measure."),
     };
+
+    /// <summary>
+    /// The caves, and beside each of them the passage network of its survey where a measure is read
+    /// from that: null for a cave without one.
+    /// </summary>
+    /// <remarks>
+    /// The survey is the one that answers for the cave everywhere else. A figure of the karstnet
+    /// worker depends on what it was run with, so only results of the values every cave is first
+    /// offered with are taken: a dimension read off other boxes is not comparable with it. These are
+    /// single figures about the whole network, which every reader of the cave may see, and say
+    /// nothing of where it is.
+    /// </remarks>
+    private static string From(params IEnumerable<RegistryMeasure> measures)
+    {
+        const string caves = "FROM features f\n            JOIN caves c ON c.id = f.id";
+        if (!measures.Any(m => ColumnOf(m).StartsWith("net.", StringComparison.Ordinal)))
+        {
+            return caves;
+        }
+
+        static string Analysis(string kind) => $"""
+            (SELECT (a.result->>'value')::double precision
+                     FROM karst_analyses a
+                     WHERE a.survey_model_id = t.survey_model_id
+                       AND a.kind = '{kind}'
+                       AND a.status = {(short)KarstAnalysisStatus.Ready}
+                       AND a.parameters = '{KarstAnalysisRules.Complete(kind, null).Serialize()}'::jsonb)
+            """;
+        return $"""
+            {caves}
+            LEFT JOIN LATERAL (
+                WITH chosen AS (
+                    {SurveySegmentSql.ChosenModel("f.id")}
+                )
+                SELECT t.orientation_entropy3d,
+                       {Analysis(KarstAnalysisKinds.FractalDimension)} AS fractal_dimension,
+                       {Analysis(KarstAnalysisKinds.ConductanceExponent)} AS conductance_exponent
+                FROM survey_topology t
+                JOIN chosen ON chosen.model_id = t.survey_model_id
+            ) net ON TRUE
+            """;
+    }
 
     /// <summary>
     /// The scope as a <c>WHERE</c> body, with the caller's walk inside it, and the parameters it
@@ -151,11 +198,10 @@ public static class RegistryStatisticsSql
 
         var sql = $"""
             SELECT COUNT(*)::int AS "CaveCount",
-                   COUNT(c.{column})::int AS "MeasuredCount",
-                   MIN(c.{column})::double precision AS "Minimum",
-                   MAX(c.{column})::double precision AS "Maximum"
-            FROM features f
-            JOIN caves c ON c.id = f.id
+                   COUNT({column})::int AS "MeasuredCount",
+                   MIN({column})::double precision AS "Minimum",
+                   MAX({column})::double precision AS "Maximum"
+            {From(measure)}
             WHERE {where}
             """;
 
@@ -201,14 +247,13 @@ public static class RegistryStatisticsSql
             SELECT LEAST(
                        GREATEST(
                            width_bucket(
-                               c.{column}::double precision, @rs_lower, @rs_upper, @rs_bins),
+                               {column}::double precision, @rs_lower, @rs_upper, @rs_bins),
                            1),
                        @rs_bins) AS "Bucket",
                    COUNT(*)::int AS "Count"
-            FROM features f
-            JOIN caves c ON c.id = f.id
+            {From(measure)}
             WHERE {where}
-              AND c.{column} IS NOT NULL
+              AND {column} IS NOT NULL
             GROUP BY 1
             ORDER BY 1
             """;
@@ -246,11 +291,10 @@ public static class RegistryStatisticsSql
 
         var sql = $"""
             SELECT percentile_cont(@rs_fractions::double precision[])
-                       WITHIN GROUP (ORDER BY c.{column}::double precision)
-            FROM features f
-            JOIN caves c ON c.id = f.id
+                       WITHIN GROUP (ORDER BY {column}::double precision)
+            {From(measure)}
             WHERE {where}
-              AND c.{column} IS NOT NULL
+              AND {column} IS NOT NULL
             """;
 
         return (sql, parameters);
@@ -279,13 +323,13 @@ public static class RegistryStatisticsSql
         var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
 
         var xExpression = logarithmic
-            ? $"ln(c.{xColumn}::double precision)"
-            : $"c.{xColumn}::double precision";
+            ? $"ln({xColumn}::double precision)"
+            : $"{xColumn}::double precision";
         var yExpression = logarithmic
-            ? $"ln(c.{yColumn}::double precision)"
-            : $"c.{yColumn}::double precision";
+            ? $"ln({yColumn}::double precision)"
+            : $"{yColumn}::double precision";
         var positive = logarithmic
-            ? $"AND c.{xColumn} > 0 AND c.{yColumn} > 0"
+            ? $"AND {xColumn} > 0 AND {yColumn} > 0"
             : string.Empty;
 
         // The regression aggregates take the dependent value first, which is the opposite of how
@@ -297,11 +341,10 @@ public static class RegistryStatisticsSql
                    regr_intercept({yExpression}, {xExpression}) AS "Intercept",
                    regr_r2({yExpression}, {xExpression}) AS "RSquared",
                    corr({yExpression}, {xExpression}) AS "Correlation"
-            FROM features f
-            JOIN caves c ON c.id = f.id
+            {From(x, y)}
             WHERE {where}
-              AND c.{xColumn} IS NOT NULL
-              AND c.{yColumn} IS NOT NULL
+              AND {xColumn} IS NOT NULL
+              AND {yColumn} IS NOT NULL
               {positive}
             """;
 
@@ -399,14 +442,13 @@ public static class RegistryStatisticsSql
         var sql = $"""
             SELECT c.{categoryColumn} AS "CategoryId",
                    COUNT(*)::int AS "CaveCount",
-                   COUNT(c.{column})::int AS "MeasuredCount",
-                   percentile_cont(0.1) WITHIN GROUP (ORDER BY c.{column}::double precision) AS "LowerDecile",
-                   percentile_cont(0.25) WITHIN GROUP (ORDER BY c.{column}::double precision) AS "LowerQuartile",
-                   percentile_cont(0.5) WITHIN GROUP (ORDER BY c.{column}::double precision) AS "Median",
-                   percentile_cont(0.75) WITHIN GROUP (ORDER BY c.{column}::double precision) AS "UpperQuartile",
-                   percentile_cont(0.9) WITHIN GROUP (ORDER BY c.{column}::double precision) AS "UpperDecile"
-            FROM features f
-            JOIN caves c ON c.id = f.id
+                   COUNT({column})::int AS "MeasuredCount",
+                   percentile_cont(0.1) WITHIN GROUP (ORDER BY {column}::double precision) AS "LowerDecile",
+                   percentile_cont(0.25) WITHIN GROUP (ORDER BY {column}::double precision) AS "LowerQuartile",
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY {column}::double precision) AS "Median",
+                   percentile_cont(0.75) WITHIN GROUP (ORDER BY {column}::double precision) AS "UpperQuartile",
+                   percentile_cont(0.9) WITHIN GROUP (ORDER BY {column}::double precision) AS "UpperDecile"
+            {From(measure)}
             WHERE {where}
             GROUP BY c.{categoryColumn}
             ORDER BY c.{categoryColumn} NULLS LAST
@@ -443,11 +485,10 @@ public static class RegistryStatisticsSql
         var (where, parameters) = BuildScope(ctx, scope, scope.IsSpatiallyScoped);
 
         var sql = $"""
-            SELECT c.{column}::double precision
-            FROM features f
-            JOIN caves c ON c.id = f.id
+            SELECT {column}::double precision
+            {From(measure)}
             WHERE {where}
-              AND c.{column} IS NOT NULL
+              AND {column} IS NOT NULL
             ORDER BY 1
             """;
 
@@ -500,15 +541,14 @@ public static class RegistryStatisticsSql
 
         var readings = string.Join(
             ",\n                       ",
-            measures.Select(m => $"c.{ColumnOf(m)}::double precision"));
+            measures.Select(m => $"{ColumnOf(m)}::double precision"));
 
         var sql = $"""
             SELECT f.id AS "Id",
                    ARRAY[
                        {readings}
                    ] AS "Values"
-            FROM features f
-            JOIN caves c ON c.id = f.id
+            {From(measures)}
             WHERE {where}
             ORDER BY f.id
             LIMIT @rs_limit

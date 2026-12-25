@@ -10,6 +10,8 @@ using NPOI.XSSF.UserModel;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Entities;
+using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -1014,6 +1016,95 @@ public sealed class RegistryStatisticsTests : IAsyncLifetime, IDisposable, IClas
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await response.Content.ReadAsStringAsync()).ShouldContain("feature.not_found");
+    }
+
+    [Fact]
+    public async Task A_karstnet_figure_is_counted_only_where_it_was_run_with_the_values_first_offered()
+    {
+        // Seven caves with a survey: the ordinary run on six, and on the seventh one of other values,
+        // one still waiting and one that failed. An eighth cave has no survey at all.
+        var region = Unique("KN");
+        var usual = KarstAnalysisRules.Complete(KarstAnalysisKinds.FractalDimension, null);
+        for (var i = 0; i < 6; i++)
+        {
+            await SurveyedAsync(region, 0.1 * (i + 1), (usual, KarstAnalysisStatus.Ready, 1.1 + (0.1 * i)));
+        }
+
+        await SurveyedAsync(
+            region,
+            0.9,
+            (usual with { Seed = 4711 }, KarstAnalysisStatus.Ready, 2.9),
+            (usual, KarstAnalysisStatus.Failed, null));
+        await CreateCaveAsync(region, 100);
+
+        var dimension = await ReadJsonAsync(viewer, $"distribution?measure=fractalDimension&bins=2&region={region}");
+        dimension.GetProperty("caveCount").GetInt32().ShouldBe(8);
+        dimension.GetProperty("measuredCount").GetInt32().ShouldBe(6);
+        dimension.GetProperty("maximum").GetDouble().ShouldBe(1.6, 1e-9);
+
+        // The network's own figure needs no run, so the seventh cave has it.
+        var evenness = await ReadJsonAsync(viewer, $"distribution?measure=orientationEntropy3D&bins=2&region={region}");
+        evenness.GetProperty("measuredCount").GetInt32().ShouldBe(7);
+
+        // Nobody ran this one.
+        var exponent = await ReadJsonAsync(viewer, $"distribution?measure=conductanceExponent&region={region}");
+        exponent.GetProperty("caveCount").GetInt32().ShouldBe(8);
+        exponent.GetProperty("measuredCount").GetInt32().ShouldBe(0);
+
+        // Two of them, and one of them beside a figure somebody typed in, read together.
+        var together = await ReadJsonAsync(
+            viewer, $"correlation?x=orientationEntropy3D&y=fractalDimension&logarithmic=false&region={region}");
+        together.GetProperty("count").GetInt32().ShouldBe(6);
+        together.GetProperty("slope").GetDouble().ShouldBe(1, 1e-6);
+        (await ReadJsonAsync(viewer, $"correlation?x=surveyedLength&y=fractalDimension&region={region}"))
+            .GetProperty("count").GetInt32().ShouldBe(6);
+
+        // The two statements of a shape of their own read it from the same place.
+        var byType = await ReadJsonAsync(viewer, $"categories?measure=fractalDimension&category=caveType&region={region}");
+        byType.GetProperty("groups").EnumerateArray().Sum(g => g.GetProperty("measuredCount").GetInt32()).ShouldBe(6);
+        _ = await ReadJsonAsync(viewer, $"clustering?measures=orientationEntropy3D,fractalDimension&region={region}");
+    }
+
+    /// <summary>A cave with a survey, the network read from it, and what the worker made of it.</summary>
+    private async Task SurveyedAsync(
+        string region,
+        double evenness,
+        params (KarstAnalysisParameters Parameters, KarstAnalysisStatus Status, double? Value)[] runs)
+    {
+        var cave = await CreateCaveAsync(region, 100);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var file = ConformanceSeeds.File(db, viewerId, FileKind.Survey, "lox");
+        var model = new SurveyModel
+        {
+            CaveFeatureId = cave, Name = "Invented survey", FileId = file.Id, Format = SurveyModelFormat.Lox,
+        };
+        db.SurveyModels.Add(model);
+        db.SurveyTopologies.Add(new SurveyTopology
+        {
+            SurveyModelId = model.Id,
+            NodeCount = 10,
+            EdgeCount = 9,
+            ComponentCount = 1,
+            OrientationEntropy3D = evenness,
+            ComputedAt = DateTime.UtcNow,
+        });
+        foreach (var (parameters, status, value) in runs)
+        {
+            db.KarstAnalyses.Add(new KarstAnalysis
+            {
+                SurveyModelId = model.Id,
+                Kind = KarstAnalysisKinds.FractalDimension,
+                Parameters = parameters.Serialize(),
+                Status = status,
+                Result = value is { } figure
+                    ? JsonSerializer.Serialize(
+                        new KarstAnalysisResult(figure, null, null, null, 10, 10, 9, 1), JsonSerializerOptions.Web)
+                    : null,
+            });
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static string Exported(string query)

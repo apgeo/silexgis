@@ -158,6 +158,9 @@ internal static class RegistryStatisticsWorkbook
         RegistryMeasure.Volume => "Volume (m³)",
         RegistryMeasure.Area => "Area (m²)",
         RegistryMeasure.RamificationIndex => "Ramification index",
+        RegistryMeasure.OrientationEntropy3D => "Evenness of passage directions in space (0 to 1)",
+        RegistryMeasure.FractalDimension => "Fractal dimension (karstnet)",
+        RegistryMeasure.ConductanceExponent => "Conductance exponent (karstnet)",
         _ => throw new ArgumentOutOfRangeException(
             nameof(measure), measure, "no label is declared for this measure."),
     };
