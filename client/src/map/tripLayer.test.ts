@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
 import type { TripLogFeatureCollection } from '../api/hooks.ts';
-import { summariseTripFeatures, tripStyleFor } from './tripLayer.ts';
+import {
+  carriedTripFilterCount,
+  summariseTripFeatures,
+  tripStyleFor,
+  withoutCarriedTripFilters,
+} from './tripLayer.ts';
 import { tripPalette } from './markerPalette.ts';
 
 /** A stand-in for an OpenLayers feature: the style function only ever asks for a property. */
@@ -96,5 +101,23 @@ describe('what an answer amounts to is counted in trips, never in shapes', () =>
     expect(state.shownTripCount).toBe(0);
     expect(state.unlocatedCount).toBe(7);
     expect(state.status).toBe('ok');
+  });
+});
+
+describe('narrowings carried from the trip list', () => {
+  it('counts the ones the map has no control for, and lets go of exactly those', () => {
+    const carried = {
+      from: '2026-01-01',
+      types: ['3'],
+      participantIds: ['p1', 'p2'],
+      areaIds: [],
+      search: 'coiba',
+      hadIncident: false,
+    };
+
+    expect(carriedTripFilterCount(carried)).toBe(3);
+    const kept = withoutCarriedTripFilters(carried);
+    expect(kept).toEqual({ from: '2026-01-01', to: undefined, types: ['3'] });
+    expect(carriedTripFilterCount(kept)).toBe(0);
   });
 });

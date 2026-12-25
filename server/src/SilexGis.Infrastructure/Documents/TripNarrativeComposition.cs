@@ -51,10 +51,12 @@ public static class TripNarrativeComposition
     public static IEnumerable<DocumentBlock> Section(
         TripNarrative narrative,
         IReadOnlyDictionary<TripSectionKey, IReadOnlyDictionary<string, string>> sectionTitles,
-        TripSectionKey key)
+        TripSectionKey key,
+        WriteUpWording wording)
     {
         ArgumentNullException.ThrowIfNull(narrative);
         ArgumentNullException.ThrowIfNull(sectionTitles);
+        ArgumentNullException.ThrowIfNull(wording);
 
         if (BagOf(narrative, key) is not { ValueKind: JsonValueKind.Object } written)
         {
@@ -64,7 +66,7 @@ public static class TripNarrativeComposition
         var titles = sectionTitles.GetValueOrDefault(key);
         foreach (var property in written.EnumerateObject())
         {
-            if (Value(property.Value) is not { } text)
+            if (Value(property.Value, wording) is not { } text)
             {
                 continue;
             }
@@ -83,10 +85,11 @@ public static class TripNarrativeComposition
     /// way of asking for it.
     /// </remarks>
     /// <param name="name">A part and an answer, written <c>part.answer</c>.</param>
-    public static string? Answer(TripNarrative narrative, string name)
+    public static string? Answer(TripNarrative narrative, string name, WriteUpWording wording)
     {
         ArgumentNullException.ThrowIfNull(narrative);
         ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(wording);
 
         var dot = name.IndexOf('.', StringComparison.Ordinal);
         if (dot <= 0 || dot >= name.Length - 1)
@@ -102,7 +105,7 @@ public static class TripNarrativeComposition
 
         return BagOf(narrative, KeyOf(section)) is { ValueKind: JsonValueKind.Object } bag
             && bag.TryGetProperty(name[(dot + 1)..], out var answer)
-            ? Value(answer)
+            ? Value(answer, wording)
             : null;
     }
 
@@ -173,15 +176,15 @@ public static class TripNarrativeComposition
     };
 
     /// <summary>How one answer in a section reads, or null when it says nothing.</summary>
-    private static string? Value(JsonElement value) => value.ValueKind switch
+    private static string? Value(JsonElement value, WriteUpWording wording) => value.ValueKind switch
     {
         JsonValueKind.String => string.IsNullOrWhiteSpace(value.GetString()) ? null : value.GetString(),
         JsonValueKind.Number => value.GetRawText(),
-        JsonValueKind.True => "Yes",
-        JsonValueKind.False => "No",
+        JsonValueKind.True => wording.Yes,
+        JsonValueKind.False => wording.No,
         JsonValueKind.Array => value.GetArrayLength() == 0
             ? null
-            : string.Join(", ", value.EnumerateArray().Select(Value).Where(x => x is not null)),
+            : string.Join(", ", value.EnumerateArray().Select(x => Value(x, wording)).Where(x => x is not null)),
         _ => null,
     };
 }

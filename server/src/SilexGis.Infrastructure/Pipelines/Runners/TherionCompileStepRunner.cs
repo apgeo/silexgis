@@ -439,8 +439,9 @@ public sealed class TherionCompileStepRunner(
 
         var names = scaffold.ExpectedOutputs.ToLookup(o => o.RelativePath, o => o.Name, StringComparer.Ordinal);
         var modelProduced = reconciled.Produced.Any(p => names[p].Any(SurveyCompileOutcome.IsModel));
-        switch (SurveyCompileOutcome.JudgeBuild(
-            compiled.ExitCode, log is null || log.Outcome == TherionLogOutcome.Failed, reconciled.Produced.Count + taken.Count, modelProduced))
+        var verdict = SurveyCompileOutcome.JudgeBuild(
+            compiled.ExitCode, log is null || log.Outcome == TherionLogOutcome.Failed, reconciled.Produced.Count + taken.Count, modelProduced);
+        switch (verdict)
         {
             case SurveyCompileVerdict.CompilerFailed:
                 step.Log.Write(StepLogStreams.Engine, log is null
@@ -453,8 +454,13 @@ public sealed class TherionCompileStepRunner(
             case SurveyCompileVerdict.ModelProduced:
                 // The model is what the cave's survey is read from; a drawing Therion could not
                 // make is recorded as missing by the import rather than costing the model too.
-                var mapTooLarge = SurveyCompileOutcome.MapTooLarge(compiled.LogText);
-                step.Log.Write(StepLogStreams.Engine, mapTooLarge
+                // Only a drawing the build asked for is drawn at the build's scale: one of the
+                // configuration's own that is too large is not cured by another.
+                var mapTooLarge = reconciled.Missing.Any(IsDrawing) && SurveyCompileOutcome.MapTooLarge(compiled.LogText);
+                var maximal = mapTooLarge ? SurveyCompileOutcome.MaximalScale(compiled.LogText) : null;
+                step.Log.Write(StepLogStreams.Engine, TrialScales.RulesOutEveryScale(maximal)
+                    ? "Therion wrote the survey's model, then stopped: a map is too large for a PDF page, and by Therion's own limit it fits none at any scale a build draws at. The model is kept; look for a part of the survey or of a drawing that lies very far from the rest.\n"
+                    : mapTooLarge
                     ? "Therion wrote the survey's model, then stopped: a map is too large for a PDF page at this scale. The model is kept; give a larger scale in the pipeline file to draw the map.\n"
                     : $"Therion wrote the survey's model, then stopped with an error ({log?.Errors.Count() ?? 0} errors). What it wrote is kept; the rest is missing.\n");
                 data["warning"] = PipelinePlanner.OutputsMissingWarning;
@@ -470,13 +476,29 @@ public sealed class TherionCompileStepRunner(
                             new SurveyExtent(eastWest.Length, northSouth.Length, log.VerticalRange?.Length ?? 0));
                     }
 
-                    if (SurveyCompileOutcome.MaximalScale(compiled.LogText) is { } maximal)
+                    if (maximal is { } largest)
                     {
-                        data[TrialScales.MaximalScaleMember] = maximal;
+                        data[TrialScales.MaximalScaleMember] = largest;
                     }
                 }
 
                 break;
+        }
+
+        // Therion ends well when it passes over an export it has nothing to make of, and says so
+        // only in its log: what is not there is said on the build whichever way the compile ended.
+        var missingWarning = verdict == SurveyCompileVerdict.ModelProduced
+            ? PipelinePlanner.OutputsMissingWarning
+            : PipelinePlanner.OutputsSkippedWarning;
+        if (reconciled.Missing.Count > 0)
+        {
+            data["warning"] = missingWarning;
+            if (verdict != SurveyCompileVerdict.ModelProduced)
+            {
+                step.Log.Write(StepLogStreams.Engine, string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Therion finished but did not write {reconciled.Missing.Count} of the outputs asked for; its log says why.\n"));
+            }
         }
 
         Report(step, 0.9, "Collecting what Therion wrote.");
@@ -507,7 +529,7 @@ public sealed class TherionCompileStepRunner(
             step.Log.Write(StepLogStreams.Engine, string.Create(
                 CultureInfo.InvariantCulture,
                 $"{takenMissing.Count} file(s) the configuration's own exports were to write are not there; they are missing from this build.\n"));
-            data["warning"] = PipelinePlanner.OutputsMissingWarning;
+            data["warning"] = missingWarning;
         }
 
         if (!string.IsNullOrEmpty(compiled.LogText))
@@ -517,6 +539,9 @@ public sealed class TherionCompileStepRunner(
 
         return Outcome(StepExitCodes.Ok, false, Result(request, StepContract.StatusOk, null, collected, tool, data), watch, compiled.Resources);
     }
+
+    private static bool IsDrawing(string path) =>
+        path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>An output's name as the log and the compiler may each write it: forward slashes, no leading <c>./</c>.</summary>
     private static string NormalOutputName(string name)
@@ -632,16 +657,29 @@ public sealed class TherionCompileStepRunner(
         public string Code { get; } = code;
     }
 
-    /// <summary>Passes the compiler's own progress on as the step's, within the compile's share of it.</summary>
+    /// <summary>
+    /// Passes the compiler's own progress on as the step's, within the compile's share of it. The
+    /// figure never falls: a compile service says first that the project is with it and then what
+    /// its compiler says, which starts from nothing.
+    /// </summary>
     private sealed class Progress(StepInvocation step, TimeProvider clock) : IProgress<SurveyCompileProgress>
     {
-        public void Report(SurveyCompileProgress value) =>
-            step.Progress.Report(new StepProgress(
-                step.Request.AttemptId,
-                0.1 + (0.8 * Math.Clamp(value.Percent, 0, 100) / 100.0),
-                StepProgressCodes.Words(value.Code) ?? $"Compiling with Therion: {value.Stage}.",
-                clock.GetUtcNow(),
-                value.Code));
+        private readonly Lock gate = new();
+        private int furthest;
+
+        public void Report(SurveyCompileProgress value)
+        {
+            lock (gate)
+            {
+                furthest = Math.Max(furthest, Math.Clamp(value.Percent, 0, 100));
+                step.Progress.Report(new StepProgress(
+                    step.Request.AttemptId,
+                    0.1 + (0.8 * furthest / 100.0),
+                    StepProgressCodes.Words(value.Code) ?? $"Compiling with Therion: {value.Stage}.",
+                    clock.GetUtcNow(),
+                    value.Code));
+            }
+        }
     }
 
     /// <summary>

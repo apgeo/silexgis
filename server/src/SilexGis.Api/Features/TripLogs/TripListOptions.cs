@@ -31,7 +31,7 @@ public sealed class TripListOptions
     /// longest count first. Whatever the caller has already chosen is offered on top of the cap, so
     /// a shared link naming somebody far down the roster still opens onto a control that says who
     /// it is, and the answer says when values past the cap were left out. Somebody past the cap and
-    /// not already chosen is reached by narrowing the rest of the filter until they surface.
+    /// not already chosen is found by typing their name into the control.
     /// </summary>
     public int MaxOpenFacetValues { get; set; } = 50;
 }

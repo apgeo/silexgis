@@ -7,6 +7,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Import;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Filters;
@@ -20,6 +21,18 @@ namespace SilexGis.Api.Features.TripLogs;
 
 public static partial class TripLogEndpoints
 {
+    private const string FacetInvalidCode = "trip_log.facet_invalid";
+    private const string FacetSearchInvalidCode = "trip_log.facet_search_invalid";
+
+    /// <summary>The longest name a facet search takes: longer than any name it could find.</summary>
+    private const int MaxFacetSearchLength = 200;
+
+    /// <summary>
+    /// How many found values one search hands back. A dropdown somebody is typing into, so what
+    /// does not fit is reached by typing more, and the answer says when there is more.
+    /// </summary>
+    private const int MaxFacetSearchValues = 20;
+
     private static async Task<Results<Ok<PagedResult<TripLogDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(
         SilexGisDbContext db,
         IAccessService access,
@@ -92,8 +105,8 @@ public static partial class TripLogEndpoints
     /// The two open-ended facets are capped, longest count first, plus whatever the caller has
     /// already chosen — which is what keeps a shared link naming somebody far down the roster from
     /// opening onto a control showing a bare identifier. Somebody past the cap who has not been
-    /// chosen is not offered: the panel filters the values it was sent and asks no roster of its
-    /// own, so reaching them means narrowing the rest of the filter until they surface.
+    /// chosen is not offered here and is found by name instead, through
+    /// <see cref="FacetValuesAsync"/>, which counts over the very same trips.
     /// </para>
     /// </remarks>
     private static async Task<Results<Ok<TripListFacetsDto>, UnauthorizedHttpResult, ProblemHttpResult>> FacetsAsync(
@@ -163,20 +176,9 @@ public static partial class TripLogEndpoints
             .Select(g => new { Value = g.Key, Count = g.Count() })
             .ToListAsync(ct);
 
-        // Distinct by trip, not by roster row: the roster holds one row per person per job, so
-        // somebody who led and surveyed the same trip is one person who went once. Counting rows
-        // would say two, and the listing would then hand back one.
-        var participantTripIds = listing.Narrowed(TripListFacet.Participant).Select(x => x.Id);
-        var participantCounts = await db.TripLogParticipants.AsNoTracking()
-            .Where(participant => participantTripIds.Contains(participant.TripLogId))
-            .Select(participant => new { participant.CaverId, participant.TripLogId })
-            .Distinct()
-            .GroupBy(x => x.CaverId)
-            .Select(g => new { CaverId = g.Key, Count = g.Count() })
-            .OrderByDescending(x => x.Count)
-            .ToListAsync(ct);
+        var participantCounts = await ParticipantCountsAsync(db, listing, ct);
         var (cappedParticipants, moreParticipants) = Capped(
-            [.. participantCounts.Select(x => (Value: x.CaverId, x.Count))],
+            participantCounts,
             filter.ParticipantIds,
             listOptions.Value.MaxOpenFacetValues);
 
@@ -188,14 +190,13 @@ public static partial class TripLogEndpoints
         // the number beside an area and the page selecting it produces are two readings of one
         // question. Counted any other way a massif was offered the trips that named it directly
         // and then handed back every trip that named anything inside it.
-        var areaReach = await TripAreaReach.BuildAsync(
-            db, protection, ctx, listing.Narrowed(TripListFacet.Area).Select(x => x.Id), ct);
         var (areaCounts, moreAreas) = Capped(
-            [.. areaReach.Counts().Select(x => (Value: x.AreaId, x.Count))],
+            await TripAreaReach.CountsAsync(
+                db, ctx, listing.Narrowed(TripListFacet.Area).Select(x => x.Id), null, ct),
             filter.AreaIds,
             listOptions.Value.MaxOpenFacetValues);
-        var chosenAreaNames = await AreaLabelsAsync(
-            db, protection, ctx, areaReach.Names, [.. areaCounts.Select(x => x.Value)], ct);
+        var areaNames = await TripAreaReach.NamesAsync(
+            db, protection, ctx, [.. areaCounts.Select(x => x.Value)], ct);
 
         return TypedResults.Ok(new TripListFacetsDto(
             matching,
@@ -211,7 +212,7 @@ public static partial class TripLogEndpoints
             [.. cappedParticipants.Select(x => new TripFacetValueDto(
                 x.Value.ToString(), caverLabels.GetValueOrDefault(x.Value), x.Count))],
             [.. areaCounts.Select(x => new TripFacetValueDto(
-                x.Value.ToString(), chosenAreaNames.GetValueOrDefault(x.Value), x.Count))],
+                x.Value.ToString(), areaNames.GetValueOrDefault(x.Value), x.Count))],
             moreParticipants,
             moreAreas));
     }
@@ -244,36 +245,124 @@ public static partial class TripLogEndpoints
     }
 
     /// <summary>
-    /// Names for the areas being offered. The walk already named every area it reached; this adds
-    /// the one the caller chose when the filter has narrowed the listing away from it, through the
-    /// same two gates, so an area nobody may be told about stays unnamed.
+    /// The values of one open-ended facet whose name holds what somebody typed, each with the
+    /// trips it would leave.
     /// </summary>
-    private static async Task<Dictionary<Guid, string?>> AreaLabelsAsync(
+    /// <remarks>
+    /// <para>
+    /// It finds what the panel already counts and nothing else. The panel offers the most-reached
+    /// values up to a cap, and this reaches past the cap by name; a person or an area the caller
+    /// could not have been offered — because no trip they may read names it, or because the
+    /// area's own gates withhold it — answers exactly as a name nobody has. Searching the roster or
+    /// the features instead would let anybody learn who and what exists by typing.
+    /// </para>
+    /// <para>
+    /// People are matched on the label the caller is shown and never on the name the roster
+    /// stores. The two differ where somebody's account withholds their name, and a stored name
+    /// that matched would confirm it to a reader the label was withheld from.
+    /// </para>
+    /// </remarks>
+    private static async Task<Results<Ok<TripFacetSearchDto>, UnauthorizedHttpResult, ProblemHttpResult>> FacetValuesAsync(
         SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
         FeatureProtection protection,
-        AccessContext ctx,
-        IReadOnlyDictionary<Guid, string?> known,
-        IReadOnlyCollection<Guid> offered,
+        string? facet,
+        string? q,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? caveId,
+        Guid? expeditionId,
+        string? areaIds,
+        string? participantIds,
+        string? types,
+        string? states,
+        string? visibilities,
+        bool? hadIncident,
+        string? search,
         CancellationToken ct)
     {
-        var labels = known.ToDictionary(entry => entry.Key, entry => entry.Value);
-        var missing = offered.Where(id => !labels.ContainsKey(id)).ToList();
-        if (missing.Count == 0)
+        var ctx = await accessAccessor.GetAsync(ct);
+        var user = await userAccessor.GetAsync(ct);
+        if (ctx is null || user is null)
         {
-            return labels;
+            return TypedResults.Unauthorized();
         }
 
-        var rows = await db.Features.AsNoTracking()
-            .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
-            .Where(f => missing.Contains(f.Id) && f.Kind == FeatureKind.Generic && f.DeletedAt == null)
-            .Select(f => new { f.Id, f.Name })
+        if (!RouteEnums.TryParse<TripListFacet>(facet, out var wanted)
+            || wanted is not (TripListFacet.Participant or TripListFacet.Area))
+        {
+            return ApiProblems.BadRequest(
+                FacetInvalidCode, "'facet' must be 'participant' or 'area'.");
+        }
+
+        var typed = q?.Trim() ?? string.Empty;
+        if (typed.Length is 0 or > MaxFacetSearchLength)
+        {
+            return ApiProblems.BadRequest(
+                FacetSearchInvalidCode,
+                $"'q' must hold between 1 and {MaxFacetSearchLength} characters.");
+        }
+
+        if (!TripListQuery.TryParse(
+                from, to, caveId, expeditionId, participantIds, areaIds,
+                types, states, visibilities, hadIncident, search, null,
+                out var filter, out var problem))
+        {
+            return problem!;
+        }
+
+        var listing = await TripLogListing.ResolveAsync(db, protection, ctx, filter, ct);
+        if (listing.Blocked)
+        {
+            return TypedResults.Ok(new TripFacetSearchDto([], false));
+        }
+
+        IReadOnlyList<(Guid Value, int Count)> found;
+        IReadOnlyDictionary<Guid, string?> labels;
+        if (wanted == TripListFacet.Participant)
+        {
+            var counted = await ParticipantCountsAsync(db, listing, ct);
+            var shown = await CaverDirectory.ResolveLabelsAsync(db, user, counted.Select(x => x.Value), ct);
+            var folded = FoldedText.Of(typed).Value;
+            found = [.. counted.Where(x => shown.TryGetValue(x.Value, out var label)
+                && FoldedText.Of(label).Value.Contains(folded, StringComparison.Ordinal))];
+            labels = shown.ToDictionary(entry => entry.Key, entry => (string?)entry.Value);
+        }
+        else
+        {
+            found = await TripAreaReach.CountsAsync(
+                db, ctx, listing.Narrowed(TripListFacet.Area).Select(x => x.Id), LikePatterns.Containing(typed), ct);
+            labels = await TripAreaReach.NamesAsync(
+                db, protection, ctx, [.. found.Take(MaxFacetSearchValues).Select(x => x.Value)], ct);
+        }
+
+        return TypedResults.Ok(new TripFacetSearchDto(
+            [.. found.Take(MaxFacetSearchValues).Select(x => new TripFacetValueDto(
+                x.Value.ToString(), labels.GetValueOrDefault(x.Value), x.Count))],
+            found.Count > MaxFacetSearchValues));
+    }
+
+    /// <summary>
+    /// How many of the narrowed trips each person was on, longest first, the people facet's own
+    /// choices left out.
+    /// </summary>
+    private static async Task<IReadOnlyList<(Guid Value, int Count)>> ParticipantCountsAsync(
+        SilexGisDbContext db, TripLogListing listing, CancellationToken ct)
+    {
+        // Distinct by trip, not by roster row: the roster holds one row per person per job, so
+        // somebody who led and surveyed the same trip is one person who went once. Counting rows
+        // would say two, and the listing would then hand back one.
+        var participantTripIds = listing.Narrowed(TripListFacet.Participant).Select(x => x.Id);
+        var participantCounts = await db.TripLogParticipants.AsNoTracking()
+            .Where(participant => participantTripIds.Contains(participant.TripLogId))
+            .Select(participant => new { participant.CaverId, participant.TripLogId })
+            .Distinct()
+            .GroupBy(x => x.CaverId)
+            .Select(g => new { CaverId = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.CaverId)
             .ToListAsync(ct);
-        var redacted = await protection.RedactedLinkTargetIdsAsync(ctx, [.. rows.Select(f => f.Id)], ct);
-        foreach (var row in rows.Where(f => !redacted.Contains(f.Id)))
-        {
-            labels[row.Id] = row.Name;
-        }
-
-        return labels;
+        return [.. participantCounts.Select(x => (x.CaverId, x.Count))];
     }
 }

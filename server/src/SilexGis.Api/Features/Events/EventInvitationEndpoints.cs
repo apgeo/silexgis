@@ -114,7 +114,7 @@ public static class EventInvitationEndpoints
                 + "order people answered in, and the order itself is unchanged.");
         invitations.MapDelete("/{caverId:guid}", RemoveAsync)
             .WithSummary(
-                "Takes somebody off this event's list entirely, answer and all (Write permission "
+                "Takes somebody off this event's list, recording that they were (Write permission "
                 + "on the event). For a person put on it by mistake — recording a \"no\" in their "
                 + "name instead would be writing down words they never said.");
 
@@ -156,16 +156,20 @@ public static class EventInvitationEndpoints
             return refusal;
         }
 
+        var mayWrite = (await access.DecideAsync(ctx, AccessAction.Write, row, ct)).Allowed;
+        var mayEditList = TripInvitationRules.MayInvite(user.UserId, mayWrite, ctx.IsFullAdmin);
+
         // Read unordered and ordered afterwards by the one expression that defines the sign-up
         // order, which is the same expression that decides who holds a place and who is waiting.
         // Two copies of that rule — one to sort the rows and one to number them — would compile,
         // pass every test, and render place 3 above place 2 the day either was changed alone.
+        // Whoever may edit the list is shown the people taken off it too, marked and after the rest.
         var rows = TripAttendance.InSignUpOrder(
-            await db.TripInvitations.AsNoTracking()
+            (await db.TripInvitations.AsNoTracking()
                 .Where(x => x.EventId == eventId)
-                .ToListAsync(ct));
+                .ToListAsync(ct))
+            .Where(x => TripInvitationDisclosure.IsOnTheListFor(x, mayEditList)));
 
-        var mayWrite = (await access.DecideAsync(ctx, AccessAction.Write, row, ct)).Allowed;
         var caverIds = rows.Select(x => x.CaverId).Distinct().ToList();
 
         // Resolved rather than joined: what a person may be shown as is a rule with one home, and
@@ -241,6 +245,10 @@ public static class EventInvitationEndpoints
             .FirstOrDefaultAsync(x => x.EventId == eventId && x.CaverId == request.CaverId, ct);
 
         var invitation = existing ?? new TripInvitation { EventId = eventId, CaverId = request.CaverId };
+
+        // Somebody taken off the list and asked again is asked afresh: the row they had comes back
+        // with nothing on it, and they are told, as anybody asked for the first time is.
+        TripInvitationRules.PutBackOnTheList(invitation);
 
         // Asked before the stamps below fill it in. A row can exist without ever having been
         // asked — somebody who saw the evening and answered it on their own — and the first time
@@ -354,6 +362,9 @@ public static class EventInvitationEndpoints
             db.TripInvitations.Add(invitation);
         }
 
+        // An answer puts its person back on the list if they had been taken off it, as it puts on
+        // it somebody nobody ever asked.
+        TripInvitationRules.PutBackOnTheList(invitation);
         invitation.Response = response;
         invitation.Note = TripInvitationRules.Normalize(request.Note);
 
@@ -445,7 +456,7 @@ public static class EventInvitationEndpoints
 
         var invitation = await db.TripInvitations
             .FirstOrDefaultAsync(x => x.EventId == eventId && x.CaverId == caverId, ct);
-        if (invitation is null)
+        if (invitation is null or { WithdrawnAt: not null })
         {
             return ApiProblems.BadRequest(
                 NotOnListCode, "That person has said nothing about this event.");
@@ -479,7 +490,7 @@ public static class EventInvitationEndpoints
         return TypedResults.Ok(await MapOneAsync(db, ctx, user, row, invitation, account, mayWrite, ct));
     }
 
-    /// <summary>Takes somebody off the list entirely.</summary>
+    /// <summary>Takes somebody off the list.</summary>
     /// <remarks>
     /// <para>
     /// Editing who is on the list is running the event, so this is the event's write right and the
@@ -494,9 +505,10 @@ public static class EventInvitationEndpoints
     /// exists to prevent.
     /// </para>
     /// <para>
-    /// The whole row goes, answer and all, and the deletion lands on the event's own trail so the
-    /// answer that was there is still readable in the history. Nothing is written in its place: a
-    /// tombstone row would keep the person on the list, which is the one thing this undoes.
+    /// The row stays, answer and all, marked with when it was withdrawn and by whom: a list that
+    /// forgot the person would make "she said no" and "she was never asked" the same record. To
+    /// everybody but whoever edits the list the person is simply no longer on it, and nothing about
+    /// the event reaches them on account of having once been asked.
     /// </para>
     /// </remarks>
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>>
@@ -534,14 +546,12 @@ public static class EventInvitationEndpoints
 
         var invitation = await db.TripInvitations
             .FirstOrDefaultAsync(x => x.EventId == eventId && x.CaverId == caverId, ct);
-        if (invitation is null)
+        if (invitation is null or { WithdrawnAt: not null })
         {
             return ApiProblems.NotFound(NotOnListCode);
         }
 
-        // Removed through the change tracker rather than deleted in one statement, so what was
-        // taken off the list and by whom reaches the event's history.
-        db.TripInvitations.Remove(invitation);
+        TripInvitationRules.Withdraw(invitation, user.UserId, DateTimeOffset.UtcNow);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -701,6 +711,8 @@ public static class EventInvitationEndpoints
             RespondedAt = invitation.RespondedAt,
             RespondedByUserId = invitation.RespondedByUserId,
             SelectedAt = invitation.SelectedAt,
+            WithdrawnAt = invitation.WithdrawnAt,
+            WithdrawnByUserId = invitation.WithdrawnByUserId,
             Note = invitation.Note,
             // Absent, and not zero, for anybody who has not said yes: no place is a different fact
             // from the place before the first, and a nought here would sort ahead of everybody on a

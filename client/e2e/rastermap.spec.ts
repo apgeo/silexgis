@@ -219,6 +219,6 @@ test('a declared map is a tab beside the 3D view, and switching never remounts t
     .getByRole('button', { name: 'delete' }).click();
   await confirmOk(page, { exact: true });
   await expect(page.getByText('No 3D models yet')).toBeVisible({ timeout: 15_000 });
-  await page.locator('button', { hasText: 'Delete' }).click();
+  await page.getByTestId('cave-delete').click();
   await confirmOk(page, { exact: true });
 });

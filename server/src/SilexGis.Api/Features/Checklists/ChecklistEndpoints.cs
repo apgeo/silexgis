@@ -33,6 +33,16 @@ public sealed record ChecklistDto(
 public sealed record ChecklistItemDto(Guid Id, string Text, int SortOrder);
 
 /// <summary>
+/// The trip purposes a delete would leave without a list: how many there are, and the ones this
+/// caller may read by name. The two differ for a caller who may not read the purposes — one they
+/// cannot see is counted and never named.
+/// </summary>
+public sealed record ChecklistUseDto(int TripTypeCount, IReadOnlyList<ChecklistUseTripTypeDto> TripTypes);
+
+/// <summary>One purpose that names the list. The code travels because clients word shipped purposes by it.</summary>
+public sealed record ChecklistUseTripTypeDto(string Code, string Name);
+
+/// <summary>
 /// A line as its author asks for it to be. An id that names a line already on the list keeps
 /// that line's confirmations; one that names nothing, or is absent, is a new line.
 /// </summary>
@@ -60,7 +70,20 @@ public sealed class ChecklistWriteRequestValidator : AbstractValidator<Checklist
     /// Enough lines for any list somebody would actually work through, and a bound so that one
     /// request cannot be used to write an unbounded number of rows.
     /// </summary>
+    /// <remarks>
+    /// A list is read down by a party before it sets off, and the ones clubs keep on paper run to
+    /// a page, ten to thirty lines. Two hundred is several times that, so nobody writing a real
+    /// list meets it. It has to stay small because every line comes back with every list in the
+    /// listing, unpaged, and every line can carry a confirmation for every trip that uses it.
+    /// </remarks>
     public const int MaxItems = 200;
+
+    /// <summary>
+    /// How long one line may be: two or three sentences. A line is one thing to settle and is
+    /// drawn beside a box to tick; anything longer is an instruction, which belongs in the list's
+    /// description or in a document.
+    /// </summary>
+    public const int MaxLineLength = 500;
 
     /// <summary>The refusal of a rewrite that names one stored line more than once.</summary>
     public const string LineRepeatedCode = "checklist.line_repeated";
@@ -76,7 +99,7 @@ public sealed class ChecklistWriteRequestValidator : AbstractValidator<Checklist
         RuleFor(x => x.Items).NotNull().Must(x => x is null || x.Count <= MaxItems)
             .WithMessage($"A list may hold at most {MaxItems} lines.");
         RuleForEach(x => x.Items).ChildRules(item =>
-            item.RuleFor(x => x.Text).NotEmpty().MaximumLength(500));
+            item.RuleFor(x => x.Text).NotEmpty().MaximumLength(MaxLineLength));
         // One stored line stands in one place of one list. Named twice, the rewrite would answer
         // the line twice while the store kept it once, at whichever place came last.
         RuleFor(x => x.Items)
@@ -113,6 +136,12 @@ public static class ChecklistEndpoints
     /// <summary>Absent, and unreachable-so, read alike: a refusal never confirms a list exists.</summary>
     public const string NotFoundCode = "checklist.not_found";
 
+    /// <summary>
+    /// Trip purposes name the list and the request did not say it knew how many. The answer
+    /// carries them as <c>use</c>, a <see cref="ChecklistUseDto"/>.
+    /// </summary>
+    public const string InUseCode = "checklist.in_use";
+
     public static RouteGroupBuilder MapChecklistEndpoints(this RouteGroupBuilder api)
     {
         var checklists = api.MapGroup("/checklists").WithTags("Checklists");
@@ -126,7 +155,7 @@ public static class ChecklistEndpoints
         checklists.MapPut("/{id:guid}", UpdateAsync).WithValidation<ChecklistWriteRequest>()
             .WithSummary("Rewrites a list and its lines (Write permission).");
         checklists.MapDelete("/{id:guid}", DeleteAsync)
-            .WithSummary("Deletes a list and its lines (Delete permission).");
+            .WithSummary("Deletes a list and its lines (Delete permission). While trip purposes name it, the request must confirm how many it clears.");
 
         return api;
     }
@@ -320,6 +349,7 @@ public static class ChecklistEndpoints
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(
         Guid id,
+        int? clearsTripTypes,
         HttpContext http,
         SilexGisDbContext db,
         IAccessService access,
@@ -343,7 +373,7 @@ public static class ChecklistEndpoints
         // A purpose that named this list is left naming none, by the reference itself rather than
         // by a statement here: the column is set-null, so the purposes are cleared inside the same
         // transaction as the delete and cannot be cleared by a request that then fails to delete.
-        // Leaving them naming none is deliberate and not a refusal — a list nobody can delete
+        // It is asked about first, below, and never refused for good: a list nobody can delete
         // because a purpose points at it would make an administrator's tidying depend on a
         // reference they may not even be able to see.
         //
@@ -356,10 +386,32 @@ public static class ChecklistEndpoints
             return stale;
         }
 
+        // Confirmed by number rather than by a bare yes: a purpose pointed at the list after the
+        // question was drawn is one its reader never agreed to clear, and is asked about again.
+        // Read under the held row, which a purpose starting to name the list has to wait for.
+        var use = await UseOfAsync(db, ctx, list.Id, ct);
+        if (use.TripTypeCount > 0 && clearsTripTypes != use.TripTypeCount)
+        {
+            return ApiProblems.Conflict(
+                InUseCode, "Trip purposes name this checklist; deleting it leaves them naming none.", "use", use);
+        }
+
         db.Checklists.Remove(list);
         await db.SaveChangesAsync(ct);
         await hold.CommitAsync(ct);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<ChecklistUseDto> UseOfAsync(
+        SilexGisDbContext db, AccessContext ctx, Guid checklistId, CancellationToken ct)
+    {
+        var naming = await db.TripTypes.AsNoTracking()
+            .Where(x => x.DefaultChecklistId == checklistId)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .Select(x => new ChecklistUseTripTypeDto(x.Code, x.Name))
+            .ToListAsync(ct);
+        var mayName = AccessEvaluator.Decide(ctx, AccessDomain.Taxonomies, AccessAction.Read, null).Allowed;
+        return new ChecklistUseDto(naming.Count, mayName ? naming : []);
     }
 
     private static async Task<Dictionary<Guid, List<ChecklistItem>>> LinesOfAsync(

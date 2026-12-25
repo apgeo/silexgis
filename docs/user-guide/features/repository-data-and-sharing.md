@@ -65,20 +65,20 @@ this version of SilexGIS."* Only one output of a target can be read as data, and
 the catalogue's `sql`, or a file of the project's own whose name ends in `.sql`. Entrances and leads come from
 the target's published 3D model, so a target that reads data and publishes no model has no stations to show.
 
-### Write the export in UTF-8
+### Names with accents
 
-Without an encoding the compiler writes names in its default character set, and it does not only drop
-accents: **some letters become `_`**. A name with `_` in the panel may therefore come from that substitution
-rather than from the survey, and matching cannot recover it. SilexGIS's own `sql` export is written without an
-encoding option, so a project whose names have accents writes its own export line in its configuration, with
-the encoding:
+SilexGIS asks the compiler for its own `sql` export in UTF-8, so the names keep their accents and letters.
+
+An export line of the project's own has to ask for it itself. Without an encoding the compiler writes names in
+its default character set, and it does not only drop accents: **some letters become `_`**, and matching cannot
+recover them. Give the line the encoding:
 
 ```
 export database -o survey.sql -enc utf-8
 ```
 
-and takes that file instead of the catalogue's — the configuration's own exports kept, and the file published
-to `data`:
+To have that file read instead of the catalogue's, keep the configuration's own exports and publish the file to
+`data`:
 
 ```yaml
 targets:
@@ -94,6 +94,11 @@ targets:
 
 Therion writes a relative output path beside the configuration that names it, so `-o survey.sql` in
 `therion/example.thconfig` is `therion/survey.sql`.
+
+A name read earlier without its letters stays as it was until the project is built, published and read again. A
+name that only lacked its accents is then corrected where it stands, with whoever it is bound to. A name that
+had `_` in it comes back as a new, open name, to be bound again: SilexGIS does not guess which letter the `_`
+stood for. The old one goes, or stays marked as no longer in the survey when somebody had decided about it.
 
 ### Asked is not allowed
 
@@ -124,9 +129,13 @@ before kept**.
 A refused file is not tried again by itself: the same file would fail the same way. Correct it, publish again,
 or press **Read again**.
 
-The SQL export covers the whole project, whatever the configuration selects. When the target also publishes a
-3D model, only the sessions of that model's surveys are kept. Without one, the panel warns that the list may
-include surveys outside this part of the repository.
+The SQL export covers the whole project, whatever the configuration selects. When the repository has one
+target, every session is kept. When it has several and the target also publishes a 3D model, only the sessions
+of that model's surveys are kept, and the panel says how many were left out. Without a model, the panel warns
+that the list may include surveys outside this part of the repository.
+
+A centreline written outside every named survey belongs to the project as a whole. Its sessions are kept like
+the others, with **The whole project** in place of a survey's name.
 
 ### Nothing is written without a person
 

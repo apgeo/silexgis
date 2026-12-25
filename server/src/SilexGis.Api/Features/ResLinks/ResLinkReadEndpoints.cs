@@ -21,14 +21,22 @@ namespace SilexGis.Api.Features.ResLinks;
 public static partial class ResLinkEndpoints
 {
     /// <summary>
+    /// Which relations a panel read is narrowed to, by row id. Null in either place asks nothing.
+    /// A link that names no relation is in no set, so <paramref name="Only"/> leaves it out and
+    /// <paramref name="Except"/> keeps it.
+    /// </summary>
+    internal sealed record RelationNarrowing(IReadOnlyList<long>? Only, IReadOnlyList<long>? Except);
+
+    /// <summary>
     /// The panel query: links having a member that targets the named entity, each with
     /// all members resolved for display. Requires Read on the target — the panel sits on
     /// the target's page, so the target's own rules gate it.
     /// </summary>
     /// <param name="relation">
-    /// Optional relation code, narrowing the answer to links of that one relation — how a
-    /// page asks for a single role ("what did this trip survey?") without reading every
-    /// link and sorting them itself. Addressed by code rather than by row id because the
+    /// Optional relation codes, narrowing the answer to links of any of them — how a page asks
+    /// for one role ("what did this trip survey?"), or for all the roles it draws at once,
+    /// without reading every link and sorting them itself. Repeated in the query for more than
+    /// one. Addressed by code rather than by row id because the
     /// code is the shared vocabulary clients already translate their labels by, while the
     /// numeric id is assigned per installation. Blank or absent means every relation,
     /// untyped links included; a code no relation type carries is refused rather than
@@ -39,6 +47,12 @@ public static partial class ResLinkEndpoints
     /// the target without writing it can only add a second link of the same role, and what
     /// the role names is the union of their members. A caller that renders a role must read
     /// every link the filter returns — taking the first would hide the other author's work.
+    /// </param>
+    /// <param name="notRelation">
+    /// Optional relation codes to leave out, for a page that already draws those relations
+    /// elsewhere. The rest is everything else, links that name no relation included. Left out of
+    /// the total as well as the rows, and an unknown code is refused as above: ignored, it would
+    /// return the very links the page asked not to repeat.
     /// </param>
     private static async Task<Results<Ok<PagedResult<ResLinkDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ForTargetAsync(
         string type,
@@ -55,7 +69,8 @@ public static partial class ResLinkEndpoints
         CancellationToken ct,
         int? page = null,
         int? pageSize = null,
-        string? relation = null)
+        string[]? relation = null,
+        string[]? notRelation = null)
     {
         var ctx = await accessAccessor.GetAsync(ct);
         if (ctx is null)
@@ -74,27 +89,36 @@ public static partial class ResLinkEndpoints
             return ApiProblems.NotFound(TargetNotFoundCode);
         }
 
-        long? relationTypeId = null;
-        if (!string.IsNullOrWhiteSpace(relation))
+        var only = CodesIn(relation);
+        var except = CodesIn(notRelation);
+        RelationNarrowing? narrowing = null;
+        if (only.Count > 0 || except.Count > 0)
         {
-            var relationCode = relation.Trim();
-            relationTypeId = await db.ResLinkRelationTypes.AsNoTracking()
-                .Where(r => r.Code == relationCode)
-                .Select(r => (long?)r.Id)
-                .FirstOrDefaultAsync(ct);
-            if (relationTypeId is null)
+            List<string> asked = [.. only.Union(except)];
+            var idOf = await db.ResLinkRelationTypes.AsNoTracking()
+                .Where(r => asked.Contains(r.Code))
+                .ToDictionaryAsync(r => r.Code, r => r.Id, ct);
+            if (asked.Find(code => !idOf.ContainsKey(code)) is { } unknown)
             {
                 return ApiProblems.BadRequest(
-                    RelationNotFoundCode, $"No relation type carries the code '{relationCode}'.");
+                    RelationNotFoundCode, $"No relation type carries the code '{unknown}'.");
             }
+
+            narrowing = new RelationNarrowing(
+                only.Count > 0 ? [.. only.Select(code => idOf[code])] : null,
+                except.Count > 0 ? [.. except.Select(code => idOf[code])] : null);
         }
 
         var (p, size) = Paging.Normalize(page, pageSize);
         var (rows, total) = await IncidentLinksAsync(
             db, targets, associations, protection, photoPositions, placePoints, placeStations, access, ctx,
-            parsedType, id, relationTypeId, Paging.Offset(p, size), size, ct);
+            parsedType, id, narrowing, Paging.Offset(p, size), size, ct);
         return TypedResults.Ok(new PagedResult<ResLinkDto>(rows, p, size, total));
     }
+
+    /// <summary>The codes a repeated query parameter names; blanks name none.</summary>
+    private static List<string> CodesIn(string[]? values) =>
+        [.. (values ?? []).Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// The panel's answer for one readable target: a window of the links naming it, newest
@@ -117,7 +141,7 @@ public static partial class ResLinkEndpoints
         AccessContext ctx,
         AttachedEntityType? parsedType,
         Guid id,
-        long? relationTypeId,
+        RelationNarrowing? relations,
         int skip,
         int take,
         CancellationToken ct,
@@ -133,9 +157,16 @@ public static partial class ResLinkEndpoints
         // and it has to: one arm counts rows in the database while the other counts what
         // survived the disclosure cut, so a filter reaching only one of them would report a
         // total that disagrees with the rows returned — and that total is the badge.
-        if (relationTypeId is { } roleId)
+        if (relations?.Only is { } only)
         {
-            incidentLinks = incidentLinks.Where(l => l.RelationTypeId == roleId);
+            incidentLinks = incidentLinks.Where(
+                l => l.RelationTypeId != null && only.Contains(l.RelationTypeId.Value));
+        }
+
+        if (relations?.Except is { } except)
+        {
+            incidentLinks = incidentLinks.Where(
+                l => l.RelationTypeId == null || !except.Contains(l.RelationTypeId.Value));
         }
 
         // Places pinned on phones' maps and places phones mapped to survey stations are shown whole

@@ -15,7 +15,6 @@ interface Args {
   requestedModelId: string | null;
   requestedAreaId: string | null;
   setTripFilter: Dispatch<SetStateAction<TripLayerFilter>>;
-  setUnappliedTripFilters: Dispatch<SetStateAction<number>>;
   setTripsVisible: Dispatch<SetStateAction<boolean>>;
   setCaveViewModelId: (id: string | null) => void;
 }
@@ -27,7 +26,7 @@ interface Args {
 export function useMapUrlRequests(a: Args) {
   const {
     searchParams, setSearchParams, requestedTrips, requestedModelId, requestedAreaId, setTripFilter,
-    setUnappliedTripFilters, setTripsVisible, setCaveViewModelId,
+    setTripsVisible, setCaveViewModelId,
   } = a;
   /**
    * The trip listing's "show on map" button (?trips=1, plus the narrowings it was showing).
@@ -36,10 +35,8 @@ export function useMapUrlRequests(a: Args) {
    * URL — but the layer is left on afterwards, because the overlay somebody asked for is a place
    * they stay rather than a camera move that finishes.
    *
-   * Only the narrowings this overlay can actually answer are adopted. The listing can also cut by
-   * who was on the trip, which areas it named, one cave and one camp, and none of those are
-   * questions the map layer asks; carrying them silently would draw an answer to a question
-   * nobody asked. They are counted instead, and the panel says how many were left behind.
+   * Every narrowing is adopted, the ones the map has no control for included, so the map draws the
+   * trips the list was showing. The panel says how many of those there are and lets go of them.
    */
   useEffect(() => {
     if (!requestedTrips) {
@@ -53,16 +50,12 @@ export function useMapUrlRequests(a: Args) {
       states: carried.states,
       visibilities: carried.visibilities,
       hadIncident: carried.hadIncident,
+      participantIds: carried.participantIds,
+      areaIds: carried.areaIds,
+      caveId: carried.caveId,
+      expeditionId: carried.expeditionId,
+      search: carried.search,
     });
-    setUnappliedTripFilters(
-      [
-        carried.search !== '',
-        carried.participantIds.length > 0,
-        carried.areaIds.length > 0,
-        carried.caveId !== undefined,
-        carried.expeditionId !== undefined,
-      ].filter(Boolean).length,
-    );
     setTripsVisible(true);
     setSearchParams(
       (params) => {

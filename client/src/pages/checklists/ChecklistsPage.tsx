@@ -37,7 +37,8 @@ import {
 } from '../../api/hooks.ts';
 import List from '../../components/List.tsx';
 import PermissionsModal from '../../components/permissions/PermissionsModal.tsx';
-import { checklistProblem, type ChecklistAct } from './checklistProblems.ts';
+import { tripTypeLabel } from '../../components/trips/tripTypes.ts';
+import { checklistProblem, checklistUse, type ChecklistAct } from './checklistProblems.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 
 /** The audience a list is given, in the order they widen. */
@@ -65,15 +66,12 @@ type FormValues = {
  */
 export default function ChecklistsPage() {
   const { t } = useTranslation();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const { data, isLoading, isError, error, refetch } = useChecklists();
   const { data: cavingGroups } = useCavingGroups();
 
   // Handing one list to one person by name is narrower than any audience the visibility control
-  // offers, and it goes through the same object-permissions dialog a trip or a cave has. The
-  // listing does not say per row who may manage a list's rules, so the lock is drawn for the
-  // list's owner — who always may — and for a caller holding that right over every list; the
-  // server decides for anybody else, and the dialog says so when it is refused.
+  // offers, and it goes through the same object-permissions dialog a trip or a cave has.
   const { data: me } = useMe();
   const managesAnyList = useCan('checklists', 'managePermissions');
   const writesAnyList = useCan('checklists', 'write');
@@ -124,23 +122,50 @@ export default function ChecklistsPage() {
     }
   };
 
+  /**
+   * Sends the delete, and asks once more where trip purposes name the list. The server counts them
+   * at the moment of the delete, and names the ones this reader may read; agreeing sends that
+   * count back, so a purpose pointed at the list meanwhile is asked about rather than cleared.
+   */
+  const deleteAt = (list: ChecklistInfo, ifMatch?: string, clearsTripTypes?: number) =>
+    remove.mutate(
+      { id: list.id, ifMatch, clearsTripTypes },
+      {
+        onError: (error) => {
+          const use = checklistUse(error);
+          if (use) {
+            const names = use.tripTypes.map((type) => tripTypeLabel(type, t));
+            modal.confirm({
+              title: t('checklists.inUse.title', { title: list.title }),
+              content: (
+                <Space orientation="vertical" size={4}>
+                  <Typography.Text>{t('checklists.inUse.count', { count: use.tripTypeCount })}</Typography.Text>
+                  {names.length > 0 && <Typography.Text strong>{names.join(', ')}</Typography.Text>}
+                  <Typography.Text>{t('checklists.inUse.consequence')}</Typography.Text>
+                </Space>
+              ),
+              okText: t('checklists.inUse.confirm'),
+              okButtonProps: { danger: true },
+              cancelText: t('common.cancel'),
+              onOk: () => deleteAt(list, ifMatch, use.tripTypeCount),
+            });
+            return;
+          }
+          if (isConcurrencyConflict(error)) {
+            void refetch();
+          }
+          tell(error, 'delete');
+        },
+      },
+    );
+
   // A delete is decided on the list as this page showed it, so it is held to the version of the
   // row shown; a list changed since is refused, and the shared conflict prompt says so while the
   // lists are read again. A row without a version falls back to reading the list now and deleting
   // only when it has not moved since the listing was read.
   const deleteShown = async (list: ChecklistInfo) => {
     if (list.version) {
-      remove.mutate(
-        { id: list.id, ifMatch: list.version },
-        {
-          onError: (error) => {
-            if (isConcurrencyConflict(error)) {
-              void refetch();
-            }
-            tell(error, 'delete');
-          },
-        },
-      );
+      deleteAt(list, list.version);
       return;
     }
     setReading(list.id);
@@ -152,10 +177,7 @@ export default function ChecklistsPage() {
         return;
       }
 
-      remove.mutate(
-        { id: list.id, ifMatch: held.version },
-        { onError: (error) => tell(error, 'delete') },
-      );
+      deleteAt(list, held.version);
     } catch (error) {
       tell(error, 'delete');
     } finally {
@@ -251,19 +273,13 @@ export default function ChecklistsPage() {
                     </Space>
                   </Space>
                   <Space>
-                    {(managesAnyList || list.ownerUserId === me?.id) && (
-                      <Button
-                        icon={<LockOutlined />}
-                        onClick={() => setSharing(list)}
-                        aria-label={t('permissions.button')}
-                        data-testid={`checklist-permissions-${list.id}`}
-                      />
-                    )}
                     <ChangeActions
                       list={list}
                       owned={list.ownerUserId === me?.id}
                       writesAnyList={writesAnyList}
                       deletesAnyList={deletesAnyList}
+                      managesAnyList={managesAnyList}
+                      onShare={() => setSharing(list)}
                       reading={reading === list.id}
                       onEdit={() => void openForEdit(list)}
                       onDelete={() => void deleteShown(list)}
@@ -374,7 +390,7 @@ export default function ChecklistsPage() {
 }
 
 /**
- * Edit and Delete for one list, drawn only for somebody who may take them.
+ * Sharing, Edit and Delete for one list, drawn only for somebody who may take them.
  *
  * The listing does not say per row what the reader may do, and a list published to everybody is
  * read by people who may not change it, so offering both to everyone sends them into a refusal the
@@ -388,6 +404,8 @@ function ChangeActions({
   writesAnyList,
   deletesAnyList,
   reading,
+  managesAnyList,
+  onShare,
   onEdit,
   onDelete,
 }: {
@@ -395,19 +413,30 @@ function ChangeActions({
   owned: boolean;
   writesAnyList: boolean;
   deletesAnyList: boolean;
+  managesAnyList: boolean;
+  onShare: () => void;
   reading: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
-  const settled = owned || (writesAnyList && deletesAnyList);
+  const settled = owned || (writesAnyList && deletesAnyList && managesAnyList);
   const { data: effective } = useEffectiveAccess('checklist', list.id, { enabled: !settled });
   const held = effective ? parseAccessActions(effective.actions) : null;
   const mayEdit = owned || writesAnyList || (held?.has('write') ?? false);
   const mayDelete = owned || deletesAnyList || (held?.has('delete') ?? false);
+  const mayShare = owned || managesAnyList || (held?.has('managePermissions') ?? false);
 
   return (
     <>
+      {mayShare && (
+        <Button
+          icon={<LockOutlined />}
+          onClick={onShare}
+          aria-label={t('permissions.button')}
+          data-testid={`checklist-permissions-${list.id}`}
+        />
+      )}
       {mayEdit && (
         <Button icon={<EditOutlined />} loading={reading} onClick={onEdit} aria-label={t('common.edit')} />
       )}

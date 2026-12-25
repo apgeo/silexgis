@@ -113,7 +113,7 @@ describe("the wording for a build's problems", () => {
   it('has wording for every refusal of a trial at a smaller scale and of taking its scale, in both languages', () => {
     const declared = server('SilexGis.Api/Features/Pipelines/PipelineTrialEndpoints.cs');
     const codes = [...declared.matchAll(/"(pipeline_run\.[a-z_]+)"/g)].map((match) => match[1]);
-    expect(codes.length).toBe(7);
+    expect(codes.length).toBe(8);
     expect(codes.filter((code) => !(code in PIPELINE_REQUEST_ERROR_KEYS))).toEqual([]);
   });
 

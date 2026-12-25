@@ -41,9 +41,11 @@ namespace SilexGis.Api.Features.Files;
 /// </param>
 /// <param name="ConversionAvailable">
 /// Whether this installation runs the optional service that lays an office document out as a
-/// portable one. A standing fact about the installation, false on most small ones, and said
-/// here so a page can leave out a choice that could only be refused — a generated write-up
-/// offered as a PDF, for one — rather than offer it and apologise.
+/// portable one, and that service is answering. False on most small installations, which run
+/// none, and false for as long as a service that is there is down; said here so a page can leave
+/// out a choice that could only be refused — a generated write-up offered as a PDF, for one —
+/// rather than offer it and apologise. Looked at now and then rather than on every request, so
+/// it may be half a minute behind.
 /// </param>
 public sealed record FileConfigDto(
     long MaxUploadBytes,

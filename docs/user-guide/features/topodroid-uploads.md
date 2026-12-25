@@ -312,6 +312,9 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   that something was built or published, and hand its drawings to anybody with an address — is in
   [Survey data, other systems and public shares](repository-data-and-sharing.md). None of it does
   anything until somebody asks for it.
+- Therion can finish without an error and still not write everything asked for: a KML, say, needs a
+  survey with a fixed position. The build then succeeds with a note that says so, and lists what is
+  missing.
 - When a map is **too large for a page** at the build's scale, Therion still makes the 3D model
   and the other drawings, and the build says so with about how large the page would have been.
   **Try a smaller scale…** offers up to three scales reckoned from the cave's measured size to fit,
@@ -319,6 +322,9 @@ of a survey of the cave, exactly as if somebody had uploaded it.
   at that scale, marked *Trial 1:2000* in the list. A trial makes no version of the survey and
   changes neither the repository nor the card's settings; its files are kept and downloaded like
   any build's. Trying needs what building needs.
+- When Therion says that **no scale fits**, down to 1:100000, the smallest a build draws at, no trial
+  is offered and the build says why. A part of the survey or of a drawing then usually lies very far
+  from the rest: check the fixed points and the scales of the scraps.
 - A trial that drew every map offers **Use 1:2000 from now on…**. Where the card's settings give the
   scale, this changes them — it needs the right to edit the repository's settings — and the next
   build reuses the trial's compile and makes the new version. Where the repository's own files give

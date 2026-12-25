@@ -113,7 +113,7 @@ internal static class TripCaveAccessNotifier
         var invitees = await (
             from invitation in db.TripInvitations.AsNoTracking()
             join caver in db.Cavers.AsNoTracking() on invitation.CaverId equals caver.Id
-            where invitation.TripLogId == trip.Id && caver.UserId != null
+            where invitation.TripLogId == trip.Id && invitation.WithdrawnAt == null && caver.UserId != null
             select caver.UserId!.Value)
             .Distinct()
             .ToListAsync(ct);

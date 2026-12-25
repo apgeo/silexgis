@@ -93,6 +93,7 @@ public class StepReuseTests
     [InlineData("{\"warning\":\"pipeline.outputs_missing\",\"mapTooLarge\":true}", true)]
     [InlineData("{\"warning\":\"pipeline.outputs_missing\",\"mapTooLarge\":false}", false)]
     [InlineData("{\"warning\":\"pipeline.outputs_missing\"}", false)]
+    [InlineData("{\"warning\":\"pipeline.outputs_skipped\"}", true)]
     [InlineData("{\"warning\":\"another\"}", true)]
     public void A_result_missing_outputs_for_another_cause_than_a_map_too_large_is_not_kept_for_reuse(string? data, bool kept)
     {

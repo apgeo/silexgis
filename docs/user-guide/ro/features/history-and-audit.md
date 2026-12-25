@@ -54,6 +54,11 @@ forma anterioară nu a fost păstrată, pentru că modificarea a fost înregistr
 mari să fie salvate integral; sau istoricul nu poate pune la loc acest fel de valoare. Celelalte
 sunt restaurate oricum.
 
+Valorile unei ture și ale unei tabere sunt puse la loc printr-o salvare obișnuită a
+înregistrării, așa că cer același drept ca editarea ei și sunt refuzate dacă cineva a modificat-o
+între timp. O tură își oferă valorile anterioare în fila **Istoric** a paginii ei, la fel și o
+tabără.
+
 Aceasta este ce face sigură întreținerea acelorași înregistrări de către mai mulți oameni. O
 editare în masă greșită este o neplăcere, nu un dezastru.
 
@@ -64,6 +69,13 @@ protejată)"**, în loc să fie expusă.
 
 Contează mai mult decât pare: un istoric de modificări este exact ușa laterală prin care scapă o
 coordonată reținută, și este închisă.
+
+### Invitațiile în istoric
+
+Istoricul unei ture sau al unui eveniment îți spune despre invitații ce îți spune lista lor și
+nimic în plus. Cineva pe care lista doar îl numără nu este numit nici aici, și nici cine a scris
+intrarea; iar despre cei pe care îi poți vedea citești răspunsul de acum, nu pe cele pe care le-a
+înlocuit. Cine poate corecta tura sau evenimentul vede fiecare modificare.
 
 ### Formele mari sunt rezumate
 

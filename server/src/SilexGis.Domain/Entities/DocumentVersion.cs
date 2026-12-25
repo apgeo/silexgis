@@ -47,6 +47,14 @@ public class DocumentVersion : ITimestamped, IAuditable, IAuditChild
     /// <summary>Who created this version; null once that account is gone.</summary>
     public Guid? UploadedBy { get; set; }
 
+    /// <summary>
+    /// Whether the application wrote this version itself, as the write-up of a trip or a camp.
+    /// False for everything a person sent, a corrected copy of such a write-up included: that is
+    /// what tells a version that may be followed by a newer write-up from one somebody edited,
+    /// which the file's name cannot, because a corrected copy usually keeps it.
+    /// </summary>
+    public bool IsWriteUp { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

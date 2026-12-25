@@ -8,6 +8,7 @@ import {
   CHECKLIST_FAILED_KEYS,
   CHECKLIST_PROBLEM_MESSAGE_KEYS,
   checklistProblem,
+  checklistUse,
 } from './checklistProblems.ts';
 
 function lookup(document: unknown, key: string): unknown {
@@ -16,6 +17,17 @@ function lookup(document: unknown, key: string): unknown {
     document,
   );
 }
+
+describe('checklistUse', () => {
+  it('reads the count and the names out of that one refusal, and nothing out of any other', () => {
+    const use = { tripTypeCount: 2, tripTypes: [{ code: 'survey', name: 'Survey / mapping' }] };
+    expect(checklistUse(new ApiError(409, 'checklist.in_use', undefined, { use } as never))).toEqual(use);
+    expect(checklistUse(new ApiError(409, 'something.else', undefined, { use } as never))).toBeNull();
+    // Without the count there is no number to agree to, so there is nothing to ask.
+    expect(checklistUse(new ApiError(409, 'checklist.in_use'))).toBeNull();
+    expect(checklistUse(new TypeError('offline'))).toBeNull();
+  });
+});
 
 describe('checklistProblem', () => {
   it('has a non-empty entry for every key in both locales', () => {

@@ -11,6 +11,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -106,6 +107,50 @@ public sealed class ExpeditionReportTests : IAsyncLifetime, IDisposable, IClassF
         text.ShouldContain("2026-07-03");
         text.ShouldContain("2026-07-05");
         text.ShouldNotContain("2026-07-04");
+    }
+
+    /// <summary>
+    /// The words a camp's write-up says by itself follow the language it is asked for in, and what
+    /// it leaves out is left out in both: a trip its reader may not open is in neither copy, and
+    /// the line saying whose reading the document states is there in both.
+    /// </summary>
+    [Fact]
+    public async Task A_camps_write_up_speaks_its_readers_language_and_leaves_out_the_same_in_both()
+    {
+        // The shipped layout is what is worded in two languages; a layout a club stored is printed
+        // as written. Another test of this class chooses a stored one, and the database is shared.
+        using (var scope = factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().ReportTemplates
+                .Where(x => x.IsDefault)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.IsDefault, false));
+        }
+
+        var campId = await CreateCampAsync(owner, Visibility.Authenticated);
+        var open = await CreateTripAsync(owner, "Open survey", new DateOnly(2026, 7, 3), Visibility.Authenticated);
+        var closed = await CreateTripAsync(owner, "Private dig", new DateOnly(2026, 7, 4), Visibility.Private);
+        await JoinAsync(owner, campId, open);
+        await JoinAsync(owner, campId, closed);
+
+        var english = await DocumentTextAsync(reader, campId, language: "en");
+        var romanian = await DocumentTextAsync(reader, campId, language: "ro");
+
+        english.ShouldContain("Day by day");
+        english.ShouldContain(WriteUpWording.English.CampTrips);
+        HasFigure(english, "1 trip");
+        HasFigure(english, "14 days");
+        romanian.ShouldContain("Zi cu zi");
+        romanian.ShouldContain(WriteUpWording.Romanian.CampTrips);
+        HasFigure(romanian, "1 tură");
+        HasFigure(romanian, "14 zile");
+        romanian.ShouldNotContain("Day by day");
+        romanian.ShouldNotContain(WriteUpWording.English.CampTrips);
+
+        foreach (var copy in new[] { english, romanian })
+        {
+            copy.ShouldContain("Open survey");
+            copy.ShouldNotContain("Private dig");
+        }
     }
 
     /// <summary>
@@ -676,12 +721,20 @@ public sealed class ExpeditionReportTests : IAsyncLifetime, IDisposable, IClassF
         new($@"(?<![\d.,]){System.Text.RegularExpressions.Regex.Escape(figure)}(?!\w)");
 
     /// <summary>The words of a generated camp document, as a word processor would read them.</summary>
-    private static async Task<string> DocumentTextAsync(HttpClient client, Guid campId, Guid? templateId = null)
+    private static async Task<string> DocumentTextAsync(
+        HttpClient client, Guid campId, Guid? templateId = null, string? language = null)
     {
-        using var response = await client.GetAsync(
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
             templateId is { } layout
                 ? $"/api/v1/expeditions/{campId}/report?templateId={layout}"
                 : $"/api/v1/expeditions/{campId}/report");
+        if (language is not null)
+        {
+            request.Headers.AcceptLanguage.ParseAdd(language);
+        }
+
+        using var response = await client.SendAsync(request);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         response.Content.Headers.ContentType!.MediaType.ShouldBe(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document");

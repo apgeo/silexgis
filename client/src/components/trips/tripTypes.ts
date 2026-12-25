@@ -32,7 +32,7 @@ export function isSeededTripTypeCode(code: string): code is SeededTripTypeCode {
  * A shipped purpose still under its installed name reads in the caller's language; one an
  * administrator renamed, and a club's own, read as they were written, in either language.
  */
-export function tripTypeLabel(type: TripType, t: TFunction): string {
+export function tripTypeLabel(type: Pick<TripType, 'code' | 'name'>, t: TFunction): string {
   return isSeededTripTypeCode(type.code) && type.name === INSTALLED_TRIP_TYPE_NAMES[type.code]
     ? t(`trips.typeValues.${type.code}`)
     : type.name;

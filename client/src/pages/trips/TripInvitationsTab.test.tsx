@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { App } from 'antd';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { ApiError } from '../../api/client.ts';
@@ -240,6 +240,38 @@ describe('TripInvitationsTab', () => {
     await pressPromote();
     expect(await screen.findByText('The operation failed. Please try again.')).toBeTruthy();
     expect(screen.queryByText(worded)).toBeNull();
+  });
+
+  it('draws somebody taken off the list apart, with what they had said, and offers asking them again', async () => {
+    list.mockReturnValue({
+      data: answers({
+        invitations: [
+          row({ caverId: BOGDAN, caverName: 'Bogdan' }),
+          row({
+            id: 2,
+            response: 'no',
+            note: 'on call',
+            place: null,
+            attending: false,
+            withdrawnAt: '2026-03-02T10:00:00Z',
+          }),
+        ],
+      }),
+      isPending: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    show();
+
+    // Not a row of the list: none of the controls an invitation has.
+    expect(screen.queryByTestId(`trip-invitation-${ANA}`)).toBeNull();
+    expect(screen.getByTestId(`trip-invitation-${BOGDAN}`)).toBeTruthy();
+    const taken = screen.getByTestId(`trip-withdrawn-${ANA}`);
+    expect(taken).toHaveTextContent('Withdrawn 2026-03-02');
+    expect(taken).toHaveTextContent('Had answered: Not coming · on call');
+
+    fireEvent.click(screen.getByTestId(`trip-ask-again-${ANA}`));
+    await waitFor(() => expect(invite).toHaveBeenCalledWith({ tripLogId: 'trip-1', caverId: ANA }));
   });
 
   /** Nobody who cannot write the trip is offered the acts that belong to whoever runs it. */

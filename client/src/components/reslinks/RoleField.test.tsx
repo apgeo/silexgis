@@ -6,29 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import type { ResLink, ResLinkMember, ResLinkRelationType } from '../../api/hooks.ts';
 
-interface PanelPage {
-  items: ResLink[];
-  page: number;
-  pageSize: number;
-  totalItems: number;
-}
-
-let panel: PanelPage = { items: [], page: 1, pageSize: 200, totalItems: 0 };
 let relationTypes: ResLinkRelationType[] = [];
 const deleteMember = vi.fn();
 const updateMember = vi.fn();
-const askedFor: { relation?: string }[] = [];
 let dialogProps: Record<string, unknown> = {};
 
 vi.mock('../../api/hooks.ts', () => ({
-  useResLinksForTarget: (
-    _type: string,
-    _id: string,
-    params: { relation?: string },
-  ) => {
-    askedFor.push(params);
-    return { data: panel };
-  },
   useResLinkRelationTypes: () => ({ data: relationTypes }),
   useDeleteResLinkMember: () => ({ mutateAsync: deleteMember, isPending: false }),
   useUpdateResLinkMember: () => ({ mutateAsync: updateMember, isPending: false }),
@@ -88,8 +71,7 @@ function link(overrides: Partial<ResLink> = {}): ResLink {
   };
 }
 
-function show(items: ResLink[], props: { canAdd?: boolean; showNotes?: boolean; showPath?: boolean; readOnly?: boolean } = {}, total?: number) {
-  panel = { items, page: 1, pageSize: 200, totalItems: total ?? items.length };
+function show(items: ResLink[], props: { canAdd?: boolean; showNotes?: boolean; showPath?: boolean; readOnly?: boolean } = {}) {
   return render(
     <MemoryRouter>
       <App>
@@ -98,6 +80,7 @@ function show(items: ResLink[], props: { canAdd?: boolean; showNotes?: boolean; 
           entityId="self"
           entityTitle="Tura de sâmbătă"
           relationCode="trip-surveyed"
+          links={items}
           label="Surveyed"
           {...props}
         />
@@ -122,16 +105,10 @@ describe('RoleField', () => {
         seeded: true,
       },
     ];
-    askedFor.length = 0;
     dialogProps = {};
   });
 
   afterEach(cleanup);
-
-  it('asks for one role rather than reading every link and sorting them itself', () => {
-    show([]);
-    expect(askedFor[0]).toMatchObject({ relation: 'trip-surveyed' });
-  });
 
   it('shows what two authors recorded separately as one role, not the first of them', () => {
     // Two links of the same relation on the same trip: nothing forbids it, and a field that
@@ -331,10 +308,5 @@ describe('RoleField', () => {
     // put anything there is a box that only makes the page harder to read.
     expect(screen.queryByTestId('role-field-trip-surveyed')).not.toBeInTheDocument();
     expect(screen.queryByText('Surveyed')).not.toBeInTheDocument();
-  });
-
-  it('says so when the server counted more links of this role than it returned', () => {
-    show([link({ members: [member({ id: 'a' })] })], {}, 3);
-    expect(screen.getByText(/Showing the first 1 of 3/)).toBeInTheDocument();
   });
 });

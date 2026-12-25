@@ -185,7 +185,8 @@ public class TripType : TaxonomyBase
     /// names is told nothing about the list, because the list answers to its own audience and a
     /// reference from somewhere else is not consent. Nulled rather than blocked when the list it
     /// names is deleted: a purpose that outlives its list is a purpose with no list, not a
-    /// purpose nobody can delete a list out from under.
+    /// purpose nobody can delete a list out from under. Whoever deletes the list is told first how
+    /// many purposes that leaves without one.
     /// </para>
     /// </remarks>
     public Guid? DefaultChecklistId { get; set; }

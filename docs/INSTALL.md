@@ -636,7 +636,10 @@ before, handed to the converter inside the request, and the PDF comes back to th
 asked. Nothing is stored — not the PDF, not a copy on the converter — and the copy *saved to*
 a trip or a camp stays a Word document, which is the one a club edits afterwards. Without the
 converter the button is simply not offered, and the browser's own **Print → Save as PDF** on
-the write-up page remains the way to a PDF.
+the write-up page remains the way to a PDF. The same goes for a converter that is configured and
+down: SilexGIS asks it whether it is well (`GET /health` at the configured address, at most twice
+a minute, waiting no longer than a second) and offers the button only while it answers. The
+button is back within about half a minute of the converter coming back.
 
 Somebody waiting for a download is not kept as long as a background conversion is: the wait is
 `SILEXGIS__Reports__PdfTimeoutSeconds` (60 by default, separate from

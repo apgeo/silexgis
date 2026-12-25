@@ -493,6 +493,15 @@ filtrele rapide — dar nu are editor de condiții: un filtru salvat cu condiți
 câmpuri nu le pot arăta le păstrează, o spune și oferă **Elimină-le**. Un filtru salvat care
 nu se referă la obiecte este refuzat: *„Filtrul salvat nu se referă la obiecte."*
 
+**Câmpurile Persoană și Zonă ale listei de ture** se deschid cu persoanele și zonele pe care le
+numesc cele mai multe dintre aceste ture. Scrie o parte din nume ca să găsești oricare alta. Ce se
+găsește este numărat după restul filtrului și sunt oferite doar persoane și zone din ture pe care le
+poți citi. **Arată pe hartă** ia cu ea tot filtrul: panoul de straturi spune câte dintre restrângeri
+nu au un control pe hartă, iar **Șterge-le** renunță la ele.
+
+**Zilele puse invers** — o ultimă zi aflată înaintea primei — nu se aplică niciodată. Un link vechi
+care le conține deschide lista fără ele și spune asta.
+
 **De la tastatură**, numele din fiecare rând al registrului peșterilor, al listei de obiecte, al
 
 listei **În vedere** de pe hartă, al listelor de ture, de evenimente, de tabere și al tabelului

@@ -83,11 +83,11 @@ refuzată, cu rândul și coloana ei: o cheie scrisă greșit nu este niciodată
 |---|---|---|---|
 | `id` | da | un nume (vezi [Nume](#nume)) | Un nume stabil pentru țintă. |
 | `thconfig` | da | o cale, 1–260 de caractere | Fișierul de configurație Therion, relativ la rădăcina depozitului. |
-| `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: valoarea implicită a instalării. |
+| `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: scara layout-ului folosit de prima hartă PDF, SVG sau XHTML a configurației înseși, iar fără una, valoarea implicită a instalării. |
 | `outputs` | nu | o listă de 1 până la 32 de rezultate | Ce i se cere lui Therion să exporte. Lipsind: rezultatele implicite ale instalării. |
 | `everyCommit` | nu | `true` sau `false` | `true`: fiecare commit nou este compilat și face o versiune nouă, chiar și unul care nu schimbă nimic din ce citește topografia. Lipsind sau `false`: un astfel de commit nu face o versiune nouă, decât dacă instalarea compilează fiecare commit. |
-| `ownExports` | nu | `true` sau `false` | Păstrează comenzile de export ale configurației Therion înseși. Lipsind: sunt oprite și rulează doar cele ale SilexGIS. |
-| `caveRecord` | nu | `length` și `depth`, fiecare `keep` sau `update` | Dacă publicarea scrie lungimea și adâncimea topografiei în fișa peșterii. Lipsind: `keep`. |
+| `ownExports` | nu | `true` sau `false` | Păstrează comenzile de export ale configurației Therion înseși. Lipsind: sunt oprite și rulează doar cele ale SilexGIS. Păstrate, rulează după cele ale SilexGIS, așa că una care eșuează nu duce la pierderea modelului; dosarele lipsă în care scriu sunt create, doar în interiorul proiectului. |
+| `caveRecord` | nu | `length` și `depth`, fiecare `keep` sau `update` | Dacă publicarea scrie lungimea și adâncimea topografiei în fișa peșterii. Sunt cele ale galeriilor subterane din modelul 3D al țintei: vizele de la suprafață și cele laterale (splay) nu intră în niciuna. O țintă fără model nu are ce valori scrie. Lipsind: `keep`. |
 
 ### Un rezultat
 
@@ -162,7 +162,7 @@ proprii ale SilexGIS. Primește patru valori de intrare:
 | Valoare de intrare | Obligatorie | Valoare | Ce înseamnă |
 |---|---|---|---|
 | `thconfig` | da | o cale, 1–260 de caractere | Fișierul de configurație Therion, relativ la rădăcina depozitului. |
-| `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: valoarea implicită a instalării. |
+| `scale` | nu | un număr întreg de la 50 la 100000 | Scara hărții, 1 : n. Lipsind: scara layout-ului folosit de prima hartă PDF, SVG sau XHTML a configurației înseși, iar fără una, valoarea implicită a instalării. |
 | `outputs` | nu | o listă de 1 până la 32 de nume scurte diferite | Lipsind: rezultatele implicite ale instalării. |
 | `everyCommit` | nu | `true` sau `false` | Trecută în `everyCommit` al țintei. Lipsind: `false`. |
 

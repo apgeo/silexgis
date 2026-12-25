@@ -276,12 +276,16 @@ export function usePageText(pagesUrl: string | null | undefined, page: number | 
  * Upload limits this installation applies. Served rather than compiled in, so a client
  * build cannot disagree with its server and let someone watch a large file transfer only
  * to be refused at the end.
+ *
+ * `freshFor` is how old an answer may be before a page opening asks again. The limits hardly ever
+ * change, so an hour is the default; whether a PDF can be had changes with a service going down or
+ * coming back, so a page that offers one asks for something newer.
  */
-export function useFileConfig() {
+export function useFileConfig(freshFor = 60 * 60_000) {
   return useQuery({
     queryKey: queryKeys.fileConfig,
     queryFn: () => unwrap(api.GET('/api/v1/files/config')),
-    staleTime: 60 * 60_000,
+    staleTime: freshFor,
   });
 }
 

@@ -22,6 +22,7 @@ import type {
   ActivityState,
   AttachedEntityType,
   CaveDetail,
+  CalendarTripMapParams,
   MapLayerInfo,
   MyTripLogListParams,
   TripLogFacetParams,
@@ -29,6 +30,7 @@ import type {
   TripLogListParams,
 } from './types.ts';
 import { queryKeys } from './queryKeys.ts';
+import { withCallerDay } from './callerDay.ts';
 import { caveQuery } from './caves.ts';
 
 export type TripLogFeatureCollection = components['schemas']['TripLogFeatureCollection'];
@@ -41,6 +43,11 @@ export interface TripLogMapFilter {
   states?: string[];
   visibilities?: string[];
   hadIncident?: boolean;
+  participantIds?: string[];
+  areaIds?: string[];
+  caveId?: string;
+  expeditionId?: string;
+  search?: string;
 }
 
 /**
@@ -67,6 +74,11 @@ export async function fetchTripLogFeatures(
         states: list(filter.states),
         visibilities: list(filter.visibilities),
         hadIncident: filter.hadIncident,
+        participantIds: list(filter.participantIds),
+        areaIds: list(filter.areaIds),
+        caveId: filter.caveId,
+        expeditionId: filter.expeditionId,
+        search: filter.search || undefined,
       },
     },
   }));
@@ -109,6 +121,29 @@ export function useTripLogFacets(params: TripLogFacetParams) {
     queryKey: queryKeys.tripLogFacets(params),
     queryFn: () => unwrap(api.GET('/api/v1/trip-logs/facets', { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The two filters that name rows rather than words, and so are searched on the server. */
+export type TripOpenFacet = 'participant' | 'area';
+
+/** What one search in such a filter found, the most-reached first. */
+export type TripFacetSearch = components['schemas']['TripFacetSearchDto'];
+
+/**
+ * The people or the areas whose name holds what was typed, counted under the narrowings in force.
+ *
+ * It finds only what the same reader could have been offered as an option, so a name that finds
+ * nobody says nothing about whether such a person or place exists.
+ */
+export function useTripFacetSearch(facet: TripOpenFacet, q: string, narrowings: TripLogFacetParams) {
+  return useQuery({
+    queryKey: queryKeys.tripFacetSearch(facet, q, narrowings),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/trip-logs/facets/values', {
+        params: { query: { ...narrowings, facet, q } },
+      })),
+    enabled: q !== '',
   });
 }
 
@@ -770,7 +805,7 @@ export function useSelectForTrip() {
 }
 
 /**
- * Takes somebody off the list entirely, answer and all. For a person put on it by mistake —
+ * Takes somebody off the list, which the row records. For a person put on it by mistake —
  * recording a "no" in their name instead would be writing down words they never said.
  */
 export function useRemoveTripInvitation() {
@@ -973,17 +1008,23 @@ export function useUpdateChecklist() {
 
 export function useDeleteChecklist() {
   const invalidate = useInvalidateChecklists();
+  const queryClient = useQueryClient();
   return useMutation({
     // The refusal travels whole — its code, its sentence and its members — as every other
-    // write's does. `ifMatch` is the version of the list the person decided to delete.
-    mutationFn: ({ id, ifMatch }: { id: string; ifMatch?: string }) =>
+    // write's does. `ifMatch` is the version of the list the person decided to delete;
+    // `clearsTripTypes` is how many trip purposes they agreed to leave without a list.
+    mutationFn: ({ id, ifMatch, clearsTripTypes }: { id: string; ifMatch?: string; clearsTripTypes?: number }) =>
       unwrapVoid(
         api.DELETE('/api/v1/checklists/{id}', {
-          params: { path: { id } },
+          params: { path: { id }, query: { clearsTripTypes } },
           headers: ifMatch ? { 'If-Match': ifMatch } : undefined,
         }),
       ),
-    onSuccess: () => invalidate(),
+    onSuccess: () => {
+      invalidate();
+      // A purpose that named the list names none now.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.taxonomy('trip-types') });
+    },
   });
 }
 
@@ -1056,32 +1097,27 @@ export function useSetTripChecklistItem() {
 export type TripPositionEventKind = components['schemas']['TripPositionEventKind'];
 
 /**
- * Where the trips in a window of days went, for one rectangle of the world.
+ * Where the calendar's trips are, for one rectangle of the world and one zoom.
  *
- * **Two answers, correlated here rather than joined on the server, and that is a decision.** The
- * calendar answers which dated records fall in a window and carries no position of any kind; this
- * answers which trip shapes fall inside a rectangle over the same days. Asking one endpoint for
- * both would put a third expression of who may read what beside the two that already exist — the
- * calendar's merge and this map's own filter — and the two would then have to be kept saying the
- * same thing forever. They already agree by construction: both walk the same visibility rule over
- * the same table, so nothing can arrive on one side that the other would have refused. Matching
- * them on the identifier each carries is therefore exact, and costs one request that was going to
- * be made anyway.
+ * **The calendar's own narrowings are sent rather than its rows matched afterwards.** From far out
+ * the answer holds groups, and a group carries a number and nothing about whose trips it counted —
+ * so the server has to count the right ones to begin with, and it reads them through the same
+ * composition the calendar's rows come from.
  *
  * The rectangle is the caller's own view. There is deliberately no way to ask for the whole world:
  * the answer is capped, and a capped answer over the world is a scatter of whichever rows sorted
  * first, drawn as though it were everything in view.
  */
-export function useTripLogMap(
+export function useCalendarTripMap(
   bbox: string | undefined,
-  from: string,
-  to: string,
+  params: CalendarTripMapParams,
   enabled = true,
 ) {
   return useQuery({
-    queryKey: queryKeys.tripLogMap(bbox ?? '', from, to),
+    queryKey: queryKeys.calendarTripMap(bbox ?? '', params),
     queryFn: () =>
-      unwrap(api.GET('/api/v1/map/trip-logs', { params: { query: { bbox: bbox!, from, to } } })),
+      withCallerDay(params, (query) =>
+        unwrap(api.GET('/api/v1/map/calendar-trips', { params: { query: { ...query, bbox: bbox! } } }))),
     enabled: enabled && !!bbox,
     retry: false,
     // Panning keeps the shapes already drawn on screen while the next rectangle is answered,

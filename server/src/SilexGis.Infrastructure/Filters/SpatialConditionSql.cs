@@ -144,36 +144,8 @@ public static class SpatialConditionSql
         SilexGisDbContext db, AccessContext ctx, SpatialAsk ask, double protectionGridMeters, int ordinal)
     {
         var (sql, parameters) = Build(ctx, ask, protectionGridMeters);
-        var prefix = $"c{ordinal}_";
-        var composed = new List<object>();
-        foreach (var name in parameters.ParameterNames)
-        {
-            // Whole names only, so "sc_radius" is never found inside a longer one.
-            sql = System.Text.RegularExpressions.Regex.Replace(
-                sql, "@" + System.Text.RegularExpressions.Regex.Escape(name) + @"\b", "@" + prefix + name);
-            composed.Add(ParameterOf(prefix + name, parameters.Get<object?>(name)));
-        }
-
-        return db.Database.SqlQueryRaw<Guid>(sql, [.. composed]);
-    }
-
-    /// <summary>
-    /// One Dapper parameter value as a database parameter of the given name. The access fragments
-    /// pass id sets as custom parameters that know their own array type; those write themselves
-    /// into a command, so a scratch command receives the parameter and hands it over.
-    /// </summary>
-    private static Npgsql.NpgsqlParameter ParameterOf(string name, object? value)
-    {
-        if (value is SqlMapper.ICustomQueryParameter custom)
-        {
-            using var scratch = new Npgsql.NpgsqlCommand();
-            custom.AddParameter(scratch, name);
-            var written = scratch.Parameters[0];
-            scratch.Parameters.Clear();
-            return written;
-        }
-
-        return new Npgsql.NpgsqlParameter(name, value ?? DBNull.Value);
+        var (composed, prefixed) = ComposedStatement.Prefixed(sql, parameters, $"c{ordinal}_");
+        return db.Database.SqlQueryRaw<Guid>(composed, prefixed);
     }
 
     /// <summary>The statement and its parameters, exposed so a test can pin its shape.</summary>

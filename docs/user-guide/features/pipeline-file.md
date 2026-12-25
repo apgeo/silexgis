@@ -82,11 +82,11 @@ its line and column: a misspelt key is never silently ignored.
 |---|---|---|---|
 | `id` | yes | a name (see [Names](#names)) | A stable name for the target. |
 | `thconfig` | yes | a path, 1–260 characters | The Therion configuration file, relative to the repository's root. |
-| `scale` | no | a whole number from 50 to 100000 | Map scale, 1 : n. Left out: the installation's default. |
+| `scale` | no | a whole number from 50 to 100000 | Map scale, 1 : n. Left out: the scale of the layout that the configuration's own first map in PDF, SVG or XHTML uses, or else the installation's default. |
 | `outputs` | no | a list of 1 to 32 outputs | What Therion is asked to export. Left out: the installation's default outputs. |
 | `everyCommit` | no | `true` or `false` | `true`: every new commit is compiled and makes a new version, even one that changes nothing the survey reads. Left out or `false`: such a commit makes no new version, unless the installation compiles every commit. |
-| `ownExports` | no | `true` or `false` | Keep the export commands of the Therion configuration itself. Left out: they are switched off and only SilexGIS's are run. |
-| `caveRecord` | no | a mapping of `length` and `depth`, each `keep` or `update` | Whether publishing writes the survey's length and depth into the cave's record. Left out: keep. |
+| `ownExports` | no | `true` or `false` | Keep the export commands of the Therion configuration itself. Left out: they are switched off and only SilexGIS's are run. Kept, they run after SilexGIS's own, so one that fails does not cost the model; the missing folders they write into are made, inside the project only. |
+| `caveRecord` | no | a mapping of `length` and `depth`, each `keep` or `update` | Whether publishing writes the survey's length and depth into the cave's record. They are those of the underground passages of the target's 3D model: surface legs and splay shots count in neither. A target without a model has no figures to write. Left out: keep. |
 
 ### An output
 
@@ -161,7 +161,7 @@ SilexGIS's own exports. It takes four inputs:
 | Input | Required | Value | What it means |
 |---|---|---|---|
 | `thconfig` | yes | a path, 1–260 characters | The Therion configuration file, relative to the repository's root. |
-| `scale` | no | a whole number from 50 to 100000 | Map scale, 1 : n. Left out: the installation's default. |
+| `scale` | no | a whole number from 50 to 100000 | Map scale, 1 : n. Left out: the scale of the layout that the configuration's own first map in PDF, SVG or XHTML uses, or else the installation's default. |
 | `outputs` | no | a list of 1 to 32 different short names | Left out: the installation's default outputs. |
 | `everyCommit` | no | `true` or `false` | Passed to the target's `everyCommit`. Left out: `false`. |
 

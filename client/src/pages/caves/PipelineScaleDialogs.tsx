@@ -21,7 +21,8 @@ const metres = (value: number, language: string) =>
 
 /**
  * The line a build whose map was too large for its page shows: the scale, about how large the page
- * would have been, and that the rest was made.
+ * would have been, and that the rest was made; and, when by Therion's own limit no scale fits, that
+ * there is none to try and where to look instead.
  */
 export function MapTooLargeLine({ tooLarge }: { tooLarge: PipelineMapTooLarge }) {
   const { t, i18n } = useTranslation();
@@ -31,6 +32,7 @@ export function MapTooLargeLine({ tooLarge }: { tooLarge: PipelineMapTooLarge })
       {tooLarge.pageLongestM != null
         ? t('pipelines.trial.tooLarge', { scale, size: metres(tooLarge.pageLongestM, i18n.language) })
         : t('pipelines.trial.tooLargeNoSize', { scale })}
+      {tooLarge.noScaleFits && ` ${t('pipelines.trial.noScaleFits', { max: scaleText(MAX_TRIAL_SCALE) })}`}
     </Typography.Text>
   );
 }

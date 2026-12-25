@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
-import { tripsOfItsOwn, tryAsPerson } from './arrange.ts';
+import { asPerson, tripBody, tripsOfItsOwn, tryAsPerson } from './arrange.ts';
 import { chooseOption, gotoRoute, login, narrowingFacetOption } from './helpers.ts';
 
 /**
@@ -32,11 +32,13 @@ import { chooseOption, gotoRoute, login, narrowingFacetOption } from './helpers.
  */
 
 /**
- * The "Showing N of M" line above the table, as the two numbers it holds. The line is drawn only
- * once there is an answer to count, so reading it waits for the listing's first one.
+ * The "Showing N of M" line above the table, as the two numbers it holds. While the counts for the filter
+ * in hand are still on their way the line says something else, so reading it waits for them.
  */
 async function showing(page: Page): Promise<[number, number]> {
-  const text = (await page.getByTestId('trip-list-count').textContent()) ?? '';
+  const line = page.getByTestId('trip-list-count');
+  await expect(line).toHaveText(/^Showing \d+ of \d+/, { timeout: 30_000 });
+  const text = (await line.textContent()) ?? '';
   const numbers = text.match(/\d+/g) ?? [];
   expect(numbers.length).toBeGreaterThanOrEqual(2);
   return [Number(numbers[0]), Number(numbers[1])];
@@ -180,4 +182,57 @@ test('narrows the listing, says what the narrowing did, groups what is left and 
       await tryAsPerson(page, 'DELETE', `/api/v1/trip-logs/${id}`);
     }
   }
+});
+
+test('finds a person by typing part of a name, and narrows the listing to that person', async ({ page }) => {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const name = `Zefir${stamp}`;
+  const title = `E2E found by person ${stamp}`;
+  let trip: { id: string } | undefined;
+
+  await login(page);
+  const caver = await asPerson<{ id: string }>(page, 'POST', '/api/v1/cavers', {
+    fullName: name,
+    email: null,
+    phone: null,
+    notes: null,
+    shortName: null,
+  });
+  try {
+    trip = await asPerson<{ id: string }>(page, 'POST', '/api/v1/trip-logs', tripBody(title, '2019-04-06', {
+      participants: [
+        { caverId: caver.id, newCaverName: null, roleId: null, entryTime: null, exitTime: null, note: null },
+      ],
+    }));
+    await gotoRoute(page, '/trip-logs');
+
+    const people = page.getByTestId('trip-facet-participant');
+    await people.click();
+    await people.locator('input').pressSequentially(name.slice(0, 12).toLowerCase());
+    const option = page
+      .locator('.ant-select-dropdown:visible .ant-select-item-option')
+      .filter({ hasText: `${name} (1)` });
+    await expect(option).toBeVisible({ timeout: 15_000 });
+    await option.click();
+
+    await expect(page).toHaveURL(new RegExp(`[?&]participantIds=${caver.id}`));
+    // The choice reads as the person and not as an identifier.
+    await expect(people).toContainText(name);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('trip-list-count')).toHaveText(/^Showing 1 of /, { timeout: 15_000 });
+    await expect(page.getByText(title)).toBeVisible();
+  } finally {
+    if (trip) {
+      await tryAsPerson(page, 'DELETE', `/api/v1/trip-logs/${trip.id}`);
+    }
+    await tryAsPerson(page, 'DELETE', `/api/v1/cavers/${caver.id}`);
+  }
+});
+
+test('opens a link whose days are the wrong way round without them, and says so', async ({ page }) => {
+  await login(page);
+  await gotoRoute(page, '/trip-logs?from=2020-02-02&to=2020-02-01');
+
+  await expect(page.getByTestId('trip-window-dropped')).toBeVisible({ timeout: 30_000 });
+  await showing(page);
 });

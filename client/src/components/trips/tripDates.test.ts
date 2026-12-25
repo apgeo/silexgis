@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   formatTripDates,
@@ -33,42 +35,51 @@ describe('trip dates', () => {
   });
 });
 
+interface DurationCase {
+  name: string;
+  tripDate: string;
+  tripDateEnd: string | null;
+  entry: string | null;
+  exit: string | null;
+  minutes: number | null;
+}
+
+/**
+ * The server derives the same figure for its totals, and this one is shown while a trip is still
+ * being written. The cases are the server's own test cases, read from where they stand: a rule
+ * changed on one side alone fails here or there.
+ */
+const durationCases = JSON.parse(
+  readFileSync(
+    path.resolve(process.cwd(), '../server/tests/SilexGis.Domain.Tests/TripDurationCases.json'),
+    'utf8',
+  ),
+) as DurationCase[];
+
 describe('underground time', () => {
-  it('measures a day trip from its two clock times', () => {
-    expect(undergroundMinutes('2026-03-14', null, '09:00:00', '17:30:00')).toBe(510);
+  it('has cases to agree on', () => {
+    expect(durationCases.length).toBeGreaterThan(10);
+  });
+
+  it.each(durationCases)('agrees with the server on $name', (trip) => {
+    expect(undergroundMinutes(trip.tripDate, trip.tripDateEnd, trip.entry, trip.exit)).toBe(
+      trip.minutes,
+    );
+  });
+
+  it('writes the length beside the two times', () => {
     expect(formatUndergroundTime('2026-03-14', null, '09:00:00', '17:30:00')).toBe(
       '09:00 – 17:30 (8h 30m)',
     );
-  });
-
-  it('carries a day trip that came out after midnight over the one midnight it crossed', () => {
-    expect(undergroundMinutes('2026-03-14', null, '22:00:00', '06:00:00')).toBe(480);
-  });
-
-  it('adds the days a trip spanned rather than guessing a single midnight', () => {
-    // The case a single DatePicker made unreachable: two days in, out the second afternoon.
-    expect(undergroundMinutes('2026-03-14', '2026-03-15', '09:00:00', '15:00:00')).toBe(30 * 60);
     expect(formatUndergroundTime('2026-03-14', '2026-03-15', '09:00:00', '15:00:00')).toBe(
       '09:00 – 15:00 (30h 0m)',
     );
-    // An exit earlier in the day than the entry is already explained by the span; adding a
-    // midnight on top of it would count the same night twice.
-    expect(undergroundMinutes('2026-03-14', '2026-03-15', '22:00:00', '06:00:00')).toBe(480);
-    expect(undergroundMinutes('2026-03-14', '2026-03-17', '08:00:00', '08:00:00')).toBe(3 * 24 * 60);
-  });
-
-  it('counts whole days across a daylight-saving change', () => {
-    // Romania springs forward on 29 March 2026; that local day is 23 hours long.
-    expect(undergroundMinutes('2026-03-28', '2026-03-30', '10:00:00', '10:00:00')).toBe(2 * 24 * 60);
   });
 
   it('shows the times but derives no length when the pair cannot give one', () => {
-    expect(undergroundMinutes('2026-03-14', null, null, '17:30:00')).toBeNull();
     expect(formatUndergroundTime('2026-03-14', null, null, '17:30:00')).toBe('— – 17:30');
     expect(formatUndergroundTime('2026-03-14', null, '09:00:00', null)).toBe('09:00 – —');
     expect(formatUndergroundTime('2026-03-14', null, null, null)).toBeNull();
-    // An end date before the start is nonsense rather than a negative trip.
-    expect(undergroundMinutes('2026-03-16', '2026-03-14', '09:00:00', '17:00:00')).toBeNull();
     expect(formatUndergroundTime('2026-03-16', '2026-03-14', '09:00:00', '17:00:00')).toBe(
       '09:00 – 17:00',
     );

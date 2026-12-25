@@ -20,7 +20,10 @@ public sealed record TripTypeInput(
     // The list trips of this purpose settle before they set off, if an administrator names one.
     // Appended, and a reference rather than a copy: correcting a line corrects it everywhere at
     // once.
-    Guid? DefaultChecklistId = null);
+    Guid? DefaultChecklistId = null,
+    // Takes off a list this caller was told is named but cannot see. Naming no list says nothing
+    // about such a list, because the caller could not have been shown it.
+    bool ClearWithheldChecklist = false);
 
 /// <summary>
 /// The single mutator of a trip purpose and of the three schemas it carries. A schema is not a
@@ -90,13 +93,25 @@ public sealed class TripTypeWriteService(SilexGisDbContext db, ITypedPropertiesV
     /// reordering keys is not a new version, because every trip stamped with the old one would
     /// then be marked stale for nothing. The three sections move independently.
     /// </summary>
+    /// <remarks>
+    /// A purpose may name a list this caller is not shown. A save that names none would then take
+    /// off a list its author never saw, so such a list stays unless the input names another one or
+    /// says outright that the withheld one goes. <paramref name="mayReadChecklist"/> answers
+    /// whether the caller is shown the list the purpose names at this moment; it is required, so
+    /// that no caller of this method can clear a list by forgetting to ask.
+    /// </remarks>
     /// <exception cref="TripWriteException">
     /// <c>trip_type.not_found</c>, <c>trip_type.code_taken</c>,
     /// <c>trip_type.seeded_immutable</c>, <c>trip_type.schema_invalid</c>.
     /// </exception>
-    public async Task<TripType> UpdateAsync(long id, TripTypeInput input, CancellationToken ct = default)
+    public async Task<TripType> UpdateAsync(
+        long id,
+        TripTypeInput input,
+        Func<Guid, CancellationToken, Task<bool>> mayReadChecklist,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(mayReadChecklist);
 
         var type = await db.TripTypes.FirstOrDefaultAsync(t => t.Id == id, ct)
             ?? throw new TripWriteException(NotFoundCode, "The trip type no longer exists.");
@@ -121,7 +136,14 @@ public sealed class TripTypeWriteService(SilexGisDbContext db, ITypedPropertiesV
         type.Name = input.Name.Trim();
         type.Description = input.Description;
         type.SortOrder = input.SortOrder;
-        type.DefaultChecklistId = input.DefaultChecklistId;
+        var keepsWithheld = input.DefaultChecklistId is null
+            && !input.ClearWithheldChecklist
+            && type.DefaultChecklistId is { } named
+            && !await mayReadChecklist(named, ct);
+        if (!keepsWithheld)
+        {
+            type.DefaultChecklistId = input.DefaultChecklistId;
+        }
 
         foreach (var section in TripType.Sections)
         {

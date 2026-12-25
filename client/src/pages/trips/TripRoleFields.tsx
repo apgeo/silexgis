@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
 import { PlusOutlined } from '@ant-design/icons';
-import { Card, Dropdown, Flex } from 'antd';
+import { Card, Dropdown, Flex, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { useTranslation } from 'react-i18next';
@@ -17,9 +17,9 @@ import { TRIP_ROLE_CODES, tripRoleLabelKey } from '../../components/reslinks/rel
 const ALWAYS_PRESENT: readonly string[] = ['trip-work-area', 'trip-objective'];
 
 /**
- * Enough links to decide which roles this trip has recorded anything in. Deliberately the
- * same ask the trip's general links list already makes, so the two share one answer rather
- * than each fetching the page.
+ * How many role links are read. A role is normally one link, and stays one in practice because a
+ * second author amends the existing link rather than opening a rival one — but nothing forces
+ * that, so the bound is generous and the section says so when the server counted more.
  */
 const MAX_ROWS = 200;
 
@@ -50,20 +50,21 @@ export default function TripRoleFields({
   const { t } = useTranslation();
   const [revealed, setRevealed] = useState<readonly string[]>([]);
 
-  // One unfiltered read decides which roles have content. Each field still reads its own
-  // relation — that is what it draws from — but this is what keeps a trip with two roles
-  // recorded from mounting ten fields and asking ten times.
-  const { data, isError, error, refetch } = useResLinksForTarget('tripLog', tripId, { pageSize: MAX_ROWS });
-  const recorded = new Set(
-    (data?.items ?? []).map((link) => link.relationType?.code).filter((code) => Boolean(code)),
-  );
+  // One read of every role link answers for all the fields: which roles hold something, and what.
+  const { data, isError, error, refetch } = useResLinksForTarget('tripLog', tripId, {
+    relation: [...TRIP_ROLE_CODES],
+    pageSize: MAX_ROWS,
+  });
+  const links = data?.items ?? [];
+  const total = data?.totalItems ?? 0;
+  const linksOf = (code: string) => links.filter((link) => link.relationType?.code === code);
 
   // The always-present two and anything revealed are invitations to write, so they stand
   // only for somebody who can accept the invitation; a reader sees the roles that hold
   // something, and a trip that recorded none of them shows no section at all.
   const shown = TRIP_ROLE_CODES.filter(
     (code) =>
-      recorded.has(code) ||
+      linksOf(code).length > 0 ||
       (canEdit && (ALWAYS_PRESENT.includes(code) || revealed.includes(code))),
   );
   const hidden = TRIP_ROLE_CODES.filter((code) => !shown.includes(code));
@@ -93,6 +94,7 @@ export default function TripRoleFields({
             entityId={tripId}
             entityTitle={tripTitle}
             relationCode={code}
+            links={linksOf(code)}
             label={t(tripRoleLabelKey(code))}
             canAdd={canEdit}
             // Where the trip worked is a passage or a sector, and those names repeat
@@ -108,6 +110,13 @@ export default function TripRoleFields({
             readOnly={readOnly}
           />
         ))}
+        {/* Said once for the section, because the read is one: which role the rest belong to is not
+            known, and a role that looks empty may be among them. Counts links, not chips. */}
+        {total > links.length && (
+          <Typography.Text type="secondary">
+            {t('trips.roleShowingFirst', { count: links.length, total })}
+          </Typography.Text>
+        )}
         {canEdit && hidden.length > 0 && (
           <Dropdown
             trigger={['click']}

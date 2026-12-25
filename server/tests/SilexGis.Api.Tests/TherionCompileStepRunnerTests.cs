@@ -453,6 +453,52 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
         otherData.RootElement.GetProperty("mapTooLarge").GetBoolean().ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData("plan-pdf", true)]
+    [InlineData("kml", false)]
+    public async Task A_length_metapost_cannot_hold_is_a_map_too_large_only_when_a_drawing_asked_for_is_missing(string missing, bool tooLarge)
+    {
+        var compiler = new StandInCompiler { LogSaysFailed = true, LeaveOut = [missing], LogLine = "! Value is too large (4128.31)." };
+
+        var (outcome, _) = await RunAsync(Runner(compiler), ["lox", missing]);
+
+        outcome.ExitCode.ShouldBe(StepExitCodes.Ok);
+        using var data = JsonDocument.Parse(outcome.Result!.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("mapTooLarge").GetBoolean().ShouldBe(tooLarge);
+    }
+
+    [Fact]
+    public async Task A_compile_that_finished_without_writing_everything_asked_for_says_so()
+    {
+        var lines = new Lines();
+
+        var (outcome, _) = await RunAsync(Runner(new StandInCompiler { LeaveOut = ["kml"] }), ["lox", "kml"], lines: lines);
+
+        outcome.ExitCode.ShouldBe(StepExitCodes.Ok);
+        using var data = JsonDocument.Parse(outcome.Result!.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("warning").GetString().ShouldBe(PipelinePlanner.OutputsSkippedWarning);
+        data.RootElement.GetProperty("missing").GetArrayLength().ShouldBe(1);
+        data.RootElement.TryGetProperty("mapTooLarge", out _).ShouldBeFalse();
+        lines.Text.ShouldContain("did not write 1 of the outputs asked for");
+    }
+
+    /// <summary>The real compiler over an invented survey fixed to no position, which has no KML: Therion warns and ends well.</summary>
+    [TherionFact]
+    public async Task The_real_compiler_that_passes_over_a_kml_of_a_survey_without_a_position_leaves_a_note()
+    {
+        const string survey = "encoding utf-8\nsurvey invented\n  centreline\n    data normal from to length compass clino\n    0 1 10 90 0\n  endcentreline\nendsurvey\n";
+        var lines = new Lines();
+
+        var (outcome, _) = await RunAsync(
+            RealRunner(), ["lox", "kml"], config: "encoding utf-8\nsource cave.th\nexport model -o cave.lox\n", survey: survey, scaleGiven: false, lines: lines);
+
+        outcome.ExitCode.ShouldBe(StepExitCodes.Ok, lines.Text);
+        outcome.Result!.Outputs.Where(o => o.Port == "outputs").Select(o => o.OutputId).ShouldBe(["lox"], lines.Text);
+        using var data = JsonDocument.Parse(outcome.Result.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("therionExitCode").GetInt32().ShouldBe(0);
+        data.RootElement.GetProperty("warning").GetString().ShouldBe(PipelinePlanner.OutputsSkippedWarning);
+    }
+
     [Fact]
     public async Task Without_a_scale_given_the_compile_draws_at_the_projects_own_layouts_scale()
     {
@@ -754,6 +800,32 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_share_of_a_compile_that_is_done_never_falls()
+    {
+        // A compile service says first that the project is with it, and then what its compiler
+        // says, which starts from nothing again.
+        var compiler = new StandInCompiler
+        {
+            Reports =
+            [
+                new SurveyCompileProgress("handed over", 5, StepProgressCodes.CompileHandedOver),
+                new SurveyCompileProgress("handed over", 0, StepProgressCodes.CompileHandedOver),
+                new SurveyCompileProgress("calculating", 40, StepProgressCodes.CompileCalculating),
+                new SurveyCompileProgress("reading", 10, StepProgressCodes.CompileReading),
+                new SurveyCompileProgress("writing", 75, StepProgressCodes.CompileWriting),
+            ],
+        };
+        var stages = new StageRecorder();
+
+        var execution = await Runner(compiler).DispatchAsync(await InvocationAsync(["lox"], progress: stages), CancellationToken.None);
+        (await execution.Completion.WaitAsync(TimeSpan.FromSeconds(30))).ExitCode.ShouldBe(StepExitCodes.Ok);
+
+        stages.Fractions.ShouldBeInOrder();
+        stages.Fractions.ShouldContain(f => Math.Abs(f - 0.7) < 0.001, "the furthest stage reported was not passed on");
+        stages.Codes.ShouldContain(StepProgressCodes.CompileWriting);
+    }
+
+    [Fact]
     public async Task A_compile_stopped_while_it_waits_for_a_turn_ends_cancelled_and_takes_no_turn()
     {
         var compiler = new StandInCompiler();
@@ -805,6 +877,19 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
     private sealed class StageRecorder : IProgress<StepProgress>
     {
         private readonly List<string> codes = [];
+        private readonly List<double> fractions = [];
+
+        /// <summary>The shares done, in the order they were reported.</summary>
+        public List<double> Fractions
+        {
+            get
+            {
+                lock (codes)
+                {
+                    return [.. fractions];
+                }
+            }
+        }
 
         public List<string> Codes
         {
@@ -819,11 +904,16 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
 
         public void Report(StepProgress value)
         {
-            if (value.Code is { } code)
+            lock (codes)
             {
-                lock (codes)
+                if (value.Code is { } code)
                 {
                     codes.Add(code);
+                }
+
+                if (value.Fraction is { } fraction)
+                {
+                    fractions.Add(fraction);
                 }
             }
         }
@@ -1017,6 +1107,9 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
 
         public Exception? Throws { get; init; }
 
+        /// <summary>What it reports while it compiles, in order.</summary>
+        public IReadOnlyList<SurveyCompileProgress> Reports { get; init; } = [];
+
         public Action<string>? AfterWriting { get; init; }
 
         public Action<string>? BeforeCompiling { get; init; }
@@ -1050,6 +1143,10 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
             }
 
             BeforeCompiling?.Invoke(request.ProjectDirectory);
+            foreach (var said in Reports)
+            {
+                progress.Report(said);
+            }
 
             var config = await File.ReadAllTextAsync(Path.Combine(request.ProjectDirectory, request.ConfigFileName), ct);
             var log = new StringBuilder("therion 6.3.4 (2025-04-08)\nreading source files ... done\n");

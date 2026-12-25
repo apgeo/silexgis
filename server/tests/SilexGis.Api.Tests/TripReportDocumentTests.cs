@@ -13,6 +13,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Trips;
+using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -425,6 +426,89 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
     }
 
     /// <summary>
+    /// The words a write-up says by itself — its shipped headings, its warnings, its counts — are
+    /// in the language it is asked for in, and what it withholds is the same in both.
+    /// </summary>
+    /// <remarks>
+    /// The reader's two copies are read side by side: each says one cave was not shown, neither
+    /// names it, and the welded warning is there beside the position in both.
+    /// </remarks>
+    [Fact]
+    public async Task A_write_up_speaks_its_readers_language_and_withholds_the_same_in_both()
+    {
+        var guarded = await CreateCaveAsync(locationProtected: true);
+        var open = await CreateCaveAsync(locationProtected: false);
+        var tripId = await CreateTripAsync(body =>
+        {
+            body["caveIds"] = new[] { guarded.Id, open.Id };
+            body["hadIncident"] = true;
+            body["geom"] = new { type = "Point", coordinates = new[] { SketchLon, SketchLat } };
+        });
+
+        var english = await DocumentTextAsync(reader, tripId, "en");
+        var romanian = await DocumentTextAsync(reader, tripId, "ro");
+
+        foreach (var (said, dit) in new[]
+        {
+            ("Caves", "Peșteri"),
+            ("Where", "Unde"),
+            ("1 cave not shown to you", "1 peșteră nearătată ție"),
+            (WriteUpWording.English.SketchWarning, WriteUpWording.Romanian.SketchWarning),
+            ("Yes", "Da"),
+        })
+        {
+            english.ShouldContain(said);
+            romanian.ShouldContain(dit);
+            romanian.ShouldNotContain(said, Case.Sensitive);
+        }
+
+        foreach (var copy in new[] { english, romanian })
+        {
+            copy.ShouldContain(open.Name);
+            copy.ShouldNotContain(guarded.Name);
+            copy.ShouldNotContain(guarded.Id.ToString());
+        }
+
+        // And nothing is claimed withheld in either language from somebody it is not.
+        (await DocumentTextAsync(owner, tripId, "ro")).ShouldNotContain("nearătat");
+    }
+
+    /// <summary>
+    /// Every line of the wording exists in both languages, with the same places for a value: a
+    /// warning left in English on a Romanian document, or one that lost what it counts, is caught
+    /// here rather than by a reader.
+    /// </summary>
+    [Fact]
+    public void Every_line_a_write_up_says_by_itself_is_said_in_both_languages()
+    {
+        foreach (var line in typeof(WriteUpWording).GetProperties().Where(p => p.PropertyType == typeof(string)))
+        {
+            var english = (string)line.GetValue(WriteUpWording.English)!;
+            var romanian = (string)line.GetValue(WriteUpWording.Romanian)!;
+            romanian.ShouldNotBeNullOrWhiteSpace(line.Name);
+            romanian.ShouldNotBe(english, line.Name);
+            for (var place = 0; place < 4; place++)
+            {
+                romanian.Contains($"{{{place}}}", StringComparison.Ordinal)
+                    .ShouldBe(english.Contains($"{{{place}}}", StringComparison.Ordinal), $"{line.Name} {place}");
+            }
+        }
+
+        WriteUpWording.For("RO").ShouldBeSameAs(WriteUpWording.Romanian);
+        WriteUpWording.For("en").ShouldBeSameAs(WriteUpWording.English);
+        WriteUpWording.For(null).ShouldBeSameAs(WriteUpWording.English);
+
+        // Romanian counts its nouns three ways.
+        WriteUpWording.Romanian.People(1).ShouldBe("1 persoană");
+        WriteUpWording.Romanian.People(19).ShouldBe("19 persoane");
+        WriteUpWording.Romanian.People(20).ShouldBe("20 de persoane");
+        WriteUpWording.Romanian.People(101).ShouldBe("101 persoane");
+        WriteUpWording.English.People(20).ShouldBe("20 people");
+        WriteUpWording.English.CavesNotShown(2).ShouldBe("2 caves not shown to you");
+        WriteUpWording.Romanian.CavesNotShown(2).ShouldBe("2 peșteri nearătate ție");
+    }
+
+    /// <summary>
     /// A write-up filed before the name changed carries the earlier name; it is still the generated
     /// copy, so the next one filed takes its place rather than sitting beside it.
     /// </summary>
@@ -461,9 +545,16 @@ public sealed class TripReportDocumentTests : IAsyncLifetime, IDisposable, IClas
     }
 
     /// <summary>The words of a generated document, as a word processor would read them.</summary>
-    private static async Task<string> DocumentTextAsync(HttpClient client, Guid tripId)
+    private static async Task<string> DocumentTextAsync(
+        HttpClient client, Guid tripId, string? language = null)
     {
-        using var response = await client.GetAsync($"/api/v1/trip-logs/{tripId}/report");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/trip-logs/{tripId}/report");
+        if (language is not null)
+        {
+            request.Headers.AcceptLanguage.ParseAdd(language);
+        }
+
+        using var response = await client.SendAsync(request);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         response.Content.Headers.ContentType!.MediaType.ShouldBe(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document");

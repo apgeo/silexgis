@@ -4,7 +4,7 @@ import { PlusOutlined } from '@ant-design/icons';
 import { Alert, DatePicker, Flex, Input, Select, Table, Tag, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import type { TablePaginationConfig } from 'antd';
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { RowLink } from '../../components/RowOpeners.tsx';
@@ -28,7 +28,8 @@ const asDate = (value: Dayjs | null | undefined): string | undefined =>
   value ? value.format('YYYY-MM-DD') : undefined;
 
 /**
- * The dated things a club runs that are not trips and not camps.
+ * The dated things a club runs that are not trips and not camps: what is coming first, soonest
+ * first, then what is over, most recent first.
  *
  * The date window asks what an event *overlapped*, not what it started inside: a training weekend
  * running across the end of a month belongs to both halves, and an event that lasted one day ran
@@ -52,7 +53,13 @@ export default function EventListPage() {
   const [searchInput, setSearchInput] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const search = useDebouncedValue(searchInput);
-  const { data, isFetching, isError, refetch } = useEvents({ ...params, search: search || undefined });
+  const { data, isFetching, isError, refetch } = useEvents({
+    ...params,
+    search: search || undefined,
+    // Coming events lead the list and the ones that are over follow, and which is which is read
+    // off the reader's own calendar.
+    today: dayjs().format('YYYY-MM-DD'),
+  });
   // Whether to offer the button at all. What a caller may actually do is settled per row on the
   // server, so this decides the offer and never the answer.
   const canCreate = useCan('events', 'create');

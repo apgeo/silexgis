@@ -4,6 +4,7 @@ import type {
   TripLogGroupingParams,
   TripLogListParams,
 } from '../../api/hooks.ts';
+import { isInvertedWindow } from '../../api/dateWindow.ts';
 
 /**
  * The trip listing's filter, and its translation to and from the address bar.
@@ -88,16 +89,22 @@ export const clearedTripListFilter = (current: TripListFilter): TripListFilter =
   pageSize: current.pageSize,
   sort: current.sort,
   search: '',
+  // Named although they are cleared to nothing, so that this laid over the current filter clears
+  // them too.
+  from: undefined,
+  to: undefined,
   types: [],
   states: [],
   visibilities: [],
+  hadIncident: undefined,
   participantIds: [],
   areaIds: [],
+  caveId: undefined,
+  expeditionId: undefined,
   groupBy: current.groupBy,
   thenBy: current.thenBy,
 });
 
-/** Whether anything at all is narrowing the listing, which is what makes a reset offerable. */
 /**
  * How many narrowings are on besides the search box — the number a phone shows on the button its
  * other filters fold behind. A date range counts once, however many of its ends are set.
@@ -116,6 +123,7 @@ export function tripListFoldedCount(filter: TripListFilter): number {
   ].filter(Boolean).length;
 }
 
+/** Whether anything at all is narrowing the listing, which is what makes a reset offerable. */
 export function isTripListNarrowed(filter: TripListFilter): boolean {
   return (
     filter.search.trim() !== '' ||
@@ -147,15 +155,24 @@ const positive = (raw: string | null, fallback: number): number => {
   return Number.isInteger(value) && value > 0 ? value : fallback;
 };
 
+/**
+ * Whether an address names days the wrong way round, which the server refuses and the page's own
+ * control cannot produce. Such a link is read as naming no days, and the page says so: refused
+ * whole, it would open onto nothing; turned round, it would answer for days nobody named.
+ */
+export const holdsInvertedWindow = (params: URLSearchParams): boolean =>
+  isInvertedWindow(one(params.get('from')), one(params.get('to')));
+
 /** The filter an address describes. An absent key is the default, never an error. */
 export function readTripListFilter(params: URLSearchParams): TripListFilter {
   const incident = one(params.get('hadIncident'));
+  const windowKept = !holdsInvertedWindow(params);
   return {
     page: positive(params.get('page'), 1),
     pageSize: positive(params.get('pageSize'), DefaultTripPageSize),
     search: params.get('q') ?? '',
-    from: one(params.get('from')),
-    to: one(params.get('to')),
+    from: windowKept ? one(params.get('from')) : undefined,
+    to: windowKept ? one(params.get('to')) : undefined,
     types: list(params.get('types')),
     states: list(params.get('states')),
     visibilities: list(params.get('visibilities')),

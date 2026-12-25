@@ -353,10 +353,12 @@ feature and walkthroughs of whole jobs.
   wrong, by who was there and by the area worked in; several values in one of those means *any of
   them*, and different ones together means *all of them*. Beside every choice is the number of trips
   it would leave you with — counted over the trips **you** may read, so two people legitimately see
-  different numbers beside the same option and neither is being misled. Above the table, a plain
+  different numbers beside the same option and neither is being misled. The people and areas offered
+  are the most-named ones, and typing part of a name finds any other that stands on a trip you may
+  read. Above the table, a plain
   count of how many the filter left out of how many there are, so a narrowing is never a mystery.
   The whole filter sits in the address, so a view is a link you can send somebody and the back button
-  walks the views you chose. You can arrange the result into groups, two levels deep — by year, kind,
+  walks the views you chose; **Show on map** draws the same trips. You can arrange the result into groups, two levels deep — by year, kind,
   state, audience, incident, area or person — each group saying how many trips, over what span of
   dates, the commonest kinds and the people who appear most, with their counts. Where a trip can
   belong to more than one group at once, the screen says so rather than letting the totals quietly
@@ -481,7 +483,8 @@ feature and walkthroughs of whole jobs.
   a club's own, or narrow to your own. The list opens on **today**, with a line where it crosses today
   and the last things that happened and the next things coming on one screen, and everything chosen is
   carried in the page's address so a narrowed calendar is a link. In the month and week readings a
-  record lasting several days reads as one record rather than as several sharing a title. It shows what is still to come and what already happened, marks a
+  record lasting several days reads as one record rather than as several sharing a title. Its map draws
+  trips standing close together as one numbered circle until you look closer. It shows what is still to come and what already happened, marks a
   trip that has been called off and lets you switch those off, and lists a postponed one with a
   postponed mark rather than pretending the date it still carries is one anybody is going on. A trip
   that nobody has been shown yet is not on it — but that is only about what gets drawn: it stays exactly
@@ -499,7 +502,9 @@ feature and walkthroughs of whole jobs.
 - **Checklists — what a party settles before it sets off** — anyone can write a list (permit, key
   collected, gear booked, whatever the club actually checks), keep it to themselves, share it with their
   club or make it readable by everyone; an administrator's published default is nothing more than a list
-  with a wide audience. A trip purpose points at the list trips of that kind work through, and the trip's
+  with a wide audience. One list can also be handed to one person or one group by name. A trip purpose
+  points at the list trips of that kind work through — on a new installation the shipped purposes
+  start out with the shipped list, and deleting a list says how many purposes would be left without one — and the trip's
   own page shows it as lines to tick off, with a quiet *3 of 7* on the trip listings. Ticking records who
   said so and when, and rewording a line later does not lose what was already confirmed. **Nothing is
   ever refused because a list is unfinished** — it tells the party where they are, it does not stand in
@@ -794,8 +799,9 @@ feature and walkthroughs of whole jobs.
   for a report: it is downloaded by somebody signed in who may read the trip. Where the
   installation runs its optional document converter, the same write-up — a trip's or a camp's,
   map included — can be downloaded **as a PDF**: the Word document is passed through the
-  converter inside the request and nothing is stored. Without the converter the button is not
-  offered, and the page's print view is the way to a PDF.
+  converter inside the request and nothing is stored. Without the converter, or while it is not
+  answering, the button is not offered, and the page's print view is the way to a PDF. The words
+  the document says by itself follow its reader's language, English or Romanian.
   A club can write **its own layout** for the document: download the standard one, which is a short
   text file that explains itself in its own comments, edit it, upload it, and choose it. A layout can
   only ask for things the reader was already given, and a line whose contents turn out to be empty
@@ -823,12 +829,18 @@ feature and walkthroughs of whole jobs.
   the filed copy and write the trip up again, which names no station it may not. Withdrawing those
   copies by itself was built and then switched off, judged more machinery than it buys, and is to
   be looked at again.
+  Filing a write-up again makes a new version of the same document; the earlier versions stay with
+  its owner and administrators, and a copy somebody edited or shared is left alone.
   **A camp writes itself up too**, as one document over the trips it gathered — day by day, team by
   team, in a layout of its own kind — and it carries **what each trip wrote about itself**: the
   trip's account, its results and the answers on its form, under the trip's date and title. Each
   trip's text is exactly what that trip's own write-up would show the same reader, decided in one
   place for both documents, so a camp's write-up can never print what a trip's withholds; the copy
   filed against the camp carries each trip only as any account may read it.
+- **Taking somebody off a trip's or an event's list keeps the record of it.** The invitation is
+  withdrawn rather than erased: the person no longer counts and is no longer reminded, and whoever
+  runs the trip or the event still sees that they were asked, when they were taken off and what
+  they had answered, and can ask them again.
 - **Tags, saved & shareable map views**, and **multi-window** pop-out panels. A shared view's
   link opens for somebody with no account over the background it was saved with and — if the view
   had them on — the cave entrances and surface features that are public in their own right, only

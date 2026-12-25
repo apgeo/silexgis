@@ -79,6 +79,7 @@ public sealed class DocumentVersionConfiguration : IEntityTypeConfiguration<Docu
         builder.Property(x => x.Label).HasMaxLength(200);
         builder.Property(x => x.ChangeNote).HasMaxLength(2000);
         builder.Property(x => x.VersionNumber).HasDefaultValue(1);
+        builder.Property(x => x.IsWriteUp).HasDefaultValue(false);
 
         builder.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.UploadedBy).OnDelete(DeleteBehavior.SetNull);

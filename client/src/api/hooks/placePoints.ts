@@ -34,7 +34,7 @@ export function usePlacePointLinks(documentId: string | undefined, enabled = tru
             query: {
               type: 'document',
               id: documentId!,
-              relation: MAP_PLACE_POINT_CODE,
+              relation: [MAP_PLACE_POINT_CODE],
               page,
               pageSize: RASTER_LINKS_PAGE_SIZE,
             },

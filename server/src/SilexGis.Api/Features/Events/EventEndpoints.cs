@@ -52,7 +52,9 @@ public static class EventEndpoints
 
         events.MapGet("/", ListAsync)
             .WithSummary(
-                "Paged events, most recent first; visibility-filtered. Narrowed by a date "
+                "Paged events: the coming ones first, soonest first, then the ones that are over, "
+                + "most recent first; visibility-filtered. An event still running is a coming one, "
+                + "and 'today' may say which day it is where the caller is. Narrowed by a date "
                 + "window the event overlaps, by a word in its title, by kind, by lifecycle "
                 + "state and by the series an occurrence belongs to.");
         events.MapGet("/defaults", DefaultsAsync)
@@ -92,12 +94,23 @@ public static class EventEndpoints
         string? kind,
         string? state,
         Guid? seriesId,
+        DateOnly? today,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
         if (ctx is null)
         {
             return TypedResults.Unauthorized();
+        }
+
+        if (DateWindows.Refusal(from, to) is { } inverted)
+        {
+            return inverted;
+        }
+
+        if (CallerDay.Resolve(today, DateTimeOffset.UtcNow, out var callerDay) is { } notToday)
+        {
+            return notToday;
         }
 
         // Kinds and lifecycle states arrive as the camelCase words the rest of the contract
@@ -168,12 +181,25 @@ public static class EventEndpoints
         var (p, size) = Paging.Normalize(page, pageSize);
         var total = await query.CountAsync(ct);
 
+        // What is coming, soonest first, and then what is over, most recent first: the page is
+        // read to find out what is next, and one order by date puts next week's evening behind
+        // everything planned for the rest of the year or behind everything that ever happened.
+        // An event is over once its last day is, so a weekend under way leads the list. Each half
+        // has an order of its own, and the keys of one are null throughout the other, where they
+        // then decide nothing.
+        //
         // The tie-break is the primary key, and it has to be: two events on the same evening are
         // ordinary, and an order that does not distinguish them lets a row appear on two pages or
-        // on none as the database chooses. The identifiers are time-ordered, so descending by id
-        // reads as "the one entered later first" among events that start together.
+        // on none as the database chooses. The identifiers are time-ordered, and each half breaks
+        // its ties in its own direction, so the list reads one way within it.
         var rows = await query
-            .OrderByDescending(x => x.StartDate).ThenByDescending(x => x.Id)
+            .Select(x => new { Event = x, Coming = (x.EndDate ?? x.StartDate) >= callerDay })
+            .OrderByDescending(x => x.Coming)
+            .ThenBy(x => x.Coming ? x.Event.StartDate : (DateOnly?)null)
+            .ThenBy(x => x.Coming ? x.Event.Id : (Guid?)null)
+            .ThenByDescending(x => x.Event.StartDate)
+            .ThenByDescending(x => x.Event.Id)
+            .Select(x => x.Event)
             .Skip(Paging.Offset(p, size)).Take(size).ToListAsync(ct);
 
         return TypedResults.Ok(new PagedResult<EventDto>([.. rows.Select(Map)], p, size, total));
@@ -321,7 +347,10 @@ public static class EventEndpoints
         // on and one they have to go looking behind.
         if (EventKinds.AcceptsResponses(row.Kind) && !EventKinds.AcceptsResponses(request.Kind))
         {
-            var answers = await db.TripInvitations.CountAsync(x => x.EventId == row.Id, ct);
+            // The people taken off the list do not count: they are in nobody's way, and their rows
+            // could not be cleared by taking them off again.
+            var answers = await db.TripInvitations.CountAsync(
+                x => x.EventId == row.Id && x.WithdrawnAt == null, ct);
             if (answers > 0)
             {
                 return ApiProblems.Conflict(

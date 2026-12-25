@@ -47,3 +47,25 @@ export function checklistProblem(error: unknown, act: ChecklistAct, t: TFunction
     error instanceof ApiError && error.code ? CHECKLIST_PROBLEM_MESSAGE_KEYS[error.code] : undefined;
   return t(key ?? CHECKLIST_FAILED_KEYS[act]);
 }
+
+/** What a delete would leave without a list, as the refusal carries it. */
+export interface ChecklistUse {
+  /** How many trip purposes name the list, the ones this reader may not read included. */
+  tripTypeCount: number;
+  /** The ones this reader may read. */
+  tripTypes: { code: string; name: string }[];
+}
+
+/**
+ * The trip purposes that name a list, when that is why its delete was refused, and nothing for any
+ * other refusal. A purpose this reader may not read is in the count and not among the names.
+ */
+export function checklistUse(error: unknown): ChecklistUse | null {
+  if (!(error instanceof ApiError) || error.code !== 'checklist.in_use') {
+    return null;
+  }
+  const use = error.problem?.use as Partial<ChecklistUse> | undefined;
+  return typeof use?.tripTypeCount === 'number'
+    ? { tripTypeCount: use.tripTypeCount, tripTypes: use.tripTypes ?? [] }
+    : null;
+}

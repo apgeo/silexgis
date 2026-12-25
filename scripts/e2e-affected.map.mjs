@@ -303,6 +303,8 @@ export const specs = {
     'area-terrain-statistics.spec.ts',
   ],
   trips: [
+    // Skips unless scripts/e2e-write-up-pdf.mjs runs it, which configures a document converter.
+    'write-up-pdf.spec.ts',
     'page-header-delete-place.spec.ts', 'public-trip-viewer-furniture.spec.ts',
     'trips.spec.ts', 'trip-list.spec.ts', 'trip-stats.spec.ts', 'trip-map.spec.ts', 'trip-two-sessions.spec.ts',
     'trip-import.spec.ts', 'trip-restore.spec.ts', 'trip-report-map.spec.ts',

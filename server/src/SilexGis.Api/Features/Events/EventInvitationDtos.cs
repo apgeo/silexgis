@@ -59,6 +59,15 @@ public sealed record EventInvitationDto
     /// <summary>When whoever runs the event picked this person for it, absent while they have not.</summary>
     public DateTimeOffset? SelectedAt { get; init; }
 
+    /// <summary>
+    /// When this person was taken off the list, absent while they are on it. A row that carries it is
+    /// sent only to somebody who may edit the list; its person holds no place and counts for nothing.
+    /// </summary>
+    public DateTimeOffset? WithdrawnAt { get; init; }
+
+    /// <summary>Who took them off the list.</summary>
+    public Guid? WithdrawnByUserId { get; init; }
+
     public string? Note { get; init; }
 
     /// <summary>Whether this caller may set or change this particular person's answer.</summary>

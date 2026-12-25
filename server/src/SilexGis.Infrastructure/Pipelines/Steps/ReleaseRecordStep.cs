@@ -6,18 +6,21 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Publishing;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
+using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Releases;
 using SilexGis.Infrastructure.Pipelines.Runners;
 using SilexGis.Infrastructure.Pipelines.Store;
+using Therion.Cave3D.Parsing;
 
 namespace SilexGis.Infrastructure.Pipelines.Steps;
 
 /// <summary>
 /// <c>release.record@1</c>: what a build made, recorded as the next release of its link — the files
 /// of every target's outputs by their hashes, what the definition asks of each, what was asked for
-/// and not made, the compilers that made them and what each target's log measured. Nothing is
+/// and not made, the compilers that made them and what each target's model measures. Nothing is
 /// written to a cave and nobody is told: a release waits to be published.
 /// </summary>
 /// <remarks>
@@ -28,8 +31,8 @@ namespace SilexGis.Infrastructure.Pipelines.Steps;
 /// </para>
 /// <para>
 /// It reads the compiles' rows, never their files: its inputs are given by reference
-/// (<see cref="IStepType.InputsByReference"/>), and only each target's log is read from the build
-/// store, for its figures. A release's files stay in the store under the compiles' rows; it holds
+/// (<see cref="IStepType.InputsByReference"/>), and only each target's log and one model are read
+/// from the build store, for its figures. A release's files stay in the store under the compiles' rows; it holds
 /// their hashes and nothing more.
 /// </para>
 /// </remarks>
@@ -40,6 +43,9 @@ public sealed class ReleaseRecordStep(
 {
     /// <summary>The largest log read for its figures; a larger one leaves the target's figures out.</summary>
     public const long MaxLogBytes = 16 * 1024 * 1024;
+
+    /// <summary>The largest model read for its figures; a larger one leaves the length and the depth out.</summary>
+    public const long MaxModelBytes = 256L * 1024 * 1024;
 
     /// <summary>The prefix every output of a compile has: the folder a compile writes its outputs to.</summary>
     private const string FilesPrefix = TherionCompileStepRunner.FilesFolder + "/";
@@ -75,6 +81,8 @@ public sealed class ReleaseRecordStep(
     /// An earlier record stands in for this one while the release it made is still there and the
     /// link's newest: no release of the link has a higher number. A commit that goes back to earlier
     /// content would otherwise end the build pointing at an old release while a newer one stands.
+    /// Nor does a release measured by an earlier rule stand in: its length and depth would be wrong
+    /// for as long as the survey does not change.
     /// </summary>
     public async Task<bool> StillHoldsAsync(JsonElement resultData, CancellationToken ct)
     {
@@ -86,11 +94,17 @@ public sealed class ReleaseRecordStep(
 
         var made = await db.PipelineReleases.AsNoTracking()
             .Where(r => r.Id == releaseId)
-            .Select(r => new { r.PipelineProjectId, r.Number })
+            .Select(r => new { r.PipelineProjectId, r.Number, r.Figures })
             .FirstOrDefaultAsync(ct);
         return made is not null
+            && MeasuredAsNow(made.Figures)
             && !await db.PipelineReleases.AsNoTracking().AnyAsync(r => r.PipelineProjectId == made.PipelineProjectId && r.Number > made.Number, ct);
     }
+
+    /// <summary>Whether every target's figures were measured by the rule they are measured by now; an archive has none.</summary>
+    private static bool MeasuredAsNow(string figures) =>
+        JsonNode.Parse(figures) is JsonObject targets
+        && targets.All(t => t.Value?[ReleaseFigures.MeasuredBy]?.GetValue<string>() == ReleaseFigures.Passages);
 
     /// <summary>The release a run already names, when it is still there.</summary>
     private async Task<(Guid Id, int Number)?> StandingAsync(Guid? releaseId, CancellationToken ct)
@@ -153,6 +167,13 @@ public sealed class ReleaseRecordStep(
 
             tools[target.Id] = tool;
             var measured = own.FirstOrDefault(a => a.Port == "log") is { } log ? await FiguresAsync(log, ct) : new JsonObject();
+            measured[ReleaseFigures.MeasuredBy] = ReleaseFigures.Passages;
+            if (await PassagesAsync(target, own, ct) is { } passages)
+            {
+                measured[ReleaseFigures.LengthM] = passages.LengthM;
+                measured[ReleaseFigures.DepthM] = passages.DepthM;
+            }
+
             measured["caveRecord"] = new JsonObject { ["length"] = target.CaveRecordLength, ["depth"] = target.CaveRecordDepth };
             figures[target.Id] = measured;
         }
@@ -160,7 +181,50 @@ public sealed class ReleaseRecordStep(
         return new Gathered(outputs, tools, figures);
     }
 
-    /// <summary>What a target's log measured, or nothing when it cannot be read as Therion's.</summary>
+    /// <summary>
+    /// The length and the depth of the passages of the target's model: of the one published into the
+    /// cave, or else of any the compile made. Null when it made none that can be read.
+    /// </summary>
+    private async Task<(double LengthM, double DepthM)?> PassagesAsync(
+        ReleaseTargetParameters target, IReadOnlyList<PipelineArtefact> own, CancellationToken ct)
+    {
+        var published = target.Outputs.Where(o => PublishingRoles.IsModel(o.Publish)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
+        var models = own
+            .Where(a => a.Port == "outputs" && PublishDefaults.Extension(a.Path) is ".lox" or ".3d")
+            .OrderBy(a => a.OutputId is { } id && published.Contains(id) ? 0 : 1)
+            .ThenBy(a => PublishDefaults.Extension(a.Path) == ".lox" ? 0 : 1);
+        foreach (var file in models)
+        {
+            if (file.SizeBytes > MaxModelBytes || !PipelineArtefactStore.IsBlobName(file.Sha256))
+            {
+                continue;
+            }
+
+            try
+            {
+                await using var stream = store.OpenRead(file.Sha256);
+                using var bytes = new MemoryStream((int)file.SizeBytes);
+                await stream.CopyToAsync(bytes, ct);
+                var model = CaveModelReader.Read(bytes.ToArray(), Path.GetFileName(file.Path));
+
+                // An extended elevation is a drawing: its lengths and its heights are not the cave's.
+                if (!model.IsExtendedElevation && ReleaseFigures.OfPassages(model) is { } passages)
+                {
+                    return passages;
+                }
+            }
+            catch (Exception e) when (e is CaveFileFormatException or IOException)
+            {
+                // The compile's file, not a fault of the build: the release is made without the figures.
+                logger.LogWarning(
+                    "The model {Sha256} of a compile could not be read for its release's figures: {ExceptionType}", file.Sha256, e.GetType().Name);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>How a target's log says its survey is placed, or nothing when it cannot be read as Therion's.</summary>
     private async Task<JsonObject> FiguresAsync(PipelineArtefact log, CancellationToken ct)
     {
         if (log.SizeBytes > MaxLogBytes || !PipelineArtefactStore.IsBlobName(log.Sha256))

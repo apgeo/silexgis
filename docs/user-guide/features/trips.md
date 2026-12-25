@@ -90,6 +90,12 @@ Without: *"n coming. This trip sets no limit on how many."*
 Somebody on the list you may not be told about is **counted, not named**: *"n on the list,
 not shown to you."*
 
+**Taking somebody off the list withdraws their invitation; it does not erase it.** They no longer
+count, get no reminders, and a place they held goes to the next in line. Whoever may correct the
+trip still sees them under *Taken off the list*, with the day and the answer they had given — so "asked,
+and said no" and "never asked" stay different things — and can **Ask again**, which starts them
+afresh as not answered. Everybody else simply no longer sees them on the list.
+
 ### Turning answers into a roster
 
 **Write these people onto the trip** turns everybody holding a place into people who were
@@ -129,6 +135,10 @@ granted nothing, so no message is sent about them either.
 Who was there, and **what they did**: Participant · Proposer · Leader · Driver · Surveyor ·
 Photographer · Trainee · Instructor · Callout contact — from a list your club owns and
 extends. *Attending* and *proposing* are there from the start and cannot be removed.
+
+Start typing a name and the club's directory is offered, with each person's clubs beside them, so two
+people of one name can be told apart. Choose one, or leave the name as you typed it: a name somebody is
+already recorded under means that person, and a new one is added to the directory.
 
 Somebody who did two jobs is **recorded doing both** rather than made to choose.
 
@@ -287,11 +297,17 @@ See [Checklists and the callout](checklists-and-callout.md#the-callout).
 - **The download carries a map of the trip** — see below. The sketch is still written out in
   words beside it.
 - **No public address.** A report is downloaded by somebody signed in who may read the trip.
+- **In your language.** The words the document says by itself — the standard layout's headings,
+  the counts, the lines saying what the copy leaves out or whose view it is — are in English or
+  Romanian, as you use the application. A copy filed against the trip is in the language of
+  whoever filed it. What people wrote stays as they wrote it, and so does the wording of a layout
+  your club made. The two languages say the same things: neither tells you more than the other.
 - **As a PDF, where your installation can make one.** If whoever runs your installation has
   switched on its document converter, **Download PDF** sits beside **Download document** and
   gives you the same write-up — same layout, same map — as a PDF. Nothing is kept of it on the
-  server. If the button is not there, your installation does not run the converter: use
-  **Print** and choose *Save as PDF* in the browser instead. If the converter does not answer,
+  server. If the button is not there, your installation does not run the converter, or the
+  converter is not answering at the moment: use **Print** and choose *Save as PDF* in the browser
+  instead. If the converter does not answer,
   the page says so; try again, or take the Word document. The copy **filed against the trip**
   is always a Word document, because that is the one a club edits afterwards.
 
@@ -335,6 +351,13 @@ your own, under a heading of your choosing (`heading: Followed underground`, the
 - **A removed report is not printed.** The journal is the log as it stands when the document is
   made: a report removed *after* a copy was filed is still in that copy, until the write-up is
   filed again.
+- **Filing the write-up again makes a new version of the same document**, for a trip and for a camp.
+  Readers of the trip open the new version. The earlier ones stay under the document's versions for
+  its owner and for administrators, not for everybody who may edit the trip, because they still name
+  whatever the trip named then. The new write-up is a separate document instead when the one before
+  it is no longer just the application's copy: somebody uploaded their own version of it, shared it
+  or opened it to more people, put it in a cabinet, an album or on something else, or it was filed by
+  another person.
 - **On a trip that was never followed, the line prints nothing**, and a heading left with nothing
   under it disappears with it.
 - **A very long log is cut short, and the document says by how much**: how many reports it

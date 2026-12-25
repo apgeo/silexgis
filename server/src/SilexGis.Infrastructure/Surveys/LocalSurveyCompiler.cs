@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Pipelines;
@@ -30,7 +31,7 @@ namespace SilexGis.Infrastructure.Surveys;
 /// the launcher and the runner's net behind it both failed.
 /// </para>
 /// </remarks>
-public sealed class LocalSurveyCompiler : ISurveyCompiler
+public sealed partial class LocalSurveyCompiler : ISurveyCompiler
 {
     /// <summary>How much of the compiler's printed output is handed back for the status row.</summary>
     public const int OutputTailLength = 4096;
@@ -171,6 +172,7 @@ public sealed class LocalSurveyCompiler : ISurveyCompiler
         }
 
         var tail = new OutputTail(OutputTailLength);
+        var stages = new Stages(progress);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(request.Timeout + (runner.Launcher is not null ? LauncherDeadlineMargin : TimeSpan.Zero));
 
@@ -191,10 +193,10 @@ public sealed class LocalSurveyCompiler : ISurveyCompiler
                 request.SourceDateEpoch ?? CompileEpoch.Floor,
                 line =>
                 {
-                    tail.Add(line);
-                    if (StageOf(line) is { } stage)
+                    stages.Read(line);
+                    if (!OwnProgressLine().IsMatch(line))
                     {
-                        progress.Report(stage);
+                        tail.Add(line);
                     }
                 },
                 stop.Token,
@@ -254,18 +256,61 @@ public sealed class LocalSurveyCompiler : ISurveyCompiler
         return new SurveyCompileResult(run.ExitCode == 0, run.ExitCode, log, written, tail.Text, run.IniLinesDropped, run.Resources);
     }
 
-    // Therion's own step words, turned into a stage and a share of the compile. The printed line
-    // itself is never handed on: it can name stations, files and, in an error, a coordinate.
-    private static SurveyCompileProgress? StageOf(string line)
+    /// <summary>
+    /// A line Therion prints only to say how far it is. Left out of the lines handed back, which are
+    /// kept for what the compile complained about: there are dozens of these to a survey, and the
+    /// few kilobytes kept would hold little else.
+    /// </summary>
+    [GeneratedRegex(
+        @"^(?:therion \d.*|(?:initialization|configuration) file: .*|average (?:distortion|loop error): .*|compilation time: .*"
+        + @"|(?:reading|checking|preprocessing|scanning|searching|calculating|processing|selecting|writing|converting|making|morphing|generating) .*\.\.\.(?: ?done\.?| NOT INSTALLED)?|\.? ?done\.?)\s*$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex OwnProgressLine();
+
+    /// <summary>
+    /// Therion's own step words, turned into a stage and a share of the compile. A line arrives once
+    /// it is complete, so most name a step that has just ended. The printed line itself is never
+    /// handed on: it can name stations, files and, in an error, a coordinate.
+    /// </summary>
+    /// <remarks>
+    /// Therion goes back to words it has used — it works out a projection between two outputs — so a
+    /// stage is reported only when it is further than the last one was.
+    /// </remarks>
+    private sealed class Stages(IProgress<SurveyCompileProgress> progress)
     {
-        var text = line.TrimStart();
-        return text.StartsWith("reading", StringComparison.Ordinal)
-                ? new SurveyCompileProgress("reading the survey", 10, StepProgressCodes.CompileReading)
-            : text.StartsWith("calculating", StringComparison.Ordinal) || text.StartsWith("processing", StringComparison.Ordinal)
-                ? new SurveyCompileProgress("calculating the survey", 40, StepProgressCodes.CompileCalculating)
-            : text.StartsWith("writing", StringComparison.Ordinal) || text.StartsWith("making", StringComparison.Ordinal)
-                ? new SurveyCompileProgress("writing the outputs", 75, StepProgressCodes.CompileWriting)
-            : null;
+        private static readonly SurveyCompileProgress Reading = new("reading the survey", 10, StepProgressCodes.CompileReading);
+        private static readonly SurveyCompileProgress Calculating = new("calculating the survey", 40, StepProgressCodes.CompileCalculating);
+        private static readonly SurveyCompileProgress Writing = new("writing the outputs", 75, StepProgressCodes.CompileWriting);
+
+        private readonly Lock gate = new();
+        private int last = -1;
+
+        /// <summary>Reads one printed line; the compile's two streams are read at once.</summary>
+        public void Read(string line)
+        {
+            if (Of(line) is not { } stage)
+            {
+                return;
+            }
+
+            lock (gate)
+            {
+                if (stage.Percent > last)
+                {
+                    last = stage.Percent;
+                    progress.Report(stage);
+                }
+            }
+        }
+
+        private static SurveyCompileProgress? Of(string line)
+        {
+            bool Says(string words) => line.StartsWith(words, StringComparison.Ordinal);
+            return Says("configuration file:") ? Reading
+                : Says("reading source files ... done") || Says("preprocessing ") || Says("calculating ") || Says("processing ") ? Calculating
+                : Says("selecting export objects") || Says("writing ") || Says("making ") ? Writing
+                : null;
+        }
     }
 
     private static string Relative(string projectDirectory, string path)

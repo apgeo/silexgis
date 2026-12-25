@@ -90,6 +90,12 @@ Fără: *„n vin. Această tură nu are limită de participanți."*
 Cineva de pe listă despre care nu ai voie să fii informat este **numărat, nu numit**: *„n pe
 listă, care nu îți sunt arătați."*
 
+**Scoaterea cuiva de pe listă îi retrage invitația; nu o șterge.** Persoana nu mai este numărată,
+nu mai primește mementouri, iar locul pe care îl ținea trece la următorul. Cine poate corecta tura
+o vede în continuare la *Scoși de pe listă*, cu ziua și cu răspunsul pe care îl dăduse — așa că „invitat și
+a spus nu” și „niciodată invitat” rămân lucruri diferite — și o poate întreba iar cu **Invită din nou**,
+ceea ce o ia de la capăt, fără răspuns. Toți ceilalți pur și simplu nu o mai văd pe listă.
+
 ### Transformarea răspunsurilor într-o echipă
 
 **Trece aceste persoane în tură** transformă pe toți cei care dețin un loc în oameni care au fost
@@ -129,6 +135,11 @@ acorda nimic, așa că nici despre el nu se trimite vreun mesaj.
 Cine a fost, și **ce a făcut**: Participant · Propunător · Responsabil de tură · Șofer · Topograf
 · Fotograf · Cursant · Instructor · Persoană de contact — dintr-o listă pe care clubul o deține și
 o extinde. *Participarea* și *propunerea* există din start și nu pot fi scoase.
+
+Începe să scrii un nume și ți se propun oamenii din evidența clubului, fiecare cu cluburile lui, ca
+doi oameni cu același nume să poată fi deosebiți. Alege unul sau lasă numele așa cum l-ai scris: un
+nume sub care cineva este deja înregistrat înseamnă acea persoană, iar unul nou este adăugat în
+evidență.
 
 Cine a făcut două treburi este **înregistrat făcându-le pe amândouă**, nu pus să aleagă.
 
@@ -291,11 +302,17 @@ Vezi [Liste de verificare și apelul de urgență](checklists-and-callout.md#ape
 - **Descărcarea conține o hartă a turei** — vezi mai jos. Schița rămâne scrisă și în cuvinte,
   lângă hartă.
 - **Nicio adresă publică.** Un raport se descarcă de cineva autentificat care poate citi tura.
+- **În limba ta.** Cuvintele pe care documentul le spune de la sine — titlurile modelului
+  standard, numărătorile, rândurile care spun ce lasă deoparte copia sau a cui vedere este — sunt
+  în engleză sau în română, după cum folosești aplicația. O copie clasată pe tură este în limba
+  celui care a clasat-o. Ce au scris oamenii rămâne așa cum au scris, la fel și formulările unui
+  model făcut de club. Cele două limbi spun aceleași lucruri: niciuna nu îți spune mai mult decât
+  cealaltă.
 - **Ca PDF, acolo unde instalarea îl poate produce.** Dacă cine administrează instalarea a
   pornit convertorul de documente, **Descarcă PDF** apare lângă **Descarcă documentul** și îți dă
   același raport — același model, aceeași hartă — ca PDF. Nimic din el nu se păstrează pe
-  server. Dacă butonul lipsește, instalarea nu rulează convertorul: folosește **Tipărește** și
-  alege *Salvează ca PDF* în browser. Dacă convertorul nu răspunde, pagina o spune; încearcă
+  server. Dacă butonul lipsește, instalarea nu rulează convertorul sau convertorul nu răspunde în
+  acest moment: folosește **Tipărește** și alege *Salvează ca PDF* în browser. Dacă convertorul nu răspunde, pagina o spune; încearcă
   din nou sau ia documentul Word. Copia **clasată pe tură** este întotdeauna un document
   Word, pentru că pe acela îl editează clubul ulterior.
 
@@ -343,6 +360,13 @@ pune cuvântul într-un model propriu, sub un titlu ales de tine
 - **Un raport scos nu este tipărit.** Jurnalul este cel din momentul în care este făcut
   documentul: un raport scos *după* ce o copie a fost clasată rămâne în copia aceea, până când
   raportul turei este clasat din nou.
+- **Clasarea din nou a raportului face o versiune nouă a aceluiași document**, la o tură ca și la o
+  tabără. Cine citește tura deschide versiunea nouă. Cele dinainte rămân la versiunile documentului
+  pentru proprietarul lui și pentru administratori, nu pentru oricine poate modifica tura, fiindcă
+  numesc în continuare tot ce numea tura atunci. Raportul nou este un document separat atunci când
+  cel dinainte nu mai este doar copia făcută de aplicație: cineva a încărcat o versiune proprie, l-a
+  partajat sau l-a deschis mai multor persoane, l-a pus într-un dulap, într-un album sau pe altceva,
+  ori l-a clasat altă persoană.
 - **La o tură care nu a fost urmărită, rândul nu tipărește nimic**, iar un titlu rămas fără nimic
   sub el dispare odată cu el.
 - **Un jurnal foarte lung este scurtat, iar documentul spune cu cât**: câte rapoarte a tipărit și

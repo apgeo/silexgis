@@ -23,6 +23,10 @@ namespace SilexGis.Infrastructure.Notifications;
 /// where the alarm reached fewer people than the edit notice did.
 /// </para>
 /// <para>
+/// Somebody whose invitation was withdrawn is not here: taking a person off the list is saying the
+/// trip no longer concerns them. They are still here if they are named on the trip itself.
+/// </para>
+/// <para>
 /// Somebody on a trip's list with no account is not here, because there is nowhere to write to
 /// them. The trip's own list is where whoever is organising it sees they will have to be reached
 /// another way.
@@ -44,7 +48,7 @@ public static class TripAudience
         var asked = await (
             from invitation in db.TripInvitations.AsNoTracking()
             join caver in db.Cavers.AsNoTracking() on invitation.CaverId equals caver.Id
-            where invitation.TripLogId == tripId && caver.UserId != null
+            where invitation.TripLogId == tripId && invitation.WithdrawnAt == null && caver.UserId != null
             select caver.UserId!.Value)
             .ToListAsync(ct);
 
@@ -95,6 +99,7 @@ public static class TripAudience
             from invitation in db.TripInvitations.AsNoTracking()
             join caver in db.Cavers.AsNoTracking() on invitation.CaverId equals caver.Id
             where caver.UserId == userId
+                && invitation.WithdrawnAt == null
                 && invitation.Response != TripInvitationResponse.No
                 && invitation.TripLogId != null
             select invitation.TripLogId!.Value;
@@ -128,6 +133,7 @@ public static class TripAudience
             from invitation in db.TripInvitations.AsNoTracking()
             join caver in db.Cavers.AsNoTracking() on invitation.CaverId equals caver.Id
             where invitation.TripLogId != null
+                && invitation.WithdrawnAt == null
                 && tripIds.Contains(invitation.TripLogId!.Value)
                 && caver.UserId == userId
             select invitation.TripLogId!.Value)

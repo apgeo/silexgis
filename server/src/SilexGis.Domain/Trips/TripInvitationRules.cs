@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using SilexGis.Domain.Entities;
+
 namespace SilexGis.Domain.Trips;
 
 /// <summary>
@@ -97,4 +99,62 @@ public static class TripInvitationRules
     /// </summary>
     public static bool MayInvite(Guid callerId, bool mayWriteTrip, bool isFullAdmin) =>
         callerId != Guid.Empty && (mayWriteTrip || isFullAdmin);
+
+    /// <summary>
+    /// Takes somebody off the list and records who did it and when. What they had answered stays on
+    /// the row; having been picked out does not, because a pick is a place on a trip they are no
+    /// longer asked on.
+    /// </summary>
+    public static void Withdraw(TripInvitation invitation, Guid byUserId, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(invitation);
+        invitation.WithdrawnAt = now;
+        invitation.WithdrawnByUserId = byUserId;
+        invitation.SelectedAt = null;
+    }
+
+    /// <summary>Gives a row everything another row about the same trip or event says.</summary>
+    public static void TakeOver(TripInvitation invitation, TripInvitation from)
+    {
+        ArgumentNullException.ThrowIfNull(invitation);
+        ArgumentNullException.ThrowIfNull(from);
+        invitation.WithdrawnAt = from.WithdrawnAt;
+        invitation.WithdrawnByUserId = from.WithdrawnByUserId;
+        invitation.InvitedAt = from.InvitedAt;
+        invitation.InvitedByUserId = from.InvitedByUserId;
+        invitation.Response = from.Response;
+        invitation.RespondedAt = from.RespondedAt;
+        invitation.RespondedByUserId = from.RespondedByUserId;
+        invitation.SelectedAt = from.SelectedAt;
+        invitation.Note = from.Note;
+    }
+
+    /// <summary>
+    /// Puts a withdrawn row back on the list with nothing on it, as though its person had never been
+    /// on it; does nothing to a row that is on the list. The caller then writes what is new — that
+    /// they were asked, or what they answered.
+    /// </summary>
+    /// <remarks>
+    /// The answer from before the withdrawal does not come back with the row. It was an answer to an
+    /// invitation that no longer stood, and its moment would put its person in the sign-up order
+    /// ahead of everybody who said yes in between. It stays readable in the history.
+    /// </remarks>
+    public static void PutBackOnTheList(TripInvitation invitation)
+    {
+        ArgumentNullException.ThrowIfNull(invitation);
+        if (invitation.WithdrawnAt is null)
+        {
+            return;
+        }
+
+        invitation.WithdrawnAt = null;
+        invitation.WithdrawnByUserId = null;
+        invitation.InvitedAt = null;
+        invitation.InvitedByUserId = null;
+        invitation.Response = TripInvitationResponse.Pending;
+        invitation.RespondedAt = null;
+        invitation.RespondedByUserId = null;
+        invitation.SelectedAt = null;
+        invitation.Note = null;
+    }
 }

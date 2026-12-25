@@ -3,6 +3,7 @@ import type {
   AlbumListParams,
   CabinetDocumentParams,
   CalendarParams,
+  CalendarTripMapParams,
   CaveListParams,
   EventListParams,
   ExpeditionListParams,
@@ -178,12 +179,14 @@ export const queryKeys = {
   /** Every map ready to draw, for the layer lists; under the prefix the map writes refresh. */
   rasterMapLayers: ['raster-maps', 'layers'] as const,
   calendar: (params: CalendarParams) => ['calendar', params] as const,
-  tripLogMap: (bbox: string, from: string, to: string) =>
-    ['map', 'trip-logs', bbox, from, to] as const,
+  calendarTripMap: (bbox: string, params: CalendarTripMapParams) =>
+    ['map', 'trip-logs', 'calendar', bbox, params] as const,
   campAreasMap: (bbox: string, from: string, to: string) =>
     ['map', 'expeditions', bbox, from, to] as const,
   tripLogs: (params: TripLogListParams) => ['trip-logs', 'list', params] as const,
   tripLogFacets: (params: TripLogFacetParams) => ['trip-logs', 'facets', params] as const,
+  tripFacetSearch: (facet: string, q: string, narrowings: TripLogFacetParams) =>
+    ['trip-logs', 'facet-values', facet, q, narrowings] as const,
   tripLogGrouping: (params: TripLogGroupingParams) => ['trip-logs', 'grouping', params] as const,
   tripLogStats: (params: TripLogFacetParams) => ['trip-logs', 'stats', params] as const,
   myTripLogs: (params: MyTripLogListParams) => ['trip-logs', 'mine', params] as const,

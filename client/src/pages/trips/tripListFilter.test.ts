@@ -4,6 +4,7 @@ import {
   DefaultTripPageSize,
   EmptyTripListFilter,
   clearedTripListFilter,
+  holdsInvertedWindow,
   isTripListNarrowed,
   readTripListFilter,
   tripFacetQuery,
@@ -57,6 +58,18 @@ describe('the trip listing filter in the address', () => {
     // silently hide every trip where something went wrong.
     expect(read('hadIncident=yes').hadIncident).toBeUndefined();
     expect(read('hadIncident=false').hadIncident).toBe(false);
+  });
+
+  it('reads days named the wrong way round as no days, and keeps the rest of the filter', () => {
+    // The server refuses such a window, so an old link holding one would open onto a failure.
+    const kept = read('from=2026-06-02&to=2026-06-01&types=3');
+    expect(kept.from).toBeUndefined();
+    expect(kept.to).toBeUndefined();
+    expect(kept.types).toEqual(['3']);
+    expect(holdsInvertedWindow(new URLSearchParams('from=2026-06-02&to=2026-06-01'))).toBe(true);
+    // One day is a window, and so is one end.
+    expect(read('from=2026-06-01&to=2026-06-01').to).toBe('2026-06-01');
+    expect(holdsInvertedWindow(new URLSearchParams('from=2026-06-02'))).toBe(false);
   });
 
   it('ignores a page that is not a page', () => {

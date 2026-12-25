@@ -3067,6 +3067,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_current");
 
+                    b.Property<bool>("IsWriteUp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_write_up");
+
                     b.Property<string>("Label")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -11986,6 +11992,14 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.Property<Guid?>("WithdrawnByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("withdrawn_by_user_id");
+
                     b.HasKey("Id")
                         .HasName("pk_trip_invitations");
 
@@ -12003,6 +12017,9 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasIndex("TripLogId")
                         .HasDatabaseName("ix_trip_invitations_trip_log_id");
+
+                    b.HasIndex("WithdrawnByUserId")
+                        .HasDatabaseName("ix_trip_invitations_withdrawn_by_user_id");
 
                     b.HasIndex("EventId", "CaverId")
                         .IsUnique()
@@ -16051,6 +16068,12 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasForeignKey("TripLogId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_trip_invitations_trip_logs_trip_log_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("WithdrawnByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_trip_invitations_users_withdrawn_by_user_id");
 
                     b.Navigation("TripLog");
                 });

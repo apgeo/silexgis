@@ -322,6 +322,9 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   desenele oricui are o adresă — este în
   [Datele topografiei, alte sisteme și partajările publice](repository-data-and-sharing.md). Nimic
   din toate acestea nu face ceva până nu cere cineva.
+- Therion poate termina fără eroare și totuși să nu scrie tot ce s-a cerut: un KML, de exemplu, are
+  nevoie de o topografie cu o poziție fixată. Construirea reușește atunci cu o notă care spune asta
+  și arată ce lipsește.
 - Când o hartă este **prea mare pentru o pagină** la scara construirii, Therion face totuși modelul
   3D și celelalte desene, iar construirea spune asta, cu cât de mare ar fi fost pagina, aproximativ.
   **Încearcă o scară mai mică…** oferă până la trei scări care, după mărimea măsurată a peșterii,
@@ -330,6 +333,10 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
   versiune a topografiei și nu schimbă nici depozitul, nici setările cardului; fișierele ei sunt
   păstrate și se descarcă la fel ca ale oricărei construiri. Proba cere aceleași drepturi ca
   o construire.
+- Când Therion spune că harta **nu încape la nicio scară**, până la 1:100000, cea mai mică la care
+  desenează o construire, nu se oferă nicio probă, iar construirea spune de ce. De obicei, o parte din topografie
+  sau dintr-un desen se află atunci foarte departe de rest: verifică punctele fixe și scările
+  scrap-urilor.
 - O probă care a desenat toate hărțile oferă **Folosește 1:2000 de acum înainte…**. Unde scara vine
   din setările cardului, acestea se schimbă — e nevoie de dreptul de a modifica setările depozitului
   —, iar următoarea construire refolosește compilarea probei și face noua versiune. Unde scara vine

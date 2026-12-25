@@ -89,6 +89,10 @@ public sealed class TherionServicePathModeTests
         var progress = StepContract.ParseProgress(File.ReadAllText(Path.Combine(service.PathDir, run, StepContract.ProgressFile)));
         progress.ShouldNotBeNull().AttemptId.ShouldBe(Guid.ParseExact(run, "N"));
 
+        // The last stage said, however soon after the one before it.
+        progress.Fraction.ShouldBe(0.75);
+        progress.Code.ShouldBe(StepProgressCodes.CompileWriting);
+
         // Compiled once: a second request for the same run has nothing to compile.
         using var again = await CompilePathAsync(service, run);
         again.StatusCode.ShouldBe(HttpStatusCode.NotFound);

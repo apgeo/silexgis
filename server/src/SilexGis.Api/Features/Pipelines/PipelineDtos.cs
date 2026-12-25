@@ -228,7 +228,7 @@ public sealed record PipelineWarningDto(string Code, string Message);
 /// null for an ordinary build. A trial makes no version of the survey and changes nothing.
 /// </param>
 /// <param name="MapTooLarge">What its compile says of a map too large for a page at its scale, with the scales to try; null when every map was drawn.</param>
-/// <param name="CanTryScale">Whether the caller may try a smaller scale now: its map was too large, and they may build the repository.</param>
+/// <param name="CanTryScale">Whether the caller may try a smaller scale now: its map was too large, a scale may fit it, and they may build the repository.</param>
 /// <param name="CanUseScale">Whether the caller may take this trial's scale for good: a trial that drew every map, and they may change the link's settings.</param>
 public sealed partial record PipelineRunDto(
     Guid Id,
@@ -267,7 +267,9 @@ public sealed partial record PipelineRunDto(
 /// <param name="PageLongestM">About how long the page's longest side would have been there, in metres; null when the compile's log did not measure the survey.</param>
 /// <param name="MaximalScale">The largest scale Therion said the map fits at, as 1 to this; null when it did not say.</param>
 /// <param name="Proposals">Up to three scales at which the map is reckoned to fit, smallest number first.</param>
-public sealed record PipelineMapTooLargeDto(int DrawnAt, double? PageLongestM, int? MaximalScale, IReadOnlyList<PipelineScaleProposalDto> Proposals);
+/// <param name="NoScaleFits">By Therion's own limit the map fits a page at no scale a build draws at: nothing is proposed and no trial is taken.</param>
+public sealed record PipelineMapTooLargeDto(
+    int DrawnAt, double? PageLongestM, int? MaximalScale, IReadOnlyList<PipelineScaleProposalDto> Proposals, bool NoScaleFits);
 
 /// <summary>A scale to try, with about how large the plan would be there.</summary>
 /// <param name="Scale">The scale, as 1 to this.</param>

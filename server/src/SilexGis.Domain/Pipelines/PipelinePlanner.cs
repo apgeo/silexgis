@@ -160,6 +160,14 @@ public static class PipelinePlanner
     public const string OutputsMissingWarning = "pipeline.outputs_missing";
 
     /// <summary>
+    /// A build's warning that is not the plan's but a step's: the compiler finished without an
+    /// error and yet did not write everything asked for — Therion passes over an export it has
+    /// nothing to make of, a KML of a survey fixed to no position among them, with a line in its
+    /// log — and the outputs it did not write are recorded as missing.
+    /// </summary>
+    public const string OutputsSkippedWarning = "pipeline.outputs_skipped";
+
+    /// <summary>
     /// A build's warning that is not the plan's but the compile's: lines of the repository's own
     /// <c>therion.ini</c> that could have named the programs a compile runs were left out of it.
     /// </summary>

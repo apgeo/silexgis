@@ -28,7 +28,7 @@ vi.mock('../../api/hooks.ts', async () => {
   };
 });
 
-const { TrialScaleDialog, UseScaleDialog } = await import('./PipelineScaleDialogs.tsx');
+const { MapTooLargeLine, TrialScaleDialog, UseScaleDialog } = await import('./PipelineScaleDialogs.tsx');
 
 function run(over: Partial<PipelineRun> = {}): PipelineRun {
   return {
@@ -68,6 +68,7 @@ function run(over: Partial<PipelineRun> = {}): PipelineRun {
         { scale: 2000, widthM: 1.7, heightM: 0.7 },
         { scale: 2500, widthM: 1.3, heightM: 0.5 },
       ],
+      noScaleFits: false,
     },
     canTryScale: true,
     canUseScale: false,
@@ -90,6 +91,23 @@ beforeEach(async () => {
 });
 
 afterEach(cleanup);
+
+describe('MapTooLargeLine', () => {
+  const none = { drawnAt: 500, pageLongestM: 6.6, maximalScale: 750_000, proposals: [], noScaleFits: true };
+
+  it('says that no scale fits, and where to look, when Therion rules every scale out', () => {
+    renderIn(<MapTooLargeLine tooLarge={none} />);
+
+    expect(screen.getByText(/no scale down to 1:100000, the smallest a build draws at, fits it/)).toBeTruthy();
+  });
+
+  it('says nothing of it when a scale may fit', () => {
+    renderIn(<MapTooLargeLine tooLarge={{ ...none, noScaleFits: false }} />);
+
+    expect(screen.getByText(/too large for a page at 1:500/)).toBeTruthy();
+    expect(screen.queryByText(/no scale down to/)).toBeNull();
+  });
+});
 
 describe('TrialScaleDialog', () => {
   it('offers the scales that fit with the size of the plan at each, the first chosen, and starts a trial at it', async () => {
@@ -126,7 +144,7 @@ describe('TrialScaleDialog', () => {
   it('with no scale reckoned to fit, starts from a scale of its own', () => {
     renderIn(
       <TrialScaleDialog
-        run={run({ mapTooLarge: { drawnAt: 500, pageLongestM: null, maximalScale: null, proposals: [] } })}
+        run={run({ mapTooLarge: { drawnAt: 500, pageLongestM: null, maximalScale: null, proposals: [], noScaleFits: false } })}
         projectId="p1"
         onClose={vi.fn()}
       />,

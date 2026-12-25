@@ -268,6 +268,81 @@ public sealed class PipelineRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void The_builds_exports_are_given_before_the_repositorys_configuration_the_model_first()
+    {
+        Write("thconfig", "source cave.th\nexport map -o plan.pdf\n");
+
+        RepositoryScaffold.Write(root, "thconfig", ["plan-pdf", "kml", "lox"], 500, scaleGiven: true, ownExports: true, out _);
+
+        var lines = Read(RepositoryScaffold.ConfigFileName).Split('\n').Where(l => l.StartsWith("export ", StringComparison.Ordinal) || l.StartsWith("input ", StringComparison.Ordinal)).ToList();
+        lines.Count.ShouldBe(4);
+        lines[0].ShouldStartWith("export model");
+        lines[2].ShouldStartWith("export map");
+        lines[^1].ShouldBe($"input \"{RepositoryScaffold.CopyFileName}\"");
+    }
+
+    [Fact]
+    public void The_folders_the_projects_own_exports_write_into_are_made_inside_the_project()
+    {
+        Write("cave/thconfig", "source cave.th\ninput ../shared/more.thconfig\nexport map -o \"drawn maps/a4/plan.pdf\"\nexport model -output ../models/cave.lox\n# export map -o silent/plan.pdf\n");
+        Write("shared/more.thconfig", "export database -fmt sql -o tables/cave.sql\n");
+
+        RepositoryScaffold.Write(root, "cave/thconfig", ["lox"], 500, scaleGiven: true, ownExports: true, out _);
+
+        Folders().ShouldBe(["cave", "cave/drawn maps", "cave/drawn maps/a4", "models", "shared", "shared/tables", RepositoryScaffold.OutputDirectory]);
+    }
+
+    [Fact]
+    public void Exports_turned_into_comments_get_no_folder_and_those_of_a_file_the_configuration_inputs_do()
+    {
+        Write("thconfig", "input more.thconfig\nexport map -o maps/plan.pdf\n");
+        Write("more.thconfig", "export database -fmt sql -o tables/cave.sql\n");
+
+        RepositoryScaffold.Write(root, "thconfig", ["lox"], 500);
+
+        Folders().ShouldBe([RepositoryScaffold.OutputDirectory, "tables"]);
+    }
+
+    [Fact]
+    public void No_folder_is_made_for_an_export_that_leaves_the_project_or_would_take_a_name_of_the_compiles()
+    {
+        var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+        var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
+        System.IO.File.WriteAllText(
+            Path.Combine(project, "thconfig"),
+            $"export map -o ../climbed/plan.pdf\nexport map -o sub/../../climbed/plan.pdf\nexport map -o {outside}/rooted/plan.pdf\n"
+            + "export map -o linked/within/plan.pdf\nexport map -o notes.txt/within/plan.pdf\nexport map -o .tmp/within/plan.pdf\nexport map -o therion.log/plan.pdf\n");
+        System.IO.File.WriteAllText(Path.Combine(project, "notes.txt"), "invented");
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(project, "linked"), outside);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"Links were not exercised: this host refuses to create a symbolic link. ({e.GetType().Name})");
+        }
+
+        RepositoryScaffold.Write(project, "thconfig", ["lox"], 500, scaleGiven: true, ownExports: true, out _);
+
+        Directory.EnumerateFileSystemEntries(outside).ShouldBeEmpty();
+        Directory.EnumerateDirectories(root).Select(Path.GetFileName).Order(StringComparer.Ordinal).ShouldBe(["outside", "project"]);
+        Directory.EnumerateDirectories(project).Select(Path.GetFileName).Order(StringComparer.Ordinal).ShouldBe(["linked", RepositoryScaffold.OutputDirectory]);
+    }
+
+    [Fact]
+    public void The_builds_own_database_export_is_asked_for_in_utf8_so_that_names_keep_their_letters()
+    {
+        Write("thconfig", "source cave.th\n");
+        Write("cave.th", "survey a\nendsurvey\n");
+
+        RepositoryScaffold.Write(root, "thconfig", ["sql"], 500);
+
+        Read(RepositoryScaffold.ConfigFileName).Split('\n')
+            .Single(line => line.StartsWith("export database", StringComparison.Ordinal))
+            .ShouldContain(" -enc utf-8 ");
+    }
+
+    [Fact]
     public void Without_a_scale_of_its_own_the_build_draws_at_the_scale_of_the_projects_own_layout()
     {
         Write("thconfig", "source cave.th\nlayout big\n  scale 1 5000\nendlayout\nexport map -o plan.pdf -layout big\n");
@@ -289,6 +364,11 @@ public sealed class PipelineRepositoryTests : IDisposable
         drawnAt.ShouldBe(500);
         Read(RepositoryScaffold.ConfigFileName).ShouldContain("scale 1 500");
     }
+
+    private List<string> Folders() =>
+        [.. Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories)
+            .Select(d => Path.GetRelativePath(root, d).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)];
 
     [Fact]
     public void A_configuration_in_latin_1_is_copied_byte_for_byte_but_for_its_exports()

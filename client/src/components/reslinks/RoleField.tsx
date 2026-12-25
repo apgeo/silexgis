@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import {
   useDeleteResLinkMember,
   useResLinkRelationTypes,
-  useResLinksForTarget,
   useUpdateResLinkMember,
   type ResLink,
   type ResLinkMember,
@@ -17,14 +16,6 @@ import { mayEditResLink } from './permissions.ts';
 import { resLinkProblemMessage } from './problems.ts';
 import type { ResLinkTargetType } from './registry.ts';
 
-/**
- * How many links of one role this field asks for. A role is normally one link, and stays
- * one in practice because a second author amends the existing link rather than opening a
- * rival one — but nothing forces that, so the bound is generous and the field says so when
- * the server counted more than it is showing.
- */
-const MAX_ROWS = 200;
-
 export interface RoleFieldProps {
   /** The entity the role is about — the end the relation reads from. */
   entityType: ResLinkTargetType;
@@ -33,6 +24,11 @@ export interface RoleFieldProps {
   entityTitle?: string | null;
   /** The relation code this field stands for. */
   relationCode: string;
+  /**
+   * The links of the entity that carry this relation, all of them that were read. Handed in
+   * rather than fetched: a page shows several roles of one entity, and one read answers for all.
+   */
+  links: ResLink[];
   /** The field's own title, already translated. */
   label: string;
   /** Offers the record-another action. A surface that only reports leaves it off. */
@@ -63,8 +59,8 @@ export interface RoleFieldProps {
  *
  * Three things about it are not decoration.
  *
- * **It renders the union, not the first link.** A role is whatever the relation filter
- * returns, merged — two people recording the same role separately produce two links, and a
+ * **It renders the union, not the first link.** A role is every link handed in,
+ * merged — two people recording the same role separately produce two links, and a
  * field that drew the first would silently hide the other's work. Removing a chip removes
  * that member from *its own* link, which need not be the link its neighbour belongs to, so
  * every chip carries the link it came from rather than being flattened into a bare member.
@@ -92,6 +88,7 @@ export default function RoleField({
   entityId,
   entityTitle,
   relationCode,
+  links,
   label,
   canAdd,
   showPath,
@@ -104,16 +101,10 @@ export default function RoleField({
   const deleteMember = useDeleteResLinkMember();
   const updateMember = useUpdateResLinkMember();
 
-  const { data } = useResLinksForTarget(entityType, entityId, {
-    relation: relationCode,
-    pageSize: MAX_ROWS,
-  });
   // The vocabulary is one cached list for the whole page, so a screen of ten of these
   // fields asks for it once however many of them need to know a code's row id.
   const { data: relationTypes } = useResLinkRelationTypes(canAdd ?? false);
 
-  const links = data?.items ?? [];
-  const total = data?.totalItems ?? 0;
   const relationType = (relationTypes ?? []).find((type) => type.code === relationCode);
 
   // The entity whose field this is is the end the relation reads from; repeating its own
@@ -228,13 +219,6 @@ export default function RoleField({
         ))}
         {addButton}
       </Flex>
-      {/* The count is of links, not of chips, and it counts what the server admitted —
-          saying so beats a row that quietly stops short of what was recorded. */}
-      {total > links.length && (
-        <Typography.Text type="secondary">
-          {t('trips.roleShowingFirst', { count: links.length, total })}
-        </Typography.Text>
-      )}
       {dialog}
     </Flex>
   );

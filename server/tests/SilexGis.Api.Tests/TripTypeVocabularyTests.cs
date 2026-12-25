@@ -2,10 +2,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Trips;
+using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
 
@@ -306,6 +310,105 @@ public sealed class TripTypeVocabularyTests : IAsyncLifetime, IDisposable, IClas
 
         (await admin.DeleteAsync($"/api/v1/trip-types/{typeId}")).StatusCode
             .ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    /// <summary>
+    /// Somebody who keeps the vocabulary may be unable to read a list a purpose names. They are
+    /// told one is set, never which, and a save that says nothing about it leaves it there.
+    /// </summary>
+    [Fact]
+    public async Task A_list_the_keeper_of_the_vocabulary_cannot_read_survives_their_save()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var hidden = await CreateChecklistAsync(admin, $"Committee only {suffix}");
+        var body = new
+        {
+            code = $"withheld_{suffix}",
+            name = "Withheld",
+            description = (string?)null,
+            sortOrder = 710,
+            defaultChecklistId = (Guid?)hidden,
+        };
+        var created = await ReadJsonAsync(await admin.PostAsJsonAsync("/api/v1/trip-types", body));
+        var typeId = created.GetProperty("id").GetInt64();
+        created.GetProperty("defaultChecklistWithheld").GetBoolean().ShouldBeFalse();
+
+        // Keeps the vocabulary and holds nothing over other people's lists.
+        var keeperId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"tty-kee-{suffix}@t.local");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = keeperId,
+                Effect = AccessEffect.Allow,
+                Domain = AccessDomain.Taxonomies,
+                Actions = AccessAction.Read | AccessAction.Write,
+                ScopeKind = AccessScopeKind.All,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var keeper = await AuthHelper.BearerClientAsync(factory, $"tty-kee-{suffix}@t.local");
+
+        var shown = await FindPurposeAsync(keeper, body.code);
+        shown.GetProperty("defaultChecklistId").ValueKind.ShouldBe(JsonValueKind.Null);
+        shown.GetProperty("defaultChecklistWithheld").GetBoolean().ShouldBeTrue();
+
+        // Somebody who cannot save the purpose has no use for the fact, and is not told it.
+        (await FindPurposeAsync(viewer, body.code)).GetProperty("defaultChecklistWithheld").GetBoolean()
+            .ShouldBeFalse();
+
+        async Task<JsonElement> SaveAsync(object request)
+        {
+            var saved = await keeper.PutAsJsonAsync($"/api/v1/trip-types/{typeId}", request);
+            var text = await saved.Content.ReadAsStringAsync();
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+            text.ShouldNotContain(hidden.ToString());
+            return JsonDocument.Parse(text).RootElement;
+        }
+
+        // The form as they were shown it, with one word corrected.
+        var kept = await SaveAsync(body with { name = "Withheld, reworded", defaultChecklistId = null });
+        kept.GetProperty("name").GetString().ShouldBe("Withheld, reworded");
+        kept.GetProperty("defaultChecklistWithheld").GetBoolean().ShouldBeTrue();
+        (await FindPurposeAsync(admin, body.code)).GetProperty("defaultChecklistId").GetGuid().ShouldBe(hidden);
+
+        // Naming another list is an explicit change, and so is asking for the withheld one to go.
+        var theirs = await CreateChecklistAsync(keeper, $"Keeper's own {suffix}");
+        var replaced = await SaveAsync(body with { defaultChecklistId = theirs });
+        replaced.GetProperty("defaultChecklistId").GetGuid().ShouldBe(theirs);
+        replaced.GetProperty("defaultChecklistWithheld").GetBoolean().ShouldBeFalse();
+
+        (await admin.PutAsJsonAsync($"/api/v1/trip-types/{typeId}", body)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var cleared = await SaveAsync(new
+        {
+            body.code, body.name, body.description, body.sortOrder,
+            defaultChecklistId = (Guid?)null, clearWithheldChecklist = true,
+        });
+        cleared.GetProperty("defaultChecklistWithheld").GetBoolean().ShouldBeFalse();
+        (await FindPurposeAsync(admin, body.code)).GetProperty("defaultChecklistId").ValueKind
+            .ShouldBe(JsonValueKind.Null);
+
+        // A list the caller can read still goes by being left out, as it always did.
+        await SaveAsync(body with { defaultChecklistId = theirs });
+        (await SaveAsync(body with { defaultChecklistId = null })).GetProperty("defaultChecklistId").ValueKind
+            .ShouldBe(JsonValueKind.Null);
+
+        (await admin.DeleteAsync($"/api/v1/trip-types/{typeId}")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    private static async Task<Guid> CreateChecklistAsync(HttpClient client, string title)
+    {
+        var created = await client.PostAsJsonAsync("/api/v1/checklists", new
+        {
+            title,
+            visibility = "private",
+            items = new[] { new { text = "Permit obtained" } },
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        return (await ReadJsonAsync(created)).GetProperty("id").GetGuid();
     }
 
     private static async Task<JsonElement> FindPurposeAsync(HttpClient client, string code)

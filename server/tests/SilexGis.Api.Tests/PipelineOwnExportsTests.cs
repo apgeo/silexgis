@@ -104,12 +104,7 @@ public sealed class PipelineOwnExportsTests : IDisposable
     [TherionFact]
     public async Task A_model_asked_for_is_kept_when_the_configuration_has_an_export_of_its_own()
     {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "therion-inputs", "basic");
-        var project = Directory.EnumerateFiles(fixture, "*.th*")
-            .Where(f => Path.GetExtension(f) is ".th" or ".th2")
-            .Select(f => ("cave/" + Path.GetFileName(f), File.ReadAllText(f)))
-            .Append((Thconfig, "encoding utf-8\nsource spike.th\nexport database -fmt sql -o own.sql\n"))
-            .ToList();
+        var project = InventedCave("encoding utf-8\nsource spike.th\nexport database -fmt sql -o own.sql\n");
 
         var (outcome, folders) = await RunAsync(CompileTwice.Compiler(), ownExports: true, take: [("own", "cave/own.sql")], project: project);
 
@@ -119,6 +114,50 @@ public sealed class PipelineOwnExportsTests : IDisposable
         result.Outputs.ShouldContain(o => o.OutputId == "own");
         var model = result.Outputs.Where(o => o.Path.EndsWith(".lox", StringComparison.Ordinal)).ShouldHaveSingleItem();
         new FileInfo(Path.Combine(folders.Output, model.Path)).Length.ShouldBeGreaterThan(0);
+    }
+
+    /// <summary>
+    /// With the real compiler: Therion makes no folder for a file it writes, and a repository keeps
+    /// no empty one, so an export into a folder of its own would stop the compile.
+    /// </summary>
+    [TherionFact]
+    public async Task An_export_of_the_configurations_own_into_a_folder_the_repository_lacks_is_written_and_taken()
+    {
+        var (outcome, folders) = await RunAsync(
+            CompileTwice.Compiler(),
+            ownExports: true,
+            take: [("sheet", "cave/maps/a4/plan.pdf")],
+            project: InventedCave("encoding utf-8\nsource spike.th\nexport map -proj plan -o maps/a4/plan.pdf\n"));
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldBe(StepContract.StatusOk, result.ErrorCode);
+        result.Data!.Value.TryGetProperty("warning", out _).ShouldBeFalse();
+        result.Outputs.Where(o => o.Port == "outputs").Select(o => o.OutputId).ShouldBe(["lox", "sheet"]);
+        new FileInfo(Path.Combine(folders.Output, "files", "sheet", "plan.pdf")).Length.ShouldBeGreaterThan(0);
+    }
+
+    [TherionFact]
+    public async Task An_export_of_the_configurations_own_that_fails_does_not_cost_the_model_asked_for()
+    {
+        // A folder outside the project is never made, so this drawing cannot be written.
+        var (outcome, _) = await RunAsync(
+            CompileTwice.Compiler(),
+            ownExports: true,
+            take: [("later", "cave/later.sql")],
+            project: InventedCave("encoding utf-8\nsource spike.th\nexport map -proj plan -o /invented-folder/plan.pdf\nexport database -fmt sql -o later.sql\n"));
+
+        var result = outcome.Result.ShouldNotBeNull();
+        result.Status.ShouldBe(StepContract.StatusOk, result.ErrorCode);
+        result.Outputs.Where(o => o.Port == "outputs").Select(o => o.OutputId).ShouldBe(["lox"]);
+        Missing(result, PipelinePlanner.OutputsMissingWarning).ShouldBe(["later"]);
+    }
+
+    private static List<(string Name, string Text)> InventedCave(string thconfig)
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "therion-inputs", "basic");
+        return [.. Directory.EnumerateFiles(fixture, "*.th*")
+            .Where(f => Path.GetExtension(f) is ".th" or ".th2")
+            .Select(f => ("cave/" + Path.GetFileName(f), File.ReadAllText(f))), (Thconfig, thconfig)];
     }
 
     [Theory]
@@ -170,10 +209,11 @@ public sealed class PipelineOwnExportsTests : IDisposable
             .ShouldAllBe(f => !File.ReadAllText(f).Contains("invented secret", StringComparison.Ordinal));
     }
 
-    private static List<string?> Missing(StepResult result)
+    /// <summary>The ids of the files to take that are not there, on a build that carries <paramref name="warning"/>.</summary>
+    private static List<string?> Missing(StepResult result, string warning = PipelinePlanner.OutputsSkippedWarning)
     {
         using var data = JsonDocument.Parse(result.Data!.Value.GetRawText());
-        data.RootElement.GetProperty("warning").GetString().ShouldBe(PipelinePlanner.OutputsMissingWarning);
+        data.RootElement.GetProperty("warning").GetString().ShouldBe(warning);
         return [.. data.RootElement.GetProperty("takenMissing").EnumerateArray().Select(e => e.GetString())];
     }
 

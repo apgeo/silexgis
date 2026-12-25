@@ -60,6 +60,14 @@ public static class TherionConfigText
             .Select(c => FirstArgument(c.Rest))
             .Where(a => a.Length > 0)];
 
+    /// <summary>The files the configuration's <c>export</c> commands name to write, as written, in order.</summary>
+    public static IReadOnlyList<string> ExportOutputs(string text) =>
+        [.. OutsideBlocks(Commands(text))
+            .Where(c => c.Word == ExportCommand)
+            .Select(c => Option(Words(c.Rest), "-o", "-output"))
+            .OfType<string>()
+            .Where(o => o.Length > 0)];
+
     /// <summary>The configuration with every <c>export</c> command turned into a comment.</summary>
     public static string WithoutExports(string text)
     {
@@ -88,14 +96,23 @@ public static class TherionConfigText
     }
 
     /// <summary>
-    /// The scale the configuration draws its own maps at, as 1 to this: that of the layout its own
-    /// first <c>export map</c> names, else that of its first layout giving a scale; null when no
-    /// layout gives one this reads, or the scale is outside what a build draws at.
+    /// The scale the configuration draws its own maps at, as 1 to this: that of the layout its first
+    /// export of a drawing for reading names — a map before an atlas — else that of its first
+    /// layout giving a scale; null when no layout gives one this reads, when the scale is outside
+    /// what a build draws at, or when it exports maps and none of them is a drawing for reading.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// A drawing for reading is a PDF, an SVG or an XHTML page. An <c>.xvi</c> is a background to
+    /// sketch over and a KML, a shapefile or a DXF holds no page, so the scale of a layout such an
+    /// export names says nothing of how large the cave is meant to be drawn. A layout only such
+    /// exports name is not taken for the first one either.
+    /// </para>
+    /// <para>
     /// A layout's <c>scale</c> is read in the two forms projects write it: <c>scale 1 500</c>, two
     /// numbers, and <c>scale 1 cm 5 m</c>, two lengths with their units. A layout that only copies
     /// another's scale is not followed.
+    /// </para>
     /// </remarks>
     public static int? LayoutScale(string text) => LayoutScaleAt(text)?.Scale;
 
@@ -106,7 +123,7 @@ public static class TherionConfigText
     public static TherionLayoutScale? LayoutScaleAt(string text)
     {
         var scales = new Dictionary<string, TherionLayoutScale>(StringComparer.Ordinal);
-        TherionLayoutScale? first = null;
+        var inOrder = new List<string>();
         string? layout = null;
         foreach (var command in Commands(text))
         {
@@ -118,9 +135,8 @@ public static class TherionConfigText
                 }
                 else if (command.Word == "scale" && ScaleOf(command.Rest) is { } scale && !scales.ContainsKey(layout))
                 {
-                    var found = new TherionLayoutScale(scale, command.FirstLine);
-                    scales[layout] = found;
-                    first ??= found;
+                    scales[layout] = new TherionLayoutScale(scale, command.FirstLine);
+                    inOrder.Add(layout);
                 }
 
                 continue;
@@ -132,29 +148,57 @@ public static class TherionConfigText
             }
         }
 
-        foreach (var command in OutsideBlocks(Commands(text)))
+        var exports = OutsideBlocks(Commands(text))
+            .Where(c => c.Word == ExportCommand)
+            .Select(c => Words(c.Rest))
+            .Where(w => w.Count > 0 && (Is(w[0], "map") || Is(w[0], "atlas")))
+            .ToList();
+        var drawings = exports.Where(IsDrawing).OrderBy(w => Is(w[0], "atlas")).ToList();
+        if (exports.Count > 0 && drawings.Count == 0)
         {
-            if (command.Word != ExportCommand)
-            {
-                continue;
-            }
-
-            var words = Words(command.Rest);
-            if (words.Count == 0 || !string.Equals(words[0], "map", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var at = words.FindIndex(w => string.Equals(w, "-layout", StringComparison.OrdinalIgnoreCase));
-            if (at >= 0 && at + 1 < words.Count && scales.TryGetValue(words[at + 1], out var named))
-            {
-                return named;
-            }
-
-            break;
+            return null;
         }
 
-        return first;
+        if (drawings.Count > 0 && LayoutOf(drawings[0]) is { } named && scales.TryGetValue(named, out var drawn))
+        {
+            return drawn;
+        }
+
+        var others = exports.Except(drawings).Select(LayoutOf).ToHashSet(StringComparer.Ordinal);
+        others.ExceptWith(drawings.Select(LayoutOf));
+        return inOrder.Find(l => !others.Contains(l)) is { } first ? scales[first] : null;
+    }
+
+    private static bool Is(string word, string name) => string.Equals(word, name, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The layout an export's words name, or null.</summary>
+    private static string? LayoutOf(List<string> words) => Option(words, "-layout");
+
+    /// <summary>
+    /// Whether a map or atlas export makes a drawing for reading: by the format it gives, else by
+    /// its output's ending as Therion tells it, which is a PDF for any ending it does not know.
+    /// </summary>
+    private static bool IsDrawing(List<string> words)
+    {
+        var format = Option(words, "-fmt", "-format");
+        if (format is not null)
+        {
+            return DrawingFormats.Contains(format, StringComparer.OrdinalIgnoreCase);
+        }
+
+        var output = Option(words, "-o", "-output");
+        return output is null || Is(words[0], "atlas") || !OtherMapEndings.Any(e => output.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static readonly string[] DrawingFormats = ["pdf", "svg", "xhtml"];
+
+    private static readonly string[] OtherMapEndings = [".xvi", ".th2", ".3d", ".shp", ".kml", ".dxf", ".bbox"];
+
+    /// <summary>The word after the last of an export's words that is one of <paramref name="names"/>, or null.</summary>
+    private static string? Option(List<string> words, params string[] names)
+    {
+        var at = words.FindLastIndex(w => names.Any(n => Is(w, n)));
+        return at >= 0 && at + 1 < words.Count ? words[at + 1] : null;
     }
 
     /// <summary>The words of a command's arguments up to a comment, quotes taken off.</summary>

@@ -37,6 +37,40 @@ public class ReportTemplateFormatTests
         }
     }
 
+    /// <summary>
+    /// The shipped layouts in Romanian ask for exactly what the English ones ask for, line for
+    /// line, under words that have all been translated. "Incident" is one word in both.
+    /// </summary>
+    [Theory]
+    [InlineData(ReportTemplateKind.Trip)]
+    [InlineData(ReportTemplateKind.Expedition)]
+    public void The_shipped_layout_reads_the_same_in_romanian_under_romanian_words(ReportTemplateKind kind)
+    {
+        var english = ReportTemplateFormat.Parse(ReportTemplateFormat.DefaultFor(kind), kind);
+        var romanian = ReportTemplateFormat.Parse(ReportTemplateFormat.DefaultFor(kind, "ro"), kind);
+
+        romanian.Ok.ShouldBeTrue(string.Join(" ", romanian.Errors));
+        romanian.Parts.Count.ShouldBe(english.Parts.Count);
+        foreach (var (was, now) in english.Parts.Zip(romanian.Parts))
+        {
+            now.Directive.ShouldBe(was.Directive);
+            if (was.Directive == ReportTemplateDirective.Heading)
+            {
+                now.Text.ShouldNotBe(was.Text, $"'{was.Text}' has no Romanian");
+                continue;
+            }
+
+            now.Text.ShouldBe(was.Text);
+            if (was.Label is not null and not "Incident")
+            {
+                now.Label.ShouldNotBe(was.Label, $"'{was.Label}' has no Romanian");
+            }
+        }
+
+        ReportTemplateFormat.DefaultFor(kind, "en").ShouldBe(ReportTemplateFormat.DefaultFor(kind));
+        ReportTemplateFormat.DefaultFor(kind, "de").ShouldBe(ReportTemplateFormat.DefaultFor(kind));
+    }
+
     [Fact]
     public void A_word_no_layout_begins_with_is_refused_by_line_number_while_the_word_beside_it_is_kept()
     {

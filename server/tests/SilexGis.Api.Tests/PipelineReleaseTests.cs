@@ -27,7 +27,7 @@ namespace SilexGis.Api.Tests;
 
 /// <summary>
 /// The release a build records: its manifest, matching the compile's files by their hash; the caves it
-/// covers; what the definition asked that the compile did not make; the figures the log gave; an
+/// covers; what the definition asked that the compile did not make; the figures of its model; an
 /// archive's release; and when the step that records it stands in for a later build and when not.
 /// </summary>
 /// <remarks>
@@ -37,6 +37,24 @@ namespace SilexGis.Api.Tests;
 /// </remarks>
 public sealed class PipelineReleaseTests : IAsyncLifetime, IDisposable, IClassFixture<PostgresFixture>
 {
+    /// <summary>
+    /// A made-up model of 35 m of passage 25 m deep, and what its depth must not count: a leg up the
+    /// hillside, a shot at the roof and one into a pit. A passage surveyed twice reaches the bottom.
+    /// </summary>
+    private static readonly byte[] InventedModel = InventedSurveyFile.Lox(
+        [
+            new("1", 0, 0, 500, Entrance: true), new("2", 0, 0, 480), new("3", 15, 0, 480), new("4", 15, 0, 475),
+            new("hill", 30, 0, 540), new("roof", 0, 0, 505), new("pit", 15, 0, 440),
+        ],
+        [
+            new((0, 0, 500), (0, 0, 480)),
+            new((0, 0, 480), (15, 0, 480)),
+            new((15, 0, 480), (15, 0, 475), Duplicate: true),
+            new((0, 0, 500), (30, 0, 540), Surface: true),
+            new((0, 0, 500), (0, 0, 505), Splay: true),
+            new((15, 0, 480), (15, 0, 440), Splay: true),
+        ]);
+
     private const string InventedStatistics = """
         ##### cavern log file #####
           1> Survey contains 42 survey stations, joined by 57 shots.
@@ -47,7 +65,7 @@ public sealed class PipelineReleaseTests : IAsyncLifetime, IDisposable, IClassFi
 
     private readonly string filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-release-{Guid.NewGuid():N}");
     private readonly string suffix = Guid.NewGuid().ToString("N")[..8];
-    private readonly SwitchCompiler compiler = new(new FakeSurveyCompiler { StatisticsBlock = InventedStatistics });
+    private readonly SwitchCompiler compiler = new(new FakeSurveyCompiler { StatisticsBlock = InventedStatistics, Model = InventedModel });
     private readonly SilexGisApiFactory factory;
 
     private HttpClient owner = null!;
@@ -144,10 +162,11 @@ public sealed class PipelineReleaseTests : IAsyncLifetime, IDisposable, IClassFi
             }
         }
 
-        // The figures the log gave, read as a survey version's run reads them.
+        // The figures are the passages' of the model: not the log's, whose range runs from the
+        // hillside to the bottom of the pit.
         var figures = JsonDocument.Parse(release.Figures).RootElement.GetProperty("main");
-        figures.GetProperty("lengthM").GetDecimal().ShouldBe(3312.40m);
-        figures.GetProperty("depthM").GetDecimal().ShouldBe(61.20m);
+        figures.GetProperty("lengthM").GetDecimal().ShouldBe(35m);
+        figures.GetProperty("depthM").GetDecimal().ShouldBe(25m);
         figures.GetProperty("georeferenced").GetBoolean().ShouldBeTrue();
         figures.GetProperty("caveRecord").GetProperty("length").GetString().ShouldBe("keep");
 
@@ -157,7 +176,7 @@ public sealed class PipelineReleaseTests : IAsyncLifetime, IDisposable, IClassFi
         answer.StatusCode.ShouldBe(HttpStatusCode.OK, text);
         text.ShouldNotContain("corners", Case.Insensitive);
         var dto = JsonDocument.Parse(text).RootElement;
-        dto.GetProperty("summary").GetProperty("targets")[0].GetProperty("lengthM").GetDecimal().ShouldBe(3312.40m);
+        dto.GetProperty("summary").GetProperty("targets")[0].GetProperty("lengthM").GetDecimal().ShouldBe(35m);
         dto.GetProperty("outputs").GetArrayLength().ShouldBe(manifest.Select(o => (o.TargetId, o.OutputId)).Distinct().Count());
         var step = await WithDbAsync(db => db.PipelineStepRuns.AsNoTracking().SingleAsync(s => s.PipelineRunId == runId && s.StepId == "release"));
         step.ResultData.ShouldNotBeNull().ShouldNotContain("corners", Case.Insensitive);
@@ -219,6 +238,44 @@ public sealed class PipelineReleaseTests : IAsyncLifetime, IDisposable, IClassFi
         dto.GetProperty("summary").GetProperty("missing").EnumerateArray()
             .Select(m => (m.GetProperty("targetId").GetString(), m.GetProperty("outputId").GetString()))
             .ShouldBe([("main", "plan-pdf")]);
+    }
+
+    [Fact]
+    public async Task A_release_whose_model_cannot_be_read_has_no_length_and_no_depth()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(GeneratedProject(surveys: 2));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
+        compiler.Now = new FakeSurveyCompiler { StatisticsBlock = InventedStatistics };
+
+        var runId = await BuildAndRunAsync(projectId);
+
+        // The log has a length and a range, of everything the project joined: neither is guessed from.
+        var release = await WithDbAsync(db => db.PipelineReleases.AsNoTracking().SingleAsync(r => r.RunId == runId));
+        var figures = JsonDocument.Parse(release.Figures).RootElement.GetProperty("main");
+        figures.TryGetProperty("lengthM", out _).ShouldBeFalse();
+        figures.TryGetProperty("depthM", out _).ShouldBeFalse();
+        figures.GetProperty("georeferenced").GetBoolean().ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_release_measured_from_its_log_no_longer_stands_in_for_a_build_of_the_same_files()
+    {
+        var repository = TestGitRepository.Create(filesRoot);
+        repository.Commit(GeneratedProject(surveys: 2));
+        var projectId = await LinkAsync(await CreateCaveAsync(), repository.Url);
+        var first = await BuildAndRunAsync(projectId);
+
+        // As a version before the figures were the passages' recorded it.
+        await WithDbAsync(db => db.PipelineReleases.Where(r => r.RunId == first)
+            .ExecuteUpdateAsync(x => x.SetProperty(r => r.Figures, """{"main":{"lengthM":3312.4,"depthM":61.2,"georeferenced":true}}""")));
+        repository.Commit(("README.txt", "Invented notes, read by no target.\n"));
+
+        var second = await BuildAndRunAsync(projectId);
+
+        var release = await WithDbAsync(db => db.PipelineReleases.AsNoTracking().SingleAsync(r => r.RunId == second));
+        release.Number.ShouldBe(2);
+        JsonDocument.Parse(release.Figures).RootElement.GetProperty("main").GetProperty("depthM").GetDecimal().ShouldBe(25m);
     }
 
     [Fact]

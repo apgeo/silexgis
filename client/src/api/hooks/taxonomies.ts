@@ -220,8 +220,13 @@ export interface TripTypeWrite {
   fieldDataSchema: string | null;
   logisticsSchema: string | null;
   safetySchema: string | null;
-  /** The list trips of this purpose work through, by identity. Null names none. */
+  /**
+   * The list trips of this purpose work through, by identity. Null names none — except beside a
+   * list the reader was told is named and cannot see, which stays unless it is cleared outright.
+   */
   defaultChecklistId: string | null;
+  /** Takes off a list the reader cannot see. */
+  clearWithheldChecklist: boolean;
 }
 
 function useInvalidateTripTypes() {

@@ -11,6 +11,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
+using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
@@ -135,10 +136,15 @@ public sealed class EventInvitationTests : IAsyncLifetime, IDisposable, IClassFi
         list.GetProperty("waitingCount").GetInt32().ShouldBe(0);
         list.GetProperty("invitations").GetArrayLength().ShouldBe(1);
 
-        // Taken off entirely, answer and all.
+        // Taken off: nobody's place, nothing to a reader, and a marked row to whoever runs it.
         var removed = await secretary.DeleteAsync(Person(evening, memberCaver));
         removed.StatusCode.ShouldBe(HttpStatusCode.NoContent, await removed.Content.ReadAsStringAsync());
-        (await ListBodyAsync(secretary, evening)).GetProperty("invitations").GetArrayLength().ShouldBe(0);
+        var after = await ListBodyAsync(secretary, evening);
+        after.GetProperty("attendingCount").GetInt32().ShouldBe(0);
+        var kept = after.GetProperty("invitations").EnumerateArray().ShouldHaveSingleItem();
+        kept.GetProperty("withdrawnAt").ValueKind.ShouldBe(JsonValueKind.String);
+        kept.GetProperty("response").GetString().ShouldBe("yes");
+        (await ListBodyAsync(member, evening)).GetProperty("invitations").GetArrayLength().ShouldBe(0);
     }
 
     /// <summary>
@@ -291,6 +297,12 @@ public sealed class EventInvitationTests : IAsyncLifetime, IDisposable, IClassFi
         // The check is about the answers and not about the move: an edit that keeps an answerable
         // kind passes, and so does the same move on an event nobody has answered.
         (await secretary.PutWithIfMatchAsync($"/api/v1/events/{evening}", Edit("training")))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Nor does a list everybody was taken off: there is no answer left on it to strand, and
+        // nothing more anybody could do to clear it.
+        (await secretary.DeleteAsync(Person(evening, memberCaver))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await secretary.PutWithIfMatchAsync($"/api/v1/events/{evening}", Edit("deadline")))
             .StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var quiet = await CreateEventAsync("Nobody answered");
@@ -524,6 +536,66 @@ public sealed class EventInvitationTests : IAsyncLifetime, IDisposable, IClassFi
 
         (await AnswerAsync(member, evening, memberCaver, "yes")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await AnswerAsync(member, evening, strangerCaver, "yes")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    /// <summary>
+    /// The event's timeline holds to its own list, for its own audience: a reader is told the answer
+    /// standing now, and an earlier note is read by whoever may write the event — which is asked of
+    /// the event and not taken for "no" because it is not a trip.
+    /// </summary>
+    [Fact]
+    public async Task An_event_s_timeline_tells_a_reader_what_its_list_does_and_whoever_runs_it_the_rest()
+    {
+        var evening = await CreateEventAsync("Committee evening");
+        await GrantReadAsync(evening, memberId);
+        await GrantReadAsync(evening, strangerId);
+        (await AnswerAsync(member, evening, memberCaver, "no", "first-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AnswerAsync(member, evening, memberCaver, "yes", "second-words")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var read = await HistoryTextAsync(stranger, evening);
+        read.ShouldContain("second-words");
+        read.ShouldNotContain("first-words");
+
+        var run = await HistoryTextAsync(secretary, evening);
+        run.ShouldContain("second-words");
+        run.ShouldContain("first-words");
+    }
+
+    /// <summary>
+    /// Being taken off an event's list ends what being on it brought: no notice about it, no line in
+    /// the person's own diary. Being asked again brings both back, with a fresh notice.
+    /// </summary>
+    [Fact]
+    public async Task An_event_no_longer_concerns_somebody_taken_off_its_list()
+    {
+        var evening = await CreateEventAsync("Taken off");
+        await GrantReadAsync(evening, memberId);
+        (await InviteAsync(secretary, evening, memberCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await AudiencesOfAsync(evening, memberId)).ShouldBe((true, true));
+
+        (await secretary.DeleteAsync(Person(evening, memberCaver))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await AudiencesOfAsync(evening, memberId)).ShouldBe((false, false));
+
+        (await InviteAsync(secretary, evening, memberCaver)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await AudiencesOfAsync(evening, memberId)).ShouldBe((true, true));
+        (await NoticesForAsync(memberId, MessageTemplateCatalog.NotifyEventInvitation)).Count.ShouldBe(2);
+    }
+
+    private async Task<(bool Concerned, bool Mine)> AudiencesOfAsync(Guid eventId, Guid userId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return (
+            (await EventAudience.PeopleConcernedAsync(db, eventId)).Contains(userId),
+            await EventAudience.EventIdsTheAccountIsOn(db, userId).AnyAsync(id => id == eventId));
+    }
+
+    private static async Task<string> HistoryTextAsync(HttpClient client, Guid eventId)
+    {
+        var response = await client.GetAsync($"/api/v1/history?entityType=event&entityId={eventId}&pageSize=200");
+        var body = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        return body;
     }
 
     private string Group(Guid eventId) => $"/api/v1/events/{eventId}/invitations/";

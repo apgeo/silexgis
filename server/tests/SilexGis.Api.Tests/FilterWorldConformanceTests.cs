@@ -486,6 +486,45 @@ public sealed class MapViewWorldFixture : WorldFixture
     }
 }
 
+/// <summary>A checklist nobody but its owner may see.</summary>
+public sealed class ChecklistWorldFixture : WorldFixture
+{
+    public override string World => ChecklistFilterWorld.Key;
+
+    public override async Task<FilterNode?> SeedHiddenAsync(SilexGisDbContext db, Guid ownerId, string tag)
+    {
+        db.Checklists.Add(new Checklist
+        {
+            Title = $"Conformance {tag}",
+            OwnerUserId = ownerId,
+            Visibility = Visibility.Private,
+        });
+        await db.SaveChangesAsync();
+
+        return new ConditionNode(CommonFilterFields.Name, FilterOp.Contains, [new TextValue(tag)]);
+    }
+
+    public override async Task<FilterNode> SeedIndistinguishableAsync(
+        SilexGisDbContext db, Guid ownerId, string tag, int count)
+    {
+        var stamp = DateTimeOffset.UtcNow;
+        for (var i = 0; i < count; i++)
+        {
+            db.Checklists.Add(new Checklist
+            {
+                Title = $"Paged {tag}",
+                OwnerUserId = ownerId,
+                Visibility = Visibility.Public,
+                CreatedAt = stamp,
+                UpdatedAt = stamp,
+            });
+        }
+
+        await db.SaveChangesAsync();
+        return new ConditionNode(CommonFilterFields.Name, FilterOp.Contains, [new TextValue(tag)]);
+    }
+}
+
 /// <summary>A saved filter nobody but its author may see.</summary>
 /// <remarks>
 /// The document is the empty one on purpose: the world never reads it, and a fixture that needed a
@@ -961,6 +1000,7 @@ public sealed class FilterWorldConformanceTests : IAsyncLifetime, IDisposable, I
         new PhotographWorldFixture(),
         new GeofileWorldFixture(),
         new SavedFilterWorldFixture(),
+        new ChecklistWorldFixture(),
     ];
 
     private readonly SilexGisApiFactory factory;
