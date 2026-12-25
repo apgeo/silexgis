@@ -24,6 +24,10 @@ export const groups = {
     'TripPlanNotificationTests', 'TripPromotionTests', 'TripReportDocumentTests',
     'TripReportJournalTests', 'TripReportStationListTests', 'TripReportTrackingTests',
     'TripListGroupingTests', 'ReportTemplateTests', 'TripRoleLinkUnitOfWorkTests',
+    // The areas a trip reached, against the walk done step by step, and the search over them.
+    'TripAreaWalkTests', 'TripFacetSearchTests',
+    // One filter, the same trips on the list and on the map; and days the wrong way round.
+    'TripListAndMapAgreementTests', 'DateWindowTests',
     'TripSectionSchemaTests', 'TripSilentWriteTests', 'TripStatisticsTests',
     'TripTypeVocabularyTests', 'TripTrackingTests', 'TripTrackingPublicationTests',
     'TripPastTrackTests', 'TripTrackingPicturesTests', 'TripTrackingStationNamesTests',
@@ -58,12 +62,14 @@ export const groups = {
     'EventLifecycleTests', 'EventPolymorphicTests', 'EventReminderSweepTests',
     'EventSeriesBulkTests', 'EventSeriesHouseDayTests', 'EventSeriesTests',
     'TripInvitationSubjectTests',
+    // The window it refuses, and what is coming before what is over.
+    'DateWindowTests',
   ],
   expeditions: [
     'GraphRelationParityTests',
     'ExpeditionDeleteCleanupTests',
     'ExpeditionDiscoveryTests', 'ExpeditionEntityTests', 'ExpeditionLeadsTests',
-    'ExpeditionListFilterTests', 'ExpeditionMapTests', 'ExpeditionMembershipTests',
+    'DateWindowTests', 'ExpeditionListFilterTests', 'ExpeditionMapTests', 'ExpeditionMembershipTests',
     'ExpeditionNoticeTests', 'ExpeditionPhotographTests', 'ExpeditionPolymorphicTests',
     'ExpeditionReportTests',
     'ExpeditionRosterEntityTests',
@@ -120,7 +126,11 @@ export const groups = {
     // what phones send.
     'SyncReviewStreamTests', 'TripRecordingConversionTests',
   ],
-  calendar: ['CalendarFeedTests', 'CalendarNarrowingTests', 'CalendarTests', 'CalendarWindowTests'],
+  calendar: [
+    'CalendarFeedTests', 'CalendarNarrowingTests', 'CalendarTests', 'CalendarWindowTests',
+    // The trips on the map under it, one by one and grouped; its window and its "today".
+    'CalendarMapTests', 'DateWindowTests',
+  ],
   access: [
     'AccessAnchorCleanupTests', 'AccessOrphanSweepTests',
     'AccessApiTests', 'AccessHistoryTests', 'AccessModelTests', 'AclAndCavingGroupTests',
@@ -258,6 +268,7 @@ export const groups = {
   map: [
     // Which of a cave's meshes it is drawn by is one rule, read here and by the render bundle.
     'FlybyBlenderBundleApiTests',
+    'CalendarMapTests', 'TripListAndMapAgreementTests', 'DateWindowTests',
     'CaveMeshesInViewTests', 'CaveScansInViewTests', 'ExpeditionMapTests', 'GeoJsonGeometryTests', 'PerformanceTests',
     'PersistenceTests', 'TerrainOptionsTests',
     // Which protected rows a caller's window holds, decided on the position they are shown.
@@ -1021,8 +1032,8 @@ export const crossCutting = {
     'AccessAnchorCleanupTests', 'AccessHistoryTests', 'AclAndCavingGroupTests',
     'ActivityCaptureTests', 'AreaKarstStatisticsTests', 'AreaLithologyStatisticsTests',
     'AreaTerrainStatisticsTests', 'AssociationDisclosureTests', 'AttachmentReachListingTests',
-    'AuthFlowTests', 'CalendarTests', 'CaveDepthPlaceTests', 'CaveDepthProfileTests',
-    'CaveDomainTests', 'CaveExternalIdTests', 'CaveFeatureTypeTests',
+    'AuthFlowTests', 'CalendarMapTests', 'CalendarTests', 'CaveDepthPlaceTests',
+    'CaveDepthProfileTests', 'CaveDomainTests', 'CaveExternalIdTests', 'CaveFeatureTypeTests',
     'CaveListDistributionTests', 'CaveMeshesInViewTests', 'CaveNameMatchTests',
     'CaveOverburdenTests', 'CavePassageShapeTests', 'CavePotentialEvidenceTests',
     'CavePotentialResultTests', 'CaveProtectionParityTests', 'CaveRegistryFilterTests',
@@ -1090,8 +1101,9 @@ export const crossCutting = {
     'SyncSurveyModelTests', 'SyncTripRecordingTests', 'SyncUndoTests', 'SyncUploadTests',
     'TagEndpointTests', 'TerrainProbeTests', 'TestDataGeneratorTests',
     'TrackingCsvImportReplacementTests', 'TrackingCsvImportTests', 'TripAndTagTests',
-    'TripCalloutSweepTests', 'TripCaveReachTests', 'TripHandoverTests', 'TripImportCommitTests',
-    'TripImportPreviewResolutionTests', 'TripImportResolutionTests', 'TripListFacetTests',
+    'TripAreaWalkTests', 'TripCalloutSweepTests', 'TripCaveReachTests', 'TripFacetSearchTests',
+    'TripHandoverTests', 'TripImportCommitTests', 'TripImportPreviewResolutionTests',
+    'TripImportResolutionTests', 'TripListAndMapAgreementTests', 'TripListFacetTests',
     'TripLiveSiblingTests', 'TripMapDerivedPositionTests', 'TripMeetingPointTests',
     'TripPastTrackTests', 'TripPlanNotificationTests', 'TripPurgeTests',
     'TripRecordingConversionTests', 'TripReportDocumentTests', 'TripReportTrackingTests',
