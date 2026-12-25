@@ -135,6 +135,10 @@ public sealed class TestDataGeneratorTests : IAsyncLifetime, IDisposable, IClass
     [Fact]
     public async Task A_run_writes_its_caves_lists_every_row_and_removal_takes_back_exactly_those()
     {
+        // A cave no run made, so that this is a run beside other data whichever test ran before it:
+        // the class shares one database and its tests come in a random order.
+        await CreateCaveAsync($"Peștera dinainte {suffix}", parentId: null);
+
         var runId = await StartAsync(Profile(seed: 101, count: 12));
 
         // One run at a time.
