@@ -192,7 +192,10 @@ public class SurveyUpload : ITimestamped, IAuditable, IAuditChild
     /// </summary>
     public DateTimeOffset? StopRequestedAt { get; set; }
 
-    /// <summary>Who asked for the run to stop; null once that account is gone.</summary>
+    /// <summary>
+    /// Who asked for the run to stop; null when the application did, taking the scan away, and once
+    /// that account is gone.
+    /// </summary>
     public Guid? StopRequestedBy { get; set; }
 
     /// <summary>The last lines of the compiler's output, for readers allowed to write to the cave.</summary>

@@ -43,8 +43,7 @@ public static partial class SurveyUploadEndpoints
     /// that it was asked.
     /// </summary>
     /// <remarks>
-    /// The right it takes is the one a rerun takes. The queued job is left where it is: when the queue
-    /// comes to it, it finds an upload that waits for no run and does nothing.
+    /// The right it takes is the one a rerun takes.
     /// </remarks>
     private static async Task<Results<Accepted<SurveyUploadDto>, UnauthorizedHttpResult, ProblemHttpResult>> StopAsync(
         Guid id,
@@ -81,61 +80,13 @@ public static partial class SurveyUploadEndpoints
             return ApiProblems.Conflict(StopNotOfferedCode, "Only the processing of a scan can be stopped.");
         }
 
-        // The run writes this row from another process, so what was read may be over by now. The row
-        // is held in the status it was read with; when it has moved on, what it moved to is looked at
-        // instead. A second look is needed only when the run started or ended in between.
-        while (upload.Status is SurveyUploadStatus.Queued or SurveyUploadStatus.Running)
+        return await SurveyUploadStop.AskAsync(db, upload, ctx.UserId, clock, ct) switch
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
-            var held = await SurveyUploadWrites.HoldAsync(db, upload.Id, upload.Status, ct);
-            await db.Entry(upload).ReloadAsync(ct);
-            if (db.Entry(upload).State == EntityState.Detached)
-            {
-                return ApiProblems.NotFound(NotFoundCode);
-            }
-
-            if (!held)
-            {
-                continue;
-            }
-
-            // Asked already: who asked first, and when, stays.
-            if (upload.StopRequestedAt is null)
-            {
-                await AskToStopAsync(db, upload, ctx.UserId, clock.GetUtcNow(), ct);
-                await transaction.CommitAsync(ct);
-            }
-
-            return Accepted(await ToDtoAsync(db, tokens, links, options.Value, upload, found.Cave, writable: true, ct));
-        }
-
-        return ApiProblems.Conflict(NotRunningCode, "This scan's processing is neither queued nor running.");
-    }
-
-    /// <summary>
-    /// Writes the request to stop and, for a run that has not started, that it has stopped. A tracked
-    /// save, so the cave's history says who did it.
-    /// </summary>
-    private static async Task AskToStopAsync(SilexGisDbContext db, SurveyUpload upload, Guid by, DateTimeOffset now, CancellationToken ct)
-    {
-        upload.StopRequestedAt = now;
-        upload.StopRequestedBy = by;
-        if (upload.Status == SurveyUploadStatus.Queued)
-        {
-            upload.Status = SurveyUploadStatus.Failed;
-            // A run that ended names the stage it ended at; this one had not come to its first.
-            upload.Stage ??= SurveyUploadStage.Archive;
-            upload.Message = null;
-            upload.ErrorCode = SurveyPipelineFailures.Stopped;
-            upload.ErrorMessage = SurveyPipelineNotes.Stopped;
-            upload.FinishedAt = now;
-            if (SurveyUploadNotices.TellsOfStop(upload, by))
-            {
-                await SurveyUploadNotices.QueueAsync(db, upload, succeeded: false, ct);
-            }
-        }
-
-        await db.SaveChangesAsync(ct);
+            SurveyUploadStopAnswer.Gone => ApiProblems.NotFound(NotFoundCode),
+            SurveyUploadStopAnswer.NotRunning =>
+                ApiProblems.Conflict(NotRunningCode, "This scan's processing is neither queued nor running."),
+            _ => Accepted(await ToDtoAsync(db, tokens, links, options.Value, upload, found.Cave, writable: true, ct)),
+        };
     }
 
     private static bool StopIsAsked(SurveyUpload upload) =>
