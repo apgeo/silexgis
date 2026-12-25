@@ -2,7 +2,7 @@
 import { Flex, Table, Tag, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import type { SurveyUploadStep } from '../../api/hooks.ts';
-import { SCAN_STEP_LABEL_KEYS, SCAN_STEP_STATUS, scanStepDuration } from './scanSteps.ts';
+import { SCAN_STEP_LABEL_KEYS, SCAN_STEP_STATUS, scanStepDuration, scanStepProgram } from './scanSteps.ts';
 import { surveyUploadRunErrorText } from './surveyUploadProblems.ts';
 
 /**
@@ -54,7 +54,12 @@ export default function ScanStepsTable({ steps }: { steps: readonly SurveyUpload
           },
           {
             title: t('surveyUploads.steps.program'),
-            render: (_, step) => (step.tool ? [step.tool, step.toolVersion].filter(Boolean).join(' ') : '—'),
+            render: (_, step) =>
+              step.tool ? (
+                <span title={step.toolVersion ?? undefined}>{scanStepProgram(step.tool, step.toolVersion)}</span>
+              ) : (
+                '—'
+              ),
           },
         ]}
       />

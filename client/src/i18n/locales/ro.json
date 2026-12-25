@@ -8575,6 +8575,7 @@
     "artefacts": {
       "title": "Rezultate",
       "empty": "Nu s-a produs nimic.",
+      "emptyYet": "Încă nimic.",
       "download": "Descarcă",
       "view": "Vezi",
       "log": "Jurnalul compilatorului"

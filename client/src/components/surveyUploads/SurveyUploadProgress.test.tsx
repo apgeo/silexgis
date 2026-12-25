@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import ro from '../../i18n/locales/ro.json';
-import { surveyUploadStageStates } from '../../api/hooks.ts';
+import { surveyUploadStageStates, type SurveyUploadStage } from '../../api/hooks.ts';
 import SurveyUploadProgressPanel, { type SurveyUploadProgressView } from './SurveyUploadProgress.tsx';
 import { currentStageIndex } from './currentStage.ts';
 import { SURVEY_UPLOAD_REQUEST_ERROR_KEYS, SURVEY_UPLOAD_RUN_ERROR_KEYS } from './surveyUploadProblems.ts';
@@ -52,6 +52,18 @@ describe('the progress view', () => {
       expect(screen.getByText(stage)).toBeInTheDocument();
     }
     expect(screen.getByTestId('survey-upload-status')).toHaveTextContent('Running');
+    // What is not there yet may still come: an empty list is no verdict before the end.
+    expect(screen.getByTestId('survey-upload-no-artefacts')).toHaveTextContent('Nothing yet.');
+  });
+
+  it('puts the names of a recording\'s eight stages under their numbers, and a cloud\'s five beside them', () => {
+    const cloud = ['archive', 'inspect', 'downsample', 'tile', 'store'];
+    const recording = ['archive', 'inspect', 'odometry', 'export', 'check', 'downsample', 'tile', 'store'];
+    for (const [names, under] of [[cloud, false], [recording, true]] as [SurveyUploadStage[], boolean][]) {
+      show({ status: 'running', stages: names.map((stage) => ({ stage, state: 'pending' })) });
+      expect(screen.getByTestId('survey-upload-stages').classList.contains('ant-steps-title-vertical'), String(names.length)).toBe(under);
+      cleanup();
+    }
   });
 
   it('shows a finished upload with only a note as a success, with nothing produced', () => {
@@ -64,7 +76,7 @@ describe('the progress view', () => {
 
     expect(screen.getByTestId('survey-upload-message')).toHaveTextContent('Archived and read, not compiled.');
     expect(screen.queryByTestId('survey-upload-error')).toBeNull();
-    expect(screen.getByTestId('survey-upload-no-artefacts')).toBeInTheDocument();
+    expect(screen.getByTestId('survey-upload-no-artefacts')).toHaveTextContent('Nothing was produced.');
     expect(screen.getByTestId('survey-upload-status')).toHaveTextContent('Finished');
   });
 

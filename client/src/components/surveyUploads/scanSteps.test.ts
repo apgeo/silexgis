@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '../../i18n/locales/en.json';
 import ro from '../../i18n/locales/ro.json';
-import { SCAN_STEP_LABEL_KEYS, SCAN_STEP_STATUS, scanStepDuration } from './scanSteps.ts';
+import { SCAN_STEP_LABEL_KEYS, SCAN_STEP_STATUS, scanStepDuration, scanStepProgram } from './scanSteps.ts';
 
 /** The words and the times of the table that lists what a scan's last run did. */
 describe('the steps of a scan', () => {
@@ -22,5 +22,11 @@ describe('the steps of a scan', () => {
     expect(scanStepDuration({ ...ends, status: 'kept', seconds: null })).toBeNull();
     expect(scanStepDuration({ ...ends, status: 'running', seconds: null })).toBeNull();
     expect(scanStepDuration({ ...ends, status: 'lost', seconds: null, finishedAt: null })).toBeNull();
+  });
+
+  it('name their program, with no more of a commit than finds it', () => {
+    expect(scanStepProgram('hdmapping', '0.1.0@0123456789abcdef0123456789abcdef01234567')).toBe('hdmapping 0.1.0@01234567');
+    expect(scanStepProgram('laspy', '2.7.0')).toBe('laspy 2.7.0');
+    expect(scanStepProgram('laspy', null)).toBe('laspy');
   });
 });

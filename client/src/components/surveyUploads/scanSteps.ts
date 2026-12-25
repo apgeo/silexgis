@@ -42,3 +42,11 @@ export function scanStepDuration(
     ? null
     : formatDuration((Date.parse(step.finishedAt) - Date.parse(step.startedAt)) / 1000);
 }
+
+/**
+ * The program a step ran, with its version. A version that ends in the commit it was built from
+ * keeps the commit's first letters, enough to find it by; the whole of it would be most of the table.
+ */
+export function scanStepProgram(tool: string, version: string | null): string {
+  return version ? `${tool} ${version.replace(/@([0-9a-f]{8})[0-9a-f]+$/, '@$1')}` : tool;
+}

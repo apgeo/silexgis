@@ -19,14 +19,21 @@ import { DOWNLOAD_BUTTON } from '../../theme.ts';
  * signed links; the page asks the server again rather than keeping them, and a link past its
  * lifetime is refused by the server, not guessed at here.
  */
-export default function SurveyUploadArtefacts({ artefacts }: { artefacts: readonly SurveyUploadArtefactView[] }) {
+export default function SurveyUploadArtefacts({
+  artefacts,
+  running = false,
+}: {
+  artefacts: readonly SurveyUploadArtefactView[];
+  /** Whether the run is still to end, so that an empty list says nothing about what comes of it. */
+  running?: boolean;
+}) {
   const { t } = useTranslation();
 
   if (artefacts.length === 0) {
     return (
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description={t('surveyUploads.artefacts.empty')}
+        description={t(running ? 'surveyUploads.artefacts.emptyYet' : 'surveyUploads.artefacts.empty')}
         data-testid="survey-upload-no-artefacts"
       />
     );

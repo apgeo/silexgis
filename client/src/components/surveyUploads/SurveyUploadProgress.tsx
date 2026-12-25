@@ -30,6 +30,8 @@ const STEP_STATUS = {
   skipped: 'wait',
 } as const;
 
+/** A cloud's five stages fit beside their numbers in either language; a recording has eight. */
+const MOST_STAGES_WITH_NAMES_BESIDE = 5;
 
 /**
  * How far a run has got: the bar, the stages each with their own state, what the server last said,
@@ -75,6 +77,8 @@ export default function SurveyUploadProgressPanel({
         size="small"
         data-testid="survey-upload-stages"
         current={currentStageIndex(view.stages)}
+        // Beside their numbers the names of a longer run have no room and break inside words.
+        titlePlacement={view.stages.length > MOST_STAGES_WITH_NAMES_BESIDE ? 'vertical' : 'horizontal'}
         items={view.stages.map(({ stage, state }) => ({
           title: <span data-testid={`survey-upload-stage-${stage}`}>{t(`surveyUploads.stages.${stage}`)}</span>,
           status: stopped && state === 'failed' ? 'wait' : STEP_STATUS[state],
@@ -134,7 +138,10 @@ export default function SurveyUploadProgressPanel({
       <div>
         <Typography.Text strong>{t('surveyUploads.artefacts.title')}</Typography.Text>
         <div style={{ marginTop: 8 }}>
-          <SurveyUploadArtefacts artefacts={view.artefacts} />
+          <SurveyUploadArtefacts
+            artefacts={view.artefacts}
+            running={view.status === 'queued' || view.status === 'running'}
+          />
         </div>
       </div>
     </Flex>

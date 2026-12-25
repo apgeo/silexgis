@@ -8575,6 +8575,7 @@
     "artefacts": {
       "title": "Results",
       "empty": "Nothing was produced.",
+      "emptyYet": "Nothing yet.",
       "download": "Download",
       "view": "View",
       "log": "Compiler's log"
