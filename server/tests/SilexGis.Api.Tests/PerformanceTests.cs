@@ -1055,6 +1055,18 @@ public sealed class PerformanceTests : IAsyncLifetime, IDisposable, IClassFixtur
             "member centerlines in view: no path may sequentially scan the feature table");
         AssertAncestorProbeIsIndexed(centerlines, "member centerlines in view");
 
+        // The overlay itself over the whole country, where every seeded survey is served and the cave
+        // of each is asked about too.
+        var (countryIdsSql, countryIdsParameters) = CenterlineMapSql.BuildIdsInView(ctx, country);
+        var countryIds = (await connection.QueryAsync<Guid>(countryIdsSql, countryIdsParameters)).ToList();
+        var (overlaySql, overlayParameters) = CenterlineMapSql.Build(
+            ctx, country, detail: false, withZ: false, maxPaths: 100_000, gateActive: false, gatePaths: 0,
+            simplifyToleranceDegrees: 0.001, countryIds);
+        CenterlineMapSql.Settings.ShouldContain(PlannerSql.WithoutJit,
+            "member centerlines z7 (country): the statement is sent without JIT compilation");
+        await AssertPlannedAsSentAsync(
+            connection, overlayParameters, "member centerlines z7 (country)", overlaySql, CenterlineMapSql.Settings);
+
         // The karst index's bulk totals over every seeded area at once: each area's contents are
         // found by the declared containment chain, which only the GIN index on the ancestor array
         // answers — never by scanning every feature once per area.
