@@ -129,11 +129,7 @@ public class SurveyUploadPipelineHandler(
         // upload was finished, so a rerun was allowed — is queued beside it, and the upload's
         // queued state is that run's. Failing it here would drop the run somebody asked for and
         // show them a failure of the one before.
-        var others = await db.ProcessingJobs.AsNoTracking()
-            .Where(j => j.Kind == Kind && j.Id != job.Id
-                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
-            .ToListAsync(ct);
-        if (others.Any(j => AbandonedJob.PayloadOf<SurveyUploadPipelinePayload>(j)?.SurveyUploadId == payload.SurveyUploadId))
+        if ((await OtherRunsAsync(job.Id, payload.SurveyUploadId, ct)).Count > 0)
         {
             return;
         }
@@ -156,6 +152,47 @@ public class SurveyUploadPipelineHandler(
         }
     }
 
+    /// <summary>The jobs of the same upload, besides one, that wait in the queue or are running.</summary>
+    private async Task<List<ProcessingJob>> OtherRunsAsync(long jobId, Guid uploadId, CancellationToken ct)
+    {
+        var others = await db.ProcessingJobs.AsNoTracking()
+            .Where(j => j.Kind == Kind && j.Id != jobId
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
+            .ToListAsync(ct);
+        return others.FindAll(j => AbandonedJob.PayloadOf<SurveyUploadPipelinePayload>(j)?.SurveyUploadId == uploadId);
+    }
+
+    /// <summary>
+    /// Whether the scan was asked to be processed again after this job was queued. A run is asked for
+    /// only once the one before has ended, so this job is then left over from a run that is over, and
+    /// everything about the new one, a step to be done again above all, is kept under the new job.
+    /// </summary>
+    private async Task<bool> LeftOverAsync(ScanRun scan, CancellationToken ct) =>
+        (await OtherRunsAsync(scan.JobId, scan.UploadId, ct)).Exists(j => j.Id > scan.JobId);
+
+    /// <summary>
+    /// Marks the upload as picked up by this job, or answers false when it does not wait for it. For a
+    /// scan whether a later job waits is looked at while the upload's row is held: a run is asked for by
+    /// a write of that row, with its job, so one that is asked for at this moment is either seen here or
+    /// finds the scan running and is refused.
+    /// </summary>
+    private async Task<bool> StartAsync(ScanRun? scan, Guid uploadId, CancellationToken ct)
+    {
+        if (scan is null)
+        {
+            return await SurveyUploadWrites.StartAsync(db, uploadId, ct);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await SurveyUploadWrites.StartAsync(db, uploadId, ct) || await LeftOverAsync(scan, ct))
+        {
+            return false;
+        }
+
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
     {
         var payload = JsonSerializer.Deserialize<SurveyUploadPipelinePayload>(job.Payload, JsonSerializerOptions.Web)
@@ -163,7 +200,8 @@ public class SurveyUploadPipelineHandler(
 
         var upload = await db.SurveyUploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == payload.SurveyUploadId, ct);
         var scan = upload is not null && ScanOrigins.IsScan(upload.Source) ? ScanRun.Of(upload.Id, job) : null;
-        if (scan is not null && upload is { Status: SurveyUploadStatus.Running, StopRequestedAt: not null })
+        if (scan is not null && upload is { Status: SurveyUploadStatus.Running, StopRequestedAt: not null }
+            && !await LeftOverAsync(scan, ct))
         {
             // Asked to stop, and the application restarted before it had: the run is ended where it
             // was, and not started over to find that out.
@@ -171,11 +209,11 @@ public class SurveyUploadPipelineHandler(
             return;
         }
 
-        if (upload is null || !await SurveyUploadWrites.StartAsync(db, upload.Id, ct))
+        if (upload is null || !await StartAsync(scan, upload.Id, ct))
         {
-            // Deleted, or no longer waiting for a run: a job left over from a state the upload has
+            // Deleted, or no longer waiting for this run: a job left over from a state the upload has
             // since left has nothing to do.
-            logger.LogInformation("Survey upload {UploadId} is not waiting for a run; nothing to do", payload.SurveyUploadId);
+            logger.LogInformation("Survey upload {UploadId} is not waiting for this run; nothing to do", payload.SurveyUploadId);
             return;
         }
 

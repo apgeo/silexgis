@@ -141,7 +141,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
     }
 
     [Fact(Timeout = 180_000)]
-    public async Task Of_two_runs_queued_for_one_scan_the_second_finds_nothing_left_to_do()
+    public async Task Of_two_runs_queued_for_one_scan_the_later_is_the_one_that_is_done()
     {
         // Stopped before it began, and asked for again: the first run's job is still in the queue.
         var id = await bench.SendCloudAsync();
@@ -157,14 +157,61 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         await tiling.Reached;
         await Task.Delay(AWhile);
         tiling.WasCalledOff.ShouldBeFalse();
-        (await JobAsync(second)).Status.ShouldBe(ProcessingJobStatus.Queued);
+        (await JobAsync(first)).Status.ShouldBe(ProcessingJobStatus.Succeeded);
 
         tiling.Release();
         await ScanBench.UntilAsync(async () => (await JobAsync(second)).Status == ProcessingJobStatus.Succeeded, "the second job was not ended");
-        (await JobAsync(first)).Status.ShouldBe(ProcessingJobStatus.Succeeded);
         (await UploadAsync(id)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
         bench.Worker.Steps.ShouldBe([PointCloudEstimateStep.StepId, Py3dtilesTileStep.StepId]);
-        (await bench.StepRunsAsync(id)).Select(r => r.JobId).Distinct().ShouldBe([first]);
+        (await bench.StepRunsAsync(id)).Select(r => r.JobId).Distinct().ShouldBe([second]);
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_step_asked_for_again_is_done_again_though_the_queue_still_has_the_job_of_the_run_before()
+    {
+        // The run wrote its verdict and lost its application before its job was ended.
+        var id = await bench.SendCloudAsync();
+        var before = await bench.QueuedJobAsync(id);
+        await bench.RunAsync(id);
+        await bench.ReturnToQueueAsync(before);
+        bench.Worker.Steps.Clear();
+        await bench.RerunAsync(id, new { fromStep = Py3dtilesTileStep.StepId });
+
+        await using var one = await bench.StartWorkerAsync<ScanJobWorker>();
+        await ScanBench.UntilAsync(
+            () => bench.ReadAsync(async db => !await db.ProcessingJobs.AnyAsync(j => j.Kind == ProcessingJobKinds.PointCloudPipeline
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))),
+            "the runs were not ended");
+        bench.Worker.Steps.ShouldBe([Py3dtilesTileStep.StepId]);
+        (await UploadAsync(id)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
+        var again = (await bench.StepRunsAsync(id)).Where(r => r.StepId == Py3dtilesTileStep.StepId).ToList();
+        again.Select(r => (r.JobId == before, r.Status)).ShouldBe([(true, ScanStepRunStatus.Succeeded), (false, ScanStepRunStatus.Succeeded)]);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task A_run_asked_for_while_the_job_of_the_run_before_starts_is_left_to_its_own_job()
+    {
+        var id = await bench.SendCloudAsync();
+        var before = await bench.QueuedJobAsync(id);
+        await bench.RunAsync(id);
+        await bench.ReturnToQueueAsync(before);
+        bench.Worker.Steps.Clear();
+
+        // Asked for at the very moment the job left over is about to take the scan up.
+        var asked = false;
+        await bench.RunWatchedAsync(id, (statement, _) =>
+        {
+            if (!asked && statement.Contains("UPDATE survey_uploads", StringComparison.Ordinal))
+            {
+                asked = true;
+                Task.Run(() => bench.RerunAsync(id, new { })).GetAwaiter().GetResult();
+            }
+        });
+        asked.ShouldBeTrue();
+        bench.Worker.Steps.ShouldBeEmpty();
+        (await UploadAsync(id)).Status.ShouldBe(SurveyUploadStatus.Queued);
+        await bench.RunAsync(id);
+        (await UploadAsync(id)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
     }
 
     // ---- one step for a worker ----

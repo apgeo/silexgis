@@ -206,14 +206,15 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
         await bench.RerunAsync(id, new { });
         (await bench.ShownAsync(id)).TryGetProperty("stopRequested", out _).ShouldBeFalse();
 
-        // The queue still holds the job of the run that was stopped, and comes to it first.
+        // The queue still holds the job of the run that was stopped, and comes to it first. It is not
+        // the one that was asked for, and leaves the scan to that one.
         await QueuedJob.RunAsync(bench.Factory.Services, stopped);
-        await ShouldBeTiledAsync(id);
-        Steps(await bench.ShownAsync(id)).ShouldBe([(PointCloudEstimateStep.StepId, "succeeded"), (Py3dtilesTileStep.StepId, "succeeded")]);
+        bench.Worker.Steps.ShouldBeEmpty();
+        (await bench.ShownAsync(id)).GetProperty("status").GetString().ShouldBe("queued");
         await bench.RunAsync(id);
         bench.Worker.Steps.ShouldBe([PointCloudEstimateStep.StepId, Py3dtilesTileStep.StepId]);
         await ShouldBeTiledAsync(id);
-        Steps(await bench.ShownAsync(id)).Length.ShouldBe(2);
+        Steps(await bench.ShownAsync(id)).ShouldBe([(PointCloudEstimateStep.StepId, "succeeded"), (Py3dtilesTileStep.StepId, "succeeded")]);
     }
 
     [Fact]
@@ -360,14 +361,16 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
             var id = await bench.SendCloudAsync();
             bench.Worker.Steps.Clear();
             var asked = false;
+            var asking = Task.CompletedTask;
             await bench.RunWatchedAsync(id, (_, number) =>
             {
                 if (number == at)
                 {
                     asked = true;
-                    Stop(id);
+                    asking = Stop(id);
                 }
             });
+            await asking;
             var where = $"asked to stop at statement {at}";
             var shown = await bench.ShownAsync(id);
             var rows = await bench.StepRunsAsync(id);
@@ -579,24 +582,32 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
     /// <summary>Runs an upload's job and asks it to stop, once, as the first statement chosen is about to be sent.</summary>
     private async Task StopAtAsync(Guid id, Func<string, bool> at)
     {
-        var asked = false;
+        Task? asking = null;
         await bench.RunWatchedAsync(id, (statement, _) =>
         {
-            if (!asked && at(statement))
+            if (asking is null && at(statement))
             {
-                asked = true;
-                Stop(id);
+                asking = Stop(id);
             }
         });
-        asked.ShouldBeTrue("the run never came to the statement the stop was to meet");
+        await asking.ShouldNotBeNull("the run never came to the statement the stop was to meet");
     }
 
-    // Waited for in the middle of a statement of the run's, so the run cannot get ahead of it.
-    private void Stop(Guid id) => Task.Run(async () =>
+    /// <summary>
+    /// Asks for the stop in the middle of a statement of the run's, and waits for the answer so that
+    /// the run cannot get ahead of it. Not for long: where the run itself holds the upload's row, the
+    /// request is answered only once the run goes on. The caller waits for the rest.
+    /// </summary>
+    private Task Stop(Guid id)
     {
-        var response = await bench.Owner.PostAsync($"/api/v1/survey-uploads/{id}/stop", null);
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.Accepted, HttpStatusCode.Conflict);
-    }).GetAwaiter().GetResult();
+        var asking = Task.Run(async () =>
+        {
+            var response = await bench.Owner.PostAsync($"/api/v1/survey-uploads/{id}/stop", null);
+            response.StatusCode.ShouldBeOneOf(HttpStatusCode.Accepted, HttpStatusCode.Conflict);
+        });
+        Task.WaitAny([asking], TimeSpan.FromSeconds(3));
+        return asking;
+    }
 
     /// <summary>Whether the worker's answer to a step is there to be read.</summary>
     private bool Answered(string stepId) =>
