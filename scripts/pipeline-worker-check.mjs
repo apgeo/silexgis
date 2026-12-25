@@ -825,17 +825,19 @@ const checks = {
     const task = await s.untilReported(id, 90);
     need(task.fail?.reason === 'unsettled', `it was reported as ${JSON.stringify(task.fail ?? task.complete?.result?.error)}`);
     need((await s.compiling()).length > 0, 'the control failed: nothing of the compile was left running');
-    need(await has(`${folder}/unsettled`), 'its folder was not kept, marked');
+    // Beside the folder, not in it: what still runs in there could put a link in its place.
+    const marked = async () => (await has(folder)) && (await has(`${folder}.unsettled`));
+    need(await marked(), 'its folder was not kept, marked');
     need((await s.volumes()).split('\n').some((l) => /^\/data\/compile-work\/(tar|path)\/[^/]+\/./.test(l)), 'where it compiled was cleared under it');
 
     await must('restarting the worker', docker(['restart', '-t', '30', s.containers.worker]));
     await s.untilHealth('healthy', 60);
     const sweep = () => must('a second process', s.worker(['--once', '--wait', '0']));
     await sweep();
-    need(await has(`${folder}/unsettled`), 'a later process removed its folder while it was young');
-    await must('making it look old', s.inside('worker', ['touch', '-d', '30 days ago', `${folder}/unsettled`]));
+    need(await marked(), 'a later process removed its folder while it was young');
+    await must('making it look old', s.inside('worker', ['touch', '-d', '30 days ago', `${folder}.unsettled`]));
     await sweep();
-    need(!(await has(folder)), 'its folder was still there once it was old');
+    need(!(await has(folder)) && !(await has(`${folder}.unsettled`)), 'its folder or its mark was still there once it was old');
 
     const running = await s.offer(endless('a sibling\'s', { for: 'service' }));
     // What the killed compile left still runs, so that TeX runs says nothing of this build: its folder does.
