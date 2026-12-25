@@ -14,6 +14,7 @@ using SilexGis.Domain.Auth;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Workers;
+using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Workers;
 
@@ -612,11 +613,24 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         (await WaitingAsync(client)).ShouldBe(2, "that it is busy hides nothing from what starts a second machine");
         (await other.ClaimAsync())!.Id.ShouldBe(tasks[2].Id);
 
-        // Two at once for one place: the worker's row puts them one after the other.
+        // Two at once for one place: the second waits for the worker's row, and finds the place taken.
         await world.DbAsync(db => db.PipelineWorkers.Where(w => w.Id == issued.Id).ExecuteUpdateAsync(s => s.SetProperty(w => w.MaxConcurrent, 2)));
         tasks.Add(await world.OfferAsync(runId));
-        var both = await Task.WhenAll(client.ClaimAsync(), client.ClaimAsync());
-        both.Count(t => t is not null).ShouldBe(1);
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        var mine = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await using (var first = await mine.Database.BeginTransactionAsync())
+        {
+            // Held as a lease itself holds it, by its foreign key: a check-in goes past that, and only
+            // what locks the row to decide on it waits.
+            await mine.Database.ExecuteSqlAsync($"SELECT 1 FROM pipeline_workers WHERE id = {issued.Id} FOR KEY SHARE");
+            var second = client.ClaimAsync();
+            await LockWaits.UntilParkedAsync(mine, 1, second, "a claim while its worker is being given another task");
+            (await WorkerTasksSql.LeaseAsync(
+                mine, tasks[3].Id, issued.Id, WorkerTokens.MintLease().Hash, TimeSpan.FromMinutes(1), false, CancellationToken.None)).ShouldBeTrue();
+            await first.CommitAsync();
+            (await second).ShouldBeNull();
+        }
+
         (await world.DbAsync(db => db.PipelineWorkerTasks.CountAsync(t => t.WorkerId == issued.Id && t.State == PipelineWorkerTaskState.Claimed))).ShouldBe(2);
         (await WaitingAsync(client)).ShouldBe(1);
     }
