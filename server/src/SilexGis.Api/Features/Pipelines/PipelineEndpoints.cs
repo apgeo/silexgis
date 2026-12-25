@@ -18,10 +18,10 @@ using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Pipelines;
+using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Planning;
 using SilexGis.Infrastructure.Pipelines.Publishing;
 using SilexGis.Infrastructure.Pipelines.Store;
-using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Pipelines;
 
@@ -146,7 +146,7 @@ public static class PipelineEndpoints
     private static async Task<Results<Ok<PipelineStatusDto>, UnauthorizedHttpResult>> StatusAsync(
         IAccessContextAccessor accessAccessor,
         IOptions<PipelineOptions> options,
-        ISurveyCompiler compiler,
+        StepRouter router,
         CancellationToken ct)
     {
         if (await accessAccessor.GetAsync(ct) is null)
@@ -154,10 +154,12 @@ public static class PipelineEndpoints
             return TypedResults.Unauthorized();
         }
 
+        // With builds switched off the compiler is not asked: asking may try the local confinement once.
         var settings = options.Value;
+        var compiles = settings.Enabled && (await router.CompileStateAsync(null, ct)).Confined;
         return TypedResults.Ok(new PipelineStatusDto(
             settings.Enabled,
-            settings.Enabled && compiler.IsAvailable && compiler.Confined,
+            compiles,
             settings.Enabled && settings.PollInterval > TimeSpan.Zero ? (int)Math.Ceiling(settings.PollInterval.TotalMinutes) : 0,
             settings.Enabled && settings.AllowLocalRepositories,
             PipelineRunEndpoints.FileSchemaName,

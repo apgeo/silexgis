@@ -21,7 +21,7 @@ namespace SilexGis.Infrastructure.Pipelines.Planning;
 /// The application's plan source: the definition a run is built by — the commit's pipeline file
 /// when the fetch found one, else the project's own settings, which are a document of the file's
 /// own schema — checked, resolved against the shipped templates and the one of the installation's
-/// it names, and handed to the planner with what this installation's compiler can do.
+/// it names, and handed to the planner with whether, and how, the build can be compiled now.
 /// </summary>
 /// <remarks>
 /// One path, two sources: the project's stored settings go through the same validation and the
@@ -33,7 +33,7 @@ public sealed class PipelineDefinitionReader(
     SilexGisDbContext db,
     PipelineArtefactStore store,
     PipelineTemplateStore templates,
-    ISurveyCompiler compiler,
+    StepRouter router,
     IOptions<SurveyCompilerOptions> compilerOptions,
     IOptions<SurveyUploadOptions> uploadOptions,
     IOptions<PipelineOptions> options,
@@ -105,6 +105,7 @@ public sealed class PipelineDefinitionReader(
 
         var uploads = uploadOptions.Value;
         var builds = await settings.GetRepositoryBuildsAsync(ct);
+        var compile = await router.CompileStateAsync(project.Id, ct);
         var planned = PipelinePlanner.Plan(new PlannerInput(
             run.Id,
             project.Id,
@@ -119,7 +120,7 @@ public sealed class PipelineDefinitionReader(
             options.Value.DefaultScale,
             uploads.DefaultOutputList(),
             uploads.AlwaysOutputList(),
-            new CompilerState(compiler.IsAvailable, compiler.IsAvailable && compiler.Confined, (int)compilerOptions.Value.Timeout.TotalSeconds),
+            new CompilerState(compile.Available, compile.Confined, (int)compilerOptions.Value.Timeout.TotalSeconds, compile.Warning),
             run.RetryOfRunId,
             run.RetryFromStep,
             EveryCommit: builds.CompileEveryCommit,

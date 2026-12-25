@@ -459,7 +459,7 @@ public static class DependencyInjection
 
         // The step engine: its catalogue of step types, the store of what steps make, the plan
         // source, the runners and the steps that run inside the application, and the handlers of
-        // its two job kinds. A step goes to the first runner that serves its placement.
+        // its two job kinds. Which runner a step goes to is the router's to say.
         services.AddSingleton<SilexGis.Domain.Pipelines.IStepCatalogue, SilexGis.Domain.Pipelines.PipelineStepCatalogue>();
         services.AddSingleton(sp => new Pipelines.Store.PipelineArtefactStore(
             sp.GetRequiredService<IOptions<Pipelines.PipelineOptions>>().Value.StoreRoot(
@@ -468,6 +468,7 @@ public static class DependencyInjection
         services.AddScoped<Pipelines.Planning.PipelineTemplateStore>();
         services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.InProcessStepRunner>();
         services.AddSingleton<SilexGis.Domain.Pipelines.IStepRunner, Pipelines.Runners.TherionCompileStepRunner>();
+        services.AddSingleton<Pipelines.Engine.StepRouter>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.GitFetchStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.ReleaseRecordStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.TherionInputsStep>();

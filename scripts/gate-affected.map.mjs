@@ -602,6 +602,8 @@ export const groups = {
     // the routes, and the one rule for the path of an output.
     'PipelineWorkersMigrationTests', 'PipelineWorkerOptionsTests', 'PipelineWorkerAdminTests', 'PipelineWorkerTrustTests',
     'PipelineWorkerApiTests', 'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
+    // Which runner a step goes to, and that nothing of a build moves while no worker may have one.
+    'StepRouterTests', 'PipelineWorkersOffParityTests',
   ],
   // The installation's own git server: its settings, the client against a running one, the
   // accounts and tokens made through it and kept in step with the rows, a person's standing
