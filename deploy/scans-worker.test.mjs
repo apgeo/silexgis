@@ -99,6 +99,12 @@ describe('what the loop puts on the tiler command line', () => {
     assert.match(overlay, /SILEXGIS_SCANS_CACHE_MB: \$\{SILEXGIS_SCANS_WORKER_CACHE_MB:-2048\}/);
   });
 
+  it('says the scale of the colours itself, so that the tiler reads no point before it forks', () => {
+    // Left to judge it, the tiler starts the decompressor's threads and then forks processes that
+    // have none, which hang on every coloured cloud. The image's self-test tiles one for real.
+    assert.match(worker, /"--spec-version", spec,(\n\s*#[^\n]*)*\n\s*"--color_scale", "1",\n/);
+  });
+
   it('shifts every cloud to its own centre before tiling, so that no tile carries a coordinate', () => {
     assert.match(worker, /header\.offsets = np\.asarray\(reader\.header\.offsets, dtype=np\.float64\) - np\.asarray\(centre\)/);
     // Handed scale-aware records, laspy keeps their real coordinates by rescaling, undoing the shift.

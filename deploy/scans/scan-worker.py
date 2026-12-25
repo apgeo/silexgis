@@ -779,6 +779,11 @@ def step_tile(job: Job) -> None:
         "py3dtiles", "convert", str(local), "--out", str(tiles),
         "--jobs", str(int(TILE_JOBS)), "--cache_size", str(int(TILE_CACHE_MB)),
         "--spec-version", spec,
+        # Colours as they are, and said so on purpose. Not told, py3dtiles reads a few points of a
+        # coloured cloud before it starts its processes, to judge the scale; the decompressor's
+        # threads begun by that read do not exist in the processes forked after it, and each waits
+        # for them for ever on its first read of a cloud longer than one compressed chunk.
+        "--color_scale", "1",
     ]
     if want_intensity and has_intensity:
         command += ["--extra-fields", "intensity"]
@@ -2403,10 +2408,11 @@ def self_test(root: Path) -> int:
     jobs.mkdir(parents=True, exist_ok=True)
     write_json(root / "capabilities.json", capabilities())
 
-    # 20 000 points on a noisy tube 8 m long, placed at UTM-sized coordinates on purpose, so that
-    # the tiles are proven to carry none of them.
+    # 160 000 coloured points on a noisy tube 8 m long, placed at UTM-sized coordinates on purpose, so
+    # that the tiles are proven to carry none of them. More than one compressed chunk (50 000 points):
+    # a shorter file is read without the decompressor's threads and would not show them missing.
     rng = np.random.default_rng(7)
-    n = 20_000
+    n = 160_000
     t = rng.uniform(0, 8, n)
     angle = rng.uniform(0, 2 * np.pi, n)
     radius = 1.5 + rng.normal(0, 0.02, n)
@@ -2487,6 +2493,11 @@ def self_test(root: Path) -> int:
         expect(tiled["data"]["pointCount"] == down["data"]["pointsOut"], "the display copy was tiled")
         expect(not (jobs / "tile" / "tiles").exists() and not (jobs / "tile" / "local.laz").exists(),
                "the tile job leaves only its products behind")
+
+    whole = job("tile-whole", "py3dtiles.tile", {"specVersion": "1.0", "rgb": True, "intensity": True},
+                {"pointCloudLaz": "cloud.laz"}, {"cloud.laz": jobs / "estimate" / "cloud.laz"})
+    expect(whole["status"] == "ok" and whole["data"].get("pointCount") == n and whole["data"].get("rgb") is True,
+           f"a coloured cloud of several compressed chunks was tiled: {whole['status']} {whole['reason']}")
 
     # The pictures: a top view of the tube and a profile unrolled along its axis, 8 m long.
     class Text:
