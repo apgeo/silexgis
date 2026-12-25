@@ -1,0 +1,141 @@
+# A build worker: a machine that compiles repository builds for a SilexGIS installation running
+# somewhere else. It calls the installation over HTTPS, asks for a build, downloads the commit,
+# compiles it here and sends back what came out. Nothing calls it, and it publishes no port.
+#
+# This file stands alone: it is for a machine that runs nothing else of SilexGIS, and is never
+# combined with docker-compose.yml. The installation itself needs no file for it, only
+# SILEXGIS__Pipeline__Workers__Enabled=true and a worker issued by an administrator.
+#
+# Usage, in a checkout at the version the server runs, once deploy/worker-token holds the token and
+# deploy/.env.worker the lines below (docs/INSTALL.md, "Build workers on other machines", gives the
+# commands that make both):
+#   docker compose -f deploy/docker-compose.worker.yml --env-file deploy/.env.worker up -d --build
+#   docker compose -f deploy/docker-compose.worker.yml --env-file deploy/.env.worker exec worker silexgis-worker check
+#
+# Requires in .env.worker (or `up` stops and says so):
+#   SILEXGIS__Worker__Server=https://caves.example.org      # the installation's address, as a browser uses it
+#   SILEXGIS__SurveyCompiler__Mode=service                  # asked for by the compiler's overlay, read below
+#   SILEXGIS__SurveyCompiler__ServiceSecret=…               # `openssl rand -hex 32`, made on this machine and used
+#                                                          # on it only: never the server's own
+#
+# Optional in .env.worker. The limits have the server's own names and defaults: where the server was
+# given a larger value, give this machine the same one, or it is not offered the larger builds.
+#   SILEXGIS__SurveyCompiler__TimeoutSeconds=600
+#   SILEXGIS__SurveyCompiler__MaxOutputBytes=536870912
+#   SILEXGIS__Pipeline__MaxRepositoryBytes=268435456
+#   SILEXGIS__Pipeline__MaxRepositoryFiles=20000
+#   SILEXGIS__Pipeline__CompileQueueWait=00:10:00
+#   SILEXGIS__Worker__Capabilities=therion                  # what the worker offers to do
+#   SILEXGIS__Worker__AllowInsecureServer=false             # true allows an http address: the token and every
+#                                                          # survey then travel in clear
+#   SILEXGIS_WORKER_TOKEN_FILE=./worker-token               # another place for the token's file
+# and, as the compiler's overlay describes them, SILEXGIS__SurveyCompiler__MaxMemoryBytes,
+# SILEXGIS__SurveyCompiler__MaxOutputFileBytes, SILEXGIS__TherionService__MaxConcurrentCompiles,
+# SILEXGIS__TherionService__MaxProjectBytes, SILEXGIS_THERION_MEMORY and SILEXGIS_THERION_CPUS.
+#
+# Two containers of one image, and why. A Therion survey can name any file to read and makes TeX run
+# over text derived from it, so whatever is in the container that compiles must be taken as
+# readable. The token is therefore in the other one: `worker` holds it, talks to the server and
+# compiles nothing; `therion` compiles, on a network with no way out, and is never given it. The
+# token is a file and not a variable, though the program would take it from SILEXGIS__Worker__Token:
+# a container's variables are shown by `docker inspect` to whoever may ask.
+#
+# Stop it with `down`; a build it was at work on is given back to the server first. To retire the
+# machine, `down -v` also removes the volumes, and with them whatever an interrupted build left.
+name: silexgis-worker
+
+services:
+  worker:
+    # Bounded, because the default json-file driver never rotates.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    build:
+      context: ../server
+      dockerfile: ../deploy/therion/Dockerfile
+    entrypoint: ["silexgis-worker"]
+    restart: unless-stopped
+    init: true
+    # The compiler first, so that a worker started for one build finds it there.
+    depends_on:
+      therion:
+        condition: service_healthy
+    # Out to the server, and in to the compiler. No published port on purpose: nothing listens here.
+    networks:
+      - egress
+      - therion
+    environment:
+      SILEXGIS__Worker__Server: ${SILEXGIS__Worker__Server:?set SILEXGIS__Worker__Server in .env.worker to the address of the installation this machine works for, https://…}
+      SILEXGIS__Worker__TokenFile: /run/secrets/silexgis_worker_token
+      SILEXGIS__Worker__WorkDir: /work/tasks
+      SILEXGIS__Worker__AliveFile: /run/worker/alive
+      SILEXGIS__Worker__Capabilities: ${SILEXGIS__Worker__Capabilities:-therion}
+      SILEXGIS__Worker__AllowInsecureServer: ${SILEXGIS__Worker__AllowInsecureServer:-false}
+      SILEXGIS__SurveyCompiler__Mode: service
+      SILEXGIS__SurveyCompiler__Url: http://therion:3100
+      SILEXGIS__SurveyCompiler__ServiceSecret: ${SILEXGIS__SurveyCompiler__ServiceSecret:?set SILEXGIS__SurveyCompiler__ServiceSecret in .env.worker (for example the output of openssl rand -hex 32) so the two containers of this machine share a secret}
+      SILEXGIS__SurveyCompiler__SharedWorkDir: /data/compile-work
+      SILEXGIS__SurveyCompiler__MaxConcurrentCompiles: ${SILEXGIS__TherionService__MaxConcurrentCompiles:-2}
+      SILEXGIS__SurveyCompiler__TimeoutSeconds: ${SILEXGIS__SurveyCompiler__TimeoutSeconds:-600}
+      SILEXGIS__SurveyCompiler__MaxOutputBytes: ${SILEXGIS__SurveyCompiler__MaxOutputBytes:-536870912}
+      SILEXGIS__Pipeline__MaxRepositoryBytes: ${SILEXGIS__Pipeline__MaxRepositoryBytes:-268435456}
+      SILEXGIS__Pipeline__MaxRepositoryFiles: ${SILEXGIS__Pipeline__MaxRepositoryFiles:-20000}
+      SILEXGIS__Pipeline__CompileQueueWait: ${SILEXGIS__Pipeline__CompileQueueWait:-00:10:00}
+    secrets:
+      - silexgis_worker_token
+    # The file is touched whenever the server answers, at least every half a minute in good order. Two
+    # minutes without an answer is a server, a line or a compiler that is away: the worker goes on
+    # trying, and `docker ps` says so meanwhile.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'touched=$$(stat -c %Y /run/worker/alive) && [ $$(( $$(date +%s) - touched )) -lt 120 ]'
+      interval: 30s
+      timeout: 5s
+      retries: 1
+      start_period: 2m
+      start_interval: 2s
+    # A stop gives the build back to the server before anything else, which takes a few seconds.
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 256
+    tmpfs:
+      - /tmp:size=64m
+      - /run/worker:size=1m,mode=0700,uid=1654,gid=1654
+    volumes:
+      # The files of the build in hand, which the compiler never sees: a volume of its own, apart
+      # from the one below, where only the project to compile is laid out.
+      - silexgis-worker-tasks:/work
+      - silexgis-compile-work:/data/compile-work
+
+  # The compiler, exactly as the server's own overlay runs it: taken from there rather than written
+  # again, so that a limit or a fence changed there is changed here. Nothing is added to it.
+  therion:
+    extends:
+      file: docker-compose.therion.yml
+      service: therion
+
+networks:
+  # The way to the server.
+  egress: {}
+  # Internal: the compiler can answer the worker and reach nothing else, the internet included.
+  therion:
+    internal: true
+
+volumes:
+  silexgis-worker-tasks:
+  silexgis-compile-work:
+
+secrets:
+  silexgis_worker_token:
+    file: ${SILEXGIS_WORKER_TOKEN_FILE:-./worker-token}

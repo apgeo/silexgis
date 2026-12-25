@@ -95,7 +95,8 @@ describe('the compiler overlay', () => {
     // one the application's image runs as (the .NET images' app account).
     assert.match(image, /groupadd --gid 1654 therion/);
     assert.match(image, /useradd --uid 1654 --gid 1654 /);
-    assert.match(image, /mkdir -p \/work && chown 1654:1654 \/work/);
+    // The second is where a build worker's container of this image mounts the same volume.
+    assert.match(image, /\nRUN mkdir -p \/work \/data\/compile-work && chown 1654:1654 \/work \/data\/compile-work\n/);
     assert.match(image, /\nUSER therion\n/);
     assert.match(appImage, /\/data\/compile-work[^\n]*&& chown -R app:app \/data/);
   });

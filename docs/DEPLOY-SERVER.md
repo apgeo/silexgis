@@ -421,6 +421,21 @@ site is untouched while Caddy retries the new name in the background. When DNS i
 the certificate appears on its own; the only remaining step is to re-run the command with the
 two names swapped.
 
+## Build workers calling in
+
+Workers that compile repository builds on other machines (INSTALL.md, "Build workers on other
+machines") call this installation at its ordinary address. Nothing new listens and no port is
+opened for them, but a machine outside your network needs the installation to be reachable from
+where it is. Whatever proxy stands in front has to let two things through, and the proxies shipped
+here already do:
+
+- **A request that is answered late.** A worker's question for work is held open while there is none,
+  for `SILEXGIS__Pipeline__Workers__ClaimHoldSeconds`: 20 seconds as installed, 50 at most. A proxy that gives up
+  on a silent request sooner turns every one into an error; nginx's own limit is 60 seconds.
+- **A large upload, passed on as it comes.** Each file a build makes arrives in a request of its own, up to
+  `SILEXGIS__SurveyCompiler__MaxOutputBytes` (512 MB as installed). In nginx that is a
+  `client_max_body_size` at least as large and `proxy_request_buffering off`.
+
 ## Troubleshooting
 
 ```bash
