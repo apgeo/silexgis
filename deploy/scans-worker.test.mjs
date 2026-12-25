@@ -253,6 +253,89 @@ describe('the loop, run against a hand-off directory with the system Python', ()
     });
   });
 
+  // The loop with one step's work replaced: a library call that is long enough for the application to
+  // have given up waiting and removed the directory, marker included, and then what the step does next.
+  function sweepWithStep(root, work) {
+    const harness = `
+import importlib.util, shutil, sys
+spec = importlib.util.spec_from_file_location("scan_worker", sys.argv[1])
+w = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(w)
+def step(job):
+${work.split('\n').map((line) => `    ${line}`).join('\n')}
+w.RUNNERS["mesh.surface"] = step
+sys.exit(w.serve(once=True))
+`;
+    return spawnSync('python3', ['-I', '-c', harness, script], {
+      encoding: 'utf8',
+      env: { ...process.env, SILEXGIS_SCANS_ROOT: root, SILEXGIS_SCANS_POLL_SECONDS: '1' },
+    });
+  }
+
+  function twoJobs(root) {
+    mkdirSync(join(root, 'jobs', 'a-surface'));
+    writeFileSync(join(root, 'jobs', 'a-surface', 'request.json'), JSON.stringify({ step: 'mesh.surface', inputs: {} }));
+    mkdirSync(join(root, 'jobs', 'b-next'));
+    writeFileSync(join(root, 'jobs', 'b-next', 'request.json'), JSON.stringify({ step: 'nothing.at.all' }));
+  }
+
+  for (const [next, work] of Object.entries({
+    'looks whether it was called off': 'job.check()\nraise SystemExit("the step went on")',
+    'reports how far it is': 'job.progress(0.5, "half")',
+    'writes to its log': 'job.log("a line")',
+    'runs a tool': 'job.run_tool(["true"])',
+    'writes a product': '(job.directory / "surface.stl").write_bytes(b"x")',
+    'fails': 'raise ValueError("the points are odd")',
+    'is done': 'pass',
+  })) {
+    it(`takes a directory removed under a job for a job called off, when the step then ${next}`, { skip: available ? false : 'python3 is not available' }, () => {
+      withRoot((root) => {
+        twoJobs(root);
+        const run = sweepWithStep(root, `shutil.rmtree(job.directory)\n${work}`);
+        assert.equal(run.status, 0, run.stdout + run.stderr);
+        assert.doesNotMatch(run.stderr, /Traceback/);
+        assert.ok(run.stdout.includes(`a-surface: called off; its directory ${join(root, 'jobs', 'a-surface')} was removed`), run.stdout);
+        assert.doesNotMatch(run.stdout, /LOST/);
+        assert.ok(!existsSync(join(root, 'jobs', 'a-surface')), 'nothing is written where the directory was');
+        assert.equal(result(root, 'b-next').status, 'refused', 'the next job is answered in the same round');
+      });
+    });
+  }
+
+  it('stops at the next look when the directory is being emptied, and leaves nothing more in it', { skip: available ? false : 'python3 is not available' }, () => {
+    withRoot((root) => {
+      twoJobs(root);
+      const run = sweepWithStep(root, '(job.directory / "request.json").unlink()\njob.check()\nraise SystemExit("the step went on")');
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.match(run.stdout, /a-surface: called off/);
+      assert.ok(!existsSync(join(root, 'jobs', 'a-surface', 'result.json')));
+      assert.equal(result(root, 'b-next').status, 'refused');
+    });
+  });
+
+  it('passes over a job that was called off and removed while it waited behind another', { skip: available ? false : 'python3 is not available' }, () => {
+    withRoot((root) => {
+      twoJobs(root);
+      mkdirSync(join(root, 'jobs', 'c-last'));
+      writeFileSync(join(root, 'jobs', 'c-last', 'request.json'), JSON.stringify({ step: 'nothing.at.all' }));
+      const run = sweepWithStep(root, 'shutil.rmtree(job.directory.parent / "b-next")');
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.equal(result(root, 'a-surface').status, 'ok');
+      assert.match(run.stdout, /b-next: called off/);
+      assert.equal(result(root, 'c-last').status, 'refused');
+    });
+  });
+
+  it('says which directory is gone when it is not the job\'s alone, and does not call that a cancel', { skip: available ? false : 'python3 is not available' }, () => {
+    withRoot((root) => {
+      twoJobs(root);
+      const run = sweepWithStep(root, 'shutil.rmtree(job.directory.parent)\njob.check()');
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.ok(run.stdout.includes(`a-surface: LOST, not called off; ${join(root, 'jobs')} is gone`), run.stdout);
+      assert.doesNotMatch(run.stdout, /: called off/);
+    });
+  });
+
   it('leaves an answered job alone', { skip: available ? false : 'python3 is not available' }, () => {
     withRoot((root) => {
       mkdirSync(join(root, 'jobs', 'done'));

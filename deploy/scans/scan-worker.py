@@ -34,6 +34,11 @@ Layout of the hand-off directory (``SILEXGIS_SCANS_ROOT``, ``/data/scans`` in th
                                  "tool", "toolVersion", "startedAt", "finishedAt", "seconds",
                                  "peakRssBytes", "logTail": [...], "data": {...}}
 
+The directory is the application's to remove, and it does not wait for ever: a worker told to stop and
+still inside one long call of a library has its job directory, and the cancel marker with it, removed
+under it after some seconds. A job whose directory is gone is therefore called off: nothing is written
+for it any more, and the worker goes on to the next one.
+
 Both files that cross the boundary are renamed into place, and both sides must do it that way: a
 reader that looks while an ordinary write is half done sees a truncated file, and a truncated
 request is a job of the wrong thing.
@@ -205,6 +210,10 @@ class Cancelled(Exception):
     """The application called the job off while it ran."""
 
 
+class DirectoryGone(Cancelled):
+    """The job's directory was removed while the job ran, and the marker that said to stop with it."""
+
+
 class TimedOut(Exception):
     """The job reached its time limit and was stopped."""
 
@@ -357,6 +366,18 @@ class Job:
 
     # -- the small things every step shares --------------------------------------------------
 
+    def gone(self) -> Path | None:
+        """The outermost of the directories this job needs that is not there any more, or None. A
+        directory being emptied loses its request before it goes, and counts as gone from then on:
+        a file written into it now would only keep it from being removed."""
+        jobs = self.directory.parent
+        for path in (jobs.parent, jobs, self.directory, self.directory / "request.json"):
+            try:
+                path.stat()
+            except (FileNotFoundError, NotADirectoryError):
+                return self.directory if path.name == "request.json" else path
+        return None
+
     def log(self, line: str) -> None:
         with self.log_path.open("a", encoding="utf-8") as handle:
             handle.write(f"{now()} {line}\n")
@@ -372,6 +393,8 @@ class Job:
         """Called from inside every long loop: stops the job when it was called off or ran too long."""
         if (self.directory / "cancel").exists():
             raise Cancelled()
+        if self.gone() is not None:
+            raise DirectoryGone()
         if time.monotonic() - self.clock > self.timeout:
             raise TimedOut()
 
@@ -2163,7 +2186,21 @@ RUNNERS = {
 
 # -- the loop ----------------------------------------------------------------------------------
 
+def let_go(job: Job) -> None:
+    """Says in the worker's own log, the only place left to say it, why a job gets no answer."""
+    lost = job.gone() or job.directory
+    if lost == job.directory:
+        say(f"{job.directory.name}: called off; its directory {lost} was removed, so nothing is written for it")
+    else:
+        # Not something the application does to call a job off, so it must not read like it.
+        say(f"{job.directory.name}: LOST, not called off; {lost} is gone, and every job with it. "
+            "Is the scans volume still mounted?")
+
+
 def finish(job: Job, status: str, reason: str = "") -> None:
+    if job.gone() is not None:
+        let_go(job)
+        return
     result = {
         "status": status,
         "step": job.request.get("step"),
@@ -2180,7 +2217,12 @@ def finish(job: Job, status: str, reason: str = "") -> None:
         "logTail": job.log_tail(),
         "data": job.data,
     }
-    write_json(job.directory / "result.json", result)
+    try:
+        write_json(job.directory / "result.json", result)
+    except FileNotFoundError:
+        # Removed between the look above and this write.
+        let_go(job)
+        return
     say(f"{job.directory.name}: {status}" + (f" ({reason})" if reason else ""))
 
 
@@ -2190,6 +2232,10 @@ def claim(directory: Path, stamp: str) -> bool:
     try:
         handle = os.open(directory / "started", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError:
+        return False
+    except FileNotFoundError:
+        # Called off and removed while it waited behind the job before it.
+        let_go(Job(directory))
         return False
     with os.fdopen(handle, "w", encoding="utf-8") as out:
         out.write(stamp + "\n")
@@ -2242,7 +2288,11 @@ def run_job(directory: Path, resume: bool = False) -> None:
     except MemoryError:
         finish(job, "failed", "the worker ran out of memory")
     except Exception as error:  # noqa: BLE001 - a bug here must still answer the request
-        job.log(f"unexpected: {error!r}")
+        # A write that found its directory gone is one of these too; finish says so.
+        try:
+            job.log(f"unexpected: {error!r}")
+        except FileNotFoundError:
+            pass
         finish(job, "failed", f"unexpected error: {error!r}"[:500])
 
 
