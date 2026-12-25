@@ -632,16 +632,29 @@ public sealed class TherionCompileStepRunner(
         public string Code { get; } = code;
     }
 
-    /// <summary>Passes the compiler's own progress on as the step's, within the compile's share of it.</summary>
+    /// <summary>
+    /// Passes the compiler's own progress on as the step's, within the compile's share of it. The
+    /// figure never falls: a compile service says first that the project is with it and then what
+    /// its compiler says, which starts from nothing.
+    /// </summary>
     private sealed class Progress(StepInvocation step, TimeProvider clock) : IProgress<SurveyCompileProgress>
     {
-        public void Report(SurveyCompileProgress value) =>
-            step.Progress.Report(new StepProgress(
-                step.Request.AttemptId,
-                0.1 + (0.8 * Math.Clamp(value.Percent, 0, 100) / 100.0),
-                StepProgressCodes.Words(value.Code) ?? $"Compiling with Therion: {value.Stage}.",
-                clock.GetUtcNow(),
-                value.Code));
+        private readonly Lock gate = new();
+        private int furthest;
+
+        public void Report(SurveyCompileProgress value)
+        {
+            lock (gate)
+            {
+                furthest = Math.Max(furthest, Math.Clamp(value.Percent, 0, 100));
+                step.Progress.Report(new StepProgress(
+                    step.Request.AttemptId,
+                    0.1 + (0.8 * furthest / 100.0),
+                    StepProgressCodes.Words(value.Code) ?? $"Compiling with Therion: {value.Stage}.",
+                    clock.GetUtcNow(),
+                    value.Code));
+            }
+        }
     }
 
     /// <summary>

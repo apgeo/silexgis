@@ -275,7 +275,9 @@ public sealed class SandboxedTherionRunner
                     new TherionCompileOptions
                     {
                         LogFile = LogFileName,
-                        Quiet = true,
+                        // Not quiet: the words Therion prints as it goes are the only sign of how
+                        // far it is. Its log holds the same either way.
+                        Quiet = false,
                         ConfigureProcess = start => Wrap(start, project, scratch, timeout, sourceDateEpoch, confinement, report, runsAlone),
                     },
                     new LineSink(onLine),

@@ -754,6 +754,32 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_share_of_a_compile_that_is_done_never_falls()
+    {
+        // A compile service says first that the project is with it, and then what its compiler
+        // says, which starts from nothing again.
+        var compiler = new StandInCompiler
+        {
+            Reports =
+            [
+                new SurveyCompileProgress("handed over", 5, StepProgressCodes.CompileHandedOver),
+                new SurveyCompileProgress("handed over", 0, StepProgressCodes.CompileHandedOver),
+                new SurveyCompileProgress("calculating", 40, StepProgressCodes.CompileCalculating),
+                new SurveyCompileProgress("reading", 10, StepProgressCodes.CompileReading),
+                new SurveyCompileProgress("writing", 75, StepProgressCodes.CompileWriting),
+            ],
+        };
+        var stages = new StageRecorder();
+
+        var execution = await Runner(compiler).DispatchAsync(await InvocationAsync(["lox"], progress: stages), CancellationToken.None);
+        (await execution.Completion.WaitAsync(TimeSpan.FromSeconds(30))).ExitCode.ShouldBe(StepExitCodes.Ok);
+
+        stages.Fractions.ShouldBeInOrder();
+        stages.Fractions.ShouldContain(f => Math.Abs(f - 0.7) < 0.001, "the furthest stage reported was not passed on");
+        stages.Codes.ShouldContain(StepProgressCodes.CompileWriting);
+    }
+
+    [Fact]
     public async Task A_compile_stopped_while_it_waits_for_a_turn_ends_cancelled_and_takes_no_turn()
     {
         var compiler = new StandInCompiler();
@@ -805,6 +831,19 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
     private sealed class StageRecorder : IProgress<StepProgress>
     {
         private readonly List<string> codes = [];
+        private readonly List<double> fractions = [];
+
+        /// <summary>The shares done, in the order they were reported.</summary>
+        public List<double> Fractions
+        {
+            get
+            {
+                lock (codes)
+                {
+                    return [.. fractions];
+                }
+            }
+        }
 
         public List<string> Codes
         {
@@ -819,11 +858,16 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
 
         public void Report(StepProgress value)
         {
-            if (value.Code is { } code)
+            lock (codes)
             {
-                lock (codes)
+                if (value.Code is { } code)
                 {
                     codes.Add(code);
+                }
+
+                if (value.Fraction is { } fraction)
+                {
+                    fractions.Add(fraction);
                 }
             }
         }
@@ -1017,6 +1061,9 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
 
         public Exception? Throws { get; init; }
 
+        /// <summary>What it reports while it compiles, in order.</summary>
+        public IReadOnlyList<SurveyCompileProgress> Reports { get; init; } = [];
+
         public Action<string>? AfterWriting { get; init; }
 
         public Action<string>? BeforeCompiling { get; init; }
@@ -1050,6 +1097,10 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
             }
 
             BeforeCompiling?.Invoke(request.ProjectDirectory);
+            foreach (var said in Reports)
+            {
+                progress.Report(said);
+            }
 
             var config = await File.ReadAllTextAsync(Path.Combine(request.ProjectDirectory, request.ConfigFileName), ct);
             var log = new StringBuilder("therion 6.3.4 (2025-04-08)\nreading source files ... done\n");

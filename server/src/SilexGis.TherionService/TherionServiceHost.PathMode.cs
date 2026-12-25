@@ -472,29 +472,31 @@ public static partial class TherionServiceHost
 
     /// <summary>
     /// Writes a path-mode run's <c>progress.json</c> beside its project from the compiler's stages:
-    /// the latest at most once a second, by rename, so the application never reads half of one.
+    /// each one that is further than the last, by rename, so the application never reads half of one.
+    /// Every such stage is written at once — a survey can be read and calculated within the same
+    /// second and then take minutes to draw, and a stage held back would be the one shown all that
+    /// time — and a hundred steps of a percent are the most there can be.
     /// </summary>
     private sealed class ProgressFile(string directory, string run) : IProgress<SurveyCompileProgress>
     {
-        private static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
         private readonly Lock gate = new();
         private readonly Guid attempt = Guid.ParseExact(run, "N");
-        private DateTimeOffset written = DateTimeOffset.MinValue;
+        private int furthest = -1;
 
         public void Report(SurveyCompileProgress value)
         {
             lock (gate)
             {
-                var now = DateTimeOffset.UtcNow;
-                if (now - written < Every)
+                var percent = Math.Clamp(value.Percent, 0, 100);
+                if (percent <= furthest)
                 {
                     return;
                 }
 
-                written = now;
+                furthest = percent;
                 var code = value.Code is { } c && StepProgressCodes.All.Contains(c) ? c : null;
                 var file = new StepProgressFile(
-                    StepContract.ProgressSchema, attempt, Math.Clamp(value.Percent, 0, 100) / 100.0, code, now);
+                    StepContract.ProgressSchema, attempt, percent / 100.0, code, DateTimeOffset.UtcNow);
                 try
                 {
                     var part = Path.Combine(directory, StepContract.ProgressPartFile);

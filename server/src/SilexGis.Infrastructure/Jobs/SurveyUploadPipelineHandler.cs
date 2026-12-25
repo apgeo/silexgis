@@ -841,10 +841,21 @@ public class SurveyUploadPipelineHandler(
     /// <summary>The latest progress a compiler reported, read and written from different threads.</summary>
     private sealed class LatestProgress : IProgress<SurveyCompileProgress>
     {
+        private readonly Lock gate = new();
         private SurveyCompileProgress? value;
 
         public SurveyCompileProgress? Value => Volatile.Read(ref value);
 
-        public void Report(SurveyCompileProgress progress) => Volatile.Write(ref value, progress);
+        /// <summary>Kept only when it is as far as the last or further, so the figure on the status row never falls.</summary>
+        public void Report(SurveyCompileProgress progress)
+        {
+            lock (gate)
+            {
+                if (progress.Percent >= (value?.Percent ?? 0))
+                {
+                    Volatile.Write(ref value, progress);
+                }
+            }
+        }
     }
 }
