@@ -116,6 +116,10 @@ public static class WorkerProtocol
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         // A number written as text is not the number the schema asks for.
         NumberHandling = JsonNumberHandling.Strict,
+        // The names the schemas ask about and no others, each at most once: read more loosely than it
+        // is checked, a message could say one thing to the schema and another to the server.
+        PropertyNameCaseInsensitive = false,
+        AllowDuplicateProperties = false,
     };
 
     /// <summary>Whether this server answers a message of protocol <paramref name="protocol"/>.</summary>
@@ -124,6 +128,9 @@ public static class WorkerProtocol
     /// <summary>A message as its JSON text; members with no value are left out.</summary>
     public static string ToJson<T>(T message)
         where T : class => JsonSerializer.Serialize(message, message.GetType(), Json);
+
+    /// <summary>How a message's text is taken apart for its schema: as <see cref="Parse{T}"/> reads it, a name given twice is no message.</summary>
+    public static JsonDocumentOptions DocumentOptions => new() { AllowDuplicateProperties = false };
 
     /// <summary>A message from its JSON text; null when it is not one. The schema is checked apart from this.</summary>
     public static T? Parse<T>(string json)
@@ -138,6 +145,22 @@ public static class WorkerProtocol
             return null;
         }
     }
+
+    /// <summary>
+    /// An announcement as it was kept, read back; null when it cannot be read or a part of it is
+    /// missing, which counts as none. It passed its schema before it was kept, and what is decided on
+    /// it, every repository's builds among them, does not rest on that.
+    /// </summary>
+    public static WorkerAnnouncement? ParseKeptAnnouncement(string? json) =>
+        json is not null
+        && Parse<WorkerAnnouncement>(json) is
+        {
+            Software: not null, Capabilities: { } capabilities, Steps: { } steps, Runner.InputProtection: not null,
+        } announcement
+        && capabilities.All(c => c is not null)
+        && steps.All(s => s is { Type: not null })
+            ? announcement
+            : null;
 }
 
 /// <summary>What a worker says of itself at each check-in and each claim.</summary>

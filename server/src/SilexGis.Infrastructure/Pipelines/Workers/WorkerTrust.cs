@@ -167,11 +167,11 @@ public sealed class WorkerTrust
         return new WorkerFacts(worker is { Enabled: true, RevokedAt: null }, worker.Capabilities, worker.SandboxAttested, hasOperator);
     }
 
-    /// <summary>What a worker last announced; null when it never checked in.</summary>
+    /// <summary>What a worker last announced; null when it never checked in, or what is kept of it cannot be used.</summary>
     public static WorkerAnnouncement? AnnouncementOf(PipelineWorker worker)
     {
         ArgumentNullException.ThrowIfNull(worker);
-        return worker.Announcement is { } json ? WorkerProtocol.Parse<WorkerAnnouncement>(json) : null;
+        return WorkerProtocol.ParseKeptAnnouncement(worker.Announcement);
     }
 
     private async Task<WorkerVerdict> JudgeAsync(

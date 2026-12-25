@@ -66,7 +66,7 @@ internal sealed class WorkerGate(IOptions<PipelineWorkerOptions> options, int ma
 
         if (!message.Take(text))
         {
-            return ApiProblems.BadRequest(WorkerProtocol.InvalidMessage, "The message is not a JSON object.");
+            return ApiProblems.BadRequest(WorkerProtocol.InvalidMessage, "The message is not a JSON object, or gives one name twice.");
         }
 
         return message.Protocol is { } protocol && !WorkerProtocol.Speaks(protocol)

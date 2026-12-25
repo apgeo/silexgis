@@ -13,7 +13,7 @@ namespace SilexGis.Api.Features.PipelineWorkers;
 /// <summary>A message body the gate of the workers' routes reads, once it knows whose call it is.</summary>
 internal interface IWorkerMessage
 {
-    /// <summary>Takes the body's text; false when it is not a JSON object.</summary>
+    /// <summary>Takes the body's text; false when it is not a JSON object, or gives a name twice at any depth.</summary>
     bool Take(string text);
 
     /// <summary>The protocol the message says it is in; null when it says none that is a number.</summary>
@@ -48,7 +48,7 @@ public sealed class WorkerMessage<T> : IWorkerMessage
     {
         try
         {
-            using var document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text, WorkerProtocol.DocumentOptions);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
                 return false;

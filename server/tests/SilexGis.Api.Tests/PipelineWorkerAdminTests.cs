@@ -679,6 +679,11 @@ public sealed class PipelineWorkerAdminTests(PostgresFixture postgres) : IAsyncL
             noRunner.ToJsonString(), zero.ToJsonString(), textual.ToJsonString(), large.ToJsonString(), "", "[]", "null", "{", "{}",
             WorkerWorld.Announcement().ToJsonString().Replace("silexgis-worker", "\\ud800", StringComparison.Ordinal),
             new string(' ', WorkerProtocol.MaxMessageBytes) + "{}",
+            // A name given twice, at the top or within, also when one of them is written another way.
+            With("\"runner\":null"), With("\"\\u0072unner\":null"), With("\"later\":{\"one\":1,\"one\":1}"),
+            WorkerWorld.Announcement().ToJsonString().Replace("\"cancelStep\":true", "\"cancelStep\":true,\"cancelStep\":false", StringComparison.Ordinal),
+            // A name in another case is another name, so the one that is asked for is missing.
+            WorkerWorld.Announcement().ToJsonString().Replace("\"runner\"", "\"RUNNER\"", StringComparison.Ordinal),
         ];
         foreach (var message in messages)
         {
@@ -694,6 +699,40 @@ public sealed class PipelineWorkerAdminTests(PostgresFixture postgres) : IAsyncL
         var open = WorkerWorld.Announcement();
         open["later"] = true;
         (await world.HelloAsync(worker.Token, open)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // One such member may be another's name in capitals: it is not read as that one.
+        var capitals = new StringContent(With("\"RUNNER\":null"), Encoding.UTF8, "application/json");
+        (await world.HelloAsync(worker.Token, capitals)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        WorkerTrust.AnnouncementOf(await world.WorkerAsync(worker.Id)).ShouldNotBeNull().Runner.Confined.ShouldBeTrue();
+        (await world["admin"].Client.GetAsync(WorkerWorld.Admin)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        static string With(string member) => WorkerWorld.Announcement().ToJsonString()[..^1] + "," + member + "}";
+    }
+
+    [Theory]
+    [InlineData("\"nonsense\"")]
+    [InlineData("[]")]
+    [InlineData("runner")]
+    [InlineData("steps")]
+    public async Task An_announcement_that_was_kept_and_cannot_be_used_counts_as_none(string broken)
+    {
+        await world.ForgetWorkersAsync();
+        var worker = await world.IssueAsync();
+        (await world.HelloAsync(worker.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var kept = WorkerWorld.Announcement();
+        kept[broken == "steps" ? "steps" : "runner"] = broken == "steps" ? new System.Text.Json.Nodes.JsonArray((System.Text.Json.Nodes.JsonNode?)null) : null;
+        await world.DbAsync(db => db.PipelineWorkers.Where(w => w.Id == worker.Id).ExecuteUpdateAsync(
+            s => s.SetProperty(w => w.Announcement, broken is "runner" or "steps" ? kept.ToJsonString() : broken)));
+
+        var page = await world["admin"].Client.GetFromJsonAsync<JsonElement>(WorkerWorld.Admin);
+        var shown = page.GetProperty("workers").EnumerateArray().Single(w => w.GetProperty("id").GetGuid() == worker.Id);
+        shown.GetProperty("reported").ValueKind.ShouldBe(JsonValueKind.Null);
+        shown.GetProperty("offers").EnumerateArray().ShouldAllBe(o => !o.GetProperty("offered").GetBoolean());
+
+        // Whoever else's build is planned meanwhile is not stopped by it.
+        var run = await world.BuildAsync((await world.LinkAsync(await world.CreateCaveAsync(), world.Repository().Url)).GetProperty("id").GetGuid());
+        await world.RunBuildAsync(run);
+        (await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == run).Select(r => r.Status).SingleAsync())).ShouldBe(PipelineStatus.Succeeded);
     }
 
     [Fact]

@@ -96,8 +96,47 @@ public class WorkerProtocolTests
     [InlineData("{")]
     [InlineData("[]")]
     [InlineData("""{"protocol":"1","reason":"crashed"}""")]
+    [InlineData("""{"protocol":1,"reason":"crashed","reason":"refused"}""")]
+    [InlineData("""{"protocol":1,"reason":"crashed","\u0072eason":"refused"}""")]
     public void What_is_not_a_message_reads_as_none(string json) =>
         WorkerProtocol.Parse<WorkerFail>(json).ShouldBeNull();
+
+    [Fact]
+    public void A_name_in_another_case_is_another_name()
+    {
+        // The schema asks about "reason" alone, so nothing else may be read as it.
+        WorkerProtocol.Parse<WorkerFail>("""{"protocol":1,"reason":"crashed","REASON":"refused"}""")
+            .ShouldBe(new WorkerFail(1, WorkerProtocol.FailCrashed));
+        WorkerProtocol.Parse<WorkerFail>("""{"protocol":1,"REASON":"refused"}""")?.Reason.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("runner", "null")]
+    [InlineData("runner", "[]")]
+    [InlineData("runner", "{}")]
+    [InlineData("steps", "null")]
+    [InlineData("steps", "[null]")]
+    [InlineData("steps", """[{"toolVersion":"6.3.4","timeoutSeconds":60}]""")]
+    [InlineData("capabilities", "null")]
+    [InlineData("capabilities", "[null]")]
+    [InlineData("software", "null")]
+    public void A_kept_announcement_with_a_part_missing_counts_as_none(string member, string value)
+    {
+        var kept = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(
+            WorkerProtocol.ToJson(new WorkerAnnouncement(1, "silexgis-worker 0.1.0", ["therion"], [Step], Runner)))!;
+        WorkerProtocol.ParseKeptAnnouncement(kept.ToJsonString()).ShouldNotBeNull().Runner.ShouldBe(Runner);
+        kept[member] = System.Text.Json.Nodes.JsonNode.Parse(value);
+        WorkerProtocol.ParseKeptAnnouncement(kept.ToJsonString()).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("nonsense")]
+    public void What_is_no_announcement_at_all_counts_as_none(string? kept) =>
+        WorkerProtocol.ParseKeptAnnouncement(kept).ShouldBeNull();
 
     [Theory]
     [InlineData(0, false)]

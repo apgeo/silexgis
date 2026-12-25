@@ -238,6 +238,20 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
             invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest, route);
         }
 
+        // Nor is one that gives a name twice, however deep: which of the two was meant is not guessed.
+        foreach (var (route, twice) in new[]
+        {
+            ("/claim", WorkerWorld.Announcement().ToJsonString()[..^1] + ""","waitSeconds":0,"waitSeconds":0}"""),
+            ($"/tasks/{held.Id}/heartbeat", """{"protocol":1,"phase":"running","log":{"offset":0,"offset":9,"parts":[{"stream":"engine","text":"x"}]}}"""),
+            ($"/tasks/{held.Id}/heartbeat", """{"protocol":1,"phase":"running","progress":{"fraction":0.1,"fraction":0.2}}"""),
+            ($"/tasks/{held.Id}/complete", """{"protocol":1,"exitCode":0,"timedOut":false,"wallSeconds":1,"result":{"later":[{"one":"a","one":"b"}]}}"""),
+            ($"/tasks/{held.Id}/complete", """{"protocol":1,"exitCode":0,"exitCode":1,"timedOut":false,"wallSeconds":1}"""),
+            ($"/tasks/{held.Id}/fail", """{"protocol":1,"reason":"transient","reason":"refused"}"""),
+        })
+        {
+            await RefusedAsync(client.PostAsync(route, held.Lease, twice), HttpStatusCode.BadRequest, WorkerProtocol.InvalidMessage, twice);
+        }
+
         using (var tooMuch = await client.BeatAsync(held, 0, ("engine", new string('x', WorkerProtocol.MaxLogPieceBytes)), ("tool", "x")))
         {
             tooMuch.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
