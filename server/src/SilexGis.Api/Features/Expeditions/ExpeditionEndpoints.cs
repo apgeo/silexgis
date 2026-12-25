@@ -100,6 +100,11 @@ public static class ExpeditionEndpoints
             return TypedResults.Unauthorized();
         }
 
+        if (DateWindows.Refusal(from, to) is { } inverted)
+        {
+            return inverted;
+        }
+
         // Lifecycle states arrive as the camelCase words the rest of the contract spells them
         // with, parsed here rather than by route binding: binding a bad word would answer with a
         // bare 400 carrying no code, and a client cannot tell that apart from any other refusal.
