@@ -9,29 +9,40 @@ import type { ResLink } from '../../api/hooks.ts';
 let items: ResLink[] = [];
 /** What the read of the trip's links failed with, when a test makes it fail. */
 let readFailure: unknown;
+/** How many the server counted, when that is more than it sent. */
+let counted: number | undefined;
+/** What each read asked for, one entry per read of a mounted component. */
+const asked: { type: string; id: string; params: { relation?: string[]; pageSize?: number } }[] = [];
 
 vi.mock('../../api/hooks.ts', () => ({
-  useResLinksForTarget: () =>
-    readFailure === undefined
-      ? { data: { items, page: 1, pageSize: 200, totalItems: items.length }, isError: false, error: null, refetch: vi.fn() }
-      : { data: undefined, isError: true, error: readFailure, refetch: vi.fn() },
+  useResLinksForTarget: (type: string, id: string, params: { relation?: string[]; pageSize?: number }) => {
+    asked.push({ type, id, params });
+    return readFailure === undefined
+      ? { data: { items, page: 1, pageSize: 200, totalItems: counted ?? items.length }, isError: false, error: null, refetch: vi.fn() }
+      : { data: undefined, isError: true, error: readFailure, refetch: vi.fn() };
+  },
 }));
 
 // The field itself is tested where it lives. What this file is about is which of the ten
 // are on the page at all, and what each one is told to be.
 vi.mock('../../components/reslinks/RoleField.tsx', () => ({
-  default: ({ relationCode, label, showNotes }: Record<string, unknown>) => (
-    <div data-testid={`field-${String(relationCode)}`} data-notes={String(Boolean(showNotes))}>
+  default: ({ relationCode, label, showNotes, links }: Record<string, unknown>) => (
+    <div
+      data-testid={`field-${String(relationCode)}`}
+      data-notes={String(Boolean(showNotes))}
+      data-links={(links as ResLink[]).map((link) => link.id).join(' ')}
+    >
       {String(label)}
     </div>
   ),
 }));
 
+const { TRIP_ROLE_CODES } = await import('../../components/reslinks/relations.ts');
 const { default: TripRoleFields } = await import('./TripRoleFields.tsx');
 
-function roleLink(code: string): ResLink {
+function roleLink(code: string, id = code): ResLink {
   return {
-    id: code,
+    id,
     shortCode: 'Ab3xY9Zq',
     relationType: {
       id: 1,
@@ -66,6 +77,33 @@ describe('TripRoleFields', () => {
   beforeEach(() => {
     items = [];
     readFailure = undefined;
+    counted = undefined;
+    asked.length = 0;
+  });
+
+  it('reads all ten roles in one request, and hands each field its own links', () => {
+    items = [roleLink('trip-dug', 'd1'), roleLink('trip-visited', 'v1'), roleLink('trip-dug', 'd2')];
+    show(true);
+
+    // One question naming every role. Asked per field, a trip page sent one for each of them.
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ type: 'tripLog', id: 'trip' });
+    expect(asked[0].params.relation).toEqual([...TRIP_ROLE_CODES]);
+
+    expect(screen.getByTestId('field-trip-dug').dataset.links).toBe('d1 d2');
+    expect(screen.getByTestId('field-trip-visited').dataset.links).toBe('v1');
+    expect(screen.getByTestId('field-trip-objective').dataset.links).toBe('');
+  });
+
+  it('says so when the server counted more role links than it returned, and not otherwise', () => {
+    items = [roleLink('trip-visited')];
+    show(false);
+    expect(screen.queryByText(/Showing the first/)).not.toBeInTheDocument();
+
+    cleanup();
+    counted = 3;
+    show(false);
+    expect(screen.getByText(/Showing the first 1 of 3/)).toBeInTheDocument();
   });
 
   it('says the roles could not be read to a reader, rather than hiding the section as if none were recorded', () => {
@@ -105,7 +143,7 @@ describe('TripRoleFields', () => {
   });
 
   it('reads the ten in report order: where it worked, what it did, what it left', () => {
-    items = ['trip-visited', 'trip-lead', 'trip-follows-on-from'].map(roleLink);
+    items = ['trip-visited', 'trip-lead', 'trip-follows-on-from'].map((code) => roleLink(code));
     show(true);
 
     const drawn = screen

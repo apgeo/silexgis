@@ -26,8 +26,11 @@ pentru toată lumea — este o listă obișnuită, iar modificările administrat
 
 Vizibilitate: *Doar eu · Clubul meu · Oricine este autentificat · Toată lumea.*
 
-Ca să dai o listă unei singure persoane, pe nume, și nu unei audiențe întregi, folosește butonul
-**lacăt** de pe fișa ei: deschide același dialog de permisiuni pe care îl are o tură sau o peșteră.
+Ca să dai o listă unei singure persoane sau unui singur grup de speologie, pe nume, și nu unei
+audiențe întregi, folosește butonul **lacăt** de pe fișa ei: deschide același dialog de permisiuni pe
+care îl are o tură sau o peșteră. Cine o primește o găsește între listele lui; dacă scoți permisiunea,
+dispare de acolo. Butonul îl văd proprietarul listei și oricine a primit pe ea dreptul de a administra
+permisiunile.
 
 > **Lista implicită publicată de un administrator nu este nimic altceva decât o listă cu o
 > audiență largă.** Nu există un concept special de „listă oficială" — o listă pe care o poate
@@ -37,6 +40,10 @@ Ca să dai o listă unei singure persoane, pe nume, și nu unei audiențe între
 
 Un **scop de tură** indică lista pe care o parcurg turele de acel fel. Așa că „fiecare tură de
 cartare parcurge lista de cartare" este o singură setare pe scop, nu un pas pe fiecare tură.
+
+La o instalare nouă, scopurile care vin odată cu SilexGIS pornesc cu lista **Înainte de tură**. O
+instalare deja folosită își păstrează scopurile așa cum sunt atunci când este actualizată: un
+administrator alege lista pentru fiecare scop care trebuie să aibă una.
 
 ## Folosirea pe o tură
 
@@ -58,6 +65,8 @@ Pagina turei arată lista ca **rânduri de bifat**, cu un discret *3 din 7* pe l
   listă pe care o poți vedea."*
 
 Ștergerea unei liste pierde confirmările făcute de ture pe rândurile ei, iar confirmarea o spune.
+Dacă lista este folosită de scopuri de tură, ești întrebat a doua oară: întrebarea spune **câte** sunt
+și le numește pe cele pe care le poți vedea. Dacă ești de acord, acele scopuri rămân fără listă.
 
 ---
 

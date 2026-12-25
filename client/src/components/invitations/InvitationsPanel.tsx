@@ -243,20 +243,23 @@ export default function InvitationsPanel({
               style={{ minWidth: 240 }}
               value={invitee.name}
               // Keyed by the person and not by their name: two people in the club's records can be
-              // written down under the same name, and options keyed by the text would collide —
-              // which the list resolves by dropping one of them, so one of the two becomes
-              // unaskable with nothing said about it.
+              // written down under the same name, and the list finds a pressed option again by its
+              // value — so with the name as the value, pressing the first of the two would ask the
+              // second. The key alone does not decide it; the value does.
               options={(cavers ?? []).map((caver) => ({
-                key: caver.id,
-                value: caver.name,
-                id: caver.id,
+                value: caver.id,
+                label: caver.name,
+                name: caver.name,
+                // The list reads a choice out by its value unless it is told what to call it.
+                'aria-label': caver.name,
               }))}
               // Choosing names a person; typing after that names whoever the text names, which
               // this form cannot ask. Both are recorded and the difference is read on send.
-              onSelect={(value, option) =>
-                setInvitee({ caverId: (option as { id: string }).id, loadedName: value, name: value })
+              onSelect={(caverId, option) =>
+                setInvitee({ caverId: String(caverId), loadedName: option.name, name: option.name })
               }
-              onChange={(value) => setInvitee((current) => ({ ...current, name: value }))}
+              // Typing alone, where a change would also hand over the identifier just chosen.
+              onSearch={(text) => setInvitee((current) => ({ ...current, name: text }))}
             >
               {/* Drawn as a plain text box rather than left to the suggestion control's own, so
                   that what is on screen is the text this form reads and there is no second copy

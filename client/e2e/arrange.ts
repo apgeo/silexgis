@@ -315,7 +315,9 @@ export async function purposeWithChecklist(
 /** Removes what `purposeWithChecklist` made, once the trips written under it are gone. */
 export async function removePurpose(page: Page, purpose: PlannedPurpose): Promise<void> {
   await tryAsPerson(page, 'DELETE', `/api/v1/trip-types/${purpose.tripTypeId}`);
-  await tryAsPerson(page, 'DELETE', `/api/v1/checklists/${purpose.checklistId}`);
+  // A deleted trip can still be put back and holds its purpose until it cannot, so the purpose may
+  // have been refused above and still name the list; the delete says it knows about that one.
+  await tryAsPerson(page, 'DELETE', `/api/v1/checklists/${purpose.checklistId}?clearsTripTypes=1`);
 }
 
 /**

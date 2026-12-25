@@ -1069,7 +1069,7 @@ export function useTripMomentPictureLinks(tripLogId: string | undefined, enabled
   return useResLinksForTarget(
     'tripLog',
     tripLogId ?? '',
-    { relation: 'documents', pageSize: RESLINK_PAGE_MAX },
+    { relation: ['documents'], pageSize: RESLINK_PAGE_MAX },
     enabled && tripLogId !== undefined,
   );
 }
@@ -1081,7 +1081,7 @@ export function useTripMomentPictureLinks(tripLogId: string | undefined, enabled
  * not arrived, or could not be read, answers an empty list.
  */
 export function useTripsMomentPictureLinks(tripLogIds: readonly string[], enabled = true): ResLink[][] {
-  const params: ResLinkPageParams = { relation: 'documents', pageSize: RESLINK_PAGE_MAX };
+  const params: ResLinkPageParams = { relation: ['documents'], pageSize: RESLINK_PAGE_MAX };
   return useQueries({
     queries: tripLogIds.map((tripLogId) => ({
       queryKey: queryKeys.resLinksForTarget('tripLog', tripLogId, params),

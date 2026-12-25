@@ -136,6 +136,11 @@ Cine a fost, și **ce a făcut**: Participant · Propunător · Responsabil de t
 · Fotograf · Cursant · Instructor · Persoană de contact — dintr-o listă pe care clubul o deține și
 o extinde. *Participarea* și *propunerea* există din start și nu pot fi scoase.
 
+Începe să scrii un nume și ți se propun oamenii din evidența clubului, fiecare cu cluburile lui, ca
+doi oameni cu același nume să poată fi deosebiți. Alege unul sau lasă numele așa cum l-ai scris: un
+nume sub care cineva este deja înregistrat înseamnă acea persoană, iar unul nou este adăugat în
+evidență.
+
 Cine a făcut două treburi este **înregistrat făcându-le pe amândouă**, nu pus să aleagă.
 
 Fiecare persoană poate purta **orele proprii** (lăsate goale, se aplică orele turei) și **o notă

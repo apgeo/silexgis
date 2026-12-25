@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { App } from 'antd';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 
@@ -195,7 +195,59 @@ describe('ChecklistsPage', () => {
     managesAnyList = true;
     show();
     expect(screen.getByTestId('checklist-permissions-11111111-1111-1111-1111-111111111111')).toBeTruthy();
+
+    // Somebody handed the managing of this one list gets its lock too.
+    cleanup();
+    managesAnyList = false;
+    heldOnList = 'read,managePermissions';
+    show();
+    expect(screen.getByTestId('checklist-permissions-11111111-1111-1111-1111-111111111111')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
+
+  describe('deleting a checklist trip purposes use', () => {
+    type OnError = { onError: (error: unknown) => void };
+    const inUse = (tripTypeCount: number, tripTypes: { code: string; name: string }[]) =>
+      new ApiError(409, 'checklist.in_use', 'In use.', { use: { tripTypeCount, tripTypes } } as never);
+    async function pressDelete() {
+      listRead = { data: [{ ...checklists[0], version: '"4"' }], isLoading: false };
+      show();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete this checklist' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+    }
+
+    it('says how many use it and which, and deletes only once that is agreed to', async () => {
+      deleteMutate.mockImplementationOnce((_variables, options: OnError) =>
+        options.onError(inUse(3, [{ code: 'survey', name: 'Survey / mapping' }, { code: 'club_dig', name: 'Club dig' }])),
+      );
+      await pressDelete();
+
+      // Three use it and two may be named: the third is one this reader cannot see.
+      expect(await screen.findByText('3 trip purposes use this checklist.')).toBeTruthy();
+      expect(screen.getByText(/Club dig/)).toBeTruthy();
+      expect(deleteMutate).toHaveBeenCalledTimes(1);
+      expect(deleteMutate.mock.calls[0][0].clearsTripTypes).toBeUndefined();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete the checklist' }));
+      await waitFor(() => expect(deleteMutate).toHaveBeenCalledTimes(2));
+      expect(deleteMutate.mock.calls[1][0]).toEqual({
+        id: '11111111-1111-1111-1111-111111111111',
+        ifMatch: '"4"',
+        clearsTripTypes: 3,
+      });
+    });
+
+    it('leaves it alone when the reader steps back', async () => {
+      deleteMutate.mockImplementationOnce((_variables, options: OnError) => options.onError(inUse(1, [])));
+      await pressDelete();
+
+      const count = await screen.findByText('1 trip purpose uses this checklist.');
+      const question = count.closest('.ant-modal') as HTMLElement;
+      fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      expect(deleteMutate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   /**
    * A listing row without a version per list makes the dialog read the one list it is about
    * to rewrite and fill itself from that answer. The rewrite is whole — every line it does not

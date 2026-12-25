@@ -6055,7 +6055,9 @@
         "enum": "choice"
       },
       "defaultChecklist": "Checklist",
-      "defaultChecklistHint": "The list trips of this purpose work through. Naming one here confers nothing: a reader who may not open the list is told the trip has none."
+      "defaultChecklistHint": "The list trips of this purpose work through. Naming one here confers nothing: a reader who may not open the list is told the trip has none.",
+      "checklistWithheld": "A checklist is set that you cannot see. Saving leaves it in place unless you choose another one.",
+      "clearWithheldChecklist": "Take it off: trips of this purpose work through no checklist"
     },
     "participantRoles": {
       "title": "Trip roles",
@@ -7685,7 +7687,8 @@
       "surveyModel": "Survey models",
       "photograph": "Photographs",
       "geofile": "Geodata files",
-      "savedFilter": "Saved filters"
+      "savedFilter": "Saved filters",
+      "checklist": "Checklists"
     },
     "fields": {
       "position": "Position",
@@ -8179,6 +8182,13 @@
     },
     "delete": "Delete this checklist",
     "loadFailed": "The checklists could not be loaded.",
+    "inUse": {
+      "title": "Trip purposes use “{{title}}”",
+      "count_one": "{{count}} trip purpose uses this checklist.",
+      "count": "{{count}} trip purposes use this checklist.",
+      "consequence": "If you delete it, they are left without a checklist, and trips lose the confirmations made against its lines.",
+      "confirm": "Delete the checklist"
+    },
     "changedSinceShown": "Somebody changed this checklist since the page showed it. Look at it again before deleting it.",
     "problems": {
       "openFailed": "That checklist could not be opened. Try again.",

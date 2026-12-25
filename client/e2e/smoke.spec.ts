@@ -63,7 +63,7 @@ test('cave and entrance create/edit round-trip', async ({ page }) => {
   await expect(page.locator('.ant-descriptions').getByText('Testland')).toBeVisible();
 
   // Clean up: delete the cave (entrances cascade server-side).
-  await page.locator('button', { hasText: 'Delete' }).click();
+  await page.getByTestId('cave-delete').click();
   await confirmOk(page, { exact: true });
   await page.waitForURL(/\/caves$/);
   // Counted rather than "not visible": the detail page stays mounted for a tick after the
@@ -189,7 +189,7 @@ test('3D survey model: upload, embedded viewer and cross-window 3D panel', async
     .getByRole('button', { name: 'delete' }).click();
   await confirmOk(page, { exact: true });
   await expect(page.getByText('No 3D models yet')).toBeVisible({ timeout: 15_000 });
-  await page.locator('button', { hasText: 'Delete' }).click();
+  await page.getByTestId('cave-delete').click();
   await confirmOk(page, { exact: true });
   await page.waitForURL(/\/caves$/);
 });
@@ -230,7 +230,7 @@ test('cave centerline: upload, computed length and map overlay toggle', async ({
   await card.getByRole('button', { name: 'delete' }).click();
   await confirmOk(page, { exact: true });
   await expect(card.getByText('No centerlines yet')).toBeVisible({ timeout: 15_000 });
-  await page.locator('button', { hasText: 'Delete' }).click();
+  await page.getByTestId('cave-delete').click();
   await confirmOk(page, { exact: true });
   await page.waitForURL(/\/caves$/);
 });
@@ -604,7 +604,7 @@ test('cave history records edits and restores a previous value', async ({ page }
   await expect(page.locator('.ant-descriptions').first().getByText('Region One')).toBeVisible({ timeout: 15_000 });
 
   // Cleanup.
-  await page.locator('button', { hasText: 'Delete' }).click();
+  await page.getByTestId('cave-delete').click();
   await confirmOk(page, { exact: true });
   await page.waitForURL(/\/caves$/);
 });

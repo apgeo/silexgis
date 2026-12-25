@@ -35,7 +35,8 @@ import {
 } from '../../api/hooks.ts';
 import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.tsx';
 import { participantRoleLabel } from '../../components/trips/participantRoles.ts';
-import { caverReference } from '../../components/trips/roster.ts';
+import CaverNameField from '../../components/cavers/CaverNameField.tsx';
+import { caverReference, type CaverReferenceRow } from '../../components/trips/roster.ts';
 import { tripDateEndForWrite } from '../../components/trips/tripDates.ts';
 import { tripTypeLabel } from '../../components/trips/tripTypes.ts';
 import TripGeometryField from '../../components/trips/TripGeometryField.tsx';
@@ -96,13 +97,8 @@ interface FormValues {
  * the hours somebody recorded, for the sake of a corrected title.
  */
 interface RosterRow {
-  caverId?: string;
-  /**
-   * The name this row arrived under. A row still reading it still means the person it was
-   * loaded for; typed over, it means whoever the new text names — see `toParticipants`.
-   */
-  loadedName?: string;
-  name: string;
+  /** Who the row names, held as the shared name box holds it. */
+  person: CaverReferenceRow;
   roleId?: number | null;
   entryTime?: string | null;
   exitTime?: string | null;
@@ -115,9 +111,9 @@ interface RosterRow {
 // as simply having been there.
 const toParticipants = (rows: RosterRow[]) =>
   rows
-    .filter((row) => row.name.trim().length > 0)
+    .filter((row) => row.person.name.trim().length > 0)
     .map((row) => ({
-      ...caverReference(row),
+      ...caverReference(row.person),
       roleId: row.roleId ?? null,
       entryTime: row.entryTime ?? null,
       exitTime: row.exitTime ?? null,
@@ -125,9 +121,7 @@ const toParticipants = (rows: RosterRow[]) =>
     }));
 
 const toRosterRow = (person: TripLogInfo['participants'][number]): RosterRow => ({
-  caverId: person.caverId,
-  loadedName: person.name,
-  name: person.name,
+  person: { caverId: person.caverId, loadedName: person.name, name: person.name },
   roleId: person.roleId,
   entryTime: person.entryTime,
   exitTime: person.exitTime,
@@ -139,9 +133,9 @@ const parseTime = (value: string | null | undefined): Dayjs | null =>
   value ? dayjs(`1970-01-01T${value}`) : null;
 
 /**
- * A Form.List of people, shared by the participants and proposers fields. A row that came from
- * the trip keeps the person it refers to; a row typed in names someone new, who is added to the
- * roster on save so later trips can pick them rather than retype them.
+ * A Form.List of people, shared by the participants and proposers fields. Each row says who
+ * through the same name box a camp's roster uses: a person chosen from the directory, or a typed
+ * name, which the server matches against the directory or adds to it on save.
  *
  * A row is one field, because most rows are a name and nothing else and recording an ordinary
  * trip must not get slower for the sake of the ones that are not. What else a row can say — the
@@ -176,13 +170,25 @@ function RosterField({
           {fields.map((field) => (
             <Flex key={field.key} vertical gap={4}>
               <Flex gap={8}>
-                <Form.Item
-                  name={[field.name, 'name']}
-                  noStyle
-                  rules={[{ required: true, message: t('trips.participantRequired') }]}
-                >
-                  <Input placeholder={placeholder} maxLength={200} />
-                </Form.Item>
+                {/* The box takes what the row's two buttons leave, whatever is written under it. */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Form.Item
+                    name={[field.name, 'person']}
+                    noStyle
+                    rules={[
+                      {
+                        // The value is the person and not the text, and is there from the moment
+                        // the row is, so "required" would pass an empty box.
+                        validator: (_, value?: CaverReferenceRow) =>
+                          value && value.name.trim().length > 0
+                            ? Promise.resolve()
+                            : Promise.reject(new Error(t('trips.participantRequired'))),
+                      },
+                    ]}
+                  >
+                    <CaverNameField placeholder={placeholder} />
+                  </Form.Item>
+                </div>
                 <Button
                   icon={<EllipsisOutlined />}
                   title={t('trips.participantDetails')}
@@ -255,7 +261,7 @@ function RosterField({
               )}
             </Flex>
           ))}
-          <Button icon={<PlusOutlined />} onClick={() => add({ name: '' })} block>
+          <Button icon={<PlusOutlined />} onClick={() => add({ person: { name: '' } })} block>
             {addLabel}
           </Button>
         </Flex>
@@ -265,9 +271,7 @@ function RosterField({
 }
 
 /**
- * Trip editor. Participants and proposers are free-text names in the form; registered-user
- * links (for both) come with the caving-groups/members UX later — existing user links on a trip are
- * preserved on update. Attachments, incl. the completed report document, are managed on the
+ * Trip editor. Attachments, incl. the completed report document, are managed on the
  * trip detail page (the entity must exist before files can be attached).
  */
 export default function TripFormModal({ open, trip, intent = 'report', onClose }: TripFormModalProps) {

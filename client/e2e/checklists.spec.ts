@@ -308,3 +308,59 @@ test('a list kept to its author is not shown to anybody else, on the lists or on
     await admin.context.close();
   }
 });
+
+/**
+ * A list a trip purpose uses is not deleted by the first answer: the second question says how many
+ * purposes it would leave without one and which, stepping back keeps it, and agreeing deletes it.
+ */
+test('deleting a list a trip purpose uses asks again, says which purpose, and leaves the purpose', async ({
+  page,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(
+    /\/api\/v1\/checklists\/[0-9a-f-]+(\?|:|$)/,
+    'the server refuses to delete a list in use until the number of purposes is confirmed',
+  );
+  const stamp = Date.now();
+  await login(page);
+  let purpose: PlannedPurpose | undefined;
+  try {
+    purpose = await purposeWithChecklist(page, stamp);
+    await gotoRoute(page, '/checklists');
+    const card = listCard(page, purpose.checklistTitle);
+
+    const askToDelete = async () => {
+      await card.getByRole('button', { name: 'Delete this checklist' }).click();
+      await confirmOk(page, { scope: page.getByRole('tooltip') });
+      const question = page.getByRole('dialog').filter({ hasText: '1 trip purpose uses this checklist.' });
+      await expect(question).toBeVisible({ timeout: 15_000 });
+      await expect(question).toContainText(`E2E Planned Purpose ${stamp}`);
+      return question;
+    };
+
+    const first = await askToDelete();
+    await first.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(first).toBeHidden();
+    await expect(card).toBeVisible();
+
+    const second = await askToDelete();
+    const removed = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'DELETE' && response.url().endsWith('?clearsTripTypes=1'),
+    );
+    await second.getByRole('button', { name: 'Delete the checklist', exact: true }).click();
+    expect((await removed).ok()).toBeTruthy();
+    await expect(card).toHaveCount(0, { timeout: 15_000 });
+
+    const purposes = await asPerson<{ id: number; defaultChecklistId: string | null }[]>(
+      page,
+      'GET',
+      '/api/v1/trip-types',
+    );
+    expect(purposes.find((row) => row.id === purpose?.tripTypeId)?.defaultChecklistId).toBeNull();
+  } finally {
+    if (purpose) {
+      await removePurpose(page, purpose);
+    }
+  }
+});

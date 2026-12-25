@@ -6249,7 +6249,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Links incident to one target, sibling members resolved, optionally narrowed to one relation code; the total doubles as the badge count. */
+        /** Links incident to one target, sibling members resolved, optionally narrowed to some relation codes or to all but some; the total doubles as the badge count. */
         get: operations["resLinkForTarget"];
         put?: never;
         post?: never;
@@ -7583,7 +7583,7 @@ export interface paths {
         /** Rewrites a list and its lines (Write permission). */
         put: operations["checklistUpdate"];
         post?: never;
-        /** Deletes a list and its lines (Delete permission). */
+        /** Deletes a list and its lines (Delete permission). While trip purposes name it, the request must confirm how many it clears. */
         delete: operations["checklistDelete"];
         options?: never;
         head?: never;
@@ -23845,6 +23845,7 @@ export interface components {
             safetySchemaVersion: number;
             /** Format: uuid */
             defaultChecklistId: null | string;
+            defaultChecklistWithheld: boolean;
         };
         TripTypeRequest: {
             code: string;
@@ -23857,6 +23858,8 @@ export interface components {
             safetySchema: null | string;
             /** Format: uuid */
             defaultChecklistId: null | string;
+            /** @default false */
+            clearWithheldChecklist: boolean;
         };
         TryPipelineScaleRequest: {
             /** Format: int32 */
@@ -41042,7 +41045,8 @@ export interface operations {
                 id: string;
                 page?: number;
                 pageSize?: number;
-                relation?: string;
+                relation?: string[];
+                notRelation?: string[];
             };
             header?: never;
             path?: never;
@@ -44782,7 +44786,9 @@ export interface operations {
     };
     checklistDelete: {
         parameters: {
-            query?: never;
+            query?: {
+                clearsTripTypes?: number;
+            };
             header?: never;
             path: {
                 id: string;
