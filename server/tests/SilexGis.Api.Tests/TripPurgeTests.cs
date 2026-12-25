@@ -246,6 +246,107 @@ public sealed class TripPurgeTests : IAsyncLifetime, IDisposable, IClassFixture<
     }
 
     /// <summary>
+    /// One pass takes everything that is due, however much of it there is, and still nothing that
+    /// is inside its window.
+    /// </summary>
+    [Fact]
+    public async Task One_pass_takes_every_due_trip_when_there_are_more_than_one_batch_of_them()
+    {
+        var cutoff = clock.Now - Window;
+        var due = await AddDeletedTripsAsync("due", 205, cutoff - TimeSpan.FromHours(1));
+        var inside = await AddDeletedTripsAsync("inside", 3, cutoff + TimeSpan.FromSeconds(1));
+
+        await DeletedTrips.RunPurgeAsync(factory);
+
+        (await RemainingAsync(due)).ShouldBe(0);
+        (await RemainingAsync(inside)).ShouldBe(3);
+    }
+
+    /// <summary>
+    /// Trips that will not go do not stand in the way of the ones behind them, even when there are
+    /// enough of them to fill a whole batch.
+    /// </summary>
+    [Fact]
+    public async Task Trips_that_cannot_be_removed_do_not_keep_the_pass_from_the_ones_behind_them()
+    {
+        var cutoff = clock.Now - Window;
+        var stuck = await AddDeletedTripsAsync($"stuck-{suffix}", 101, cutoff - TimeSpan.FromDays(2));
+        var behind = await AddDeletedTripsAsync("behind", 5, cutoff - TimeSpan.FromDays(1));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            CREATE FUNCTION refuse_stuck_trip() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN
+                IF OLD.title LIKE 'stuck-%' THEN RAISE EXCEPTION 'this trip will not go'; END IF;
+                RETURN OLD;
+            END $$;
+            CREATE TRIGGER refuse_stuck_trip BEFORE DELETE ON trip_logs
+                FOR EACH ROW EXECUTE FUNCTION refuse_stuck_trip();
+            """);
+        try
+        {
+            await DeletedTrips.RunPurgeAsync(factory);
+            (await RemainingAsync(behind)).ShouldBe(0);
+            (await RemainingAsync(stuck)).ShouldBe(101);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "DROP TRIGGER refuse_stuck_trip ON trip_logs; DROP FUNCTION refuse_stuck_trip();");
+        }
+
+        // What would not go is still due, and goes once nothing holds it.
+        await DeletedTrips.RunPurgeAsync(factory);
+        (await RemainingAsync(stuck)).ShouldBe(0);
+    }
+
+    /// <summary>
+    /// A pass told to stop leaves the trip it was on whole, keeps what it had already removed, and
+    /// says it was stopped rather than ending as though it had finished.
+    /// </summary>
+    [Fact]
+    public async Task A_cancelled_pass_stops_between_trips_and_the_next_one_finishes_the_work()
+    {
+        var due = await AddDeletedTripsAsync("cancelled", 5, clock.Now - Window - TimeSpan.FromHours(1));
+        using var stop = new CancellationTokenSource();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // Each trip is removed in a scope of its own, so the third scope is the third trip.
+            var scopes = new StoppingScopes(factory.Services.GetRequiredService<IServiceScopeFactory>(), stop, 3);
+            var handler = ActivatorUtilities.CreateInstance<TripPurgeHandler>(scope.ServiceProvider, scopes);
+            await Should.ThrowAsync<OperationCanceledException>(() => handler.ExecuteAsync(
+                new ProcessingJob { Kind = ProcessingJobKinds.TripPurge }, stop.Token));
+            scopes.Made.ShouldBe(3);
+        }
+
+        (await RemainingAsync(due)).ShouldBe(3);
+
+        await DeletedTrips.RunPurgeAsync(factory);
+        (await RemainingAsync(due)).ShouldBe(0);
+    }
+
+    /// <summary>A pass that has gone on for long enough ends, and leaves the rest to the next.</summary>
+    [Fact]
+    public async Task A_pass_ends_at_its_time_limit_and_leaves_the_rest_due()
+    {
+        var due = await AddDeletedTripsAsync("slow", 5, clock.Now - Window - TimeSpan.FromHours(1));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // Four minutes go by before each trip: the third would start twelve minutes in.
+            var handler = ActivatorUtilities.CreateInstance<TripPurgeHandler>(
+                scope.ServiceProvider, new SlowClock(clock.Now, TimeSpan.FromMinutes(4)));
+            await handler.ExecuteAsync(
+                new ProcessingJob { Kind = ProcessingJobKinds.TripPurge }, CancellationToken.None);
+        }
+
+        (await RemainingAsync(due)).ShouldBe(3);
+
+        await DeletedTrips.RunPurgeAsync(factory);
+        (await RemainingAsync(due)).ShouldBe(0);
+    }
+
+    /// <summary>
     /// A tick queues exactly one pass, and a tick beside one still waiting queues none: the
     /// schedule is about time passing, and a queue that grew a pass per tick while the worker was
     /// busy would run them all back to back the moment it was free.
@@ -271,6 +372,62 @@ public sealed class TripPurgeTests : IAsyncLifetime, IDisposable, IClassFixture<
     }
 
     // ---- fixtures
+
+    /// <summary>Hands out real scopes, and asks the pass to stop as it is given the last of them.</summary>
+    private sealed class StoppingScopes(IServiceScopeFactory inner, CancellationTokenSource stop, int stopAt)
+        : IServiceScopeFactory
+    {
+        public int Made { get; private set; }
+
+        public IServiceScope CreateScope()
+        {
+            if (++Made == stopAt)
+            {
+                stop.Cancel();
+            }
+
+            return inner.CreateScope();
+        }
+    }
+
+    /// <summary>A clock on which the same length of time passes between any two looks at it.</summary>
+    private sealed class SlowClock(DateTimeOffset now, TimeSpan step) : TimeProvider
+    {
+        private long ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override long GetTimestamp() => ticks += step.Ticks;
+    }
+
+    /// <summary>Trips already deleted, written as rows because a request per trip would prove nothing more.</summary>
+    private async Task<List<Guid>> AddDeletedTripsAsync(string title, int count, DateTimeOffset deletedAt)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var trips = Enumerable.Range(0, count)
+            .Select(i => new TripLog
+            {
+                Title = $"{title} {i}",
+                TripDate = new DateOnly(2026, 7, 1),
+                OwnerUserId = ownerId,
+                DeletedAt = deletedAt,
+                DeletedByUserId = ownerId,
+            })
+            .ToList();
+        db.TripLogs.AddRange(trips);
+        await db.SaveChangesAsync();
+        return [.. trips.Select(t => t.Id)];
+    }
+
+    private async Task<int> RemainingAsync(List<Guid> tripIds)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await db.TripLogs.IgnoreQueryFilters().CountAsync(t => tripIds.Contains(t.Id));
+    }
 
     private sealed record TripRows(
         int Trip, int Roster, int Answers, int Camp, int Rules, int Pins, int Tags, int LinkEnds);

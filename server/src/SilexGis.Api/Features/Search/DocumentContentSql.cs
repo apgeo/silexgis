@@ -373,8 +373,13 @@ public static class DocumentContentSql
             var (read, write, shared) = AccessSql.ReadAndWriteFragments(
                 ctx, AccessDomain.Documents, "d", reachedByAttachment);
             readSql = read;
-            versionArm = $"(v.is_current OR {write})";
+
+            // An earlier version of a generated write-up is never reached through the trip or camp
+            // it hangs on: the documents admitted that way alone are left to their current version.
+            versionArm = $"(v.is_current OR ({write} "
+                + "AND (d.write_up_of_id IS NULL OR NOT d.id = ANY(@only_reached::uuid[]))))";
             parameters = shared;
+            parameters.Add("only_reached", AccessSql.UuidArray([.. reachedByAttachment ?? []]));
         }
         else
         {

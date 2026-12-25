@@ -409,7 +409,35 @@ public static class DocumentAccessRules
         }
 
         return subject.Version.IsCurrent
-            || await CanWriteAsync(db, access, ctx, subject.Document, subject.CurrentFile, ct);
+            || await CanReadSupersededAsync(db, access, ctx, subject.Document, subject.CurrentFile, ct);
+    }
+
+    /// <summary>
+    /// Read of a document's superseded revisions, by somebody who may read the document: whoever
+    /// may write it — except that being able to change the trip or camp a generated write-up hangs
+    /// on is not enough.
+    /// </summary>
+    /// <remarks>
+    /// A write-up is made again because what may be said has changed, and it says whatever any
+    /// account could read on the day it was made: a cave taken off the trip since, or closed since,
+    /// is still named in the earlier one. Which caves withhold it is read from what the trip names
+    /// now, so that says nothing about the earlier text. The earlier one therefore goes to whoever
+    /// the document itself is open to, for reading and for writing both — its owner, an
+    /// administrator, a rule naming it or every document — and to nobody through the trip or camp.
+    /// </remarks>
+    public static async Task<bool> CanReadSupersededAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        AccessContext ctx,
+        Document document,
+        StoredFile? content,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document.WriteUpOfId is null
+            ? await CanWriteAsync(db, access, ctx, document, content, ct)
+            : await DecideAsync(access, ctx, AccessAction.Read, document, resolveReach: null, ct)
+                && await DecideAsync(access, ctx, AccessAction.Write, document, resolveReach: null, ct);
     }
 
     /// <summary>

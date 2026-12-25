@@ -7,7 +7,9 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { TripFacetValue, TripListFacets, TripType } from '../../api/hooks.ts';
-import type { TripListFilter } from '../../pages/trips/tripListFilter.ts';
+import { tripFacetQuery, type TripListFilter } from '../../pages/trips/tripListFilter.ts';
+import { countedLabel } from './tripFacetLabels.ts';
+import TripOpenFacetSelect from './TripOpenFacetSelect.tsx';
 import { tripTypeLabelOf } from './tripTypes.ts';
 
 /**
@@ -38,8 +40,6 @@ interface FacetOption {
   value: string;
   label: string;
 }
-
-const countedLabel = (name: string, count: number) => `${name} (${count})`;
 
 /**
  * The options to offer for one control.
@@ -115,14 +115,7 @@ export default function TripFacetPanel({
   // sends back whatever is currently chosen whether or not the count list reaches that far, which
   // is what keeps a shared link naming somebody far down the roster from arriving as a raw
   // identifier here.
-  const participantOptions = useMemo(
-    () => optionsFor(facets?.participants, filter.participantIds, (value) => value),
-    [facets?.participants, filter.participantIds],
-  );
-  const areaOptions = useMemo(
-    () => optionsFor(facets?.areas, filter.areaIds, (value) => value),
-    [facets?.areas, filter.areaIds],
-  );
+  const narrowings = tripFacetQuery(filter);
 
   // Every control is searchable and shows its chosen values as tags inside its own label, so a
   // narrowed panel says what it is narrowed by without being opened.
@@ -181,31 +174,31 @@ export default function TripFacetPanel({
           onChange({ hadIncident: value === undefined ? undefined : value === 'true' })
         }
       />
-      <Select
-        {...many}
-        data-testid="trip-facet-participant"
-        placeholder={t('trips.filters.participant')}
-        aria-label={t('trips.filters.participant')}
-        value={filter.participantIds}
-        options={participantOptions}
-        onChange={(values: string[]) => onChange({ participantIds: values })}
+      <TripOpenFacetSelect
+        facet="participant"
+        testId="trip-facet-participant"
+        label={t('trips.filters.participant')}
+        offered={facets?.participants}
+        chosen={filter.participantIds}
+        narrowings={narrowings}
+        onChange={(values) => onChange({ participantIds: values })}
       />
       {/* The two open-ended controls offer the most-reached values and stop; the server says
           when it stopped short, and a control that ran out quietly would read as the whole
-          roster. Somebody past the cut is reached by narrowing the rest of the filter. */}
+          roster. Somebody past the cut is found by typing their name. */}
       {facets?.moreParticipants && (
         <Typography.Text type="secondary" data-testid="trip-facet-participant-more">
           {t('trips.filters.moreParticipants')}
         </Typography.Text>
       )}
-      <Select
-        {...many}
-        data-testid="trip-facet-area"
-        placeholder={t('trips.filters.area')}
-        aria-label={t('trips.filters.area')}
-        value={filter.areaIds}
-        options={areaOptions}
-        onChange={(values: string[]) => onChange({ areaIds: values })}
+      <TripOpenFacetSelect
+        facet="area"
+        testId="trip-facet-area"
+        label={t('trips.filters.area')}
+        offered={facets?.areas}
+        chosen={filter.areaIds}
+        narrowings={narrowings}
+        onChange={(values) => onChange({ areaIds: values })}
       />
       {facets?.moreAreas && (
         <Typography.Text type="secondary" data-testid="trip-facet-area-more">

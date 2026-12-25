@@ -201,6 +201,6 @@ test('a pin is authored, moved, deleted and re-placed, and every write lands as 
     .getByRole('button', { name: 'delete' }).click();
   await confirmOk(page, { exact: true });
   await expect(page.getByText('No 3D models yet')).toBeVisible({ timeout: 15_000 });
-  await page.locator('button', { hasText: 'Delete' }).click();
+  await page.getByTestId('cave-delete').click();
   await confirmOk(page, { exact: true });
 });

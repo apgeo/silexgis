@@ -1067,3 +1067,74 @@ test('the record opens on today, returns there when asked, and stays put when th
     await removeEvents(page, written);
   }
 });
+
+/**
+ * Trips standing together are one numbered circle from far out: more dots than one would be one
+ * dot. What is on a canvas cannot be read off the page, so what is checked is the answer that is
+ * drawn, the count the pane prints, and that pressing a circle looks closer at the ground it
+ * stands for, where its trips are drawn one by one.
+ *
+ * In 1902, where nothing else lives.
+ */
+test('the map under the calendar groups trips standing together and comes apart when pressed', async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const made: string[] = [];
+  await login(page);
+  try {
+    // Two gatherings either side of the ground the pane opens on, far enough apart that one view
+    // of both is still a view from far out.
+    const west: [number, number] = [25.0, 45.65];
+    const east: [number, number] = [26.2, 45.65];
+    for (const [index, coordinates] of [west, west, west, east, east].entries()) {
+      const trip = await asPerson<{ id: string }>(page, 'POST', '/api/v1/trip-logs', tripBody(
+        `E2E Together ${stamp} ${index}`,
+        '1902-05-03',
+        { geom: { type: 'Point', coordinates } },
+      ));
+      made.push(trip.id);
+      await asPerson(page, 'POST', `/api/v1/trip-logs/${trip.id}/state`, { state: 'planned' }, {
+        'If-Match': await versionOf(page, `/api/v1/trip-logs/${trip.id}`),
+      });
+    }
+
+    type Answer = { features: { properties: { cluster?: boolean; count?: number } }[] };
+    let latest: { bbox: number[]; answer: Answer } | undefined;
+    page.on('response', (response) => {
+      const url = new URL(response.url());
+      if (url.pathname === '/api/v1/map/calendar-trips' && response.status() === 200) {
+        const bbox = url.searchParams.get('bbox')!.split(',').map(Number);
+        void response.json().then((answer: Answer) => { latest = { bbox, answer }; }, () => {});
+      }
+    });
+    const groups = () =>
+      latest?.answer.features.map((f) => f.properties.count ?? 0).sort((a, b) => a - b);
+
+    await gotoRoute(page, '/calendar?from=1902-05-01&to=1902-05-31');
+    await expect.poll(groups, { timeout: 60_000 }).toEqual([2, 3]);
+    await expect(page.getByTestId('calendar-map-drawn')).toContainText('5', { timeout: 15_000 });
+
+    // Where the western circle is on screen is worked out from the ground the view covers. The
+    // view opens on the ground around both groups, so it is looked for until it has settled.
+    const map = page.getByTestId('calendar-map').locator('.ol-viewport');
+    await map.scrollIntoViewIfNeeded();
+    await expect(async () => {
+      const box = (await map.boundingBox())!;
+      const [left, bottom, right, top] = latest!.bbox;
+      await map.click({
+        position: {
+          x: ((west[0] - left) / (right - left)) * box.width,
+          y: ((top - west[1]) / (top - bottom)) * box.height,
+        },
+      });
+      // Three trips drawn as themselves, on the ground the circle stood for.
+      await expect.poll(groups, { timeout: 5_000 }).toEqual([0, 0, 0]);
+    }).toPass({ timeout: 45_000 });
+    await expect(page.getByTestId('calendar-map-drawn')).toContainText('3', { timeout: 15_000 });
+  } finally {
+    for (const id of made) {
+      await tryAsPerson(page, 'DELETE', `/api/v1/trip-logs/${id}`);
+    }
+  }
+});

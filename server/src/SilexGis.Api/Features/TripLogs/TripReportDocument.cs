@@ -59,9 +59,9 @@ internal sealed record TripReportContent(
     // only when the layout asks for it; null for a trip nobody followed, and for every layout that
     // does not print one. It arrives with its places already told or kept back.
     TripTrackingJournal? Tracking = null,
-    // The language the document's own lines under that journal are written in, as two letters;
-    // null is English, like the rest of a write-up's own words. Asked of whoever produced the
-    // document, as its layout is, and deciding nothing about what the document says.
+    // The language the document's own words are written in, as two letters; null is English.
+    // Asked of whoever produced the document, as its layout is, and deciding nothing about what
+    // the document says.
     string? Language = null,
     // The stations of the survey the trip was followed in as the reading this document is built
     // from may be told them, read only when the layout asks for them; null when there is no list
@@ -94,6 +94,7 @@ internal static class TripReportDocument
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(template);
         var trip = content.Trip;
+        var wording = WriteUpWording.For(content.Language);
         var blocks = new List<DocumentBlock>();
         var mapLine = content.Map is null ? null : MapLine(template);
 
@@ -111,7 +112,7 @@ internal static class TripReportDocument
                         // as the club's record of the trip.
                         if (trip.State == Domain.Entities.ActivityState.Draft)
                         {
-                            blocks.Add(DocumentBlock.Note("Draft — this write-up has not been published."));
+                            blocks.Add(DocumentBlock.Note(wording.Draft));
                         }
                     }
 
@@ -163,11 +164,11 @@ internal static class TripReportDocument
 
                 case ReportTemplateDirective.Section:
                     blocks.AddRange(TripNarrativeComposition.Section(
-                        NarrativeOf(trip), content.SectionTitles, TripNarrativeComposition.KeyOf(part.Text)));
+                        NarrativeOf(trip), content.SectionTitles, TripNarrativeComposition.KeyOf(part.Text), wording));
                     break;
 
                 case ReportTemplateDirective.Photographs:
-                    AppendPlates(blocks, content);
+                    AppendPlates(blocks, content, wording);
                     break;
 
                 case ReportTemplateDirective.Tracking:
@@ -188,7 +189,7 @@ internal static class TripReportDocument
             // reader can copy out of the document, and the picture is what shows where that is.
             if (content.Map is { } map && ReferenceEquals(part, mapLine))
             {
-                AppendMap(blocks, map);
+                AppendMap(blocks, map, wording);
             }
         }
 
@@ -197,7 +198,7 @@ internal static class TripReportDocument
         // page said it would hold, and nothing in the file would say why.
         if (content.Map is { } unplaced && mapLine is null)
         {
-            AppendMap(blocks, unplaced);
+            AppendMap(blocks, unplaced, wording);
         }
 
         return ReportComposition.Pruned(blocks);
@@ -229,17 +230,18 @@ internal static class TripReportDocument
     /// the picture is the one thing here that states a reading by showing it — two people's
     /// copies of the same trip may carry different maps, and each has to say which one it is.
     /// </remarks>
-    private static void AppendMap(List<DocumentBlock> blocks, TripReportMap map)
+    private static void AppendMap(List<DocumentBlock> blocks, TripReportMap map, WriteUpWording wording)
     {
         var reader = string.IsNullOrWhiteSpace(map.ShownTo)
-            ? "the person who produced this document"
+            ? wording.MapReaderUnnamed
             : map.ShownTo;
         blocks.Add(DocumentBlock.Picture(
             map.Image,
-            string.Create(
+            string.Format(
                 CultureInfo.InvariantCulture,
-                $"Map as shown to {reader} on {map.ShownOn:yyyy-MM-dd} (UTC); positions as this "
-                + $"reader may see them.")));
+                wording.MapCaption,
+                reader,
+                map.ShownOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
     }
 
     private static void AppendRoster(List<DocumentBlock> blocks, TripReportContent content)
@@ -258,7 +260,8 @@ internal static class TripReportDocument
         }
     }
 
-    private static void AppendPlates(List<DocumentBlock> blocks, TripReportContent content)
+    private static void AppendPlates(
+        List<DocumentBlock> blocks, TripReportContent content, WriteUpWording wording)
     {
         if (content.Plates.Count == 0)
         {
@@ -268,9 +271,7 @@ internal static class TripReportDocument
         // Two people producing the same write-up get two sets of pictures, because a gallery
         // answers with what its caller may read. The document says so rather than letting the
         // difference read as a fault in whoever produced it.
-        blocks.Add(DocumentBlock.Note(
-            "These are the photographs filed against this trip that the person who produced "
-            + "this document may read; somebody else may be able to see more of them."));
+        blocks.Add(DocumentBlock.Note(wording.TripPhotographs));
         foreach (var plate in content.Plates)
         {
             blocks.Add(DocumentBlock.Picture(plate.Image, plate.Caption));
@@ -298,9 +299,9 @@ internal static class TripReportDocument
     /// here, out of the reading this document's producer already has.
     /// </remarks>
     private static string? Fill(TripReportContent content, string text) =>
-        ReportComposition.Fill(text, name => Resolve(content, name));
+        ReportComposition.Fill(text, name => Resolve(content, name, WriteUpWording.For(content.Language)));
 
-    private static string? Resolve(TripReportContent content, string name)
+    private static string? Resolve(TripReportContent content, string name, WriteUpWording wording)
     {
         var trip = content.Trip;
         switch (name)
@@ -311,9 +312,9 @@ internal static class TripReportDocument
             case "hours": return Hours(trip);
             case "club": return content.OrganizingGroupName;
             case "location": return trip.LocationText;
-            case "caves": return Caves(content);
+            case "caves": return Caves(content, wording);
             case "weather": return trip.WeatherConditions;
-            case "incident": return trip.HadIncident ? "Yes" : null;
+            case "incident": return trip.HadIncident ? wording.Yes : null;
             case "published":
                 return trip.PublishedAt?.UtcDateTime.ToString(
                     "yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
@@ -324,14 +325,14 @@ internal static class TripReportDocument
             case "stations":
                 return trip.SurveyStations?.ToString(CultureInfo.InvariantCulture);
             case "rope": return trip.RopeMetres is { } rope ? Metres(rope) : null;
-            case "people": return People(trip);
-            case "sketch": return Sketch(trip);
-            case "meeting": return Meeting(trip);
-            default: return TripNarrativeComposition.Answer(NarrativeOf(trip), name);
+            case "people": return People(trip, wording);
+            case "sketch": return Sketch(trip, wording);
+            case "meeting": return Meeting(trip, wording);
+            default: return TripNarrativeComposition.Answer(NarrativeOf(trip), name, wording);
         }
     }
 
-    private static string? Caves(TripReportContent content)
+    private static string? Caves(TripReportContent content, WriteUpWording wording)
     {
         // Names, and never an identifier. The trip read has already taken out of its list every
         // cave this reader may not open and every cave they may not place; what is left resolves
@@ -349,9 +350,7 @@ internal static class TripReportDocument
             .ToList();
         var withheld = content.Trip.CavesWithheld;
 
-        var shortfall = withheld == 0 ? null
-            : withheld == 1 ? "1 cave not shown to you"
-            : $"{withheld} caves not shown to you";
+        var shortfall = withheld == 0 ? null : wording.CavesNotShown(withheld);
 
         if (names.Count == 0)
         {
@@ -365,10 +364,10 @@ internal static class TripReportDocument
     /// How many people were underground — people, not rows: somebody who led the trip and
     /// surveyed it is two entries on the roster and one person.
     /// </summary>
-    private static string? People(TripLogDto trip)
+    private static string? People(TripLogDto trip, WriteUpWording wording)
     {
         var people = trip.Proposers.Concat(trip.Participants).Select(x => x.CaverId).Distinct().Count();
-        return people == 0 ? null : people == 1 ? "1 person" : $"{people} people";
+        return people == 0 ? null : wording.People(people);
     }
 
     /// <summary>
@@ -382,20 +381,11 @@ internal static class TripReportDocument
     /// travels with the shape rather than beside it, so no layout can print the position and
     /// leave the warning out.
     /// </remarks>
-    private static string? Sketch(TripLogDto trip)
+    private static string? Sketch(TripLogDto trip, WriteUpWording wording)
     {
-        if (trip.Geom?.ToGeometryOrNull() is not { IsEmpty: false } shape)
-        {
-            return null;
-        }
-
-        var centre = shape.Centroid;
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{shape.GeometryType} of {shape.NumPoints} position(s), centred on "
-            + $"{Math.Abs(centre.Y):F5}° {(centre.Y >= 0 ? "N" : "S")}, "
-            + $"{Math.Abs(centre.X):F5}° {(centre.X >= 0 ? "E" : "W")}. Everyone who may read this "
-            + $"trip sees this shape exactly as drawn, whatever protection the caves it names carry.");
+        return trip.Geom?.ToGeometryOrNull() is { IsEmpty: false } shape
+            ? wording.Position(shape, wording.SketchWarning)
+            : null;
     }
 
     /// <summary>
@@ -408,20 +398,11 @@ internal static class TripReportDocument
     /// people actually park, which can be a few hundred metres from an entrance the reader of
     /// this very document was not told the trip names.
     /// </remarks>
-    private static string? Meeting(TripLogDto trip)
+    private static string? Meeting(TripLogDto trip, WriteUpWording wording)
     {
-        if (trip.MeetingGeom?.ToGeometryOrNull() is not { IsEmpty: false } shape)
-        {
-            return null;
-        }
-
-        var centre = shape.Centroid;
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{shape.GeometryType} of {shape.NumPoints} position(s), centred on "
-            + $"{Math.Abs(centre.Y):F5}° {(centre.Y >= 0 ? "N" : "S")}, "
-            + $"{Math.Abs(centre.X):F5}° {(centre.X >= 0 ? "E" : "W")}. Everyone who may read this "
-            + $"trip sees this position exactly as placed, whatever protection the caves it names carry.");
+        return trip.MeetingGeom?.ToGeometryOrNull() is { IsEmpty: false } shape
+            ? wording.Position(shape, wording.MeetingWarning)
+            : null;
     }
 
     private static string Dates(TripLogDto trip) =>

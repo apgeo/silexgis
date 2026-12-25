@@ -23,7 +23,7 @@ vi.mock('../../api/hooks.ts', () => ({
   useCavingGroups: () => ({ data: [] }),
   // The pane under the record builds an OpenLayers map of its own; what it asks for is proved
   // where it lives, and here it is only required not to interfere with the record above it.
-  useTripLogMap: () => ({ data: undefined }),
+  useCalendarTripMap: () => ({ data: undefined }),
   useCampAreasMap: () => ({ data: undefined }),
   useMapLayers: () => ({ isPending: true, data: undefined }),
 }));
@@ -312,8 +312,11 @@ describe('the calendar record', () => {
     show();
 
     expect(lastParams().includePast).toBeUndefined();
+    expect(lastParams().today).toBeUndefined();
     fireEvent.click(screen.getByTestId('calendar-toggle-past'));
     expect(lastParams().includePast).toBe(false);
+    // Cut at the reader's day, which is the one the list draws its line at.
+    expect(lastParams().today).toBe(dayjs().format('YYYY-MM-DD'));
   });
 
   /**
@@ -447,6 +450,7 @@ describe('the calendar in the address', () => {
       mine: true,
       includePast: false,
       includeCancelled: false,
+      today: dayjs().format('YYYY-MM-DD'),
       sort: '-title',
     });
     // The reading is the agenda's, whose rows have no header to sort by.

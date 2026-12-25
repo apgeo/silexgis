@@ -78,7 +78,7 @@ public static partial class TripLogEndpoints
         TripLog trip;
         try
         {
-            trip = await writes.CreateAsync(intent, ToInput(request), ctx, user.UserId, ct: ct);
+            trip = await writes.CreateAsync(intent, ToInput(request), ctx, user.UserId, TripWriteNotice.Announce, ct);
         }
         catch (TripWriteException e)
         {

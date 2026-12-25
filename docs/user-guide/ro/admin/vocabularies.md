@@ -93,6 +93,10 @@ forme poate fi desenat fiecare obiect al lui și cum este arătat unul protejat.
    siguranță), pornind de la un formular pe care clubul îl descrie o dată.
 3. **Ce [listă de verificare](../features/checklists-and-callout.md)** parcurg turele de acel fel.
 
+   Dacă lista deja setată este una pe care nu ai voie s-o citești, formularul spune că **este setată
+   o listă pe care nu o poți vedea**. Salvarea o lasă la locul ei; ca s-o schimbi, alege altă listă
+   sau bifează căsuța de sub mesaj.
+
 > Schimbarea a ce cere un scop **nu invalidează niciun raport deja scris**.
 
 Înrudit: [Ture](../features/trips.md)

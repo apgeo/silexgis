@@ -832,6 +832,16 @@ public sealed class ResLinkProtectionFloorTests : IAsyncLifetime, IDisposable, I
         ownerSurvey.GetProperty("items").EnumerateArray()
             .Single().GetProperty("id").GetGuid().ShouldBe(surveyedPlain);
 
+        // Several relations at once, and everything but some: the same three links, split.
+        string[] both = ["trip-visited", "trip-surveyed"];
+        await ShouldAgreeWithItsRowsAsync(owner, guarded, both, [], 3);
+        await ShouldAgreeWithItsRowsAsync(owner, guarded, [], ["trip-visited"], 1);
+        await ShouldAgreeWithItsRowsAsync(owner, guarded, [], both, 0);
+
+        // Neither form tells the viewer that links of the guarded cave exist, in rows or in count.
+        await ShouldAgreeWithItsRowsAsync(viewer, guarded, both, [], 0);
+        await ShouldAgreeWithItsRowsAsync(viewer, guarded, [], ["trip-dug"], 0);
+
         // A role nobody used here answers empty rather than refusing — it is a question
         // with an answer, and the answer is none.
         await ShouldAgreeWithItsRowsAsync(owner, guarded, "trip-dug", 0);
@@ -857,6 +867,13 @@ public sealed class ResLinkProtectionFloorTests : IAsyncLifetime, IDisposable, I
             // neither question.
             var revealed = await ShouldAgreeWithItsRowsAsync(viewer, guarded, null, 2);
             revealed.GetRawText().ShouldNotContain(visitedBesideCoordinates.ToString());
+
+            // The link that stays hidden is missing from the count of either form too: three were
+            // recorded, two are shown, and leaving visits out leaves the one survey.
+            await ShouldAgreeWithItsRowsAsync(viewer, guarded, both, [], 2);
+            var butVisits = await ShouldAgreeWithItsRowsAsync(viewer, guarded, [], ["trip-visited"], 1);
+            butVisits.GetProperty("items")[0].GetProperty("id").GetGuid().ShouldBe(surveyedPlain);
+            await ShouldAgreeWithItsRowsAsync(viewer, guarded, [], ["trip-surveyed"], 1);
 
             var revealedVisits = await ShouldAgreeWithItsRowsAsync(viewer, guarded, "trip-visited", 1);
             revealedVisits.GetProperty("items").EnumerateArray()
@@ -1210,11 +1227,17 @@ public sealed class ResLinkProtectionFloorTests : IAsyncLifetime, IDisposable, I
     /// total doubles as the badge, so a filter that reached the rows without reaching the
     /// count (or the other way round) would show a number nothing on the page explains.
     /// </summary>
+    private static Task<JsonElement> ShouldAgreeWithItsRowsAsync(
+        HttpClient client, Guid targetId, string? relation, int expectedTotal, string targetType = "feature") =>
+        ShouldAgreeWithItsRowsAsync(client, targetId, relation is null ? [] : [relation], [], expectedTotal, targetType);
+
     private static async Task<JsonElement> ShouldAgreeWithItsRowsAsync(
-        HttpClient client, Guid targetId, string? relation, int expectedTotal, string targetType = "feature")
+        HttpClient client, Guid targetId, string[] only, string[] except, int expectedTotal,
+        string targetType = "feature")
     {
         var route = $"/api/v1/reslinks/for-target?type={targetType}&id={targetId}"
-            + (relation is null ? string.Empty : $"&relation={Uri.EscapeDataString(relation)}");
+            + string.Concat(only.Select(code => $"&relation={Uri.EscapeDataString(code)}"))
+            + string.Concat(except.Select(code => $"&notRelation={Uri.EscapeDataString(code)}"));
         var panel = await ReadJsonAsync(await client.GetAsync(route));
         var total = panel.GetProperty("totalItems").GetInt32();
         total.ShouldBe(expectedTotal, route);

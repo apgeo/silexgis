@@ -6,6 +6,7 @@ import { Alert, App, Card, Empty, Popconfirm, Spin, Table, Tag, Timeline, Toolti
 import Button from '../Button.tsx';
 import dayjs from 'dayjs';
 import './HistoryPanel.css';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import {
@@ -49,6 +50,11 @@ export interface ServerHistoryRestore {
 /** A row the server does not restore (a trip report): the host composes the write from the old values. */
 export interface ClientHistoryRestore {
   entityType: string;
+  /**
+   * The audited properties this host's write can set. Left out, every one with an old value is
+   * offered; a property the write has no field for would be reported as put back and be unchanged.
+   */
+  properties?: readonly string[];
   onRestore: (event: HistoryEvent, props: string[]) => Promise<void> | void;
 }
 
@@ -210,6 +216,14 @@ function SourceBadge({ event }: { event: HistoryEvent }) {
   );
 }
 
+/**
+ * Who wrote a change. An invitation is only ever written by a person, so one that names nobody is
+ * one whose writer the server withheld, and not a change the system made by itself.
+ */
+const writerOf = (event: HistoryEvent, t: TFunction) =>
+  event.userName ??
+  t(event.entityType === 'TripInvitation' && !event.userId ? 'history.hiddenUser' : 'history.systemUser');
+
 const timeOf = (event: HistoryEvent) => dayjs(event.at).format('YYYY-MM-DD HH:mm');
 
 /** Several events one action wrote: who and when once, with each event's own changes under it. */
@@ -220,7 +234,7 @@ function HistoryGroupItem({ group, restore }: { group: HistoryGroup<HistoryEvent
     <div data-testid="history-change-set">
       <Typography.Text>
         <SourceBadge event={first} />
-        {first.userName ?? t('history.systemUser')}
+        {writerOf(first, t)}
         {' · '}
         <Typography.Text type="secondary">{timeOf(first)}</Typography.Text>
         {' · '}
@@ -261,7 +275,9 @@ function HistoryEventItem({
   const handler = event.action === 'updated'
     ? handlers.find((h) => h.entityType === event.entityType)
     : undefined;
-  const restorable = !handler ? [] : composesItself(handler) ? restorableProps(rows) : serverRestorableProps(rows);
+  const restorable = !handler ? [] : composesItself(handler)
+    ? restorableProps(rows).filter((prop) => handler.properties?.includes(prop) ?? true)
+    : serverRestorableProps(rows);
 
   const doRestore = async (props: string[]) => {
     if (!handler) {
@@ -312,7 +328,7 @@ function HistoryEventItem({
           <>
             {' · '}
             <SourceBadge event={event} />
-            {event.userName ?? t('history.systemUser')}
+            {writerOf(event, t)}
             {' · '}
             <Typography.Text type="secondary">{timeOf(event)}</Typography.Text>
           </>
@@ -357,12 +373,20 @@ function HistoryEventItem({
               render: (_, r) =>
                 r.redacted ? (
                   <Typography.Text type="secondary">
-                    <LockOutlined /> {t('history.hidden')}
+                    <LockOutlined />{' '}
+                    {/* An answer is not a place: the reason for a hidden position is not its reason. */}
+                    {t(event.entityType === 'TripInvitation' ? 'history.hiddenInvitation' : 'history.hidden')}
                   </Typography.Text>
                 ) : (
                   <span>
-                    <Typography.Text delete type="secondary">{shown(r.old)}</Typography.Text>
-                    {' → '}
+                    {/* No earlier value at all, as against an empty one: the server leaves it out
+                        where it may not be told, and drawing "nothing before" would be untrue. */}
+                    {r.old !== undefined && (
+                      <>
+                        <Typography.Text delete type="secondary">{shown(r.old)}</Typography.Text>
+                        {' → '}
+                      </>
+                    )}
                     <Typography.Text>{shown(r.new)}</Typography.Text>
                   </span>
                 ),

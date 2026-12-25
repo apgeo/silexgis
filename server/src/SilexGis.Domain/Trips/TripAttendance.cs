@@ -45,7 +45,7 @@ public static class TripAttendance
     /// <summary>
     /// Every "yes" on the trip, keyed by row, with the place it holds and whether that place is
     /// inside the limit. Rows that are not a yes are absent: somebody who declined holds no place
-    /// and is waiting for nothing.
+    /// and is waiting for nothing. So is a yes whose invitation was withdrawn.
     /// </summary>
     /// <param name="invitations">Every answer about one trip. Anything that is not a yes is ignored.</param>
     /// <param name="maxParticipants">
@@ -72,7 +72,7 @@ public static class TripAttendance
     {
         ArgumentNullException.ThrowIfNull(invitations);
 
-        var yes = InSignUpOrder(invitations.Where(x => x.Response == TripInvitationResponse.Yes));
+        var yes = InSignUpOrder(invitations.Where(x => x.Response == TripInvitationResponse.Yes && x.WithdrawnAt is null));
 
         var remaining = maxParticipants;
         var picked = new HashSet<long>();
@@ -139,7 +139,9 @@ public static class TripAttendance
         ArgumentNullException.ThrowIfNull(invitations);
 
         return [.. invitations
-            .OrderBy(x => x.RespondedAt is null)
+            // Somebody taken off the list is in no order at all, so they stand after everybody in it.
+            .OrderBy(x => x.WithdrawnAt is not null)
+            .ThenBy(x => x.RespondedAt is null)
             .ThenBy(x => x.RespondedAt)
             .ThenBy(x => x.Id)];
     }

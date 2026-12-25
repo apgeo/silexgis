@@ -555,6 +555,8 @@ public sealed class DocumentConversionTests : IAsyncLifetime, IDisposable, IClas
 
         public bool IsConfigured => true;
 
+        public Task<bool> AnswersAsync(CancellationToken ct = default) => Task.FromResult(!Unreachable);
+
         public async Task ConvertToPortableAsync(
             Stream source, string originalName, Stream destination, CancellationToken ct = default)
         {

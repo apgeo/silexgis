@@ -60,8 +60,8 @@ export interface LinksSectionProps {
    * links here as an undifferentiated chip, and a reader cannot tell the repeat from a second
    * link that happens to look the same.
    *
-   * Left out of the count as well as the rows: a heading that counted what it does not show
-   * would be the one number on the page nobody could account for.
+   * Left out by the server, of the count as well as the rows: a heading that counted what it
+   * does not show would be the one number on the page nobody could account for.
    */
   excludeRelations?: readonly string[];
 }
@@ -212,21 +212,14 @@ export default function LinksSection({
   const { data, isError, error, refetch } = useResLinksForTarget(
     entityType,
     entityId,
-    { pageSize: MAX_ROWS },
+    { pageSize: MAX_ROWS, ...(excludeRelations?.length ? { notRelation: [...excludeRelations] } : {}) },
     // A closed section asks for nothing. The count in the header is the one thing that would
     // want the query anyway, and a header nobody has opened does not need it.
     !controlled || open,
   );
 
-  const fetched = data?.items ?? [];
-  const links = excludeRelations?.length
-    ? fetched.filter((link) => !excludeRelations.includes(link.relationType?.code ?? ''))
-    : fetched;
-  // The excluded rows come off the server's total too, so the heading counts what is under it.
-  // Only the rows this page received can be told apart, so a page cut short by paging keeps
-  // whatever it did not receive in the total — which is exactly what the "showing first" line
-  // below exists to say.
-  const total = (data?.totalItems ?? 0) - (fetched.length - links.length);
+  const links = data?.items ?? [];
+  const total = data?.totalItems ?? 0;
   const withheldByPaging = total - links.length;
 
   const addButton = canAdd && (

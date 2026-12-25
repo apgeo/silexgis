@@ -463,6 +463,15 @@ filter with conditions these controls cannot show keeps them, says so, and offer
 them**. A saved filter that is not about features is refused: *"That saved filter is not about
 features."*
 
+**The trip list's Person and Area controls** open on the people and areas most of these trips name.
+Type part of a name to find any other. What is found is counted under the rest of the filter, and
+only people and areas on trips you may read are ever offered. **Show on map** takes the whole filter
+with it: the layer panel says how many of the narrowings have no control on the map, and **Clear
+these** lets go of them.
+
+**Days the wrong way round** — a last day before the first — are never applied. An old link that
+holds such days opens the list without them and says so.
+
 **From the keyboard**, the name in each row of the cave registry, the feature list, the map's
 **In view** list, the trip lists, events, camps and the calendar's table is a link or a button:
 **Tab** reaches it and **Enter** opens it.

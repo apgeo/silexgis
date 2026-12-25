@@ -86,7 +86,7 @@ test.describe('printed cave codes', () => {
     // Clean up: the cave this run made.
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await page.locator('button', { hasText: 'Delete' }).click();
+    await page.getByTestId('cave-delete').click();
     await confirmOk(page, { exact: true });
     await page.waitForURL(/\/caves$/);
   });

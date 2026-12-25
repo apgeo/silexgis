@@ -646,6 +646,289 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         await ExpectShownAsync([.. kept]);
     }
 
+    // ---- write-ups filed again ----------------------------------------------------------------
+
+    /// <summary>
+    /// Filing a trip's or a camp's write-up again makes a second version of the one document, and
+    /// leaves nothing loose in the library. Who reads the trip reads the new version and not the
+    /// earlier one; nor does somebody who may change the trip, who may change the document through
+    /// it. A cave denied to somebody keeps both versions from them.
+    /// </summary>
+    [Fact]
+    public async Task A_write_up_filed_again_is_a_new_version_whose_earlier_one_stays_with_the_document_s_own()
+    {
+        var (trip, camp) = await TripInCampAsync(cave, otherCave);
+        var (editorId, editor) = await UserAsync(GlobalRoles.Viewer, "ted");
+        await MayChangeAsync(editorId, trip, camp);
+
+        foreach (var (route, record) in Reports(trip, camp))
+        {
+            var first = await FileAsync(owner, route);
+            await WaitForExtractionAsync(first.FileId);
+            var second = await FileAsync(owner, route);
+
+            second.DocumentId.ShouldBe(first.DocumentId, route);
+            second.FileId.ShouldNotBe(first.FileId, route);
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+                (await db.Documents.CountAsync(d => d.WriteUpOfId == record)).ShouldBe(1, route);
+                (await db.DocumentVersions.Where(v => v.DocumentId == first.DocumentId)
+                    .OrderBy(v => v.VersionNumber).Select(v => v.IsCurrent).ToListAsync()).ShouldBe([false, true], route);
+                (await db.Attachments.Where(a => a.EntityId == record).Select(a => a.FileId).ToListAsync())
+                    .ShouldBe([second.FileId], route);
+            }
+
+            (await UnfiledAsync(owner)).Count(id => id == first.DocumentId).ShouldBe(1, route);
+            (await StatusAsync(owner, first.FileId)).ShouldBe(HttpStatusCode.OK, route);
+            var history = await ReadJsonAsync(await owner.GetAsync($"/api/v1/files/{second.FileId}/versions"));
+            history.GetArrayLength().ShouldBe(2, route);
+
+            foreach (var (who, client) in new[] { ("bystander", bystander), ("trip editor", editor) })
+            {
+                (await StatusAsync(client, second.FileId)).ShouldBe(HttpStatusCode.OK, $"{who} {route}");
+                (await StatusAsync(client, first.FileId)).ShouldBe(HttpStatusCode.NotFound, $"{who} {route}");
+                (await client.GetAsync($"/api/v1/files/{second.FileId}/versions")).StatusCode
+                    .ShouldBe(HttpStatusCode.Forbidden, $"{who} {route}");
+            }
+
+            // Through the trip they may change the document, and still neither edit nor remove what
+            // they may not open.
+            var dated = new { documentDate = "2026-07-02" };
+            (await editor.PutAsJsonAsync($"/api/v1/files/{second.FileId}", dated)).StatusCode
+                .ShouldBe(HttpStatusCode.OK, route);
+            (await editor.PutAsJsonAsync($"/api/v1/files/{first.FileId}", dated)).StatusCode
+                .ShouldBe(HttpStatusCode.NotFound, route);
+            (await editor.DeleteAsync($"/api/v1/files/{first.FileId}")).StatusCode
+                .ShouldBe(HttpStatusCode.NotFound, route);
+            (await StatusAsync(owner, first.FileId)).ShouldBe(HttpStatusCode.OK, route);
+
+            foreach (var (who, client) in Denied)
+            {
+                (await StatusAsync(client, first.FileId)).ShouldBe(HttpStatusCode.NotFound, $"{who} {route}");
+                (await StatusAsync(client, second.FileId)).ShouldBe(HttpStatusCode.NotFound, $"{who} {route}");
+                (await client.GetAsync($"/api/v1/files/{second.FileId}/versions")).StatusCode
+                    .ShouldBe(HttpStatusCode.NotFound, $"{who} {route}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A cave taken off the trip is still named in the write-up made before. What withholds a
+    /// write-up is read from what the trip names now, so the person the cave is denied to may open
+    /// the new version — and, being able to change the trip, would be handed the earlier one with
+    /// it, by its address and by a search of old versions, were it not kept to the document's own.
+    /// </summary>
+    [Fact]
+    public async Task An_earlier_write_up_naming_a_cave_since_taken_off_the_trip_is_not_opened_through_the_trip()
+    {
+        var (trip, camp) = await TripInCampAsync(cave, otherCave);
+        await MayChangeAsync(deniedViewerId, trip, camp);
+        List<(string Route, Stored Earlier)> filed = [];
+        foreach (var (route, _) in Reports(trip, camp))
+        {
+            var earlier = await FileAsync(owner, route);
+            await WaitForExtractionAsync(earlier.FileId);
+            filed.Add((route, earlier));
+        }
+
+        var edited = await owner.PutWithIfMatchAsync($"/api/v1/trip-logs/{trip}", TripBody("Invented quiet trip", otherCave));
+        edited.StatusCode.ShouldBe(HttpStatusCode.OK, await edited.Content.ReadAsStringAsync());
+
+        foreach (var (route, earlier) in filed)
+        {
+            var now = await FileAsync(owner, route);
+            now.DocumentId.ShouldBe(earlier.DocumentId, route);
+            (await StatusAsync(deniedViewer, now.FileId)).ShouldBe(HttpStatusCode.OK, route);
+            (await StatusAsync(deniedViewer, earlier.FileId)).ShouldBe(HttpStatusCode.NotFound, route);
+
+            // The bytes, the small picture, a page's picture and a page's words each have an address
+            // of their own. Whoever may open the file is handed a signed one; naming the file is not
+            // enough, and no reading that would sign one is given to the person denied the cave.
+            foreach (var part in new[] { "content", "thumbnail", "pages/1/render", "pages/1/text" })
+            {
+                (await deniedViewer.GetAsync($"/api/v1/files/{earlier.FileId}/{part}")).IsSuccessStatusCode
+                    .ShouldBeFalse($"{part} {route}");
+            }
+
+            // Nor can they hang it on the trip they may change and read it there.
+            var hung = await deniedViewer.PostAsJsonAsync(
+                "/api/v1/attachments/",
+                new { fileId = earlier.FileId, entityType = "tripLog", entityId = trip, role = "document", sortOrder = 0 });
+            (await hung.Content.ReadAsStringAsync()).ShouldContain("attachment.file_not_found", Case.Sensitive, route);
+            (await deniedViewer.GetAsync($"/api/v1/files/{now.FileId}/versions")).StatusCode
+                .ShouldBe(HttpStatusCode.Forbidden, route);
+        }
+
+        // Only the earlier texts carry the word the trip's title had then.
+        (await OldVersionsFoundAsync(owner)).ShouldBe(filed.Select(f => f.Earlier.DocumentId), ignoreOrder: true);
+        (await OldVersionsFoundAsync(deniedViewer)).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A write-up somebody has made something else of is not written over: a copy a person sent
+    /// back under the same name, one opened to a wider audience or shared by a rule, one on a
+    /// shelf, in an album or on something else, and one another person filed. The new one is a
+    /// document of its own, and the earlier keeps the version it had.
+    /// </summary>
+    [Fact]
+    public async Task A_write_up_somebody_took_hold_of_is_left_as_it_is_and_a_new_document_is_filed()
+    {
+        var (trip, camp) = await TripInCampAsync(otherCave);
+        foreach (var (route, _) in Reports(trip, camp))
+        {
+            var filer = owner;
+            foreach (var (what, take) in Holds())
+            {
+                var earlier = await FileAsync(owner, route);
+                await take(earlier);
+                filer = what == "filed by somebody else" ? deniedAdministrator : owner;
+                var held = await CurrentFileAsync(earlier.DocumentId);
+
+                var now = await FileAsync(filer, route);
+
+                now.DocumentId.ShouldNotBe(earlier.DocumentId, $"{what} {route}");
+                (await CurrentFileAsync(earlier.DocumentId)).ShouldBe(held, $"{what} {route}");
+                (await CurrentFileAsync(now.DocumentId)).ShouldBe(now.FileId, $"{what} {route}");
+                (await StatusAsync(owner, held)).ShouldBe(HttpStatusCode.OK, $"{what} {route}");
+            }
+        }
+    }
+
+    private IEnumerable<(string What, Func<Stored, Task> Take)> Holds() =>
+    [
+        ("a person's own version", async filed =>
+        {
+            string name;
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                name = await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().StoredFiles
+                    .Where(f => f.Id == filed.FileId).Select(f => f.OriginalName).SingleAsync();
+            }
+
+            using var form = new MultipartFormDataContent
+            {
+                { new ByteArrayContent(Encoding.UTF8.GetBytes($"corrected by hand {Guid.NewGuid():N}")), "file", name },
+            };
+            var sent = await owner.PostAsync($"/api/v1/files/{filed.FileId}/versions", form);
+            sent.StatusCode.ShouldBe(HttpStatusCode.Created, await sent.Content.ReadAsStringAsync());
+        }),
+        ("a wider audience", filed => OpenToEveryAccountAsync(filed.FileId)),
+        ("a rule naming it", filed => AddAsync(new AccessEntry
+        {
+            SubjectKind = AccessSubjectKind.User,
+            SubjectId = deniedViewerId,
+            Effect = AccessEffect.Allow,
+            Domain = AccessDomain.Documents,
+            Actions = AccessAction.Read,
+            ScopeKind = AccessScopeKind.Object,
+            ScopeId = filed.DocumentId,
+        })),
+        ("a shelf", async filed =>
+        {
+            var shelf = await CreatedIdAsync(await deniedAdministrator.PostAsJsonAsync(
+                "/api/v1/cabinets/", new { name = $"Invented shelf {Guid.NewGuid():N}" }));
+            (await deniedAdministrator.PutAsync($"/api/v1/cabinets/{shelf}/documents/{filed.DocumentId}", null))
+                .IsSuccessStatusCode.ShouldBeTrue();
+        }),
+        ("an album", async filed =>
+        {
+            var album = new Album { Title = $"Invented album {Guid.NewGuid():N}", OwnerUserId = ownerId };
+            await AddAsync(album);
+            await AddAsync(new AlbumItem { AlbumId = album.Id, DocumentId = filed.DocumentId });
+        }),
+        ("attached elsewhere", filed => AddAsync(new Attachment
+        {
+            FileId = filed.FileId, FeatureId = otherCave, Role = AttachmentRole.Document,
+        })),
+        ("filed by somebody else", _ => Task.CompletedTask),
+    ];
+
+    private async Task AddAsync(object row)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        db.Add(row);
+        await db.SaveChangesAsync();
+    }
+
+    private static (string Route, Guid Record)[] Reports(Guid trip, Guid camp) =>
+        [($"/api/v1/trip-logs/{trip}/report", trip), ($"/api/v1/expeditions/{camp}/report", camp)];
+
+    /// <summary>A trip about the given caves whose title carries the searched word, in a camp of its own.</summary>
+    private async Task<(Guid Trip, Guid Camp)> TripInCampAsync(params Guid[] caveIds)
+    {
+        var trip = await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/trip-logs/", TripBody($"Invented {nonce}", caveIds)));
+        var camp = await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/expeditions/", new
+        {
+            name = $"Invented camp {marker}",
+            startDate = "2026-07-01",
+            endDate = "2026-07-14",
+            visibility = "authenticated",
+        }));
+        var joined = await owner.PostAsJsonAsync($"/api/v1/expeditions/{camp}/trips", new { tripLogId = trip });
+        joined.StatusCode.ShouldBe(HttpStatusCode.OK, await joined.Content.ReadAsStringAsync());
+        return (trip, camp);
+    }
+
+    private object TripBody(string title, params Guid[] caveIds) => new
+    {
+        title = $"{title} {marker}",
+        tripDate = "2026-07-02",
+        caveIds,
+        participants = new[] { new { newCaverName = $"Invented caver {marker}" } },
+        visibility = "authenticated",
+    };
+
+    /// <summary>Lets somebody change the trip and the camp, and gives them no right over documents.</summary>
+    private async Task MayChangeAsync(Guid userId, Guid trip, Guid camp)
+    {
+        foreach (var (domain, record) in new[] { (AccessDomain.TripLogs, trip), (AccessDomain.Expeditions, camp) })
+        {
+            await AddAsync(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = userId,
+                Effect = AccessEffect.Allow,
+                Domain = domain,
+                Actions = AccessAction.Read | AccessAction.Write,
+                ScopeKind = AccessScopeKind.Object,
+                ScopeId = record,
+            });
+        }
+    }
+
+    /// <summary>The write-up the route files, left with the audience it is given.</summary>
+    private static async Task<Stored> FileAsync(HttpClient client, string route)
+    {
+        var kept = await client.PostAsync(route, null);
+        var payload = await kept.Content.ReadAsStringAsync();
+        kept.StatusCode.ShouldBe(HttpStatusCode.OK, payload);
+        var report = JsonDocument.Parse(payload).RootElement;
+        return new Stored(report.GetProperty("fileId").GetGuid(), report.GetProperty("documentId").GetGuid());
+    }
+
+    private static async Task<HttpStatusCode> StatusAsync(HttpClient client, Guid fileId) =>
+        (await client.GetAsync($"/api/v1/files/{fileId}")).StatusCode;
+
+    private async Task<Guid> CurrentFileAsync(Guid documentId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        return await (from f in db.StoredFiles.AsNoTracking()
+                      join v in db.DocumentVersions.AsNoTracking() on f.DocumentVersionId equals v.Id
+                      where v.DocumentId == documentId && v.IsCurrent
+                      orderby f.CreatedAt, f.Id
+                      select f.Id).FirstAsync();
+    }
+
+    private async Task<List<Guid>> OldVersionsFoundAsync(HttpClient client)
+    {
+        var found = (await ReadJsonAsync(await client.GetAsync($"/api/v1/search?q={nonce}&includeSuperseded=true")))
+            .GetProperty("documents").GetProperty("items");
+        return [.. found.EnumerateArray().Select(i => i.GetProperty("id").GetGuid())];
+    }
+
     // ---- the three forms of the rule ----------------------------------------------------------
 
     /// <summary>

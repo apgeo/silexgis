@@ -21,6 +21,14 @@ public interface IDocumentConverter
     bool IsConfigured { get; }
 
     /// <summary>
+    /// Whether the converter answers right now, asked of the converter itself. False when none is
+    /// configured, and false — never an exception — when it is configured and cannot be reached
+    /// or says it is unwell. Every call asks afresh: how often, and for how long, is the caller's
+    /// decision, made through <paramref name="ct"/>.
+    /// </summary>
+    Task<bool> AnswersAsync(CancellationToken ct = default);
+
+    /// <summary>
     /// Converts the given bytes to a portable document, writing the result to
     /// <paramref name="destination"/>. The source stream is never modified — a conversion
     /// produces a copy beside the original and the stored upload stays exactly as it arrived.

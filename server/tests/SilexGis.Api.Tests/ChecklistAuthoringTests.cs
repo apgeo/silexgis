@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Identity;
 using SilexGis.Infrastructure.Persistence;
@@ -273,7 +274,7 @@ public sealed class ChecklistAuthoringTests : IAsyncLifetime, IDisposable, IClas
     }
 
     [Fact]
-    public async Task Deleting_a_list_leaves_the_purposes_that_named_it_naming_none()
+    public async Task Deleting_a_list_purposes_name_is_asked_about_first_and_then_leaves_them_naming_none()
     {
         var response = await owner.PostAsJsonAsync("/api/v1/checklists", new
         {
@@ -299,7 +300,25 @@ public sealed class ChecklistAuthoringTests : IAsyncLifetime, IDisposable, IClas
             tripTypeId = type.Id;
         }
 
-        (await owner.DeleteAsync($"/api/v1/checklists/{list.Id}")).StatusCode
+        // Sent without a word about the purpose, the delete is refused, and says what it would clear.
+        var use = await ShouldAskAboutUseAsync(owner, $"/api/v1/checklists/{list.Id}");
+        use.GetProperty("tripTypeCount").GetInt32().ShouldBe(1);
+        var purpose = use.GetProperty("tripTypes").EnumerateArray().ShouldHaveSingleItem();
+        purpose.GetProperty("code").GetString().ShouldBe($"cla-{suffix}");
+        purpose.GetProperty("name").GetString().ShouldBe($"Purpose {suffix}");
+
+        // Agreeing to another number is not agreeing to this one: what the caller was shown is not
+        // what the delete would do any more.
+        await ShouldAskAboutUseAsync(owner, $"/api/v1/checklists/{list.Id}?clearsTripTypes=0");
+        await ShouldAskAboutUseAsync(owner, $"/api/v1/checklists/{list.Id}?clearsTripTypes=2");
+        (await owner.GetAsync($"/api/v1/checklists/{list.Id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Somebody who may read the list and not delete it is not told what names it.
+        var notTheirs = await outsider.DeleteAsync($"/api/v1/checklists/{list.Id}?clearsTripTypes=1");
+        notTheirs.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await notTheirs.Content.ReadAsStringAsync()).ShouldNotContain($"cla-{suffix}");
+
+        (await owner.DeleteAsync($"/api/v1/checklists/{list.Id}?clearsTripTypes=1")).StatusCode
             .ShouldBe(HttpStatusCode.NoContent);
 
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -314,6 +333,106 @@ public sealed class ChecklistAuthoringTests : IAsyncLifetime, IDisposable, IClas
             // undeletable because something points at it.
             named.ShouldBeNull();
         }
+    }
+
+    /// <summary>
+    /// A purpose the caller may not read is counted in the question and not named in it: the number
+    /// is what the delete does, the name is somebody else's to give.
+    /// </summary>
+    [Fact]
+    public async Task A_purpose_the_caller_may_not_read_is_counted_and_not_named()
+    {
+        var list = await CreateAsync($"Named out of sight {suffix}", "Permit obtained");
+        await AddPurposeAsync($"clb-{suffix}", list.Id);
+        await AddEntryAsync(ownerId, AccessEffect.Deny, AccessDomain.Taxonomies, AccessAction.Read);
+
+        var answer = await owner.DeleteAsync($"/api/v1/checklists/{list.Id}");
+        var body = await answer.Content.ReadAsStringAsync();
+        answer.StatusCode.ShouldBe(HttpStatusCode.Conflict, body);
+        var use = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("use");
+        use.GetProperty("tripTypeCount").GetInt32().ShouldBe(1);
+        use.GetProperty("tripTypes").GetArrayLength().ShouldBe(0);
+        body.ShouldNotContain($"clb-{suffix}");
+
+        (await owner.DeleteAsync($"/api/v1/checklists/{list.Id}?clearsTripTypes=1")).StatusCode
+            .ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    /// <summary>
+    /// A list shared with one caving group is read by its members and by nobody else, and taking
+    /// the entry away takes the reading away.
+    /// </summary>
+    [Fact]
+    public async Task One_list_is_handed_to_one_caving_group_and_taken_back()
+    {
+        var list = await CreateAsync($"For the club {suffix}", "Permit obtained");
+        var strangerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"cla-str-{suffix}@t.local");
+        using var stranger = await AuthHelper.BearerClientAsync(factory, $"cla-str-{suffix}@t.local");
+        Guid clubId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var club = new CavingGroup { Name = $"Checklist club {suffix}", Slug = $"checklist-club-{suffix}" };
+            var other = new CavingGroup { Name = $"Other club {suffix}", Slug = $"other-club-{suffix}" };
+            db.CavingGroups.AddRange(club, other);
+            await db.SaveChangesAsync();
+            await RosterHelper.AddMemberAsync(db, club.Id, outsiderId);
+            await RosterHelper.AddMemberAsync(db, other.Id, strangerId);
+            clubId = club.Id;
+        }
+
+        await ShouldReadAsMissingAsync(outsider, list.Id);
+
+        var granted = await owner.PutAsJsonAsync($"/api/v1/objects/checklist/{list.Id}/access",
+            Share("cavingGroup", clubId, "read"));
+        granted.StatusCode.ShouldBe(HttpStatusCode.OK, await granted.Content.ReadAsStringAsync());
+
+        (await outsider.GetAsync($"/api/v1/checklists/{list.Id}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await outsider.GetFromJsonAsync<List<ChecklistPayload>>("/api/v1/checklists"))!
+            .ShouldContain(x => x.Id == list.Id);
+        await ShouldReadAsMissingAsync(stranger, list.Id);
+
+        (await owner.PutAsJsonAsync($"/api/v1/objects/checklist/{list.Id}/access",
+            new { entries = Array.Empty<object>() })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await ShouldReadAsMissingAsync(outsider, list.Id);
+    }
+
+    /// <summary>
+    /// Somebody handed every right over one list and denied reading it can do nothing to it, and is
+    /// answered as though it were not there.
+    /// </summary>
+    [Fact]
+    public async Task A_person_denied_reading_a_list_cannot_write_delete_or_share_it()
+    {
+        var list = await CreateAsync($"Kept from one {suffix}", "Permit obtained");
+        const string everything = "read, write, delete, managePermissions";
+        object Entry(string effect, string actions) => new
+        {
+            subjectKind = "user", subjectId = outsiderId, effect, actions, scopeKind = "object",
+        };
+
+        async Task ShareAsync(params object[] entries)
+        {
+            var saved = await owner.PutAsJsonAsync($"/api/v1/objects/checklist/{list.Id}/access", new { entries });
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+        }
+
+        // The rights alone admit every act, so what refuses them below is the denied reading.
+        await ShareAsync(Entry("allow", everything));
+        (await outsider.PutAsJsonAsync($"/api/v1/checklists/{list.Id}", Body("Reworded", [(null, "Permit obtained")])))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await outsider.GetAsync($"/api/v1/objects/checklist/{list.Id}/access")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        await ShareAsync(Entry("allow", everything), Entry("deny", "read"));
+        await ShouldReadAsMissingAsync(outsider, list.Id);
+        (await outsider.PutAsJsonAsync($"/api/v1/checklists/{list.Id}", Body("Taken over", [(null, "Permit obtained")])))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await outsider.PutAsJsonAsync($"/api/v1/objects/checklist/{list.Id}/access",
+            new { entries = Array.Empty<object>() })).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await outsider.DeleteAsync($"/api/v1/checklists/{list.Id}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        var after = await owner.GetFromJsonAsync<ChecklistPayload>($"/api/v1/checklists/{list.Id}");
+        after!.Title.ShouldBe("Reworded");
     }
 
     public ValueTask DisposeAsync()
@@ -515,6 +634,63 @@ public sealed class ChecklistAuthoringTests : IAsyncLifetime, IDisposable, IClas
         });
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         return (await created.Content.ReadFromJsonAsync<ChecklistPayload>())!;
+    }
+
+    /// <summary>
+    /// A list this caller may not read is answered in every byte as one that was never there.
+    /// </summary>
+    private static async Task ShouldReadAsMissingAsync(HttpClient client, Guid id)
+    {
+        var hidden = await client.GetAsync($"/api/v1/checklists/{id}");
+        var missing = await client.GetAsync($"/api/v1/checklists/{Guid.CreateVersion7()}");
+        hidden.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        Said(await hidden.Content.ReadAsStringAsync()).ShouldBe(Said(await missing.Content.ReadAsStringAsync()));
+
+        // Everything but the request's own trace id, which differs between any two answers.
+        static string Said(string body) => string.Join('\n', System.Text.Json.JsonDocument.Parse(body)
+            .RootElement.EnumerateObject()
+            .Where(p => p.Name is not "traceId" and not "instance")
+            .Select(p => $"{p.Name}={p.Value.GetRawText()}"));
+    }
+
+    private static async Task<System.Text.Json.JsonElement> ShouldAskAboutUseAsync(HttpClient client, string route)
+    {
+        var answer = await client.DeleteAsync(route);
+        var body = await answer.Content.ReadAsStringAsync();
+        answer.StatusCode.ShouldBe(HttpStatusCode.Conflict, body);
+        var problem = System.Text.Json.JsonDocument.Parse(body).RootElement;
+        problem.GetProperty("code").GetString().ShouldBe("checklist.in_use");
+        return problem.GetProperty("use");
+    }
+
+    private static object Share(string subjectKind, Guid subjectId, string actions) => new
+    {
+        entries = new[] { new { subjectKind, subjectId, effect = "allow", actions, scopeKind = "object" } },
+    };
+
+    private async Task AddPurposeAsync(string code, Guid checklistId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        db.TripTypes.Add(new TripType { Code = code, Name = $"Purpose {code}", DefaultChecklistId = checklistId });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task AddEntryAsync(Guid userId, AccessEffect effect, AccessDomain domain, AccessAction actions)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        db.AccessEntries.Add(new AccessEntry
+        {
+            SubjectKind = AccessSubjectKind.User,
+            SubjectId = userId,
+            Effect = effect,
+            Domain = domain,
+            Actions = actions,
+            ScopeKind = AccessScopeKind.All,
+        });
+        await db.SaveChangesAsync();
     }
 
     private static object Body(string title, (Guid? Id, string Text)[] lines) => new

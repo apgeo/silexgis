@@ -57,7 +57,25 @@ internal sealed class WhiteboxServiceHarness : IAsyncDisposable, IHttpClientFact
     HttpClient IHttpClientFactory.CreateClient(string name) => Client();
 
     /// <summary>What is left in the work directory: nothing, once every run has ended.</summary>
-    public IReadOnlyList<string> Leftovers() => Directory.EnumerateFileSystemEntries(WorkDir).ToList();
+    /// <remarks>
+    /// The service removes a run's directory after the last byte of its answer has gone out, so a
+    /// caller holding the whole answer may look a moment too early: what is there is given a few
+    /// seconds to go, and whatever stays is returned.
+    /// </remarks>
+    public IReadOnlyList<string> Leftovers()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            var left = Directory.EnumerateFileSystemEntries(WorkDir).ToList();
+            if (left.Count == 0 || DateTime.UtcNow >= deadline)
+            {
+                return left;
+            }
+
+            Thread.Sleep(25);
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {

@@ -223,7 +223,8 @@ public static class EventSeriesEndpoints
             var ids = rows.Where(x => EventKinds.AcceptsResponses(x.Kind)).Select(x => x.Id).ToList();
             var answers = ids.Count == 0
                 ? 0
-                : await db.TripInvitations.CountAsync(x => x.EventId != null && ids.Contains(x.EventId.Value), ct);
+                : await db.TripInvitations.CountAsync(
+                    x => x.EventId != null && x.WithdrawnAt == null && ids.Contains(x.EventId.Value), ct);
             if (answers > 0)
             {
                 return ApiProblems.Conflict(

@@ -9,6 +9,7 @@ using SilexGis.Domain.Entities;
 using SilexGis.Domain.Geo;
 using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Settings;
+using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Persistence;
@@ -175,6 +176,15 @@ public static class HistoryEndpoints
             db, ctx, parsed.Select(x => (x.Row.EntityType, x.Changes)), ct);
         var peopleHidden = !CaverDirectory.MayReadPeople(ctx);
 
+        // The answers a trip's or an event's own list would show this caller now, which is what its
+        // timeline may repeat to somebody who does not run it.
+        List<TripInvitation> invitations = mayWriteSubject || !parsed.Any(x => x.Row.EntityType == nameof(TripInvitation))
+            ? []
+            : await db.TripInvitations.AsNoTracking()
+                .Where(x => x.TripLogId == entityId || x.EventId == entityId)
+                .ToListAsync(ct);
+        invitations.RemoveAll(x => !TripInvitationDisclosure.IsOnTheListFor(x, mayWriteSubject));
+
         var items = parsed.Select(r =>
         {
             var governing = GoverningFeatureId(r.Row);
@@ -184,11 +194,17 @@ public static class HistoryEndpoints
                     new FeatureAssociation(governing, carriesOwnPosition.Contains(r.Row.EntityId!)),
                     exactViewOfTarget: !governingHidden,
                     revealAssociations);
+            var isInvitation = r.Row.EntityType == nameof(TripInvitation);
+            var onTheList = isInvitation ? InvitationOf(r.Row, r.Changes, invitations) : null;
             var (changes, redacted) = HistoryProtection.Redact(
                 r.Row.EntityType!, r.Changes, governingHidden, hidden.Contains, associationHidden,
-                mayWriteSubject, peopleHidden, id => !readableMembers.Contains(id));
+                mayWriteSubject, peopleHidden, id => !readableMembers.Contains(id), onTheList);
+
+            // People answer for themselves, so whoever wrote a change of an invitation is usually
+            // the person it is about: where the invitation is withheld, so is the writer.
+            var writerHidden = isInvitation && onTheList is null && !mayWriteSubject;
             return new HistoryEventDto(
-                r.Row.Id, r.Row.At, r.Row.UserId, r.UserName, r.Row.Action,
+                r.Row.Id, r.Row.At, writerHidden ? null : r.Row.UserId, writerHidden ? null : r.UserName, r.Row.Action,
                 r.Row.EntityType!, r.Row.EntityId!,
                 changes is null ? null : JsonSerializer.SerializeToElement(changes),
                 [.. redacted],
@@ -201,9 +217,9 @@ public static class HistoryEndpoints
     }
 
     /// <summary>
-    /// Whether the caller may change the entity a timeline is about — asked only of the entity
-    /// types that hold a part told to a narrower audience than the row itself, and answered
-    /// "no" for every other, which is what the redaction reads as "withhold nothing extra".
+    /// Whether the caller may change the entity a timeline is about, by the same check its own write
+    /// routes make — asked of trips, club events and camps, and answered "no" for every other, which
+    /// is what the redaction reads as "show nothing extra".
     /// </summary>
     private static async Task<bool> MayWriteSubjectAsync(
         SilexGisDbContext db,
@@ -211,16 +227,32 @@ public static class HistoryEndpoints
         AccessContext ctx,
         string? entityType,
         Guid? entityId,
-        CancellationToken ct)
+        CancellationToken ct) =>
+        entityId is { } id
+        && RouteEnums.TryParse<AttachedEntityType>(entityType, out var type)
+        && type is AttachedEntityType.TripLog or AttachedEntityType.Event or AttachedEntityType.Expedition
+        && await FileAccessRules.CanWriteEntityAsync(db, access, ctx, type, id, ct);
+
+    /// <summary>
+    /// The invitation one history row is about, among those standing on this trip or event, or null
+    /// when it is no longer there.
+    /// </summary>
+    /// <remarks>
+    /// Found by its key, and for the row that records its creation by the person it names: that row
+    /// is written before the database has numbered the invitation, so it carries no usable key.
+    /// </remarks>
+    private static TripInvitation? InvitationOf(
+        AuditEntry row, JsonObject? changes, IReadOnlyCollection<TripInvitation> standing)
     {
-        if (entityId is not { } id
-            || !string.Equals(entityType, nameof(TripLog), StringComparison.OrdinalIgnoreCase))
+        if (long.TryParse(row.EntityId, out var key) && key > 0)
         {
-            return false;
+            return standing.FirstOrDefault(x => x.Id == key);
         }
 
-        var trip = await db.TripLogs.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
-        return trip is not null && (await access.DecideAsync(ctx, AccessAction.Write, trip, ct)).Allowed;
+        return changes?[nameof(TripInvitation.CaverId)]?["new"] is JsonValue value
+            && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var caverId)
+                ? standing.FirstOrDefault(x => x.CaverId == caverId)
+                : null;
     }
 
     /// <summary>

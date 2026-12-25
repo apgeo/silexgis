@@ -50,7 +50,6 @@ public static class CalendarEndpoints
     private const int MaxWindowDays = 400;
 
     private const string WindowRequiredCode = "calendar.window_required";
-    private const string WindowInvertedCode = "calendar.window_inverted";
     private const string WindowTooWideCode = "calendar.window_too_wide";
     private const string SourceInvalidCode = "calendar.source_invalid";
     private const string KindInvalidCode = "calendar.kind_invalid";
@@ -110,8 +109,8 @@ public static class CalendarEndpoints
     /// been.
     /// </param>
     /// <param name="includePast">
-    /// When false, the window is narrowed to begin no earlier than today. Days are the rows' own
-    /// calendar days and today is read in UTC, which is the only clock this application stores.
+    /// When false, the window is narrowed to begin no earlier than today — the caller's, where
+    /// <paramref name="today"/> says which day that is, and the server's own in UTC otherwise.
     /// </param>
     /// <param name="includeCancelled">
     /// When false, rows called off are left out. They are in by default, and that is a decision:
@@ -124,6 +123,10 @@ public static class CalendarEndpoints
     /// identifier — rows sharing a day are ordinary, and an order that does not separate them
     /// lets the same row move between answers as the database chooses.
     /// </param>
+    /// <param name="today">
+    /// Which calendar day it is where the caller is, so that "not before today" cuts where the
+    /// caller's own page draws today. Refused when it is more than a day from the server's.
+    /// </param>
     private static async Task<Results<Ok<CalendarResultDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(
         DateOnly? from,
         DateOnly? to,
@@ -135,6 +138,7 @@ public static class CalendarEndpoints
         bool? includePast,
         bool? includeCancelled,
         string? sort,
+        DateOnly? today,
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
@@ -155,10 +159,14 @@ public static class CalendarEndpoints
                 WindowRequiredCode, "Both 'from' and 'to' are required.");
         }
 
-        if (windowEnd < windowStart)
+        if (DateWindows.Refusal(windowStart, windowEnd) is { } inverted)
         {
-            return ApiProblems.BadRequest(
-                WindowInvertedCode, "'to' falls before 'from'.");
+            return inverted;
+        }
+
+        if (CallerDay.Resolve(today, DateTimeOffset.UtcNow, out var callerDay) is { } notToday)
+        {
+            return notToday;
         }
 
         // Counted in days rather than in rows, and refused rather than clamped: a caller who
@@ -216,7 +224,7 @@ public static class CalendarEndpoints
         }
 
         var effectiveStart = includePast == false
-            ? Max(windowStart, DateOnly.FromDateTime(DateTime.UtcNow))
+            ? Max(windowStart, callerDay)
             : windowStart;
 
         // Every read below — each source's count and each source's rows — is taken from one
@@ -235,43 +243,17 @@ public static class CalendarEndpoints
 
         if (sourceFilter is null || sourceFilter.Contains(CalendarSource.TripLog))
         {
-            // The reader's own visibility, unconditionally and first. Everything below narrows
-            // what is left of it and nothing below can widen it, which is what keeps a calendar
-            // from becoming a second door onto rows their owner's page would not open.
-            var trips = db.TripLogs.AsNoTracking().VisibleTo(ctx, AccessDomain.TripLogs);
-
-            // The membership rule sits here, after that walk, and it is a display rule: it
-            // decides what a calendar shows, never what anybody may read. A draft is kept off
-            // the calendar and stays exactly as readable as it was — on its own page, on the
-            // trip list, in search — because who may read a row is settled by its visibility and
-            // its access entries alone, and a second rule answering that question is how the two
-            // come to disagree.
-            trips = trips.Where(x => ShownStates.Contains(x.State));
-
-            trips = trips.OverlappingDays(x => x.TripDate, x => x.TripDateEnd, effectiveStart, windowEnd);
-
-            if (stateFilter is { } wantedTripState)
-            {
-                trips = trips.Where(x => x.State == wantedTripState);
-            }
-
-            if (includeCancelled == false)
-            {
-                trips = trips.Where(x => x.State != ActivityState.Cancelled);
-            }
-
-            // A group's calendar means the trips that group is running, which is what the
-            // organising column records — not the audience the trip is bound to.
-            if (cavingGroupId is { } tripGroup)
-            {
-                trips = trips.Where(x => x.OrganizingCavingGroupId == tripGroup);
-            }
-
-            if (mine == true)
-            {
-                var onThese = TripAudience.TripIdsTheAccountIsOn(db, user.UserId);
-                trips = trips.Where(x => onThese.Contains(x.Id));
-            }
+            var trips = CalendarTrips.Shown(
+                    db,
+                    ctx,
+                    new CalendarTripAsk(
+                        effectiveStart,
+                        windowEnd,
+                        stateFilter,
+                        includeCancelled != false,
+                        cavingGroupId,
+                        mine == true ? user.UserId : null))
+                .AsNoTracking();
 
             // Counted over the narrowed, already-visibility-filtered query and nothing wider, so
             // the figure describes this caller's answer rather than the table behind it. A count

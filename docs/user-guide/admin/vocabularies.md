@@ -92,6 +92,10 @@ Related: [Features](../features/surface-features.md)
 3. **Which [checklist](../features/checklists-and-callout.md)** trips of that kind work
    through.
 
+   If the list already set is one you may not read, the form says that **a checklist is set that
+   you cannot see**. Saving leaves it in place; choose another list, or tick the box under the
+   message, to change that.
+
 > Changing what a purpose asks for **does not invalidate a single report already written**.
 
 Related: [Trips](../features/trips.md)

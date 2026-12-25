@@ -13,6 +13,7 @@ import {
 import { sharesKeepingVersion } from '../readingVersion.ts';
 import type { ActivityState, EventListParams } from './types.ts';
 import { queryKeys } from './queryKeys.ts';
+import { withCallerDay } from './callerDay.ts';
 import type { TripInvitationAnswer } from './trips.ts';
 
 export type EventInvitationInfo = components['schemas']['EventInvitationDto'];
@@ -123,7 +124,7 @@ export function useSelectForEvent() {
 }
 
 /**
- * Takes somebody off an event's list entirely, answer and all. For a person put on it by mistake —
+ * Takes somebody off an event's list, which the row records. For a person put on it by mistake —
  * recording a "no" in their name instead would be writing down words they never said.
  */
 export function useRemoveEventInvitation() {
@@ -156,7 +157,8 @@ export type EventRecurrenceFrequency = NonNullable<
 export function useEvents(params: EventListParams = {}) {
   return useQuery({
     queryKey: queryKeys.events(params),
-    queryFn: () => unwrap(api.GET('/api/v1/events', { params: { query: params } })),
+    queryFn: () =>
+      withCallerDay(params, (query) => unwrap(api.GET('/api/v1/events', { params: { query } }))),
     // Paging or retyping a filter keeps the rows on screen while the next answer arrives, rather
     // than emptying the table under whoever is reading it.
     placeholderData: keepPreviousData,

@@ -115,7 +115,7 @@ export default function EventResponsesTab({
   const onRemove = async (caverId: string) => {
     try {
       await remove.mutateAsync({ eventId: event.id, caverId });
-      message.success(t('common.deleted'));
+      message.success(t('events.responses.removed'));
     } catch (e) {
       failed(e);
     }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Http.HttpResults;
-using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 
-namespace SilexGis.Api.Features.TripLogs;
+namespace SilexGis.Api.Common;
 
 /// <summary>
 /// Reads the trip listing's query string into a filter, refusing a word it does not know.
@@ -44,9 +43,8 @@ internal static class TripListQuery
     public const string AreaInvalidCode = "trip_log.area_invalid";
 
     /// <summary>
-    /// How many identifiers one facet may name. The two facets that take them each cost a
-    /// separate gated read per value — the roster's own rule for a person, the containment walk
-    /// for an area — so an unbounded list is an unbounded number of statements. Fifty is what the
+    /// How many identifiers one facet may name. A person costs a gated read of their own and an
+    /// area widens the containment walk, so an unbounded list is an unbounded amount of work. Fifty is what the
     /// panel offers, so a filter a reader can build stays well inside it and only a hand-written
     /// address reaches the bound at all.
     /// </summary>
@@ -85,7 +83,11 @@ internal static class TripListQuery
         out ProblemHttpResult? problem)
     {
         filter = null!;
-        problem = null;
+        problem = DateWindows.Refusal(from, to);
+        if (problem is not null)
+        {
+            return false;
+        }
 
         if (!TryIds(participantIds, ParticipantInvalidCode, out var participants, out problem)
             || !TryIds(areaIds, AreaInvalidCode, out var areas, out problem))

@@ -279,6 +279,7 @@ internal static class TripReportEndpoints
         IDocumentWriter writer,
         ContentIntake intake,
         UploadIngestService ingest,
+        DocumentWriteService documents,
         IFileStore fileStore,
         ITripTrackingJournal tracking,
         ITripSurveyStations surveyStations,
@@ -346,57 +347,71 @@ internal static class TripReportEndpoints
         using var bytes = new MemoryStream(built.Bytes!);
         var content = await intake.FromStreamAsync(bytes, built.FileName!, writer.ContentType, ct);
 
-        // Allowed to be a duplicate on purpose: the document is built from fixed metrics and is
-        // byte-identical when nothing about the trip changed, and regenerating an unchanged
-        // write-up must file a report rather than quietly refuse one.
-        var outcome = await ingest.RecordAsync(
-            content,
-            built.FileName!,
-            ctx,
-            new UploadDestination(
-                AttachEntityType: AttachedEntityType.TripLog,
-                AttachEntityId: id,
-                AttachRole: AttachmentRole.Report),
-            null,
-            allowDuplicate: true,
-            ct);
-
-        if (outcome.Outcome != UploadItemOutcome.Stored || outcome.Content is null)
+        // The next version of the write-up filed before, where that is still only ours to replace;
+        // a document of its own otherwise. Its earlier versions go on saying what they said, so who
+        // may open them is decided where every file is, and not by who may change the trip.
+        var filed = await GeneratedWriteUps.FileAsNextVersionAsync(
+            db, documents, id, ctx.UserId, await GeneratedOnAsync(db, id, ct), content, ct);
+        if (filed is null)
         {
-            // Bytes land before the write path decides whether they belong to a document at all;
-            // anything that did not become one takes its bytes back out.
-            await fileStore.DeleteAsync(content.StoragePath, CancellationToken.None);
-            return ApiProblems.BadRequest(
-                "trip_log.report_not_stored", outcome.Reason ?? "The report could not be stored.");
+            // Allowed to be a duplicate on purpose: the document is built from fixed metrics and is
+            // byte-identical when nothing about the trip changed, and regenerating an unchanged
+            // write-up must file a report rather than quietly refuse one.
+            var outcome = await ingest.RecordAsync(
+                content,
+                built.FileName!,
+                ctx,
+                new UploadDestination(
+                    AttachEntityType: AttachedEntityType.TripLog,
+                    AttachEntityId: id,
+                    AttachRole: AttachmentRole.Report),
+                null,
+                allowDuplicate: true,
+                ct);
+
+            if (outcome.Outcome != UploadItemOutcome.Stored || outcome.Content is null)
+            {
+                // Bytes land before the write path decides whether they belong to a document at all;
+                // anything that did not become one takes its bytes back out.
+                await fileStore.DeleteAsync(content.StoragePath, CancellationToken.None);
+                return ApiProblems.BadRequest(
+                    "trip_log.report_not_stored", outcome.Reason ?? "The report could not be stored.");
+            }
+
+            filed = outcome.Content;
         }
+
+        GeneratedWriteUps.MarkVersion(db, filed);
 
         // Only what this endpoint produced before. A club's own written report sits in the same
         // slot, and it is reachable through the trip and nowhere else — taking it off the trip
         // would leave nobody but whoever uploaded it able to find it again, silently, because
         // somebody else generated a write-up.
-        var inSlot = await (
-            from attachment in db.Attachments
-            join file in db.StoredFiles on attachment.FileId equals file.Id
-            where attachment.EntityType == AttachedEntityType.TripLog
-                && attachment.EntityId == id
-                && attachment.Role == AttachmentRole.Report
-                && attachment.FileId != outcome.Content.File.Id
-            select new { Attachment = attachment, file.OriginalName })
-            .ToListAsync(ct);
-        var superseded = inSlot
-            .Where(row => TripReportNaming.IsGenerated(id, row.OriginalName))
-            .Select(row => row.Attachment)
-            .ToList();
+        var superseded = (await GeneratedOnAsync(db, id, ct)).Where(a => a.FileId != filed.File.Id).ToList();
 
         // Taken off the trip and kept: the document stays with whoever holds it, and goes on
         // saying which trip it is of, because it still describes the caves that trip names.
         await GeneratedWriteUps.MarkAsync(
-            db, id, [outcome.Content.File.Id, .. superseded.Select(a => a.FileId)], ct);
+            db, id, [filed.File.Id, .. superseded.Select(a => a.FileId)], ct);
         db.Attachments.RemoveRange(superseded);
         await db.SaveChangesAsync(ct);
 
         return TypedResults.Ok(new TripReportSavedDto(
-            outcome.DocumentId ?? Guid.Empty, outcome.Content.File.Id, built.FileName!));
+            filed.Version.DocumentId, filed.File.Id, built.FileName!));
+    }
+
+    /// <summary>The write-ups this route filed on the trip and that hang there now, tracked.</summary>
+    private static async Task<List<Attachment>> GeneratedOnAsync(SilexGisDbContext db, Guid tripId, CancellationToken ct)
+    {
+        var inSlot = await (
+            from attachment in db.Attachments
+            join file in db.StoredFiles on attachment.FileId equals file.Id
+            where attachment.EntityType == AttachedEntityType.TripLog
+                && attachment.EntityId == tripId
+                && attachment.Role == AttachmentRole.Report
+            select new { Attachment = attachment, file.OriginalName })
+            .ToListAsync(ct);
+        return [.. inSlot.Where(row => TripReportNaming.IsGenerated(tripId, row.OriginalName)).Select(row => row.Attachment)];
     }
 
     /// <summary>The bytes of a write-up, or the refusal the trip's own read would have given.</summary>
@@ -622,10 +637,15 @@ internal static class TripReportEndpoints
             return new BuiltReport(null, null, ApiProblems.NotFound("trip_log.not_found"));
         }
 
+        // The language of the document's own words, and of the shipped layout's where the club has
+        // chosen none: the filer's for the kept copy, the downloader's for a download.
+        var language = await ReadingLanguage.ForAccountAsync(db, user.UserId, acceptLanguage, ct);
+
         // Which layout the document is written in. A layout that was named and is not there is a
         // refusal rather than a quiet fall back to another one: somebody asking for the club's
         // bulletin layout and being handed the shipped one would not be told.
-        var body = await ReportTemplateReads.BodyForAsync(db, templateId, ReportTemplateKind.Trip, trip.TripTypeId, ct);
+        var body = await ReportTemplateReads.BodyForAsync(
+            db, templateId, ReportTemplateKind.Trip, trip.TripTypeId, language, ct);
         if (body is null)
         {
             return new BuiltReport(null, null, ApiProblems.NotFound(ReportTemplateReads.NotFoundCode));
@@ -637,7 +657,8 @@ internal static class TripReportEndpoints
         var read = ReportTemplateFormat.Parse(body, ReportTemplateKind.Trip);
         var parts = read.Ok
             ? read.Parts
-            : ReportTemplateFormat.Parse(ReportTemplateFormat.Default, ReportTemplateKind.Trip).Parts;
+            : ReportTemplateFormat.Parse(
+                ReportTemplateFormat.DefaultFor(ReportTemplateKind.Trip, language), ReportTemplateKind.Trip).Parts;
 
         if (formatRefusal?.Invoke() is { } unwanted)
         {
@@ -709,12 +730,6 @@ internal static class TripReportEndpoints
             ? await surveyStations.ReadAsync(id, reading, ct)
             : null;
 
-        // Only a document with lines of its own has anything to word, so only such a document
-        // asks which language they are in. Both the journal and the station list have them.
-        var language = journal is null && stations is null
-            ? null
-            : await ReadingLanguage.ForAccountAsync(db, user?.UserId, acceptLanguage, ct);
-
         var content = new TripReportContent(
             dto,
             tripType?.Name,
@@ -728,10 +743,8 @@ internal static class TripReportEndpoints
             language,
             stations);
 
-        // Named for whoever the file is for, in their language: the filer's for the kept copy, the
-        // downloader's for a download. The date is the trip's, not the day the file was made.
-        var nameLanguage = language ?? await ReadingLanguage.ForAccountAsync(db, user?.UserId, acceptLanguage, ct);
-        var fileName = TripReportNaming.FileName(id, trip.Title, trip.TripDate, nameLanguage, writer.Extension);
+        // Named in the same language. The date is the trip's, not the day the file was made.
+        var fileName = TripReportNaming.FileName(id, trip.Title, trip.TripDate, language, writer.Extension);
         return new BuiltReport(writer.Write(TripReportDocument.Blocks(content, parts)), fileName, null);
     }
 
@@ -772,11 +785,11 @@ internal static class TripReportEndpoints
     /// </summary>
     /// <remarks>
     /// The page says the language its reader has chosen on every request, a download included.
-    /// It is one of two things the journal's wording is picked by — the other is the language the
-    /// account has stored, asked when this names none this application writes — and the order
+    /// It is one of two things the document's own words are picked by — the other is the language
+    /// the account has stored, asked when this names none this application writes — and the order
     /// between them is the one a notification's wording is picked by, kept where both ask it.
-    /// Only the journal's own lines follow it: everything else a write-up says in fixed words is
-    /// the layout's, and a club writes its layout in the language it circulates in.
+    /// The shipped layout follows it too. A layout a club stored does not: its headings and labels
+    /// are the club's words, in the language it circulates in.
     /// </remarks>
     private static string? LanguageOf(HttpRequest request) =>
         request.Headers.AcceptLanguage.ToString();

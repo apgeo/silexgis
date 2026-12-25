@@ -72,6 +72,74 @@ describe('HistoryPanel', () => {
     expect(onRestore).toHaveBeenCalledWith(events[0], ['Description']);
   });
 
+  it('draws an answer whose earlier value was withheld without inventing one, and hides the writer it was not told', () => {
+    const before = events;
+    events = [
+      {
+        ...before[0],
+        id: 5,
+        entityType: 'TripInvitation',
+        changes: { Response: { new: 'yes' } } as unknown as HistoryEvent['changes'],
+        redactedProperties: ['Note'],
+      },
+      {
+        ...before[0],
+        id: 4,
+        userName: null,
+        entityType: 'TripInvitation',
+        changes: null,
+        redactedProperties: ['CaverId'],
+      },
+    ];
+    try {
+      const { container } = render(
+        <App>
+          <HistoryPanel entityType="tripLog" entityId="t1" />
+        </App>,
+      );
+      expect(screen.getByText('yes')).toBeInTheDocument();
+      // No arrow from an empty value: that would say there was nothing before.
+      expect(container.textContent).not.toContain('→');
+      expect(screen.queryByText(/protected location/)).toBeNull();
+      expect(container.textContent).not.toContain('System');
+      expect(screen.getAllByText(/Not shown to you/).length).toBeGreaterThanOrEqual(3);
+    } finally {
+      events = before;
+    }
+  });
+
+  it('offers back only the properties a host says its write can set', () => {
+    const before = events;
+    events = [
+      {
+        ...before[0],
+        entityType: 'Expedition',
+        changes: {
+          Name: { old: 'Old name', new: 'New name' },
+          State: { old: 'draft', new: 'planned' },
+        } as unknown as HistoryEvent['changes'],
+      },
+    ];
+    try {
+      const onRestore = vi.fn(() => Promise.resolve());
+      render(
+        <App>
+          <HistoryPanel
+            entityType="expedition"
+            entityId="x1"
+            restore={{ entityType: 'Expedition', properties: ['Name'], onRestore }}
+          />
+        </App>,
+      );
+      const buttons = screen.getAllByLabelText('Restore this value');
+      expect(buttons).toHaveLength(1);
+      fireEvent.click(buttons[0]);
+      expect(onRestore).toHaveBeenCalledWith(events[0], ['Name']);
+    } finally {
+      events = before;
+    }
+  });
+
   it('words the entry for roster times taken from the tracking log, instead of printing its keys', () => {
     // That entry is the record of an act, not of fields that changed: it has no earlier
     // values, and its members are the act's facts. Drawn as a table of changes it read

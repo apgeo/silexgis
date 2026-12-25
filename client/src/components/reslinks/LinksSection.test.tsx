@@ -18,12 +18,15 @@ let panel: PanelPage = { items: [], page: 1, pageSize: 50, totalItems: 0 };
 /** What the read of the links failed with, when a test makes it fail. */
 let linksFailure: unknown;
 const deleteLink = vi.fn();
+const askedFor = vi.fn();
 
 vi.mock('../../api/hooks.ts', () => ({
-  useResLinksForTarget: () =>
-    linksFailure === undefined
+  useResLinksForTarget: (_type: string, _id: string, params: unknown) => {
+    askedFor(params);
+    return linksFailure === undefined
       ? { data: panel, isError: false, error: null, refetch: vi.fn() }
-      : { data: undefined, isError: true, error: linksFailure, refetch: vi.fn() },
+      : { data: undefined, isError: true, error: linksFailure, refetch: vi.fn() };
+  },
   useMe: () => ({ data: { id: 'me' } }),
   useMyPermissionGroups: () => ({ data: [] }),
   useDeleteResLink: () => ({ mutateAsync: deleteLink, isPending: false }),
@@ -119,6 +122,7 @@ describe('LinksSection', () => {
     panel = { items: [], page: 1, pageSize: 50, totalItems: 0 };
     linksFailure = undefined;
     deleteLink.mockReset().mockResolvedValue(undefined);
+    askedFor.mockReset();
   });
 
   // Renders are not torn down between cases here, and several of these assert on absence.
@@ -157,25 +161,19 @@ describe('LinksSection', () => {
     expect(screen.queryByText('Other thing')).not.toBeInTheDocument();
   });
 
-  // A page that draws a designed field per role hands those codes over, and the rows are
-  // dropped from the count as well as the list: a heading that counted rows it does not show
-  // is the one number on such a page nobody can account for.
-  it('leaves out the relations the page draws elsewhere, and does not count them', () => {
-    show(
-      3,
-      [
-        roleLink('r1', 'trip-visited', 'A cave the trip visited'),
-        roleLink('r2', 'trip-surveyed', 'A cave the trip surveyed'),
-        roleLink('k1', 'documents', 'A report about it'),
-      ],
-      false,
-      ['trip-visited', 'trip-surveyed'],
-    );
+  // A page that draws a designed field per role hands those codes over, and the server leaves
+  // them out of the count as well as the rows. The heading is that count and nothing worked out
+  // here: rows past the page that arrived could not be told apart, so subtracting the ones that
+  // did would head the list with a number that is wrong exactly when there is a lot to count.
+  it('asks the server to leave out the relations the page draws elsewhere, and heads the list with its count', () => {
+    show(60, [roleLink('k1', 'documents', 'A report about it')], false, ['trip-visited', 'trip-surveyed']);
 
-    expect(screen.getByText('Linked items (1)')).toBeInTheDocument();
+    expect(askedFor).toHaveBeenCalledWith(
+      expect.objectContaining({ notRelation: ['trip-visited', 'trip-surveyed'] }),
+    );
+    expect(screen.getByText('Linked items (60)')).toBeInTheDocument();
     expect(screen.getByText('A report about it')).toBeInTheDocument();
-    expect(screen.queryByText('A cave the trip visited')).not.toBeInTheDocument();
-    expect(screen.queryByText('A cave the trip surveyed')).not.toBeInTheDocument();
+    expect(screen.getByText('Showing the first 1 of 60.')).toBeInTheDocument();
   });
 
   // The complement of the case above, in the same shape: with nothing excluded the very same
@@ -188,26 +186,16 @@ describe('LinksSection', () => {
       roleLink('k1', 'documents', 'A report about it'),
     ]);
 
+    expect(askedFor.mock.calls[0][0]).not.toHaveProperty('notRelation');
     expect(screen.getByText('Linked items (3)')).toBeInTheDocument();
     expect(screen.getByText('A cave the trip visited')).toBeInTheDocument();
     expect(screen.getByText('A cave the trip surveyed')).toBeInTheDocument();
     expect(screen.getByText('A report about it')).toBeInTheDocument();
   });
 
-  // Every row is excluded and none was cut by paging, so there is nothing left to head — the
-  // server's total must not resurrect a heading over an empty list.
-  it('disappears when every link it received is one the page draws elsewhere', () => {
-    show(1, [roleLink('r1', 'trip-visited', 'A cave the trip visited')], false, ['trip-visited']);
+  it('draws no heading when nothing is left once the relations drawn elsewhere are left out', () => {
+    show(0, [], false, ['trip-visited']);
     expect(screen.queryByText(/^Linked items \(/)).not.toBeInTheDocument();
-  });
-
-  // Only rows that arrived can be told apart, so a total cut short by paging keeps whatever it
-  // did not send. Claiming those were excluded too would be a guess, and the line under the
-  // rows already exists to say the count is ahead of the list.
-  it('keeps what paging withheld in the count, and says the list is short of it', () => {
-    show(2, [roleLink('r1', 'trip-visited', 'A cave the trip visited')], false, ['trip-visited']);
-    expect(screen.getByText('Linked items (1)')).toBeInTheDocument();
-    expect(screen.getByText('Showing the first 0 of 1.')).toBeInTheDocument();
   });
 
   it('shows nothing but the add action when the panel counts no links', () => {

@@ -376,7 +376,7 @@ public static partial class FileEndpoints
         // version is replaced precisely when something in it had to go, so an old version
         // may still hold what the current one no longer says. Reading the document is
         // therefore not enough to read its history — that takes the right to change it.
-        if (!await DocumentAccessRules.CanWriteAsync(db, access, ctx, subject.Document, subject.CurrentFile, ct))
+        if (!await DocumentAccessRules.CanReadSupersededAsync(db, access, ctx, subject.Document, subject.CurrentFile, ct))
         {
             return ApiProblems.Forbidden("file.versions_forbidden");
         }
@@ -453,6 +453,14 @@ public static partial class FileEndpoints
         if (subject?.CurrentFile is null || !await DocumentAccessRules.CanWriteFileAsync(db, access, ctx, subject, ct))
         {
             return ApiProblems.NotFound("file.not_found"); // non-writers: existence not disclosed
+        }
+
+        // A revision the caller may not open is not theirs to delete either, and is not said to be there.
+        if (!subject.Version.IsCurrent
+            && !await DocumentAccessRules.CanReadSupersededAsync(
+                db, access, ctx, subject.Document, subject.CurrentFile, ct))
+        {
+            return ApiProblems.NotFound("file.not_found");
         }
 
         IReadOnlyList<StoredFile> removed;

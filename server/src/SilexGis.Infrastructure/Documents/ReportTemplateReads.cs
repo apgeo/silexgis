@@ -30,8 +30,13 @@ public static class ReportTemplateReads
     /// applies when none was named is the Domain's rule, applied here over the rows of the kind.
     /// </remarks>
     /// <param name="tripTypeId">The purpose of the trip being written up; null for a camp.</param>
+    /// <param name="language">
+    /// The language the shipped layout's headings and labels are wanted in, as two letters. A
+    /// stored layout is given as it was written, whatever this says.
+    /// </param>
     public static async Task<string?> BodyForAsync(
-        SilexGisDbContext db, Guid? templateId, ReportTemplateKind kind, long? tripTypeId, CancellationToken ct)
+        SilexGisDbContext db, Guid? templateId, ReportTemplateKind kind, long? tripTypeId, string? language,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
 
@@ -50,6 +55,6 @@ public static class ReportTemplateReads
             .ToListAsync(ct);
         var picked = ReportTemplateChoice.Pick(
             stored.Select(x => new ReportTemplateCandidate(x.Id, x.TripTypeId, x.IsDefault)), tripTypeId);
-        return stored.FirstOrDefault(x => x.Id == picked)?.Body ?? ReportTemplateFormat.DefaultFor(kind);
+        return stored.FirstOrDefault(x => x.Id == picked)?.Body ?? ReportTemplateFormat.DefaultFor(kind, language);
     }
 }

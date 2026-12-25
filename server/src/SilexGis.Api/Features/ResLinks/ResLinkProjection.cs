@@ -500,7 +500,7 @@ public static partial class ResLinkEndpoints
             .ToDictionary(g => g.Key, g => g.First().File);
         foreach (var document in documents)
         {
-            if (await DocumentAccessRules.CanWriteAsync(
+            if (await DocumentAccessRules.CanReadSupersededAsync(
                     db, access, ctx, document, currentFiles.GetValueOrDefault(document.Id), ct))
             {
                 readers.Add(document.Id);

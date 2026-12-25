@@ -690,6 +690,32 @@ public sealed class TripPlanNotificationTests : IAsyncLifetime, IDisposable, ICl
 
     // ---- fixture ----
 
+    /// <summary>
+    /// Somebody taken off the list is not going, so a cave named onto the trip afterwards is
+    /// nothing anybody has to open to them. The person still on the list is weighed as before,
+    /// which is what shows the silence about the other to be the rule.
+    /// </summary>
+    [Fact]
+    public async Task A_cave_named_after_somebody_was_taken_off_the_list_is_not_weighed_against_them()
+    {
+        var caveName = $"Peștera Retrasă {Guid.NewGuid():N}"[..34];
+        var caveId = await CreateCaveAsync(caveName, keeper);
+        await GrantCaveReadAsync(caveId, organiserId);
+
+        const string title = "A trip one of them was taken off";
+        var trip = await CreatePlanAsync(title);
+        await ProposeAsync(trip);
+        (await InviteAsync(organiser, trip, mateCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await InviteAsync(organiser, trip, strangerCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await organiser.DeleteAsync($"/api/v1/trip-logs/{trip}/invitations/{mateCaver}"))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        await EditAsync(trip, title, caveId);
+
+        (await CaveNoticesForAsync(keeperId, caveId)).Select(LinkOf).ShouldBe(
+            [$"/caves/{caveId}?permissions=1&grantTo={strangerId}"]);
+    }
+
     private async Task<Guid> CreatePlanAsync(string title, params Guid[] caveIds)
     {
         var response = await organiser.PostAsJsonAsync("/api/v1/trip-logs/", Body(title, caveIds));

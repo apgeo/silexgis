@@ -7,10 +7,12 @@ using System.Text;
 using System.Text.Json;
 using ImageMagick;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Documents;
+using SilexGis.Infrastructure.Documents;
 
 namespace SilexGis.Api.Tests;
 
@@ -137,6 +139,87 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
         using var client = await AuthHelper.BearerClientAsync(bare, OwnerEmail);
         var withNone = await client.GetFromJsonAsync<JsonElement>("/api/v1/files/config");
         withNone.GetProperty("conversionAvailable").GetBoolean().ShouldBeFalse();
+    }
+
+    /// <summary>
+    /// A service that is configured and does not answer is not offered: the configuration says so
+    /// within the look's own bound, everybody who asks shares one look, and the next look is made
+    /// only once the last has been believed for its time — when a service that came back is
+    /// offered again.
+    /// </summary>
+    [Fact]
+    public async Task A_converter_that_is_down_is_not_offered_and_asking_costs_next_to_nothing()
+    {
+        var clock = new SettableClock();
+        var service = new StandInConverter { NeverAnswers = true };
+        using var down = new SilexGisApiFactory(
+            postgres.ConnectionString,
+            Settings("down"),
+            services =>
+            {
+                services.AddSingleton<IDocumentConverter>(service);
+                services.AddSingleton(provider => new WriteUpPdfConverter(
+                    service, provider.GetRequiredService<IOptions<ReportOptions>>(), clock));
+            });
+        using var client = await AuthHelper.BearerClientAsync(down, OwnerEmail);
+
+        var waited = Stopwatch.StartNew();
+        var asked = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => OfferedAsync(client)));
+        waited.Stop();
+        asked.ShouldAllBe(offered => !offered);
+        waited.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(15));
+        service.Looks.ShouldBe(1);
+
+        // Up again, and the old look still believed: nothing is asked of it yet.
+        service.NeverAnswers = false;
+        (await OfferedAsync(client)).ShouldBeFalse();
+        service.Looks.ShouldBe(1);
+
+        clock.Advance(WriteUpPdfConverter.LookKeptFor);
+        (await OfferedAsync(client)).ShouldBeTrue();
+        service.Looks.ShouldBe(2);
+
+        // And there but unwell — its office suite has fallen over — is not offered either.
+        service.IsUnwell = true;
+        clock.Advance(WriteUpPdfConverter.LookKeptFor);
+        (await OfferedAsync(client)).ShouldBeFalse();
+        service.Looks.ShouldBe(3);
+    }
+
+    /// <summary>
+    /// The real client, against addresses on this machine: nothing listening is a service that is
+    /// not answering, said promptly and without an exception reaching the page.
+    /// </summary>
+    [Fact]
+    public async Task An_address_nobody_listens_at_is_a_converter_that_is_not_offered()
+    {
+        var settings = Settings("nobody");
+        settings["Conversion:Enabled"] = "true";
+        // Port 9 is the discard service's, which nothing here runs.
+        settings["Conversion:Url"] = "http://127.0.0.1:9";
+        using var nobody = new SilexGisApiFactory(postgres.ConnectionString, settings, ownHost: true);
+        using var client = await AuthHelper.BearerClientAsync(nobody, OwnerEmail);
+
+        (await OfferedAsync(client)).ShouldBeFalse();
+
+        // Configured all the same, so a download that is asked for is attempted and says that
+        // the service did not answer rather than that there is none.
+        var tripId = await CreateTripAsync(client, "Nobody listening", "authenticated");
+        using var refused = await client.GetAsync($"/api/v1/trip-logs/{tripId}/report?{PdfUrlSuffix}");
+        (await CodeOfAsync(refused)).ShouldBe("report.pdf_no_answer");
+    }
+
+    private static async Task<bool> OfferedAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<JsonElement>("/api/v1/files/config"))
+            .GetProperty("conversionAvailable").GetBoolean();
+
+    private sealed class SettableClock : TimeProvider
+    {
+        private DateTimeOffset now = new(2026, 7, 3, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void Advance(TimeSpan by) => now += by;
     }
 
     /// <summary>
@@ -459,6 +542,24 @@ public sealed class WriteUpPdfTests : IAsyncLifetime, IDisposable, IClassFixture
         public bool LastSourceWasAZipPackage { get; private set; }
 
         public bool IsConfigured => true;
+
+        public bool IsUnwell { get; set; }
+
+        private int looks;
+
+        public int Looks => Volatile.Read(ref looks);
+
+        public async Task<bool> AnswersAsync(CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref looks);
+            if (NeverAnswers)
+            {
+                // Deaf to the token as well: the bound on a look must not depend on the converter.
+                await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None);
+            }
+
+            return !IsUnwell;
+        }
 
         public async Task ConvertToPortableAsync(
             Stream source, string originalName, Stream destination, CancellationToken ct = default)

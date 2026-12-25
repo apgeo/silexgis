@@ -841,6 +841,44 @@ public sealed class CaverRosterTests : IAsyncLifetime, IDisposable, IClassFixtur
     }
 
     /// <summary>
+    /// Folding two entries for one person keeps them on a list they are on: the kept entry's
+    /// withdrawn invitation gives way to the duplicate's standing one, and to nothing less.
+    /// </summary>
+    [Fact]
+    public async Task A_merge_keeps_a_standing_answer_over_a_withdrawn_one()
+    {
+        var survivorId = await CreateCaverAsync($"Withdrawn Survivor {suffix}");
+        var duplicateId = await CreateCaverAsync($"Standing Duplicate {suffix}");
+        var withdrawnTrip = await SeedTripAsync($"Withdrawn on one entry {suffix}");
+        var bothTrip = await SeedTripAsync($"Withdrawn on both {suffix}");
+        var when = new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.TripInvitations.AddRange(
+                new TripInvitation { TripLogId = withdrawnTrip, CaverId = survivorId, Response = TripInvitationResponse.No, WithdrawnAt = when },
+                new TripInvitation { TripLogId = withdrawnTrip, CaverId = duplicateId, Response = TripInvitationResponse.Yes, RespondedAt = when, Note = "coming" },
+                new TripInvitation { TripLogId = bothTrip, CaverId = survivorId, Response = TripInvitationResponse.No, WithdrawnAt = when },
+                new TripInvitation { TripLogId = bothTrip, CaverId = duplicateId, Response = TripInvitationResponse.Yes, WithdrawnAt = when });
+            await db.SaveChangesAsync();
+        }
+
+        var merged = await keeper.PostAsJsonAsync($"/api/v1/cavers/{survivorId}/merge", new { sourceCaverId = duplicateId });
+        merged.StatusCode.ShouldBe(HttpStatusCode.OK, await merged.Content.ReadAsStringAsync());
+
+        using var after = factory.Services.CreateScope();
+        var rows = await after.ServiceProvider.GetRequiredService<SilexGisDbContext>().TripInvitations.AsNoTracking()
+            .Where(x => x.TripLogId == withdrawnTrip || x.TripLogId == bothTrip).ToListAsync();
+        rows.ShouldAllBe(x => x.CaverId == survivorId);
+        var standing = rows.Single(x => x.TripLogId == withdrawnTrip);
+        standing.WithdrawnAt.ShouldBeNull();
+        standing.Response.ShouldBe(TripInvitationResponse.Yes);
+        standing.RespondedAt.ShouldBe(when);
+        standing.Note.ShouldBe("coming");
+        rows.Single(x => x.TripLogId == bothTrip).Response.ShouldBe(TripInvitationResponse.No);
+    }
+
+    /// <summary>
     /// A person put on a trip while their entry is being deleted is the reason the delete is
     /// refused, said as the refusal and not as a constraint violation.
     /// </summary>
