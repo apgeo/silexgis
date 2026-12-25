@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isSettledRefusal } from '../api/client.ts';
 import Button from './Button.tsx';
+import { WithReference } from './ErrorReference.tsx';
 
 /**
  * What a detail page draws when its own read failed and there is nothing to show instead.
@@ -40,7 +41,7 @@ export default function ReadFailedResult({
         status="warning"
         data-testid="read-failed"
         title={t('common.readFailedTitle')}
-        subTitle={t('common.readFailedDetail')}
+        subTitle={<WithReference error={error}>{t('common.readFailedDetail')}</WithReference>}
         extra={
           <Flex gap={8} justify="center" wrap>
             <Button data-testid="read-failed-retry" onClick={onRetry}>
@@ -57,7 +58,7 @@ export default function ReadFailedResult({
     <Result
       status="404"
       title={notFoundTitle}
-      subTitle={notFoundDetail}
+      subTitle={<WithReference error={error}>{notFoundDetail}</WithReference>}
       extra={
         <Flex gap={8} justify="center" wrap>
           {actions}

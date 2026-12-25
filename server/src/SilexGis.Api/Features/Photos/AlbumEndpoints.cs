@@ -129,6 +129,11 @@ public static class AlbumEndpoints
     /// <summary>The caller may read the album but does not hold the Share right on it.</summary>
     public const string ShareForbiddenCode = "album.share_forbidden";
 
+    /// <summary>
+    /// The album holds a picture the caller may not see, so they may not hand it to others whole.
+    /// </summary>
+    public const string ShareWithheldItemsCode = "album.share_withheld_items";
+
     /// <summary>The album names a subject that does not exist or that the caller cannot read.</summary>
     public const string SubjectNotFoundCode = "album.subject_not_found";
 
@@ -186,7 +191,8 @@ public static class AlbumEndpoints
             return TypedResults.Unauthorized();
         }
 
-        var albums = db.Albums.AsNoTracking().VisibleTo(ctx, AccessDomain.Documents);
+        var albums = db.Albums.AsNoTracking()
+            .VisibleTo(ctx, AccessDomain.Documents, null, (db.CabinetDocuments, db.Cabinets));
         if (subjectEntityId is { } subject)
         {
             // An album about a feature is found by that feature only when the caller may read it:
@@ -601,6 +607,19 @@ public static class AlbumEndpoints
             return ApiProblems.Forbidden(ShareForbiddenCode);
         }
 
+        // A link shows the album whole, whoever opens it. A picture the caller may not see — one
+        // of a cave denied to them — is left out of the album they see, and a link made by them
+        // would show it to everybody; so the album has to be all theirs to see before it is theirs
+        // to hand on. A deleted picture is in no album anybody opens and is not counted.
+        var pictures = await db.Documents.AsNoTracking()
+            .Where(d => db.AlbumItems.Any(i => i.AlbumId == id && i.DocumentId == d.Id))
+            .ToListAsync(ct);
+        if ((await DocumentAccessRules.ReadableAsync(db, access, ctx, pictures, ct)).Count < pictures.Count)
+        {
+            return ApiProblems.Forbidden(
+                ShareWithheldItemsCode, "The album holds pictures you may not see, so you may not share it.");
+        }
+
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var share = new AlbumShare
         {
@@ -737,8 +756,9 @@ public static class AlbumEndpoints
             .Distinct()
             .ToListAsync(ct);
 
-        // The same per-row decision the share route makes, so the page offers the link exactly
-        // where minting one would be accepted.
+        // The same per-row decision the share route makes, so the page offers the link where the
+        // album is the reader's to share or to take back. Pictures of it kept from the reader are
+        // not weighed here: the route refuses then and says why, and revoking is still theirs.
         var shareable = await ProtectedWrites.PermittedAsync(access, ctx, AccessAction.Share, albums, ct);
 
         var coverIds = albums.Where(a => a.CoverDocumentId is not null)

@@ -235,12 +235,12 @@ public sealed class CavePassageShapeTests : IAsyncLifetime, IDisposable, IClassF
     }
 
     /// <summary>
-    /// A wall distance is a measurement taken at a cave coordinate, so both routes are withheld
-    /// from a caller who may read the cave but not place it exactly — and refused as "no such
-    /// cave", not as "you may not".
+    /// A wall distance is a measurement taken at a cave coordinate, so the cross-section, which
+    /// answers station by station, is withheld from a caller who may read the cave but not place it
+    /// exactly — and refused as "no such cave", not as "you may not".
     /// </summary>
     [Fact]
-    public async Task A_reader_who_may_not_place_the_cave_is_told_there_is_no_such_cave()
+    public async Task A_reader_who_may_not_place_the_cave_is_told_there_is_no_cross_section()
     {
         var caveId = await CreateCaveAsync(locationProtected: true);
         var modelId = await UploadLocalLoxAsync(caveId, PartlyMeasuredTraverse());
@@ -249,24 +249,55 @@ public sealed class CavePassageShapeTests : IAsyncLifetime, IDisposable, IClassF
         // The positive half, in the same test: the figures exist and the cave's owner reads them.
         (await CrossSectionAsync(owner, caveId)).GetProperty("hasReadings").GetBoolean()
             .ShouldBeTrue();
-        (await PatternAsync(owner, caveId)).GetProperty("basis").GetString().ShouldBe("surveyFlags");
 
         // The viewer may read the cave itself.
         (await viewer.GetAsync($"/api/v1/caves/{caveId}")).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         // Not a 403. A refusal that distinguishes "you may not" from "there is nothing here" tells
         // somebody being kept from a hidden cave both that it exists and that it has been surveyed.
-        foreach (var route in new[] { "cross-section", "pattern" })
-        {
-            var refused = await viewer.GetAsync($"/api/v1/caves/{caveId}/{route}");
-            refused.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-            (await Code(refused)).ShouldBe("cave.not_found");
+        var refused = await viewer.GetAsync($"/api/v1/caves/{caveId}/cross-section");
+        refused.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await Code(refused)).ShouldBe("cave.not_found");
 
-            // Word for word what a cave that was never created answers.
-            var absent = await viewer.GetAsync($"/api/v1/caves/{Guid.NewGuid()}/{route}");
-            absent.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-            (await Code(absent)).ShouldBe("cave.not_found");
-        }
+        // Word for word what a cave that was never created answers.
+        var absent = await viewer.GetAsync($"/api/v1/caves/{Guid.NewGuid()}/cross-section");
+        absent.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await Code(absent)).ShouldBe("cave.not_found");
+    }
+
+    /// <summary>
+    /// The pattern is whole-network figures and the rules read over them, with no position in it,
+    /// so a reader kept from the cave's position is given the same suggestion as its owner —
+    /// measured over the same line work, wall readings included, not over less of it.
+    /// </summary>
+    [Fact]
+    public async Task A_reader_who_may_not_place_the_cave_is_given_the_owners_pattern()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: true);
+        var modelId = await UploadLocalLoxAsync(caveId, PartlyMeasuredTraverse());
+        await RunQueuedGraphJobAsync(modelId);
+
+        var owners = await PatternAsync(owner, caveId);
+        owners.GetProperty("basis").GetString().ShouldBe("surveyFlags");
+
+        // Kept from the position: the cross-section beside it is refused, so this caller is the one
+        // the exact-location arm would have stopped.
+        (await viewer.GetAsync($"/api/v1/caves/{caveId}/cross-section"))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        var viewers = await PatternAsync(viewer, caveId);
+        viewers.GetProperty("basis").GetString().ShouldBe("surveyFlags");
+        viewers.GetProperty("surveyModelId").GetGuid().ShouldBe(modelId);
+
+        // The whole suggestion, rule by rule and figure by figure, and the network counts: a read
+        // that quietly lost the wall readings or the altitudes for this caller would change a rule's
+        // figures or its outcome here even when the label happened to agree.
+        viewers.GetProperty("suggestion").GetRawText()
+            .ShouldBe(owners.GetProperty("suggestion").GetRawText());
+        viewers.GetProperty("network").GetRawText()
+            .ShouldBe(owners.GetProperty("network").GetRawText());
+        viewers.GetProperty("hasAltitudes").GetBoolean()
+            .ShouldBe(owners.GetProperty("hasAltitudes").GetBoolean());
     }
 
     /// <summary>A cave the caller cannot see at all answers the same way.</summary>

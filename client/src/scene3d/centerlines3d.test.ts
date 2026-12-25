@@ -443,7 +443,7 @@ describe('centerlinePolylines', () => {
       collection([
         // A single-position component: a shot whose two stations coincide.
         feature({ type: 'LineString', coordinates: [[25.44, 45.53, 700]] }),
-        // No cave to select if it were clicked.
+        // Nothing to select if it were clicked.
         feature(
           {
             type: 'LineString',
@@ -452,7 +452,7 @@ describe('centerlinePolylines', () => {
               [25.441, 45.53, 690],
             ],
           },
-          { caveId: null },
+          { id: null },
         ),
         // Nothing to draw at all.
         feature(null),
@@ -460,6 +460,27 @@ describe('centerlinePolylines', () => {
     );
 
     expect(polylines).toEqual([]);
+  });
+
+  it('picks a survey line as itself when no cave was named, for a reader the cave is kept from', () => {
+    const polylines = centerlinePolylines(
+      collection([
+        feature(
+          {
+            type: 'LineString',
+            coordinates: [
+              [25.44, 45.53, 700],
+              [25.441, 45.53, 690],
+            ],
+          },
+          { id: 'line-1', caveId: null },
+        ),
+      ]),
+    );
+
+    expect(polylines).toHaveLength(1);
+    expect(polylines[0].id).toMatchObject({ kind: 'feature', featureId: 'line-1' });
+    expect(polylines[0].id).not.toHaveProperty('caveId');
   });
 
   it('is unbothered by a response that is not one', () => {

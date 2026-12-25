@@ -9,6 +9,7 @@ import { ENTRANCE_LAYER_ID } from './entranceLayer.ts';
 import { SURFACE_FEATURE_LAYER_ID } from './featureLayer.ts';
 import { filterLayerSavedIdOf } from './filterLayerList.ts';
 import { isHitTestable } from './hitTesting.ts';
+import { entranceSelection } from './selectionUrl.ts';
 import { KARST_INDEX_LAYER_ID } from './karstIndexLayer.ts';
 import { TRIP_LAYER_ID } from './tripLayer.ts';
 import { coarsePointer } from './pointer.ts';
@@ -58,11 +59,14 @@ export function attachSelection(
           return true;
         }
         const entranceLayer = layerId === ENTRANCE_LAYER_ID || filterLayerOf !== null;
-        if (entranceLayer && typeof props.caveId === 'string' && typeof props.id === 'string') {
+        // On a filter layer the caves and features come without a cave of their own, and are read
+        // as features below.
+        const isEntrance = layerId === ENTRANCE_LAYER_ID || typeof props.caveId === 'string';
+        if (entranceLayer && isEntrance && typeof props.id === 'string') {
           if (adding) {
             onAdd?.({ kind: 'entrance', id: props.id });
           } else {
-            onPick({ kind: 'entrance', entranceId: props.id, caveId: props.caveId });
+            onPick(entranceSelection(props.id, props.caveId));
           }
           handled = true;
           return true;

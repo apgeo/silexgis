@@ -225,6 +225,15 @@ describe('AlbumsPage', () => {
     expect(unhandled).not.toHaveBeenCalled();
   });
 
+  it('says that an album holding something the reader may not open is not shared', async () => {
+    state.share.mockRejectedValueOnce(new ApiError(403, 'album.share_withheld_items'));
+    renderPage();
+    const card = screen.getByText('Pestera 1 survey').closest('.ant-card') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Make a share link' }));
+    expect(await screen.findByText(en.gallery.shareWithheldItems)).toBeTruthy();
+    expect(ro.gallery.shareWithheldItems).not.toBe(en.gallery.shareWithheldItems);
+  });
+
   it('says in words that an album is shared, and stops sharing with a control that does not look like sharing', () => {
     renderPage();
     const shared = screen.getByText('Camp week').closest('.ant-card') as HTMLElement;

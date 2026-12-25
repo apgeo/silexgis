@@ -112,10 +112,16 @@ public static class AccessContextResolver
 
     /// <summary>
     /// The context from the caller's resolved facts: the entries as snapshots, and — when a deny
-    /// on a cave reaches the caller — the documents it withholds from them, resolved here once
-    /// so that every decision, list and search of the request asks the same answer. A full
-    /// administrator is above every deny, so nothing is resolved for one.
+    /// on a cave reaches the caller — the way to find the documents it withholds from them, asked
+    /// on the first question about a document and once, so that every decision, list and search of
+    /// the request asks the same answer and a request about no document asks nothing. A full
+    /// administrator is above every deny, so there is nothing to find for one.
     /// </summary>
+    /// <remarks>
+    /// The finding runs on <paramref name="db"/>, so a context answers about documents only while
+    /// the scope it was resolved in is open — which is how every caller uses one: a context is
+    /// resolved per request or per job step and never kept.
+    /// </remarks>
     private static async Task<AccessContext> ContextAsync(
         SilexGisDbContext db,
         Guid userId,
@@ -125,8 +131,14 @@ public static class AccessContextResolver
         CancellationToken ct)
     {
         var snapshots = await SnapshotsAsync(db, entries, ct);
-        var withheld = isFullAdmin ? null : await CaveDeniedDocuments.ResolveAsync(db, snapshots, ct);
-        return new AccessContext(userId, isFullAdmin, cavingGroupIds, snapshots, withheld);
+        return new AccessContext(
+            userId,
+            isFullAdmin,
+            cavingGroupIds,
+            snapshots,
+            isFullAdmin || !snapshots.Any(s => s.ReachesCaveContents)
+                ? null
+                : () => CaveDeniedDocuments.Resolve(db, snapshots));
     }
 
     /// <summary>

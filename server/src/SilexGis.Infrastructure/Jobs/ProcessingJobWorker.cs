@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
+using SilexGis.Infrastructure.Activity;
 using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Persistence;
 
@@ -157,9 +158,12 @@ public abstract class ProcessingJobWorkerBase(
         // whose outcome could not be written is not kept alive by it either.
         using var renewal = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var renewing = RenewLeaseAsync(job.Id, job.Attempts, renewal.Token);
+        var at = clock.GetUtcNow();
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool? succeeded;
         try
         {
-            await RunClaimedAsync(scope, db, job, clock, ct);
+            succeeded = await RunClaimedAsync(scope, db, job, clock, ct);
         }
         finally
         {
@@ -167,10 +171,21 @@ public abstract class ProcessingJobWorkerBase(
             await renewing;
         }
 
+        if (succeeded is { } outcome)
+        {
+            ActivityJobs.Record(
+                scope.ServiceProvider, job, outcome, at, System.Diagnostics.Stopwatch.GetElapsedTime(started),
+                scope.ServiceProvider.GetRequiredService<IChangeContext>().WrittenChangeSetId);
+        }
+
         return true;
     }
 
-    private async Task RunClaimedAsync(
+    /// <summary>
+    /// Runs one claimed job and writes how it ended. True for done, false for failed; null when this
+    /// run is not the job's end — it is to be tried again, or another runner has it.
+    /// </summary>
+    private async Task<bool?> RunClaimedAsync(
         IServiceScope scope, SilexGisDbContext db, ProcessingJob job, TimeProvider clock, CancellationToken ct)
     {
         // One job run is one change set, recorded as done for the account that asked for it: no
@@ -193,7 +208,7 @@ public abstract class ProcessingJobWorkerBase(
             job.LeaseExpiresAt = null;
             await db.SaveChangesAsync(ct);
             logger.LogError("No handler for job {JobId} of kind {Kind}", job.Id, job.Kind);
-            return;
+            return false;
         }
 
         // Every write of how this run ended is fenced on the attempt this worker claimed. A runner
@@ -228,7 +243,7 @@ public abstract class ProcessingJobWorkerBase(
                 LogTakenOver(job.Id, attempt);
             }
 
-            return;
+            return null;
         }
         catch (Exception e)
         {
@@ -242,8 +257,7 @@ public abstract class ProcessingJobWorkerBase(
             // what a handler changed on existing rows to mark its own failure.
             if (db.ChangeTracker.Entries().Any(x => x.State == EntityState.Added))
             {
-                await RecordFailureApartAsync(job.Id, attempt, Truncated(e.Message), clock, ct);
-                return;
+                return await RecordFailureApartAsync(job.Id, attempt, Truncated(e.Message), clock, ct) ? false : null;
             }
 
             KeepTracked(db, job);
@@ -262,11 +276,12 @@ public abstract class ProcessingJobWorkerBase(
             if (!await JobsSql.HoldIfStillOursAsync(db, job.Id, attempt, ct))
             {
                 LogTakenOver(job.Id, attempt);
-                return;
+                return null;
             }
 
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            return job.Status == ProcessingJobStatus.Succeeded;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
@@ -280,7 +295,7 @@ public abstract class ProcessingJobWorkerBase(
             var error = job.Status == ProcessingJobStatus.Failed && job.Error is { } failure
                 ? failure
                 : Truncated(e.GetBaseException().Message);
-            await RecordFailureApartAsync(job.Id, attempt, error, clock, ct);
+            return await RecordFailureApartAsync(job.Id, attempt, error, clock, ct) ? false : null;
         }
     }
 
@@ -301,9 +316,9 @@ public abstract class ProcessingJobWorkerBase(
     /// Records a job as failed through a context of its own, telling its requester — while the job
     /// is still on the attempt this worker claimed. If even that cannot be written — the database
     /// is unreachable — the job is left Running with a lease that nothing renews any more, and the
-    /// sweep takes it back once the database answers again.
+    /// sweep takes it back once the database answers again. True when the failure was written.
     /// </summary>
-    private async Task RecordFailureApartAsync(
+    private async Task<bool> RecordFailureApartAsync(
         long jobId, int attempt, string error, TimeProvider clock, CancellationToken ct)
     {
         try
@@ -314,7 +329,7 @@ public abstract class ProcessingJobWorkerBase(
             if (!await JobsSql.HoldIfStillOursAsync(fresh, jobId, attempt, ct))
             {
                 LogTakenOver(jobId, attempt);
-                return;
+                return false;
             }
 
             var failed = await fresh.ProcessingJobs.FirstAsync(j => j.Id == jobId, ct);
@@ -325,10 +340,12 @@ public abstract class ProcessingJobWorkerBase(
             NotifyRequester(fresh, failed);
             await fresh.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            return true;
         }
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             logger.LogError(e, "The failure of job {JobId} could not be recorded; its lease will run out", jobId);
+            return false;
         }
     }
 
@@ -349,6 +366,7 @@ public abstract class ProcessingJobWorkerBase(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        List<ProcessingJob> stopped = [];
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var failed = await JobsSql.ReturnStaleAsync(db, lane, MaxLostRunners, InterruptedError, ct);
         if (failed.Count > 0)
@@ -357,6 +375,7 @@ public abstract class ProcessingJobWorkerBase(
                 "Stopped {Count} job(s) of this lane interrupted on their last allowed attempt: {JobIds}",
                 failed.Count, failed);
             var jobs = await db.ProcessingJobs.Where(j => failed.Contains(j.Id)).ToListAsync(ct);
+            stopped = jobs;
 
             // The handlers first, each behind a savepoint of its own: one whose stop cannot be
             // written must not keep the job — or the other jobs of this sweep — Running, which
@@ -379,6 +398,13 @@ public abstract class ProcessingJobWorkerBase(
         }
 
         await transaction.CommitAsync(ct);
+
+        // How long the lost runner worked is not known, so nothing is said about it.
+        var at = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        foreach (var job in stopped)
+        {
+            ActivityJobs.Record(scope.ServiceProvider, job, succeeded: false, at, elapsed: null, changeSetId: null);
+        }
     }
 
     /// <summary>

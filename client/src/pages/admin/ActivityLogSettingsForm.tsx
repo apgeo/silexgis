@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { Alert, App, Col, Form, InputNumber, Radio, Row, Space, Switch, Tag, Typography } from 'antd';
+import { Alert, App, Col, Form, InputNumber, Radio, Row, Space, Switch, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import Button from '../../components/Button.tsx';
@@ -26,7 +26,7 @@ const PROFILES: { value: ActivityLogProfile; label: string; hint: string }[] = [
 ];
 
 /** What a custom profile is made of: the kinds of act, then what is kept with each. */
-const RECORDED: { name: SwitchName; label: string; hint: string; later?: boolean }[] = [
+const RECORDED: { name: SwitchName; label: string; hint: string }[] = [
   { name: 'signIns', label: 'activityLog.settings.signIns', hint: 'activityLog.settings.signInsHint' },
   { name: 'changingActions', label: 'activityLog.settings.changingActions', hint: 'activityLog.settings.changingActionsHint' },
   { name: 'exports', label: 'activityLog.settings.exports', hint: 'activityLog.settings.exportsHint' },
@@ -35,8 +35,8 @@ const RECORDED: { name: SwitchName; label: string; hint: string; later?: boolean
   { name: 'pagesOpened', label: 'activityLog.settings.pagesOpened', hint: 'activityLog.settings.pagesOpenedHint' },
   { name: 'browserErrors', label: 'activityLog.settings.browserErrors', hint: 'activityLog.settings.browserErrorsHint' },
   { name: 'anonymousVisits', label: 'activityLog.settings.anonymousVisits', hint: 'activityLog.settings.anonymousVisitsHint' },
-  { name: 'backgroundJobs', label: 'activityLog.settings.backgroundJobs', hint: 'activityLog.settings.backgroundJobsHint', later: true },
-  { name: 'searchWords', label: 'activityLog.settings.searchWords', hint: 'activityLog.settings.searchWordsHint', later: true },
+  { name: 'backgroundJobs', label: 'activityLog.settings.backgroundJobs', hint: 'activityLog.settings.backgroundJobsHint' },
+  { name: 'searchWords', label: 'activityLog.settings.searchWords', hint: 'activityLog.settings.searchWordsHint' },
 ];
 
 const KEPT_WITH: { name: SwitchName; label: string; hint: string }[] = [
@@ -94,21 +94,16 @@ export default function ActivityLogSettingsForm({ settings, onSaved, onStale }: 
     }
   };
 
-  const switchItem = (item: { name: SwitchName; label: string; hint: string; later?: boolean }) => (
+  const switchItem = (item: { name: SwitchName; label: string; hint: string }) => (
     <Form.Item
       key={item.name}
       name={item.name}
       valuePropName="checked"
-      label={
-        <Space size={4}>
-          {t(item.label)}
-          {item.later && <Tag>{t('activityLog.settings.later')}</Tag>}
-        </Space>
-      }
+      label={t(item.label)}
       extra={t(item.hint)}
       style={{ marginBottom: 12 }}
     >
-      <Switch disabled={item.later} data-testid={`activity-switch-${item.name}`} />
+      <Switch data-testid={`activity-switch-${item.name}`} />
     </Form.Item>
   );
 

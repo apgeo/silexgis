@@ -173,7 +173,7 @@ public static class ClientErrorEndpoints
         if (!set.BrowserErrors) return;
 
         var who = recorder.Who(http);
-        var where = SilexGis.Api.ActivityLog.ActivityRecorder.Where(http, set);
+        var where = recorder.Where(http, set);
         var tab = SilexGis.Api.ActivityLog.ActivityRecorder.TabOf(http);
         var trace = SilexGis.Api.ActivityLog.ActivityRecorder.TraceIdOf(http);
         var now = time.GetUtcNow();

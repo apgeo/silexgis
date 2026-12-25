@@ -1013,6 +1013,8 @@ public sealed class SpeologieCatalogueTests : IAsyncLifetime, IDisposable, IClas
         var failure = result.GetProperty("failures").EnumerateArray().ShouldHaveSingleItem();
         failure.GetProperty("speologieId").GetInt32().ShouldBe(70531);
         failure.GetProperty("code").GetString().ShouldBe("speologie.update_forbidden");
+        // Whoever may not change a cave may not be able to read it either, so its name is not said.
+        failure.GetRawText().ShouldNotContain("Altcuiva");
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();

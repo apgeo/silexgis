@@ -8,8 +8,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Activity;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
+using SilexGis.Infrastructure.Activity;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
 
@@ -39,6 +41,7 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
     public JobRetryAndProgressTests(PostgresFixture postgres) =>
         factory = new SilexGisApiFactory(
             postgres.ConnectionString,
+            new Dictionary<string, string?> { ["ActivityLog:Profile"] = "Full" },
             configureServices: services =>
             {
                 JobWorkers.RemoveFrom(services);
@@ -90,6 +93,61 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
         done.Attempts.ShouldBe(2);
         done.Error.ShouldBeNull();
         done.NotBefore.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task The_activity_log_keeps_a_job_once_when_it_is_over_with_who_asked_and_how_it_ended()
+    {
+        var retried = await QueueAsync(Passing);
+        await TurnAsync();
+        (await JobActsAsync(retried)).ShouldBeEmpty("an attempt that will be tried again is not an end");
+        await DueNowAsync(retried);
+        await TurnAsync();
+        var broken = await QueueAsync(Broken);
+        await TurnAsync();
+        // On the path that records the failure apart from the rows the attempt added.
+        var apart = await QueueAsync(LeavesRows);
+        await TurnAsync();
+
+        var done = (await JobActsAsync(retried)).ShouldHaveSingleItem();
+        done.Status.ShouldBe((short)200);
+        done.TargetType.ShouldBe("jobs");
+        done.DurationMs.ShouldNotBeNull();
+        done.Data.ShouldNotBeNull();
+        done.Data.ShouldContain("2");
+        (await JobActsAsync(broken)).ShouldHaveSingleItem().Status.ShouldBe((short)500);
+        (await JobActsAsync(apart)).ShouldHaveSingleItem().Status.ShouldBe((short)500);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        (await db.ActivitySessions.AsNoTracking().SingleAsync(s => s.Id == done.SessionId)).UserId.ShouldBe(ownerId);
+        (await db.ActivityOperations.SingleAsync(o => o.Id == done.OperationId)).Name.ShouldBe(Passing);
+    }
+
+    [Fact]
+    public async Task A_scheduled_pass_is_kept_only_when_it_failed_or_changed_something()
+    {
+        var idle = await QueueAsync(Reports, asked: false);
+        await TurnAsync();
+        var failed = await QueueAsync(Broken, asked: false);
+        await TurnAsync();
+
+        (await ReadAsync(idle)).Status.ShouldBe(ProcessingJobStatus.Succeeded);
+        (await JobActsAsync(idle)).ShouldBeEmpty();
+        var act = (await JobActsAsync(failed)).ShouldHaveSingleItem();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        (await db.ActivitySessions.AsNoTracking().SingleAsync(s => s.Id == act.SessionId)).UserId.ShouldBeNull();
+    }
+
+    private async Task<List<ActivityEvent>> JobActsAsync(long id)
+    {
+        await factory.Services.GetRequiredService<ActivityQueue>().FlushAsync(TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().ActivityEvents.AsNoTracking()
+            .Where(e => e.Kind == ActivityKind.Job && e.TargetKey == key).ToListAsync();
     }
 
     [Fact]
@@ -335,14 +393,14 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
         return await worker.TurnAsync(CancellationToken.None);
     }
 
-    private async Task<long> QueueAsync(string kind, int failuresBeforeSuccess = 1)
+    private async Task<long> QueueAsync(string kind, int failuresBeforeSuccess = 1, bool asked = true)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         var job = new ProcessingJob
         {
             Kind = kind,
-            RequestedBy = ownerId,
+            RequestedBy = asked ? ownerId : null,
             Payload = JsonSerializer.Serialize(new { failuresBeforeSuccess }),
         };
         db.ProcessingJobs.Add(job);

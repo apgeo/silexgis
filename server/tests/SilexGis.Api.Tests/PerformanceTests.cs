@@ -753,21 +753,27 @@ public sealed class PerformanceTests : IAsyncLifetime, IDisposable, IClassFixtur
         // actually run rather than short-circuiting on ownership.
         var ctx = new AccessContext(strangerId, false, [], []);
 
-        var (legSql, legParameters) = SurveySegmentSql.BuildForCave(ctx, caveId);
-        var legs = await ExplainAsync(connection, legParameters, "survey leg substrate", legSql);
-        AssertReachesFeaturesByIndex(legs, "survey leg substrate");
+        // Both terms, because they are two statements: the one that leaves out the exact-location
+        // arm is a different query for the planner, and a whole-network route asks it of every
+        // cave page.
+        foreach (var terms in new[] { LineWorkTerms.ExactPlacement, LineWorkTerms.ShapeOnly })
+        {
+            var (legSql, legParameters) = SurveySegmentSql.BuildForCave(ctx, caveId, terms);
+            var legs = await ExplainAsync(connection, legParameters, $"survey leg substrate ({terms})", legSql);
+            AssertReachesFeaturesByIndex(legs, $"survey leg substrate ({terms})");
 
-        // The step that picks the one survey model answering for this cave is cave-scoped too, and
-        // both of the tables it reads grow with the installation rather than with the cave.
-        legs.ShouldNotContain("Seq Scan on survey_models", Case.Insensitive,
-            "choosing which survey model answers must not scan every model in the installation");
-        legs.ShouldNotContain("Seq Scan on centerlines", Case.Insensitive,
-            "nor every centerline in it");
+            // The step that picks the one survey model answering for this cave is cave-scoped too,
+            // and both of the tables it reads grow with the installation rather than with the cave.
+            legs.ShouldNotContain("Seq Scan on survey_models", Case.Insensitive,
+                "choosing which survey model answers must not scan every model in the installation");
+            legs.ShouldNotContain("Seq Scan on centerlines", Case.Insensitive,
+                "nor every centerline in it");
 
-        var (sourceSql, sourceParameters) = CenterlineSegmentSql.BuildSourceQuery(ctx, caveId);
-        var source = await ExplainAsync(
-            connection, sourceParameters, "centerline substrate source", sourceSql);
-        AssertReachesFeaturesByIndex(source, "centerline substrate source");
+            var (sourceSql, sourceParameters) = CenterlineSegmentSql.BuildSourceQuery(ctx, caveId, terms);
+            var source = await ExplainAsync(
+                connection, sourceParameters, $"centerline substrate source ({terms})", sourceSql);
+            AssertReachesFeaturesByIndex(source, $"centerline substrate source ({terms})");
+        }
     }
 
     /// <summary>
@@ -1048,6 +1054,18 @@ public sealed class PerformanceTests : IAsyncLifetime, IDisposable, IClassFixtur
         centerlines.ShouldNotContain("Seq Scan on features", Case.Insensitive,
             "member centerlines in view: no path may sequentially scan the feature table");
         AssertAncestorProbeIsIndexed(centerlines, "member centerlines in view");
+
+        // The overlay itself over the whole country, where every seeded survey is served and the cave
+        // of each is asked about too.
+        var (countryIdsSql, countryIdsParameters) = CenterlineMapSql.BuildIdsInView(ctx, country);
+        var countryIds = (await connection.QueryAsync<Guid>(countryIdsSql, countryIdsParameters)).ToList();
+        var (overlaySql, overlayParameters) = CenterlineMapSql.Build(
+            ctx, country, detail: false, withZ: false, maxPaths: 100_000, gateActive: false, gatePaths: 0,
+            simplifyToleranceDegrees: 0.001, countryIds);
+        CenterlineMapSql.Settings.ShouldContain(PlannerSql.WithoutJit,
+            "member centerlines z7 (country): the statement is sent without JIT compilation");
+        await AssertPlannedAsSentAsync(
+            connection, overlayParameters, "member centerlines z7 (country)", overlaySql, CenterlineMapSql.Settings);
 
         // The karst index's bulk totals over every seeded area at once: each area's contents are
         // found by the declared containment chain, which only the GIN index on the ancestor array

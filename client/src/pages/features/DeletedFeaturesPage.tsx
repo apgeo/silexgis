@@ -198,7 +198,7 @@ function pageOf(envelope: FeatureEnvelope): string {
   if (envelope.kind === 'cave') {
     return `/caves/${envelope.feature.id}`;
   }
-  if (envelope.kind === 'caveEntrance' && envelope.entrance) {
+  if (envelope.kind === 'caveEntrance' && envelope.entrance?.caveFeatureId) {
     return `/caves/${envelope.entrance.caveFeatureId}`;
   }
   return `/features/${envelope.feature.id}`;

@@ -1144,19 +1144,24 @@ what the database says, and that page says what it found.
 covers — a link attached or removed, a target bound to a cave, a cave taken out of its set — raises
 a number kept twice: in the repository's row in the database and in the repository's description on
 the git server, which only SilexGIS's own service account can change. Each check compares the two.
-When the git server's number is **ahead** — the database is older than the git server's data for that
-repository — the repository is **held**: the check still takes access away on it as the database
-says, but gives none, raises nobody's level, puts nobody on a push list and does not reopen it if it
-is archived; the git server page marks it *Held*, and the full administrators are told once by
-e-mail. Look at its links and at the caves it is held to, put back by hand what the restore lost
-(link the missing caves again, or bind the targets again), then press *Release…* and type the
-repository's name; from then on access follows the database again, and the release is in the audit
-log. When the database's number is ahead — the git server's data is the older one — nothing is held:
-the database then knows at least everything the repository holds, the check writes its number to
-the server and goes on as always. What the number cannot see: a change whose number never reached
-the git server (it was unreachable at that moment, and no check ran before the backup), and anything
-that is not a change of what a repository covers — a link's rights changed on the permission page,
-for example, come back as the restored database has them.
+When the git server's number is **ahead** — the database is older than the git server's data for
+that repository — the repository is **held**: the check still takes access away on it as the
+database says, but gives none, raises nobody's level, puts nobody on a push list and does not
+reopen it if it is archived; the git server page marks it *Held*, and the full administrators are
+told once by e-mail. Look at its links and at the caves it is held to, put back by hand what the
+restore lost (link the missing caves again, or bind the targets again), then press *Release…* and
+type the repository's name; from then on access follows the database again, and the release is in
+the audit log. When the database's number is ahead — the git server's data is the older one —
+nothing is held: the database then knows at least everything the repository holds, the check writes
+its number to the server and goes on as always. The numbers begin with the first check after the
+update that brought them: that check numbers every repository, so a database backup taken
+**before** the update holds none, and restoring it over a newer git server's volume holds every
+repository that already had a number, whether or not its caves changed — look at each and release
+it. Until that first check has reached the git server, nothing tells such a backup apart. What the
+number cannot see: a change whose number never reached the git server (it was unreachable at that
+moment, and no check ran before the backup), and anything that is not a change of what a repository
+covers — a link's rights changed on the permission page, for example, come back as the restored
+database has them.
 
 **The other way round is not safe, and is refused.** Which caves each hosted repository is held to
 is recorded only in the application's database. A database restored from an earlier moment than the
@@ -3572,12 +3577,12 @@ the reasoning beside each one.
 | `SILEXGIS__ActivityLog__ChangingActions` | *(the profile's)* | record one row per call that changes something, which opens into the change history |
 | `SILEXGIS__ActivityLog__Exports` | *(the profile's)* | record exports and downloads |
 | `SILEXGIS__ActivityLog__RefusedAttempts` | *(the profile's)* | record calls refused for lack of permission or for asking too often |
-| `SILEXGIS__ActivityLog__BackgroundJobs` | *(the profile's)* | record background jobs: who queued them, what, how long, done or failed |
+| `SILEXGIS__ActivityLog__BackgroundJobs` | *(the profile's)* | record background jobs once they are over: who queued them, what, how long, done or failed; a scheduled pass that found nothing to do is left out |
 | `SILEXGIS__ActivityLog__BrowserErrors` | *(the profile's)* | record errors in signed-in browsers |
 | `SILEXGIS__ActivityLog__PagesOpened` | *(the profile's)* | record the pages signed-in accounts open |
 | `SILEXGIS__ActivityLog__SensitiveReads` | *(the profile's)* | record reads on a named list: an exact position of a protected cave, the audit page, who-read-this lists |
-| `SILEXGIS__ActivityLog__AnonymousVisits` | *(the profile's)* | record public and shared pages opened by visitors, by the link's short handle and never its token |
-| `SILEXGIS__ActivityLog__SearchWords` | *(the profile's)* | keep the words typed into searches and filters |
+| `SILEXGIS__ActivityLog__AnonymousVisits` | *(the profile's)* | record public and shared pages opened by visitors, by the link's short handle and never its token; one network address is told apart into 20 visitors per ten minutes, and any beyond that are kept as one |
+| `SILEXGIS__ActivityLog__SearchWords` | *(the profile's)* | keep the words a signed-in account searched or filtered for, once they stopped changing (200 characters at most) |
 | `SILEXGIS__ActivityLog__NetworkAddress` | *(the profile's)* | keep the network address a request came from (the change history keeps its own, whatever this says) |
 | `SILEXGIS__ActivityLog__BrowserDetails` | *(the profile's)* | keep the browser, its version, the operating system and the kind of device |
 | `SILEXGIS__ActivityLog__AppVersion` | *(the profile's)* | keep the name and version of a phone app that sends them |

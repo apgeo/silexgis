@@ -151,8 +151,10 @@ public static partial class ResLinkEndpoints
     /// through its cave — answers here the way it answers everywhere else.
     /// </para>
     /// <para>
-    /// It is a widening and never a narrowing: everyone who could edit a link before can
-    /// still edit it. A link with <em>no</em> main member is untouched — an undirected link
+    /// It is a widening of who curates, with one narrowing before it: a link naming a feature an
+    /// explicit deny keeps from the caller is not theirs to change or remove, whoever wrote it.
+    /// What a trip names decides who is shown its report, so a person one cave is kept from
+    /// could otherwise take the cave off the trip by its link and be given the report. A link with <em>no</em> main member is untouched — an undirected link
     /// has no subject to inherit stewardship from, so the creator rule stands alone there,
     /// and a link whose creator account is gone and which names no main member answers to
     /// administrators only.
@@ -174,6 +176,61 @@ public static partial class ResLinkEndpoints
     /// </para>
     /// </remarks>
     private static async Task<HashSet<Guid>> CuratedLinkIdsAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        ResLinkTargetDirectory targets,
+        AccessContext ctx,
+        IReadOnlyList<ResLink> links,
+        IReadOnlyList<ResLinkMember> mainMembers,
+        CancellationToken ct)
+    {
+        var naming = await NamingWithheldFeatureAsync(db, access, ctx, [.. links.Select(l => l.Id)], ct);
+        return await CuratedByAuthorOrSubjectAsync(
+            db,
+            access,
+            targets,
+            ctx,
+            [.. links.Where(l => !naming.Contains(l.Id))],
+            [.. mainMembers.Where(m => !naming.Contains(m.ResLinkId))],
+            ct);
+    }
+
+    /// <summary>
+    /// Of these links, those that name a feature an explicit deny keeps from the caller. Asks
+    /// nothing for a caller no deny on features reaches, which is nearly every caller.
+    /// </summary>
+    private static async Task<HashSet<Guid>> NamingWithheldFeatureAsync(
+        SilexGisDbContext db,
+        IAccessService access,
+        AccessContext ctx,
+        IReadOnlyCollection<Guid> linkIds,
+        CancellationToken ct)
+    {
+        if (ctx.IsFullAdmin || linkIds.Count == 0 || !ctx.For(AccessDomain.Features, AccessAction.Read).HoldsDeny)
+        {
+            return [];
+        }
+
+        var named = await (
+                from member in db.ResLinkMembers.AsNoTracking()
+                where linkIds.Contains(member.ResLinkId) && member.FeatureId != null
+                join feature in db.Features.AsNoTracking().IgnoreQueryFilters() on member.FeatureId equals feature.Id
+                select new { member.ResLinkId, Feature = feature })
+            .ToListAsync(ct);
+        var naming = new HashSet<Guid>();
+        foreach (var feature in named.GroupBy(n => n.Feature.Id))
+        {
+            if (await access.DecideAsync(ctx, AccessAction.Read, feature.First().Feature, ct)
+                is { Allowed: false, Source: AccessDecisionSource.Entries })
+            {
+                naming.UnionWith(feature.Select(n => n.ResLinkId));
+            }
+        }
+
+        return naming;
+    }
+
+    private static async Task<HashSet<Guid>> CuratedByAuthorOrSubjectAsync(
         SilexGisDbContext db,
         IAccessService access,
         ResLinkTargetDirectory targets,

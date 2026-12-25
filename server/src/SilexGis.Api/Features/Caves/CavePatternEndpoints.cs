@@ -27,8 +27,13 @@ namespace SilexGis.Api.Features.Caves;
 /// they were measured over the same file.
 /// </para>
 /// <para>
-/// <b>Withheld entirely from a caller who may read the cave but not place it exactly</b>, on the
-/// same terms as every other figure derived from the line work, and refused as "no such cave".
+/// <b>Answered to everyone who may read the cave, including a caller kept from its exact
+/// position.</b> The answer is whole-network figures and the rules read over them — counts of
+/// junctions, loops and ends, an evenness of bearings, a steepness summed over every leg, a median
+/// passage shape — and holds no coordinate, no height, no station and nothing measured at one place,
+/// so the line work is read on <see cref="LineWorkTerms.ShapeOnly"/> terms. Anything positional
+/// added to this answer has to move the route back to the exact-placement terms first. A caller who
+/// may not read the cave is refused as "no such cave".
 /// </para>
 /// </summary>
 public static class CavePatternEndpoints
@@ -41,7 +46,7 @@ public static class CavePatternEndpoints
             .WithValidation<CavePatternRequest>()
             .WithSummary(
                 "What kind of cave one survey's shape suggests, with every rule applied to reach "
-                + "it. Withheld from a caller who may not place the cave exactly.");
+                + "it. Answered to every reader of the cave: it holds no position.");
 
         return api;
     }
@@ -52,7 +57,6 @@ public static class CavePatternEndpoints
             SilexGisDbContext db,
             IAccessContextAccessor accessAccessor,
             IAccessService access,
-            FeatureProtection protection,
             CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -61,12 +65,12 @@ public static class CavePatternEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, request.Id, ct) is null)
+        if (await SurveyModelAccess.ShapeReadableCaveAsync(db, access, ctx, request.Id, ct) is null)
         {
             return ApiProblems.NotFound("cave.not_found");
         }
 
-        var set = await SurveySegmentSource.ForCaveAsync(db, ctx, request.Id, ct);
+        var set = await SurveySegmentSource.ForCaveAsync(db, ctx, request.Id, ct, LineWorkTerms.ShapeOnly);
 
         // A leg the file marks as passage already surveyed on another trip is the same piece of cave
         // measured a second time. It is excluded from every figure below for the reason it is
@@ -92,7 +96,7 @@ public static class CavePatternEndpoints
 
         var indices = CaveSurveyIndices.Compute(SurveySegments.AsPassage(set.Segments));
 
-        var readings = await SurveyLrudSql.ForCaveAsync(db, ctx, request.Id, ct);
+        var readings = await SurveyLrudSql.ForCaveAsync(db, ctx, request.Id, ct, LineWorkTerms.ShapeOnly);
         var sections = CrossSectionMorphometry.Stations(readings);
         var ratio = CrossSectionMorphometry.Distribution(
             sections.Where(s => s.WidthHeightRatio is not null).Select(s => s.WidthHeightRatio!.Value));

@@ -4,6 +4,8 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using NetTopologySuite.Geometries;
 using SilexGis.Domain;
@@ -44,15 +46,109 @@ public sealed class AuditInterceptor(ICurrentUser currentUser, IRequestOrigin or
     public override InterceptionResult<int> SavingChanges(
         DbContextEventData eventData, InterceptionResult<int> result)
     {
-        Apply(eventData.Context);
+        // Nothing in it waits when told not to, so the task is finished by the time it is handed back.
+        RecordAsync(eventData.Context, wait: false, CancellationToken.None).GetAwaiter().GetResult();
         return base.SavingChanges(eventData, result);
     }
 
-    public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        Apply(eventData.Context);
-        return base.SavingChangesAsync(eventData, result, cancellationToken);
+        await RecordAsync(eventData.Context, wait: true, cancellationToken);
+        return await base.SavingChangesAsync(eventData, result, cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the history rows of a save. The context compares every row it holds with what it read
+    /// once, here at the start, and not again each time its rows are listed below: on a context that
+    /// holds thousands, that comparison is most of what a save costs. What changes in between is
+    /// written through the entries, which notice it themselves.
+    /// </summary>
+    private async Task RecordAsync(DbContext? context, bool wait, CancellationToken ct)
+    {
+        if (context is null)
+        {
+            return;
+        }
+
+        var tracker = context.ChangeTracker;
+        var detects = tracker.AutoDetectChangesEnabled;
+        if (detects)
+        {
+            tracker.DetectChanges();
+        }
+
+        tracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            await PrepareAsync(context, wait, ct);
+            Apply(context);
+        }
+        finally
+        {
+            tracker.AutoDetectChangesEnabled = detects;
+        }
+    }
+
+    /// <summary>
+    /// What the rows need from the database before they can be written: the numbers of rows about to
+    /// be created, and what goes by cascade with the ones about to be deleted.
+    /// </summary>
+    private static async Task PrepareAsync(DbContext context, bool wait, CancellationToken ct)
+    {
+        await NumberNewRowsAsync(context, wait, ct);
+
+        var removed = new List<CascadeHistory.Root>();
+        foreach (var entry in context.ChangeTracker.Entries().Where(e => e.State == EntityState.Deleted))
+        {
+            if (entry.Metadata.FindPrimaryKey()?.Properties is not [var key]
+                || entry.Property(key).CurrentValue is not { } id)
+            {
+                continue;
+            }
+
+            // A kind the history does not follow of its own accord (an account) still answers for
+            // what went with it.
+            var kind = entry.Entity is IAuditable followed ? FeatureKindOf(followed) : null;
+            removed.Add(new CascadeHistory.Root(
+                entry.Metadata,
+                id,
+                kind is null ? entry.Metadata.ClrType.Name : FeatureAudit.TypeName(kind.Value),
+                (entry.Entity as IAuditable)?.AuditId ?? Convert.ToString(id, CultureInfo.InvariantCulture)!));
+        }
+
+        if (removed.Count > 0)
+        {
+            await CascadeHistory.StageAsync(context, removed, wait, ct);
+        }
+    }
+
+    /// <summary>
+    /// Gives new rows whose number the database hands out that number now. Left to the insert it
+    /// would be known only after the history row naming it was written, which would then say 0.
+    /// </summary>
+    private static async Task NumberNewRowsAsync(DbContext context, bool wait, CancellationToken ct)
+    {
+        var unnumbered = context.ChangeTracker.Entries<IAuditable>()
+            .Where(e => e.State == EntityState.Added
+                && e.Metadata.FindPrimaryKey()?.Properties is [var key]
+                && key.ClrType == typeof(long)
+                && e.Property(key).IsTemporary)
+            .GroupBy(e => e.Metadata)
+            .ToList();
+        foreach (var rows in unnumbered)
+        {
+            var key = rows.Key.FindPrimaryKey()!.Properties[0];
+            var store = StoreObjectIdentifier.Table(rows.Key.GetTableName()!, rows.Key.GetSchema());
+            var table = context.GetService<ISqlGenerationHelper>().DelimitIdentifier(store.Name, store.Schema);
+            var ids = await ChangeHistorySql.NextIdsAsync(context, table, key.GetColumnName(store)!, rows.Count(), wait, ct);
+            foreach (var (entry, id) in rows.Zip(ids))
+            {
+                var number = entry.Property(key);
+                number.CurrentValue = id;
+                number.IsTemporary = false;
+            }
+        }
     }
 
     private sealed record PendingEntry(
@@ -70,13 +166,8 @@ public sealed class AuditInterceptor(ICurrentUser currentUser, IRequestOrigin or
 
     private static readonly string CenterlineType = FeatureAudit.TypeName(FeatureKind.Centerline);
 
-    private void Apply(DbContext? context)
+    private void Apply(DbContext context)
     {
-        if (context is null)
-        {
-            return;
-        }
-
         var change = ChangeContextOf(context);
         var pending = new List<PendingEntry>();
         foreach (var entry in context.ChangeTracker.Entries<IAuditable>())

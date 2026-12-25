@@ -33,13 +33,20 @@ public static class SurveySegmentSource
     /// <summary>
     /// The measured passage of one cave, and which body of line work it was measured over.
     /// Empty and <see cref="SurveySegmentBasis.Unavailable"/> when the cave has no line work
-    /// the caller may see — which is also the answer a caller gets when the cave's exact
-    /// position is closed to them, deliberately indistinguishable from a cave with no survey.
+    /// the caller may see — which, on the default terms, is also the answer a caller gets when the
+    /// cave's exact position is closed to them, deliberately indistinguishable from a cave with no
+    /// survey.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="terms"/> is <see cref="LineWorkTerms.ExactPlacement"/> unless the caller's
+    /// answer is whole-network figures and nothing of the line work itself; see
+    /// <see cref="LineWorkTerms"/>.
+    /// </remarks>
     public static async Task<SurveySegmentSet> ForCaveAsync(
-        SilexGisDbContext db, AccessContext ctx, Guid caveFeatureId, CancellationToken ct)
+        SilexGisDbContext db, AccessContext ctx, Guid caveFeatureId, CancellationToken ct,
+        LineWorkTerms terms = LineWorkTerms.ExactPlacement)
     {
-        var legs = await SurveySegmentSql.ForCaveAsync(db, ctx, caveFeatureId, ct);
+        var legs = await SurveySegmentSql.ForCaveAsync(db, ctx, caveFeatureId, ct, terms);
         if (legs.Count > 0)
         {
             return new SurveySegmentSet(
@@ -48,7 +55,7 @@ public static class SurveySegmentSource
                 await SurveySegmentSql.AltitudesRelativeAsync(db, caveFeatureId, legs[0].SurveyModelId, ct));
         }
 
-        var pieces = await CenterlineSegmentSql.ForCaveAsync(db, ctx, caveFeatureId, ct);
+        var pieces = await CenterlineSegmentSql.ForCaveAsync(db, ctx, caveFeatureId, ct, terms);
         return pieces.Count > 0
             ? new SurveySegmentSet(
                 SurveySegmentBasis.SkeletonHeuristic,

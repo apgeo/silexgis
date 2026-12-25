@@ -205,7 +205,9 @@ line carries no altitudes, so the rules about the profile had nothing to read; n
 measured a complete cross-section; or the passage network was never measured.
 
 **What it never does:** it does not state that the cave *is* a pattern, and it does not appear
-for a cave whose answer is refused to you, such as one you may read but not place exactly.
+for a cave you may not read. It does appear for a cave you may read but not place exactly, with
+the same rules and figures its owner sees: they are counts, evenness, steepness and passage shape
+taken over the whole cave, and none of them says where a passage lies.
 
 ---
 

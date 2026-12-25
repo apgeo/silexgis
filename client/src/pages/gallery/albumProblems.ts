@@ -16,6 +16,8 @@ export function albumShareProblem(error: unknown, t: TFunction): string {
   switch (error.code) {
     case 'album.share_forbidden':
       return t('gallery.shareForbidden');
+    case 'album.share_withheld_items':
+      return t('gallery.shareWithheldItems');
     default:
       return t('common.saveFailed');
   }

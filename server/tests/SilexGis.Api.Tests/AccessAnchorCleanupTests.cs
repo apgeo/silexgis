@@ -207,9 +207,10 @@ public sealed class AccessAnchorCleanupTests : IAsyncLifetime, IDisposable, ICla
         (await db.AccessEntries.AnyAsync(e => e.Id == rule)).ShouldBeFalse();
         var trail = await db.AuditEntries.AsNoTracking()
             .Where(a => a.EntityType == nameof(AccessEntry) && a.EntityId == rule.ToString())
+            .OrderBy(a => a.Id)
             .ToListAsync();
-        var deleted = trail.ShouldHaveSingleItem();
-        deleted.Action.ShouldBe(AuditActions.Deleted);
+        trail.Select(a => a.Action).ShouldBe([AuditActions.Created, AuditActions.Deleted]);
+        var deleted = trail[1];
         deleted.UserId.ShouldBe(adminId);
         deleted.Changes!.ShouldContain(view.ToString());
     }
