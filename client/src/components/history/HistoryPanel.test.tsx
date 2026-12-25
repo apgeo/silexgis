@@ -81,6 +81,7 @@ describe('HistoryPanel', () => {
       action: 'exported',
       entityType: 'PipelineWorkerDownload',
       changes: null,
+      source: 'web',
       sentTo: { machine: 'invented-workstation', answersForIt: 'Ion A.' },
     };
     events = [sent, { ...sent, id: 32, sentTo: { machine: 'invented-laptop', answersForIt: null } }];
@@ -97,6 +98,8 @@ describe('HistoryPanel', () => {
       ]);
       expect(screen.getAllByText('Sent to a build worker')).toHaveLength(2);
       expect(screen.getAllByText('Survey files')).toHaveLength(2);
+      // Nothing was edited, in the browser or elsewhere.
+      expect(screen.queryByTestId('history-source')).toBeNull();
       expect(screen.queryByText(/System/)).toBeNull();
     } finally {
       events = own;

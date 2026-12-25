@@ -328,10 +328,11 @@ function HistoryEventItem({
         {!grouped && (
           <>
             {' · '}
-            <SourceBadge event={event} />
-            {/* A machine asked for what it was sent; its own line below names it. */}
+            {/* A machine asked for what it was sent, and changed nothing: neither a source nor a writer.
+                Its own line below names it. */}
             {!event.sentTo && (
               <>
+                <SourceBadge event={event} />
                 {writerOf(event, t)}
                 {' · '}
               </>
