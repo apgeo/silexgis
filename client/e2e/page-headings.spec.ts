@@ -31,6 +31,7 @@ const VISIBLE = [
   '/admin/messaging',
   '/admin/storage',
   '/admin/maintenance',
+  '/admin/pipeline-workers',
   '/tools/coordinates',
   '/settings/profile',
   '/settings/advanced',

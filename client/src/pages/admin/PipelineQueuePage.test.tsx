@@ -98,6 +98,7 @@ function queue(over: Partial<PipelineQueue> = {}): PipelineQueue {
         toolVersion: 'therion 6.3.4',
       },
     ],
+    workers: [],
     store: {
       namedBytes: 3 * 1024 * 1024,
       freeBytes: 50 * 1024 * 1024 * 1024,
@@ -207,6 +208,30 @@ describe('the builds and queue page', () => {
     expect(within(store).getByText('No limit')).toBeTruthy();
     expect(within(store).getByText(i18n.t('admin.pipelines.storeFullNotice'))).toBeTruthy();
     expect(screen.queryByTestId('pipeline-queue-off')).toBeNull();
+  });
+
+  it('lists the build workers under the runners, and no table while there is none', () => {
+    show();
+    expect(screen.queryByTestId('pipeline-queue-workers')).toBeNull();
+    cleanup();
+
+    state.queue = queue({
+      workers: [
+        { name: 'invented-workstation', online: true, onDemand: false, holding: 1, maxConcurrent: 2 },
+        { name: 'invented-ci', online: false, onDemand: true, holding: 0, maxConcurrent: 1 },
+        { name: 'invented-laptop', online: false, onDemand: false, holding: 0, maxConcurrent: 1 },
+      ],
+      runningSteps: [
+        { jobId: 91, attempt: 1, stepType: 'therion.compile@4', startedAt: '2026-12-18T10:00:00Z', progressCode: 'worker.waiting', progressFraction: null },
+      ],
+    });
+    show();
+    const row = (name: string) => within(screen.getByTestId('pipeline-queue-workers')).getByText(name).closest('tr')!;
+    expect(row('invented-workstation')).toHaveTextContent('invented-workstationCalling in1 / 2');
+    expect(row('invented-ci')).toHaveTextContent('Started on demand0 / 1');
+    expect(row('invented-laptop')).toHaveTextContent('Not calling0 / 1');
+    expect(within(screen.getByTestId('pipeline-queue-runners')).queryByText(/invented/)).toBeNull();
+    expect(screen.getByTestId('pipeline-queue-running-steps')).toHaveTextContent('Waiting for a worker.');
   });
 
   it("shows the compiler's confinement, launcher, slots and path mode as the compiler says them", () => {

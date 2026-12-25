@@ -70,6 +70,7 @@
     "publishedTrips": "Ture publicate",
     "testData": "Date de test",
     "renderNodes": "Noduri de randare",
+    "pipelineWorkers": "Noduri de construire",
     "maintenance": "Întreținere",
     "activityLog": "Jurnal de activitate",
     "pipelineQueue": "Construiri și coadă",
@@ -3584,7 +3585,8 @@
       "created": "Creat",
       "updated": "Modificat",
       "deleted": "Șters",
-      "children_removed": "Eliminate odată cu el"
+      "children_removed": "Eliminate odată cu el",
+      "exported": "Trimis unui nod de construire"
     },
     "entity": {
       "Cave": "Peșteră",
@@ -3600,13 +3602,19 @@
       "ExpeditionTrip": "Tură din expediție",
       "ExpeditionRosterEntry": "Participant la expediție",
       "TripInvitation": "Invitație",
-      "Event": "Eveniment"
+      "Event": "Eveniment",
+      "PipelineWorkerDownload": "Fișierele topografiei",
+      "PipelineWorker": "Nod de construire"
     },
     "rosterTimes": {
       "written": "Orele de intrare și de ieșire de pe listă au fost luate din jurnalul de urmărire.",
       "people": "Persoane: {{n}}",
       "rows": "Rânduri de pe listă: {{n}}",
       "zone": "Citite după ceasurile din {{zone}}."
+    },
+    "sentTo": {
+      "answered": "Către „{{machine}}”, de care răspundea {{person}}.",
+      "accountGone": "Către „{{machine}}”; contul care răspundea de el nu mai există."
     },
     "field": {
       "name": "Nume",
@@ -6294,6 +6302,10 @@
       "networkIsolation": "Fără rețea",
       "inputProtection": "Intrări",
       "toolVersion": "Unealtă",
+      "workers": "Noduri de construire",
+      "workerName": "Calculator",
+      "workerState": "Stare",
+      "workerHolding": "Construiri pe care le ține",
       "store": "Depozitul construirilor",
       "storeNamed": "Folosit de construirile păstrate",
       "storeFree": "Liber pe disc",
@@ -8918,6 +8930,7 @@
     "duration": "Durată",
     "seconds": "{{value}} s",
     "attempt": "Încercarea {{attempt}}",
+    "ranOnWorker": "Pe {{worker}}",
     "warnings": {
       "compiler_unavailable": "Arhivată, necompilată: acest server nu are un compilator de topografii.",
       "compiler_unconfined": "Arhivată, necompilată: compilatorul acestui server nu rulează într-un mediu izolat.",
@@ -13420,6 +13433,150 @@
       "container": "A lăsat {{count}} randări în așteptare altor noduri: formatul filmului lor este unul pe care acest nod nu îl scrie.",
       "disk_one": "A lăsat 1 randare în așteptare altor noduri: are nevoie de circa {{needs}} pe disc, iar acest nod a spus că are {{free}} liberi.",
       "disk": "A lăsat {{count}} randări în așteptare altor noduri: una are nevoie de circa {{needs}} pe disc, iar acest nod a spus că are {{free}} liberi."
+    }
+  },
+  "pipelineWorkers": {
+    "title": "Noduri de construire",
+    "intro": "Un nod de construire este un calculator care compilează depozitele legate, în locul acestui server. Serverul nu se conectează niciodată la el: calculatorul se anunță singur, cu tokenul său, cere o construire, descarcă commitul, îl compilează și trimite înapoi rezultatele. Emite câte un token pentru fiecare calculator.",
+    "prefer": {
+      "local": "Compilatorul acestui server are întâietate; un nod este întrebat doar când serverul nu are unul.",
+      "workers": "Un nod care poate primi construirea are întâietate; acest server compilează doar când nu există niciunul."
+    },
+    "off": "Nodurile de construire sunt oprite, așa că niciunui calculator nu i se oferă construiri. Le poți pregăti aici înainte să fie pornite.",
+    "offHow": "Operatorul serverului le pornește cu această setare:",
+    "whatIsSent": "Un nod primește întregul depozit la commitul pe care îl construiește: topografia, poziția exactă a peșterii, desenele și numele topografilor. Ce a primit un calculator nu mai poate fi luat înapoi, iar o descărcare începută merge până la capăt. Dă un token doar unui calculator al cărui proprietar are voie să aibă aceste fișiere.",
+    "loadFailed": "Nodurile de construire nu au putut fi încărcate.",
+    "empty": "Nu este emis niciun nod de construire.",
+    "issueAction": "Emite un nod de construire…",
+    "issueTitle": "Emite un nod de construire",
+    "issue": "Emite tokenul",
+    "edit": "Modifică…",
+    "editTitle": "Modifică „{{name}}”",
+    "saved": "Nodul de construire a fost modificat.",
+    "switchOff": "Oprește",
+    "switchOffConfirm": "Oprești „{{name}}”? Nu i se mai oferă construiri; una pe care o rulează acum continuă.",
+    "switchOffForGood": "Nu îl vei putea porni la loc: doar un administrator deplin poate.",
+    "switchOn": "Pornește",
+    "columns": {
+      "machine": "Calculator",
+      "state": "Stare",
+      "operator": "Cine răspunde de el",
+      "trust": "Ce poate primi",
+      "notOffered": "De ce nu i se oferă construiri",
+      "actions": "Acțiuni"
+    },
+    "states": {
+      "online": "Se anunță",
+      "onDemand": "Pornit la cerere",
+      "quiet": "Nu se anunță",
+      "off": "Oprit",
+      "withdrawn": "Retras"
+    },
+    "tokenLabel": "Token",
+    "by": "{{who}}, {{when}}",
+    "holding": "Construiri pe care le ține: {{holding}} din cel mult {{most}}",
+    "lastSeen": "Ultimul apel: {{when}}",
+    "neverSeen": "Nu s-a anunțat niciodată",
+    "operator": {
+      "nobody": "Nimeni",
+      "gone": "Un cont care nu mai există",
+      "cannotSignIn": "Nu se poate autentifica"
+    },
+    "capability": {
+      "therion": "Compilare cu Therion"
+    },
+    "sandbox": {
+      "vouched": "Configurație garantată",
+      "notVouched": "Configurație negarantată"
+    },
+    "protected": {
+      "on": "Și peșteri protejate",
+      "off": "Fără peșteri protejate"
+    },
+    "buildsLeft": "Construiri lăsate la ultima cerere: {{n}}.",
+    "reason": {
+      "disabled": "Este oprit.",
+      "capability_not_allowed": "Acest fel de lucru nu este printre cele pe care le poate face.",
+      "step_type_not_announced": "Nu a spus că poate rula pașii versiunii acestui server. Pornește-l sau adu-l la versiunea serverului.",
+      "limits_too_small": "Limitele lui sunt mai mici decât cere o construire. Pe acel calculator, ridică SILEXGIS__SurveyCompiler__TimeoutSeconds, SILEXGIS__SurveyCompiler__MaxOutputBytes și SILEXGIS__Pipeline__MaxRepositoryBytes la valorile acestui server.",
+      "sandbox_not_attested": "Nimeni nu a declarat că rulează configurația livrată cu SilexGIS, nemodificată.",
+      "sandbox_unmet": "Calculatorul spune că nu își izolează compilările așa cum cere o construire.",
+      "operator_missing": "Nu răspunde de el nimeni care să se poată autentifica.",
+      "operator_may_not_hold": "Persoana care răspunde de el nu ar putea descărca fișierele acestor construiri.",
+      "exact_locations_off": "Aceste construiri sunt ale unor peșteri protejate, pe care nu are voie să le primească.",
+      "busy": "Ținea deja atâtea construiri câte are voie."
+    },
+    "form": {
+      "name": "Calculator",
+      "namePlaceholder": "de ex. stația clubului",
+      "nameRequired": "Dă-i calculatorului un nume, ca să îl poți deosebi mai târziu.",
+      "capabilities": "Ce poate face",
+      "capabilitiesRequired": "Alege cel puțin una.",
+      "operator": "Cine răspunde de el",
+      "operatorHelp": "Calculatorul primește doar construirile ale căror fișiere le-ar putea descărca și această persoană.",
+      "onlyFullAdmins": "Doar un administrator deplin poate schimba asta.",
+      "sandbox": "Rulează configurația livrată",
+      "sandboxHelp": "Declari că acest calculator rulează configurația de nod livrată cu SilexGIS, nemodificată. Serverul nu poate verifica asta.",
+      "sandboxConfirm": "Declari că acest calculator rulează configurația livrată?",
+      "sandboxOk": "Declar",
+      "sandboxNote": "Notă",
+      "sandboxNoteHelp": "Ce știi despre calculator și cine are grijă de el. O vede oricine poate citi setările.",
+      "protected": "Peșteri protejate",
+      "protectedHelp": "Acest calculator va primi fișierele topografice ale peșterilor cu locație protejată — cele pe care le poate deschide persoana care răspunde de el. Fișierele primite nu mai pot fi luate înapoi.",
+      "protectedConfirm": "Lași acest calculator să primească peșteri protejate?",
+      "protectedOk": "Îl las",
+      "onDemand": "Pornit la cerere",
+      "onDemandHelp": "Ceva pornește acest calculator când este de lucru, așa că tăcerea lui nu este o defecțiune.",
+      "maxConcurrent": "Câte construiri poate ține deodată",
+      "maxConcurrentRequired": "Dă un număr de la 1 la 8."
+    },
+    "mayNotEdit": {
+      "operator": "De acest calculator răspunde altcineva sau nimeni, așa că doar un administrator deplin îl poate modifica sau îi poate da un token nou.",
+      "protected": "Acest calculator poate primi peșteri protejate, așa că doar un administrator deplin îl poate modifica sau îi poate da un token nou."
+    },
+    "newToken": {
+      "action": "Token nou…",
+      "title": "Un token nou pentru „{{name}}”?",
+      "explanation": "Calculatorul nu mai lucrează până când pui pe el noul token. Construirile pe care le rulează acum sunt încercate din nou.",
+      "ok": "Fă un token nou"
+    },
+    "opened": {
+      "title": "Tokenul dat pentru „{{name}}” deschide acum mai mult",
+      "what": {
+        "protected": "Fișierele topografice ale peșterilor protejate.",
+        "operator": "Ce poate deschide persoana care răspunde acum de el.",
+        "capability": "Încă un fel de lucru."
+      },
+      "offer": "Oricine are acel token primește toate acestea. Dacă nu ești sigur cine îl are, dă-i calculatorului unul nou.",
+      "keep": "Păstrează tokenul de acum"
+    },
+    "withdraw": {
+      "action": "Retrage…",
+      "title": "Retragi „{{name}}”?",
+      "explanation": "Tokenul lui nu mai funcționează niciodată, iar construirile pe care le rulează acum sunt încercate din nou. Ce a primit calculatorul rămâne pe el.",
+      "stopReuse": "Nu mai refolosi nici ce a construit acest calculator. Construirile care ar fi primit rezultatele lui anterioare sunt compilate din nou.",
+      "ok": "Retrage",
+      "done": "Nodul de construire a fost retras."
+    },
+    "token": {
+      "title": "Tokenul pentru „{{name}}”",
+      "once": "Copiază tokenul acum. După ce închizi, nu îl mai poate citi nimeni, nici tu; dacă se pierde, fă unul nou.",
+      "done": "Am tokenul",
+      "where": "Pe calculatorul nodului, într-o copie a depozitului SilexGIS la versiunea acestui server:",
+      "whereRenewed": "Pe calculatorul nodului, în copia depozitului din care a fost pregătit:",
+      "writeToken": "Pornește comanda, lipește tokenul, apasă Enter, apoi Ctrl+D:",
+      "writeSettings": "Scrie-i setările, cu adresa acestui server:",
+      "start": "Pornește-l:",
+      "restart": "Repornește nodul:",
+      "check": "Apoi întreabă-l dacă totul e în regulă:"
+    },
+    "refusals": {
+      "notFound": "Acest nod de construire nu mai există.",
+      "nameTaken": "Există deja un nod de construire cu acest nume.",
+      "capabilityUnknown": "Nicio construire nu mai cere acest fel de lucru.",
+      "operatorUnknown": "Persoana care răspunde de el trebuie să se poată autentifica.",
+      "operatorForbidden": "Doar un administrator deplin poate face asta unui calculator de care răspunde altcineva.",
+      "exactLocationsForbidden": "Doar un administrator deplin poate face asta unui calculator care poate primi peșteri protejate."
     }
   },
   "welcome": {

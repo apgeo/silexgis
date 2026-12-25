@@ -802,6 +802,7 @@ test.describe('the screens the accessibility sweep found broken', () => {
       '/admin/report-templates',
       '/admin/camp-roster-roles',
       '/admin/participant-roles',
+      '/admin/pipeline-workers',
       '/admin/permission-groups',
       '/cavers',
       '/saved-filters',

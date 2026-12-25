@@ -948,6 +948,11 @@ function RunDetail({
               <Flex vertical>
                 <Typography.Text>{t(`pipelines.stepNames.${stepNameKey(step.stepId)}`, { defaultValue: step.stepId })}</Typography.Text>
                 {step.targetId && <Typography.Text type="secondary">{step.targetId}</Typography.Text>}
+                {step.worker && (
+                  <Typography.Text type="secondary" data-testid={`pipeline-step-worker-${run.id}-${step.stepId}`}>
+                    {t('pipelines.ranOnWorker', { worker: step.worker })}
+                  </Typography.Text>
+                )}
               </Flex>
             ),
           },

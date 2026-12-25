@@ -68,6 +68,7 @@ const ACTION_COLOR: Record<string, string> = {
   updated: 'blue',
   deleted: 'red',
   children_removed: 'volcano',
+  exported: 'purple',
 };
 
 export default function HistoryPanel({
@@ -312,12 +313,25 @@ function HistoryEventItem({
           <>
             {' · '}
             <SourceBadge event={event} />
-            {event.userName ?? t('history.systemUser')}
-            {' · '}
+            {/* A machine asked for what it was sent; its own line below names it. */}
+            {!event.sentTo && (
+              <>
+                {event.userName ?? t('history.systemUser')}
+                {' · '}
+              </>
+            )}
             <Typography.Text type="secondary">{timeOf(event)}</Typography.Text>
           </>
         )}
       </Typography.Text>
+
+      {event.sentTo && (
+        <Typography.Paragraph type="secondary" style={{ marginTop: 6, marginBottom: 0 }} data-testid="history-sent-to">
+          {event.sentTo.answersForIt === null
+            ? t('history.sentTo.accountGone', { machine: event.sentTo.machine })
+            : t('history.sentTo.answered', { machine: event.sentTo.machine, person: event.sentTo.answersForIt })}
+        </Typography.Paragraph>
+      )}
 
       {act !== null && (
         <Typography.Paragraph

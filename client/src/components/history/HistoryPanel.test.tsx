@@ -72,6 +72,37 @@ describe('HistoryPanel', () => {
     expect(onRestore).toHaveBeenCalledWith(events[0], ['Description']);
   });
 
+  it('says to which build worker a cave’s survey was sent and who answered for it, and calls nobody "System" for it', () => {
+    const own = events;
+    const sent: HistoryEvent = {
+      ...own[0]!,
+      id: 31,
+      userName: null,
+      action: 'exported',
+      entityType: 'PipelineWorkerDownload',
+      changes: null,
+      sentTo: { machine: 'invented-workstation', answersForIt: 'Ion A.' },
+    };
+    events = [sent, { ...sent, id: 32, sentTo: { machine: 'invented-laptop', answersForIt: null } }];
+    try {
+      render(
+        <App>
+          <HistoryPanel entityType="cave" entityId="c1" />
+        </App>,
+      );
+      const lines = screen.getAllByTestId('history-sent-to').map((line) => line.textContent);
+      expect(lines).toEqual([
+        'To “invented-workstation”, for which Ion A. answered.',
+        'To “invented-laptop”; the account that answered for it is gone.',
+      ]);
+      expect(screen.getAllByText('Sent to a build worker')).toHaveLength(2);
+      expect(screen.getAllByText('Survey files')).toHaveLength(2);
+      expect(screen.queryByText(/System/)).toBeNull();
+    } finally {
+      events = own;
+    }
+  });
+
   it('words the entry for roster times taken from the tracking log, instead of printing its keys', () => {
     // That entry is the record of an act, not of fields that changed: it has no earlier
     // values, and its members are the act's facts. Drawn as a table of changes it read

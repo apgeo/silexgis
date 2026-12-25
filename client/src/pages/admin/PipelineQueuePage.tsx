@@ -20,6 +20,7 @@ import { useIsFullAdmin } from '../../components/reslinks/permissions.ts';
 import { pipelineErrorText } from '../../components/pipelines/pipelineProblems.ts';
 import PublicSharesAdmin from '../../components/pipelines/admin/PublicSharesAdmin.tsx';
 import WebhookEndpointsAdmin from '../../components/pipelines/admin/WebhookEndpointsAdmin.tsx';
+import { callingState, WORKER_STATE_COLOURS } from '../../components/pipelines/admin/pipelineWorkerWords.ts';
 import {
   COMPILER_MODES,
   CONFINEMENTS,
@@ -329,6 +330,32 @@ function CompilerPanel({ queue }: { queue: PipelineQueue }) {
             { title: t('admin.pipelines.toolVersion'), render: (_, r) => r.toolVersion ?? '—' },
           ]}
         />
+        {/* The machines a build's compile may run on besides, in no more than what this page's
+            readers may know of them: which they are, whether they are there, and what they hold. */}
+        {queue.workers.length > 0 && (
+          <>
+            <Typography.Text strong>{t('admin.pipelines.workers')}</Typography.Text>
+            <Table
+              size="small"
+              rowKey="name"
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+              dataSource={queue.workers}
+              data-testid="pipeline-queue-workers"
+              columns={[
+                { title: t('admin.pipelines.workerName'), dataIndex: 'name' },
+                {
+                  title: t('admin.pipelines.workerState'),
+                  render: (_, worker) => {
+                    const state = callingState(worker);
+                    return <Tag color={WORKER_STATE_COLOURS[state]}>{t(`pipelineWorkers.states.${state}`)}</Tag>;
+                  },
+                },
+                { title: t('admin.pipelines.workerHolding'), render: (_, worker) => `${worker.holding} / ${worker.maxConcurrent}` },
+              ]}
+            />
+          </>
+        )}
       </Flex>
     </Card>
   );

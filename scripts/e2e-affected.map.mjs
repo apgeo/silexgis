@@ -243,12 +243,17 @@ export const specs = {
     'cave-repository.spec.ts', 'cave-repository-rights.spec.ts', 'pipeline-templates.spec.ts', 'admin-pipelines.spec.ts',
     // The administrators' outside addresses, on the builds page's second tab.
     'admin-pipeline-webhooks.spec.ts',
+    // The build workers: one issued, its token shown once, changed and withdrawn.
+    'pipeline-workers.spec.ts',
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
     'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts', 'pipeline-share.spec.ts',
   ],
   // The survey compiler, which a browser meets only as what the administrators' queue page says of
   // it: the installation the suite runs against has none.
   compiler: ['admin-pipelines.spec.ts'],
+  // The build worker's own program, which no browser spec starts: a browser meets it only as the
+  // administrators' page of the issued workers.
+  buildWorker: ['pipeline-workers.spec.ts'],
   // The installation's own git server: a person's git account and tokens, its administrators' page,
   // and a cave linked to a repository on it. Both specs skip unless scripts/e2e-git-server.mjs runs them.
   gitServer: ['git-access.spec.ts', 'hosted-link.spec.ts'],
@@ -403,6 +408,7 @@ export const clientAreas = {
   'client/src/pages/caves/CaveRepositoriesSection': ['pipelines', 'gitServer'],
   'client/src/api/hooks/pipelines': 'pipelines',
   'client/src/api/hooks/pipelineWebhook': 'pipelines',
+  'client/src/api/hooks/pipelineWorkers': 'pipelines',
   'client/src/api/hooks/pipelineShares': 'pipelines',
   'client/src/api/hooks/caveWatch': 'caves',
   'client/src/pages/caves/RepositoryLinkDialog': ['pipelines', 'gitServer'],
@@ -412,6 +418,7 @@ export const clientAreas = {
   'client/src/pages/caves/pipelineScale': 'pipelines',
   'client/src/components/pipelines/': 'pipelines',
   'client/src/pages/admin/PipelineQueuePage': 'pipelines',
+  'client/src/pages/admin/PipelineWorkersPage': 'pipelines',
   'client/src/components/gitAccess/': 'gitServer',
   'client/src/api/hooks/gitAccess': 'gitServer',
   'client/src/pages/settings/GitAccessSettingsPage': 'gitServer',

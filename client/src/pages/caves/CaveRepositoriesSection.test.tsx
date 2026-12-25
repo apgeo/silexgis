@@ -189,6 +189,7 @@ function step(over: Partial<PipelineStep> = {}): PipelineStep {
     logTruncated: false,
     progressCode: null,
     resources: null,
+    worker: null,
     ...over,
   };
 }
@@ -679,6 +680,14 @@ describe('a build opened: its stage, its figures, its notes and its files', () =
     await openRun();
     expect(screen.getByTestId('pipeline-step-stage-r1-fetch').textContent).toBe('Se așteaptă un compilator liber.');
     expect(screen.getByTestId('pipeline-step-stage-r1-compile.main').textContent).toBe('Some later stage.');
+  });
+
+  it('names the build worker a step ran on, and nothing for a step this server ran', async () => {
+    runs = [run({ steps: [step(), step({ stepId: 'compile.main', position: 1, worker: 'invented-workstation' })] })];
+    show();
+    await openRun();
+    expect(screen.getByTestId('pipeline-step-worker-r1-compile.main')).toHaveTextContent('On invented-workstation');
+    expect(screen.queryByTestId('pipeline-step-worker-r1-fetch')).toBeNull();
   });
 
   it('shows the processor time and the largest program after the duration, and a tag for why a step was stopped', async () => {
