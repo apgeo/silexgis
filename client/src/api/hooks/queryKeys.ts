@@ -353,6 +353,7 @@ export const queryKeys = {
   cavePattern: (caveId: string) => ['caves', caveId, 'pattern'] as const,
   caveTopology: (caveId: string) => ['caves', caveId, 'topology'] as const,
   karstAnalyses: (caveId: string) => ['caves', caveId, 'karst-analyses'] as const,
+  karstAnalysisDetails: (caveId: string, analysisId: string) => ['caves', caveId, 'karst-analyses', analysisId, 'details'] as const,
   annotatedText: (documentId: string) => ['annotated-texts', documentId] as const,
   // One key for the whole tree: the board, the overview and the map that zooms to one area all
   // read the same answer, so they cannot disagree about which areas exist or where one of them is.

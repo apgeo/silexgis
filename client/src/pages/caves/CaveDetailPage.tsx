@@ -599,7 +599,7 @@ export default function CaveDetailPage() {
       {/* After the lengths and before the bearings: how much passage there is, then how it is put
           together, then which way it runs. All three are measured from the same line work. */}
       {id && <CaveTopologyPanel caveId={id} />}
-      {id && <KarstAnalysesPanel caveId={id} />}
+      {id && <KarstAnalysesPanel caveId={id} caveName={cave.name} />}
 
       {id && <CaveOrientationPanel caveId={id} />}
 

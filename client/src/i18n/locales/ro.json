@@ -801,7 +801,22 @@
     "scaleInvalid": "Scrie o scară, de exemplu 1:25000 sau 25000.",
     "overviewMap": "Hartă de ansamblu",
     "noSelectionInScene": "Apasă pe un obiect din scenă pentru detalii.",
-    "viaEntrance": "prin {{name}}"
+    "viaEntrance": "prin {{name}}",
+    "karstDrawing": {
+      "layer": "Analiza rețelei",
+      "close": "Scoate de pe hartă",
+      "orMore": "{{value}} m sau mai mult",
+      "title": {
+        "flow": "Curgerea",
+        "sectors": "Sectoarele",
+        "passage-size": "Mărimea galeriilor"
+      },
+      "note": {
+        "flow": "Partea din curgere dusă de fiecare viză. Vizele gri nu duc nimic.",
+        "sectors": "Câte o culoare pentru fiecare sector. Vizele gri duc de la unul la altul.",
+        "passage-size": "Rădăcina pătrată din lățime ori înălțime. Vizele gri nu au fost măsurate."
+      }
+    }
   },
   "dialog": {
     "dockToSide": "Andochează lângă hartă",
@@ -3987,13 +4002,21 @@
         "fractal-dimension": "Dimensiunea fractală",
         "random-walk-dimension": "Dimensiunea mersului aleator",
         "conductance-exponent": "Exponentul conductanței",
-        "equivalent-conductance": "Conductanța între două stații"
+        "equivalent-conductance": "Conductanța între două stații",
+        "flow": "Curgerea între două stații",
+        "sectors": "Sectoarele rețelei",
+        "passage-size": "Mărimea galeriilor din vizele la pereți",
+        "clean-up": "Locuri de verificat în topografie"
       },
       "gloss": {
         "fractal-dimension": "Cât de bine umple rețeaua spațiul în care se află: 1 este o singură linie, o valoare mai mare este o rețea mai deasă. Se citește din felul în care rețeaua se micșorează când este acoperită cu cutii tot mai largi.",
         "random-walk-dimension": "Cât de încet se îndepărtează de start cineva care merge la întâmplare: 2 pe o linie sau o grilă deschisă, mai mult acolo unde fundăturile și ocolurile îl țin pe loc.",
         "conductance-exponent": "Cât de repede se pierde legătura dintre două locuri, pentru o curgere, când crește distanța dintre ele: o valoare mai mare înseamnă că distanța costă mai mult.",
-        "equivalent-conductance": "Cât de ușor ajunge o curgere de la o stație la cealaltă prin toate căile dintre ele, luate împreună."
+        "equivalent-conductance": "Cât de ușor ajunge o curgere de la o stație la cealaltă prin toate căile dintre ele, luate împreună.",
+        "flow": "Prin ce galerii ar trece o curgere de la o stație la cealaltă și ce parte din ea ar duce fiecare, dacă toate galeriile ar fi la fel de largi.",
+        "sectors": "Ce părți ale peșterii țin împreună: stațiile sunt grupate astfel încât în interiorul unui grup să fie multe căi, iar între grupuri puține.",
+        "passage-size": "Lățimea și înălțimea mediană la stațiile de la care s-au vizat pereții, măsurate de-a curmezișul galeriei.",
+        "clean-up": "Locuri care merită privite încă o dată: vize la pereți nemarcate ca atare, bucăți ale topografiei care ajung aproape una de alta și fundături aflate lângă un loc până la care ocolul este lung. Sunt doar sugestii; nimic din topografie nu se schimbă."
       },
       "seed": "Sămânța",
       "seedHint": "Tragerile la întâmplare pornesc de la acest număr: aceeași sămânță dă același rezultat.",
@@ -4064,6 +4087,10 @@
         "karstnet_time_limit": "A durat mai mult decât are voie o analiză.",
         "karstnet_no_worker": "Programul karstnet nu era pornit.",
         "karstnet_too_large": "Rețeaua este prea mare pentru programul karstnet.",
+        "karstnet_too_few_stations": "Rețeaua are prea puține stații pentru atâtea sectoare.",
+        "karstnet_no_sectors": "Rețeaua nu se împarte în atâtea sectoare. Încearcă alt număr.",
+        "karstnet_no_wall_shots": "Fișierul topografiei nu are vize la pereți după care să se măsoare galeria.",
+        "karstnet_no_measurable_station": "Topografia are vize la pereți, dar la nicio stație ele nu dau și lățimea, și înălțimea. O ramificație și un puț nu au o singură lățime, iar vizele doar într-o parte o lasă necunoscută pe cealaltă.",
         "other": "Analiza a eșuat."
       },
       "refusal": {
@@ -4073,6 +4100,30 @@
         "karst_analysis_not_measured": "Topografia este citită din nou. Încearcă peste puțin timp.",
         "karstnet_not_enabled": "Programul karstnet este oprit aici.",
         "other": "Analiza nu a putut fi pornită."
+      },
+      "sectors": "Sectoare",
+      "joinWithinM": "Aproape înseamnă sub, în metri",
+      "joinWithinHint": "Sunt arătate locurile aflate atât de aproape unul de altul.",
+      "size": "{{width}} m lățime, {{height}} m înălțime",
+      "metres": "{{value}} m",
+      "carrying": "Vize care duc o parte din ea: {{count}} din {{legs}}, în total {{metres}} m.",
+      "sectorSizes": "Lungimile lor: {{sizes}}. Vize care duc de la unul la altul: {{count}}.",
+      "sectorsDivided": "Sunt mai multe decât s-au cerut, pentru că o parte care nu era legată într-o singură bucată a fost împărțită.",
+      "sizedStations": "Măsurată la {{measured}} din {{stations}} stații. Neluate în calcul: {{junctions}} la ramificații, unde nu există o singură lățime, și {{unmeasured}} ale căror vize nu dau și lățimea, și înălțimea, ca într-un puț sau cu vize doar într-o parte.",
+      "suggested": "Vize probabile la pereți: {{wallShots}}. Bucăți care ajung aproape una de alta: {{joints}}. Bucle aproape închise: {{loops}}.",
+      "showOnMap": "Arată pe hartă",
+      "showList": "Arată locurile",
+      "hideList": "Ascunde locurile",
+      "detailsFailed": "Detaliile nu au putut fi citite.",
+      "cleanUp": {
+        "wallShots": "Vize probabile la pereți",
+        "wallShotsHint": "Cel puțin patru fundături în jurul unei stații, de câte o viză fiecare. Și galeriile laterale scurte pot arăta la fel.",
+        "joints": "Bucăți care poate se întâlnesc",
+        "jointsHint": "Cele mai apropiate două stații din două bucăți ale topografiei.",
+        "loops": "Bucle care poate se închid",
+        "loopsHint": "O fundătură lângă o stație până la care drumul prin galerii este de cel puțin zece ori mai lung.",
+        "distance": "Distanța (m)",
+        "first": "Primele {{shown}} din {{all}}."
       }
     }
   },

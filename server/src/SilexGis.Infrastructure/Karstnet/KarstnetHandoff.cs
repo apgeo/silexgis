@@ -39,11 +39,24 @@ public sealed class KarstnetException(string code, string message) : Exception(m
     /// <summary>The two chosen stations stand at one point.</summary>
     public const string SamePlace = "karstnet.same_place";
 
+    /// <summary>The network has no more stations than the parts it was to be divided into.</summary>
+    public const string TooFewStations = "karstnet.too_few_stations";
+
+    /// <summary>The network does not fall into parts that way.</summary>
+    public const string NoSectors = "karstnet.no_sectors";
+
+    /// <summary>The survey file holds no shots at the walls to read a passage's size off.</summary>
+    public const string NoWallShots = "karstnet.no_wall_shots";
+
+    /// <summary>There are wall shots, and at no station do they give both a width and a height.</summary>
+    public const string NoMeasurableStation = "karstnet.no_measurable_station";
+
     public string Code { get; } = code;
 
     /// <summary>Whether the code says something of the network asked about, rather than of the run: asking again gives the same.</summary>
     public static bool IsAboutTheNetwork(string code) =>
-        code is TooFewPoints or NoTrend or LegWithoutLength or StationNotInNetwork or StationsNotConnected or SamePlace;
+        code is TooFewPoints or NoTrend or LegWithoutLength or StationNotInNetwork or StationsNotConnected or SamePlace
+            or TooFewStations or NoSectors or NoWallShots or NoMeasurableStation;
 }
 
 /// <summary>

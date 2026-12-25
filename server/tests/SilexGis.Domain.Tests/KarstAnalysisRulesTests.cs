@@ -14,7 +14,7 @@ public class KarstAnalysisRulesTests
             var defaults = KarstAnalysisRules.Complete(kind, null);
             KarstAnalysisRules.EstimateSeconds(kind, 500, defaults).ShouldBeInRange(1, KarstAnalysisRules.ConfirmAboveSeconds);
             KarstAnalysisRules.TooLarge(kind, 500, defaults, 3600, 100_000).ShouldBeFalse();
-            var named = kind == KarstAnalysisKinds.EquivalentConductance
+            var named = KarstAnalysisKinds.IsBetweenStations(kind)
                 ? defaults with { FromStation = "a", ToStation = "b" }
                 : defaults;
             KarstAnalysisRules.Problems(kind, named).ShouldBeEmpty();
@@ -89,6 +89,17 @@ public class KarstAnalysisRulesTests
     }
 
     [Fact]
+    public void A_clean_up_costs_more_the_further_it_looks()
+    {
+        const string cleanUp = KarstAnalysisKinds.CleanUp;
+        // Timed at worst: 11 s for ten thousand stations and 37 s for twenty, all within a hundred metres of each other.
+        KarstAnalysisRules.EstimateSeconds(cleanUp, 10_000, new(JoinWithinM: 100)).ShouldBeInRange(9, 14);
+        KarstAnalysisRules.EstimateSeconds(cleanUp, 20_000, new(JoinWithinM: 100)).ShouldBeInRange(33, 42);
+        KarstAnalysisRules.EstimateSeconds(cleanUp, 20_000, new(JoinWithinM: 15)).ShouldBeLessThan(10);
+        KarstAnalysisRules.EstimateSeconds(cleanUp, 50_000, new(JoinWithinM: 100)).ShouldBeGreaterThan(KarstAnalysisRules.ConfirmAboveSeconds);
+    }
+
+    [Fact]
     public void A_network_past_what_is_handed_over_is_too_large_for_every_analysis()
     {
         foreach (var kind in KarstAnalysisKinds.All)
@@ -97,6 +108,33 @@ public class KarstAnalysisRulesTests
             KarstAnalysisRules.EstimateSeconds(kind, 500, KarstAnalysisRules.Least(kind))
                 .ShouldBeLessThanOrEqualTo(KarstAnalysisRules.EstimateSeconds(kind, 500, KarstAnalysisRules.Complete(kind, null)));
         }
+    }
+
+    [Fact]
+    public void The_analyses_leg_by_leg_take_what_they_say_and_no_more()
+    {
+        KarstAnalysisRules.Complete(KarstAnalysisKinds.Sectors, null).Serialize().ShouldBe("""{"seed":1,"conductance":"length","sectors":6}""");
+        KarstAnalysisRules.Complete(KarstAnalysisKinds.CleanUp, null).Serialize().ShouldBe("""{"joinWithinM":15}""");
+        KarstAnalysisRules.Complete(KarstAnalysisKinds.PassageSize, null).Serialize().ShouldBe("{}");
+        KarstAnalysisRules.Problems(KarstAnalysisKinds.Sectors, new(Sectors: 31)).Keys.ShouldBe(["sectors"]);
+        KarstAnalysisRules.Problems(KarstAnalysisKinds.CleanUp, new(JoinWithinM: 0)).Keys.ShouldBe(["joinWithinM"]);
+        KarstAnalysisRules.Problems(KarstAnalysisKinds.CleanUp, new(JoinWithinM: double.NaN)).Keys.ShouldBe(["joinWithinM"]);
+        KarstAnalysisRules.Problems(KarstAnalysisKinds.PassageSize, new(Seed: 1)).Keys.ShouldBe(["seed"]);
+        KarstAnalysisRules.Problems(KarstAnalysisKinds.Flow, null).Keys.ShouldBe(["fromStation", "toStation"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void A_leg_is_drawn_by_its_share_its_sector_or_the_size_at_its_ends()
+    {
+        KarstLegElement[] legs = [new(1, 2), new(2, 3), new(3, 4)];
+        new KarstElements([new(1, 2, 0.25), new(2, 3, 0)]).LegValues().ShouldBe([0.25, 0]);
+
+        // A leg from one sector to another lies in neither.
+        new KarstElements(legs, [new(1, 0), new(2, 0), new(3, 1), new(4, 1)]).LegValues().ShouldBe([0, null, 1]);
+
+        // The measured end speaks for the leg; a junction's reach is no cross-section, and 4 was not measured.
+        new KarstElements(legs, [new(1, WidthM: 4, HeightM: 1), new(2, WidthM: 8, HeightM: 2, Junction: false), new(3, WidthM: 9, HeightM: 9, Junction: true)])
+            .LegValues().ShouldBe([3, 4, null]);
     }
 
     [Fact]

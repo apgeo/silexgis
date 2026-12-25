@@ -132,6 +132,66 @@ test('an analysis of the network is asked for on the page, waits for the worker,
   await expect(analyses.getByText('Nothing has been analysed yet.')).toBeVisible({ timeout: 30_000 });
 });
 
+test('an analysis is taken to the map with its key, and taken off again there', async ({ page }) => {
+  // The worker's answer is played here, and everything after it is real: the press on the cave's page,
+  // the map opening on the place, and the key lying where it can be pressed.
+  const caveName = `E2E Drawn Cave ${Date.now()}`;
+  await login(page);
+  await page.route(/\/caves\/[^/]+\/karst-analyses\/[^/]+\/details$/, (route) =>
+    route.fulfill({
+      json: {
+        kind: 'flow',
+        legs: [
+          { line: [[25.5, 45.5], [25.503, 45.502]], value: 0.7 },
+          { line: [[25.503, 45.502], [25.506, 45.501]], value: 0 },
+        ],
+        wallShots: [],
+        joints: [],
+        loops: [],
+      },
+    }),
+  );
+  await page.route(/\/caves\/[^/]+\/karst-analyses$/, (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        workerRunning: true,
+        measured: true,
+        mayRun: false,
+        mayPickStations: true,
+        surveyModelId: null,
+        stations: 3,
+        confirmAboveSeconds: 60,
+        kinds: [],
+        analyses: [
+          {
+            id: '01900000-0000-7000-8000-000000000001',
+            kind: 'flow',
+            parameters: { conductance: 'length', fromStation: 'a', toStation: 'b' },
+            status: 'ready',
+            result: { value: 0.01, stations: 3, stationsUsed: 3, legsUsed: 2, pieces: 1, legsCarrying: 1, carryingM: 320 },
+            karstnetVersion: '2.0.2',
+            mine: true,
+            mayDelete: false,
+            hasDetails: true,
+            createdAt: '2026-12-25T10:00:00Z',
+            computedAt: '2026-12-25T10:00:01Z',
+          },
+        ],
+      },
+    }),
+  );
+  await createCave(page, caveName);
+
+  await page.getByTestId('karst-analysis-on-map').click();
+  await expect(page).toHaveURL(/\/map/);
+  const key = page.getByTestId('map-karst-legend');
+  await expect(key).toContainText(caveName, { timeout: 30_000 });
+  await expect(key).toContainText('100%');
+  await key.getByRole('button', { name: 'Take off the map' }).click();
+  await expect(key).toHaveCount(0);
+});
+
 test('a cave with no survey file shows no network figures at all', async ({ page }) => {
   // Not an empty panel of dashes: "0 independent loops" is a statement about a cave, and the
   // application must not make it about one nobody has surveyed. The rest of the page still works,

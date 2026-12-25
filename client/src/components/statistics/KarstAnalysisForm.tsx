@@ -9,7 +9,8 @@ import SurveyStationInput from '../caves/SurveyStationInput.tsx';
 
 type Fields = NonNullable<KarstAnalysisRequest['parameters']>;
 
-const BETWEEN = 'equivalent-conductance';
+/** The analyses between two stations somebody chooses. */
+const BETWEEN = ['equivalent-conductance', 'flow'];
 
 const REFUSALS = [
   'karst_analysis.station_unknown',
@@ -44,7 +45,7 @@ export default function KarstAnalysisForm({
   const [changed, setChanged] = useState(false);
 
   // Stations are named only by a reader who may see the cave's surveys, so nobody else is offered it.
-  const kinds = data.kinds.filter((entry) => entry.kind !== BETWEEN || data.mayPickStations);
+  const kinds = data.kinds.filter((entry) => !BETWEEN.includes(entry.kind) || data.mayPickStations);
   const [kind, setKind] = useState(kinds.find((entry) => !entry.tooLarge)?.kind ?? kinds[0]!.kind);
   const chosen = kinds.find((entry) => entry.kind === kind)!;
   const takes = (name: keyof Fields) => chosen.defaults[name] !== null && chosen.defaults[name] !== undefined;
@@ -120,7 +121,7 @@ export default function KarstAnalysisForm({
         </Form.Item>
         <Typography.Paragraph type="secondary">{t(`statistics.analyses.gloss.${kind}`)}</Typography.Paragraph>
 
-        {kind === BETWEEN && (
+        {BETWEEN.includes(kind) && (
           <>
             <Form.Item
               name="fromStation"
@@ -147,6 +148,21 @@ export default function KarstAnalysisForm({
                 label: t(`statistics.analyses.conductanceOption.${value}`),
               }))}
             />
+          </Form.Item>
+        )}
+        {takes('sectors') && (
+          <Form.Item name="sectors" label={t('statistics.analyses.sectors')} rules={[{ required: true }]}>
+            <InputNumber min={2} max={30} precision={0} />
+          </Form.Item>
+        )}
+        {takes('joinWithinM') && (
+          <Form.Item
+            name="joinWithinM"
+            label={t('statistics.analyses.joinWithinM')}
+            extra={t('statistics.analyses.joinWithinHint')}
+            rules={[{ required: true }]}
+          >
+            <InputNumber min={0.5} max={100} step={1} />
           </Form.Item>
         )}
         {takes('maxRadius') && (

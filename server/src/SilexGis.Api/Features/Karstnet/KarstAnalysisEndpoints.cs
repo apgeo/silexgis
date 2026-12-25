@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -54,6 +55,9 @@ public static class KarstAnalysisEndpoints
             .WithValidation<KarstAnalysisRequest>()
             .WithName("startKarstAnalysis")
             .WithSummary("Asks for an analysis of a cave's passage network. Answers with the analysis there already is when the same was asked before, unless that one failed. Who may ask is an installation setting.");
+        analyses.MapGet("/{analysisId:guid}/details", DetailsAsync)
+            .WithName("getKarstAnalysisDetails")
+            .WithSummary("One analysis leg by leg or station by station, placed on the survey. Withheld from a caller who may not place the cave exactly.");
         analyses.MapDelete("/{analysisId:guid}", DeleteAsync)
             .WithName("deleteKarstAnalysis")
             .WithSummary("Deletes an analysis, calling it off when it has not finished; for whoever asked for it and whoever may edit the cave.");
@@ -95,6 +99,7 @@ public static class KarstAnalysisEndpoints
         var rows = await db.KarstAnalyses.AsNoTracking()
             .Where(a => a.SurveyModelId == network.SurveyModelId)
             .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+            .Select(WithoutElements)
             .ToListAsync(ct);
         return TypedResults.Ok(new KarstAnalysesDto(
             enabled,
@@ -183,8 +188,10 @@ public static class KarstAnalysisEndpoints
         }
 
         var stored = parameters.Serialize();
-        Task<KarstAnalysis?> SameAsync() => db.KarstAnalyses.AsNoTracking().FirstOrDefaultAsync(
-            a => a.SurveyModelId == network.SurveyModelId && a.Kind == request.Kind && a.Parameters == stored, ct);
+        Task<KarstAnalysis?> SameAsync() => db.KarstAnalyses.AsNoTracking()
+            .Where(a => a.SurveyModelId == network.SurveyModelId && a.Kind == request.Kind && a.Parameters == stored)
+            .Select(WithoutElements)
+            .FirstOrDefaultAsync(ct);
         if (await SameAsync() is { Status: not KarstAnalysisStatus.Failed } existing)
         {
             return TypedResults.Ok(ToDto(existing, ctx, editor, located, spelling));
@@ -256,6 +263,73 @@ public static class KarstAnalysisEndpoints
         return TypedResults.Ok(ToDto(row, ctx, editor, located, spelling));
     }
 
+    private static async Task<Results<Ok<KarstAnalysisDetailsDto>, UnauthorizedHttpResult, ProblemHttpResult>> DetailsAsync(
+        Guid caveId,
+        Guid analysisId,
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IAccessService access,
+        FeatureProtection protection,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        // This draws the survey, so it asks what every other drawing of it asks, and refuses in the same words.
+        if (await SurveyModelAccess.MeasurableCaveAsync(db, access, protection, ctx, caveId, ct) is null)
+        {
+            return ApiProblems.NotFound("cave.not_found");
+        }
+
+        // Of the survey that answers for the cave to this reader, as the list is.
+        if (await SurveyTopologySql.ForCaveAsync(db, ctx, caveId, ct) is not { } network
+            || await SpellingAsync(db, network.SurveyModelId, ct) is not { } spelling
+            || await db.KarstAnalyses.AsNoTracking()
+                .Where(a => a.Id == analysisId && a.SurveyModelId == network.SurveyModelId && a.Status == KarstAnalysisStatus.Ready && a.Elements != null)
+                .Select(a => new { a.Kind, a.Elements })
+                .FirstOrDefaultAsync(ct) is not { } row)
+        {
+            return ApiProblems.NotFound(NotFoundCode);
+        }
+
+        var elements = KarstElements.Deserialize(row.Elements!);
+        var stations = (await db.SurveyStations.AsNoTracking()
+                .Where(s => s.SurveyModelId == network.SurveyModelId && s.FileStationId != null)
+                .Select(s => new { Number = s.FileStationId!.Value, s.Name, s.Position })
+                .ToListAsync(ct))
+            .GroupBy(s => s.Number)
+            .ToDictionary(g => g.Key, g => g.First());
+        KarstStationPairDto? Pair(long from, long to, double? distance) =>
+            stations.TryGetValue(from, out var a) && stations.TryGetValue(to, out var b)
+                ? new KarstStationPairDto(
+                    SurveyStationNames.ViewerName(spelling.Format, spelling.RootSurveyName, a.Name),
+                    SurveyStationNames.ViewerName(spelling.Format, spelling.RootSurveyName, b.Name),
+                    distance)
+                : null;
+
+        var legs = new List<KarstDrawnLegDto>();
+        if (row.Kind != KarstAnalysisKinds.CleanUp)
+        {
+            foreach (var (leg, value) in (elements.Legs ?? []).Zip(elements.LegValues()))
+            {
+                if (stations.TryGetValue(leg.From, out var a) && stations.TryGetValue(leg.To, out var b))
+                {
+                    legs.Add(new KarstDrawnLegDto([[a.Position.X, a.Position.Y], [b.Position.X, b.Position.Y]], value));
+                }
+            }
+        }
+
+        return TypedResults.Ok(new KarstAnalysisDetailsDto(
+            row.Kind,
+            legs,
+            [.. (elements.WallShots ?? []).Select(w => Pair(w.From, w.To, null)).OfType<KarstStationPairDto>()],
+            [.. (elements.Joints ?? []).Select(j => Pair(j.From, j.To, j.DistanceM)).OfType<KarstStationPairDto>()],
+            [.. (elements.Loops ?? []).Select(l => Pair(l.From, l.To, l.DistanceM)).OfType<KarstStationPairDto>()]));
+    }
+
     private static async Task<Results<NoContent, UnauthorizedHttpResult, ProblemHttpResult>> DeleteAsync(
         Guid caveId,
         Guid analysisId,
@@ -277,6 +351,7 @@ public static class KarstAnalysisEndpoints
 
         var row = await db.KarstAnalyses.AsNoTracking()
             .Where(a => a.Id == analysisId && db.SurveyModels.Any(m => m.Id == a.SurveyModelId && m.CaveFeatureId == caveId))
+            .Select(WithoutElements)
             .FirstOrDefaultAsync(ct);
         if (row is null)
         {
@@ -304,6 +379,26 @@ public static class KarstAnalysisEndpoints
 
     private static bool MayDelete(KarstAnalysis row, AccessContext ctx, bool editor) =>
         editor || ctx.IsFullAdmin || row.RequestedByUserId == ctx.UserId;
+
+    /// <summary>
+    /// A row without its answer leg by leg, which is as large as the survey and which nothing but the
+    /// details route reads.
+    /// </summary>
+    private static readonly Expression<Func<KarstAnalysis, KarstAnalysis>> WithoutElements = a => new KarstAnalysis
+    {
+        Id = a.Id,
+        SurveyModelId = a.SurveyModelId,
+        Kind = a.Kind,
+        Parameters = a.Parameters,
+        Status = a.Status,
+        RequestedByUserId = a.RequestedByUserId,
+        ProcessingJobId = a.ProcessingJobId,
+        FailureCode = a.FailureCode,
+        Result = a.Result,
+        KarstnetVersion = a.KarstnetVersion,
+        CreatedAt = a.CreatedAt,
+        ComputedAt = a.ComputedAt,
+    };
 
     /// <summary>What the station names of one survey are translated by.</summary>
     private sealed record Spelling(SurveyModelFormat Format, string? RootSurveyName);
@@ -340,6 +435,7 @@ public static class KarstAnalysisEndpoints
             row.KarstnetVersion,
             row.RequestedByUserId == ctx.UserId,
             MayDelete(row, ctx, editor),
+            located && row.Status == KarstAnalysisStatus.Ready && KarstAnalysisKinds.HasElements(row.Kind),
             row.CreatedAt,
             row.ComputedAt);
     }

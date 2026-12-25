@@ -5413,6 +5413,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Elements")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("elements");
+
                     b.Property<string>("FailureCode")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")

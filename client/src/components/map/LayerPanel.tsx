@@ -33,6 +33,7 @@ import {
 import { CENTERLINE_STATUS_ID } from './centerlineStatus.ts';
 import PhotoCutShortNotice from './PhotoCutShortNotice.tsx';
 import { isDrawableOnMap } from '../../map/baseLayers.ts';
+import { KARST_DRAWING_LAYER_ID } from '../../map/karstDrawingLayer.ts';
 import { CLOSEST_APPROACH_LAYER_ID } from '../../map/closestApproachLayer.ts';
 import { OVERBURDEN_HIGHLIGHT_LAYER_ID } from '../../map/overburdenHighlightLayer.ts';
 import { ROW_HIGHLIGHT_LAYER_ID } from '../../map/rowHighlightLayer.ts';
@@ -442,6 +443,8 @@ export default function LayerPanel({
         return t('map.photos');
       case TRIP_LAYER_ID:
         return t('map.tripsLayer');
+      case KARST_DRAWING_LAYER_ID:
+        return t('map.karstDrawing.layer');
       case CLOSEST_APPROACH_LAYER_ID:
         return t('map.closestApproach');
       case OVERBURDEN_HIGHLIGHT_LAYER_ID:

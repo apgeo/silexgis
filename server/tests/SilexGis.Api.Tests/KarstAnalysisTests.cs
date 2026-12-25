@@ -438,8 +438,11 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
         (await OneAsync(owner, cave, Id(stranded))).GetProperty("status").GetString().ShouldBe("failed");
         (await OneAsync(owner, cave, Id(waiting))).GetProperty("status").GetString().ShouldBe("queued");
 
-        // The worker switched off for good.
-        (await QueryAsync(db => KarstAnalysisCleanup.CloseUnfinishedAsync(db, DateTime.UtcNow, default))).ShouldBe(1);
+        // The worker switched off for good: everything unfinished is ended, what other tests here left waiting included.
+        var unfinished = await QueryAsync(db => db.KarstAnalyses.CountAsync(a =>
+            a.Status == KarstAnalysisStatus.Queued || a.Status == KarstAnalysisStatus.Running));
+        unfinished.ShouldBeGreaterThanOrEqualTo(1);
+        (await QueryAsync(db => KarstAnalysisCleanup.CloseUnfinishedAsync(db, DateTime.UtcNow, default))).ShouldBe(unfinished);
         var closed = await OneAsync(owner, cave, Id(waiting));
         closed.GetProperty("failureCode").GetString().ShouldBe(KarstAnalysisRunHandler.NoWorkerCode);
         // Its job, run after all once the worker is back, does not bring it to life again.
@@ -471,6 +474,139 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
         var cave = await CreateCaveAsync("authenticated", false);
         (await ListAsync(viewer, cave)).GetProperty("measured").GetBoolean().ShouldBeFalse();
         await ShouldRefuseAsync(await PostAsync(owner, cave, new { kind = Fractal }), HttpStatusCode.Conflict, "karst_analysis.not_measured");
+    }
+
+    private const string Flow = KarstAnalysisKinds.Flow;
+
+    [Fact]
+    public async Task What_each_leg_carries_is_placed_on_the_survey_and_only_for_who_may_place_the_cave()
+    {
+        var (cave, model) = await ReadSurveyAsync(locationProtected: true);
+        var asked = await StartAsync(owner, cave, new { kind = Flow, parameters = new { fromStation = "s0", toStation = "s5" } });
+        asked.GetProperty("hasDetails").GetBoolean().ShouldBeFalse();
+        await ShouldRefuseAsync(await DetailsAsync(owner, cave, Id(asked)), HttpStatusCode.NotFound, "karst_analysis.not_found");
+
+        worker.Answer = (directory, _) => ElementsAsync(directory, new
+        {
+            legs = new[] { new[] { 0, 1 }, [4, 5] },
+            legValues = new[] { 0.25, 1.0 },
+        });
+        await RunAsync(asked);
+
+        (await OneAsync(owner, cave, Id(asked))).GetProperty("hasDetails").GetBoolean().ShouldBeTrue();
+        var details = await (await DetailsAsync(owner, cave, Id(asked))).Content.ReadFromJsonAsync<JsonElement>();
+        var legs = details.GetProperty("legs").EnumerateArray().ToList();
+        legs.Select(l => l.GetProperty("value").GetDouble()).ShouldBe([0.25, 1.0]);
+        var place = await QueryAsync(db => db.SurveyStations.Where(s => s.SurveyModelId == model && s.Name == "s5").Select(s => s.Position).SingleAsync());
+        var end = legs[1].GetProperty("line")[1];
+        end[0].GetDouble().ShouldBe(place.X, 1e-9);
+        end[1].GetDouble().ShouldBe(place.Y, 1e-9);
+
+        // Somebody who may read the cave and not place it has the figure, and is not told there is more.
+        var seen = await OneAsync(viewer, cave, Id(asked));
+        seen.GetProperty("result").GetProperty("value").GetDouble().ShouldBe(2);
+        seen.GetProperty("hasDetails").GetBoolean().ShouldBeFalse();
+        await ShouldRefuseAsync(await DetailsAsync(viewer, cave, Id(asked)), HttpStatusCode.NotFound, "cave.not_found");
+        using var anonymous = factory.CreateClient();
+        (await DetailsAsync(anonymous, cave, Id(asked))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        // An analysis is asked for under its own cave.
+        var (other, _) = await ReadSurveyAsync();
+        await ShouldRefuseAsync(await DetailsAsync(owner, other, Id(asked)), HttpStatusCode.NotFound, "karst_analysis.not_found");
+    }
+
+    [Fact]
+    public async Task Suggestions_name_the_stations_they_are_about()
+    {
+        var (cave, _) = await ReadSurveyAsync();
+        var asked = await StartAsync(owner, cave, new { kind = KarstAnalysisKinds.CleanUp });
+        worker.Answer = (directory, _) => ElementsAsync(directory, new
+        {
+            wallShots = new[] { new[] { 1, 2 } },
+            joints = new[] { new { from = 0, to = 5, distanceM = 1.5 } },
+            loops = Array.Empty<object>(),
+        });
+        await RunAsync(asked);
+
+        var details = await (await DetailsAsync(owner, cave, Id(asked))).Content.ReadFromJsonAsync<JsonElement>();
+        details.GetProperty("legs").GetArrayLength().ShouldBe(0);
+        details.GetProperty("loops").GetArrayLength().ShouldBe(0);
+        details.GetProperty("wallShots").EnumerateArray().ShouldHaveSingleItem().GetProperty("to").GetString().ShouldBe("s2");
+        var joint = details.GetProperty("joints").EnumerateArray().ShouldHaveSingleItem();
+        joint.GetProperty("from").GetString().ShouldBe("s0");
+        joint.GetProperty("to").GetString().ShouldBe("s5");
+        joint.GetProperty("distanceM").GetDouble().ShouldBe(1.5);
+    }
+
+    [Fact]
+    public async Task A_finding_is_placed_by_the_stations_own_number_whatever_else_the_file_lists_first()
+    {
+        // First in the file: an unnamed point standing exactly on s5, which the network keeps in its
+        // place, and a station on no leg, which the network leaves out. So s5 is first and s0 second.
+        var (cave, model) = await ReadSurveyAsync(othersFirst: true);
+        var asked = await StartAsync(owner, cave, new { kind = Flow, parameters = new { fromStation = "s0", toStation = "s5" } });
+        worker.Answer = (directory, _) => ElementsAsync(directory, new { legs = new[] { new[] { 1, 0 } }, legValues = new[] { 1.0 } });
+        await RunAsync(asked);
+
+        var sent = worker.Requests.ShouldHaveSingleItem().GetProperty("parameters");
+        sent.GetProperty("from").GetInt32().ShouldBe(1);
+        sent.GetProperty("to").GetInt32().ShouldBe(0);
+        var details = await (await DetailsAsync(owner, cave, Id(asked))).Content.ReadFromJsonAsync<JsonElement>();
+        var line = details.GetProperty("legs").EnumerateArray().ShouldHaveSingleItem().GetProperty("line");
+        foreach (var (end, name) in new[] { (0, "s0"), (1, "s5") })
+        {
+            var place = await QueryAsync(db => db.SurveyStations.Where(s => s.SurveyModelId == model && s.Name == name).Select(s => s.Position).SingleAsync());
+            line[end][0].GetDouble().ShouldBe(place.X, 1e-9);
+            line[end][1].GetDouble().ShouldBe(place.Y, 1e-9);
+        }
+    }
+
+    [Theory]
+    [InlineData(KarstAnalysisKinds.Flow, """{"legs":[[0,6]],"legValues":[1]}""")]
+    [InlineData(KarstAnalysisKinds.Flow, """{"legs":[[0,1],[1,2]],"legValues":[1]}""")]
+    [InlineData(KarstAnalysisKinds.Flow, """{"legs":[[0]],"legValues":[1]}""")]
+    [InlineData(KarstAnalysisKinds.Flow, """{"legs":[[0,1]]}""")]
+    [InlineData(KarstAnalysisKinds.Flow, """{"legs":[[0,1]],"legValues":[1.5]}""")]
+    [InlineData(KarstAnalysisKinds.Sectors, """{"legs":[[0,1]]}""")]
+    [InlineData(KarstAnalysisKinds.PassageSize, """{"legs":[],"stations":[0],"widthsM":[1e999],"heightsM":[1],"junction":[false]}""")]
+    [InlineData(KarstAnalysisKinds.CleanUp, "{}")]
+    [InlineData(KarstAnalysisKinds.CleanUp, "null")]
+    public async Task An_answer_that_does_not_fit_the_network_is_not_kept(string kind, string elements)
+    {
+        var (cave, _) = await ReadSurveyAsync();
+        var asked = await StartAsync(owner, cave, kind == Flow
+            ? new { kind, parameters = new { fromStation = "s0", toStation = "s5" } }
+            : (object)new { kind });
+        worker.Answer = (directory, _) => ElementsAsync(directory, JsonDocument.Parse(elements).RootElement);
+        await Should.ThrowAsync<KarstnetException>(() => RunAsync(asked));
+        (await OneAsync(owner, cave, Id(asked))).GetProperty("failureCode").GetString().ShouldBe(KarstnetException.Unreadable);
+    }
+
+    [Fact]
+    public async Task Wall_shots_are_handed_over_from_the_station_they_were_fired_at()
+    {
+        var (cave, _) = await ReadSurveyAsync(walls: true);
+        worker.Answer = (directory, _) => ElementsAsync(directory, new { legs = new[] { new[] { 0, 1 } }, stations = new[] { 1 }, widthsM = new[] { 5.0 }, heightsM = new[] { 2.0 }, junction = new[] { false } });
+        await RunAsync(await StartAsync(owner, cave, new { kind = KarstAnalysisKinds.PassageSize }));
+
+        var request = worker.Requests.ShouldHaveSingleItem();
+        var shots = request.GetProperty("parameters").GetProperty("wallShots").EnumerateArray()
+            .Select(s => s.EnumerateArray().Select(v => Math.Round(v.GetDouble(), 6)).ToArray()).ToList();
+        // The second was written from the wall to the station.
+        shots.Count.ShouldBe(2);
+        shots[0].ShouldBe([1, 0, 3, 0]);
+        shots[1].ShouldBe([1, 0, -2, 0]);
+    }
+
+    private static Task<HttpResponseMessage> DetailsAsync(HttpClient client, Guid cave, Guid id) =>
+        client.GetAsync($"/api/v1/caves/{cave}/karst-analyses/{id}/details");
+
+    private static Task ElementsAsync(string directory, object elements)
+    {
+        CannedScanWorker.Finish(
+            directory, "ok", [], new { value = 2, stations = 6, stationsUsed = 6, legsUsed = 6, pieces = 1, elements },
+            tool: "karstnet", toolVersion: "test-1.0");
+        return Task.CompletedTask;
     }
 
     private static Task AnswerAsync(string directory, JsonElement request)
@@ -550,7 +686,7 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
         return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
-    private async Task<(Guid Cave, Guid Model)> ReadSurveyAsync(string visibility = "authenticated", bool locationProtected = false, bool twin = false)
+    private async Task<(Guid Cave, Guid Model)> ReadSurveyAsync(string visibility = "authenticated", bool locationProtected = false, bool twin = false, bool walls = false, bool othersFirst = false)
     {
         var cave = await CreateCaveAsync(visibility, locationProtected);
         using var form = new MultipartFormDataContent();
@@ -559,14 +695,33 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
             SourceFormat = CaveSourceFormat.Lox,
             Stations =
             [
+                .. othersFirst
+                    ? [
+                        new CaveStation { Id = 103, Name = ".", Position = Positions[5] },
+                        new CaveStation { Id = 104, Name = "lone", Position = new(-30, -30, 5) },
+                    ]
+                    : Array.Empty<CaveStation>(),
                 .. Positions.Select((p, i) => new CaveStation { Id = (uint)(i + 1), Name = $"s{i}", Position = p }),
                 // A second name for where s1 stands, as where two surveys were joined.
                 .. twin ? [new CaveStation { Id = 100, Name = "twin", Position = Positions[1] }] : Array.Empty<CaveStation>(),
+                // Two points on the walls beside s1.
+                .. walls
+                    ? [
+                        new CaveStation { Id = 101, Name = ".", Position = new(40, 8, -2) },
+                        new CaveStation { Id = 102, Name = ".", Position = new(40, 3, -2) },
+                    ]
+                    : Array.Empty<CaveStation>(),
             ],
             Shots =
             [
                 .. Legs.Select(l => new CaveShot { FromStationId = (uint)(l.From + 1), ToStationId = (uint)(l.To + 1), RawFlags = 0 }),
                 .. twin ? [new CaveShot { FromStationId = 100, ToStationId = 6, RawFlags = 0 }] : Array.Empty<CaveShot>(),
+                .. walls
+                    ? [
+                        new CaveShot { FromStationId = 2, ToStationId = 101, RawFlags = 0 },
+                        new CaveShot { FromStationId = 102, ToStationId = 2, RawFlags = 0 },
+                    ]
+                    : Array.Empty<CaveShot>(),
             ],
         }));
         file.Headers.ContentType = new("application/octet-stream");

@@ -3,11 +3,24 @@ import { App } from 'antd';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { EChartsOption } from 'echarts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import '../../i18n';
 import { ApiError } from '../../api/client.ts';
 import type { KarstAnalyses, KarstAnalysis } from '../../api/hooks.ts';
+import { getKarstDrawing, setKarstDrawing } from '../../workspace/karstDrawing.ts';
 
-const { listSpy, startSpy, deleteSpy } = vi.hoisted(() => ({ listSpy: vi.fn(), startSpy: vi.fn(), deleteSpy: vi.fn() }));
+const { listSpy, startSpy, deleteSpy, detailsSpy, navigateSpy } = vi.hoisted(() => ({
+  listSpy: vi.fn(),
+  startSpy: vi.fn(),
+  deleteSpy: vi.fn(),
+  detailsSpy: vi.fn(),
+  navigateSpy: vi.fn(),
+}));
+
+vi.mock('react-router-dom', async (original) => ({
+  ...(await original<typeof import('react-router-dom')>()),
+  useNavigate: () => navigateSpy,
+}));
 
 vi.mock('../../api/hooks.ts', () => ({
   karstAnalysisIsBusy: (a: { status: string }) => a.status === 'queued' || a.status === 'running',
@@ -15,6 +28,8 @@ vi.mock('../../api/hooks.ts', () => ({
   useStartKarstAnalysis: () => ({ mutateAsync: startSpy, isPending: false }),
   useDeleteKarstAnalysis: () => ({ mutateAsync: deleteSpy }),
   useSurveyModelStationSearch: () => ({ data: undefined }),
+  fetchKarstAnalysisDetails: (...args: unknown[]) => detailsSpy(...args),
+  useKarstAnalysisDetails: () => ({ data: detailsSpy(), isError: false }),
 }));
 
 let drawn: EChartsOption | null = null;
@@ -32,10 +47,12 @@ const kinds: KarstAnalyses['kinds'] = [
   { kind: 'random-walk-dimension', defaults: { seed: 1, walks: 5_000 }, estimatedSeconds: 7, tooLarge: false },
   { kind: 'conductance-exponent', defaults: { seed: 1, pairs: 10_000, conductance: 'length' }, estimatedSeconds: 900, tooLarge: true },
   { kind: 'equivalent-conductance', defaults: { conductance: 'length' }, estimatedSeconds: 1, tooLarge: false },
+  { kind: 'flow', defaults: { conductance: 'length' }, estimatedSeconds: 1, tooLarge: false },
+  { kind: 'sectors', defaults: { seed: 1, conductance: 'length', sectors: 6 }, estimatedSeconds: 1, tooLarge: false },
 ].map((entry) => ({ ...entry, defaults: { ...blank(), ...entry.defaults } }));
 
 function blank(): KarstAnalysis['parameters'] {
-  return { seed: null, maxRadius: null, walks: null, pairs: null, conductance: null, fromStation: null, toStation: null };
+  return { seed: null, maxRadius: null, walks: null, pairs: null, conductance: null, fromStation: null, toStation: null, sectors: null, joinWithinM: null };
 }
 
 const ready: KarstAnalysis = {
@@ -71,6 +88,7 @@ const ready: KarstAnalysis = {
   karstnetVersion: '2.0.2',
   mine: false,
   mayDelete: false,
+  hasDetails: false,
   createdAt: '2026-12-24T10:00:00Z',
   computedAt: '2026-12-24T10:00:05Z',
 };
@@ -93,7 +111,9 @@ const show = (data: KarstAnalyses | undefined) => {
   listSpy.mockReturnValue({ data, isError: false, refetch: vi.fn() });
   return render(
     <App>
-      <KarstAnalysesPanel caveId="cave-1" />
+      <MemoryRouter>
+        <KarstAnalysesPanel caveId="cave-1" caveName="Deep Cave" />
+      </MemoryRouter>
     </App>,
   );
 };
@@ -101,6 +121,9 @@ const show = (data: KarstAnalyses | undefined) => {
 beforeEach(() => {
   startSpy.mockReset().mockResolvedValue({});
   deleteSpy.mockReset().mockResolvedValue(undefined);
+  detailsSpy.mockReset();
+  navigateSpy.mockReset();
+  setKarstDrawing(null);
 });
 afterEach(() => {
   cleanup();
@@ -239,6 +262,91 @@ describe('the analyses of a passage network', () => {
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Analysis' }));
     expect((await screen.findAllByText('Conductance exponent')).length).toBeGreaterThan(0);
     expect(screen.queryByText('Conductance between two stations')).not.toBeInTheDocument();
+    expect(screen.queryByText('Flow between two stations')).not.toBeInTheDocument();
+  });
+
+  const flow: KarstAnalysis = {
+    ...ready,
+    id: 'flow-1',
+    kind: 'flow',
+    hasDetails: true,
+    parameters: { ...blank(), conductance: 'length', fromStation: 'a', toStation: 'b' },
+    result: { ...ready.result!, value: 0.01, low: null, high: null, confidence: null, curve: null, legsCarrying: 12, carryingM: 140 },
+  };
+
+  it('takes an analysis to the map leg by leg, under the name of its cave', async () => {
+    detailsSpy.mockResolvedValue({
+      legs: [
+        { line: [[25, 45], [25.001, 45]], value: 0.25 },
+        { line: [[25.001, 45], [25.002, 45.001]], value: null },
+      ],
+    });
+    show(answer({ analyses: [flow] }));
+    expect(screen.getByTestId('karst-analysis-flow')).toHaveTextContent('Legs that carry some of it: 12 of 40, 140 m together.');
+    fireEvent.click(screen.getByTestId('karst-analysis-on-map'));
+    await waitFor(() => expect(navigateSpy).toHaveBeenCalled());
+    // No map has been on screen yet, so the address says where to open it.
+    expect(navigateSpy.mock.calls[0]![0]).toMatch(/^\/map#1[4-7]\.\d+\/45\.00050\/25\.00100$/);
+    expect(getKarstDrawing()).toMatchObject({ caveName: 'Deep Cave', kind: 'flow', top: 1 });
+    expect(getKarstDrawing()!.legs.map((leg) => leg.value)).toEqual([0.25, null]);
+  });
+
+  it('leaves somebody alone who went elsewhere before the details were there', async () => {
+    let arrive = (_: unknown) => {};
+    detailsSpy.mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+    const { unmount } = show(answer({ analyses: [flow] }));
+    fireEvent.click(screen.getByTestId('karst-analysis-on-map'));
+    unmount();
+    arrive({ legs: [{ line: [[25, 45], [25.001, 45]], value: 1 }] });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect(getKarstDrawing()).toBeNull();
+  });
+
+  it('says why there are more sectors than were asked for', () => {
+    const sector = { stations: 10, lengthM: 50 };
+    const divided = (sectors: number) => ({
+      ...flow,
+      kind: 'sectors',
+      parameters: { ...blank(), sectors },
+      result: { ...flow.result!, value: 3, legsCarrying: null, sectors: [sector, sector, sector] },
+    });
+    show(answer({ analyses: [divided(2)] }));
+    expect(screen.getByTestId('karst-analysis-sectors')).toHaveTextContent('There are more than were asked for');
+    cleanup();
+    show(answer({ analyses: [divided(3)] }));
+    expect(screen.getByTestId('karst-analysis-sectors')).not.toHaveTextContent('There are more than were asked for');
+  });
+
+  it('offers no map to a reader who is told of no details', () => {
+    show(answer({ analyses: [{ ...flow, hasDetails: false }] }));
+    expect(screen.queryByTestId('karst-analysis-on-map')).not.toBeInTheDocument();
+  });
+
+  it('names the places a clean-up points at, and says when they are not all', async () => {
+    detailsSpy.mockReturnValue({
+      legs: [],
+      wallShots: [],
+      joints: [{ from: 'a.7', to: 'b.1', distanceM: 1.5 }],
+      loops: [],
+    });
+    show(
+      answer({
+        analyses: [
+          {
+            ...flow,
+            kind: 'clean-up',
+            parameters: { ...blank(), joinWithinM: 15 },
+            result: { ...flow.result!, value: 3, likelyWallShots: 0, missingJoints: 3, possibleLoops: 0 },
+          },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByText('Show the places'));
+    const joints = await screen.findByTestId('karst-clean-up-joints');
+    expect(joints).toHaveTextContent('a.7');
+    expect(joints).toHaveTextContent('The first 1 of 3.');
+    expect(screen.queryByTestId('karst-clean-up-loops')).not.toBeInTheDocument();
   });
 
   it('calls off a run that has not finished', async () => {

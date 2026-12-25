@@ -292,3 +292,11 @@ export const passageDepthPalette = {
   /** Light stroke under the line, so it stays legible over a dark basemap. */
   casing: 'rgba(255, 255, 255, 0.75)',
 } as const;
+
+/** An analysis of a passage network, leg by leg: from little to much, in the order of the passage depths. */
+export const karstDrawingPalette = {
+  ramp: ['#eeb62f', '#ea8f2e', '#dc6236', '#b83a4a', '#7d2a73', '#3a1a5c'],
+  /** A leg with no figure, or one that carries nothing. */
+  none: '#8c8c8c',
+  casing: 'rgba(255, 255, 255, 0.85)',
+} as const;

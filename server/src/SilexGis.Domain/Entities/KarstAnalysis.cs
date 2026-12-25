@@ -46,6 +46,13 @@ public class KarstAnalysis
     /// <summary>A <see cref="Surveys.KarstAnalysisResult"/> as JSON; null until the run is ready.</summary>
     public string? Result { get; set; }
 
+    /// <summary>
+    /// A <see cref="Surveys.KarstElements"/> as JSON: the answer leg by leg or station by station, for an
+    /// analysis that has one. As large as the survey, and it says where things are, so it is read only
+    /// to be drawn.
+    /// </summary>
+    public string? Elements { get; set; }
+
     /// <summary>The karstnet release that computed it; null until then.</summary>
     public string? KarstnetVersion { get; set; }
 

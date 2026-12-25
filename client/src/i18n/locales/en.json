@@ -801,7 +801,22 @@
     "scaleInvalid": "Type a scale such as 1:25000 or 25000.",
     "overviewMap": "Overview map",
     "noSelectionInScene": "Click a feature in the scene to see details.",
-    "viaEntrance": "via {{name}}"
+    "viaEntrance": "via {{name}}",
+    "karstDrawing": {
+      "layer": "Network analysis",
+      "close": "Take off the map",
+      "orMore": "{{value}} m or more",
+      "title": {
+        "flow": "Flow",
+        "sectors": "Sectors",
+        "passage-size": "Passage size"
+      },
+      "note": {
+        "flow": "The share of the flow each leg carries. Grey legs carry none.",
+        "sectors": "One colour for each sector. Grey legs lead from one to another.",
+        "passage-size": "The square root of width times height. Grey legs were not measured."
+      }
+    }
   },
   "dialog": {
     "dockToSide": "Dock to the side of the map",
@@ -3987,13 +4002,21 @@
         "fractal-dimension": "Fractal dimension",
         "random-walk-dimension": "Random-walk dimension",
         "conductance-exponent": "Conductance exponent",
-        "equivalent-conductance": "Conductance between two stations"
+        "equivalent-conductance": "Conductance between two stations",
+        "flow": "Flow between two stations",
+        "sectors": "Sectors of the network",
+        "passage-size": "Passage size from wall shots",
+        "clean-up": "Places to check in the survey"
       },
       "gloss": {
         "fractal-dimension": "How fully the network fills the space it is in: 1 is a single line, higher is a denser web. Read off how the network shrinks when it is covered with ever wider boxes.",
         "random-walk-dimension": "How slowly a random walker gets away from its start: 2 on an open line or grid, higher where dead ends and detours hold it back.",
         "conductance-exponent": "How quickly two places lose their connection for a flow as the distance between them grows: higher means that distance costs more.",
-        "equivalent-conductance": "How easily a flow gets from the one station to the other through all the ways between them together."
+        "equivalent-conductance": "How easily a flow gets from the one station to the other through all the ways between them together.",
+        "flow": "Which passages a flow from the one station to the other would take, and what share of it each would carry, if every passage were equally wide.",
+        "sectors": "Which parts of the cave hang together: stations are grouped so that there are many ways within a group and few between groups.",
+        "passage-size": "The median width and height at the stations whose surveyor shot the walls, measured across the passage.",
+        "clean-up": "Places worth a second look: wall shots nobody marked as such, pieces of the survey that come near each other, and dead ends close to a place they are a long way round from. They are suggestions; nothing in the survey is changed."
       },
       "seed": "Seed",
       "seedHint": "The random draws start from this number: the same seed gives the same result.",
@@ -4064,6 +4087,10 @@
         "karstnet_time_limit": "It took longer than one analysis may.",
         "karstnet_no_worker": "The karstnet worker was not running.",
         "karstnet_too_large": "The network is too large for the worker.",
+        "karstnet_too_few_stations": "The network has too few stations for that many sectors.",
+        "karstnet_no_sectors": "The network does not divide into that many sectors. Try another number.",
+        "karstnet_no_wall_shots": "The survey file holds no wall shots to measure a passage by.",
+        "karstnet_no_measurable_station": "The survey has wall shots, but at no station do they give both a width and a height. A junction and a shaft have no one width, and shots to one side only leave the other unknown.",
         "other": "The analysis failed."
       },
       "refusal": {
@@ -4073,6 +4100,30 @@
         "karst_analysis_not_measured": "The survey is being read again. Try in a moment.",
         "karstnet_not_enabled": "The karstnet worker is switched off here.",
         "other": "The analysis could not be started."
+      },
+      "sectors": "Sectors",
+      "joinWithinM": "Near means within, in metres",
+      "joinWithinHint": "Two places this close are pointed out.",
+      "size": "{{width}} m wide, {{height}} m high",
+      "metres": "{{value}} m",
+      "carrying": "Legs that carry some of it: {{count}} of {{legs}}, {{metres}} m together.",
+      "sectorSizes": "Their lengths: {{sizes}}. Legs that lead from one to another: {{count}}.",
+      "sectorsDivided": "There are more than were asked for, because a part that did not hang together was divided.",
+      "sizedStations": "Measured at {{measured}} of {{stations}} stations. Left out: {{junctions}} at junctions, where there is no one width, and {{unmeasured}} whose shots do not give both a width and a height, as on a shaft or with shots to one side only.",
+      "suggested": "Likely wall shots: {{wallShots}}. Pieces that come near each other: {{joints}}. Loops that nearly close: {{loops}}.",
+      "showOnMap": "Show on map",
+      "showList": "Show the places",
+      "hideList": "Hide the places",
+      "detailsFailed": "The details could not be read.",
+      "cleanUp": {
+        "wallShots": "Likely wall shots",
+        "wallShotsHint": "At least four dead ends around one station, one leg each. Short side passages can look the same.",
+        "joints": "Pieces that may join",
+        "jointsHint": "The two nearest stations of two pieces of the survey.",
+        "loops": "Loops that may close",
+        "loopsHint": "A dead end near a station that is at least ten times as far through the passages.",
+        "distance": "Apart (m)",
+        "first": "The first {{shown}} of {{all}}."
       }
     }
   },

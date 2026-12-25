@@ -37,6 +37,7 @@ public sealed record KarstAnalysisKindDto(
 /// <param name="FailureCode">Why there is no result; null otherwise.</param>
 /// <param name="Mine">Whether this reader asked for it.</param>
 /// <param name="MayDelete">Whether this reader may call it off or delete it.</param>
+/// <param name="HasDetails">Whether there is an answer leg by leg or station by station that this reader may ask for.</param>
 public sealed record KarstAnalysisDto(
     Guid Id,
     string Kind,
@@ -47,8 +48,31 @@ public sealed record KarstAnalysisDto(
     string? KarstnetVersion,
     bool Mine,
     bool MayDelete,
+    bool HasDetails,
     DateTime CreatedAt,
     DateTime? ComputedAt);
+
+/// <summary>
+/// An analysis leg by leg or station by station, placed on the survey. Only for a reader who may see the
+/// cave's exact location.
+/// </summary>
+/// <param name="Legs">The legs of the network with the figure each is drawn by; empty for the clean-up.</param>
+/// <param name="WallShots">Clean-up: legs that look like wall shots nobody marked, from the station to the shot's end.</param>
+/// <param name="Joints">Clean-up: two pieces of the survey near each other.</param>
+/// <param name="Loops">Clean-up: a dead end near a place it is a long way round from.</param>
+public sealed record KarstAnalysisDetailsDto(
+    string Kind,
+    IReadOnlyList<KarstDrawnLegDto> Legs,
+    IReadOnlyList<KarstStationPairDto> WallShots,
+    IReadOnlyList<KarstStationPairDto> Joints,
+    IReadOnlyList<KarstStationPairDto> Loops);
+
+/// <param name="Line">The leg's two ends, each a longitude and a latitude.</param>
+/// <param name="Value">The share of the flow, the number of the sector, or the size of the passage in metres; null where the leg has none.</param>
+public sealed record KarstDrawnLegDto(IReadOnlyList<IReadOnlyList<double>> Line, double? Value);
+
+/// <param name="DistanceM">How far apart the two are; null for a wall shot.</param>
+public sealed record KarstStationPairDto(string From, string To, double? DistanceM);
 
 /// <summary>An analysis asked for.</summary>
 /// <param name="Kind">Which one.</param>

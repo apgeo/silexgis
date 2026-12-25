@@ -79,11 +79,13 @@ public sealed class KarstAnalysisRunHandler(
         var watch = WatchAsync(row.Id, gone);
         try
         {
-            var answer = await RunAsync(job, row, gone.Token);
+            var (answer, numbers) = await RunAsync(job, row, gone.Token);
             var result = ReadResult(answer.Data);
+            var elements = KarstAnalysisKinds.HasElements(row.Kind) ? KarstElementsReading.Read(row.Kind, answer.Data, numbers) : null;
             await db.KarstAnalyses.Where(a => a.Id == row.Id).ExecuteUpdateAsync(
                 s => s.SetProperty(a => a.Status, KarstAnalysisStatus.Ready)
-                    .SetProperty(a => a.Result, JsonSerializer.Serialize(result, JsonSerializerOptions.Web))
+                    .SetProperty(a => a.Result, result)
+                    .SetProperty(a => a.Elements, elements)
                     .SetProperty(a => a.FailureCode, (string?)null)
                     .SetProperty(a => a.KarstnetVersion, answer.KarstnetVersion)
                     .SetProperty(a => a.ComputedAt, clock.GetUtcNow().UtcDateTime),
@@ -123,7 +125,8 @@ public sealed class KarstAnalysisRunHandler(
         }
     }
 
-    private async Task<KarstnetAnswer> RunAsync(ProcessingJob job, KarstAnalysis row, CancellationToken ct)
+    /// <summary>The worker's answer, and for each station handed over the number the survey file gives it.</summary>
+    private async Task<(KarstnetAnswer Answer, IReadOnlyList<long> Numbers)> RunAsync(ProcessingJob job, KarstAnalysis row, CancellationToken ct)
     {
         if (!options.Value.Enabled)
         {
@@ -154,9 +157,16 @@ public sealed class KarstAnalysisRunHandler(
         Send("walks", parameters.Walks);
         Send("pairs", parameters.Pairs);
         Send("conductance", parameters.Conductance);
+        Send("sectors", parameters.Sectors);
+        Send("joinWithinM", parameters.JoinWithinM);
         if (row.Kind == KarstAnalysisKinds.RandomWalkDimension)
         {
             Send("maxSteps", KarstAnalysisRules.MaxWalkSteps);
+        }
+
+        if (row.Kind == KarstAnalysisKinds.PassageSize)
+        {
+            Send("wallShots", network.WallShots(model));
         }
 
         if (parameters is { FromStation: { } from, ToStation: { } to })
@@ -172,7 +182,26 @@ public sealed class KarstAnalysisRunHandler(
             Send("to", end);
         }
 
-        return await handoff.RunAsync(JobName(job), row.Kind, network, sent, progress: null, ct);
+        return (
+            await handoff.RunAsync(JobName(job), row.Kind, network, sent, progress: null, ct),
+            StoredNumbers(model, network));
+    }
+
+    /// <summary>
+    /// The number each station of the network is stored under. An unnamed point can stand exactly where a
+    /// station does and come before it in the file: the network then keeps the point, and only the station
+    /// is stored.
+    /// </summary>
+    private static List<long> StoredNumbers(CaveModel model, KarstNetwork network)
+    {
+        var unnamed = SurveyWallShots.AnonymousPointIds(model);
+        var named = new Dictionary<CaveVector3, long>(model.Stations.Count);
+        foreach (var station in model.Stations.Where(s => !unnamed.Contains(s.Id)))
+        {
+            named.TryAdd(station.Position, station.Id);
+        }
+
+        return [.. network.SourceStations.Select(s => model.Stations[s]).Select(s => named.GetValueOrDefault(s.Position, s.Id))];
     }
 
     /// <summary>
@@ -200,19 +229,20 @@ public sealed class KarstAnalysisRunHandler(
         throw new KarstnetException(KarstnetException.StationNotInNetwork, "A chosen station is not on a surveyed passage.");
     }
 
-    private static KarstAnalysisResult ReadResult(JsonElement data)
+    /// <summary>The overall figures, as they are stored.</summary>
+    private static string ReadResult(JsonElement data)
     {
         try
         {
             if (data.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.Number
                 && data.Deserialize<KarstAnalysisResult>(JsonSerializerOptions.Web) is { } result)
             {
-                return result;
+                return JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
             }
         }
-        catch (JsonException)
+        catch (Exception e) when (e is JsonException or ArgumentException)
         {
-            // Said below, as for an answer without a figure.
+            // Said below, as for an answer without a figure. The second is a number without bound, which cannot be written down.
         }
 
         throw new KarstnetException(KarstnetException.Unreadable, "The karstnet worker's answer is not an analysis.");

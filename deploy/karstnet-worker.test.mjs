@@ -57,7 +57,8 @@ const python = process.platform === 'win32' ? null
   : ['python3'].find((name) => spawnSync(name, ['--version']).status === 0);
 
 describe('the loop, with a stand-in for the library', { skip: python ? false : 'needs python3 on a POSIX system' }, () => {
-  const ANALYSES = ['fractal-dimension', 'random-walk-dimension', 'conductance-exponent', 'equivalent-conductance'];
+  const ANALYSES = ['fractal-dimension', 'random-walk-dimension', 'conductance-exponent', 'equivalent-conductance',
+  'flow', 'sectors', 'passage-size', 'clean-up'];
   const ANALYSES_STAND_IN = `class NotPossible(Exception):
     pass
 def run(stations, legs, parameters):

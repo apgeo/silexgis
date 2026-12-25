@@ -46,6 +46,22 @@ const spokes = {
   stations: [[0, 0, 0], ...Array.from({ length: 400 }, (_, i) => [Math.cos(i), Math.sin(i), 0]), [30, 0, 0]],
   legs: Array.from({ length: 401 }, (_, i) => [0, i + 1]),
 };
+// Two ways between the first and the last station, the one twice as long as the other, and a dead end.
+const ring = { stations: [[0, 0, 0], [10, 0, 0], [0, 10, 0], [10, 10, 0], [20, 0, 0]], legs: [[0, 1], [0, 2], [2, 3], [3, 1], [1, 4]] };
+// Two knots of passages with one leg between them.
+const knots = {
+  stations: [[0, 0, 0], [5, 0, 0], [5, 5, 0], [0, 5, 0], [105, 0, 0], [110, 0, 0], [110, 5, 0], [105, 5, 0]],
+  legs: [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 4], [4, 5], [5, 6], [6, 7], [7, 4], [4, 6]],
+};
+// A passage four metres wide and two high, its walls shot from the station in the middle.
+const walls = { stations: [[0, 0, 0], [10, 0, 0], [20, 0, 0]], legs: [[0, 1], [1, 2]] };
+// A star of short legs that nobody marked as wall shots, on a passage that runs back to within three
+// metres of its beginning; and a second piece two metres off its far corner.
+const untidy = {
+  stations: [[0, 0, 0], [50, 0, 0], [50, 50, 0], [0, 50, 0], [0, 3, 0],
+    [51, 0, 1], [50, -1, 1], [51, 1, 0], [50, 0, -1], [49, -1, 0], [50, 52, 0], [50, 90, 0], [25, 0, 0]],
+  legs: [[0, 12], [12, 1], [1, 2], [2, 3], [3, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [10, 11]],
+};
 const analysis = (step, parameters, over = network('Huttes')) => ({ request: { step, parameters }, network: over });
 const jobs = {
   fractal: analysis('fractal-dimension', { maxRadius: 10, seed: 1 }),
@@ -56,6 +72,17 @@ const jobs = {
   exponent: analysis('conductance-exponent', { pairs: 1000, conductance: 'length', seed: 1 }),
   'exponent-again': analysis('conductance-exponent', { pairs: 1000, conductance: 'length', seed: 1 }),
   between: analysis('equivalent-conductance', { from: 0, to: 1, conductance: 'length' }, star),
+  flow: analysis('flow', { from: 0, to: 1, conductance: 'length' }, ring),
+  sectors: analysis('sectors', { sectors: 2, conductance: 'length', seed: 1 }, knots),
+  size: analysis('passage-size', { wallShots: [[1, 0, 2, 0], [1, 0, -2, 0], [1, 0, 0, 1.5], [1, 0, 0, -0.5]] }, walls),
+  'no-shots': analysis('passage-size', {}, walls),
+  // The same shots at the middle of a shaft, and shots to one side only.
+  shaft: analysis('passage-size', { wallShots: [[1, 0, 2, 0], [1, 0, -2, 0], [1, 2, 0, 0], [1, -2, 0, 0]] },
+    { stations: [[0, 0, 0], [0, 0, -10], [0, 0, -20]], legs: [[0, 1], [1, 2]] }),
+  'one-side': analysis('passage-size', { wallShots: [[0, 0, 2, 0], [0, 0, 0, 1], [1, 0, 2, 0], [1, 0, -2, 0]] }, walls),
+  // Long and unbranched: the hardest shape to group.
+  'long-sectors': analysis('sectors', { sectors: 6, conductance: 'length', seed: 1 }, longLine),
+  untidy: analysis('clean-up', { joinWithinM: 15 }, untidy),
   'too-small': analysis('fractal-dimension', { maxRadius: 10, seed: 1 }, line),
   huttes: { request: { step: 'reference-figures' }, network: network('Huttes') },
   'one-leg': { request: { step: 'reference-figures' }, network: line },
@@ -103,6 +130,27 @@ try {
   }
   expect(isDeepStrictEqual(answer('exponent').data, answer('exponent-again').data), 'the same seed gives the same answer');
   expect(answer('between').status === 'ok' && Math.abs(answer('between').data.value - 0.2) < 1e-12, 'neighbouring stations with other passages around them are joined by their own leg alone');
+  const flowed = answer('flow').data;
+  const shares = Object.fromEntries(flowed.elements.legs.map(([a, b], i) => [`${Math.min(a, b)}-${Math.max(a, b)}`, flowed.elements.legValues[i]]));
+  expect(Math.abs(shares['0-1'] - 0.75) < 1e-9 && Math.abs(shares['2-3'] - 0.25) < 1e-9 && shares['1-4'] === 0 && flowed.legsCarrying === 4,
+    'the flow divides between two ways by their length, and a dead end carries none');
+  const parted = answer('sectors').data;
+  expect(parted.value === 2 && parted.joiningLegs === 1 && new Set(parted.elements.stationValues.slice(0, 4)).size === 1 && parted.elements.stationValues[0] !== parted.elements.stationValues[4],
+    'two knots of passages joined by one leg are two sectors');
+  const sized = answer('size').data;
+  expect(sized.value === 4 && sized.medianHeightM === 2 && sized.stationsUsed === 1, 'a passage is as wide and as high as its wall shots say');
+  const oneSide = answer('one-side').data;
+  expect(answer('shaft').status === 'impossible' && answer('shaft').reason === 'no_measurable_station',
+    'wall shots that give no width are told apart from no wall shots');
+  expect(oneSide.stationsUsed === 1 && oneSide.unmeasured === 1 && oneSide.junctions === 0,
+    'a station whose shots give only one of width and height is counted as left out');
+  const long = answer('long-sectors').data;
+  expect(long.sectors.length === 6 && long.joiningLegs === 5, 'a long unbranched cave falls into as many stretches as asked for');
+  expect(answer('no-shots').status === 'impossible' && answer('no-shots').reason === 'no_wall_shots', 'a survey without wall shots has no passage size to give');
+  const tidied = answer('untidy').data;
+  expect(tidied.likelyWallShots === 5 && tidied.missingJoints === 1 && tidied.possibleLoops === 1
+    && isDeepStrictEqual(tidied.elements.joints, [{ from: 2, to: 10, distanceM: 2 }]) && isDeepStrictEqual(tidied.elements.loops, [{ from: 0, to: 4, distanceM: 3 }]),
+    'unmarked wall shots, a gap between two pieces and an almost closed loop are pointed out');
   expect(answer('no-trend').status === 'impossible' && answer('no-trend').reason === 'no_trend', 'a walk that gets nowhere is no dimension');
   const walked = answer('long-walk').data;
   expect(walked !== undefined && walked.curve.points.length <= 202 && walked.curve.points.at(-1).x === 1000 && walked.curve.fitTo <= walked.curve.points.length,

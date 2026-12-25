@@ -12,8 +12,22 @@ public static class KarstAnalysisKinds
     public const string ConductanceExponent = "conductance-exponent";
     public const string EquivalentConductance = "equivalent-conductance";
 
+    public const string Flow = "flow";
+    public const string Sectors = "sectors";
+    public const string PassageSize = "passage-size";
+    public const string CleanUp = "clean-up";
+
     public static IReadOnlyList<string> All { get; } =
-        [FractalDimension, RandomWalkDimension, ConductanceExponent, EquivalentConductance];
+    [
+        FractalDimension, RandomWalkDimension, ConductanceExponent, EquivalentConductance,
+        Flow, Sectors, PassageSize, CleanUp,
+    ];
+
+    /// <summary>Whether the analysis is between two stations somebody chooses.</summary>
+    public static bool IsBetweenStations(string kind) => kind is EquivalentConductance or Flow;
+
+    /// <summary>Whether the analysis answers for single legs or stations as well, and not only for the whole.</summary>
+    public static bool HasElements(string kind) => kind is Flow or Sectors or PassageSize or CleanUp;
 }
 
 /// <summary>What a leg of a survey conducts, for the analyses that send a flow through the network.</summary>
@@ -36,6 +50,8 @@ public static class KarstLegConductance
 /// <param name="Conductance">What a leg conducts, one of <see cref="KarstLegConductance"/>.</param>
 /// <param name="FromStation">Conductance between two stations: the one, by its stored name.</param>
 /// <param name="ToStation">The other.</param>
+/// <param name="Sectors">Sectors: into how many parts the network is to be divided.</param>
+/// <param name="JoinWithinM">Clean-up: how near two places have to be to ask whether they join, in metres.</param>
 public sealed record KarstAnalysisParameters(
     int? Seed = null,
     int? MaxRadius = null,
@@ -43,7 +59,9 @@ public sealed record KarstAnalysisParameters(
     int? Pairs = null,
     string? Conductance = null,
     string? FromStation = null,
-    string? ToStation = null)
+    string? ToStation = null,
+    int? Sectors = null,
+    double? JoinWithinM = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
@@ -72,7 +90,14 @@ public sealed record KarstCurvePoint(double? X, double? Y);
 public sealed record KarstCurve(
     IReadOnlyList<KarstCurvePoint> Points, int FitFrom, int FitTo, double? Slope, double? Intercept);
 
+/// <summary>One part of a network divided into sectors.</summary>
+public sealed record KarstSector(int Stations, double LengthM);
+
 /// <summary>What an analysis answered.</summary>
+/// <param name="Value">
+/// The headline: the dimension or exponent, the conductance, how many sectors there are, the median
+/// width in metres, or how many places are worth a second look.
+/// </param>
 /// <param name="Low">The lower end of the interval the figure lies in; null when the points allow none.</param>
 /// <param name="High">The upper end; null beside a lower one when the points set the figure no upper bound.</param>
 /// <param name="Confidence">How sure that interval is, out of one; null for a figure that is not fitted.</param>
@@ -81,6 +106,17 @@ public sealed record KarstCurve(
 /// <param name="Pieces">How many pieces the network is in.</param>
 /// <param name="ShortestWayM">Between two stations: the shortest way through the passages.</param>
 /// <param name="StraightLineM">Between two stations: the straight line.</param>
+/// <param name="LegsCarrying">Flow: how many legs carry any of it.</param>
+/// <param name="CarryingM">Flow: how long those are together.</param>
+/// <param name="Sectors">Sectors: each of them, the largest first.</param>
+/// <param name="JoiningLegs">Sectors: how many legs lead from one to another.</param>
+/// <param name="JoiningM">Sectors: how long those are together.</param>
+/// <param name="MedianHeightM">Passage size: the median height, beside the median width.</param>
+/// <param name="Junctions">Passage size: stations with wall shots at a junction, where there is no one width; left out of the medians.</param>
+/// <param name="Unmeasured">Passage size: stations whose wall shots give no width or no height, on a shaft or shot to one side only.</param>
+/// <param name="LikelyWallShots">Clean-up: legs that look like wall shots nobody marked.</param>
+/// <param name="MissingJoints">Clean-up: places where two pieces of the survey come near each other.</param>
+/// <param name="PossibleLoops">Clean-up: dead ends near a place they are a long way round from.</param>
 public sealed record KarstAnalysisResult(
     double Value,
     double? Low,
@@ -92,7 +128,88 @@ public sealed record KarstAnalysisResult(
     int Pieces,
     KarstCurve? Curve = null,
     double? ShortestWayM = null,
-    double? StraightLineM = null);
+    double? StraightLineM = null,
+    int? LegsCarrying = null,
+    double? CarryingM = null,
+    IReadOnlyList<KarstSector>? Sectors = null,
+    int? JoiningLegs = null,
+    double? JoiningM = null,
+    double? MedianHeightM = null,
+    int? Junctions = null,
+    int? Unmeasured = null,
+    int? LikelyWallShots = null,
+    int? MissingJoints = null,
+    int? PossibleLoops = null);
+
+/// <summary>What an analysis found at one station, which is named by its number in the survey file.</summary>
+/// <param name="Sector">Sectors: which one, counted from nought.</param>
+/// <param name="Junction">Passage size: more than two passages meet here, so the size is a mean reach and no cross-section.</param>
+public sealed record KarstStationElement(
+    long Station, int? Sector = null, double? WidthM = null, double? HeightM = null, bool? Junction = null);
+
+/// <summary>A leg between two stations of the file, and the share of the flow it carries where that was asked.</summary>
+public sealed record KarstLegElement(long From, long To, double? Share = null);
+
+/// <summary>Two stations that are near each other and not joined there.</summary>
+public sealed record KarstGap(long From, long To, double DistanceM);
+
+/// <summary>
+/// What an analysis answered leg by leg or station by station. It names places of the survey, so it is
+/// for whoever may see the cave's exact location and for nobody else.
+/// </summary>
+public sealed record KarstElements(
+    IReadOnlyList<KarstLegElement>? Legs = null,
+    IReadOnlyList<KarstStationElement>? Stations = null,
+    IReadOnlyList<KarstLegElement>? WallShots = null,
+    IReadOnlyList<KarstGap>? Joints = null,
+    IReadOnlyList<KarstGap>? Loops = null)
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public string Serialize() => JsonSerializer.Serialize(this, Options);
+
+    public static KarstElements Deserialize(string json) =>
+        JsonSerializer.Deserialize<KarstElements>(json, Options) ?? throw new JsonException("No elements.");
+
+    /// <summary>
+    /// The figure each leg is drawn by, in the order of <see cref="Legs"/>: the share of the flow; the
+    /// sector, for a leg that lies in one; or the size of the passage, the square root of width times
+    /// height, over whichever of its ends was measured. Null where a leg has none.
+    /// </summary>
+    public IReadOnlyList<double?> LegValues()
+    {
+        var at = new Dictionary<long, KarstStationElement>();
+        foreach (var station in Stations ?? [])
+        {
+            at.TryAdd(station.Station, station);
+        }
+
+        double? Size(long station) =>
+            at.GetValueOrDefault(station) is { Junction: not true, WidthM: > 0 and var width, HeightM: > 0 and var height }
+                ? Math.Sqrt(width * height)
+                : null;
+        double? Of(KarstLegElement leg)
+        {
+            if (leg.Share is not null)
+            {
+                return leg.Share;
+            }
+
+            if (at.GetValueOrDefault(leg.From)?.Sector is { } sector)
+            {
+                return at.GetValueOrDefault(leg.To)?.Sector == sector ? sector : null;
+            }
+
+            var (from, to) = (Size(leg.From), Size(leg.To));
+            return from is null ? to : to is null ? from : (from + to) / 2;
+        }
+
+        return [.. (Legs ?? []).Select(Of)];
+    }
+}
 
 /// <summary>
 /// What may be asked of the karstnet worker, with which parameters, and what it would cost.
@@ -110,6 +227,10 @@ public static class KarstAnalysisRules
     public const int DefaultPairs = 10_000;
     public const int MaxStationName = 500;
 
+    public const int DefaultSectors = 6;
+    public const double DefaultJoinWithinM = 15;
+
+    private const int MinSectors = 2;
     private const int MinMaxRadius = 3;
     private const int MinWalks = 100;
     private const int MinPairs = 100;
@@ -144,7 +265,15 @@ public static class KarstAnalysisRules
             case KarstAnalysisKinds.ConductanceExponent:
                 return new KarstAnalysisParameters(
                     seed, Pairs: p.Pairs ?? DefaultPairs, Conductance: p.Conductance ?? KarstLegConductance.ByLength);
+            case KarstAnalysisKinds.Sectors:
+                return new KarstAnalysisParameters(
+                    seed, Conductance: p.Conductance ?? KarstLegConductance.ByLength, Sectors: p.Sectors ?? DefaultSectors);
+            case KarstAnalysisKinds.PassageSize:
+                return new KarstAnalysisParameters();
+            case KarstAnalysisKinds.CleanUp:
+                return new KarstAnalysisParameters(JoinWithinM: p.JoinWithinM ?? DefaultJoinWithinM);
             case KarstAnalysisKinds.EquivalentConductance:
+            case KarstAnalysisKinds.Flow:
                 // The way back conducts as the way there does, so one order holds both questions.
                 var swap = string.CompareOrdinal(p.FromStation, p.ToStation) > 0;
                 return new KarstAnalysisParameters(
@@ -158,7 +287,7 @@ public static class KarstAnalysisRules
 
     /// <summary>The parameters an analysis costs least with: a network too large for these is too large for it.</summary>
     public static KarstAnalysisParameters Least(string kind) =>
-        Complete(kind, new KarstAnalysisParameters(MaxRadius: MinMaxRadius, Walks: MinWalks, Pairs: MinPairs));
+        Complete(kind, new KarstAnalysisParameters(MaxRadius: MinMaxRadius, Walks: MinWalks, Pairs: MinPairs, Sectors: MinSectors));
 
     /// <summary>What is wrong with a request, one entry a member; empty when it may be run.</summary>
     public static IReadOnlyDictionary<string, string> Problems(string kind, KarstAnalysisParameters? asked)
@@ -192,7 +321,9 @@ public static class KarstAnalysisRules
             p.Conductance is KarstLegConductance.ByLength or KarstLegConductance.Equal, "Must be one of: length, equal.");
         Member("fromStation", p.FromStation, taken.FromStation, IsName(p.FromStation), "Must name a station.");
         Member("toStation", p.ToStation, taken.ToStation, IsName(p.ToStation), "Must name a station.");
-        if (kind == KarstAnalysisKinds.EquivalentConductance)
+        Member("sectors", p.Sectors, taken.Sectors, p.Sectors is >= MinSectors and <= 30, "Must be from 2 to 30.");
+        Member("joinWithinM", p.JoinWithinM, taken.JoinWithinM, p.JoinWithinM is >= 0.5 and <= 100, "Must be from 0.5 to 100.");
+        if (KarstAnalysisKinds.IsBetweenStations(kind))
         {
             if (p.FromStation is null)
             {
@@ -230,7 +361,15 @@ public static class KarstAnalysisRules
             KarstAnalysisKinds.RandomWalkDimension =>
                 (parameters.Walks ?? DefaultWalks) * (double)Math.Clamp(stations, 0, MaxWalkSteps) * 2.2e-6,
             KarstAnalysisKinds.ConductanceExponent => Power(2.1, 1716, 2.8) + ((parameters.Pairs ?? DefaultPairs) / 20_000d),
-            KarstAnalysisKinds.EquivalentConductance => Power(1.7, 20_000, 1.2),
+            KarstAnalysisKinds.EquivalentConductance or KarstAnalysisKinds.Flow => Power(1.7, 20_000, 1.2),
+            // The stations are grouped several times over; the most groups cost most.
+            KarstAnalysisKinds.Sectors =>
+                Power(12, 20_000, 1.2) * (0.2 + (0.8 * (parameters.Sectors ?? DefaultSectors) / 30)),
+            KarstAnalysisKinds.PassageSize => Power(4.5, 20_000, 1),
+            // The way round from each dead end, and every station near one: the second part is that of a
+            // survey in legs so short that most of it lies within the distance.
+            KarstAnalysisKinds.CleanUp =>
+                Power(4, 20_000, 1.2) + (Power(33, 20_000, 1.8) * (parameters.JoinWithinM ?? DefaultJoinWithinM) / 100),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not an analysis."),
         };
         return Math.Max(1, cost);

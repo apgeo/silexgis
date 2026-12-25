@@ -25,6 +25,7 @@ public sealed class KarstAnalysisConfiguration : IEntityTypeConfiguration<KarstA
         builder.Property(x => x.Kind).HasMaxLength(60);
         builder.Property(x => x.Parameters).HasColumnType("jsonb");
         builder.Property(x => x.Result).HasColumnType("jsonb");
+        builder.Property(x => x.Elements).HasColumnType("jsonb");
         builder.Property(x => x.Status).HasConversion<short>();
         builder.Property(x => x.FailureCode).HasMaxLength(60);
         builder.Property(x => x.KarstnetVersion).HasMaxLength(40);

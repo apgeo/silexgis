@@ -232,6 +232,10 @@ administrators; everyone who may read the cave may read the results.
 | **Random-walk dimension** | how slowly a random walker gets away from its start: 2 on an open line or grid, higher where dead ends and detours hold it back |
 | **Conductance exponent** | how quickly two places lose their connection for a flow as the distance between them grows |
 | **Conductance between two stations** | how easily a flow gets from the one to the other through all the ways between them together |
+| **Flow between two stations** | the same flow passage by passage: which legs carry it, and what share each |
+| **Sectors of the network** | which parts of the cave hang together, with many ways within a part and few between parts |
+| **Passage size from wall shots** | the median width and height at the stations whose surveyor shot the walls |
+| **Places to check in the survey** | likely wall shots nobody marked, pieces that come near each other, loops that nearly close |
 
 The first three are slopes: the figure is read off a line put through a series of points. **Show the
 curve** draws those points and the line. Look at it before you use the figure — if the points do not lie
@@ -246,10 +250,31 @@ are drawn hollow.
 - **A leg conducts** either less the longer it is, as if every passage were equally wide, or the same
   whatever its length. Compare caves only by results that used the same choice.
 - A survey in several pieces is measured over its largest piece, or over the one the two stations are in,
-  and the result says so.
+  and the result says so. **Passage size** and **Places to check in the survey** use every piece.
 - A conductance between two stations is a small number, so its meaning is written beside it: the single
   passage, or the row of legs, that would let as much through.
 - Conductance is about how the passages are joined. It is not a discharge: passage size is not in it.
+
+### On the map, and in a list
+
+**Show on map** draws the flow, the sectors or the passage size leg by leg on the map, over the cave's
+survey lines. A small key in the corner says what the colours mean, and its cross takes the drawing off.
+The drawing is yours alone: it is in no shared view, and it is gone when you sign out.
+
+- **Flow**: legs that carry nothing are grey. A dead end never carries any.
+- **Sectors**: the colours only tell the parts apart. The parts depend on the number you ask for, so try
+  more than one; they are a way to read the cave, not a finding about it. You can get more than you asked
+  for: a part that does not hang together is divided.
+- **Passage size**: the colour is the square root of width times height. A station at a junction or on a
+  shaft has no one width, and one shot to one side only is half known; these are left out. The figures come from the wall shots in the survey file, while the card
+  **Passage size** uses the recorded distances to the walls, so the two need not agree.
+
+**Show the places** lists what the last analysis found, by station name. They are suggestions for whoever
+draws up the survey: nothing in it is changed. Four or more dead ends of one leg around a station count as
+likely wall shots, though short side passages can look the same, and a pair of stations that is near each other may well have
+solid rock between them.
+
+Both need the right to see where the cave is. A reader without it sees the figures of the whole cave only.
 
 Asking for the same thing twice gives the result that is already there. Reading the survey again deletes
 the results, because they were about the old network. While the worker is not running, the card says so and

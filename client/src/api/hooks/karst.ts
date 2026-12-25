@@ -587,6 +587,7 @@ export function useClosestApproach(id: string | undefined, other: string | undef
 
 export type KarstAnalyses = components['schemas']['KarstAnalysesDto'];
 export type KarstAnalysis = components['schemas']['KarstAnalysisDto'];
+export type KarstAnalysisDetails = components['schemas']['KarstAnalysisDetailsDto'];
 export type KarstAnalysisRequest = components['schemas']['KarstAnalysisRequest'];
 export type KarstAnalysisCurve = components['schemas']['KarstCurve'];
 
@@ -603,6 +604,27 @@ export function useKarstAnalyses(caveId: string) {
     refetchInterval: (query) => (query.state.data?.analyses.some(karstAnalysisIsBusy) ? 3_000 : false),
     retry: false,
   });
+}
+
+/**
+ * One analysis leg by leg, or a clean-up's suggestions. Asked for when somebody wants to see it: it is
+ * as large as the survey, and answered only to a reader who may see the cave's exact location.
+ */
+export function useKarstAnalysisDetails(caveId: string, analysisId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.karstAnalysisDetails(caveId, analysisId),
+    queryFn: () => fetchKarstAnalysisDetails(caveId, analysisId),
+    enabled,
+    // A finished analysis does not change; it goes, and its row with it.
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+export function fetchKarstAnalysisDetails(caveId: string, analysisId: string): Promise<KarstAnalysisDetails> {
+  return unwrap(
+    api.GET('/api/v1/caves/{caveId}/karst-analyses/{analysisId}/details', { params: { path: { caveId, analysisId } } }),
+  );
 }
 
 export function useStartKarstAnalysis(caveId: string) {

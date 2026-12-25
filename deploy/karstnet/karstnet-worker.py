@@ -130,6 +130,10 @@ RUNNERS = {
     "random-walk-dimension": analysis("random-walk-dimension"),
     "conductance-exponent": analysis("conductance-exponent"),
     "equivalent-conductance": analysis("equivalent-conductance"),
+    "flow": analysis("flow"),
+    "sectors": analysis("sectors"),
+    "passage-size": analysis("passage-size"),
+    "clean-up": analysis("clean-up"),
 }
 
 

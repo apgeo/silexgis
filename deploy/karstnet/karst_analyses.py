@@ -2,9 +2,10 @@
 """The analyses somebody asks for of one survey's passage network, by karstnet.
 
 Each takes the network and its parameters, already checked by the application, and answers with the
-headline figure, the curve it was read off and what of the network it covers. All of them are
-defined for one connected network, so a survey in several pieces is measured over its largest piece
-by stations, and the answer says how much that left out.
+headline figure, the curve it was read off or the value of each leg or station, and what of the
+network it covers. Those that measure a network's shape are defined for one connected network, so a
+survey in several pieces is measured over its largest piece by stations, and the answer says how much
+that left out.
 
 Leg conductances, where an analysis needs them, are one of two readings:
   * "length": one over the leg's length, as if every passage had the same bore — a long leg resists
@@ -13,9 +14,14 @@ Leg conductances, where an analysis needs them, are one of two readings:
 """
 
 import math
+from collections import Counter
 
 import networkx as nx
 import numpy as np
+from scipy.cluster.vq import ClusterError, kmeans2
+from scipy.sparse import coo_array
+from scipy.sparse.csgraph import dijkstra
+from scipy.spatial import cKDTree
 
 import karstnet as kn
 
@@ -23,6 +29,21 @@ CONFIDENCE = 0.95
 
 # How many points of a curve are answered with: enough to draw it, however long the walks were.
 MAX_CURVE_POINTS = 200
+
+# A leg carrying less than this share of the flow carries none: a dead end answers with rounding.
+CARRIES = 1e-9
+
+# How many times the stations are grouped, each from other starting points; the closest grouping is kept.
+SECTOR_STARTS = 8
+
+# How often one grouping is improved. Fixed, so a long cave costs what the estimate says.
+SECTOR_ROUNDS = 100
+
+# The most suggestions of one sort that are answered with; the counts are always of all of them.
+MAX_SUGGESTIONS = 500
+
+# How many times longer than the gap the way round has to be.
+LOOP_DETOUR = 10
 
 
 class NotPossible(Exception):
@@ -68,9 +89,13 @@ def _largest_piece(stations, legs):
     }
 
 
+def _length(graph, a, b):
+    return float(np.linalg.norm(graph.nodes[a]["pos"] - graph.nodes[b]["pos"]))
+
+
 def _conduct(graph, reading):
     for a, b, leg in graph.edges(data=True):
-        length = float(np.linalg.norm(graph.nodes[a]["pos"] - graph.nodes[b]["pos"]))
+        length = _length(graph, a, b)
         if reading == "length" and length <= 0:
             raise NotPossible("leg_without_length")
         leg["conductance"] = 1.0 / length if reading == "length" else 1.0
@@ -149,9 +174,9 @@ def conductance_exponent(stations, legs, parameters):
     }
 
 
-def equivalent_conductance(stations, legs, parameters):
-    """Between two stations: the flow that enters at the one and leaves at the other under a
-    potential difference of one."""
+def _between(stations, legs, parameters):
+    """The piece holding the two chosen stations, each leg with its conductance, and the flow that a
+    potential difference of one sends through it: the network, the potentials, the total."""
     whole = nx.Graph()
     whole.add_edges_from((int(a), int(b)) for a, b in legs)
     start, end = parameters["from"], parameters["to"]
@@ -164,26 +189,254 @@ def equivalent_conductance(stations, legs, parameters):
     graph.add_nodes_from((n, {"pos": np.asarray(stations[n], dtype=float)}) for n in sorted(piece))
     graph.add_edges_from(sorted((min(a, b), max(a, b)) for a, b in whole.subgraph(piece).edges()))
     _conduct(graph, parameters["conductance"])
-    path = nx.shortest_path_length(
-        graph, start, end, weight=lambda a, b, _: float(np.linalg.norm(graph.nodes[a]["pos"] - graph.nodes[b]["pos"])))
-    used = {"stationsUsed": graph.number_of_nodes(), "legsUsed": graph.number_of_edges()}
+    solved = graph
     if graph.has_edge(start, end):
         # karstnet 2.0.2 solves the flow once for every piece the other stations fall into and adds the
         # results up, and counts a leg joining the two chosen stations again each time. The same leg as
         # two halves in a row, each conducting twice as well, is the same passage and is counted once.
+        solved = graph.copy()
         direct = graph.edges[start, end]["conductance"]
-        graph.remove_edge(start, end)
-        graph.add_edge(start, "middle", conductance=2 * direct)
-        graph.add_edge("middle", end, conductance=2 * direct)
-    _, entering = kn.tools.solve_flow_with_bc(
-        graph, {start: 1.0, end: 0.0}, {n: 0.0 for n in graph if n not in (start, end)}, edge_weight="conductance")
-    return {
-        "value": finite(entering[start]),
+        solved.remove_edge(start, end)
+        solved.add_edge(start, "middle", conductance=2 * direct)
+        solved.add_edge("middle", end, conductance=2 * direct)
+    potentials, entering = kn.tools.solve_flow_with_bc(
+        solved, {start: 1.0, end: 0.0}, {n: 0.0 for n in solved if n not in (start, end)}, edge_weight="conductance")
+    path = nx.shortest_path_length(graph, start, end, weight=lambda a, b, _: _length(graph, a, b))
+    return graph, potentials, float(entering[start]), {
         "shortestWayM": finite(path),
-        "straightLineM": finite(np.linalg.norm(graph.nodes[start]["pos"] - graph.nodes[end]["pos"])),
+        "straightLineM": finite(_length(graph, start, end)),
         "stations": whole.number_of_nodes(),
-        **used,
+        "stationsUsed": graph.number_of_nodes(),
+        "legsUsed": graph.number_of_edges(),
         "pieces": nx.number_connected_components(whole),
+    }
+
+
+def equivalent_conductance(stations, legs, parameters):
+    """Between two stations: the flow that enters at the one and leaves at the other under a
+    potential difference of one."""
+    _, _, total, about = _between(stations, legs, parameters)
+    return {"value": finite(total), **about}
+
+
+def flow(stations, legs, parameters):
+    """The same flow, leg by leg: what share of it each leg carries."""
+    graph, potentials, total, about = _between(stations, legs, parameters)
+    edges = list(graph.edges())
+    shares = [
+        # Rounding can leave a leg that carries everything a hair above the whole.
+        min(1.0, abs(graph.edges[a, b]["conductance"] * (potentials[a] - potentials[b])) / total) for a, b in edges]
+    carrying = [bool(share > CARRIES) for share in shares]
+    return {
+        "value": finite(total),
+        **about,
+        "legsCarrying": sum(carrying),
+        "carryingM": finite(sum(_length(graph, a, b) for (a, b), carries in zip(edges, carrying) if carries)),
+        "elements": {
+            "legs": [[a, b] for a, b in edges],
+            "legValues": [finite(share) if carries else 0.0 for share, carries in zip(shares, carrying)],
+        },
+    }
+
+
+def _grouped(points, wanted, seed):
+    """The k-means grouping of the points, the closest of several.
+
+    Not karstnet's own: it starts from points drawn blindly and gives up when a group empties or when
+    it has not settled in a hundred rounds, which on a long unbranched cave is most of the time, after
+    minutes. This is the same grouping from starting points spread over the network.
+    """
+    best, closest = None, math.inf
+    for start in range(SECTOR_STARTS):
+        try:
+            centres, group = kmeans2(points, wanted, iter=SECTOR_ROUNDS, minit="++", missing="raise", seed=seed + start)
+        except ClusterError:
+            continue
+        spread = float(((points - centres[group]) ** 2).sum())
+        if len(np.unique(group)) == wanted and spread < closest:
+            best, closest = group, spread
+    if best is None:
+        raise NotPossible("no_sectors")
+    return best
+
+
+def sectors(stations, legs, parameters):
+    """Parts of the network that hang together more closely within than between them."""
+    graph, coverage = _largest_piece(stations, legs)
+    wanted = parameters["sectors"]
+    if graph.number_of_nodes() <= wanted:
+        raise NotPossible("too_few_stations")
+    _conduct(graph, parameters["conductance"])
+    dimensions = min(wanted, graph.number_of_nodes() - 1)
+    # Solved around a value just below nought, where the smallest ones lie: asked for them directly the
+    # solver takes minutes on a long cave. The start is fixed, or the answer would differ from run to run.
+    scale = float(np.mean([leg["conductance"] for _, _, leg in graph.edges(data=True)]))
+    values, vectors = kn.tools.laplacian_eigs(
+        graph, edge_weight="conductance", k=dimensions + 1, sigma=-1e-6 * scale, which="LM",
+        v0=np.random.default_rng(0).random(graph.number_of_nodes()))
+    order = np.argsort(values)
+    values, vectors = values[order], vectors[:, order]
+    if not values[1] > 0:
+        raise NotPossible("no_sectors")
+    group = _grouped(vectors[:, 1:dimensions + 1] / np.sqrt(values[1:dimensions + 1]), wanted, parameters["seed"])
+    # A group can be near in this sense and still not hang together: each of its pieces is a sector then.
+    sector = {}
+    for g in range(wanted):
+        for piece in nx.connected_components(graph.subgraph(n for n, of in zip(graph, group) if of == g)):
+            sector.update(dict.fromkeys(piece, min(piece)))
+    # Numbered by size, so that the first is the largest whatever the draw called it.
+    sizes = Counter(sector.values())
+    number = {old: i for i, old in enumerate(sorted(sizes, key=lambda s: (-sizes[s], s)))}
+    parts = [{"stations": sizes[old], "lengthM": 0.0} for old in sorted(number, key=number.get)]
+    joints, between = 0, 0.0
+    for a, b in graph.edges():
+        if sector[a] == sector[b]:
+            parts[number[sector[a]]]["lengthM"] += _length(graph, a, b)
+        else:
+            joints += 1
+            between += _length(graph, a, b)
+    nodes = list(graph)
+    return {
+        "value": len(parts),
+        **coverage,
+        "sectors": parts,
+        "joiningLegs": joints,
+        "joiningM": finite(between),
+        "elements": {
+            "stations": nodes,
+            "stationValues": [number[sector[n]] for n in nodes],
+            "legs": [[a, b] for a, b in graph.edges()],
+        },
+    }
+
+
+def passage_size(stations, legs, parameters):
+    """Width and height at each station, from the shots its surveyor fired at the walls."""
+    whole = nx.Graph()
+    whole.add_nodes_from((n, {"pos": np.asarray(p, dtype=float)}) for n, p in enumerate(stations))
+    whole.add_edges_from((int(a), int(b)) for a, b in legs)
+    shots = {}
+    for station, dx, dy, dz in parameters.get("wallShots", []):
+        shots.setdefault(int(station), []).append(whole.nodes[int(station)]["pos"] + np.array([dx, dy, dz], dtype=float))
+    if not shots:
+        raise NotPossible("no_wall_shots")
+    nx.set_node_attributes(whole, shots, "splays")
+    found = kn.geom.calc_conduit_dimensions(whole, output="csdim", update_graph=False, verbose=0)
+    # At a junction there is no one direction to measure across, and karstnet answers with twice the
+    # mean length of the shots for both. That is no width and no height: shown, and kept out of the summary.
+    measured = [n for n in sorted(found) if whole.degree[n] <= 2]
+    both = [n for n in measured if found[n][0] > 0 and found[n][1] > 0]
+    if not both:
+        raise NotPossible("no_measurable_station")
+    nodes = sorted(found)
+    return {
+        "value": finite(np.median([found[n][0] for n in both])),
+        "medianHeightM": finite(np.median([found[n][1] for n in both])),
+        "stations": sum(1 for n in whole if whole.degree[n] > 0),
+        "stationsUsed": len(both),
+        "legsUsed": whole.number_of_edges(),
+        "pieces": nx.number_connected_components(whole.subgraph(n for n in whole if whole.degree[n] > 0)),
+        "junctions": len(found) - len(measured),
+        # On a shaft there is no level direction to measure a width across, and shots to one side only
+        # leave the other unknown.
+        "unmeasured": len(shots) - (len(found) - len(measured)) - len(both),
+        "elements": {
+            "stations": nodes,
+            "widthsM": [finite(found[n][0]) for n in nodes],
+            "heightsM": [finite(found[n][1]) for n in nodes],
+            "junction": [bool(whole.degree[n] > 2) for n in nodes],
+            "legs": [[a, b] for a, b in whole.edges()],
+        },
+    }
+
+
+def clean_up(stations, legs, parameters):
+    """Places worth a second look: likely wall shots recorded as passage, and joints that may be missing."""
+    graph = nx.Graph()
+    graph.add_edges_from((int(a), int(b)) for a, b in legs)
+    nx.set_node_attributes(graph, {n: [str(n)] for n in graph}, "fulladdress")
+    within = float(parameters["joinWithinM"])
+    stars = {int(n): sorted(int(e) for e in ends) for n, ends in kn.clean.find_splays_via_structure(graph).items()}
+
+    nodes = sorted(graph)
+    place = np.array([stations[n] for n in nodes], dtype=float)
+    pieces = sorted(nx.connected_components(graph), key=lambda piece: (-len(piece), min(piece)))
+    piece_of = {n: i for i, piece in enumerate(pieces) for n in piece}
+    # karstnet's own search compares every two stations one by one, minutes on a large cave; through a
+    # tree the nearest pair is the same one. Each piece looks only at the stations of the later, smaller
+    # ones that lie in the box around it, so nothing here grows with the pairs of near stations.
+    at = {n: i for i, n in enumerate(nodes)}
+    label = np.array([piece_of[n] for n in nodes])
+    joints = []
+    for i, piece in enumerate(pieces[:-1]):
+        members = sorted(piece)
+        own = place[[at[n] for n in members]]
+        near = np.flatnonzero(
+            (label > i) & np.all((place >= own.min(axis=0) - within) & (place <= own.max(axis=0) + within), axis=1))
+        if not len(near):
+            continue
+        distances, found = cKDTree(own).query(place[near], distance_upper_bound=within)
+        nearest = {}
+        for k in np.flatnonzero(distances < within):
+            j = int(label[near[k]])
+            if j not in nearest or distances[k] < nearest[j][0]:
+                nearest[j] = (float(distances[k]), members[int(found[k])], nodes[int(near[k])])
+        joints.extend(nearest.values())
+
+    # A dead end close to a place it is a long way round from. karstnet's search takes the one nearest
+    # station and leaves out a fixed number of legs around the end, so the side passage's own stations
+    # hide the far one; here the way round decides, whatever length the legs have.
+    ends = np.array([(at[a], at[b]) for a, b in graph.edges()])
+    # A leg of no length still joins its stations; a nought would be read as no leg.
+    lengths = np.maximum(np.linalg.norm(place[ends[:, 0]] - place[ends[:, 1]], axis=1), 1e-9)
+    ways = coo_array((lengths, (ends[:, 0], ends[:, 1])), shape=(len(nodes), len(nodes))).tocsr()
+    everything = cKDTree(place)
+    likely = {e for found in stars.values() for e in found}
+    is_likely = np.array([n in likely for n in nodes])
+    loops = {}
+    for a, n in enumerate(nodes):
+        if graph.degree[n] != 1 or is_likely[a]:
+            continue
+        hits = np.array(everything.query_ball_point(place[a], within))
+        hits = hits[(hits != a) & ~is_likely[hits] & (label[hits] == label[a])]
+        distances = np.linalg.norm(place[hits] - place[a], axis=1)
+        order = np.lexsort((hits, distances))
+        hits, distances = hits[order], distances[order]
+        # The nearest that qualifies is wanted, so the near ones are asked about first: how far round
+        # they are takes a search of ten times their distance only.
+        reach, done = within / 8, 0
+        while done < len(hits):
+            upto = int(np.searchsorted(distances, reach, side="right"))
+            if upto > done:
+                far = LOOP_DETOUR * distances[done:upto]
+                round_about = dijkstra(ways, directed=False, indices=a, limit=float(far[-1]))[hits[done:upto]]
+                there = np.flatnonzero((round_about > far) & (distances[done:upto] < within))
+                if len(there):
+                    k = done + int(there[0])
+                    b = nodes[int(hits[k])]
+                    loops[min(n, b), max(n, b)] = float(distances[k])
+                    break
+                done = upto
+            reach = min(2 * reach, within) if reach < within else math.inf
+    loops = [(distance, a, b) for (a, b), distance in loops.items()]
+
+    joints.sort()
+    loops.sort()
+    shots = sum(len(found) for found in stars.values())
+    return {
+        "value": shots + len(joints) + len(loops),
+        "stations": graph.number_of_nodes(),
+        "stationsUsed": graph.number_of_nodes(),
+        "legsUsed": graph.number_of_edges(),
+        "pieces": len(pieces),
+        "likelyWallShots": shots,
+        "missingJoints": len(joints),
+        "possibleLoops": len(loops),
+        "elements": {
+            "wallShots": [[n, e] for n, found in sorted(stars.items()) for e in found][:MAX_SUGGESTIONS],
+            "joints": [{"from": a, "to": b, "distanceM": round(d, 2)} for d, a, b in joints[:MAX_SUGGESTIONS]],
+            "loops": [{"from": a, "to": b, "distanceM": round(d, 2)} for d, a, b in loops[:MAX_SUGGESTIONS]],
+        },
     }
 
 
@@ -192,4 +445,8 @@ ANALYSES = {
     "random-walk-dimension": random_walk_dimension,
     "conductance-exponent": conductance_exponent,
     "equivalent-conductance": equivalent_conductance,
+    "flow": flow,
+    "sectors": sectors,
+    "passage-size": passage_size,
+    "clean-up": clean_up,
 }
