@@ -144,6 +144,12 @@ public abstract class ExecutorConformance : IDisposable
 
     protected abstract IConformanceExecutor Create(ConformanceSetup setup);
 
+    /// <summary>
+    /// What an attempt records whose step was asked to stop and did not: nothing was seen of its end.
+    /// Another code for an executor that has an ending of its own for such a step.
+    /// </summary>
+    protected virtual int ExitCodeOfAStepThatIgnoresItsCancel => StepExitCodes.NotSeen;
+
     public void Dispose()
     {
         if (Directory.Exists(root))
@@ -297,7 +303,7 @@ public abstract class ExecutorConformance : IDisposable
             step.ErrorCode.ShouldBeNull();
             var attempt = step.Attempts.ShouldHaveSingleItem();
             attempt.TimedOut.ShouldBeFalse();
-            attempt.ExitCode.ShouldBe(StepExitCodes.NotSeen);
+            attempt.ExitCode.ShouldBe(ExitCodeOfAStepThatIgnoresItsCancel);
         }
         finally
         {
