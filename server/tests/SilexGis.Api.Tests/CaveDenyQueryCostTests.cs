@@ -76,6 +76,23 @@ public sealed class CaveDenyQueryCostTests(PostgresFixture postgres) : IAsyncLif
         statements.Seen.Count(s => s.Contains(OnlyTheTies, StringComparison.Ordinal)).ShouldBe(0);
     }
 
+    /// <summary>
+    /// The survey lines of a map view are read in one statement, which also says of each whether
+    /// its cave may be named; only the protection rule asks about the features besides it.
+    /// </summary>
+    [Fact]
+    public async Task Whether_a_survey_lines_cave_may_be_named_costs_the_map_no_statement_of_its_own()
+    {
+        var line = await world.SurveyLineOfTheCaveAsync();
+
+        statements.Seen.Clear();
+        var drawn = await world.Bystander.GetAsync("/api/v1/map/cave-centerlines?bbox=25.5,45.5,25.7,45.7&zoom=14");
+        var read = statements.Seen.Where(s => s.Contains("FROM features", StringComparison.Ordinal)).ToList();
+
+        (await drawn.Content.ReadAsStringAsync()).ShouldContain(line.ToString());
+        read.Count.ShouldBe(1, string.Join("\n---\n", read));
+    }
+
     /// <summary>The text of every query the host reads with.</summary>
     private sealed class Statements : DbCommandInterceptor
     {
