@@ -70,6 +70,34 @@ public sealed class WorkerTaskFolderTests : IDisposable
     }
 
     [Fact]
+    public async Task The_mark_of_an_unsettled_task_is_beside_its_folder_where_nothing_of_the_step_can_be_in_its_way()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("A link needs a right on Windows that a test does not have.");
+            return;
+        }
+
+        // What a step left behind: a link of the mark's old name, to a file that is not the step's.
+        var victim = Path.Combine(work, "invented-elsewhere");
+        File.WriteAllText(victim, "as it was");
+        using var folder = Open();
+        var task = folder.Make(Guid.NewGuid());
+        File.CreateSymbolicLink(Path.Combine(task.Root, "unsettled"), victim);
+
+        folder.KeepUnsettled(task);
+
+        File.ReadAllText(victim).ShouldBe("as it was");
+        await folder.SweepAsync(CancellationToken.None);
+        Directory.Exists(task.Root).ShouldBeTrue();
+
+        clock.Now += Age + TimeSpan.FromMinutes(1);
+        await folder.SweepAsync(CancellationToken.None);
+        Directory.GetFileSystemEntries(folder.Root).Select(Path.GetFileName).ShouldBe([WorkerTaskFolder.LockFile]);
+        File.ReadAllText(victim).ShouldBe("as it was");
+    }
+
+    [Fact]
     public async Task Only_directories_of_workers_are_touched()
     {
         Directory.CreateDirectory(Path.Combine(work, "somebody-elses"));

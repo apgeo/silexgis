@@ -28,8 +28,11 @@ public sealed partial class WorkerTaskFolder : IDisposable
     /// <summary>In a process's directory: held open, and locked, while the process runs.</summary>
     public const string LockFile = "lock";
 
-    /// <summary>In a task's folder: the step could not be confirmed ended, as of this file's time.</summary>
-    public const string UnsettledFile = "unsettled";
+    /// <summary>
+    /// Beside a task's folder, after its name: the step could not be confirmed ended, as of this
+    /// file's time. Not inside it: what may still run there could put something else in its place.
+    /// </summary>
+    public const string UnsettledSuffix = ".unsettled";
 
     // Between making a directory and locking the file in it, it looks like one nobody holds.
     private static readonly TimeSpan Unlocked = TimeSpan.FromMinutes(1);
@@ -113,7 +116,9 @@ public sealed partial class WorkerTaskFolder : IDisposable
             "Not everything a step started could be confirmed ended: its folder {Folder} is kept, and removed once nothing of it can still run", folders.Root);
         try
         {
-            File.WriteAllText(Path.Combine(folders.Root, UnsettledFile), clock.GetUtcNow().ToString("O"));
+            using var marker = new StreamWriter(new FileStream(
+                Path.TrimEndingDirectorySeparator(folders.Root) + UnsettledSuffix, FileMode.CreateNew, FileAccess.Write, FileShare.Read));
+            marker.Write(clock.GetUtcNow().ToString("O"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -196,7 +201,7 @@ public sealed partial class WorkerTaskFolder : IDisposable
         var empty = true;
         foreach (var task in Directory.EnumerateDirectories(root))
         {
-            var marker = Path.Combine(task, UnsettledFile);
+            var marker = task + UnsettledSuffix;
             var unsettled = UntrustedFiles.EntryExists(marker);
             if (unsettled && clock.GetUtcNow().UtcDateTime - File.GetLastWriteTimeUtc(marker) < staleAfter)
             {
@@ -209,6 +214,10 @@ public sealed partial class WorkerTaskFolder : IDisposable
             {
                 empty = false;
                 logger.LogWarning("The folder {Folder} of a task that ended could not be removed whole; it is tried again later", task);
+            }
+            else if (unsettled)
+            {
+                File.Delete(marker);
             }
 
             if (attempt is { } id)

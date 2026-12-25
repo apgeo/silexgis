@@ -512,7 +512,7 @@ public sealed class WorkerLoopTests
         // Kept as it is, through the sweep that follows every task, with a mark that says since when.
         var kept = stage.TaskFolders.ShouldHaveSingleItem();
         File.Exists(Path.Combine(kept, "out", "therion.log")).ShouldBeTrue();
-        File.Exists(Path.Combine(kept, WorkerTaskFolder.UnsettledFile)).ShouldBeTrue();
+        File.Exists(kept + WorkerTaskFolder.UnsettledSuffix).ShouldBeTrue();
     }
 
     [Theory]
