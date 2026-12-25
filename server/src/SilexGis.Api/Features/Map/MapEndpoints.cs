@@ -661,16 +661,6 @@ public static class MapEndpoints
             exactViewCenterlineIds: eligibleIds,
             ct);
 
-        // A survey readable by a rule of its own does not name a cave the caller may not read.
-        var servedCaves = rows.Select(r => r.CaveId).Distinct().ToList();
-        var readableCaves = servedCaves.Count == 0
-            ? []
-            : (await db.Features.AsNoTracking()
-                .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
-                .Where(f => servedCaves.Contains(f.Id))
-                .Select(f => f.Id)
-                .ToListAsync(ct)).ToHashSet();
-
         var features = new List<GeoFeature>();
         foreach (var row in rows)
         {
@@ -688,7 +678,8 @@ public static class MapEndpoints
             var properties = new Dictionary<string, object?>
             {
                 ["id"] = row.Id,
-                ["caveId"] = readableCaves.Contains(row.CaveId) ? row.CaveId : null,
+                // A survey readable by a rule of its own does not name a cave the caller may not read.
+                ["caveId"] = row.CaveReadable ? row.CaveId : null,
                 ["name"] = row.Name,
                 ["lengthM"] = row.LengthM,
                 ["paths"] = row.Paths,

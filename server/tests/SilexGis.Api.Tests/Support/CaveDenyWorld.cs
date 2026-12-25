@@ -7,11 +7,13 @@ using System.Text.Json;
 using ImageMagick;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NetTopologySuite.Geometries;
 using Shouldly;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Persistence;
 
@@ -243,6 +245,25 @@ internal sealed class CaveDenyWorld : IDisposable
             return await db.Geofiles.Where(g => g.Id == layer).Select(g => g.FileId).SingleAsync();
         });
         return (layer, await OpenToEveryAccountAsync(file));
+    }
+
+    /// <summary>A survey line of the cave, short and beside its entrance.</summary>
+    public async Task<Guid> SurveyLineOfTheCaveAsync()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var line = new Feature
+        {
+            Kind = FeatureKind.Centerline,
+            Name = $"Invented survey line {Marker}",
+            Geom = new GeometryFactory(new PrecisionModel(), 4326)
+                .CreateMultiLineString([new LineString([new Coordinate(25.612, 45.612), new Coordinate(25.613, 45.613)])]),
+            Visibility = Visibility.Authenticated,
+            OwnerUserId = OwnerId,
+        };
+        await scope.ServiceProvider.GetRequiredService<FeatureWriteService>().CreateCenterlineAsync(
+            line, new Centerline { CaveFeatureId = Cave, PathCount = 1, Source = CenterlineSource.Uploaded }, default);
+        await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().SaveChangesAsync();
+        return line.Id;
     }
 
     // ---- trips ----------------------------------------------------------------------------------
