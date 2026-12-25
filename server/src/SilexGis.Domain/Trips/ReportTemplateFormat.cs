@@ -547,8 +547,73 @@ public static class ReportTemplateFormat
         "");
 
     /// <summary>The layout the system ships for a layout of this kind.</summary>
-    public static string DefaultFor(ReportTemplateKind kind) =>
-        kind == ReportTemplateKind.Expedition ? ExpeditionDefault : Default;
+    /// <param name="kind">What the layout writes up.</param>
+    /// <param name="language">
+    /// The language its headings and labels are wanted in, as two letters; anything but Romanian is
+    /// English. The instructions and the notes to whoever edits the file are the same in both.
+    /// </param>
+    public static string DefaultFor(ReportTemplateKind kind, string? language = null)
+    {
+        var shipped = kind == ReportTemplateKind.Expedition ? ExpeditionDefault : Default;
+        return string.Equals(language, "ro", StringComparison.OrdinalIgnoreCase) ? InRomanian(shipped) : shipped;
+    }
+
+    /// <summary>
+    /// The shipped layouts' headings and labels in Romanian. The layout itself exists once, so the
+    /// two languages cannot come to ask for different things; a word missing here stays English.
+    /// </summary>
+    private static readonly Dictionary<string, string> RomanianWords = new(StringComparer.Ordinal)
+    {
+        ["Account"] = "Relatare",
+        ["Caves"] = "Peșteri",
+        ["Date"] = "Data",
+        ["Dates"] = "Perioada",
+        ["Day by day"] = "Zi cu zi",
+        ["Days"] = "Zile",
+        ["Deepest reached"] = "Adâncimea cea mai mare atinsă",
+        ["Depth reached"] = "Adâncime atinsă",
+        ["Incident"] = "Incident",
+        ["Length surveyed"] = "Lungime cartată",
+        ["Location"] = "Loc",
+        ["Logistics"] = "Logistică",
+        ["Measured"] = "Măsurători",
+        ["Meeting point"] = "Punct de întâlnire",
+        ["Observations"] = "Observații",
+        ["People"] = "Persoane",
+        ["Photographs"] = "Fotografii",
+        ["Published"] = "Publicat",
+        ["Results"] = "Rezultate",
+        ["Rope"] = "Coardă",
+        ["Safety"] = "Siguranță",
+        ["Sketch"] = "Schiță",
+        ["Survey stations"] = "Stații topografice",
+        ["The trips"] = "Turele",
+        ["Trips"] = "Ture",
+        ["Underground"] = "Timp în subteran",
+        ["Weather"] = "Vreme",
+        ["What each trip wrote"] = "Ce a scris fiecare tură",
+        ["Where"] = "Unde",
+        ["Who was there"] = "Cine a participat",
+        ["Working area"] = "Zonă de lucru",
+    };
+
+    private static string InRomanian(string layout) =>
+        string.Join('\n', layout.Split('\n').Select(line =>
+        {
+            const string Heading = "heading: ";
+            const string Field = "field: ";
+            if (line.StartsWith(Heading, StringComparison.Ordinal))
+            {
+                return Heading + Worded(line[Heading.Length..]);
+            }
+
+            var equals = line.IndexOf(" = ", StringComparison.Ordinal);
+            return line.StartsWith(Field, StringComparison.Ordinal) && equals > 0
+                ? Field + Worded(line[Field.Length..equals]) + line[equals..]
+                : line;
+
+            static string Worded(string words) => RomanianWords.GetValueOrDefault(words, words);
+        }));
 
     /// <summary>
     /// The template the system produces for a club to take away and edit, for a camp.

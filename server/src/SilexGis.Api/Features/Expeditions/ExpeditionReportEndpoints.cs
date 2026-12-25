@@ -10,6 +10,7 @@ using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Files;
+using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Trips;
@@ -87,6 +88,7 @@ internal static class ExpeditionReportEndpoints
         Guid id,
         Guid? templateId,
         string? format,
+        HttpRequest request,
         SilexGisDbContext db,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
@@ -103,7 +105,7 @@ internal static class ExpeditionReportEndpoints
         var built = await BuildAsync(
             id, templateId, db, access, ctx, ctx, userAccessor, protection, thumbnails, writer,
             () => ReportDownloads.RefusalBeforeBuilding(format, pdf),
-            ct);
+            request.Headers.AcceptLanguage.ToString(), ct);
         if (built.Problem is { } problem)
         {
             return problem;
@@ -132,6 +134,7 @@ internal static class ExpeditionReportEndpoints
         Guid id,
         Guid? templateId,
         string? format,
+        HttpRequest request,
         SilexGisDbContext db,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
@@ -177,7 +180,7 @@ internal static class ExpeditionReportEndpoints
         var everyReader = await AccessContextResolver.ResolveForAnyAccountAsync(db, ct);
         var built = await BuildAsync(
             id, templateId, db, access, ctx, everyReader, userAccessor, protection, thumbnails, writer,
-            null, ct);
+            null, request.Headers.AcceptLanguage.ToString(), ct);
         if (built.Problem is { } problem)
         {
             return problem;
@@ -250,6 +253,11 @@ internal static class ExpeditionReportEndpoints
     /// found, so nobody learns from the format what the plain download would not tell them, and
     /// before anything is gathered, so a request that cannot be answered costs nothing.
     /// </param>
+    /// <param name="acceptLanguage">
+    /// What the request said about the language it wants. With the language the account has stored
+    /// it picks the words the document says by itself — the filer's language for a filed copy, as
+    /// its layout is the filer's choice — and changes nothing about what the document says.
+    /// </param>
     private static async Task<BuiltReport> BuildAsync(
         Guid id,
         Guid? templateId,
@@ -262,6 +270,7 @@ internal static class ExpeditionReportEndpoints
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         Func<ProblemHttpResult?>? formatRefusal,
+        string? acceptLanguage,
         CancellationToken ct)
     {
         var user = await userAccessor.GetAsync(ct);
@@ -275,10 +284,12 @@ internal static class ExpeditionReportEndpoints
             return new BuiltReport(null, null, ApiProblems.NotFound(ExpeditionEndpoints.NotFoundCode));
         }
 
+        var language = await ReadingLanguage.ForAccountAsync(db, user.UserId, acceptLanguage, ct);
+
         // A layout that was named and is not there — or is there and writes up trips rather than
         // camps — is a refusal rather than a quiet fall back to another one.
         var body = await ReportTemplateReads.BodyForAsync(
-            db, templateId, ReportTemplateKind.Expedition, tripTypeId: null, ct);
+            db, templateId, ReportTemplateKind.Expedition, tripTypeId: null, language, ct);
         if (body is null)
         {
             return new BuiltReport(null, null, ApiProblems.NotFound(ReportTemplateReads.NotFoundCode));
@@ -296,7 +307,8 @@ internal static class ExpeditionReportEndpoints
         var parts = read.Ok
             ? read.Parts
             : ReportTemplateFormat.Parse(
-                ReportTemplateFormat.ExpeditionDefault, ReportTemplateKind.Expedition).Parts;
+                ReportTemplateFormat.DefaultFor(ReportTemplateKind.Expedition, language),
+                ReportTemplateKind.Expedition).Parts;
 
         var trips = await TripsAsync(id, db, access, reading, protection, ct);
         var content = new ExpeditionReportContent(
@@ -310,7 +322,8 @@ internal static class ExpeditionReportEndpoints
             await RosterAsync(id, db, reading, user, ct),
             await RosterPeopleAsync(id, db, reading, ct),
             await PlatesAsync(id, db, reading, thumbnails, ct),
-            trips.WatchMinutes);
+            trips.WatchMinutes,
+            language);
 
         var fileName = $"{ExpeditionReportNaming.GeneratedPrefix(id)}{DateTime.UtcNow:yyyyMMdd}.{writer.Extension}";
         return new BuiltReport(writer.Write(ExpeditionReportDocument.Blocks(content, parts)), fileName, null);

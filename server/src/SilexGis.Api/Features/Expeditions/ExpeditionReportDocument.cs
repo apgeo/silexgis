@@ -74,6 +74,10 @@ internal sealed record ExpeditionReportStay(
 /// asks, over exactly the trips listed here — so it is the figure the camp's own statistics state
 /// to this reader, and a trip this reading may not open adds nothing to it.
 /// </param>
+/// <param name="Language">
+/// The language the document's own words are written in, as two letters; null is English. Asked of
+/// whoever produced the document, as its layout is, and deciding nothing about what it says.
+/// </param>
 internal sealed record ExpeditionReportContent(
     ExpeditionDto Camp,
     string? OrganizingGroupName,
@@ -82,7 +86,8 @@ internal sealed record ExpeditionReportContent(
     IReadOnlyList<ExpeditionReportStay> Roster,
     int RosterPeople,
     IReadOnlyList<ExpeditionReportPlate> Plates,
-    int? WatchMinutes);
+    int? WatchMinutes,
+    string? Language = null);
 
 /// <summary>
 /// The member trips this reading may see, with the people they come to across all of them and the
@@ -116,6 +121,7 @@ internal static class ExpeditionReportDocument
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(template);
+        var wording = WriteUpWording.For(content.Language);
         var blocks = new List<DocumentBlock>();
 
         foreach (var part in template)
@@ -132,7 +138,7 @@ internal static class ExpeditionReportDocument
                         // as the club's record of the camp.
                         if (content.Camp.State == Domain.Entities.ActivityState.Draft)
                         {
-                            blocks.Add(DocumentBlock.Note("Draft — this write-up has not been published."));
+                            blocks.Add(DocumentBlock.Note(wording.Draft));
                         }
                     }
 
@@ -179,7 +185,7 @@ internal static class ExpeditionReportDocument
                     break;
 
                 case ReportTemplateDirective.Trips:
-                    AppendTrips(blocks, content);
+                    AppendTrips(blocks, content, wording);
                     break;
 
                 case ReportTemplateDirective.Days:
@@ -191,15 +197,15 @@ internal static class ExpeditionReportDocument
                     break;
 
                 case ReportTemplateDirective.Accounts:
-                    AppendAccounts(blocks, content);
+                    AppendAccounts(blocks, content, wording);
                     break;
 
                 case ReportTemplateDirective.Roster:
-                    AppendRoster(blocks, content);
+                    AppendRoster(blocks, content, wording);
                     break;
 
                 case ReportTemplateDirective.Photographs:
-                    AppendPlates(blocks, content);
+                    AppendPlates(blocks, content, wording);
                     break;
 
                 default:
@@ -211,7 +217,8 @@ internal static class ExpeditionReportDocument
     }
 
     /// <summary>The trips this reading may see, one line each.</summary>
-    private static void AppendTrips(List<DocumentBlock> blocks, ExpeditionReportContent content)
+    private static void AppendTrips(
+        List<DocumentBlock> blocks, ExpeditionReportContent content, WriteUpWording wording)
     {
         if (content.Trips.Count == 0)
         {
@@ -220,9 +227,7 @@ internal static class ExpeditionReportDocument
 
         // Said once, here, rather than left for a reader to infer from a number that looks low:
         // a camp is routinely readable by more people than the trips inside it are.
-        blocks.Add(DocumentBlock.Note(
-            "These are the trips gathered into this camp that the person who produced this "
-            + "document may read; somebody else may be able to see more of them."));
+        blocks.Add(DocumentBlock.Note(wording.CampTrips));
 
         foreach (var trip in content.Trips.OrderBy(t => t.Date).ThenBy(t => t.Title, StringComparer.Ordinal))
         {
@@ -231,20 +236,12 @@ internal static class ExpeditionReportDocument
                 Dates(trip.Date, trip.DateEnd),
                 trip.Title,
                 trip.CaveNames.Count == 0 ? null : string.Join(", ", trip.CaveNames),
-                trip.People == 0 ? null : People(trip.People),
+                trip.People == 0 ? null : wording.People(trip.People),
                 Hours(trip.EntryTime, trip.ExitTime),
             }.Where(x => !string.IsNullOrWhiteSpace(x));
             blocks.Add(DocumentBlock.Bullet(string.Join(" · ", line)));
         }
     }
-
-    /// <summary>The three parts of a trip's form, in the order and under the words a trip's own write-up uses.</summary>
-    private static readonly (TripSectionKey Key, string Label)[] FormParts =
-    [
-        (TripSectionKey.FieldData, "Observations"),
-        (TripSectionKey.Logistics, "Logistics"),
-        (TripSectionKey.Safety, "Safety"),
-    ];
 
     /// <summary>
     /// What each trip this reading may see wrote about itself, trip by trip.
@@ -263,12 +260,13 @@ internal static class ExpeditionReportDocument
     /// bare title under this part would read as an account somebody deleted.
     /// </para>
     /// </remarks>
-    private static void AppendAccounts(List<DocumentBlock> blocks, ExpeditionReportContent content)
+    private static void AppendAccounts(
+        List<DocumentBlock> blocks, ExpeditionReportContent content, WriteUpWording wording)
     {
         var written = new List<DocumentBlock>();
         foreach (var trip in content.Trips.OrderBy(t => t.Date).ThenBy(t => t.Title, StringComparer.Ordinal))
         {
-            var account = Account(trip);
+            var account = Account(trip, wording);
             if (account.Count == 0)
             {
                 continue;
@@ -283,13 +281,11 @@ internal static class ExpeditionReportDocument
             return;
         }
 
-        blocks.Add(DocumentBlock.Note(
-            "What each trip wrote about itself, for the trips gathered into this camp that the "
-            + "person who produced this document may read; somebody else may be able to see more."));
+        blocks.Add(DocumentBlock.Note(wording.CampAccounts));
         blocks.AddRange(written);
     }
 
-    private static List<DocumentBlock> Account(ExpeditionReportTrip trip)
+    private static List<DocumentBlock> Account(ExpeditionReportTrip trip, WriteUpWording wording)
     {
         var account = new List<DocumentBlock>();
         if (Said(trip.Narrative.Description) is { } description)
@@ -299,12 +295,18 @@ internal static class ExpeditionReportDocument
 
         if (Said(trip.Narrative.Results) is { } results)
         {
-            account.Add(DocumentBlock.Field("Results", results));
+            account.Add(DocumentBlock.Field(wording.Results, results));
         }
 
-        foreach (var (key, label) in FormParts)
+        // In the order and under the words a trip's own write-up uses.
+        foreach (var (key, label) in new[]
         {
-            var answers = TripNarrativeComposition.Section(trip.Narrative, trip.SectionTitles, key).ToList();
+            (TripSectionKey.FieldData, wording.Observations),
+            (TripSectionKey.Logistics, wording.Logistics),
+            (TripSectionKey.Safety, wording.Safety),
+        })
+        {
+            var answers = TripNarrativeComposition.Section(trip.Narrative, trip.SectionTitles, key, wording).ToList();
             if (answers.Count == 0)
             {
                 continue;
@@ -381,7 +383,8 @@ internal static class ExpeditionReportDocument
         }
     }
 
-    private static void AppendRoster(List<DocumentBlock> blocks, ExpeditionReportContent content)
+    private static void AppendRoster(
+        List<DocumentBlock> blocks, ExpeditionReportContent content, WriteUpWording wording)
     {
         foreach (var stay in content.Roster)
         {
@@ -389,23 +392,22 @@ internal static class ExpeditionReportDocument
             {
                 stay.CaverName,
                 stay.RoleName,
-                StayDates(stay.FromDate, stay.ToDate),
+                StayDates(stay.FromDate, stay.ToDate, wording),
                 stay.Note,
             }.Where(x => !string.IsNullOrWhiteSpace(x));
             blocks.Add(DocumentBlock.Bullet(string.Join(" · ", line)));
         }
     }
 
-    private static void AppendPlates(List<DocumentBlock> blocks, ExpeditionReportContent content)
+    private static void AppendPlates(
+        List<DocumentBlock> blocks, ExpeditionReportContent content, WriteUpWording wording)
     {
         if (content.Plates.Count == 0)
         {
             return;
         }
 
-        blocks.Add(DocumentBlock.Note(
-            "These are the photographs filed against this camp's trips that the person who "
-            + "produced this document may read; somebody else may be able to see more of them."));
+        blocks.Add(DocumentBlock.Note(wording.CampPhotographs));
         foreach (var plate in content.Plates)
         {
             blocks.Add(DocumentBlock.Picture(plate.Image, plate.Caption));
@@ -413,9 +415,9 @@ internal static class ExpeditionReportDocument
     }
 
     private static string? Fill(ExpeditionReportContent content, string text) =>
-        ReportComposition.Fill(text, name => Resolve(content, name));
+        ReportComposition.Fill(text, name => Resolve(content, name, WriteUpWording.For(content.Language)));
 
-    private static string? Resolve(ExpeditionReportContent content, string name)
+    private static string? Resolve(ExpeditionReportContent content, string name, WriteUpWording wording)
     {
         var camp = content.Camp;
         switch (name)
@@ -423,14 +425,12 @@ internal static class ExpeditionReportDocument
             case "title": return camp.Name;
             case "description": return camp.Description;
             case "dates": return Dates(camp.StartDate, camp.EndDate);
-            case "days": return Days(camp);
+            case "days": return Days(camp, wording);
             case "club": return content.OrganizingGroupName;
-            case "area": return Area(content);
-            case "trips": return content.Trips.Count == 0
-                ? null
-                : content.Trips.Count == 1 ? "1 trip" : $"{content.Trips.Count} trips";
+            case "area": return Area(content, wording);
+            case "trips": return content.Trips.Count == 0 ? null : wording.Trips(content.Trips.Count);
             case "caves": return Caves(content);
-            case "people": return PeopleCount(content);
+            case "people": return PeopleCount(content, wording);
             case "hours": return UndergroundHours(content);
             case "watchhours": return WatchHours(content);
             case "depth": return Metres(content.Trips.Max(t => t.DepthReachedM));
@@ -456,14 +456,11 @@ internal static class ExpeditionReportDocument
     /// a cook who also surveyed twice. Both figures are already distinct by person where they were
     /// worked out, which is the only place that can do it.
     /// </remarks>
-    private static string? PeopleCount(ExpeditionReportContent content)
+    private static string? PeopleCount(ExpeditionReportContent content, WriteUpWording wording)
     {
         var people = content.RosterPeople > 0 ? content.RosterPeople : content.TripPeople;
-        return people == 0 ? null : People(people);
+        return people == 0 ? null : wording.People(people);
     }
-
-    private static string People(int people) =>
-        people == 1 ? "1 person" : $"{people} people";
 
     private static string? Caves(ExpeditionReportContent content)
     {
@@ -478,11 +475,10 @@ internal static class ExpeditionReportDocument
         return names.Count == 0 ? null : string.Join(", ", names);
     }
 
-    private static string? Days(ExpeditionDto camp)
+    private static string? Days(ExpeditionDto camp, WriteUpWording wording)
     {
         var last = camp.EndDate is { } end && end > camp.StartDate ? end : camp.StartDate;
-        var days = last.DayNumber - camp.StartDate.DayNumber + 1;
-        return days == 1 ? "1 day" : $"{days} days";
+        return wording.Days(last.DayNumber - camp.StartDate.DayNumber + 1);
     }
 
     /// <summary>
@@ -494,21 +490,11 @@ internal static class ExpeditionReportDocument
     /// way a trip's own sketch is. What the shape discloses travels with the shape rather than
     /// beside it, so no layout can print the position and leave the sentence out.
     /// </remarks>
-    private static string? Area(ExpeditionReportContent content)
+    private static string? Area(ExpeditionReportContent content, WriteUpWording wording)
     {
-        if (content.Camp.Geom?.ToGeometryOrNull() is not { IsEmpty: false } shape)
-        {
-            return null;
-        }
-
-        var centre = shape.Centroid;
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{shape.GeometryType} of {shape.NumPoints} position(s), centred on "
-            + $"{Math.Abs(centre.Y):F5}° {(centre.Y >= 0 ? "N" : "S")}, "
-            + $"{Math.Abs(centre.X):F5}° {(centre.X >= 0 ? "E" : "W")}. This is the area the camp "
-            + $"worked in, drawn on its own plan; everyone who may read this camp sees it exactly "
-            + $"as drawn, and it says nothing about where the caves it names are.");
+        return content.Camp.Geom?.ToGeometryOrNull() is { IsEmpty: false } shape
+            ? wording.Position(shape, wording.AreaWarning)
+            : null;
     }
 
     /// <summary>
@@ -570,9 +556,12 @@ internal static class ExpeditionReportDocument
     /// day, and for a stay it is somebody who has not left — a document that printed such a row
     /// as a single date would file, under the club's name, that they went home the day they came.
     /// </summary>
-    private static string StayDates(DateOnly from, DateOnly? to) =>
+    private static string StayDates(DateOnly from, DateOnly? to, WriteUpWording wording) =>
         to is null
-            ? $"from {from:yyyy-MM-dd}, still there"
+            ? string.Format(
+                CultureInfo.InvariantCulture,
+                wording.StillThere,
+                from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
             : Dates(from, to);
 
     private static string? Hours(TimeOnly? entry, TimeOnly? exit) =>

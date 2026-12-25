@@ -620,10 +620,15 @@ internal static class TripReportEndpoints
             return new BuiltReport(null, null, ApiProblems.NotFound("trip_log.not_found"));
         }
 
+        // The language of the document's own words, and of the shipped layout's where the club has
+        // chosen none: the filer's for the kept copy, the downloader's for a download.
+        var language = await ReadingLanguage.ForAccountAsync(db, user.UserId, acceptLanguage, ct);
+
         // Which layout the document is written in. A layout that was named and is not there is a
         // refusal rather than a quiet fall back to another one: somebody asking for the club's
         // bulletin layout and being handed the shipped one would not be told.
-        var body = await ReportTemplateReads.BodyForAsync(db, templateId, ReportTemplateKind.Trip, trip.TripTypeId, ct);
+        var body = await ReportTemplateReads.BodyForAsync(
+            db, templateId, ReportTemplateKind.Trip, trip.TripTypeId, language, ct);
         if (body is null)
         {
             return new BuiltReport(null, null, ApiProblems.NotFound(ReportTemplateReads.NotFoundCode));
@@ -635,7 +640,8 @@ internal static class TripReportEndpoints
         var read = ReportTemplateFormat.Parse(body, ReportTemplateKind.Trip);
         var parts = read.Ok
             ? read.Parts
-            : ReportTemplateFormat.Parse(ReportTemplateFormat.Default, ReportTemplateKind.Trip).Parts;
+            : ReportTemplateFormat.Parse(
+                ReportTemplateFormat.DefaultFor(ReportTemplateKind.Trip, language), ReportTemplateKind.Trip).Parts;
 
         if (formatRefusal?.Invoke() is { } unwanted)
         {
@@ -707,12 +713,6 @@ internal static class TripReportEndpoints
             ? await surveyStations.ReadAsync(id, reading, ct)
             : null;
 
-        // Only a document with lines of its own has anything to word, so only such a document
-        // asks which language they are in. Both the journal and the station list have them.
-        var language = journal is null && stations is null
-            ? null
-            : await ReadingLanguage.ForAccountAsync(db, user?.UserId, acceptLanguage, ct);
-
         var content = new TripReportContent(
             dto,
             tripType?.Name,
@@ -726,10 +726,8 @@ internal static class TripReportEndpoints
             language,
             stations);
 
-        // Named for whoever the file is for, in their language: the filer's for the kept copy, the
-        // downloader's for a download. The date is the trip's, not the day the file was made.
-        var nameLanguage = language ?? await ReadingLanguage.ForAccountAsync(db, user?.UserId, acceptLanguage, ct);
-        var fileName = TripReportNaming.FileName(id, trip.Title, trip.TripDate, nameLanguage, writer.Extension);
+        // Named in the same language. The date is the trip's, not the day the file was made.
+        var fileName = TripReportNaming.FileName(id, trip.Title, trip.TripDate, language, writer.Extension);
         return new BuiltReport(writer.Write(TripReportDocument.Blocks(content, parts)), fileName, null);
     }
 
@@ -770,11 +768,11 @@ internal static class TripReportEndpoints
     /// </summary>
     /// <remarks>
     /// The page says the language its reader has chosen on every request, a download included.
-    /// It is one of two things the journal's wording is picked by — the other is the language the
-    /// account has stored, asked when this names none this application writes — and the order
+    /// It is one of two things the document's own words are picked by — the other is the language
+    /// the account has stored, asked when this names none this application writes — and the order
     /// between them is the one a notification's wording is picked by, kept where both ask it.
-    /// Only the journal's own lines follow it: everything else a write-up says in fixed words is
-    /// the layout's, and a club writes its layout in the language it circulates in.
+    /// The shipped layout follows it too. A layout a club stored does not: its headings and labels
+    /// are the club's words, in the language it circulates in.
     /// </remarks>
     private static string? LanguageOf(HttpRequest request) =>
         request.Headers.AcceptLanguage.ToString();
