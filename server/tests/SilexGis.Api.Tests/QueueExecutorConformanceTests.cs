@@ -6,6 +6,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Json;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Pipelines.Engine;
 
 namespace SilexGis.Api.Tests;
@@ -197,21 +198,22 @@ public abstract class ExecutorConformance : IDisposable
     [Fact]
     public async Task A_failing_step_skips_what_comes_after_it_and_fails_the_run_with_its_code_and_a_fixed_sentence()
     {
-        Runner.Scripts["b"] = InMemoryScripts.Fail(exitCode: 1, errorCode: "test.broken", message: "the step's own words");
+        // A compile's own code: one a step may give wherever it runs, also on a build worker.
+        Runner.Scripts["b"] = InMemoryScripts.Fail(exitCode: 1, errorCode: SurveyPipelineFailures.CompileFailed, message: "the step's own words");
         await using var executor = Executor();
         var runId = await executor.StartAsync(Commit);
         await executor.DrainAsync();
 
         var run = await executor.ReadAsync(runId);
         run.Status.ShouldBe(PipelineStatus.Failed);
-        run.ErrorCode.ShouldBe("test.broken");
+        run.ErrorCode.ShouldBe(SurveyPipelineFailures.CompileFailed);
         run.Step("a").Status.ShouldBe(PipelineStatus.Succeeded);
         run.Step("b").Status.ShouldBe(PipelineStatus.Failed);
         run.Step("c").Status.ShouldBe(PipelineStatus.Skipped);
         DispatchedSteps().ShouldNotContain("c");
 
         // The step's own words reach its log, never its error message or the run's.
-        run.ErrorMessage.ShouldBe(PipelineFailureSentences.For("test.broken"));
+        run.ErrorMessage.ShouldBe(PipelineFailureSentences.For(SurveyPipelineFailures.CompileFailed));
         run.Step("b").ErrorMessage.ShouldBe(run.ErrorMessage);
         run.ErrorMessage!.ShouldNotContain("own words");
         var log = string.Concat((await executor.ReadLogAsync(run.Step("b").Id, 0, 100)).Select(c => c.Content));

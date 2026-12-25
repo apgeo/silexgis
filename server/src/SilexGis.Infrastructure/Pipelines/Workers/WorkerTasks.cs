@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -649,7 +650,7 @@ public sealed class WorkerTasks(
         PipelineWorker worker, Guid taskId, string? lease, WorkerComplete complete, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(complete);
-        var result = complete.Result is { ValueKind: JsonValueKind.Object } given ? given.GetRawText() : null;
+        var result = complete.Result is { ValueKind: JsonValueKind.Object } given ? ResultOf(given) : null;
         if (result is not null && Encoding.UTF8.GetByteCount(result) > StepContract.MaxResultBytes)
         {
             return WorkerAnswer<WorkerAcknowledgement>.Refuse(
@@ -742,6 +743,19 @@ public sealed class WorkerTasks(
                 TryDelete(part);
             }
         }
+    }
+
+    /// <summary>A step's result as it is written down: as it was sent, but for a code that is not a compile's own.</summary>
+    private static string ResultOf(JsonElement given)
+    {
+        if (!given.TryGetProperty("errorCode", out var code) || code.ValueKind != JsonValueKind.String || WorkerFailureCodes.IsACompiles(code.GetString()))
+        {
+            return given.GetRawText();
+        }
+
+        var result = JsonObject.Create(given)!;
+        result["errorCode"] = PipelineFailureSentences.WorkerRefused;
+        return result.ToJsonString();
     }
 
     /// <summary>What a worker's runner measured, when it is what the step contract says figures are; else nothing.</summary>

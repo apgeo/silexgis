@@ -285,8 +285,7 @@ public sealed class RemoteWorkerStepRunner(
                     said.Resources is { } measured ? StepContract.ParseResources(measured.GetRawText()) : null));
             case { GaveUp: WorkerProtocol.FailTransient }:
                 return Over(new StepTransientException(
-                    StepContract.IsUsableErrorCode(said.Code) ? said.Code! : PipelineFailureSentences.WorkerUnavailable,
-                    "The worker could not run the step now."));
+                    WorkerFailureCodes.OfTransient(said.Code), "The worker could not run the step now."));
             case { GaveUp: WorkerProtocol.FailUnsettled }:
                 // Settled here: what may still run is on the worker, and this folder holds only what
                 // the server put into it.

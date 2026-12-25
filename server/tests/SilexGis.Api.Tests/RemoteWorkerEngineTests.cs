@@ -15,6 +15,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Workers;
+using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Runners;
@@ -381,12 +382,12 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
         {
             var held = await worker.TakeAsync();
             (await worker.Client.PostAsync($"/tasks/{held.Id}/fail", held.Lease, new WorkerFail(
-                WorkerProtocol.Version, WorkerProtocol.FailTransient, attempt < 3 ? "Not A Code" : "invented.reason", "invented words"))).StatusCode.ShouldBe(HttpStatusCode.OK);
+                WorkerProtocol.Version, WorkerProtocol.FailTransient, attempt < 3 ? "Not A Code" : SurveyPipelineFailures.CompilerUnavailable, "invented words"))).StatusCode.ShouldBe(HttpStatusCode.OK);
         }
 
         (await building).ShouldBeNull();
         var (_, compile) = await ReadAsync(runId);
-        compile.ErrorCode.ShouldBe("invented.reason");
+        compile.ErrorCode.ShouldBe(SurveyPipelineFailures.CompilerUnavailable);
         (await LogAsync(compile.Id)).Count(l => l.Content.Contains("invented words")).ShouldBeGreaterThan(0);
         compile.ErrorMessage!.ShouldNotContain("invented words");
 
@@ -409,6 +410,50 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
             task.ClosedAs.ShouldBe(WorkerTaskClosings.Failed);
             Directory.Exists(world.FoldersOf(task.AttemptId).Root).ShouldBeFalse("what may still run is on the worker, not here");
         }
+    }
+
+    /// <summary>
+    /// A code is more than words: that there is no room for builds is told to everybody who looks
+    /// after the server. A worker says why a compile ended, in a compile's own codes.
+    /// </summary>
+    [Fact]
+    public async Task A_worker_gives_a_failure_a_compiles_own_code_and_no_other()
+    {
+        own.IsAvailable = false;
+        using var worker = await ReadyWorkerAsync();
+        foreach (var (given, kept) in new[]
+        {
+            (PipelineFailureSentences.StoreFull, PipelineFailureSentences.WorkerRefused),
+            (PipelineFailureSentences.ProjectStoreFull, PipelineFailureSentences.WorkerRefused),
+            ("invented.reason", PipelineFailureSentences.WorkerRefused),
+            (SurveyPipelineFailures.CompileFailed, SurveyPipelineFailures.CompileFailed),
+        })
+        {
+            var runId = await world.BuildAsync(await LinkAsync());
+            var building = Start(runId);
+            var held = await worker.TakeAsync();
+            var attemptId = (await world.TaskAsync(held.Id)).AttemptId;
+            var result = System.Text.Json.Nodes.JsonNode.Parse(StepContract.ToJson(new StepResult(
+                StepContract.ResultSchema, attemptId, StepContract.StatusFailed, given, null, [], null, null)));
+            (await worker.Client.CompleteAsync(held, result, exitCode: 1)).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await building).ShouldBeNull();
+            var (run, compile) = await ReadAsync(runId);
+            (compile.Status, compile.ErrorCode).ShouldBe((PipelineStatus.Failed, kept), given);
+            run.ErrorCode.ShouldBe(kept, given);
+        }
+
+        // Nor by giving the step up, for as long as it is tried.
+        var last = await world.BuildAsync(await LinkAsync());
+        var trying = Start(last);
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            var held = await worker.TakeAsync();
+            (await worker.Client.PostAsync($"/tasks/{held.Id}/fail", held.Lease, new WorkerFail(
+                WorkerProtocol.Version, WorkerProtocol.FailTransient, PipelineFailureSentences.StoreFull))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        (await trying).ShouldBeNull();
+        (await ReadAsync(last)).Run.ErrorCode.ShouldBe(PipelineFailureSentences.WorkerRefused);
     }
 
     /// <summary>
