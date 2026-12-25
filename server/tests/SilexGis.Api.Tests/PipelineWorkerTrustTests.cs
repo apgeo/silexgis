@@ -285,7 +285,7 @@ public sealed class PipelineWorkerTrustTests(PostgresFixture postgres) : IAsyncL
     {
         var (builds, expected, caves, addresses) = await MatrixAsync();
         var issued = await world.IssueAsync();
-        using var client = new WorkerClient(world, issued.Token);
+        using var client = new WorkerRoutes(world, issued.Token);
         foreach (var (cave, runId) in builds)
         {
             var task = await world.OfferAsync(runId);
@@ -346,7 +346,7 @@ public sealed class PipelineWorkerTrustTests(PostgresFixture postgres) : IAsyncL
         var linkId = await LinkAsync(cave, (member.Id, "read, execute"));
         var runId = await RunAsync(linkId);
         var issued = await world.IssueAsync(operatorId: member.Id);
-        using var client = new WorkerClient(world, issued.Token);
+        using var client = new WorkerRoutes(world, issued.Token);
         (await world.HelloAsync(issued.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var task = await world.OfferAsync(runId);
         (await WaitingAsync()).ShouldBe(1);

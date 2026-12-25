@@ -22,7 +22,7 @@ namespace SilexGis.Api.Tests.Support;
 /// The worker's half of the protocol over real HTTP: what a machine sends, one call at a time. It
 /// keeps every byte it was answered, so that a test can look through them for what must never be there.
 /// </summary>
-internal sealed class WorkerClient(PipelineRightsWorld world, string? token) : IDisposable
+internal sealed class WorkerRoutes(PipelineRightsWorld world, string? token) : IDisposable
 {
     private readonly HttpClient http = Streaming(world);
 

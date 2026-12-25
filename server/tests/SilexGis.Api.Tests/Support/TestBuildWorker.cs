@@ -25,16 +25,16 @@ internal sealed class TestBuildWorker : IDisposable
     {
         this.world = world;
         this.compiler = compiler ?? new FakeSurveyCompiler { Environment = "invented-environment" };
-        Client = new WorkerClient(world, token);
+        Client = new WorkerRoutes(world, token);
         var step = Client.Announcement["steps"]![0]!;
         step["toolVersion"] = this.compiler.Version;
         step["toolEnvironment"] = this.compiler.Environment;
     }
 
-    public WorkerClient Client { get; }
+    public WorkerRoutes Client { get; }
 
     /// <summary>Asks for a step for as long as one may take to come here, and shows itself for it.</summary>
-    public async Task<WorkerClient.Held> TakeAsync()
+    public async Task<WorkerRoutes.Held> TakeAsync()
     {
         var held = await ClaimAsync();
         (await Client.BeatAsync(held)).IsSuccessStatusCode.ShouldBeTrue();
@@ -42,7 +42,7 @@ internal sealed class TestBuildWorker : IDisposable
     }
 
     /// <summary>Asks for a step until there is one.</summary>
-    public async Task<WorkerClient.Held> ClaimAsync()
+    public async Task<WorkerRoutes.Held> ClaimAsync()
     {
         for (var time = 0; time < 4; time++)
         {
@@ -57,7 +57,7 @@ internal sealed class TestBuildWorker : IDisposable
 
     /// <summary>Runs a step it holds: fetches what it reads, compiles, uploads what that made and says so.</summary>
     /// <param name="before">Called when all is uploaded and nothing said yet.</param>
-    public async Task BuildAsync(WorkerClient.Held task, Func<Task>? before = null)
+    public async Task BuildAsync(WorkerRoutes.Held task, Func<Task>? before = null)
     {
         var request = task.Offer.GetProperty("request").Deserialize<StepRequest>(JsonSerializerOptions.Web)!;
         var folders = StepFolders.For(Path.Combine(world.FilesRoot, "a-workers-own", task.Id.ToString("N")), request.AttemptId);
