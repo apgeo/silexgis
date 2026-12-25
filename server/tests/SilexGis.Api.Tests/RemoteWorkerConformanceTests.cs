@@ -106,7 +106,7 @@ public abstract class RemoteWorkerConformance(PostgresFixture postgres, bool res
             await stop.CancelAsync();
             if (working is not null)
             {
-                (await working.WaitAsync(TimeSpan.FromSeconds(60))).ShouldBe(WorkerExitCodes.Ok);
+                (await working.WaitAsync(WorkerBeats.Guard)).ShouldBe(WorkerExitCodes.Ok);
             }
 
             client?.Dispose();
@@ -164,8 +164,18 @@ public abstract class RemoteWorkerConformance(PostgresFixture postgres, bool res
             }
 
             stepWorker = WorkerStepName.Of(Machine, worker.Id);
+            // An application's first request builds all its routes. That is a second alone and minutes
+            // beside other tests that build theirs, which a worker takes for a server that does not
+            // answer. No case is about a slow server, so none of them may depend on how slow it is.
+            using (var first = new HttpClient(pipeline.Factory.Server.CreateHandler()) { Timeout = WorkerBeats.Guard })
+            {
+                (await first.GetAsync(new Uri(pipeline.Factory.Server.BaseAddress, "/health/live"))).EnsureSuccessStatusCode();
+            }
+
             asking = new AskingHandler(pipeline.Factory.Server.CreateHandler());
-            client = new WorkerClient(pipeline.Factory.Server.BaseAddress, token, asking, WorkerStage.QuickClient, log.For<WorkerClient>());
+            client = new WorkerClient(
+                pipeline.Factory.Server.BaseAddress, token, asking, WorkerStage.QuickClient with { MessageTimeout = WorkerBeats.Guard },
+                log.For<WorkerClient>());
             folder = WorkerTaskFolder.Open(work, TimeSpan.FromHours(1), TimeProvider.System, log.For<WorkerTaskFolder>());
             var loop = new WorkerLoop(
                 client,
@@ -191,7 +201,9 @@ public abstract class RemoteWorkerConformance(PostgresFixture postgres, bool res
         private async Task AsksAgainAsync()
         {
             var before = asking!.Claims;
-            await WorkerBeats.UntilAsync(() => asking.Claims > before || working!.IsCompleted);
+            await WorkerBeats.UntilAsync(
+                () => asking.Claims > before || working!.IsCompleted,
+                otherwise: () => "The worker's loop did not ask for a step. It said:\n" + string.Join('\n', log.Lines));
             working!.IsCompleted.ShouldBeFalse(string.Join('\n', log.Lines));
         }
     }

@@ -124,5 +124,10 @@ public static class AuthHelper
     /// </summary>
     private static HttpClient FollowingNothing(SilexGisApiFactory factory) => factory.ClientOptions.BaseAddress.IsDefaultPort
         ? factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false })
-        : new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { BaseAddress = factory.ClientOptions.BaseAddress };
+        : new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false })
+        {
+            BaseAddress = factory.ClientOptions.BaseAddress,
+            // Its first request builds all the application's routes, which takes minutes beside other tests that build theirs.
+            Timeout = TimeSpan.FromMinutes(10),
+        };
 }

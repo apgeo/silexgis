@@ -430,6 +430,12 @@ internal sealed class ScriptedWorkerStep(StepInvocation invocation, bool resultA
 /// <summary>Signs of life sent when a test says, instead of on a timer.</summary>
 internal sealed class WorkerBeats
 {
+    /// <summary>
+    /// How long a test waits for what must happen before it says that it did not. It is no part of
+    /// what is tested: a machine full of other tests takes minutes for what takes a second alone.
+    /// </summary>
+    public static readonly TimeSpan Guard = TimeSpan.FromMinutes(10);
+
     private readonly SemaphoreSlim due = new(0);
     private int waiting;
 
@@ -449,14 +455,14 @@ internal sealed class WorkerBeats
         await UntilAsync(() => Volatile.Read(ref waiting) > before, ended);
     }
 
-    public static async Task UntilAsync(Func<bool> met, CancellationToken ended = default)
+    public static async Task UntilAsync(Func<bool> met, CancellationToken ended = default, Func<string>? otherwise = null)
     {
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        var until = DateTime.UtcNow + Guard;
         while (!met() && !ended.IsCancellationRequested)
         {
             if (DateTime.UtcNow > until)
             {
-                throw new TimeoutException("What the test waits for did not happen.");
+                throw new TimeoutException(otherwise?.Invoke() ?? "What the test waits for did not happen.");
             }
 
             await Task.Delay(5, CancellationToken.None);

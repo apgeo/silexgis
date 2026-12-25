@@ -32,7 +32,7 @@ namespace SilexGis.Api.Tests;
 /// </remarks>
 public sealed class PipelineWorkerProcessTests(PostgresFixture postgres) : IAsyncLifetime, IClassFixture<PostgresFixture>
 {
-    private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(4);
+    private static readonly TimeSpan Deadline = WorkerBeats.Guard;
 
     private readonly string scratch = WorkerStage.NewWork();
     private readonly ConcurrentBag<WorkerProgram> programs = [];
