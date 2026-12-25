@@ -1197,6 +1197,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/karst-reference-backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues a sweep that has the karstnet worker check the network figures of every survey it has not checked yet; requires Execute on the Jobs domain; refused with karstnet.not_enabled (409) where the installation runs no such worker, and with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
+        post: operations["jobEnqueueKarstReferenceBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/sweeps": {
         parameters: {
             query?: never;
@@ -2031,6 +2048,23 @@ export interface paths {
         put?: never;
         /** Checks a pipeline definition as a build would, without building it or storing anything; a template's author may try it against a draft. */
         post: operations["validatePipelineDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/karstnet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the optional karstnet worker stands and which surveys' network figures it does not confirm; requires Read on the Jobs domain. Names only surveys of caves whose exact location the caller may see and counts the rest. */
+        get: operations["getKarstnetStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13237,6 +13271,7 @@ export interface components {
             averageClusteringCoefficient: null | number;
             /** Format: date-time */
             computedAt: string;
+            karstnetConfirmation: null | components["schemas"]["KarstnetConfirmationDto"];
         };
         CaveTypeCountDto: {
             /** Format: int64 */
@@ -16122,6 +16157,53 @@ export interface components {
             };
             treatmentForAll?: null | string;
             defaultTreatment?: null | string;
+        };
+        KarstnetConfirmationDto: {
+            karstnetVersion: string;
+            /** Format: date-time */
+            checkedAt: string;
+        };
+        KarstnetDifferenceDto: {
+            figure: string;
+            /** Format: double */
+            ours: null | number;
+            /** Format: double */
+            karstnet: null | number;
+        };
+        KarstnetStatusDto: {
+            enabled: boolean;
+            workerRunning: boolean;
+            /** Format: date-time */
+            workerSeenAt: null | string;
+            karstnetVersion: null | string;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            measured: number;
+            /** Format: int32 */
+            agree: number;
+            /** Format: int32 */
+            differ: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            unchecked: number;
+            surveys: components["schemas"]["KarstnetSurveyDto"][];
+            /** Format: int32 */
+            hiddenSurveys: number;
+        };
+        KarstnetSurveyDto: {
+            /** Format: uuid */
+            surveyModelId: string;
+            surveyModelName: string;
+            /** Format: uuid */
+            caveId: string;
+            caveName: null | string;
+            karstnetVersion: string;
+            /** Format: date-time */
+            checkedAt: string;
+            failureCode: null | string;
+            differences: components["schemas"]["KarstnetDifferenceDto"][];
         };
         KeepPipelineRunRequest: {
             note: null | string;
@@ -27379,6 +27461,44 @@ export interface operations {
             };
         };
     };
+    jobEnqueueKarstReferenceBackfill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingJobDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     jobSweeps: {
         parameters: {
             query?: never;
@@ -29365,6 +29485,44 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getKarstnetStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KarstnetStatusDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

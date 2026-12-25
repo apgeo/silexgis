@@ -165,6 +165,10 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             ProcessingJobKinds.DocumentPurge,
             ProcessingJobKinds.ImportCommit,
             ProcessingJobKinds.PhotoGeoBackfill,
+            // Karstnet's check of a survey replaces its one row in a transaction, and only while the
+            // figures it compared are still the survey's; the sweep queues no check already waiting.
+            ProcessingJobKinds.KarstReferenceReading,
+            ProcessingJobKinds.KarstReferenceBackfill,
             // Writes one snapshot row in one save, then prunes old ones: a second attempt adds a
             // later snapshot, which is what the next day's run would do anyway.
             ProcessingJobKinds.StorageReport,

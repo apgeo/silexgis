@@ -63,7 +63,7 @@ export default function CaveTopologyPanel({ caveId }: { caveId: string }) {
       ? (models.find((model) => model.id === data.surveyModelId)?.name ?? data.surveyModelId)
       : null;
 
-  return <SurveyTopologyView data={data} answeringModel={answeringModel} />;
+  return <SurveyTopologyView data={data} answeringModel={answeringModel} confirmedBy={data.karstnetConfirmation?.karstnetVersion} />;
 }
 
 /** What the network panel draws: a cave's current survey or one survey upload's own. */
@@ -72,10 +72,13 @@ export type SurveyTopologyViewData = SurveyUploadTopology;
 export function SurveyTopologyView({
   data,
   answeringModel = null,
+  confirmedBy,
 }: {
   data: SurveyTopologyViewData;
   /** The upload the figures came from, named where a reader needs telling; null names none. */
   answeringModel?: string | null;
+  /** The karstnet release that measured the same network and gave every figure alike, if one did. */
+  confirmedBy?: string;
 }) {
   const { t } = useTranslation();
   const dash = '—';
@@ -343,6 +346,12 @@ export function SurveyTopologyView({
                   merged: data.mergedStationCount,
                 })}
         </Typography.Paragraph>
+
+        {confirmedBy !== undefined && (
+          <Typography.Paragraph type="secondary" data-testid="cave-topology-confirmed" style={{ marginTop: 8, marginBottom: 0 }}>
+            {t('statistics.topology.confirmed', { version: confirmedBy })}
+          </Typography.Paragraph>
+        )}
 
         {answeringModel !== null && (
           <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>

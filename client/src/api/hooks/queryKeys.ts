@@ -359,6 +359,7 @@ export const queryKeys = {
   processingJob: (id: number) => ['jobs', id] as const,
   maintenanceSweeps: ['jobs', 'sweeps'] as const,
   surveyReaderStatus: ['jobs', 'survey-reader-status'] as const,
+  karstnetStatus: ['karstnet-status'] as const,
   // Every terrain key starts with this list key, so the mutations that invalidate it also reach
   // the paged list and each build's own detail. A key that did not would leave the page showing
   // a build's old phase for as long as its query stayed fresh.

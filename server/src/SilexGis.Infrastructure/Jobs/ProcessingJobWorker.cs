@@ -43,6 +43,12 @@ public abstract class ProcessingJobWorkerBase(
     /// <summary>How this worker polls and sweeps, as configured.</summary>
     protected JobQueueOptions QueueOptions => options;
 
+    /// <summary>
+    /// Asked before each job: false leaves the queue as it is until the next poll, for a lane whose
+    /// work is done by something outside this process that is not there at the moment.
+    /// </summary>
+    protected virtual bool MayTakeWork => true;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var pollSeconds = options.PollSeconds;
@@ -94,7 +100,7 @@ public abstract class ProcessingJobWorkerBase(
             {
                 // Drain the queue, then sleep until the next tick.
                 await SweepIfDueAsync();
-                while (await RunNextAsync(stoppingToken))
+                while (MayTakeWork && await RunNextAsync(stoppingToken))
                 {
                     await SweepIfDueAsync();
                 }

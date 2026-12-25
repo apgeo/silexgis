@@ -58,7 +58,7 @@ COPY --from=pmtiles /out/pmtiles /usr/local/bin/pmtiles
 # service: a repository build writes its project there and the service compiles it in place. The
 # service runs as an account with this one's uid, so the volume is seeded with the same owner
 # whichever of the two containers starts first.
-RUN mkdir -p /data/files /data/keys /data/terrain/builds /data/terrain/spool /data/terrain/published /data/basemap /data/scans/jobs /data/scans-hdmapping/jobs /data/compile-work && chown -R app:app /data
+RUN mkdir -p /data/files /data/keys /data/terrain/builds /data/terrain/spool /data/terrain/published /data/basemap /data/scans/jobs /data/scans-hdmapping/jobs /data/karstnet/jobs /data/compile-work && chown -R app:app /data
 USER app
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "SilexGis.Api.dll"]

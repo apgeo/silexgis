@@ -168,6 +168,10 @@ The panel ends with how complete the reading was:
   that the figures were computed over what remained.
 - If it is not recorded what the reading left out, it says that the figures may cover less than
   the file contains.
+- On an installation that checks its figures against **karstnet**, the published reference program
+  for them, it may add *"Every figure above was also computed by karstnet …, with the same
+  results"*. Without that line the figures are the same ones, and nothing is wrong: the check is
+  optional, and it can still be waiting.
 
 A cave can hold several uploaded surveys, and the panel names the one it measured from
 (*"Measured from the survey …"*). Figures taken from two different surveys are not the same

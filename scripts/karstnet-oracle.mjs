@@ -28,7 +28,7 @@
 // cases are reported as skipped, never as passed. <dir> belongs outside the working tree.
 //
 // Everything is pinned — the base image by digest, the interpreter by that image, and every
-// Python package including the transitive ones by scripts/karstnet-oracle/requirements.txt,
+// Python package including the transitive ones by deploy/karstnet/requirements.txt,
 // installed with --no-deps so nothing is re-resolved. A metric that quietly changes when a
 // transitive dependency ships a new release is exactly the failure the pinning prevents.
 //
@@ -59,6 +59,8 @@ const IMAGE =
 const NETWORKS = ['Huttes', 'Sakany'];
 
 const ORACLE_DIR = join(here, 'karstnet-oracle');
+// The pins and the figures are the karstnet worker's own files, so what is proved here is what runs.
+const WORKER_DIR = join(repoRoot, 'deploy', 'karstnet');
 const FIXTURE_DIR = join(
   repoRoot,
   'server',
@@ -77,9 +79,9 @@ const check = process.argv.includes('--check');
 const localIndex = process.argv.indexOf('--local');
 const localDir = localIndex >= 0 ? process.argv[localIndex + 1] : undefined;
 
-const INSTALL = 'pip -q install --no-cache-dir --no-deps --target /tmp/pylib -r /oracle/requirements.txt';
+const INSTALL = 'pip -q install --no-cache-dir --no-deps --target /tmp/pylib -r /worker/requirements.txt';
 
-function run(workDir, inside = `${INSTALL} && MPLBACKEND=Agg PYTHONPATH=/tmp/pylib python /oracle/oracle.py /work ${NETWORKS.join(' ')}`, mounts = []) {
+function run(workDir, inside = `${INSTALL} && MPLBACKEND=Agg PYTHONPATH=/tmp/pylib:/worker python /oracle/oracle.py /work ${NETWORKS.join(' ')}`, mounts = []) {
   // Written back as the invoking user where the platform has one, so a regeneration does not
   // leave root-owned files in the working tree.
   const asUser =
@@ -97,6 +99,8 @@ function run(workDir, inside = `${INSTALL} && MPLBACKEND=Agg PYTHONPATH=/tmp/pyl
     'HOME=/tmp',
     '-v',
     `${ORACLE_DIR}:/oracle:ro`,
+    '-v',
+    `${WORKER_DIR}:/worker:ro`,
     '-v',
     `${workDir}:/work`,
     ...mounts.flatMap((mount) => ['-v', mount]),
@@ -169,7 +173,7 @@ if (localIndex >= 0) {
   mkdirSync(networks, { recursive: true });
   run(
     networks,
-    `${INSTALL} && MPLBACKEND=Agg PYTHONPATH=/tmp/pylib python /oracle/local_networks.py /src /work`,
+    `${INSTALL} && MPLBACKEND=Agg PYTHONPATH=/tmp/pylib:/worker python /oracle/local_networks.py /src /work`,
     [`${join(checkout, 'docs', 'source', 'data')}:/src:ro`],
   );
 

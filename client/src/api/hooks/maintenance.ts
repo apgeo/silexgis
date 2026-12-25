@@ -11,6 +11,7 @@ import { unwrap } from './shared.ts';
 
 export type MaintenanceSweep = components['schemas']['MaintenanceSweepDto'];
 export type SurveyReaderStatus = components['schemas']['SurveyReaderStatusDto'];
+export type KarstnetSurvey = components['schemas']['KarstnetSurveyDto'];
 
 /** The sweeps, by the job kind the server names each with — also the last part of its route. */
 export const MAINTENANCE_SWEEP_KINDS = [
@@ -19,6 +20,7 @@ export const MAINTENANCE_SWEEP_KINDS = [
   'photo-geo-backfill',
   'survey-reading-backfill',
   'survey-leg-dates-backfill',
+  'karst-reference-backfill',
 ] as const;
 
 export type MaintenanceSweepKind = (typeof MAINTENANCE_SWEEP_KINDS)[number];
@@ -71,6 +73,17 @@ export function useSurveyReaderStatus(enabled: boolean) {
   });
 }
 
+/** How the karstnet worker stands and which surveys' network figures it does not confirm. */
+export function useKarstnetStatus(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.karstnetStatus,
+    queryFn: () => unwrap(api.GET('/api/v1/admin/karstnet')),
+    enabled,
+    // While checks are waiting, the counts move as they finish.
+    refetchInterval: (query) => ((query.state.data?.waiting ?? 0) > 0 ? MAINTENANCE_SWEEP_POLL_MS : false),
+  });
+}
+
 // One route per sweep, each a literal path in the contract, so each is called by its own name.
 const START: Record<MaintenanceSweepKind, () => Promise<ProcessingJob>> = {
   'text-extraction-backfill': () => unwrap(api.POST('/api/v1/jobs/text-extraction-backfill')),
@@ -78,6 +91,7 @@ const START: Record<MaintenanceSweepKind, () => Promise<ProcessingJob>> = {
   'photo-geo-backfill': () => unwrap(api.POST('/api/v1/jobs/photo-geo-backfill')),
   'survey-reading-backfill': () => unwrap(api.POST('/api/v1/jobs/survey-reading-backfill')),
   'survey-leg-dates-backfill': () => unwrap(api.POST('/api/v1/jobs/survey-leg-dates-backfill')),
+  'karst-reference-backfill': () => unwrap(api.POST('/api/v1/jobs/karst-reference-backfill')),
 };
 
 /**
@@ -91,6 +105,7 @@ export function useStartMaintenanceSweep() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.maintenanceSweeps });
       void queryClient.invalidateQueries({ queryKey: queryKeys.surveyReaderStatus });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.karstnetStatus });
     },
   });
 }

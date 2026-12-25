@@ -171,6 +171,10 @@ Panoul se încheie cu cât de completă a fost citirea:
   au fost calculate pe ce a rămas.
 - Dacă nu este consemnat ce a lăsat deoparte citirea, spune că valorile ar putea acoperi mai puțin
   decât conține fișierul.
+- Pe o instalare care își verifică cifrele cu **karstnet**, programul de referință publicat pentru
+  ele, poate adăuga *„Fiecare cifră de mai sus a fost calculată și de karstnet …, cu aceleași
+  rezultate”*. Fără acest rând cifrele sunt aceleași și nu este nimic în neregulă: verificarea este
+  opțională și poate fi încă la coadă.
 
 O peșteră poate avea mai multe cartări încărcate, iar panoul o numește pe cea din care a măsurat
 (*„Măsurat din cartarea …”*). Valorile luate din două cartări diferite nu sunt aceeași

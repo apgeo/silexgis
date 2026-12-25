@@ -117,6 +117,7 @@ public class ChangeHistoryCoverageTests
         ["SurveyShot"] = Derived + ": read out of a survey file",
         ["SurveyStation"] = Derived + ": read out of a survey file",
         ["SurveyTopology"] = Derived + ": read out of a survey file",
+        ["SurveyTopologyReference"] = Derived + ": the check of a survey's measured figures",
         ["SurveyUploadFile"] = "a file of an upload, written once with it; the upload is in the history",
         ["SurveyUploadPreference"] = "a person's own preference about their uploads",
         ["SurveyUploadPublicLink"] = "recorded by hand when made and when taken back: the row holds a token, which a diff must not copy",

@@ -40,6 +40,13 @@ public class SurveyTopology
 
     public SurveyModel? SurveyModel { get; set; }
 
+    /// <summary>
+    /// The file these figures were measured over. The model may name another one by now: a new file
+    /// is put in place before it is read, and one that cannot be read leaves the old figures standing.
+    /// Null for a survey read before this was recorded.
+    /// </summary>
+    public Guid? MeasuredFileId { get; set; }
+
     /// <summary>Stations that took part in at least one structural leg.</summary>
     public int NodeCount { get; set; }
 

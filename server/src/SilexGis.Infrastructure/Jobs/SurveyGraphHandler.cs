@@ -4,12 +4,14 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NetTopologySuite.Geometries;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Geo;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Features;
+using SilexGis.Infrastructure.Karstnet;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Surveys;
 using Therion.Cave3D;
@@ -65,6 +67,7 @@ public sealed class SurveyGraphHandler(
     FeatureWriteService writes,
     DocumentWriteService documents,
     IEnumerable<ISurveyModelReadObserver> observers,
+    IOptions<KarstnetOptions> karstnet,
     ILogger<SurveyGraphHandler> logger) : IProcessingJobHandler
 {
     /// <summary>What the feature name column holds; a survey file's own name can be longer.</summary>
@@ -184,6 +187,7 @@ public sealed class SurveyGraphHandler(
             // kills outright. A file with no network at all is measured as nothing.
             var topology = SurveyTopologyAnalyzer.Measure(
                 CenterlineGraph.Build(file), model.Id, DateTime.UtcNow);
+            if (topology is not null) { topology.MeasuredFileId = upload.Id; }
 
             // Built before the transaction opens for the reason the topology is measured there:
             // it is arithmetic over the whole file followed by a write to the file store, and
@@ -251,6 +255,14 @@ public sealed class SurveyGraphHandler(
                 // Measured above, before this transaction opened: written here, where it is part
                 // of the one commit that replaces everything this reading produced.
                 if (topology is not null) { db.SurveyTopologies.Add(topology); }
+
+                // The check of these figures by the reference implementation, where this installation
+                // runs it, is queued in the same commit. The check of the previous reading went with
+                // the row deleted above.
+                if (topology is not null && karstnet.Value.Enabled)
+                {
+                    KarstReferenceQueue.Add(db, model.Id);
+                }
 
                 model.Anchor = new Point(extraction.AnchorLongitude, extraction.AnchorLatitude) { SRID = 4326 };
                 model.AnchorHeightM = extraction.AnchorHeightM;
@@ -870,33 +882,6 @@ public sealed class SurveyGraphHandler(
         }
     }
 
-    private async Task<CaveModel> ParseAsync(StoredFile upload, CancellationToken ct)
-    {
-        byte[] bytes;
-        await using (var input = await fileStore.OpenReadAsync(upload.StoragePath, ct))
-        {
-            using var buffer = new MemoryStream();
-            await input.CopyToAsync(buffer, ct);
-            bytes = buffer.ToArray();
-        }
-
-        CaveModel model;
-        try
-        {
-            model = CaveModelReader.Read(bytes, upload.OriginalName);
-        }
-        catch (CaveFileFormatException e)
-        {
-            // The reader's own reason for refusing a file is written for the person holding it,
-            // and it is more specific than anything that could be said here.
-            throw new SurveySourceException(e.Message);
-        }
-
-        // A drawing of a cave is not a record of where its passages are, and every figure taken
-        // from the geometry afterwards would describe the drawing. The rule and the reasoning live
-        // beside the exception it throws.
-        SurveySourceRules.EnsureIsPlanView(model);
-
-        return model;
-    }
+    private Task<CaveModel> ParseAsync(StoredFile upload, CancellationToken ct) =>
+        SurveyFileReading.ReadAsync(fileStore, upload, ct);
 }

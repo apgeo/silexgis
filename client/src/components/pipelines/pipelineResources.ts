@@ -27,7 +27,7 @@ export const ARTEFACT_KINDS = [
 ] as const;
 
 /** The queue's lanes the administrators' page names. */
-export const JOB_LANES = ['general', 'heavy', 'render-node', 'pipeline', 'publish', 'git-server'] as const;
+export const JOB_LANES = ['general', 'heavy', 'render-node', 'pipeline', 'publish', 'git-server', 'karstnet'] as const;
 
 /** How the installation compiles: not at all, on this machine, or through the compiler service. */
 export const COMPILER_MODES = ['none', 'local', 'service'] as const;

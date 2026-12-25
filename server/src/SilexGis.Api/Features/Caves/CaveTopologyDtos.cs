@@ -96,7 +96,15 @@ public sealed record CaveTopologyDto(
     double? AverageShortestPathLength,
     double? CentralPointDominance,
     double? AverageClusteringCoefficient,
-    DateTime ComputedAt);
+    DateTime ComputedAt,
+    KarstnetConfirmationDto? KarstnetConfirmation);
+
+/// <summary>
+/// That karstnet, the published reference implementation of these figures, measured the same network
+/// and gave every one of them alike. Absent when it was not asked, and also when it disagreed: that is
+/// a defect of this application for its administrators to look into, not something a reader can weigh.
+/// </summary>
+public sealed record KarstnetConfirmationDto(string KarstnetVersion, DateTime CheckedAt);
 
 /// <summary>The topology route's answer: the figures, or none when the network was never measured.</summary>
 /// <param name="CaveId">The cave asked about.</param>

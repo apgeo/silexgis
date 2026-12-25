@@ -3972,7 +3972,8 @@
       "completenessWhole": "Toate vizările din fișierul de cartare s-au legat de rețeaua de puncte și nu au existat două puncte în aceeași poziție. Valorile de mai sus acoperă întregul fișier.",
       "completenessPartial": "{{dropped}} vizări din fișierul de cartare nu au putut fi legate de rețeaua de puncte, iar {{merged}} puncte au avut aceeași poziție cu altele și au devenit un singur nod. Valorile de mai sus au fost calculate pe ce a rămas.",
       "completenessUnknown": "Nu este consemnat ce anume ar fi putut lăsa deoparte citirea acestei cartări, deci valorile de mai sus ar putea acoperi mai puțin decât conține fișierul.",
-      "measuredFromModel": "Măsurat din cartarea „{{name}}”. O peșteră poate avea mai multe cartări încărcate, iar valorile luate din două cartări diferite nu sunt aceeași măsurătoare."
+      "measuredFromModel": "Măsurat din cartarea „{{name}}”. O peșteră poate avea mai multe cartări încărcate, iar valorile luate din două cartări diferite nu sunt aceeași măsurătoare.",
+      "confirmed": "Fiecare cifră de mai sus a fost calculată și de karstnet {{version}}, programul de referință publicat pentru ele, cu aceleași rezultate."
     }
   },
   "permissions": {
@@ -6247,7 +6248,8 @@
         "render-node": "Noduri de randare",
         "pipeline": "Construiri de depozite",
         "publish": "Publicări",
-        "git-server": "Server git"
+        "git-server": "Server git",
+        "karstnet": "Verificări karstnet"
       },
       "queued": "În așteptare",
       "running": "În curs",
@@ -13407,6 +13409,30 @@
       "surveyLegDates": {
         "title": "Datele topografiilor",
         "body": "Citește din nou doar topografiile citite de o versiune anterioară a SilexGIS — cele marcate „Citit de o versiune anterioară” în lista peșterii —, ca vizele lor să capete ziua în care au fost ridicate. Rulează-o după o actualizare ale cărei note spun că topografiile sunt citite altfel; după ce citirile ei s-au încheiat, o a doua rulare nu mai găsește nimic de făcut."
+      },
+      "karstReference": {
+        "title": "Verificarea cifrelor rețelei cu karstnet",
+        "body": "Cere programului karstnet, referința publicată pentru cifrele care descriu rețeaua de galerii a unei peșteri, să măsoare fiecare topografie pe care nu a verificat-o încă și compară rezultatele cu cifrele calculate de SilexGIS. Topografiile pe care karstnet nu le-a putut verifica se încearcă din nou. Fiecare topografie citită de acum înainte se verifică de la sine; rulează operațiunea o dată după pornirea serviciului karstnet și după actualizarea lui."
+      }
+    },
+    "karstnet": {
+      "loadFailed": "Starea verificărilor karstnet nu s-a putut citi acum.",
+      "running": "Serviciul karstnet rulează (karstnet {{version}}).",
+      "stopped": "Serviciul karstnet nu rulează; a fost văzut ultima dată la {{when}}. Verificările așteaptă la coadă până revine.",
+      "neverSeen": "Nu a fost văzut niciun serviciu karstnet. Instalarea este configurată să folosească unul: pornește-l sau dezactivează setarea.",
+      "counts": "Topografii măsurate: {{measured}}. Confirmate de karstnet: {{agree}}; diferite: {{differ}}; nu au putut fi verificate: {{failed}}; neverificate încă: {{unchecked}}.",
+      "waiting": "Verificări la coadă sau în curs: {{waiting}}.",
+      "differHint": "O diferență înseamnă că unul dintre cele două programe greșește în privința acelei rețele. Pagina peșterii arată în continuare cifra calculată de SilexGIS. Te rugăm să o raportezi dezvoltatorilor SilexGIS, cu cifrele de mai jos.",
+      "hidden": "Topografii ale unor peșteri pe care nu le poți vedea, și ele diferite sau neverificabile: {{hidden}}.",
+      "checked": "(karstnet {{version}}, {{when}})",
+      "difference": "{{figure}}: SilexGIS {{ours}}, karstnet {{karstnet}}",
+      "undefined": "nedefinit",
+      "failures": {
+        "refused": "Serviciul karstnet a refuzat rețeaua acestei topografii.",
+        "failed": "karstnet nu a putut măsura această rețea.",
+        "timeLimit": "karstnet a depășit timpul permis pentru o verificare.",
+        "unreadable": "Răspunsul serviciului karstnet nu a putut fi folosit.",
+        "tooLarge": "Rețeaua are mai multe stații decât trimite această instalare către karstnet."
       }
     }
   },

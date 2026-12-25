@@ -47,7 +47,9 @@ public sealed class MaintenanceSweepTests : IAsyncLifetime, IDisposable, IClassF
         (await editor.GetAsync("/api/v1/jobs/sweeps")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
 
         var before = await SweepsAsync();
-        before.Select(s => s.GetProperty("kind").GetString()).ShouldBe(ProcessingJobKinds.OperatorSweeps);
+        before.Select(s => s.GetProperty("kind").GetString()).ShouldBe(
+            // This host runs no karstnet worker, so its sweep is not offered.
+            ProcessingJobKinds.OperatorSweeps.Where(k => k != ProcessingJobKinds.KarstReferenceBackfill));
         LatestOf(before, ProcessingJobKinds.PhotoGeoBackfill).ValueKind.ShouldBe(JsonValueKind.Null);
 
         var started = await StartAsync("photo-geo-backfill");

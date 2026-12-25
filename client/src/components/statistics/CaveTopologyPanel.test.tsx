@@ -58,6 +58,7 @@ const branchwork: CaveTopology = {
   centralPointDominance: 0.4744,
   averageClusteringCoefficient: 0,
   computedAt: '2026-09-03T09:00:00Z',
+  karstnetConfirmation: null,
 };
 
 const readModel = {
@@ -214,6 +215,17 @@ describe('CaveTopologyPanel', () => {
     // Read before the figure existed: a dash, never a nought.
     show({ ...branchwork, orientationEntropy3D: null });
     expect(cell('Evenness of passage directions in space')).toContain('—');
+  });
+
+  it('says that karstnet confirmed the figures only where it did', () => {
+    show({ ...branchwork, karstnetConfirmation: { karstnetVersion: '2.0.0', checkedAt: '2026-12-24T09:00:00Z' } });
+    expect(screen.getByTestId('cave-topology-confirmed').textContent).toContain('also computed by karstnet 2.0.0');
+
+    cleanup();
+    // Not asked, or asked and different: the reader is told neither.
+    show({ ...branchwork, karstnetConfirmation: null });
+    expect(screen.queryByTestId('cave-topology-confirmed')).toBeNull();
+    expect(screen.queryByText(/karstnet/)).toBeNull();
   });
 
   it('names no upload to a reader who is shown none', () => {

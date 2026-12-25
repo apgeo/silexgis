@@ -3972,7 +3972,8 @@
       "completenessWhole": "Every leg in the survey file joined the station network, and no two stations shared a position. The figures above cover the whole of it.",
       "completenessPartial": "{{dropped}} leg(s) in the survey file could not be attached to the station network, and {{merged}} station(s) shared a position with another and became a single node. The figures above were computed over what remained.",
       "completenessUnknown": "It is not recorded what the reading of this survey may have left out, so the figures above may cover less than the file contains.",
-      "measuredFromModel": "Measured from the survey “{{name}}”. A cave may hold several uploaded surveys, and figures taken from two different ones are not the same measurement."
+      "measuredFromModel": "Measured from the survey “{{name}}”. A cave may hold several uploaded surveys, and figures taken from two different ones are not the same measurement.",
+      "confirmed": "Every figure above was also computed by karstnet {{version}}, the published reference program for them, with the same results."
     }
   },
   "permissions": {
@@ -6247,7 +6248,8 @@
         "render-node": "Render nodes",
         "pipeline": "Repository builds",
         "publish": "Publications",
-        "git-server": "Git server"
+        "git-server": "Git server",
+        "karstnet": "karstnet checks"
       },
       "queued": "Waiting",
       "running": "Running",
@@ -13407,6 +13409,30 @@
       "surveyLegDates": {
         "title": "Survey dates",
         "body": "Reads again only the surveys an earlier version of SilexGIS read — those marked “Read by an earlier version” in a cave's list — so that their legs gain the day they were surveyed. Run it after an upgrade whose notes say surveys are read differently; once its readings have finished, a second run finds nothing to do."
+      },
+      "karstReference": {
+        "title": "Network figures checked by karstnet",
+        "body": "Has karstnet, the published reference program for the figures that describe a cave's passage network, measure every survey it has not checked yet, and compares the results with the figures SilexGIS computed. Surveys karstnet could not check are tried again. Every survey read from now on is checked by itself; run this once after switching the karstnet worker on, and after upgrading it."
+      }
+    },
+    "karstnet": {
+      "loadFailed": "How the karstnet checks stand could not be read just now.",
+      "running": "The karstnet worker is running (karstnet {{version}}).",
+      "stopped": "The karstnet worker is not running; it was last seen {{when}}. Checks wait in the queue until it is back.",
+      "neverSeen": "No karstnet worker has been seen. This installation is set up to use one: start it, or switch the setting off.",
+      "counts": "Surveys measured: {{measured}}. Confirmed by karstnet: {{agree}}; different: {{differ}}; could not be checked: {{failed}}; not checked yet: {{unchecked}}.",
+      "waiting": "Checks waiting or running: {{waiting}}.",
+      "differHint": "A difference means that one of the two programs is wrong about that network. The cave page keeps showing SilexGIS's own figure. Please report it to the developers of SilexGIS with the figures below.",
+      "hidden": "Surveys of caves you may not see that are also different or could not be checked: {{hidden}}.",
+      "checked": "(karstnet {{version}}, {{when}})",
+      "difference": "{{figure}}: SilexGIS {{ours}}, karstnet {{karstnet}}",
+      "undefined": "undefined",
+      "failures": {
+        "refused": "The karstnet worker refused this survey's network.",
+        "failed": "karstnet could not measure this network.",
+        "timeLimit": "karstnet ran past the time one check is allowed.",
+        "unreadable": "The karstnet worker's answer could not be used.",
+        "tooLarge": "The network has more stations than this installation hands to karstnet."
       }
     }
   },
