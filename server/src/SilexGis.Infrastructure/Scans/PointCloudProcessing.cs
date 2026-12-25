@@ -666,11 +666,19 @@ public sealed class PointCloudProcessing(
     /// tiling that fills the disk.
     /// </summary>
     /// <remarks>
-    /// The disk says nothing yet of what another scan's step, started a moment ago, is going to write.
-    /// What that step was estimated to need is therefore counted as taken; and because that room
-    /// comes back, or is known to be gone, when that step ends, a step that would fit without it is
-    /// answered false — to be asked about again — and not refused. What the other step has written
-    /// already is counted twice, which makes a wait longer than it had to be and refuses nothing.
+    /// <para>
+    /// While another scan's step is under way the disk's free space says two things wrongly. It says
+    /// nothing yet of what that step is still going to write, so what the step was estimated to need is
+    /// counted as taken before this one is let in beside it. And it leaves out what that step has
+    /// written and will remove again when it ends, so nothing is refused for want of room on a disk
+    /// that this step would have with the other's estimate given back.
+    /// </para>
+    /// <para>
+    /// Between the two the answer is false: to be asked about again. What the other step has written
+    /// already is then counted twice, which makes a wait longer than it had to be and refuses nothing.
+    /// Once no other step is under way the disk is taken at its word, so a wait ends in the step being
+    /// done or in a refusal that is true.
+    /// </para>
     /// </remarks>
     /// <param name="upload">The scan.</param>
     /// <param name="needs">What needs the room, each as the message names it: "this run", or the step's name.</param>
@@ -680,15 +688,18 @@ public sealed class PointCloudProcessing(
         SurveyUpload upload, IReadOnlyList<(ScanStepNeed Need, string What)> needs, IReadOnlyList<ScanStepRun> others, CancellationToken ct)
     {
         var room = await storage.ForAsync(upload.RequestedBy, ct: ct);
+        var storeBytes = others.Sum(r => r.EstimatedStoreBytes ?? 0);
+        var workerBytes = others.Sum(r => r.EstimatedWorkerBytes ?? 0);
+        var afterThem = room.WithGivenBack(storeBytes, workerBytes);
         foreach (var (need, what) in needs)
         {
-            if (Short(room, need) is { } shortfall)
+            if (Short(afterThem, need) is { } shortfall)
             {
                 throw new SurveyPipelineException(
                     SurveyPipelineFailures.StorageInsufficient,
                     string.Create(
                         System.Globalization.CultureInfo.InvariantCulture,
-                        $"Not started: {what} needs about {shortfall.NeededBytes:N0} bytes {Where(shortfall.Kind)}, where {shortfall.RoomBytes:N0} are left — {shortfall.MissingBytes:N0} bytes are missing. Free that much, or raise the cap, then run the upload again."));
+                        $"Not started: {what} needs about {shortfall.NeededBytes:N0} bytes {Where(shortfall.Kind)}, where {shortfall.RoomBytes:N0} {Left(shortfall.Kind)} — {shortfall.MissingBytes:N0} bytes are missing. Free that much, or raise the cap, then run the upload again."));
             }
         }
 
@@ -704,8 +715,8 @@ public sealed class PointCloudProcessing(
             .ToListAsync(ct);
         var beside = room.WithTaken(
             others.Where(r => sameAccount.Contains(r.SurveyUploadId)).Sum(r => r.EstimatedStoreBytes ?? 0),
-            others.Sum(r => r.EstimatedStoreBytes ?? 0),
-            others.Sum(r => r.EstimatedWorkerBytes ?? 0));
+            storeBytes,
+            workerBytes);
         return needs.All(n => Short(beside, n.Need) is null);
 
         static StorageShortfall? Short(StorageFigures room, ScanStepNeed need)
@@ -726,6 +737,10 @@ public sealed class PointCloudProcessing(
             StorageLimitKind.StoreDisk => "on the disk that holds the file store",
             _ => "on the disk the point-cloud worker uses",
         };
+
+        string Left(StorageLimitKind kind) => others.Count > 0 && kind is (StorageLimitKind.StoreDisk or StorageLimitKind.WorkerDisk)
+            ? "would be left once the scan being processed now is done"
+            : "are left";
     }
 
     /// <summary>The voxel size the recipe thins at before tiling, in centimetres, or null when it does not thin by voxel.</summary>

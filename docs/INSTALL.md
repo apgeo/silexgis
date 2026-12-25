@@ -2093,8 +2093,9 @@ waiting one saying so on its page. With the tiler alone there is little to gain.
 - **memory** — both scan workers can be at their limits together (`SILEXGIS_SCANS_WORKER_MEMORY` and
   `SILEXGIS_SCANS_HDM_MEMORY`, 16 GB each by default) and a terrain build beside them (8 GB): 40 GB with
   the defaults, on top of the database and the application;
-- **disk** — nothing to set: a step that fits by itself and not beside what the other scan's step is
-  about to write waits until that one is done, and is refused only when it would not fit alone.
+- **disk** — nothing to set: a step that does not fit beside what the other scan's step has written
+  and is about to write waits until that one is done. It is refused at once only when it would not
+  fit even then, and after the wait when the disk has still no room for it.
 
 The setting is read when the application starts, so it takes effect when the `api` container is
 recreated (`docker compose … up -d api`); a value other than 1 or 2 stops the application from starting,

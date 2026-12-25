@@ -141,6 +141,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.Configure<Storage.StorageOptions>(
             configuration.GetSection(Storage.StorageOptions.SectionName));
+        services.AddSingleton<Storage.VolumeSpace>();
         services.AddScoped<Storage.StorageFiguresService>();
         services.AddScoped<Storage.StorageAlerts>();
         services.AddScoped<Storage.StorageReportService>();

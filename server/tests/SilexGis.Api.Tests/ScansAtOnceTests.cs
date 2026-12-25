@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,7 @@ using SilexGis.Domain.Surveys;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Scans;
+using SilexGis.Infrastructure.Storage;
 
 namespace SilexGis.Api.Tests;
 
@@ -31,6 +33,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(5);
 
     private readonly string hdmappingRoot = Path.Combine(TestScratch.Root, $"silexgis-test-twoscans-hd-{Guid.NewGuid():N}");
+    private readonly ToldVolumes volumes = new();
     private ScanBench bench = null!;
     private CannedScanWorker hdmapping = null!;
 
@@ -46,7 +49,8 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
             ["Files:DefaultUserQuotaBytes"] = $"{AccountQuota}",
             ["Jobs:PollSeconds"] = "1",
             ["Jobs:SweepSeconds"] = "1",
-        });
+        },
+        services => services.AddSingleton<VolumeSpace>(volumes));
         CannedScanWorker.Announce(hdmappingRoot, [.. ScanWorkerHandoff.HdmappingWorkerSteps]);
         Directory.CreateDirectory(Path.Combine(hdmappingRoot, "defaults"));
         foreach (var file in Directory.GetFiles(Path.Combine(bench.HandoffRoot, "defaults")))
@@ -353,6 +357,127 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         odometry.WasCalledOff.ShouldBeFalse();
         odometry.Release();
         await recordingRun.Run;
+    }
+
+    /// <summary>What the disks say of themselves in these tests, when a test says it for them.</summary>
+    private sealed class ToldVolumes : VolumeSpace
+    {
+        public const long Gigabyte = 1L << 30;
+
+        private readonly ConcurrentDictionary<string, VolumeFigures> told = new(StringComparer.Ordinal);
+
+        public void Tell(string directory, long free, long total) => told[Path.GetFullPath(directory)] = new VolumeFigures(free, total);
+
+        public override VolumeFigures? Read(string directory) =>
+            told.TryGetValue(Path.GetFullPath(directory), out var figures) ? figures : base.Read(directory);
+    }
+
+    /// <summary>Says how much is free on the workers' disk and on the store's: one disk under both, or two.</summary>
+    private void Disks(long workersFree, long storeFree, bool one)
+    {
+        volumes.Tell(bench.HandoffRoot, workersFree, 1000 * ToldVolumes.Gigabyte);
+        volumes.Tell(hdmappingRoot, workersFree, 1000 * ToldVolumes.Gigabyte);
+        volumes.Tell(Path.GetDirectoryName(bench.HandoffRoot)!, storeFree, (one ? 1000 : 500) * ToldVolumes.Gigabyte);
+    }
+
+    [Theory(Timeout = 180_000)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_disk_another_scans_step_fills_and_empties_again_refuses_no_step_in_between(bool one, bool fullAtFirst)
+    {
+        const long gigabyte = ToldVolumes.Gigabyte;
+        var odometry = hdmapping.Hold(HdmappingOdometryStep.StepId);
+        var recording = await bench.SendRecordingAsync();
+        var recordingRun = await bench.StartRunAsync(recording);
+        await odometry.Reached;
+        await bench.ReadAsync(db => db.ScanStepRuns.Where(r => r.SurveyUploadId == recording).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.EstimatedStoreBytes, 1)
+            .SetProperty(r => r.EstimatedWorkerBytes, 10 * gigabyte)));
+
+        void Free(long bytes) => Disks(bytes, one ? bytes : 200 * gigabyte, one);
+        var cloud = await bench.SendCloudAsync();
+        Free(fullAtFirst ? 0 : 5 * gigabyte);
+        var cloudRun = await bench.StartRunAsync(cloud);
+        await ScanBench.UntilAsync(
+            async () => (await UploadAsync(cloud)).Status != SurveyUploadStatus.Running || (await UploadAsync(cloud)).Message == SurveyPipelineNotes.WaitingForRoom,
+            "the scan neither waited nor ended");
+
+        // The other step has written what the disk had left.
+        Free(0);
+        await Task.Delay(AWhile);
+        var waiting = await UploadAsync(cloud);
+        (waiting.Status, waiting.Message, waiting.ErrorCode).ShouldBe((SurveyUploadStatus.Running, SurveyPipelineNotes.WaitingForRoom, null));
+        (await bench.StepRunsAsync(cloud)).ShouldBeEmpty();
+
+        // It ends, and what it needed is free again.
+        Free(100 * gigabyte);
+        odometry.Release();
+        await recordingRun.Run.WaitAsync(TimeSpan.FromSeconds(60));
+        await cloudRun.Run.WaitAsync(TimeSpan.FromSeconds(60));
+        (await UploadAsync(cloud)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_step_that_waited_for_room_is_refused_when_the_other_scan_has_ended_and_there_is_none()
+    {
+        var odometry = hdmapping.Hold(HdmappingOdometryStep.StepId);
+        var recording = await bench.SendRecordingAsync();
+        var recordingRun = await bench.StartRunAsync(recording);
+        await odometry.Reached;
+        Disks(0, 200 * ToldVolumes.Gigabyte, one: false);
+        await bench.ReadAsync(db => db.ScanStepRuns.Where(r => r.SurveyUploadId == recording)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.EstimatedWorkerBytes, 10 * ToldVolumes.Gigabyte)));
+        var cloud = await bench.SendCloudAsync();
+        var cloudRun = await bench.StartRunAsync(cloud);
+        await ScanBench.UntilAsync(
+            async () => (await UploadAsync(cloud)).Message == SurveyPipelineNotes.WaitingForRoom, "the scan did not wait for room");
+
+        await bench.StopAsync(recording);
+        await recordingRun.Run.WaitAsync(TimeSpan.FromSeconds(20));
+        await Should.ThrowAsync<InvalidOperationException>(cloudRun.Run.WaitAsync(TimeSpan.FromSeconds(20)));
+        var refused = await UploadAsync(cloud);
+        (refused.Status, refused.ErrorCode).ShouldBe((SurveyUploadStatus.Failed, SurveyPipelineFailures.StorageInsufficient));
+        refused.ErrorMessage.ShouldNotBeNull().ShouldContain("where 0 are left");
+    }
+
+    [Theory(Timeout = 180_000)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_step_that_would_not_fit_even_after_the_other_scan_is_refused_at_once(bool onTheStoresDisk)
+    {
+        var odometry = hdmapping.Hold(HdmappingOdometryStep.StepId);
+        var recording = await bench.SendRecordingAsync();
+        var recordingRun = await bench.StartRunAsync(recording);
+        await odometry.Reached;
+
+        // The other step gives a disk back what it uses there and no more: nothing to speak of on this one.
+        await bench.ReadAsync(db => db.ScanStepRuns.Where(r => r.SurveyUploadId == recording).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.EstimatedStoreBytes, 1)
+            .SetProperty(r => r.EstimatedWorkerBytes, onTheStoresDisk ? 10 * ToldVolumes.Gigabyte : 1)));
+        var cloud = await bench.SendCloudAsync();
+        Disks(onTheStoresDisk ? 200 * ToldVolumes.Gigabyte : 0, onTheStoresDisk ? 0 : 200 * ToldVolumes.Gigabyte, one: false);
+        await Should.ThrowAsync<InvalidOperationException>(bench.RunAsync(cloud).WaitAsync(TimeSpan.FromSeconds(30)));
+        var refused = await UploadAsync(cloud);
+        (refused.Status, refused.ErrorCode).ShouldBe((SurveyUploadStatus.Failed, SurveyPipelineFailures.StorageInsufficient));
+        refused.ErrorMessage.ShouldNotBeNull().ShouldContain("where 1 would be left once the scan being processed now is done");
+
+        Disks(200 * ToldVolumes.Gigabyte, 200 * ToldVolumes.Gigabyte, one: true);
+        odometry.WasCalledOff.ShouldBeFalse();
+        odometry.Release();
+        await recordingRun.Run;
+    }
+
+    [Fact]
+    public void One_disk_under_two_directories_is_known_by_its_size_or_by_what_is_free()
+    {
+        var disk = new VolumeFigures(100_000, 1_000_000);
+        disk.MayBeOneWith(new VolumeFigures(50_000, 1_000_000)).ShouldBeTrue();
+        disk.MayBeOneWith(new VolumeFigures(99_500, 2_000_000)).ShouldBeTrue();
+        disk.MayBeOneWith(new VolumeFigures(98_000, 2_000_000)).ShouldBeFalse();
+        var read = new VolumeSpace().Read(hdmappingRoot).ShouldNotBeNull();
+        read.FreeBytes.ShouldBeInRange(1, read.TotalBytes);
     }
 
     // ---- the setting ----

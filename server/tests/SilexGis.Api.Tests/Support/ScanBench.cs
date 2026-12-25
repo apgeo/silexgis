@@ -55,7 +55,12 @@ internal sealed class ScanBench : IAsyncDisposable
     /// <summary>The job directories there are now.</summary>
     public string[] JobDirectories => Directory.GetDirectories(Path.Combine(HandoffRoot, "jobs"));
 
-    public static async Task<ScanBench> StartAsync(PostgresFixture postgres, string prefix, IReadOnlyDictionary<string, string?>? settings = null)
+    /// <param name="postgres">The test class's database.</param>
+    /// <param name="prefix">What its directories and accounts are named for.</param>
+    /// <param name="settings">Settings besides the bench's own, or instead of them.</param>
+    /// <param name="services">Services to put in the place of the application's.</param>
+    public static async Task<ScanBench> StartAsync(
+        PostgresFixture postgres, string prefix, IReadOnlyDictionary<string, string?>? settings = null, Action<IServiceCollection>? services = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var filesRoot = Path.Combine(TestScratch.Root, $"silexgis-test-{prefix}-{Guid.NewGuid():N}");
@@ -78,10 +83,11 @@ internal sealed class ScanBench : IAsyncDisposable
         var factory = new SilexGisApiFactory(
             postgres.ConnectionString,
             configuration,
-            services =>
+            registered =>
             {
-                JobWorkers.RemoveFrom(services);
-                services.ConfigureDbContext<SilexGisDbContext>(options => options.AddInterceptors(stopper));
+                JobWorkers.RemoveFrom(registered);
+                registered.ConfigureDbContext<SilexGisDbContext>(options => options.AddInterceptors(stopper));
+                services?.Invoke(registered);
             });
         await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, $"{prefix}-own-{suffix}@t.local");
         var owner = await AuthHelper.BearerClientAsync(factory, $"{prefix}-own-{suffix}@t.local");
