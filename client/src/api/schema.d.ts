@@ -4357,6 +4357,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-workers/hello": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A build worker checks in (build worker protocol 1): what it can do, answered with what it may be offered. Worker token only; 404 while workers are switched off. */
+        post: operations["pipelineWorkerHello"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-workers/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A build worker asks for a step (build worker protocol 1); the request may wait a little for one. 204 when there is none it may have. Worker token only. */
+        post: operations["pipelineWorkerClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-workers/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many steps wait that the worker could claim now (build worker protocol 1), for what starts a machine when there is work. Worker token only. */
+        get: operations["pipelineWorkerWaiting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-workers/tasks/{taskId}/inputs/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One input of a step the worker holds (build worker protocol 1), always whole; every request is recorded. Worker token only. */
+        get: operations["pipelineWorkerInput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-workers/tasks/{taskId}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The worker's sign of life for a step it holds, with the step's log and progress (build worker protocol 1); the answer may say stop. Worker token only. */
+        post: operations["pipelineWorkerHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-workers/tasks/{taskId}/outputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** One output file of a step the worker holds, as the request's body, with its SHA-256 in X-Content-SHA256 (build worker protocol 1). Worker token only. */
+        put: operations["pipelineWorkerPutOutput"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-workers/tasks/{taskId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The step ended and what it wrote has been uploaded (build worker protocol 1). Worker token only. */
+        post: operations["pipelineWorkerComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-workers/tasks/{taskId}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The worker could not run the step (build worker protocol 1). Worker token only. */
+        post: operations["pipelineWorkerFail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pipeline-workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The build workers, the withdrawn ones last: what each is let do, what it last said, and what it can be offered. Needs Read on the settings. */
+        get: operations["listPipelineWorkers"];
+        put?: never;
+        /** Issues a build worker, and answers its token this once. Needs Write on the settings; a full administrator for an operator other than the caller, or to let it have protected caves. */
+        post: operations["issuePipelineWorker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pipeline-workers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraws a build worker for good and takes back what it holds; with ?stopReuse=true, what it built stands in for no later build. Needs Write on the settings. */
+        delete: operations["withdrawPipelineWorker"];
+        options?: never;
+        head?: never;
+        /** Changes a build worker. Needs Write on the settings for one the caller answers for that may not have protected caves, or to switch any worker off and nothing else; otherwise a full administrator. */
+        patch: operations["changePipelineWorker"];
+        trace?: never;
+    };
+    "/api/v1/admin/pipeline-workers/{id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives a build worker a new token, answered this once; the old one stops at once. Needs what changing the worker needs. */
+        post: operations["renewPipelineWorkerToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geofiles": {
         parameters: {
             query?: never;
@@ -15649,6 +15838,7 @@ export interface components {
             changeSetId: null | string;
             /** Format: uuid */
             importBatchId: null | string;
+            sentTo?: null | components["schemas"]["HistorySentToDto"];
         };
         HistoryRestoreRequest: {
             entityType: string;
@@ -15665,6 +15855,10 @@ export interface components {
         HistoryRestoreSkippedDto: {
             field: string;
             reason: string;
+        };
+        HistorySentToDto: {
+            machine: string;
+            answersForIt: null | string;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -18101,6 +18295,16 @@ export interface components {
             compiler: components["schemas"]["PipelineCompilerDto"];
             runners: components["schemas"]["PipelineRunnerDto"][];
             store: components["schemas"]["PipelineStoreDto"];
+            workers: components["schemas"]["PipelineQueueWorkerDto"][];
+        };
+        PipelineQueueWorkerDto: {
+            name: string;
+            online: boolean;
+            onDemand: boolean;
+            /** Format: int32 */
+            holding: number;
+            /** Format: int32 */
+            maxConcurrent: number;
         };
         PipelineReleaseComparisonDto: {
             /** Format: int32 */
@@ -18540,6 +18744,99 @@ export interface components {
             asked: number;
             /** Format: int32 */
             unavailable: number;
+        };
+        PipelineWorkerChangeRequest: {
+            name?: null | string;
+            capabilities?: null | string[];
+            /** Format: uuid */
+            operatorUserId?: null | string;
+            onDemand?: null | boolean;
+            /** Format: int32 */
+            maxConcurrent?: null | number;
+            enabled?: null | boolean;
+            sandboxAttested?: null | boolean;
+            sandboxNote?: null | string;
+            exactLocations?: null | boolean;
+        };
+        PipelineWorkerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            tokenPrefix: string;
+            tokenSetBy: components["schemas"]["PipelineWorkerPersonDto"];
+            /** Format: date-time */
+            tokenSetAt: string;
+            capabilities: string[];
+            operator: null | components["schemas"]["PipelineWorkerPersonDto"];
+            operatorActive: boolean;
+            exactLocations: boolean;
+            exactLocationsSetBy: null | components["schemas"]["PipelineWorkerPersonDto"];
+            /** Format: date-time */
+            exactLocationsSetAt: null | string;
+            sandboxAttested: boolean;
+            sandboxAttestedBy: null | components["schemas"]["PipelineWorkerPersonDto"];
+            /** Format: date-time */
+            sandboxAttestedAt: null | string;
+            sandboxNote: null | string;
+            onDemand: boolean;
+            /** Format: int32 */
+            maxConcurrent: number;
+            enabled: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            revokedAt: null | string;
+            /** Format: date-time */
+            lastSeenAt: null | string;
+            online: boolean;
+            software: null | string;
+            /** Format: int32 */
+            protocol: null | number;
+            reported: null | components["schemas"]["PipelineWorkerReportedDto"];
+            offers: components["schemas"]["WorkerCapabilityOffer"][];
+            notOffered: components["schemas"]["WorkerNotOffered"][];
+            /** Format: int32 */
+            holding: number;
+            mayEdit: boolean;
+        };
+        PipelineWorkerIssueRequest: {
+            name: string;
+            capabilities: string[];
+            /** Format: uuid */
+            operatorUserId?: null | string;
+            /** @default false */
+            onDemand: boolean;
+            /**
+             * Format: int32
+             * @default 1
+             */
+            maxConcurrent: number;
+            /** @default false */
+            sandboxAttested: boolean;
+            sandboxNote?: null | string;
+            /** @default false */
+            exactLocations: boolean;
+        };
+        PipelineWorkerPersonDto: {
+            /** Format: uuid */
+            id: string;
+            displayName: null | string;
+        };
+        PipelineWorkerReportedDto: {
+            steps: components["schemas"]["WorkerStepSupport"][];
+            runner: components["schemas"]["WorkerRunnerReport"];
+            /** Format: int64 */
+            freeDiskBytes: null | number;
+        };
+        PipelineWorkersDto: {
+            enabled: boolean;
+            prefer: components["schemas"]["WorkerPreference"];
+            capabilities: string[];
+            workers: components["schemas"]["PipelineWorkerDto"][];
+        };
+        PipelineWorkerTokenDto: {
+            worker: components["schemas"]["PipelineWorkerDto"];
+            token: string;
         };
         /** @enum {unknown} */
         PlacementSource: "embedded" | "manual" | "supplied";
@@ -24161,6 +24458,125 @@ export interface components {
             /** Format: int32 */
             childCount: number;
             geometry: null | components["schemas"]["GeoJsonGeometry"];
+        };
+        WorkerAcknowledgement: {
+            /** Format: int32 */
+            protocol: number;
+        };
+        WorkerCapabilityOffer: {
+            capability: string;
+            offered: boolean;
+            reason?: null | string;
+        };
+        WorkerClaimAnswer: {
+            /** Format: int32 */
+            protocol: number;
+            task: components["schemas"]["WorkerTaskOffer"];
+        };
+        WorkerHeartbeatAnswer: {
+            /** Format: int32 */
+            protocol: number;
+            action: string;
+            reason?: null | string;
+            /** Format: int32 */
+            leaseSeconds?: null | number;
+            /** Format: int64 */
+            logBytes?: null | number;
+        };
+        WorkerHelloAnswer: {
+            /** Format: int32 */
+            protocol: number;
+            /** Format: int32 */
+            protocolMin: number;
+            /** Format: int32 */
+            protocolMax: number;
+            server: string;
+            worker: components["schemas"]["WorkerSelf"];
+            offers: components["schemas"]["WorkerCapabilityOffer"][];
+            /** Format: int32 */
+            leaseSeconds: number;
+            /** Format: int32 */
+            heartbeatSeconds: number;
+            /** Format: int32 */
+            claimHoldSeconds: number;
+        };
+        WorkerMessageOfWorkerAnnouncement: Record<string, never>;
+        WorkerMessageOfWorkerClaim: Record<string, never>;
+        WorkerMessageOfWorkerComplete: Record<string, never>;
+        WorkerMessageOfWorkerFail: Record<string, never>;
+        WorkerMessageOfWorkerHeartbeat: Record<string, never>;
+        WorkerNotOffered: {
+            reason: string;
+            /** Format: int32 */
+            count: number;
+        };
+        WorkerOutputAnswer: {
+            /** Format: int32 */
+            protocol: number;
+            path: string;
+            sha256: string;
+            /** Format: int64 */
+            bytes: number;
+        };
+        /** @enum {unknown} */
+        WorkerPreference: "local" | "workers";
+        WorkerRunnerReport: {
+            cancelStep: boolean;
+            liveLogs: boolean;
+            networkIsolation: boolean;
+            resourceLimits: boolean;
+            confined: boolean;
+            perJobIsolation: boolean;
+            resourceMetrics: boolean;
+            inputProtection: string;
+            /** Format: int64 */
+            maxInputBytes: number;
+            /** Format: int64 */
+            maxOutputBytes: number;
+        };
+        WorkerSelf: {
+            name: string;
+            capabilities: string[];
+            /** Format: int32 */
+            maxConcurrent: number;
+            onDemand: boolean;
+        };
+        WorkerStepSupport: {
+            type: string;
+            toolVersion: null | string;
+            toolEnvironment: null | string;
+            /** Format: int32 */
+            timeoutSeconds: number;
+        };
+        WorkerTaskInput: {
+            port: string;
+            path: string;
+            sha256: string;
+            /** Format: int64 */
+            bytes: number;
+        };
+        WorkerTaskOffer: {
+            /** Format: uuid */
+            id: string;
+            lease: string;
+            /** Format: int32 */
+            leaseSeconds: number;
+            /** Format: int32 */
+            heartbeatSeconds: number;
+            capability: string;
+            stepType: string;
+            request: components["schemas"]["JsonElement"];
+            inputs: components["schemas"]["WorkerTaskInput"][];
+        };
+        WorkerWaiting: {
+            capability: string;
+            /** Format: int32 */
+            count: number;
+        };
+        WorkerWaitingAnswer: {
+            /** Format: int32 */
+            protocol: number;
+            waiting: components["schemas"]["WorkerWaiting"][];
         };
         WorldScope: {
             world: string;
@@ -35846,6 +36262,750 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerHello: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerMessageOfWorkerAnnouncement"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerHelloAnswer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerMessageOfWorkerClaim"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerClaimAnswer"];
+                };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerWaiting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerWaitingAnswer"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerInput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerMessageOfWorkerHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerHeartbeatAnswer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerPutOutput: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerOutputAnswer"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerComplete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerMessageOfWorkerComplete"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerAcknowledgement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    pipelineWorkerFail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerMessageOfWorkerFail"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerAcknowledgement"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listPipelineWorkers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineWorkersDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    issuePipelineWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineWorkerIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineWorkerTokenDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    withdrawPipelineWorker: {
+        parameters: {
+            query?: {
+                stopReuse?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    changePipelineWorker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineWorkerChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineWorkerDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    renewPipelineWorkerToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineWorkerTokenDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
