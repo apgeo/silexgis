@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using SilexGis.Infrastructure.Pipelines.Runners;
 
 namespace SilexGis.Infrastructure.Pipelines.Workers;
 
@@ -18,6 +19,10 @@ public static class PipelineWorkerRegistration
         services.AddScoped<WorkerDownloads>();
         services.AddScoped<WorkerTasks>();
         services.AddSingleton<WorkerStepSinks>();
+
+        // By its own type and not as a step runner: it is not one of this installation's, and only
+        // the router hands it a step.
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<RemoteWorkerStepRunner>(sp));
         return services;
     }
 }

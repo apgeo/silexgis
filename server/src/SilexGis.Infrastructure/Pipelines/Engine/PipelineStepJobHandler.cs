@@ -7,10 +7,12 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
+using SilexGis.Domain.Pipelines.Workers;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Jobs;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Store;
+using SilexGis.Infrastructure.Pipelines.Workers;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Engine;
@@ -54,6 +56,7 @@ public sealed class PipelineStepJobHandler(
     StepRouter router,
     PipelineArtefactStore store,
     IOptions<PipelineOptions> options,
+    IOptions<PipelineWorkerOptions> workers,
     IOptions<FilesOptions> files,
     IOptions<SurveyCompilerOptions> compilerOptions,
     StepFenceConnection fenceConnection,
@@ -377,6 +380,22 @@ public sealed class PipelineStepJobHandler(
     /// </summary>
     internal static long SourceDateEpochOf(OpenedAttempt opened) => CompileEpoch.For(opened.CommitTime, opened.RunCreatedAt);
 
+    /// <summary>
+    /// How a build worker failed the attempt before this one, read from that attempt's task: the
+    /// attempt's own row says only that it was lost. Null when no worker had it.
+    /// </summary>
+    private async Task<string?> PreviousFailureAsync(OpenedAttempt opened, CancellationToken ct)
+    {
+        if (!workers.Value.Enabled || opened.Attempt <= 1)
+        {
+            return null;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        return WorkerTaskClosings.FailureCode(await WorkerTasksSql.PreviousClosingAsync(
+            scope.ServiceProvider.GetRequiredService<SilexGisDbContext>(), opened.StepRunId, opened.Attempt, ct));
+    }
+
     /// <param name="keepFolder">
     /// Called when the attempt's folder must be left as it is: something the step started may still
     /// run there — the runner said so, or did not end even after it was given its own stop's time.
@@ -401,7 +420,7 @@ public sealed class PipelineStepJobHandler(
                     type, opened.RunId, opened.Placement, sandbox, opened.TimeoutSeconds, opened.Inputs.Sum(i => i.SizeBytes), limits.MaxOutputBytes),
                 opened.Placement,
                 opened.Attempt,
-                PreviousFailureCode: null),
+                await PreviousFailureAsync(opened, ct)),
             ct);
         if (route is not { Runner: { } runner, Capabilities: { } capabilities })
         {

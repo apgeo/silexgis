@@ -26,6 +26,9 @@ public sealed class WorkerStepSinks
         return new Opened(this, attemptId);
     }
 
+    /// <summary>The step this process waits for under that attempt; null when it waits for none.</summary>
+    public StepInvocation? Find(Guid attemptId) => steps.GetValueOrDefault(attemptId);
+
     public void Write(Guid attemptId, int stream, string text)
     {
         if (steps.TryGetValue(attemptId, out var step))

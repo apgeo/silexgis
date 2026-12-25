@@ -98,6 +98,7 @@ public sealed partial class PipelineEngine(
     IServiceScopeFactory scopes,
     PipelineAudience audience,
     IOptions<PipelineOptions> options,
+    IOptions<PipelineWorkerOptions> workers,
     TimeProvider clock,
     ILogger<PipelineEngine> logger)
 {
@@ -699,6 +700,11 @@ public sealed partial class PipelineEngine(
             attempt.ErrorCode = PipelineFailureSentences.StepLost;
             attempt.ErrorMessage = PipelineFailureSentences.For(PipelineFailureSentences.StepLost);
             attempt.FinishedAt = now;
+        }
+
+        if (open.Count > 0 && workers.Value.Enabled)
+        {
+            await WorkerTasksSql.CloseOfStepAsync(db, stepRunId, ct);
         }
     }
 

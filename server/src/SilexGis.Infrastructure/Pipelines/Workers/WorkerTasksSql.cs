@@ -344,6 +344,128 @@ public static class WorkerTasksSql
         command.Parameters.Add(new NpgsqlParameter("worker", hold.WorkerId));
         command.Parameters.Add(new NpgsqlParameter("lease", hold.LeaseHash));
     }
+
+    // ---- the server's own side of a task -----------------------------------------------------
+
+    /// <summary>
+    /// The task of an attempt as whoever waits for it reads it: the row, and what its times mean on
+    /// the database's clock. Null when it is gone.
+    /// </summary>
+    public static async Task<WorkerTaskLook?> LookAsync(SilexGisDbContext db, Guid taskId, TimeSpan offerWait, CancellationToken ct)
+    {
+        await using var command = await PipelineRunsSql.CommandAsync(db, ct);
+        command.CommandText = """
+            SELECT t.state, t.created_at < now() - @wait, coalesce(t.lease_expires_at <= now(), false), t.first_contact_at IS NOT NULL,
+                   t.cancel_requested_at IS NOT NULL, t.cancel_delivered_at IS NOT NULL, t.outcome::text, w.id, w.name
+            FROM pipeline_worker_tasks t LEFT JOIN pipeline_workers w ON w.id = t.worker_id
+            WHERE t.id = @id
+            """;
+        command.Parameters.Add(new NpgsqlParameter("id", taskId));
+        command.Parameters.Add(new NpgsqlParameter("wait", offerWait));
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct)
+            ? new WorkerTaskLook(
+                (PipelineWorkerTaskState)reader.GetInt16(0), reader.GetBoolean(1), reader.GetBoolean(2), reader.GetBoolean(3),
+                reader.GetBoolean(4), reader.GetBoolean(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.IsDBNull(7) ? null : WorkerStepName.Of(reader.GetString(8), reader.GetGuid(7)))
+            : null;
+    }
+
+    /// <summary>
+    /// Offers a task again whose lease ran out before its holder ever showed itself: the answer to
+    /// the claim may not have arrived, and nothing was sent for it. False when that is not how it
+    /// stands any more.
+    /// </summary>
+    public static async Task<bool> PutBackAsync(SilexGisDbContext db, Guid taskId, CancellationToken ct)
+    {
+        await using var command = await PipelineRunsSql.CommandAsync(db, ct);
+        command.CommandText = """
+            UPDATE pipeline_worker_tasks
+            SET state = 0, worker_id = NULL, lease_hash = NULL, lease_expires_at = NULL, claimed_at = NULL, protected_at_claim = NULL
+            WHERE id = @id AND state = 1 AND first_contact_at IS NULL AND lease_expires_at <= now()
+            """;
+        command.Parameters.Add(new NpgsqlParameter("id", taskId));
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    /// <summary>
+    /// Closes a task that is still in <paramref name="from"/>; false when it has moved on. It waits
+    /// for a file being put in place, and none is after it.
+    /// </summary>
+    public static async Task<bool> CloseFromAsync(
+        SilexGisDbContext db, Guid taskId, PipelineWorkerTaskState from, string closedAs, CancellationToken ct)
+    {
+        await using var command = await PipelineRunsSql.CommandAsync(db, ct);
+        command.CommandText =
+            "UPDATE pipeline_worker_tasks SET state = 3, closed_as = @as, closed_at = now() WHERE id = @id AND state = @from";
+        command.Parameters.Add(new NpgsqlParameter("id", taskId));
+        command.Parameters.Add(new NpgsqlParameter("from", (short)from));
+        command.Parameters.Add(new NpgsqlParameter("as", closedAs));
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    /// <summary>Asks the holder of an attempt's task to stop: it hears so in the answer to its next sign of life.</summary>
+    public static async Task AskToStopAsync(SilexGisDbContext db, Guid attemptId, CancellationToken ct)
+    {
+        await using var command = await PipelineRunsSql.CommandAsync(db, ct);
+        command.CommandText = """
+            UPDATE pipeline_worker_tasks SET cancel_requested_at = coalesce(cancel_requested_at, now())
+            WHERE attempt_id = @attempt AND state <> 3
+            """;
+        command.Parameters.Add(new NpgsqlParameter("attempt", attemptId));
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Takes back the tasks of a step's attempts, all of them over: a worker would otherwise go on
+    /// holding one against what it may hold, and could not claim the very retry.
+    /// </summary>
+    public static async Task<int> CloseOfStepAsync(SilexGisDbContext db, Guid stepRunId, CancellationToken ct)
+    {
+        await using var command = await PipelineRunsSql.CommandAsync(db, ct);
+        command.CommandText = """
+            UPDATE pipeline_worker_tasks SET state = 3, closed_as = @withdrawn, closed_at = now()
+            WHERE step_run_id = @step AND state <> 3
+            """;
+        command.Parameters.Add(new NpgsqlParameter("step", stepRunId));
+        command.Parameters.Add(new NpgsqlParameter("withdrawn", WorkerTaskClosings.Withdrawn));
+        return await command.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Takes back every task nobody waits for any more: its attempt is over, or it has been open for
+    /// longer than a day. A database that was away when a task was to be closed leaves one behind.
+    /// </summary>
+    public static async Task<int> CloseOrphanedAsync(SilexGisDbContext db, CancellationToken ct)
+    {
+        await using var command = await PipelineRunsSql.CommandAsync(db, ct);
+        command.CommandText = """
+            UPDATE pipeline_worker_tasks t SET state = 3, closed_as = @withdrawn, closed_at = now()
+            WHERE t.state <> 3
+              AND (t.created_at < now() - interval '1 day'
+                   OR NOT EXISTS (SELECT 1 FROM pipeline_step_attempts a WHERE a.id = t.attempt_id AND a.status = @running))
+            """;
+        command.Parameters.Add(new NpgsqlParameter("withdrawn", WorkerTaskClosings.Withdrawn));
+        command.Parameters.Add(new NpgsqlParameter("running", NpgsqlDbType.Smallint) { Value = (short)PipelineAttemptStatus.Running });
+        return await command.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// How the attempt before <paramref name="attempt"/> of a step ended on a worker, as its task was
+    /// closed; null when it had none. The attempt's own row says only that it was lost.
+    /// </summary>
+    public static async Task<string?> PreviousClosingAsync(SilexGisDbContext db, Guid stepRunId, int attempt, CancellationToken ct)
+    {
+        await using var command = await PipelineRunsSql.CommandAsync(db, ct);
+        command.CommandText = """
+            SELECT t.closed_as FROM pipeline_worker_tasks t JOIN pipeline_step_attempts a ON a.id = t.attempt_id
+            WHERE a.pipeline_step_run_id = @step AND a.attempt = @attempt - 1
+            """;
+        command.Parameters.Add(new NpgsqlParameter("step", stepRunId));
+        command.Parameters.Add(new NpgsqlParameter("attempt", attempt));
+        return await command.ExecuteScalarAsync(ct) as string;
+    }
 }
 
 /// <summary>What a call about a task claims to be: this worker, under this lease.</summary>
@@ -355,3 +477,21 @@ public sealed record WorkerHold(Guid TaskId, Guid WorkerId, byte[] LeaseHash);
 /// <param name="LogBytesBefore">How much of the worker's log had arrived before this piece.</param>
 /// <param name="LogBytes">How much has with it.</param>
 public sealed record WorkerRenewal(bool Cancelled, long LogBytesBefore, long LogBytes);
+
+/// <summary>A task as whoever waits for it sees it, its times read on the database's clock.</summary>
+/// <param name="OfferedTooLong">It was put on offer longer ago than a step waits for a worker.</param>
+/// <param name="LeaseOver">It has a lease, and that has run out.</param>
+/// <param name="Contacted">Its holder has shown itself.</param>
+/// <param name="CancelRequested">Somebody asked the build to stop.</param>
+/// <param name="CancelDelivered">Its holder was told so.</param>
+/// <param name="Outcome">What the worker reported, as JSON.</param>
+/// <param name="Worker">The worker that holds or held it, as a step's row names one.</param>
+public sealed record WorkerTaskLook(
+    PipelineWorkerTaskState State,
+    bool OfferedTooLong,
+    bool LeaseOver,
+    bool Contacted,
+    bool CancelRequested,
+    bool CancelDelivered,
+    string? Outcome,
+    string? Worker);

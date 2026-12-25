@@ -9,6 +9,7 @@ using SilexGis.Domain.Pipelines.Workers;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Runners;
+using SilexGis.Infrastructure.Pipelines.Workers;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Tests;
@@ -132,7 +133,7 @@ public sealed class StepRouterTests
     {
         var first = new InMemoryStepRunner(StepPlacements.TherionWorker) { Capabilities = InMemoryStepRunner.Holding("first 1") };
         var second = new InMemoryStepRunner(StepPlacements.Api, StepPlacements.TherionWorker) { Capabilities = InMemoryStepRunner.Holding("second 2") };
-        var router = new StepRouter([first, second], new NoSurveyCompiler());
+        var router = RouterOf([first, second], new NoSurveyCompiler());
 
         var route = await router.RouteAsync(
             new StepRouteQuestion(Step(StepPlacements.TherionWorker), StepPlacements.TherionWorker, 2, PipelineFailureSentences.WorkerLost),
@@ -160,7 +161,7 @@ public sealed class StepRouterTests
             new InMemoryStepRunner(StepPlacements.Api) { StopAllowance = TimeSpan.FromSeconds(oneStop) },
             new InMemoryStepRunner(StepPlacements.TherionWorker) { StopAllowance = TimeSpan.FromSeconds(otherStop) },
         ];
-        var router = new StepRouter(runnerList, new NoSurveyCompiler());
+        var router = RouterOf(runnerList, new NoSurveyCompiler());
         router.RemoteHold.ShouldBe((TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero));
 
         foreach (var runners in new[] { runnerList, [] })
@@ -241,7 +242,17 @@ public sealed class StepRouterTests
                 TimeProvider.System,
                 NullLogger<TherionCompileStepRunner>.Instance),
         ];
-        return (new StepRouter(runners, compiler), runners, compiler);
+        return (RouterOf(runners, compiler), runners, compiler);
+    }
+
+    /// <summary>The router of an installation that has not switched build workers on: it needs nothing else to answer.</summary>
+    private static StepRouter RouterOf(IReadOnlyList<IStepRunner> runners, ISurveyCompiler compiler)
+    {
+        var scopes = new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+        var workers = Options.Create(new PipelineWorkerOptions());
+        var remote = new RemoteWorkerStepRunner(
+            scopes, new WorkerStepSinks(), new PipelineStepCatalogue(), workers, TimeProvider.System, NullLogger<RemoteWorkerStepRunner>.Instance);
+        return new StepRouter(runners, compiler, remote, scopes, workers, Options.Create(new SurveyCompilerOptions()));
     }
 
     /// <summary>A compiler that only speaks of itself.</summary>
