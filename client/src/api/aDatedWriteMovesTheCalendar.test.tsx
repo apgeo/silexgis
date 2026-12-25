@@ -35,7 +35,7 @@ function harness() {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(queryKeys.calendar(month), { entries: [] });
-  client.setQueryData(queryKeys.tripLogMap('bbox', 'a', 'b'), []);
+  client.setQueryData(queryKeys.calendarTripMap('bbox', { from: 'a', to: 'b' }), []);
   client.setQueryData(queryKeys.campAreasMap('bbox', 'a', 'b'), []);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -63,7 +63,7 @@ describe('a write on a dated record', () => {
       await result.current.mutateAsync({ id: 'trip-1', body: {} as TripLogWrite });
     });
     expect(stale(queryKeys.calendar(month))).toBe(true);
-    expect(stale(queryKeys.tripLogMap('bbox', 'a', 'b'))).toBe(true);
+    expect(stale(queryKeys.calendarTripMap('bbox', { from: 'a', to: 'b' }))).toBe(true);
   });
 
   it('a trip deleted marks the calendar and the trip map stale', async () => {
@@ -73,7 +73,7 @@ describe('a write on a dated record', () => {
       await result.current.mutateAsync('trip-1');
     });
     expect(stale(queryKeys.calendar(month))).toBe(true);
-    expect(stale(queryKeys.tripLogMap('bbox', 'a', 'b'))).toBe(true);
+    expect(stale(queryKeys.calendarTripMap('bbox', { from: 'a', to: 'b' }))).toBe(true);
   });
 
   it('a camp saved marks the calendar and the camp map stale', async () => {

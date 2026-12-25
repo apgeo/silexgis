@@ -528,6 +528,11 @@ public sealed record TripListFacetsDto(
     public static TripListFacetsDto Empty { get; } = new(0, 0, [], [], [], [], [], []);
 }
 
+/// <summary>The people or the areas whose name holds what somebody typed into a facet.</summary>
+/// <param name="Values">The most-reached first, bounded.</param>
+/// <param name="More">Others matched and were left out, so a longer name is worth typing.</param>
+public sealed record TripFacetSearchDto(IReadOnlyList<TripFacetValueDto> Values, bool More);
+
 /// <summary>
 /// One slice of a trip listing, and what it holds.
 /// </summary>

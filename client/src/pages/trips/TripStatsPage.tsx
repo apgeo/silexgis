@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useTripLogStats, useTripTypes, type TripStatsBreakdown } from '../../api/hooks.ts';
 import { useAddressState } from '../../hooks/useAddressState.ts';
+import DroppedWindowNotice from './DroppedWindowNotice.tsx';
 import {
   TripBreakdownChart,
   TripYearChart,
@@ -165,6 +166,7 @@ export default function TripStatsPage() {
       <Typography.Paragraph type="secondary" data-testid="trip-stats-access">
         {t('statistics.asVisibleToYou')}
       </Typography.Paragraph>
+      <DroppedWindowNotice />
       {narrowed && scope === 'filter' && (
         <Typography.Paragraph type="secondary" data-testid="trip-stats-scope-note">
           {t('tripStats.compareHint')}

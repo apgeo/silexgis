@@ -5,6 +5,7 @@ import type { components } from '../schema';
 import { unwrap } from './shared.ts';
 import type { CalendarParams } from './types.ts';
 import { queryKeys } from './queryKeys.ts';
+import { withCallerDay } from './callerDay.ts';
 
 export type CalendarEntry = components['schemas']['CalendarEntryDto'];
 export type CalendarResult = components['schemas']['CalendarResultDto'];
@@ -20,7 +21,8 @@ export type CalendarPlacement = components['schemas']['CalendarPlacement'];
 export function useCalendar(params: CalendarParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: queryKeys.calendar(params),
-    queryFn: () => unwrap(api.GET('/api/v1/calendar', { params: { query: params } })),
+    queryFn: () =>
+      withCallerDay(params, (query) => unwrap(api.GET('/api/v1/calendar', { params: { query } }))),
     enabled: options?.enabled ?? true,
     // Changing the window or a toggle keeps the rows on screen while the next answer arrives,
     // rather than emptying the record under whoever is reading it.

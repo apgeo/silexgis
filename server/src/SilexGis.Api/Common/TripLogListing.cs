@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.EntityFrameworkCore;
-using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
@@ -9,7 +8,7 @@ using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Trips;
 
-namespace SilexGis.Api.Features.TripLogs;
+namespace SilexGis.Api.Common;
 
 /// <summary>Which of the listing's narrowings a query is being built without.</summary>
 /// <remarks>
@@ -184,16 +183,10 @@ internal sealed class TripLogListing
             // caller may not read stops the whole answer rather than being dropped: a filter that
             // quietly widened when one of its terms was refused would show a reader more than
             // they asked for and tell them nothing about it.
-            var within = new HashSet<Guid>();
-            foreach (var areaId in filter.AreaIds)
+            var within = await TripAreaReach.WithinAsync(db, ctx, filter.AreaIds, ct);
+            if (within is null)
             {
-                var reached = await TripAreaReach.WithinAsync(db, protection, ctx, areaId, ct);
-                if (reached is null)
-                {
-                    return Blocked_(db, visible, filter);
-                }
-
-                within.UnionWith(reached);
+                return Blocked_(db, visible, filter);
             }
 
             areaTrips = TripRoleLinks.TripIdsNamingAny(db, within);

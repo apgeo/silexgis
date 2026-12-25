@@ -721,23 +721,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/map/trip-logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Trip-log geometries as GeoJSON for the given bbox, date range and list filters; a trip with no shape of its own is placed at a cave it names when the caller may both read and place it, and counted as unlocated otherwise. */
-        get: operations["mapTripLogs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/map/expeditions": {
         parameters: {
             query?: never;
@@ -798,6 +781,40 @@ export interface paths {
         };
         /** Geotagged photos as GeoJSON points for the given bbox; photos touching protected features withheld. */
         get: operations["mapPhotos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/map/trip-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trip-log geometries as GeoJSON for the given bbox and the same narrowings the trip listing takes, answering for the same trips; a trip with no shape of its own is placed at a cave it names when the caller may both read and place it, and counted as unlocated otherwise. */
+        get: operations["tripMapTripLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/map/calendar-trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the trips a calendar shows for a window of days are, as GeoJSON for the given bbox and zoom, under the calendar's own narrowings. Below the clustering zoom, trips that share a map cell come back as one point carrying their number; a trip alone in its cell is drawn as itself. A trip whose only position is a cave the caller may not place is in no group and no count. */
+        get: operations["tripMapCalendarTrips"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6660,6 +6677,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trip-logs/facets/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people or the areas (`facet` = `participant` or `area`) whose name holds `q`, each with the trips it would leave, under the same narrowings the listing takes. Finds only what the caller could already be offered as an option: anybody and anything else answers as a name nobody has. */
+        get: operations["tripLogFacetValues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trip-logs/export": {
         parameters: {
             query?: never;
@@ -7668,7 +7702,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paged events, most recent first; visibility-filtered. Narrowed by a date window the event overlaps, by a word in its title, by kind, by lifecycle state and by the series an occurrence belongs to. */
+        /** Paged events: the coming ones first, soonest first, then the ones that are over, most recent first; visibility-filtered. An event still running is a coming one, and 'today' may say which day it is where the caller is. Narrowed by a date window the event overlaps, by a word in its title, by kind, by lifecycle state and by the series an occurrence belongs to. */
         get: operations["eventList"];
         put?: never;
         /** Creates an event (Create permission); the caller becomes owner. A request that names a repetition writes the whole series as ordinary events in one act, within a bounded number of occurrences and a bounded horizon, and answers with the first of them. */
@@ -23129,6 +23163,10 @@ export interface components {
             /** Format: uuid */
             expeditionId?: null | string;
         };
+        TripFacetSearchDto: {
+            values: components["schemas"]["TripFacetValueDto"][];
+            more: boolean;
+        };
         TripFacetValueDto: {
             value: string;
             label: null | string;
@@ -26166,43 +26204,6 @@ export interface operations {
             };
         };
     };
-    mapTripLogs: {
-        parameters: {
-            query: {
-                bbox: string;
-                from?: string;
-                to?: string;
-                types?: string;
-                states?: string;
-                visibilities?: string;
-                hadIncident?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TripLogFeatureCollection"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     mapExpeditions: {
         parameters: {
             query: {
@@ -26338,6 +26339,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhotoFeatureCollection"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    tripMapTripLogs: {
+        parameters: {
+            query: {
+                bbox: string;
+                from?: string;
+                to?: string;
+                caveId?: string;
+                expeditionId?: string;
+                areaIds?: string;
+                participantIds?: string;
+                types?: string;
+                states?: string;
+                visibilities?: string;
+                hadIncident?: boolean;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripLogFeatureCollection"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    tripMapCalendarTrips: {
+        parameters: {
+            query: {
+                bbox: string;
+                from?: string;
+                to?: string;
+                zoom?: number;
+                cavingGroupId?: string;
+                mine?: boolean;
+                includePast?: boolean;
+                includeCancelled?: boolean;
+                today?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripLogFeatureCollection"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -26865,6 +26956,7 @@ export interface operations {
                 includePast?: boolean;
                 includeCancelled?: boolean;
                 sort?: string;
+                today?: string;
             };
             header?: never;
             path?: never;
@@ -42287,6 +42379,58 @@ export interface operations {
             };
         };
     };
+    tripLogFacetValues: {
+        parameters: {
+            query?: {
+                facet?: string;
+                q?: string;
+                from?: string;
+                to?: string;
+                caveId?: string;
+                expeditionId?: string;
+                areaIds?: string;
+                participantIds?: string;
+                types?: string;
+                states?: string;
+                visibilities?: string;
+                hadIncident?: boolean;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TripFacetSearchDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     tripLogExport: {
         parameters: {
             query?: {
@@ -45019,6 +45163,7 @@ export interface operations {
                 kind?: string;
                 state?: string;
                 seriesId?: string;
+                today?: string;
             };
             header?: never;
             path?: never;

@@ -32,6 +32,7 @@ vi.mock('../../api/hooks.ts', () => ({
     isError: false,
   }),
   useTripLogFacets: () => ({ data: undefined }),
+  useTripFacetSearch: () => ({ data: undefined, isFetching: false }),
   useTripLogGrouping: () => ({ data: undefined }),
   useTripTypes: () => ({ data: [] }),
   // The vocabulary links beside the control are a different right, and not what is tested here.

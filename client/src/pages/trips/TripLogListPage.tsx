@@ -36,6 +36,7 @@ import TripGroupingPanel from '../../components/trips/TripGroupingPanel.tsx';
 import { countPeople } from '../../components/trips/roster.ts';
 import { formatTripDates } from '../../components/trips/tripDates.ts';
 import { tripTypeLabelOf } from '../../components/trips/tripTypes.ts';
+import DroppedWindowNotice from './DroppedWindowNotice.tsx';
 import TripFormModal, { type TripCreationIntent } from './TripFormModal.tsx';
 import {
   DefaultTripPageSize,
@@ -333,6 +334,7 @@ export default function TripLogListPage() {
           )}
         </Flex>
       </Flex>
+      <DroppedWindowNotice />
       <Flex gap={8} style={{ marginBottom: 12 }} wrap align="center">
         <Input.Search
           placeholder={t('trips.searchPlaceholder')}
