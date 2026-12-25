@@ -432,9 +432,13 @@ describe('the offer of a new token after a change that opened more to a machine'
   }
 
   it('is made once protected caves are switched on, replaces nothing by itself, and ends with the new token', async () => {
+    const broughtIntoView = vi.fn();
+    Element.prototype.scrollIntoView = broughtIntoView;
     show();
     await switchProtectedOn();
     const offer = await screen.findByTestId('pipeline-worker-opened-invented-workstation');
+    // It stands above a list that may be scrolled past it.
+    expect(broughtIntoView.mock.contexts.some((element) => (element as Element).contains(offer))).toBe(true);
     expect(offer).toHaveTextContent('The token handed out for “invented-workstation” now opens more');
     expect(offer).toHaveTextContent('The survey files of protected caves.');
     expect(state.renewed).toEqual([]);

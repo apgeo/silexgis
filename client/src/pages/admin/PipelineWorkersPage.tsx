@@ -56,6 +56,11 @@ export default function PipelineWorkersPage() {
   return <Workers canWrite={hasAccessAction(capabilities.domains.settings, 'write')} />;
 }
 
+/** The offer of a new token stands above the list, which may be scrolled past it when a change makes it. */
+function bringIntoView(offer: HTMLElement | null) {
+  offer?.scrollIntoView?.({ block: 'nearest' });
+}
+
 function Workers({ canWrite }: { canWrite: boolean }) {
   const { t } = useTranslation();
   const { message, modal } = App.useApp();
@@ -130,6 +135,8 @@ function Workers({ canWrite }: { canWrite: boolean }) {
     );
   }
 
+  // On a phone each row is a card as wide as the page, and a column's width would narrow the card.
+  const wide = (width: number) => (phone ? undefined : width);
   const list = workers.data;
   // Read off the rows as they are now: a permission taken back, or a token replaced, ends the offer.
   const openedMore = list.workers.flatMap((worker) => {
@@ -161,31 +168,32 @@ function Workers({ canWrite }: { canWrite: boolean }) {
       )}
       <Alert type="info" showIcon title={t('pipelineWorkers.whatIsSent')} data-testid="pipeline-workers-what-is-sent" />
       {openedMore.map(({ worker, more }) => (
-        <Alert
-          key={worker.id}
-          type="warning"
-          showIcon
-          title={t('pipelineWorkers.opened.title', { name: worker.name })}
-          description={
-            <Flex vertical gap={8}>
-              <ul style={{ margin: 0, paddingInlineStart: 18 }}>
-                {more.map((opening) => (
-                  <li key={opening}>{t(`pipelineWorkers.opened.what.${opening}`)}</li>
-                ))}
-              </ul>
-              <span>{t('pipelineWorkers.opened.offer')}</span>
-              <Flex gap={8} wrap>
-                <Button size="small" type="primary" onClick={() => askNewToken(worker)} data-testid={`pipeline-worker-opened-renew-${worker.name}`}>
-                  {t('pipelineWorkers.newToken.action')}
-                </Button>
-                <Button size="small" onClick={() => keepToken(worker)} data-testid={`pipeline-worker-opened-keep-${worker.name}`}>
-                  {t('pipelineWorkers.opened.keep')}
-                </Button>
+        <div key={worker.id} ref={bringIntoView}>
+          <Alert
+            type="warning"
+            showIcon
+            title={t('pipelineWorkers.opened.title', { name: worker.name })}
+            description={
+              <Flex vertical gap={8}>
+                <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                  {more.map((opening) => (
+                    <li key={opening}>{t(`pipelineWorkers.opened.what.${opening}`)}</li>
+                  ))}
+                </ul>
+                <span>{t('pipelineWorkers.opened.offer')}</span>
+                <Flex gap={8} wrap>
+                  <Button size="small" type="primary" onClick={() => askNewToken(worker)} data-testid={`pipeline-worker-opened-renew-${worker.name}`}>
+                    {t('pipelineWorkers.newToken.action')}
+                  </Button>
+                  <Button size="small" onClick={() => keepToken(worker)} data-testid={`pipeline-worker-opened-keep-${worker.name}`}>
+                    {t('pipelineWorkers.opened.keep')}
+                  </Button>
+                </Flex>
               </Flex>
-            </Flex>
-          }
-          data-testid={`pipeline-worker-opened-${worker.name}`}
-        />
+            }
+            data-testid={`pipeline-worker-opened-${worker.name}`}
+          />
+        </div>
       ))}
       {canWrite && me && (
         <div>
@@ -206,16 +214,16 @@ function Workers({ canWrite }: { canWrite: boolean }) {
         locale={{ emptyText: t('pipelineWorkers.empty') }}
         data-testid="pipeline-workers-table"
         columns={labelledCells<PipelineWorker>([
-          { key: 'machine', width: 210, title: t('pipelineWorkers.columns.machine'), render: (_, worker) => <Machine worker={worker} /> },
-          { key: 'state', width: 190, title: t('pipelineWorkers.columns.state'), render: (_, worker) => <State worker={worker} /> },
-          { key: 'operator', width: 160, title: t('pipelineWorkers.columns.operator'), render: (_, worker) => <Operator worker={worker} /> },
-          { key: 'trust', width: 240, title: t('pipelineWorkers.columns.trust'), render: (_, worker) => <Trust worker={worker} /> },
-          { key: 'notOffered', width: 280, title: t('pipelineWorkers.columns.notOffered'), render: (_, worker) => <NotOffered worker={worker} /> },
+          { key: 'machine', width: wide(210), title: t('pipelineWorkers.columns.machine'), render: (_, worker) => <Machine worker={worker} /> },
+          { key: 'state', width: wide(190), title: t('pipelineWorkers.columns.state'), render: (_, worker) => <State worker={worker} /> },
+          { key: 'operator', width: wide(160), title: t('pipelineWorkers.columns.operator'), render: (_, worker) => <Operator worker={worker} /> },
+          { key: 'trust', width: wide(240), title: t('pipelineWorkers.columns.trust'), render: (_, worker) => <Trust worker={worker} /> },
+          { key: 'notOffered', width: wide(280), title: t('pipelineWorkers.columns.notOffered'), render: (_, worker) => <NotOffered worker={worker} /> },
           ...(canWrite
             ? [
                 {
                   key: 'actions',
-                  width: 230,
+                  width: wide(230),
                   title: <HiddenTitle>{t('pipelineWorkers.columns.actions')}</HiddenTitle>,
                   render: (_: unknown, worker: PipelineWorker) =>
                     worker.revokedAt ? null : (
