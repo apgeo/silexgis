@@ -7,6 +7,7 @@ import { renewSignIn } from '../auth/renewSignIn.ts';
 import { signInLapsed } from '../auth/signInLapsed.ts';
 import { recordBreadcrumb } from '../diagnostics/breadcrumbs.ts';
 import i18n from '../i18n';
+import { noteFailedResponse } from './errorReference.ts';
 
 /** Thrown by the unwrap helpers so callers can react to the HTTP status / problem code. */
 export class ApiError extends Error {
@@ -221,6 +222,13 @@ export function retryDelay(failureCount: number, error: unknown): number {
  * needs one is not a sign-in that ran out, and the page that made it says so and offers signing in.
  */
 export async function renewsALapsedSignIn(request: Request): Promise<Response> {
+  const response = await sendRenewing(request);
+  // Before the caller has the answer, so that the message it shows for a failure finds it noted.
+  await noteFailedResponse(response);
+  return response;
+}
+
+async function sendRenewing(request: Request): Promise<Response> {
   if (!request.headers.has('Authorization')) {
     return fetch(request);
   }

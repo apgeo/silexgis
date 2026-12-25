@@ -12,6 +12,7 @@ import './index.css';
 import App from './App.tsx';
 import { QueryProvider } from './api/QueryProvider.tsx';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
+import ErrorReferences from './components/ErrorReference.tsx';
 import { buildFormConfig } from './components/formConfig.ts';
 import { useScrollableTablesReachable } from './components/a11y/scrollableTables.ts';
 import { useTabOverflowButtonsWithdrawn } from './components/a11y/tabOverflow.ts';
@@ -80,9 +81,11 @@ function Root() {
             rest of the application. What it cannot catch is a failure in the component above it,
             which is only this file's theme and locale plumbing. */}
         <ErrorBoundary>
-          <QueryProvider>
-            <App />
-          </QueryProvider>
+          <ErrorReferences>
+            <QueryProvider>
+              <App />
+            </QueryProvider>
+          </ErrorReferences>
         </ErrorBoundary>
       </AntApp>
     </ConfigProvider>

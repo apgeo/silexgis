@@ -177,7 +177,8 @@ export function viewOfGroup(view: ActivityView, by: ActivityGrouping, key: strin
   }
 }
 
-/** The reference an error page shows for a trace id: its first eight hex digits. */
-export function referenceOf(traceId: string | null): string | null {
-  return traceId ? traceId.slice(0, 8) : null;
+/** The words a search was made with, or null for any other act. */
+export function searchedWords(event: { kind: ActivityKind; data: unknown }): string | null {
+  const words = (event.data as { words?: unknown } | null)?.words;
+  return event.kind === 'search' && typeof words === 'string' ? words : null;
 }

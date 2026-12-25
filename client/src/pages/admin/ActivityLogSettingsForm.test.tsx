@@ -95,11 +95,13 @@ describe('ActivityLogSettingsForm', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   });
 
-  it('does not let a switch be set for what is not recorded yet', async () => {
+  it('lets every switch of a custom profile be set', async () => {
     show();
 
     fireEvent.click(await screen.findByRole('radio', { name: new RegExp(`^${t('activityLog.settings.profiles.custom')}`) }));
-    expect(screen.getByTestId('activity-switch-searchWords').hasAttribute('disabled')).toBe(true);
+    for (const name of ['searchWords', 'backgroundJobs']) {
+      expect(screen.getByTestId(`activity-switch-${name}`).hasAttribute('disabled')).toBe(false);
+    }
   });
 
   it('says why a save was refused and does not report it saved', async () => {

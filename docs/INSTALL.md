@@ -3540,12 +3540,12 @@ the reasoning beside each one.
 | `SILEXGIS__ActivityLog__ChangingActions` | *(the profile's)* | record one row per call that changes something, which opens into the change history |
 | `SILEXGIS__ActivityLog__Exports` | *(the profile's)* | record exports and downloads |
 | `SILEXGIS__ActivityLog__RefusedAttempts` | *(the profile's)* | record calls refused for lack of permission or for asking too often |
-| `SILEXGIS__ActivityLog__BackgroundJobs` | *(the profile's)* | record background jobs: who queued them, what, how long, done or failed |
+| `SILEXGIS__ActivityLog__BackgroundJobs` | *(the profile's)* | record background jobs once they are over: who queued them, what, how long, done or failed; a scheduled pass that found nothing to do is left out |
 | `SILEXGIS__ActivityLog__BrowserErrors` | *(the profile's)* | record errors in signed-in browsers |
 | `SILEXGIS__ActivityLog__PagesOpened` | *(the profile's)* | record the pages signed-in accounts open |
 | `SILEXGIS__ActivityLog__SensitiveReads` | *(the profile's)* | record reads on a named list: an exact position of a protected cave, the audit page, who-read-this lists |
-| `SILEXGIS__ActivityLog__AnonymousVisits` | *(the profile's)* | record public and shared pages opened by visitors, by the link's short handle and never its token |
-| `SILEXGIS__ActivityLog__SearchWords` | *(the profile's)* | keep the words typed into searches and filters |
+| `SILEXGIS__ActivityLog__AnonymousVisits` | *(the profile's)* | record public and shared pages opened by visitors, by the link's short handle and never its token; one network address is told apart into 20 visitors per ten minutes, and any beyond that are kept as one |
+| `SILEXGIS__ActivityLog__SearchWords` | *(the profile's)* | keep the words a signed-in account searched or filtered for, once they stopped changing (200 characters at most) |
 | `SILEXGIS__ActivityLog__NetworkAddress` | *(the profile's)* | keep the network address a request came from (the change history keeps its own, whatever this says) |
 | `SILEXGIS__ActivityLog__BrowserDetails` | *(the profile's)* | keep the browser, its version, the operating system and the kind of device |
 | `SILEXGIS__ActivityLog__AppVersion` | *(the profile's)* | keep the name and version of a phone app that sends them |

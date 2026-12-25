@@ -334,7 +334,8 @@ public static class ActivityLogEndpoints
         {
             ActivityOutcome.Succeeded => query.Where(r => r.Event.Status == null || r.Event.Status < 400),
             ActivityOutcome.Refused => query.Where(r => r.Event.Kind == ActivityKind.Refused || r.Event.Kind == ActivityKind.SignInFailed),
-            ActivityOutcome.Failed => query.Where(r => r.Event.Kind == ActivityKind.Failed || r.Event.Kind == ActivityKind.BrowserError),
+            ActivityOutcome.Failed => query.Where(r => r.Event.Kind == ActivityKind.Failed || r.Event.Kind == ActivityKind.BrowserError
+                || (r.Event.Kind == ActivityKind.Job && r.Event.Status >= 500)),
             _ => query,
         };
 

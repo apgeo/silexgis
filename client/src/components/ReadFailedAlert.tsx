@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isSettledRefusal } from '../api/client.ts';
 import Button from './Button.tsx';
+import { WithReference } from './ErrorReference.tsx';
 
 /**
  * The inline counterpart of the whole-page read failure: what a list, a section or a panel draws
@@ -57,7 +58,11 @@ export default function ReadFailedAlert({
         data-testid={testId}
         data-refused="true"
         style={{ marginBottom: 12, ...style }}
-        title={refusedTitle ?? (held ? t('common.readRefusedHeld') : t('common.readRefused'))}
+        title={
+          <WithReference error={error}>
+            {refusedTitle ?? (held ? t('common.readRefusedHeld') : t('common.readRefused'))}
+          </WithReference>
+        }
       />
     );
   }
@@ -67,7 +72,11 @@ export default function ReadFailedAlert({
       showIcon
       data-testid={testId}
       style={{ marginBottom: 12, ...style }}
-      title={held ? t('common.refreshFailed') : (title ?? t('common.loadFailed'))}
+      title={
+        <WithReference error={error}>
+          {held ? t('common.refreshFailed') : (title ?? t('common.loadFailed'))}
+        </WithReference>
+      }
       action={
         <Button size="small" onClick={() => void onRetry()}>
           {t('common.retry')}
