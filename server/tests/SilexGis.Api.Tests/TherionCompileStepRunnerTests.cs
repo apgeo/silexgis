@@ -453,6 +453,20 @@ public sealed partial class TherionCompileStepRunnerTests : IDisposable
         otherData.RootElement.GetProperty("mapTooLarge").GetBoolean().ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData("plan-pdf", true)]
+    [InlineData("kml", false)]
+    public async Task A_length_metapost_cannot_hold_is_a_map_too_large_only_when_a_drawing_asked_for_is_missing(string missing, bool tooLarge)
+    {
+        var compiler = new StandInCompiler { LogSaysFailed = true, LeaveOut = [missing], LogLine = "! Value is too large (4128.31)." };
+
+        var (outcome, _) = await RunAsync(Runner(compiler), ["lox", missing]);
+
+        outcome.ExitCode.ShouldBe(StepExitCodes.Ok);
+        using var data = JsonDocument.Parse(outcome.Result!.Data!.Value.GetRawText());
+        data.RootElement.GetProperty("mapTooLarge").GetBoolean().ShouldBe(tooLarge);
+    }
+
     [Fact]
     public async Task A_compile_that_finished_without_writing_everything_asked_for_says_so()
     {

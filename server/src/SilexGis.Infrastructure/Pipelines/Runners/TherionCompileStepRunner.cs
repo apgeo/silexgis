@@ -454,7 +454,9 @@ public sealed class TherionCompileStepRunner(
             case SurveyCompileVerdict.ModelProduced:
                 // The model is what the cave's survey is read from; a drawing Therion could not
                 // make is recorded as missing by the import rather than costing the model too.
-                var mapTooLarge = SurveyCompileOutcome.MapTooLarge(compiled.LogText);
+                // Only a drawing the build asked for is drawn at the build's scale: one of the
+                // configuration's own that is too large is not cured by another.
+                var mapTooLarge = reconciled.Missing.Any(IsDrawing) && SurveyCompileOutcome.MapTooLarge(compiled.LogText);
                 step.Log.Write(StepLogStreams.Engine, mapTooLarge
                     ? "Therion wrote the survey's model, then stopped: a map is too large for a PDF page at this scale. The model is kept; give a larger scale in the pipeline file to draw the map.\n"
                     : $"Therion wrote the survey's model, then stopped with an error ({log?.Errors.Count() ?? 0} errors). What it wrote is kept; the rest is missing.\n");
@@ -534,6 +536,9 @@ public sealed class TherionCompileStepRunner(
 
         return Outcome(StepExitCodes.Ok, false, Result(request, StepContract.StatusOk, null, collected, tool, data), watch, compiled.Resources);
     }
+
+    private static bool IsDrawing(string path) =>
+        path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>An output's name as the log and the compiler may each write it: forward slashes, no leading <c>./</c>.</summary>
     private static string NormalOutputName(string name)

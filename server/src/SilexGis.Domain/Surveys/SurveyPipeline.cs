@@ -413,12 +413,15 @@ public static partial class SurveyCompileOutcome
 
     /// <summary>
     /// Whether Therion's log says a map was not drawn because it is too large for a PDF page at the
-    /// scale asked for ("Map is too large for PDF format", or the "maximal scale" it suggests).
+    /// scale asked for ("Map is too large for PDF format", or the "maximal scale" it suggests), or
+    /// that MetaPost, which draws it, met a length past what it can hold ("Value is too large"),
+    /// which on a map much too large it does before Therion measures the page.
     /// </summary>
     public static bool MapTooLarge(string? logText) =>
         !string.IsNullOrEmpty(logText)
         && (logText.Contains("too large for PDF", StringComparison.OrdinalIgnoreCase)
-            || logText.Contains("maximal scale", StringComparison.OrdinalIgnoreCase));
+            || logText.Contains("maximal scale", StringComparison.OrdinalIgnoreCase)
+            || logText.Contains("! Value is too large", StringComparison.Ordinal));
 
     /// <summary>
     /// The largest scale Therion's log says the map can be drawn at ("maximal scale for this map is

@@ -42,6 +42,8 @@ public class TherionBuildJudgementTests
     [Theory]
     [InlineData("making map ... therion: error -- Map is too large for PDF format. Try smaller scale!\n", true)]
     [InlineData("warning -- maximal scale for this map is 1:3200\n", true)]
+    [InlineData("####################### metapost log file ########################\n! Value is too large (4128.31).\n<recently read> ;\n", true)]
+    [InlineData("invented.th [4]: a survey whose title says Value is too large\n", false)]
     [InlineData("therion: error -- invented failure\n", false)]
     [InlineData("", false)]
     [InlineData(null, false)]
