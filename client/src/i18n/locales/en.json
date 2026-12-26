@@ -12146,6 +12146,11 @@
       "details": "Details",
       "remove": "Remove from graph"
     },
+    "settings": {
+      "title": "Graph settings",
+      "neighbourLimit": "Related items per step, of each kind",
+      "neighbourLimitHint": "The rest wait behind \"+N more\". Applies from the next item you open or expand."
+    },
     "details": {
       "title": "Details",
       "relation": "Relation",

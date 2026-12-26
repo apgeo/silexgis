@@ -18,6 +18,7 @@ import {
   type ReadingRules,
 } from '../geo/formats/settings.ts';
 import { NO_GRAPH_FILTER_PREF, type GraphFilterPref } from '../graph/filterStorage.ts';
+import { DEFAULT_NEIGHBOUR_LIMIT, type NeighbourLimit } from '../graph/neighbourLimit.ts';
 import type { DensityPref, PanelLayout, PanelPrefs, PanelScope } from './panelPrefs.ts';
 import { sanitizeSavedWorkspace, type SavedWorkspace, type WorkspaceArrangement } from './workspacePrefs.ts';
 
@@ -175,6 +176,9 @@ interface UiPrefsState {
    */
   graphFilters: GraphFilterPref;
   setGraphFilters: (filters: GraphFilterPref) => void;
+  /** How many related items of each kind one step on the relations graph brings in. The account's. */
+  graphNeighbourLimit: NeighbourLimit;
+  setGraphNeighbourLimit: (limit: NeighbourLimit) => void;
   /**
    * How this person last set up a tracking movie — format, size, motion, labels, layers,
    * captions — so the next movie starts from it. Undefined until one has been set up.
@@ -335,6 +339,7 @@ export interface AccountPrefsState {
   karstLinkTreatment: ProtectedPositionTreatment | undefined;
   savedFilterAudience: SavedFilterAudience;
   graphFilters: GraphFilterPref;
+  graphNeighbourLimit: NeighbourLimit;
 }
 
 /**
@@ -364,6 +369,7 @@ export function accountPrefDefaults(): AccountPrefsState {
     karstLinkTreatment: undefined,
     savedFilterAudience: DEFAULT_SAVED_FILTER_AUDIENCE,
     graphFilters: NO_GRAPH_FILTER_PREF,
+    graphNeighbourLimit: DEFAULT_NEIGHBOUR_LIMIT,
   };
 }
 
@@ -428,6 +434,7 @@ export const useUiPrefsStore = create<UiPrefsState>()(
       setKarstLinkTreatment: (treatment) => set({ karstLinkTreatment: treatment }),
       setSavedFilterAudience: (audience) => set({ savedFilterAudience: audience }),
       setGraphFilters: (filters) => set({ graphFilters: filters }),
+      setGraphNeighbourLimit: (limit) => set({ graphNeighbourLimit: limit }),
       movieSettings: undefined,
       setMovieSettings: (settings) => set({ movieSettings: settings }),
       movieGifCalibration: undefined,

@@ -85,7 +85,7 @@ describe('GraphExplorerPage', () => {
     const canvas = await screen.findByTestId('graph-canvas');
     await waitFor(() => expect(canvas).toHaveAttribute('data-node-count', '2'));
     expect(fetchNeighbourhood).toHaveBeenCalledTimes(1);
-    expect(fetchNeighbourhood.mock.calls[0][1]).toEqual({ type: 'feature', id: 's' });
+    expect(fetchNeighbourhood.mock.calls[0][1]).toEqual({ type: 'feature', id: 's', limit: 40 });
 
     const row = screen.getAllByTestId('graph-list-item').find((i) => i.dataset.key === 'document:d')!;
     fireEvent.click(within(row).getAllByTestId('graph-list-select')[0]);
@@ -94,7 +94,7 @@ describe('GraphExplorerPage', () => {
 
     fireEvent.click(screen.getByTestId('graph-expand'));
     await waitFor(() => expect(canvas).toHaveAttribute('data-node-count', '3'));
-    expect(fetchNeighbourhood.mock.calls[1][1]).toEqual({ type: 'document', id: 'd' });
+    expect(fetchNeighbourhood.mock.calls[1][1]).toEqual({ type: 'document', id: 'd', limit: 40 });
     // Nodes that joined are placed around the node that was expanded.
     await waitFor(() => expect(renderers[0].anchors.at(-1)).toBe('document:d'));
     // Expanded once: nothing left to ask about it.
@@ -215,7 +215,7 @@ describe('GraphExplorerPage', () => {
 
     fireEvent.click(screen.getByTestId('graph-list-more'));
     await waitFor(() => expect(canvas).toHaveAttribute('data-node-count', '4'));
-    expect(fetchNeighbourhood.mock.calls[1][1]).toEqual({ type: 'feature', id: 's', category: 'attachment', offset: 1 });
+    expect(fetchNeighbourhood.mock.calls[1][1]).toEqual({ type: 'feature', id: 's', category: 'attachment', offset: 1, limit: 40 });
     expect(screen.queryByTestId('graph-list-more')).toBeNull();
     expect(renderers[0].views.at(-1)!.nodes.some((n) => n.kind === 'more')).toBe(false);
   });

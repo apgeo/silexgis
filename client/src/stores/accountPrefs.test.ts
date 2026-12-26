@@ -289,6 +289,13 @@ describe('the account preference list', () => {
     expect(accountPrefsIn({ savedFilterAudience: { visibility: 'private', cavingGroupId: 'g-2' } })).toEqual({});
     expect(accountPrefsIn({ savedFilterAudience: 'authenticated' })).toEqual({});
   });
+
+  it('keeps the size of a step on the relations graph with the account, and drops one it does not offer', () => {
+    expect(pickAccountPrefs({ ...ACCOUNT_PREF_DEFAULTS, graphNeighbourLimit: 100 })).toEqual({ graphNeighbourLimit: 100 });
+    expect(accountPrefsIn({ graphNeighbourLimit: 100 })).toEqual({ graphNeighbourLimit: 100 });
+    expect(accountPrefsIn({ graphNeighbourLimit: 500 })).toEqual({});
+    expect(accountPrefsIn({ graphNeighbourLimit: '100' })).toEqual({});
+  });
 });
 
 describe('readAccountPrefs', () => {

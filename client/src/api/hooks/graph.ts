@@ -11,6 +11,8 @@ export interface GraphNeighbourhoodParams {
   id: string;
   category?: string;
   offset?: number;
+  /** How many top-level items per category; the server's own default when left out. */
+  limit?: number;
 }
 
 /**
@@ -27,7 +29,7 @@ export function fetchNeighbourhood(
   fresh = false,
 ): Promise<GraphNeighbourhood> {
   return queryClient.fetchQuery({
-    queryKey: queryKeys.graphNeighbourhood(params.type, params.id, params.category, params.offset),
+    queryKey: queryKeys.graphNeighbourhood(params.type, params.id, params.category, params.offset, params.limit),
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/graph/neighbourhood', {
@@ -36,6 +38,7 @@ export function fetchNeighbourhood(
               type: params.type,
               id: params.id,
               ...(params.category === undefined ? {} : { category: params.category, offset: params.offset ?? 0 }),
+              ...(params.limit === undefined ? {} : { limit: params.limit }),
             },
           },
         }),

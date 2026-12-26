@@ -2,6 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import GraphToolbar, { type GraphToolbarProps } from './GraphToolbar.tsx';
 
 const props = (over: Partial<GraphToolbarProps> = {}): GraphToolbarProps => ({
@@ -42,5 +43,16 @@ describe('GraphToolbar', () => {
     expect(screen.getByTestId('graph-collapse')).toBeDisabled();
     expect(screen.getByTestId('graph-refresh')).toBeDisabled();
     expect(screen.queryByText('G6')).toBeNull();
+  });
+
+  it('offers how much one step brings in, and keeps the choice with the account preferences', async () => {
+    render(<GraphToolbar {...props()} />);
+    fireEvent.click(screen.getByTestId('graph-settings-button'));
+    const select = await screen.findByRole('combobox', { name: i18n.t('graph.settings.neighbourLimit') });
+    fireEvent.mouseDown(select);
+    fireEvent.click(await screen.findByTitle('100'));
+    expect(useUiPrefsStore.getState().graphNeighbourLimit).toBe(100);
+    useUiPrefsStore.getState().releaseAccount();
+    expect(useUiPrefsStore.getState().graphNeighbourLimit).toBe(40);
   });
 });

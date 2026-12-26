@@ -12146,6 +12146,11 @@
       "details": "Detalii",
       "remove": "Scoate din graf"
     },
+    "settings": {
+      "title": "Setările grafului",
+      "neighbourLimit": "Elemente înrudite la un pas, din fiecare tip",
+      "neighbourLimitHint": "Restul așteaptă în spatele butonului „+N în plus”. Se aplică de la următorul element deschis sau extins."
+    },
     "details": {
       "title": "Detalii",
       "relation": "Relație",

@@ -3,6 +3,7 @@ import { DeleteOutlined, InfoCircleOutlined, NodeCollapseOutlined, NodeExpandOut
 import { Flex, Segmented } from 'antd';
 import { useTranslation } from 'react-i18next';
 import Button from '../Button.tsx';
+import GraphSettingsButton from './GraphSettingsButton.tsx';
 import { LAYOUT_KINDS, type LayoutKind } from '../../graph/renderer.ts';
 import { hasRendererChoice, RENDERER_KINDS, type RendererKind } from '../../graph/rendererRegistry.ts';
 
@@ -37,7 +38,7 @@ export interface GraphToolbarProps {
   canRemove?: boolean;
 }
 
-/** The controls over the drawing; it holds no state of its own. */
+/** The controls over the drawing; it holds no state of its own (the settings button writes the account preferences). */
 export default function GraphToolbar(props: GraphToolbarProps) {
   const { t } = useTranslation();
   return (
@@ -93,6 +94,7 @@ export default function GraphToolbar(props: GraphToolbarProps) {
           {t('graph.toolbar.remove')}
         </Button>
       )}
+      <GraphSettingsButton />
     </Flex>
   );
 }

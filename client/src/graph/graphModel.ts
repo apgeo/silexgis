@@ -125,6 +125,7 @@ export class GraphModel {
       type: answer.seed.type,
       id: answer.seed.id ?? '',
       ...(request.category === undefined ? {} : { category: request.category, offset: request.offset ?? 0 }),
+      ...(request.limit === undefined ? {} : { limit: request.limit }),
     }));
   }
 

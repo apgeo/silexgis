@@ -2,7 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GraphNeighbourhood } from '../../api/hooks/types.ts';
 import { count, wireAnswer, wireEdge, wireNode } from '../../graph/graphFixtures.ts';
 
@@ -12,6 +12,7 @@ vi.mock('../../api/hooks/graph.ts', () => ({
 }));
 
 import { getExplorerModel, useExplorerStore } from '../../graph/explorerStore.ts';
+import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import { useGraphExplorer } from './useGraphExplorer.ts';
 
 const S = wireNode('feature', 's', 'Cave S');
@@ -81,5 +82,28 @@ describe('useGraphExplorer racing writers', () => {
       await expanding;
     });
     expect(nodeKeys()).not.toContain(trip.key);
+  });
+});
+
+describe('useGraphExplorer step size', () => {
+  afterEach(() => useUiPrefsStore.getState().releaseAccount());
+
+  it('asks for the chosen size from the next step on, and refreshes each step at the size it was taken', async () => {
+    fetchNeighbourhood.mockReset();
+    fetchNeighbourhood.mockImplementation((_c, params: { id: string }) => Promise.resolve(params.id === 's' ? seedAnswer() : docAnswer()));
+    const { result } = await setup();
+    expect(fetchNeighbourhood.mock.calls.map((c) => c[1])).toEqual([{ type: 'feature', id: 's', limit: 40 }]);
+
+    act(() => useUiPrefsStore.getState().setGraphNeighbourLimit(10));
+    expect(fetchNeighbourhood).toHaveBeenCalledTimes(1);
+    await act(() => result.current.expand(doc.key));
+    expect(fetchNeighbourhood.mock.calls[1][1]).toEqual({ type: 'document', id: 'd', limit: 10 });
+
+    fetchNeighbourhood.mockClear();
+    await act(() => result.current.refresh());
+    expect(fetchNeighbourhood.mock.calls.map((c) => c[1])).toEqual([
+      { type: 'feature', id: 's', limit: 40 },
+      { type: 'document', id: 'd', limit: 10 },
+    ]);
   });
 });

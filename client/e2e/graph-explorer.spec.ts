@@ -206,6 +206,18 @@ test.describe('relations graph', () => {
       await page.getByLabel('Search the graph').fill(`nothing called this ${stamp}`);
       await expect(page.getByTestId('graph-search-count')).toBeVisible();
 
+      // How much one step brings in is a press away, and the next step asks for the chosen number.
+      await page.getByTestId('graph-settings-button').click();
+      await page.getByTestId('graph-neighbour-limit').click();
+      await page.locator('.ant-select-dropdown:visible').getByTitle('100', { exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('graph-settings')).toBeHidden();
+      await listItem(page, network.near).getByTestId('graph-list-select').click();
+      const asked = page.waitForRequest((r) => r.url().includes('/graph/neighbourhood') && r.url().includes(network.near));
+      await page.getByTestId('graph-expand').click();
+      expect(new URL((await asked).url()).searchParams.get('limit')).toBe('100');
+      await expect(listItem(page, network.far)).toBeVisible();
+
       // The details of a chosen item name it and offer its page.
       await listItem(page, network.near).getByTestId('graph-list-select').click();
       await page.getByTestId('graph-details-open-button').click();

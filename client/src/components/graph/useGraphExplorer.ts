@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '../../api/client.ts';
 import { fetchNeighbourhood } from '../../api/hooks/graph.ts';
+import { useUiPrefsStore } from '../../stores/uiPrefsStore.ts';
 import { getExplorerModel, getModelEpoch, useExplorerStore, type ExplorerSeed } from '../../graph/explorerStore.ts';
 import type { GraphNeighbourhood } from '../../api/hooks/types.ts';
 import type { AnswerRequest, NodeKey } from '../../graph/types.ts';
@@ -23,6 +24,12 @@ export interface ExplorerController {
 
 const requestId = (r: { type: string; id: string; category?: string; offset?: number }): string =>
   `${r.type}:${r.id}:${r.category ?? ''}:${r.offset ?? 0}`;
+
+/**
+ * How much one step asks for, read when the step is taken: choosing another size changes the next
+ * step and leaves the graph on screen as it is.
+ */
+const chosenLimit = (): number => useUiPrefsStore.getState().graphNeighbourLimit;
 
 /**
  * Drives the explorer's model from the server: loads the seed's first hop when the seed changes and
@@ -54,10 +61,11 @@ export function useGraphExplorer(seed: ExplorerSeed | null): ExplorerController 
     }
     useExplorerStore.getState().start({ type: seedType, id: seedId });
     setStatus('loading');
-    fetchNeighbourhood(queryClient, { type: seedType, id: seedId }).then(
+    const limit = chosenLimit();
+    fetchNeighbourhood(queryClient, { type: seedType, id: seedId, limit }).then(
       (answer) => {
         if (mine === generation.current) {
-          useExplorerStore.getState().merge(answer);
+          useExplorerStore.getState().merge(answer, { limit });
           setStatus('ready');
         }
       },
@@ -74,10 +82,12 @@ export function useGraphExplorer(seed: ExplorerSeed | null): ExplorerController 
 
   const expand = useCallback(
     async (key: NodeKey, category?: string) => {
-      const request = getExplorerModel().requestFor(key, category);
-      if (request === null) {
+      const next = getExplorerModel().requestFor(key, category);
+      if (next === null) {
         return;
       }
+      const limit = chosenLimit();
+      const request = { ...next, limit };
       const id = requestId(request);
       if (inFlight.current.has(id)) {
         return;
@@ -93,7 +103,8 @@ export function useGraphExplorer(seed: ExplorerSeed | null): ExplorerController 
         // A refresh or a collapse that happened while this was loading replaced the model: the answer
         // belongs to the graph before it and would bring back what was just collapsed.
         if (mine === generation.current && epoch === getModelEpoch()) {
-          const answered: AnswerRequest = request.category === undefined ? {} : { category: request.category, offset: request.offset };
+          const answered: AnswerRequest =
+            request.category === undefined ? { limit } : { category: request.category, offset: request.offset, limit };
           useExplorerStore.getState().merge(answer, answered);
         }
       } catch {
@@ -142,7 +153,8 @@ export function useGraphExplorer(seed: ExplorerSeed | null): ExplorerController 
         useExplorerStore.getState().rebuild(
           all.map((r) => ({
             answer: fresh.get(requestId(r))!,
-            request: r.category === undefined ? {} : { category: r.category, offset: r.offset },
+            request:
+              r.category === undefined ? { limit: r.limit } : { category: r.category, offset: r.offset, limit: r.limit },
           })),
         );
       }

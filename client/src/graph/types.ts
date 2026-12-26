@@ -128,10 +128,15 @@ export interface NeighbourhoodRequest {
   id: string;
   category?: string;
   offset?: number;
+  /** How many top-level items per category; the server's own default when left out. */
+  limit?: number;
 }
 
-/** The request an answer was made for; the model needs it to read `counts` of a paged answer. */
-export type AnswerRequest = Pick<NeighbourhoodRequest, 'category' | 'offset'>;
+/**
+ * The request an answer was made for. The model needs it to read `counts` of a paged answer, and
+ * keeps the limit so that a refresh asks for the same pages even after the person chose another size.
+ */
+export type AnswerRequest = Pick<NeighbourhoodRequest, 'category' | 'offset' | 'limit'>;
 
 /** The state a renderer paints an element in. The model decides it; a renderer never infers it. */
 export type HighlightState = 'selected' | 'neighbour' | 'faded' | 'normal';
