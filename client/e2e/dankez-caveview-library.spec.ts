@@ -164,6 +164,31 @@ test('the second viewer is the library in the page: it draws the survey, its str
       await opened.close();
       continue;
     }
+    if (/^slim toolbar$/i.test(label)) {
+      // The slim toolbar: its More panel, its layers menu and its two tools opened and closed, then
+      // back to the strip — what the request watch at the end covers too.
+      await control.click();
+      const back = strip(page).getByRole('button', { name: 'Back to the small strip', exact: true });
+      await expect(back).toBeVisible();
+      await strip(page).getByRole('button', { name: 'More', exact: true }).click();
+      await expect(surface(page).getByRole('dialog', { name: 'More' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await strip(page).getByRole('button', { name: 'Layers', exact: true }).click();
+      await expect(surface(page).getByRole('menu', { name: 'Layers' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      for (const tool of ['Measure between stations', 'Depth slice']) {
+        const button = strip(page).getByRole('button', { name: tool, exact: true });
+        // On a narrow page the tools are in the More panel instead.
+        if ((await button.count()) === 0) continue;
+        await button.click();
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await button.click();
+      }
+      await test.info().attach('upload page, LochViewer, slim toolbar', { body: await page.screenshot(), contentType: 'image/png' });
+      await back.click();
+      await expect(strip(page).getByRole('button', { name: 'Slim toolbar', exact: true })).toBeVisible();
+      continue;
+    }
     if (/about this viewer/i.test(label)) {
       // What the viewer is: its name and release, and the build's details on a press.
       await control.click();
