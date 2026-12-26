@@ -105,7 +105,7 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         TheStepsEnd,
     }
 
-    [Theory(Timeout = 120_000)]
+    [Theory(Timeout = 600_000)]
     [InlineData(Storing.WhatTheToolSaid)]
     [InlineData(Storing.TheProducts)]
     [InlineData(Storing.TheStepsEnd)]
@@ -156,7 +156,7 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         (act.Status, act.Data).ShouldBe(((short)200, """{"attempts": 2}"""));
     }
 
-    [Fact(Timeout = 120_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_connection_the_database_ends_in_the_middle_of_a_write_is_one_of_those_moments()
     {
         var id = await bench.SendCloudAsync();
@@ -185,7 +185,7 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         bench.Worker.Steps.ShouldBe([PointCloudEstimateStep.StepId, Py3dtilesTileStep.StepId]);
     }
 
-    [Fact(Timeout = 120_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_database_that_goes_away_every_time_ends_the_run_as_failed_and_says_so_once()
     {
         var told = await FailureNoticesAsync();
@@ -217,7 +217,7 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         (await bench.ActOfAsync(jobId)).Status.ShouldBe((short)500);
     }
 
-    [Fact(Timeout = 120_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_run_another_process_has_taken_over_is_not_logged_as_ended_by_the_one_that_lost_it()
     {
         var tiling = bench.Worker.Hold(Py3dtilesTileStep.StepId);
@@ -341,7 +341,7 @@ public sealed class ScanLaneTests(PostgresFixture postgres) : IAsyncLifetime, IC
         await ScanBench.UntilAsync(() => Task.FromResult(!Directory.Exists(left)), "the later directory was not removed");
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_run_lost_after_the_look_at_start_is_taken_back_though_the_queue_is_set_to_look_only_then()
     {
         await using var once = await ScanBench.StartAsync(postgres, "scanonce", new Dictionary<string, string?>

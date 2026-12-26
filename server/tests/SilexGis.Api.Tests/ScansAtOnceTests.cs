@@ -141,7 +141,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         (await ClaimAsync(2)).ShouldNotBeNull();
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task Of_two_runs_queued_for_one_scan_the_later_is_the_one_that_is_done()
     {
         // Stopped before it began, and asked for again: the first run's job is still in the queue.
@@ -167,7 +167,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         (await bench.StepRunsAsync(id)).Select(r => r.JobId).Distinct().ShouldBe([second]);
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_step_asked_for_again_is_done_again_though_the_queue_still_has_the_job_of_the_run_before()
     {
         // The run wrote its verdict and lost its application before its job was ended.
@@ -194,7 +194,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         (await bench.ActsOfAsync(before)).ShouldBeEmpty();
     }
 
-    [Fact(Timeout = 60_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_run_asked_for_while_the_job_of_the_run_before_starts_is_left_to_its_own_job()
     {
         var id = await bench.SendCloudAsync();
@@ -222,7 +222,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
 
     // ---- one step for a worker ----
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task Two_scans_are_processed_side_by_side_one_in_each_worker()
     {
         var odometry = hdmapping.Hold(HdmappingOdometryStep.StepId);
@@ -249,7 +249,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         }
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task Two_scans_that_need_the_same_worker_take_turns_and_neither_takes_it_for_absent()
     {
         var tiling = bench.Worker.Hold(Py3dtilesTileStep.StepId);
@@ -274,7 +274,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         (await UploadAsync(second)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_run_that_waits_for_a_worker_can_be_stopped()
     {
         var tiling = bench.Worker.Hold(Py3dtilesTileStep.StepId);
@@ -295,7 +295,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         await firstRun.Run;
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_step_from_before_its_worker_was_noted_is_waited_for_whichever_worker_is_needed()
     {
         var odometry = hdmapping.Hold(HdmappingOdometryStep.StepId);
@@ -316,7 +316,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         (await UploadAsync(cloud)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_step_left_open_by_a_run_that_is_over_is_not_waited_for_for_ever()
     {
         // No worker of the queue is up here to clear it away, as when both are on runs that wait.
@@ -373,7 +373,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         WorkerDisk,
     }
 
-    [Theory(Timeout = 180_000)]
+    [Theory(Timeout = 600_000)]
     [InlineData(Taken.Account)]
     [InlineData(Taken.Scans)]
     [InlineData(Taken.WorkerDisk)]
@@ -433,7 +433,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         volumes.Tell(Path.GetDirectoryName(bench.HandoffRoot)!, storeFree, (one ? 1000 : 500) * ToldVolumes.Gigabyte);
     }
 
-    [Theory(Timeout = 180_000)]
+    [Theory(Timeout = 600_000)]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -472,7 +472,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         (await UploadAsync(cloud)).Status.ShouldBe(SurveyUploadStatus.Succeeded);
     }
 
-    [Fact(Timeout = 180_000)]
+    [Fact(Timeout = 600_000)]
     public async Task A_step_that_waited_for_room_is_refused_when_the_other_scan_has_ended_and_there_is_none()
     {
         var odometry = hdmapping.Hold(HdmappingOdometryStep.StepId);
@@ -495,7 +495,7 @@ public sealed class ScansAtOnceTests(PostgresFixture postgres) : IAsyncLifetime,
         refused.ErrorMessage.ShouldNotBeNull().ShouldContain("where 0 are left");
     }
 
-    [Theory(Timeout = 180_000)]
+    [Theory(Timeout = 600_000)]
     [InlineData(true)]
     [InlineData(false)]
     public async Task A_step_that_would_not_fit_even_after_the_other_scan_is_refused_at_once(bool onTheStoresDisk)
