@@ -64,6 +64,18 @@ client/public/caveview/. Used on demand by the embedded 3D viewer.
   Provenance: client/public/caveview/README.md
 
 --------------------------------------------------------------------------------
+CesiumJS
+--------------------------------------------------------------------------------
+The globe and 3D engine behind the geographic 3D scene. Not vendored: the client's
+build takes the cesium npm package and puts its code, workers, styles and assets
+into the built client, and so into the client image. Unmodified.
+
+  Source:    https://github.com/CesiumGS/cesium
+  License:   Apache-2.0, Copyright 2011-2026 CesiumJS Contributors —
+             https://github.com/CesiumGS/cesium/blob/main/LICENSE.md, which also
+             lists the third-party works CesiumJS itself contains
+
+--------------------------------------------------------------------------------
 karstnet reference networks
 --------------------------------------------------------------------------------
 Two published example karst networks (the Huttes and Sakany .dat files under
