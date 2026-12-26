@@ -286,6 +286,12 @@ configurată. Pagina Relief arată atunci un avertisment deasupra listei, care n
 suprascrisă și setarea; generarea aleasă se desenează după ce setarea este scoasă și aplicația
 repornită.
 
+**Telefoanele pot copia o generare încheiată.** Aplicația SpeleoLoc află ce generări există, cu
+dreptunghiul, mențiunea sursei și licența lor, și poate păstra dalele pătratelor alese de un speolog pentru
+propria vedere 3D din subteran. Este vorba de orice generare încheiată, nu doar de cea desenată; o adresă
+de relief numită în configurație nu este oferită. Ștergerea unei generări o scoate din această listă și nu
+atinge ce a copiat deja un telefon.
+
 **Pagina avertizează și atunci când relieful desenat nu poartă nicio mențiune a sursei.** Datele
 de altitudine trebuie aproape întotdeauna creditate — Copernicus și majoritatea celorlalte modele
 gratuite o cer — iar scena arată mențiunea pe care o poartă relieful desenat, deci un relief fără

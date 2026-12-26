@@ -312,6 +312,34 @@ public static class TerrainPyramidCheck
         return kept.Count == 0 ? null : string.Join("; ", kept);
     }
 
+    /// <summary>
+    /// The one statement of the terms a pyramid's data is held under, from every source that went
+    /// into it.
+    /// </summary>
+    /// <remarks>
+    /// One text when every source is held under the same terms. Otherwise each text is said of the
+    /// credit it belongs to, and a source that states none is left out by name: a bare list would
+    /// let the terms of one dataset be read as the terms of another.
+    /// </remarks>
+    public static string? LicenceFrom(IEnumerable<(string? Attribution, string? Licence)> sources)
+    {
+        var stated = sources
+            .Select(s => (Credit: s.Attribution?.Trim() ?? string.Empty, Terms: s.Licence?.Trim() ?? string.Empty))
+            .Distinct()
+            .ToList();
+        var terms = stated.Select(s => s.Terms).Distinct(StringComparer.Ordinal).ToList();
+
+        if (terms.Count <= 1)
+        {
+            return terms.Count == 0 || terms[0].Length == 0 ? null : terms[0];
+        }
+
+        return string.Join(
+            "; ",
+            stated.Where(s => s.Terms.Length > 0)
+                .Select(s => s.Credit.Length == 0 ? s.Terms : $"{s.Credit}: {s.Terms}"));
+    }
+
     private static bool LooksLikeMesh(ReadOnlySpan<byte> head, long sizeBytes)
     {
         for (var offset = 0; offset < 24; offset += 8)

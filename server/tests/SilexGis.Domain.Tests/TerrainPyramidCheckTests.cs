@@ -215,6 +215,23 @@ public class TerrainPyramidCheckTests
     }
 
     [Fact]
+    public void One_licence_is_said_once_and_different_ones_each_of_their_own_credit()
+    {
+        TerrainPyramidCheck.LicenceFrom([("Copernicus DEM", "Free"), ("A county survey", " Free ")])
+            .ShouldBe("Free");
+
+        TerrainPyramidCheck.LicenceFrom([("Copernicus DEM", "Free"), ("A county survey", "CC BY 4.0"), ("Copernicus DEM", "Free")])
+            .ShouldBe("Copernicus DEM: Free; A county survey: CC BY 4.0");
+
+        // A source that states no terms is not covered by the terms of the one beside it.
+        TerrainPyramidCheck.LicenceFrom([("Copernicus DEM", "Free"), ("A county survey", null)])
+            .ShouldBe("Copernicus DEM: Free");
+
+        TerrainPyramidCheck.LicenceFrom([]).ShouldBeNull();
+        TerrainPyramidCheck.LicenceFrom([("A county survey", "  ")]).ShouldBeNull();
+    }
+
+    [Fact]
     public void The_tile_makers_own_filler_is_told_apart_from_a_real_line()
     {
         TerrainPyramidCheck.IsFiller("insert attribution here").ShouldBeTrue();

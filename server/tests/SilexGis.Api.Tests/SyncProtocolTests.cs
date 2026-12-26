@@ -82,7 +82,7 @@ public sealed class SyncProtocolTests : IAsyncLifetime, IDisposable, IClassFixtu
         // Counted exactly, per prefix, so a route that drops out of the walk — a prefix changed, a
         // group mapped somewhere else — fails here rather than leaving the walk below to prove
         // less than it claims. A route added on purpose raises the count with it.
-        routes.Count(r => r.RoutePattern.RawText!.StartsWith("/api/v1/sync", StringComparison.Ordinal)).ShouldBe(15);
+        routes.Count(r => r.RoutePattern.RawText!.StartsWith("/api/v1/sync", StringComparison.Ordinal)).ShouldBe(16);
         routes.Count(r => r.RoutePattern.RawText!.StartsWith("/api/v1/phone-users", StringComparison.Ordinal)).ShouldBe(3);
         routes.Count(r => r.RoutePattern.RawText!.StartsWith("/api/v1/files/uploads", StringComparison.Ordinal)).ShouldBe(5);
 

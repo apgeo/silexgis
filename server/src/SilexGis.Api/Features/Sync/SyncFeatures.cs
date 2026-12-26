@@ -78,19 +78,31 @@ public static class SyncFeatures
     public const string People = "people";
 
     /// <summary>
+    /// The grounds a phone may keep for its 3D view (<c>GET /sync/terrain</c>). Announced only while
+    /// this installation has one to name.
+    /// </summary>
+    public const string TerrainGround = "terrainGround";
+
+    /// <summary>
     /// The parts answered to one request: the unconditional ones, in their fixed order, followed by
-    /// each switchable part the installation has switched on and this caller may use.
+    /// each part the installation has switched on, or has something to serve for, and this caller
+    /// may use.
     /// </summary>
     /// <remarks>
-    /// The settings are read for every call and never cached beside the list, so switching a part
-    /// off takes it out of the next capabilities answer.
+    /// Both are read for every call and never cached beside the list, so switching a part off, or
+    /// deleting the last ground, takes it out of the next capabilities answer.
     /// </remarks>
-    public static IReadOnlyList<string> Answered(SyncSettings settings, AccessContext ctx)
+    public static IReadOnlyList<string> Answered(SyncSettings settings, AccessContext ctx, bool hasGround)
     {
         List<string> parts = [.. Unconditional];
         if (settings.PeopleDirectoryEnabled && CaverDirectory.MayReadPeople(ctx))
         {
             parts.Add(People);
+        }
+
+        if (hasGround)
+        {
+            parts.Add(TerrainGround);
         }
 
         return parts;

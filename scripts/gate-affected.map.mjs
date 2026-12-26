@@ -494,6 +494,8 @@ export const groups = {
     'PlacePointWriteTests',
     // The line plots of a set's caves for phones, and the places phones map to their stations.
     'SyncSurveyModelTests', 'PlaceStationTests',
+    // The grounds a phone may copy: the list, and when the part is announced.
+    'SyncTerrainTests',
     // An upload names its batch on every history row it writes.
     'ChangeAttributionTests',
     // An upload is taken back out of that history: created, edited and deleted rows alike.
@@ -716,7 +718,7 @@ export const groups = {
     'TerrainBuildCancelRetryTests', 'TerrainInPlaceSourceTests',
     'TerrainBuildExtendTests', 'TerrainBuildHeightTests', 'TerrainContourTests', 'TerrainBuildPipelineTests', 'TerrainCellFetchTests',
     'TerrainDerivativeApiTests', 'TerrainDerivativeRegistryTests', 'TerrainDerivativeTests',
-    'TerrainMapConfigTests', 'TerrainOptionsTests', 'TerrainPipelineRegistrationTests',
+    'TerrainMapConfigTests', 'SyncTerrainTests', 'TerrainOptionsTests', 'TerrainPipelineRegistrationTests',
     'TerrainPreparePhaseTests', 'AreaTerrainStatisticsTests', 'TerrainProbeTests', 'TerrainProfileTests', 'TerrainPublishPhaseTests',
     'TerrainRasterIndexTests', 'TerrainRasterPreparationTests', 'TerrainRasterTokenServiceTests', 'TerrainSourceTests',
     'TerrainTileUploadTests', 'TerrainUploadSweepTests', 'TerrainValidatePhaseTests',

@@ -141,7 +141,7 @@ internal static class TerrainSourceResolver
 
         // Never offered as its own fallback: an installation that configured the very address a
         // build is published at would otherwise be told to retry the address that just failed.
-        return configured is null || configured.Url == built.Url
+        return options.LeavesTheChoiceTo(built.Url)
             ? new TerrainSources(built, null, drawable)
             : new TerrainSources(configured, built, drawable);
     }

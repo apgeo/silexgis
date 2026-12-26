@@ -40,6 +40,23 @@ So: read the version to know whether you still work, and read `features` to know
 
 ---
 
+## 2026-12-26 — the installation's ground, for a phone to keep
+
+**Contract version: still 1. A build pinned to version 1 keeps working.** One new route, announced in
+`features` as **`terrainGround`**, and only while the installation has ground of its own.
+
+- **`GET /api/v1/sync/terrain`** (`syncTerrain`) answers `{ grounds: [{ id, url, version, bounds, maxLevel?,
+  attribution?, licence?, surveyHeightOffsetM, isDrawn }] }`, the whole list, to any signed-in account.
+- **The tiles are plain files under `url`**, read without signing in: `layer.json` and
+  `{level}/{column}/{row}.terrain`, geographic, rows from the south, `404` for one that is not there.
+- **The files behind an `id` never change.** Ground made again is a new entry.
+
+Described in `docs/speleoloc-sync/01-protocol.md` §17.
+
+Recorded exchanges added in this entry: `33-terrain`. Everything else is byte-for-byte unchanged.
+
+Codes: none new.
+
 ## 2026-12-26 — a survey model says how its file is placed in the world
 
 **Contract version: still 1. A build pinned to version 1 keeps working.** One optional member is added to

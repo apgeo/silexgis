@@ -16,7 +16,7 @@ a separate piece of work, done in the application's own repository.**
 it, and what does not, is in `01-protocol.md`; what has changed is in
 `../../contract/speleoloc-sync/v1/CHANGELOG.md`. Everything the second phase added is additive and
 is announced in the capabilities answer's `features` — `documents`, `documentUpload`, `trips`,
-`reviews`, `rasters`, `surveyModels`, `surveyModelPlacement` and, while the installation has its people directory on, `people` — so a build
+`reviews`, `rasters`, `surveyModels`, `surveyModelPlacement` and, while the installation has them to offer, `people` and `terrainGround` — so a build
 pinned to version 1 that reads only `download` and `upload` keeps working unchanged. The one new
 behaviour a client must understand is opted into rather than imposed: an upload naming
 `clientFeatures: ["held"]` may get rows back `held` for a reviewer (`01-protocol.md` §14).
@@ -82,7 +82,7 @@ and holds none of the recordings from `17-` on, nor the three newer ones under `
 
 | Document | The question it answers |
 |---|---|
-| `01-protocol.md` | The wire. Capabilities and versioning, sync sets, the paged download and its cursor, tombstones, the feature row, the settings document, and writing rows back with per-row arbitration (§1–§10); then the second phase's streams and upload sections — photos and documents (§11), people (§12), trip recordings (§13), the review hold (§14) and raster maps (§15). **Start here.** |
+| `01-protocol.md` | The wire. Capabilities and versioning, sync sets, the paged download and its cursor, tombstones, the feature row, the settings document, and writing rows back with per-row arbitration (§1–§10); then the second phase's streams and upload sections — photos and documents (§11), people (§12), trip recordings (§13), the review hold (§14), raster maps (§15), survey models (§16) and the installation's ground (§17). **Start here.** |
 | `02-field-mapping.md` | Which SpeleoLoc record becomes which SilexGIS record, which fields carry across, and what may never be sent — files, people, trips and raster maps included. |
 | `03-auth.md` | Signing in, with real recorded exchanges: the cookie, the authorization request, the token exchange, two-factor, refresh lifetimes, and the five things a client author gets wrong. |
 | `04-errors.md` | Every failure this surface can answer with — whole-request refusals and the per-row codes inside a 200 — what each means, and the point of the document: the one action from a closed set that the client is supposed to take. |

@@ -9,6 +9,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Terrain;
 
 namespace SilexGis.Api.Features.Sync;
 
@@ -78,6 +79,7 @@ public static class SyncEndpoints
         sets.MapSyncSurveyModelEndpoints();
         sync.MapSyncFileLinkEndpoints();
         sync.MapSyncPeopleEndpoints();
+        sync.MapSyncTerrainEndpoints();
         api.MapSyncPhoneUserEndpoints();
 
         return api;
@@ -86,6 +88,8 @@ public static class SyncEndpoints
     private static async Task<Results<Ok<SyncCapabilitiesDto>, UnauthorizedHttpResult>> CapabilitiesAsync(
         IOptions<SyncOptions> options,
         IAppSettingsService settings,
+        SilexGisDbContext db,
+        TerrainWorkspace workspace,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
     {
@@ -102,7 +106,8 @@ public static class SyncEndpoints
             ContractVersion,
             options.Value.ResolvedPageSizeMax,
             options.Value.ResolvedUploadRowsMax,
-            SyncFeatures.Answered(await settings.GetSyncAsync(ct), ctx)));
+            SyncFeatures.Answered(
+                await settings.GetSyncAsync(ct), ctx, await SyncTerrainEndpoints.AnyAsync(db, workspace, ct))));
     }
 
     private static async Task<Results<Ok<List<SyncSetDto>>, UnauthorizedHttpResult>> ListAsync(

@@ -75,6 +75,13 @@ public sealed class TerrainOptions
     }
 
     /// <summary>
+    /// Whether the scene is left to draw the build chosen inside the application, published at
+    /// <paramref name="builtUrl"/>: nothing is configured, or what is configured is that very build.
+    /// A configured pyramid otherwise wins over any choice.
+    /// </summary>
+    public bool LeavesTheChoiceTo(string builtUrl) => !IsConfigured || ResolvedUrl == builtUrl;
+
+    /// <summary>
     /// Metres to add to a surveyed altitude before drawing it against this source's ground.
     /// Resolved here so that the sign lives in one place and the client is handed an answer
     /// rather than a datum it could interpret backwards.

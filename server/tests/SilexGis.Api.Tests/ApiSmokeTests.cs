@@ -190,6 +190,7 @@ public sealed class ApiSmokeTests : IDisposable, IClassFixture<PostgresFixture>
                 "syncReplaceSet", "syncDeleteSet", "syncDownload", "syncUpload",
                 "syncDocuments", "syncFileLinks", "syncPeople", "syncTrips", "syncReviews", "syncRasters",
                 "syncSurveyModels",
+                "syncTerrain",
             ],
             ignoreOrder: true);
     }

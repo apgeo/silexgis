@@ -23,8 +23,8 @@
   "notCovered": [
     "manifest.json"
   ],
-  "fileCount": 86,
-  "digest": "63a24c2cba6b39042161232670b41a0d0a2445595b6e809940895d00fc86f17c",
+  "fileCount": 88,
+  "digest": "7fdf9f745e5290eb06c058a7d78137358738a8745b3daccf2aae7822d08cb79b",
   "files": {
     "07-download-first-page/request.txt": {
       "bytes": 37,
@@ -362,13 +362,21 @@
       "bytes": 477,
       "sha256": "1b2182c5a5491742c052d8d3f48fd10b2a5e3b7876fa398d99c88e45e0a2c349"
     },
+    "33-terrain/request.txt": {
+      "bytes": 25,
+      "sha256": "7b6860f9b8933aa1db61be0144f0c4561eacd2495cad39f616e15cb033f0acaa"
+    },
+    "33-terrain/response.json": {
+      "bytes": 886,
+      "sha256": "a9f060dbc8d25426b5e8b88bb9990ae296b5f3e8d11f759d944c1b1f6bfc727a"
+    },
     "CHANGELOG.md": {
-      "bytes": 37592,
-      "sha256": "12469f7306a3341449a2e51e12f415face8c46fe7cf67553a6211465dcf49a0a"
+      "bytes": 38507,
+      "sha256": "4c99ce8f74da0e7ddd0d29fa75ccbcbae4b1caeb45c89987892228560d726219"
     },
     "README.md": {
-      "bytes": 14437,
-      "sha256": "f77a35b1bfb088d0913f00b813571718e00b6564cb098c1ba472662eea2d646f"
+      "bytes": 14701,
+      "sha256": "6e5c1db34568ec0e32300507e804f72cf7af47a89733e29cd4fa0e79d4639e4d"
     }
   }
 }

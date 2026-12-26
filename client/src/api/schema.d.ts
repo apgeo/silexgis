@@ -9917,6 +9917,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sync/terrain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The grounds of this installation whose tiles a phone may copy. */
+        get: operations["syncTerrain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sync/sets": {
         parameters: {
             query?: never;
@@ -22466,6 +22483,23 @@ export interface components {
             placeStationTombstones: components["schemas"]["SyncDeletedRowDto"][];
             nextCursor: null | string;
             hasMore: boolean;
+        };
+        SyncTerrainDto: {
+            grounds: components["schemas"]["SyncTerrainGroundDto"][];
+        };
+        SyncTerrainGroundDto: {
+            /** Format: uuid */
+            id: string;
+            url: string;
+            version: string;
+            bounds: number[];
+            /** Format: int32 */
+            maxLevel: null | number;
+            attribution: null | string;
+            licence: null | string;
+            /** Format: double */
+            surveyHeightOffsetM: number;
+            isDrawn: boolean;
         };
         SyncTombstoneDto: {
             /** Format: uuid */
@@ -53039,6 +53073,35 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    syncTerrain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncTerrainDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

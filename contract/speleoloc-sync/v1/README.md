@@ -79,6 +79,7 @@ Two consequences worth stating, because they are easy to misread:
 | `29-files-upload-status` | Asking about a transfer after a dropped connection or before sending the row that needs it: `receivedBytes`, `stagedForSync`, `stagedAt`, `sha256` and `expiresAt` |
 | `31-survey-models-first-page` | The survey-models stream for a member who may see one cave exactly and not the other: that cave's two line plots (one `lox`, current; one `3d`), and a tombstone for the other cave's model — withheld, so the phone drops it. Its wall mesh is not listed. One place mapped to a station of the `lox` model rides along in `placeStations` |
 | `32-upload-place-stations` | An upload of two place-to-station mappings: one at a station of a server model (`surveyModelId`), one at the far end of a splay from a station of a survey file the phone uploaded (`documentId`, `splay`). Only the request line is recorded; the answer is the per-item shape of `rows` |
+| `33-terrain` | The grounds a phone may copy tiles of, newest first: one grown from the other, so its `bounds` hold both and its `licence` names each source's own terms, and drawn by the installation's own 3D view; and the first one, whose tiles reach level 13 |
 
 A refusal is recorded with a `status.txt` beside its body, holding the status line. A successful
 exchange has no such file: its status is 200 by construction, and a file saying so on every case

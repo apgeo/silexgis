@@ -282,6 +282,11 @@ pyramid instead. The Terrain page then shows a warning above the list naming the
 and the setting; the chosen build is drawn once that setting is removed and the application
 restarted.
 
+**Phones may copy a finished build.** The SpeleoLoc app is told which builds there are, with their
+rectangle, credit and licence, and can keep the tiles of the squares a caver picks for its own 3D view
+underground. This covers every finished build, not only the one being drawn; a terrain address named in the
+configuration is not offered. Deleting a build takes it off that list, and leaves alone what a phone already copied.
+
 **The page also warns when the terrain being drawn carries no credit.** Elevation data almost
 always has to be credited — Copernicus and most other free models require it — and the scene shows
 whatever credit the drawn terrain carries, so terrain with none is drawn with nothing beside it and

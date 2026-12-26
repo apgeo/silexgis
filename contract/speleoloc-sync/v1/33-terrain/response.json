@@ -1,0 +1,36 @@
+{
+  "grounds": [
+    {
+      "id": "<extended-ground>",
+      "url": "/terrain/builds/<extended-ground-address>/",
+      "version": "1.1.0-bbbbbbbbbbbb",
+      "bounds": [
+        22,
+        45,
+        23.2,
+        46.1
+      ],
+      "maxLevel": 15,
+      "attribution": "Invented region model; Invented valley survey",
+      "licence": "Invented region model: Free for any use, with attribution.; Invented valley survey: CC BY 4.0",
+      "surveyHeightOffsetM": 41.5,
+      "isDrawn": true
+    },
+    {
+      "id": "<ground>",
+      "url": "/terrain/builds/<ground-address>/",
+      "version": "1.1.0-aaaaaaaaaaaa",
+      "bounds": [
+        22,
+        45,
+        23,
+        46
+      ],
+      "maxLevel": 13,
+      "attribution": "Invented region model",
+      "licence": "Free for any use, with attribution.",
+      "surveyHeightOffsetM": 0,
+      "isDrawn": false
+    }
+  ]
+}

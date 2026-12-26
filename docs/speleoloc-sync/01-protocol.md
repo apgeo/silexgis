@@ -30,7 +30,7 @@ Authorization: Bearer <token>
   "contractVersion": 1,
   "pageSizeMax": 500,
   "uploadRowsMax": 500,
-  "features": ["download", "upload", "documents", "documentUpload", "trips", "reviews", "rasters", "surveyModels", "surveyModelPlacement", "people"]
+  "features": ["download", "upload", "documents", "documentUpload", "trips", "reviews", "rasters", "surveyModels", "surveyModelPlacement", "people", "terrainGround"]
 }
 ```
 
@@ -53,8 +53,10 @@ staged bytes through the transfer routes, and the upload's `documents` and `docu
 answered `held` to a device that opts in with `clientFeatures: ["held"]`;
 `people` means the people directory and the upload's `people` section of
   section 12 are, which an installation can switch off and which is named only to an account that
-  may be told who people are. The list is worked out for each request, not fixed for the build: a part an
-  installation can switch off is named only while it is on, so read it from the answer every time
+  may be told who people are;
+`terrainGround` means this installation has ground a phone may copy for its 3D view, and names it at the
+  route of section 17. It is absent while there is none. The list is worked out for each request, not fixed for the build: a part an
+  installation can switch off, or has nothing to serve for, is named only while it is there, so read it from the answer every time
   rather than once per build. A name a device does not recognise is ignored.
 
 Ask this first, once per server, and keep the answer. It is also the cheapest place to discover that
@@ -676,6 +678,7 @@ The second set of parts (§§11–15) is recorded from `17-` upward:
 | `23-people` | The people directory: clubmates and the caller, names only, and the caller's links (§12) |
 | `24-trips-first-page` | A club recording as another member is handed it, the scan at a place it may not see left out without a word (§13) |
 | `25-rasters-first-page` | A raster map with the one pin a member may see; the pin on a protected place is absent (§15) |
+| `33-terrain` | Two grounds, one of them grown from the other and drawn by the installation's own 3D view (§17) |
 
 The pictures these exchanges upload are generated, so their hash is replaced by `<sha256>` in the
 recordings, and an optional `sizeBytes` is left out of what goes up: both are the imaging library's,
@@ -712,7 +715,7 @@ generates code from it:
   call whose purpose is to obtain one. No sync route is on that allow-list.
 - **Every operation is named.** The sync names are `syncCapabilities`, `syncListSets`,
   `syncCreateSet`, `syncGetSet`, `syncReplaceSet`, `syncDeleteSet`, `syncDownload`,
-  `syncUpload`, `syncDocuments`, `syncFileLinks`, `syncPeople` and `syncTrips`; they are chosen deliberately, are pinned by the server's own tests, and are part of
+  `syncUpload`, `syncDocuments`, `syncFileLinks`, `syncPeople`, `syncTrips` and `syncTerrain`; they are chosen deliberately, are pinned by the server's own tests, and are part of
   the contract. Every other operation on the server is named too, after the code that handles it,
   so a generated client no longer invents a name from a path — but only the sync names are
   promised not to move.
@@ -1894,3 +1897,78 @@ and the `placeStations` section are served. A device that does not see the name 
 the server had it holds a cursor past its models: when it first sees the name, it reads the stream once
 from the beginning. Models read before the server kept the values still come without one then, and come
 again, with a new revision, when the server reads them again.
+
+## 17. The installation's ground
+
+An installation can bake elevation models of its own for its 3D view. A phone may copy their tiles and
+draw them without a network. This part names them; the tiles are plain files the web server hands out.
+
+`features` names **`terrainGround`** only while there is at least one ground to copy. Baking one is an
+administrator's act, and many installations have none: a device then uses whatever other source it has.
+
+### 17.1 The list
+
+```
+GET /api/v1/sync/terrain
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "grounds": [
+    { "id": "…", "url": "/terrain/builds/…/", "version": "1.1.0-0123456789ab",
+      "bounds": [22.0, 45.0, 24.0, 46.0], "maxLevel": 13,
+      "attribution": "…", "licence": "…", "surveyHeightOffsetM": 0, "isDrawn": true }
+  ]
+}
+```
+
+- The answer is **the whole list**, newest first, for any signed-in account. There is no cursor. With no
+  ground it is an empty list, not an error.
+- **`url`** is relative to the installation's address (the one in front of `/api`) and ends in a slash.
+  Take it from the answer; do not build it.
+- **`version`** comes from the tiles themselves and differs whenever any tile does. A ground made again or
+  added to is a **new entry with its own `id` and `url`**; the files behind an `id` do not change. So a
+  copied square is out of date when its `id` is no longer listed, or is listed with another `version`.
+  A ground that has gone from the list is no longer served; what the phone already holds stays usable.
+- **`bounds`** is west, south, east, north in WGS 84 degrees: the rectangle around the ground, for choosing.
+  It may hold gaps. If a ground grew from one that has since been deleted, the part it took over can lie
+  outside `bounds`. Which tiles exist is said by `layer.json` (17.2), and that is what decides.
+- **`maxLevel`** is the deepest level the tiles reach **anywhere** in the ground; one part may stop sooner.
+  It is absent for a ground made before the server recorded it. For one square, read `layer.json`.
+- **`attribution`** and **`licence`** are plain text to be shown with the ground. Each is absent when the
+  administrator gave none. Where the sources are under different terms, `licence` says each of its own source.
+- **`surveyHeightOffsetM`** is added to a surveyed altitude (metres above sea level) before drawing it
+  against this ground. It is 0 for ground measured from sea level.
+- **`isDrawn`** marks the ground the installation's own 3D view draws when nobody chooses. At most one has
+  it, and none has it where the operator mounted a ground of their own. That mounted ground is not listed:
+  the server cannot say its version, its extent or its terms.
+
+### 17.2 The files
+
+| Address, under `url` | What it is |
+|---|---|
+| `layer.json` | The manifest. `available[level]` lists the rectangles of tiles there are at each level, by column and row |
+| `{level}/{column}/{row}.terrain` | One tile, in the quantized-mesh format |
+
+- **Geographic tiles in TMS order**: two columns and one row at level 0, and rows counted **from the south**.
+- **No sign-in is needed** to read them, and no token should be sent. An installation may put its whole
+  site behind something of its own; then they are refused like everything else.
+- **A tile that is not there is a `404`**, never the application's page. The manifest can name a tile that
+  has no file: draw the tile above it instead, and do not try again.
+- **Decode by the answer's own `Content-Encoding`.** Tiles are normally sent as they are, without one; an
+  installation may keep compressed copies beside them, and then sends `gzip` to a client that accepts it.
+  Do not assume either.
+- **`?v=` is not needed.** The manifest's address template carries it for browsers' caches. The web server
+  ignores it.
+- Tiles may be cached for a week; `layer.json` is to be asked for afresh.
+
+### 17.3 Load
+
+Nothing SilexGIS ships limits how often these files are read: they never reach the application, and its
+own limits do not cover them. A square of about 340 small files, four at a time, when a caver asks for it,
+is fine. An operator's own proxy may limit; on `429` or `503` wait, as long as `Retry-After` says when it is
+there, and go on from the tile reached. There is no packed file for a square.
+
+The development server of `07-dev-server.md` has no ground and no web server in front, so it announces no
+`terrainGround`. Test against `33-terrain` and files of your own.
