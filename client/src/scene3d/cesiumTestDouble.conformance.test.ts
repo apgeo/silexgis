@@ -216,6 +216,14 @@ describe('the engine stand-in against the real library', () => {
     expect(new fake.PerspectiveFrustum().near).toBe(new Real().near);
   });
 
+  it('starts the ground at the library default detail and tile cache', () => {
+    const Real = real.Globe as new () => { maximumScreenSpaceError: number; tileCacheSize: number };
+    const actual = new Real();
+    const { globe } = new fake.CesiumWidget(document.createElement('div')).scene;
+    expect(globe.maximumScreenSpaceError).toBe(actual.maximumScreenSpaceError);
+    expect(globe.tileCacheSize).toBe(actual.tileCacheSize);
+  });
+
   it('declares the enumeration values the scene module branches on', () => {
     for (const name of ['HeightReference', 'VerticalOrigin', 'ScreenSpaceEventType'] as const) {
       const actual = real[name] as Loose;

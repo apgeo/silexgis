@@ -29,8 +29,8 @@ import type { Scene3DContextLossState } from './contextLoss.ts';
 // Members are grouped so that an implementation can honestly declare which groups it satisfies.
 // `Scene3DCore` names the groups something really provides, and today that is all of them:
 // lifecycle, imagery, camera, coordinates, picking, vector sources, the ground surface, its
-// elevation, how much taller than true the scene is drawn, loaded models, and a picture of what
-// is drawn.
+// elevation, how much taller than true the scene is drawn, loaded models, a picture of what is
+// drawn, and the machine it is drawn on.
 
 /** A position on the globe: degrees, plus metres above the WGS84 ellipsoid. */
 export interface Scene3DPosition {
@@ -90,6 +90,12 @@ export interface Scene3DXyzImagery extends Scene3DImageryCommon {
   kind?: 'xyz';
   /** Tile URL with `{z}`/`{x}`/`{y}` placeholders, exactly as the layer catalog stores it. */
   urlTemplate: string;
+  /**
+   * The ground the tiles cover; absent means the whole world. No tile that lies wholly outside it
+   * is asked for, which is what a set of tiles cut for one area needs. The lowest layer of the
+   * stack still colours the rest of the globe, with the pixels along its own edge drawn out.
+   */
+  bounds?: Scene3DBounds;
 }
 
 export interface Scene3DWmsImagery extends Scene3DImageryCommon {
@@ -251,6 +257,12 @@ export interface Scene3DLifecycle {
   /**
    * Tells the scene that a rebuild has drawn successfully, which is what arms the next recovery.
    * Without it a scene that recovered cleanly would refuse to recover from a later, unrelated loss.
+   *
+   * Not to be called for a rebuild during which a second loss was reported as `lost`: that scene is
+   * dead, and calling it recovered tells the viewer it works and lets the next loss start the
+   * rebuilding over again. A host that waits for the rebuilt scene to settle before reporting has
+   * to check, once the wait is over, that no `lost` arrived in the meantime — a dead scene can
+   * look settled.
    */
   reportContextRecovered(): void;
 }
@@ -1078,6 +1090,55 @@ export interface Scene3DCapture {
   endCapture(): void;
 }
 
+// ---- the machine it runs on ----------------------------------------------------
+
+/** What the browser gave the scene to draw with. */
+export interface Scene3DGraphics {
+  webglVersion: 1 | 2;
+  /**
+   * The graphics card or software renderer, in the browser's own words. A browser may shorten or
+   * generalise it, so it is for a person to read and never for code to branch on.
+   */
+  renderer: string;
+}
+
+/**
+ * How much the ground asks of the machine: how coarse it may be drawn and how much of it is kept.
+ * A member left out, or given something that is not a usable number, is at the scene's own setting.
+ */
+export interface Scene3DGroundDetail {
+  /**
+   * How far, in pixels, the drawn ground may be from its finest form before finer tiles are
+   * fetched. More than 0; a larger number is coarser ground, fewer tiles and less memory.
+   */
+  maximumScreenSpaceError?: number;
+  /**
+   * How many ground tiles may be held in all, 0 or more, though never fewer than the view needs.
+   * Fewer take less memory and are fetched again when the camera comes back. Tiles over the number
+   * go the next time others are loaded, not at the moment it is set.
+   */
+  tileCacheSize?: number;
+}
+
+/** What the scene was given to draw with, and how much of it the ground may take. */
+export interface Scene3DMachine {
+  /**
+   * Which graphics the scene is drawing with, for a diagnostics screen or a problem report.
+   *
+   * Undefined when the scene can no longer say: it has been destroyed, or its graphics context was
+   * lost, before anyone asked. An answer given once is kept, so a host that wants it in a report
+   * about a lost context asks while the scene is still drawing.
+   */
+  getGraphics(): Scene3DGraphics | undefined;
+  /**
+   * Trades the look of the ground against memory and tiles fetched, for a device that is short of
+   * either; undefined puts the scene's own settings back. Each call states the whole of it, so a
+   * member left out does not keep what an earlier call gave it. A scene rebuilt after a lost
+   * graphics context starts at its own settings again.
+   */
+  setGroundDetail(detail: Scene3DGroundDetail | undefined): void;
+}
+
 // ---- the whole surface, and the part that exists today -----------------------
 
 /** Everything a fully featured 3D scene owes the application. */
@@ -1093,7 +1154,8 @@ export interface Scene3DEngine
     Scene3DVerticalExaggeration,
     Scene3DModels,
     Scene3DPointClouds,
-    Scene3DCapture {}
+    Scene3DCapture,
+    Scene3DMachine {}
 
 /**
  * The part of the contract that is implemented. It is a separate name rather than a set of
@@ -1116,4 +1178,5 @@ export type Scene3DCore = Scene3DLifecycle &
   Scene3DVerticalExaggeration &
   Scene3DModels &
   Scene3DPointClouds &
-  Scene3DCapture;
+  Scene3DCapture &
+  Scene3DMachine;

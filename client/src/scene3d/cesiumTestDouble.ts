@@ -26,6 +26,8 @@ export interface FakeImageryProviderOptions {
   credit: Credit | string | undefined;
   enablePickFeatures: boolean;
   maximumLevel?: number;
+  /** The ground the tiles cover, as the fake rectangle keeps it: in degrees. */
+  rectangle?: { west: number; south: number; east: number; north: number };
 }
 
 export interface FakeWidgetOptions {
@@ -89,6 +91,12 @@ export const engineState = {
    */
   depthTexture: true,
   /**
+   * What the drawing surface's own context says about itself. `renderer` is the plain name every
+   * browser gives, `unmasked` the fuller one behind an extension a browser may not have, and
+   * `lost` a context the browser has taken away, which still exists and answers with null.
+   */
+  graphics: { renderer: 'Invented renderer', unmasked: 'Invented card 9000' as string | undefined, lost: false },
+  /**
    * Every elevation model the scene asked to read, in order, and how each one answered.
    *
    * A test arranges the answer before the scene asks: `terrainFailures` names URLs whose read
@@ -130,6 +138,7 @@ export const engineState = {
     engineState.eventHandlers = [];
     engineState.webgl2 = true;
     engineState.depthTexture = true;
+    engineState.graphics = { renderer: 'Invented renderer', unmasked: 'Invented card 9000', lost: false };
     GroundPolylinePrimitive.forget();
     engineState.terrainRequests = [];
     engineState.terrainFailures = new Set();
@@ -1718,6 +1727,9 @@ class FakeGlobe {
   /** The engine's own defaults, so a test can see the scene replace them. */
   undergroundColor: Color | undefined = new Color('#000000', 1);
   undergroundColorAlphaByDistance: NearFarScalar | undefined = undefined;
+  /** The library's own defaults for how fine the ground is drawn and how much of it is kept. */
+  maximumScreenSpaceError = 2;
+  tileCacheSize = 100;
 
   private outlines: ClippingPolygonCollection | undefined = undefined;
 
@@ -1931,6 +1943,26 @@ export class CesiumWidget {
     width: 1200,
     clientHeight: 800,
     height: 800,
+    /**
+     * A surface that already has a context answers with that one when asked for its kind, and with
+     * nothing when asked for the other — the browser's rule, which the scene relies on.
+     */
+    getContext: (kind: string) => {
+      if (kind !== (this.scene.context.webgl2 ? 'webgl2' : 'webgl')) {
+        return null;
+      }
+      const { graphics } = engineState;
+      const names: Record<number, string | undefined> = { 1: graphics.renderer, 2: graphics.unmasked };
+      return {
+        RENDERER: 1,
+        isContextLost: () => graphics.lost,
+        getExtension: (name: string) =>
+          name === 'WEBGL_debug_renderer_info' && graphics.unmasked !== undefined && !graphics.lost
+            ? { UNMASKED_RENDERER_WEBGL: 2 }
+            : null,
+        getParameter: (parameter: number) => (graphics.lost ? null : names[parameter]),
+      };
+    },
     /**
      * Reads the surface out as a file. What it copies is decided at the moment it is called —
      * which is the property the real read has and the reason a caller must not wait between
