@@ -44,7 +44,9 @@ Fiecare fel de relație este desenat, cu culoarea lui:
 > Expediții · Dulapuri · Etichete · Apartenență la grupuri · Modele topo
 
 Când un element are mai multe relații de un fel decât încap într-un pas, lângă el apare un punct
-**+N în plus**. Apasă-l ca să încarci următorul lot. **Legenda** de sub desen explică desenele și
+**+N în plus**. Apasă-l ca să încarci următorul lot. **Setările grafului**, din bara de
+comenzi, stabilesc câte elemente din fiecare tip aduce un pas, de la 10 la 200 (la început 40); alegerea
+se aplică de la următorul element deschis sau extins și se păstrează în contul tău. **Legenda** de sub desen explică desenele și
 culorile.
 
 După ce selectezi un element, **Detalii** din bara de comenzi deschide un panou cu titlul elementului, un

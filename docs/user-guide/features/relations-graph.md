@@ -43,7 +43,9 @@ Every kind of relation is drawn, in its own colour:
 > participants · Expeditions · Cabinets · Tags · Group membership · Survey models
 
 When an item has more relations of one kind than fit in one step, a **+N more** dot is drawn
-beside it. Press it to load the next batch. A **Legend** under the drawing explains the pictures
+beside it. Press it to load the next batch. **Graph settings** in the toolbar sets how many items of each
+kind one step brings in, from 10 to 200 (40 to begin with); it applies from the next item you open
+or expand, and is remembered with your account. A **Legend** under the drawing explains the pictures
 and colours.
 
 Select an item, then **Details** in the toolbar opens a drawer with the item's title, a button that
