@@ -1118,6 +1118,7 @@ public static class SurveyModelEndpoints
         // is under an answer that no longer stands.
         model.Anchor = declaration.Origin;
         model.AnchorHeightM = declaration.OriginHeightM;
+        SurveyModelPlacement.ForgetFile(model);
         SurveyModelPlacement.Record(model, advice: null);
 
         // Saved by the queueing, in its transaction: a refusal leaves the row as it was. The

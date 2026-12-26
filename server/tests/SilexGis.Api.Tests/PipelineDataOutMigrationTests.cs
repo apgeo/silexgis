@@ -65,6 +65,7 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
         var built = Guid.CreateVersion7();
         var failed = Guid.CreateVersion7();
         var modelFile = Guid.CreateVersion7();
+        var model = Guid.CreateVersion7();
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
             {MigrationFixtureSql.User(owner, "migration-dataout-owner")}
@@ -78,18 +79,15 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
             VALUES ('{built}', '{project}', 1, 'refs/heads/main', 2, '{new string('a', 40)}', now(), now(), now()),
                    ('{failed}', '{project}', 0, 'refs/heads/main', 3, '{new string('c', 40)}', now(), now(), now());
             {MigrationFixtureSql.DocumentWithFile(owner, Guid.CreateVersion7(), Guid.CreateVersion7(), modelFile, "Invented model", (short)FileKind.Survey, "model.lox")}
+            {MigrationFixtureSql.SurveyModel(model, cave, modelFile, "Invented model")}
             """);
 
         // The tables no update since has touched are written through the model; the link and its
-        // builds, and the document with its file, whose tables gain a column, above, by hand, as they
-        // were before it.
+        // builds, the survey model, and the document with its file, whose tables gain columns, above, by
+        // hand, as they were before it.
         var store = new PipelineArtefactStore(storeRoot);
         await using (var db = Context(connectionString))
         {
-            var surveyModel = new SurveyModel { CaveFeatureId = cave, Name = "Invented model", FileId = modelFile, Format = SurveyModelFormat.Lox };
-            db.SurveyModels.Add(surveyModel);
-            await db.SaveChangesAsync();
-
             var release = await PublishingTestData.ReleaseAsync(
                 db,
                 store,
@@ -99,7 +97,7 @@ public sealed class PipelineDataOutMigrationTests(PostgresFixture postgres) : IA
                 runId: built);
             var publication = await PublishingTestData.PublicationAsync(db, release, owner);
             await PublishingTestData.StageAsync(db, publication, cave);
-            await PublishingTestData.SlotAsync(db, project, cave, "main", "model", PipelineSlotRole.Model, surveyModel.Id, release, publication);
+            await PublishingTestData.SlotAsync(db, project, cave, "main", "model", PipelineSlotRole.Model, model, release, publication);
             await PublishingTestData.BindAsync(db, project, "upper", other, owner);
             await PublishingTestData.WatchAsync(db, owner, cave);
         }

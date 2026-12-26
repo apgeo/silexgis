@@ -83,8 +83,9 @@ public sealed class SyncSurveyModelTests : IAsyncLifetime, IDisposable, IClassFi
         var place = await CreatePlaceAsync(open);
 
         // Created in this order so the recorded page orders the same way every run.
-        var withheld = await CreateModelAsync(guarded, SurveyModelFormat.Lox, "Galeria", current: true);
-        var lox = await CreateModelAsync(open, SurveyModelFormat.Lox, "Sistemul", current: true);
+        // The first two placed as a reading leaves a model, the third as one no reading was kept of.
+        var withheld = await CreateModelAsync(guarded, SurveyModelFormat.Lox, "Galeria", current: true, originX: 987654.25);
+        var lox = await CreateModelAsync(open, SurveyModelFormat.Lox, "Sistemul", current: true, originX: 350000);
         var survex = await CreateModelAsync(open, SurveyModelFormat.Survex3d, "Sistemul-3d", current: false);
         var mesh = await CreateModelAsync(open, SurveyModelFormat.Stl, "Pereti", current: true);
 
@@ -130,6 +131,11 @@ public sealed class SyncSurveyModelTests : IAsyncLifetime, IDisposable, IClassFi
         shown.GetProperty("sha256").GetString().ShouldBe(lox.Sha256);
         Row(page, "models", survex.Id).GetProperty("format").GetString().ShouldBe("3d");
         Row(page, "models", survex.Id).GetProperty("isCurrent").GetBoolean().ShouldBeFalse();
+        var placement = shown.GetProperty("placement");
+        placement.GetProperty("originX").GetDouble().ShouldBe(350000);
+        placement.GetProperty("altitudeM").GetDouble().ShouldBe(800);
+        Row(page, "models", survex.Id).TryGetProperty("placement", out _).ShouldBeFalse();
+        page.GetRawText().ShouldNotContain("987654.25");
         var mapping = Row(page, "placeStations", station);
         mapping.GetProperty("placeId").GetGuid().ShouldBe(place);
         mapping.GetProperty("surveyModelId").GetGuid().ShouldBe(lox.Id);
@@ -141,11 +147,14 @@ public sealed class SyncSurveyModelTests : IAsyncLifetime, IDisposable, IClassFi
         var all = await GetPageAsync(uploader, $"/api/v1/sync/sets/{uploadSet}/survey-models");
         Ids(all, "models").ShouldBe([withheld.Id, lox.Id, survex.Id], ignoreOrder: true);
         Ids(all, "tombstones").ShouldBeEmpty();
+        Row(all, "models", withheld.Id).GetProperty("placement").GetProperty("originX").GetDouble().ShouldBe(987654.25);
 
         (await anonymous.GetAsync($"/api/v1/sync/sets/{uploadSet}/survey-models")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await member.GetAsync($"/api/v1/sync/sets/{uploadSet}/survey-models")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         var capabilities = await GetPageAsync(member, "/api/v1/sync/capabilities");
-        capabilities.GetProperty("features").EnumerateArray().Select(f => f.GetString()).ShouldContain("surveyModels");
+        var features = capabilities.GetProperty("features").EnumerateArray().Select(f => f.GetString()).ToList();
+        features.ShouldContain("surveyModels");
+        features.ShouldContain("surveyModelPlacement");
     }
 
     [Fact]
@@ -448,7 +457,7 @@ public sealed class SyncSurveyModelTests : IAsyncLifetime, IDisposable, IClassFi
     /// invented, named for the model so a recording's sizes and hashes do not move between runs.
     /// </summary>
     private async Task<Model> CreateModelAsync(
-        Guid caveId, SurveyModelFormat format, string name, bool current, Guid? owner = null)
+        Guid caveId, SurveyModelFormat format, string name, bool current, Guid? owner = null, double? originX = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
@@ -482,6 +491,18 @@ public sealed class SyncSurveyModelTests : IAsyncLifetime, IDisposable, IClassFi
             IsCurrent = current,
             Status = SurveyModelStatus.Ready,
         };
+        if (originX is { } x)
+        {
+            // Invented numbers, as a reading of a file on a projected grid would leave them.
+            model.Anchor = new NetTopologySuite.Geometries.Point(23, 45) { SRID = 4326 };
+            model.AnchorHeightM = 800;
+            model.AppliedRotationDeg = 0.75;
+            model.FileOriginX = x;
+            model.FileOriginY = 400000;
+            model.FileGridScale = 1.0003;
+            model.PlacedFileId = file.Id;
+        }
+
         db.SurveyModels.Add(model);
         await db.SaveChangesAsync();
         var version = await db.StoredFiles.AsNoTracking().Where(f => f.Id == file.Id).Select(f => f.DocumentVersionId).SingleAsync();

@@ -647,6 +647,177 @@ public sealed class SurveyModelReadingTests : IAsyncLifetime, IDisposable, IClas
     }
 
     [Fact]
+    public async Task What_a_phone_is_told_of_a_grid_surveys_file_puts_every_station_where_it_is_stored()
+    {
+        // Far enough from the zone's middle that the grid is turned by over a degree and its metre
+        // is not a metre on the ground, so that leaving either out would be seen.
+        const double easting = 360_000;
+        const double northing = 5_042_000;
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        var file = NamedRootCave(easting, northing);
+        var modelId = await UploadAsync(caveId, "Grid.lox", file, form =>
+        {
+            form.Add(new StringContent("32635"), "sourceEpsg");
+            form.Add(new StringContent("800"), "originHeightM");
+        });
+        var set = await CreateSyncSetAsync(caveId);
+        (await SyncedAsync(set, modelId)).TryGetProperty("placement", out _).ShouldBeFalse();
+
+        await RunQueuedReadingAsync(modelId);
+
+        var placement = (await SyncedAsync(set, modelId)).GetProperty("placement");
+        placement.GetProperty("originX").GetDouble().ShouldBe(easting + 10);
+        placement.GetProperty("originZ").GetDouble().ShouldBe(0);
+        Math.Abs(placement.GetProperty("turnDeg").GetDouble()).ShouldBeGreaterThan(1);
+        Math.Abs(placement.GetProperty("horizontalScale").GetDouble() - 1).ShouldBeGreaterThan(1e-5);
+
+        await ShouldPlaceEveryStationAsync(placement, modelId, new()
+        {
+            ["cave.0"] = (easting, northing, 0),
+            ["cave.entrance.1"] = (easting + 10, northing, -5),
+            ["cave.entrance.2"] = (easting + 20, northing, -9),
+        });
+    }
+
+    [Fact]
+    public async Task A_local_surveys_placement_is_told_without_an_altitude_until_it_has_one_and_not_while_it_is_changed()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        var modelId = await UploadAsync(caveId, "Local.lox", NamedRootCave(), form =>
+        {
+            form.Add(new StringContent("25.2"), "originLongitude");
+            form.Add(new StringContent("45.5"), "originLatitude");
+        });
+        await RunQueuedReadingAsync(modelId);
+        var set = await CreateSyncSetAsync(caveId);
+
+        // No height was given: the stand-in zero is not passed off as an altitude.
+        var relative = await SyncedAsync(set, modelId);
+        var placement = relative.GetProperty("placement");
+        placement.TryGetProperty("altitudeM", out _).ShouldBeFalse(placement.ToString());
+        placement.GetProperty("originX").GetDouble().ShouldBe(0);
+        placement.GetProperty("originY").GetDouble().ShouldBe(0);
+        placement.GetProperty("horizontalScale").GetDouble().ShouldBe(1);
+        placement.GetProperty("turnDeg").GetRawText().ShouldBe("0");
+        placement.GetProperty("longitude").GetDouble().ShouldBe(25.2);
+
+        // Declared anew, the row holds the new anchor and the file is not yet read under it.
+        (await owner.PutAsJsonAsync($"/api/v1/survey-models/{modelId}/placement",
+            new { originLongitude = 25.3, originLatitude = 45.6, originHeightM = 900 })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var waiting = await SyncedAsync(set, modelId);
+        waiting.TryGetProperty("placement", out _).ShouldBeFalse(waiting.ToString());
+        Revision(waiting).ShouldBeGreaterThan(Revision(relative));
+
+        await RunQueuedReadingAsync(modelId);
+        var read = await SyncedAsync(set, modelId);
+        read.GetProperty("placement").GetProperty("altitudeM").GetDouble().ShouldBe(900);
+        Revision(read).ShouldBeGreaterThan(Revision(waiting));
+        await ShouldPlaceEveryStationAsync(read.GetProperty("placement"), modelId, new()
+        {
+            ["cave.0"] = (0, 0, 0),
+            ["cave.entrance.1"] = (10, 0, -5),
+            ["cave.entrance.2"] = (20, 0, -9),
+        });
+
+        // What was read of one file is never said of another the model has been given since.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().SurveyModels.Where(m => m.Id == modelId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.PlacedFileId, Guid.CreateVersion7()));
+        }
+
+        (await SyncedAsync(set, modelId)).TryGetProperty("placement", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_survey_read_before_its_placement_was_kept_reaches_a_phone_again_once_the_sweep_has_read_it()
+    {
+        var caveId = await CreateCaveAsync(locationProtected: false);
+        var modelId = await UploadLocalLoxAsync(caveId, NamedRootCave());
+        await RunQueuedReadingAsync(modelId);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().SurveyModels.Where(m => m.Id == modelId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(m => m.ReaderVersion, 2)
+                    .SetProperty(m => m.FileOriginX, (double?)null)
+                    .SetProperty(m => m.FileOriginY, (double?)null)
+                    .SetProperty(m => m.FileGridScale, (double?)null)
+                    .SetProperty(m => m.PlacedFileId, (Guid?)null));
+        }
+
+        var set = await CreateSyncSetAsync(caveId);
+        var first = await SyncPageAsync(set);
+        first.GetProperty("models")[0].TryGetProperty("placement", out _).ShouldBeFalse();
+        var cursor = first.GetProperty("nextCursor").GetString();
+        (await SyncPageAsync(set, cursor)).GetProperty("models").GetArrayLength().ShouldBe(0);
+
+        await RunSweepAsync(ProcessingJobKinds.SurveyLegDatesBackfill);
+        await RunQueuedReadingAsync(modelId);
+
+        var again = (await SyncPageAsync(set, cursor)).GetProperty("models").EnumerateArray().Single();
+        again.GetProperty("id").GetGuid().ShouldBe(modelId);
+        again.GetProperty("placement").GetProperty("altitudeM").GetDouble().ShouldBe(1200);
+    }
+
+    private async Task<Guid> CreateSyncSetAsync(Guid caveId)
+    {
+        var created = await owner.PostAsJsonAsync("/api/v1/sync/sets/", new
+        {
+            name = $"Set {suffix}",
+            uploadVisibility = "private",
+            rootFeatureIds = new[] { caveId },
+            settings = new { },
+        });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    private async Task<JsonElement> SyncPageAsync(Guid set, string? cursor = null)
+    {
+        var response = await owner.GetAsync(
+            $"/api/v1/sync/sets/{set}/survey-models" + (cursor is null ? "" : $"?cursor={Uri.EscapeDataString(cursor)}"));
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    /// <summary>One model as a phone reading the stream from the beginning is handed it.</summary>
+    private async Task<JsonElement> SyncedAsync(Guid set, Guid modelId) =>
+        (await SyncPageAsync(set)).GetProperty("models").EnumerateArray().Single(m => m.GetProperty("id").GetGuid() == modelId);
+
+    private static DateTimeOffset Revision(JsonElement model) => model.GetProperty("revision").GetDateTimeOffset();
+
+    /// <summary>
+    /// Works out where each point of the file is from the placement alone, by the formula the
+    /// phones' contract states, and holds it against the station the reading stored: to a tenth of
+    /// a millimetre on the ground and in height.
+    /// </summary>
+    private async Task ShouldPlaceEveryStationAsync(
+        JsonElement placement, Guid modelId, Dictionary<string, (double X, double Y, double Z)> file)
+    {
+        double Of(string name) => placement.GetProperty(name).GetDouble();
+        var turn = Of("turnDeg") * Math.PI / 180;
+        var latitude = Of("latitude") * Math.PI / 180;
+        const double a = 6_378_137.0;
+        const double e2 = 0.00669437999014;
+        var w = 1 - (e2 * Math.Sin(latitude) * Math.Sin(latitude));
+        var metresPerDegreeNorth = a * (1 - e2) / Math.Pow(w, 1.5) * Math.PI / 180;
+        var metresPerDegreeEast = a / Math.Sqrt(w) * Math.Cos(latitude) * Math.PI / 180;
+
+        var stored = await PlacesAsync(modelId);
+        stored.Keys.ShouldBe(file.Keys, ignoreOrder: true);
+        foreach (var (name, point) in file)
+        {
+            var (dx, dy) = (point.X - Of("originX"), point.Y - Of("originY"));
+            var east = ((dx * Math.Cos(turn)) - (dy * Math.Sin(turn))) * Of("horizontalScale");
+            var north = ((dx * Math.Sin(turn)) + (dy * Math.Cos(turn))) * Of("horizontalScale");
+            ((stored[name].Longitude - Of("longitude")) * metresPerDegreeEast).ShouldBe(east, 1e-4, name);
+            ((stored[name].Latitude - Of("latitude")) * metresPerDegreeNorth).ShouldBe(north, 1e-4, name);
+            stored[name].AltitudeM.ShouldBe(Of("altitudeM") + (point.Z - Of("originZ")), 1e-4, name);
+        }
+    }
+
+    [Fact]
     public async Task Changing_where_a_survey_sits_is_for_its_caves_writers_and_is_checked()
     {
         var caveId = await CreateCaveAsync(locationProtected: false);

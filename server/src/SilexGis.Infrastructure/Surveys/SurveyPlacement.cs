@@ -104,8 +104,6 @@ public sealed class SurveyPlacement
     private readonly double turnSin;
     private readonly double degreesPerMetreNorth;
     private readonly double degreesPerMetreEast;
-    private readonly double gridMetreInGroundMetres;
-
     private SurveyPlacement(
         (double X, double Y, double Z) origin,
         ProjectedPoint anchor,
@@ -130,7 +128,7 @@ public sealed class SurveyPlacement
 
         degreesPerMetreNorth = 180.0 / (Math.PI * meridianRadius);
         degreesPerMetreEast = 180.0 / (Math.PI * primeVerticalRadius * Math.Cos(latitude));
-        gridMetreInGroundMetres = GroundPerGridMetre(gridStepNorth);
+        HorizontalScale = GroundPerGridMetre(gridStepNorth);
     }
 
     /// <summary>
@@ -174,6 +172,13 @@ public sealed class SurveyPlacement
     /// placement produced. Recorded for the audit trail; applying it again turns the cave twice.
     /// </summary>
     public double AppliedRotationDeg => -Anchor.ConvergenceDeg;
+
+    /// <summary>
+    /// How many ground metres one metre of the file's plan spans: the scale of its grid at the
+    /// anchor, or one for a file that was never on a grid. Already applied to every point this
+    /// placement produced, like the turn.
+    /// </summary>
+    public double HorizontalScale { get; }
 
     /// <summary>
     /// Decides where a file sits from what its uploader declared.
@@ -345,8 +350,8 @@ public sealed class SurveyPlacement
         // the same unit on a projected grid, and the ratio between them is the same everywhere in
         // one cave, so it is measured once at the anchor and applied here.
         return (
-            (turnedX - Origin.X) * gridMetreInGroundMetres,
-            (turnedY - Origin.Y) * gridMetreInGroundMetres,
+            (turnedX - Origin.X) * HorizontalScale,
+            (turnedY - Origin.Y) * HorizontalScale,
             z);
     }
 
@@ -357,7 +362,7 @@ public sealed class SurveyPlacement
     /// </summary>
     public double GroundLength(double dx, double dy, double dz)
     {
-        var plan = Math.Sqrt((dx * dx) + (dy * dy)) * gridMetreInGroundMetres;
+        var plan = Math.Sqrt((dx * dx) + (dy * dy)) * HorizontalScale;
         return Math.Sqrt((plan * plan) + (dz * dz));
     }
 

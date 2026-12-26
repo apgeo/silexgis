@@ -3064,6 +3064,18 @@ If you ran this sweep on a build of this release from before the reader version 
 once more after updating: that earlier form could not tell a survey it had read from one it had not,
 so the update counts every survey as read by an earlier version.
 
+### Upgrading across the release that tells phones how a survey file is placed
+
+From this release the server keeps, for each line-plot survey it reads, which point of the file it
+placed on the map and the scale of the file's grid, and tells phones both with the survey, so that
+they can draw it at its place without a connection. The update adds four empty columns to the survey
+models and changes no stored row.
+
+Surveys read before the update do not have these values and say **Read by an earlier version**; a
+phone places them only roughly, by the cave's entrance. To fill them in, an administrator runs the
+survey-dates sweep once after the update, as described [above](#upgrading-across-the-release-that-keeps-the-day-each-survey-leg-was-surveyed).
+Each survey stays in use while it waits, and reaches the phones again by itself once it is read.
+
 ### Upgrading across the release that renders flybys on render nodes
 
 The update adds three empty tables (the render nodes, the renders and their films) and changes no

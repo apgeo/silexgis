@@ -85,8 +85,8 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             """);
 
         // Tables no update since has touched are written through the model; the three this one adds
-        // columns to, the uploads, which a later one adds columns to, and the documents with their
-        // files, above and below, by hand, as they were before it.
+        // columns to, the uploads and survey models, which later ones add columns to, and the
+        // documents with their files, above and below, by hand, as they were before it.
         Guid survey, version, model, sheet;
         await using (var db = Context(connectionString))
         {
@@ -102,16 +102,6 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
                 VALUES ('{upload}', '{cave}', '{caveSurvey.Id}', '{batch.Id}', {(short)SurveyOrigin.Therion}, 'Invented survey', now(),
                     false, {(short)SurveyUploadStatus.Succeeded}, 0, '{owner}', now() + interval '24 hours', now(), now());
                 """);
-            var surveyModel = new SurveyModel
-            {
-                CaveFeatureId = cave,
-                Name = "Invented model",
-                FileId = modelFile,
-                Format = SurveyModelFormat.Lox,
-                IsCurrent = true,
-                SurveyUploadId = upload,
-            };
-            db.SurveyModels.Add(surveyModel);
             var map = new GeoreferencedMap
             {
                 Name = "Invented sheet",
@@ -123,10 +113,11 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             };
             db.GeoreferencedMaps.Add(map);
             await db.SaveChangesAsync();
-            (survey, version, model, sheet) = (caveSurvey.Id, upload, surveyModel.Id, map.Id);
+            (survey, version, model, sheet) = (caveSurvey.Id, upload, Guid.CreateVersion7(), map.Id);
         }
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
+            {MigrationFixtureSql.SurveyModel(model, cave, modelFile, "Invented model", isCurrent: true, surveyUpload: version)}
             INSERT INTO geofiles (id, name, file_id, format, import_status, feature_count, owner_user_id, visibility, created_at, updated_at)
             VALUES ('{geofile}', 'Invented layer', '{layerFile}', {(short)GeofileFormat.Kml}, {(short)GeofileImportStatus.Imported},
                 3, '{owner}', 0, now(), now());

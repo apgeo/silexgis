@@ -268,6 +268,7 @@ public sealed class SurveyGraphHandler(
                 model.AnchorHeightM = extraction.AnchorHeightM;
                 model.AltitudesRelative = altitudesRelative;
                 model.AppliedRotationDeg = extraction.AppliedRotationDeg;
+                SurveyModelPlacement.RecordFile(model, extraction.Placement, upload.Id);
                 model.DroppedShotCount = extraction.DroppedShotCount;
                 model.MergedStationCount = extraction.MergedStationCount;
                 model.AnonymousStationCount = extraction.AnonymousStationCount;

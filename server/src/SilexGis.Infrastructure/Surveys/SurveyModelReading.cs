@@ -75,10 +75,11 @@ public static class SurveyModelReading
     /// <para>
     /// 1 kept the day each leg of a Survex <c>.3d</c> was surveyed. 2 also gives the legs of a
     /// Therion <c>.lox</c> a survey upload compiled the days the <c>.3d</c> of the same compile
-    /// gives them. 0 is reserved for the rows read before the version was recorded.
+    /// gives them. 3 keeps the point of the file its anchor belongs to and the scale of its grid.
+    /// 0 is reserved for the rows read before the version was recorded.
     /// </para>
     /// </remarks>
-    public const int ReaderVersion = 2;
+    public const int ReaderVersion = 3;
 
     /// <summary>
     /// The models whose rows an older reader produced: line plots holding a reading whose version

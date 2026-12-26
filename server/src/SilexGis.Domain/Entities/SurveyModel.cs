@@ -149,9 +149,43 @@ public class SurveyModel : ITimestamped, IAuditable, IAuditChild
     /// <summary>
     /// The turn, in degrees, already applied to the converted model to bring the source grid's
     /// north onto true north. Recorded for the audit trail — it must not be applied again by
-    /// anything drawing the model, which is why it is not published.
+    /// anything drawing the converted model, which is why it is not published with that. Somebody
+    /// drawing the uploaded file itself does need it, and is told it with the file's origin and scale
+    /// (see <see cref="FileOriginX"/>).
     /// </summary>
     public double? AppliedRotationDeg { get; set; }
+
+    /// <summary>
+    /// For a line plot: the point of the file, in the file's own coordinates, that
+    /// <see cref="Anchor"/> is the position of — east of it here, north in
+    /// <see cref="FileOriginY"/>. The middle of the footprint for a file on a projected grid, zero
+    /// for one in local metres. Null before a reading that keeps it.
+    ///
+    /// <para>
+    /// With the grid's scale it is what somebody drawing the uploaded file itself needs beside the
+    /// anchor and the turn. On a projected grid it says where the cave is as plainly as the anchor
+    /// does, so it travels only where the anchor does.
+    /// </para>
+    /// </summary>
+    public double? FileOriginX { get; set; }
+
+    /// <summary>The northing of the point <see cref="FileOriginX"/> describes.</summary>
+    public double? FileOriginY { get; set; }
+
+    /// <summary>
+    /// How many metres on the ground one metre of the file's own plan spans at the anchor: a little
+    /// off one on a projected grid, exactly one for a file in local metres. Null before a reading
+    /// that keeps it.
+    /// </summary>
+    public double? FileGridScale { get; set; }
+
+    /// <summary>
+    /// The file <see cref="FileOriginX"/>, <see cref="FileOriginY"/> and <see cref="FileGridScale"/>
+    /// were read from. A model given a new file keeps the reading of the old one until the new one
+    /// is read, and these numbers said of the new file would put it somewhere else — so they count
+    /// only while this is <see cref="FileId"/>.
+    /// </summary>
+    public Guid? PlacedFileId { get; set; }
 
     /// <summary>
     /// For a point cloud: the compass bearing its tiles' own +Y axis points along, degrees

@@ -58,10 +58,18 @@ public static class SyncFeatures
     public const string SurveyModels = "surveyModels";
 
     /// <summary>
+    /// The survey-models stream says how each model's file is placed in the world
+    /// (<c>placement</c>). A name of its own because a device that read the stream from a server
+    /// without it holds a cursor past models that now have one, and reads once from the beginning
+    /// when the name appears.
+    /// </summary>
+    public const string SurveyModelPlacement = "surveyModelPlacement";
+
+    /// <summary>
     /// The parts every installation running this build serves, whatever it has switched — the
     /// baseline the recorded exchanges are pinned to.
     /// </summary>
-    public static readonly IReadOnlyList<string> Unconditional = [Download, Upload, Documents, DocumentUpload, Trips, Reviews, Rasters, SurveyModels];
+    public static readonly IReadOnlyList<string> Unconditional = [Download, Upload, Documents, DocumentUpload, Trips, Reviews, Rasters, SurveyModels, SurveyModelPlacement];
 
     /// <summary>
     /// The people directory and the phone-user links (<c>GET /sync/people</c> and the upload's

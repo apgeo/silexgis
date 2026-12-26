@@ -110,8 +110,9 @@ the file says it was surveyed: what a Blender bundle's reveal *by survey date* s
 (see [Flybys](../features/flybys.md)).
 
 **Run it** after upgrading to the version that keeps those days, and after any later upgrade whose
-installation notes say surveys are read differently. Surveys uploaded from then on are read by the
-present version as they arrive.
+installation notes say surveys are read differently — such as the one that tells phones exactly
+where a survey file sits. Surveys uploaded from then on are read by the present version as they
+arrive.
 
 **How it knows which.** Every survey model records which version of the reader produced its
 stations and legs. The update that began recording it marked every survey read until then as read

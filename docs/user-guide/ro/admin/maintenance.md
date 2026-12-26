@@ -112,7 +112,8 @@ Survex (`.3d`) să capete ziua în care fișierul spune că a fost ridicată: du
 într-un pachet Blender cu apariția *după data ridicării* (vezi [Survoluri](../features/flybys.md)).
 
 **Rulează-o** după actualizarea la versiunea care păstrează aceste zile și după orice actualizare
-ulterioară ale cărei note de instalare spun că topografiile sunt citite altfel. Topografiile
+ulterioară ale cărei note de instalare spun că topografiile sunt citite altfel — cum este cea care
+le spune telefoanelor exact unde se află fișierul unei topografii. Topografiile
 încărcate de atunci încolo sunt citite de versiunea de acum când sosesc.
 
 **Cum știe care.** Fiecare model de topografie ține minte ce versiune a cititorului i-a produs

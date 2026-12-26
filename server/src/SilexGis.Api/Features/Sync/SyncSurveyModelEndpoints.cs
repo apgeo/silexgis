@@ -8,6 +8,7 @@ using SilexGis.Domain.ResLinks;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.PlaceStations;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Sync;
 
@@ -177,7 +178,11 @@ public static class SyncSurveyModelEndpoints
         row.Model.IsCurrent,
         row.SizeBytes,
         row.Sha256,
-        row.Model.UpdatedAt);
+        row.Model.UpdatedAt,
+        SurveyModelPlacement.OfFile(row.Model) is { } p
+            ? new SyncSurveyModelPlacementDto(
+                p.OriginX, p.OriginY, p.OriginZ, p.Longitude, p.Latitude, p.AltitudeM, p.TurnDeg, p.HorizontalScale)
+            : null);
 
     /// <summary>
     /// The three ways a model leaves a reader, each as identifiers and moments that locate nothing:

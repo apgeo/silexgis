@@ -16,6 +16,30 @@ public enum SyncSurveyModelFormat
     Survex3d,
 }
 
+/// <summary>
+/// How a survey model's file is placed in the world. For a point x, y, z of the file:
+/// <c>(x − originX, y − originY)</c>, turned counter-clockwise by <c>turnDeg</c> and multiplied by
+/// <c>horizontalScale</c>, is metres east and north of <c>longitude</c>, <c>latitude</c>; its
+/// altitude is <c>altitudeM + (z − originZ)</c>.
+/// </summary>
+/// <param name="OriginX">The easting, in the file's own coordinates, of the point placed.</param>
+/// <param name="OriginY">Its northing.</param>
+/// <param name="OriginZ">Its height.</param>
+/// <param name="Longitude">Where that point is, WGS 84 degrees.</param>
+/// <param name="Latitude">Where that point is, WGS 84 degrees.</param>
+/// <param name="AltitudeM">Its altitude in metres; absent when the file's heights are only relative.</param>
+/// <param name="TurnDeg">The turn from the file's north to true north, degrees counter-clockwise.</param>
+/// <param name="HorizontalScale">Ground metres per metre of the file's plan; 1 for a file in local metres.</param>
+public sealed record SyncSurveyModelPlacementDto(
+    double OriginX,
+    double OriginY,
+    double OriginZ,
+    double Longitude,
+    double Latitude,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? AltitudeM,
+    double TurnDeg,
+    double HorizontalScale);
+
 /// <summary>One survey model of a cave, as the survey-models stream hands it.</summary>
 /// <param name="Id">The model's own identifier — what a place-to-station mapping names it by.</param>
 /// <param name="CaveId">The cave the model belongs to.</param>
@@ -32,6 +56,10 @@ public enum SyncSurveyModelFormat
 /// <param name="SizeBytes">The file's size.</param>
 /// <param name="Sha256">The file's lowercase hex SHA-256.</param>
 /// <param name="Revision">The model's server revision; it moves on every change the phone is told of.</param>
+/// <param name="Placement">
+/// How the file is placed in the world, as the server's reading of it worked out; absent for a
+/// file not read, being read again under a new declaration, or read before this was kept.
+/// </param>
 public sealed record SyncSurveyModelDto(
     Guid Id,
     Guid CaveId,
@@ -42,7 +70,8 @@ public sealed record SyncSurveyModelDto(
     bool IsCurrent,
     long SizeBytes,
     string Sha256,
-    DateTimeOffset Revision);
+    DateTimeOffset Revision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SyncSurveyModelPlacementDto? Placement);
 
 /// <summary>A row a phone is to drop, as the survey-models stream tells it.</summary>
 /// <param name="Id">The row's own identifier.</param>

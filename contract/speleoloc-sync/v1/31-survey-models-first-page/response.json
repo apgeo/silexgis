@@ -12,7 +12,17 @@
       "isCurrent": true,
       "sizeBytes": 29,
       "sha256": "<lox-sha256>",
-      "revision": "<timestamp>"
+      "revision": "<timestamp>",
+      "placement": {
+        "originX": 350000,
+        "originY": 400000,
+        "originZ": 0,
+        "longitude": 23,
+        "latitude": 45,
+        "altitudeM": 800,
+        "turnDeg": 0.75,
+        "horizontalScale": 1.0003
+      }
     },
     {
       "id": "<survex-model>",

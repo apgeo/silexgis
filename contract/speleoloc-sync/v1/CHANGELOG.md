@@ -40,6 +40,30 @@ So: read the version to know whether you still work, and read `features` to know
 
 ---
 
+## 2026-12-26 — a survey model says how its file is placed in the world
+
+**Contract version: still 1. A build pinned to version 1 keeps working.** One optional member is added to
+each model of the survey-models stream, announced in `features` as **`surveyModelPlacement`**.
+
+- **`placement`** on each entry of `models`: `{ originX, originY, originZ, longitude, latitude,
+  altitudeM?, turnDeg, horizontalScale }`. For a point x, y, z of the model's file:
+  `(x − originX, y − originY)`, turned counter-clockwise by `turnDeg` and multiplied by
+  `horizontalScale`, is metres east and north of `longitude`, `latitude`; its altitude is
+  `altitudeM + (z − originZ)`. The values are the ones the server placed the model's stations by.
+- **`altitudeM` is absent** when the file's heights are only relative; **`placement` is absent** when the
+  server has not read the file the model holds now, or read it before it kept these values.
+- **A placement worked out or changed moves the model's `revision`**, so the model comes again.
+- **Read the stream once from the beginning when the name first appears**: the device's cursor is past
+  models that now carry one.
+- Nobody new is handed anything: a model is still listed only for a cave the account may see exactly.
+
+Described in `docs/speleoloc-sync/01-protocol.md` §16.1 and §16.4, and `02-field-mapping.md` §11.
+
+Recorded exchanges re-written in this entry: `31-survey-models-first-page` (`placement` on the first
+model; the second has none). Everything else is byte-for-byte unchanged.
+
+Codes: none new.
+
 ## 2026-11-01 — survey models and places at their stations
 
 **Contract version: still 1. A build pinned to version 1 keeps working.** Both additions are reached

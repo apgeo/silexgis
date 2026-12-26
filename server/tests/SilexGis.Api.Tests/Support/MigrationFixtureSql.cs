@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Npgsql;
+using SilexGis.Domain.Entities;
 
 namespace SilexGis.Api.Tests.Support;
 
@@ -41,6 +42,13 @@ internal static class MigrationFixtureSql
             document_version_id, kind, created_at, updated_at)
         VALUES ('{file}', 'invented/{file:N}', '{originalName}', 'application/octet-stream', 12,
             '{new string('b', 64)}', '{version}', {fileKind}, now(), now());
+        """;
+
+    /// <summary>An invented Therion line plot of a cave, over a file already there.</summary>
+    public static string SurveyModel(Guid model, Guid cave, Guid file, string name, bool isCurrent = false, Guid? surveyUpload = null) => $"""
+        INSERT INTO survey_models (id, cave_feature_id, name, file_id, format, is_current, survey_upload_id, created_at, updated_at)
+        VALUES ('{model}', '{cave}', '{name}', '{file}', {(short)SurveyModelFormat.Lox}, {(isCurrent ? "true" : "false")},
+            {(surveyUpload is { } upload ? $"'{upload}'" : "NULL")}, now(), now());
         """;
 
     public static async Task ExecuteAsync(string connectionString, string sql)

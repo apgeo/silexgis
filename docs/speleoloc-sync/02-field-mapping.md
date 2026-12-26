@@ -409,6 +409,7 @@ they are read and sent.
 | Lox / Survex 3d | `format` (`lox` / `3d`) | — |
 | The cave's current line plot | `isCurrent` | — |
 | The file's size and hash | `sizeBytes`, `sha256` | — |
+| How the file is placed in the world, as the server read it | `placement`: `originX`, `originY`, `originZ`, `longitude`, `latitude`, `altitudeM`, `turnDeg`, `horizontalScale` | Kept with the model and dropped with it; never sent |
 
 | On the phone (`cave_place_model_stations`) | In a `placeStations` item / a stream mapping | On the server |
 |---|---|---|

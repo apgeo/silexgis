@@ -10199,9 +10199,21 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDefaultValue(1.0)
                         .HasColumnName("estimated_passage_diameter_m");
 
+                    b.Property<double?>("FileGridScale")
+                        .HasColumnType("double precision")
+                        .HasColumnName("file_grid_scale");
+
                     b.Property<Guid>("FileId")
                         .HasColumnType("uuid")
                         .HasColumnName("file_id");
+
+                    b.Property<double?>("FileOriginX")
+                        .HasColumnType("double precision")
+                        .HasColumnName("file_origin_x");
+
+                    b.Property<double?>("FileOriginY")
+                        .HasColumnType("double precision")
+                        .HasColumnName("file_origin_y");
 
                     b.Property<short>("Format")
                         .HasColumnType("smallint")
@@ -10220,6 +10232,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<Guid?>("PlacedFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("placed_file_id");
 
                     b.Property<string>("PlacementControlPoints")
                         .HasColumnType("jsonb")

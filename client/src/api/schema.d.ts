@@ -22434,9 +22434,28 @@ export interface components {
             sha256: string;
             /** Format: date-time */
             revision: string;
+            placement: null | components["schemas"]["SyncSurveyModelPlacementDto"];
         };
         /** @enum {unknown} */
         SyncSurveyModelFormat: "lox" | "3d";
+        SyncSurveyModelPlacementDto: {
+            /** Format: double */
+            originX: number;
+            /** Format: double */
+            originY: number;
+            /** Format: double */
+            originZ: number;
+            /** Format: double */
+            longitude: number;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            altitudeM: null | number;
+            /** Format: double */
+            turnDeg: number;
+            /** Format: double */
+            horizontalScale: number;
+        };
         SyncSurveyModelsPageDto: {
             /** Format: int64 */
             setRevision: number;

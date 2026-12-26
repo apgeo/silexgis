@@ -30,7 +30,7 @@ Authorization: Bearer <token>
   "contractVersion": 1,
   "pageSizeMax": 500,
   "uploadRowsMax": 500,
-  "features": ["download", "upload", "documents", "documentUpload", "trips", "reviews", "rasters", "surveyModels", "people"]
+  "features": ["download", "upload", "documents", "documentUpload", "trips", "reviews", "rasters", "surveyModels", "surveyModelPlacement", "people"]
 }
 ```
 
@@ -48,6 +48,7 @@ staged bytes through the transfer routes, and the upload's `documents` and `docu
 `trips` means the trips stream and the upload's `tripRecordings` and `tripPoints` sections of section 13;
 `rasters` means the rasters stream and the upload's `rasterMaps` and `rasterPins` sections of section 15;
 `surveyModels` means the survey-models stream and the upload's `placeStations` section of section 16;
+`surveyModelPlacement` means the models of that stream say how their file is placed (`placement`);
 `reviews` means the reviews stream of section 14 is served, and that an account under review is
 answered `held` to a device that opts in with `clientFeatures: ["held"]`;
 `people` means the people directory and the upload's `people` section of
@@ -1782,7 +1783,12 @@ Authorization: Bearer <token>
   "models": [
     {
       "id": "…", "caveId": "…", "documentId": "…", "versionId": "…", "name": "…",
-      "format": "lox", "isCurrent": true, "sizeBytes": 123456, "sha256": "…", "revision": "…"
+      "format": "lox", "isCurrent": true, "sizeBytes": 123456, "sha256": "…", "revision": "…",
+      "placement": {
+        "originX": 350000.0, "originY": 400000.0, "originZ": 0,
+        "longitude": 23.0, "latitude": 45.0, "altitudeM": 800.0,
+        "turnDeg": 0.7, "horizontalScale": 1.0003
+      }
     }
   ],
   "tombstones": [ { "id": "…", "deleted": true, "revision": "…" } ],
@@ -1804,8 +1810,21 @@ Authorization: Bearer <token>
   exact position open. `format` is `lox` or `3d`.
 - **`isCurrent`** marks the line plot the cave is represented by; at most one of a cave's models carries
   it. When it moves, **both** models come again with new revisions.
-- **`revision`** moves on every change a phone is told of (a rename, the current mark). Models are not
-  written by phones, so nothing is arbitrated on it.
+- **`placement`** says how the model's own file is placed in the world, since the file rarely does. For a
+  point x, y, z of the file: `(x − originX, y − originY)`, turned counter-clockwise by `turnDeg` and
+  multiplied by `horizontalScale`, is metres east and north of `longitude`, `latitude`; its altitude is
+  `altitudeM + (z − originZ)`. For a file in local metres the origin is 0, 0, 0, the turn 0 and the scale
+  1. These are the values the server placed the model's stations by.
+  - **`altitudeM` is absent** when nobody gave the file's zero a height: its heights are then only
+    relative to each other.
+  - **`placement` is absent** when the server has not read this file: a file waiting for its first
+    reading or for the one its replacement or its new declaration asked for, one that could not be read, one
+    read before the server kept these values, and the `.3d` a survey upload keeps beside the `.lox` of the
+    same compile, which is never read.
+  - It gives the cave's position as the file does, and goes where the file goes: a model is on this
+    stream only for a cave this account may see exactly. Drop it with the model.
+- **`revision`** moves on every change a phone is told of (a rename, the current mark, a placement worked
+  out or changed). Models are not written by phones, so nothing is arbitrated on it.
 - **The file** is `documentId`, revision `versionId`: ask the address route (section 11.2) for
   `{ documentId, rendition: "original" }`. It answers only a caller who may see the model's cave
   exactly — whatever the document's own rules would say — and hands the model's own file; `sizeBytes`
@@ -1870,3 +1889,8 @@ does not make or edit one.
 
 `features` names **`surveyModels`** on every installation running this build: the survey-models stream
 and the `placeStations` section are served. A device that does not see the name does not send the section.
+
+**`surveyModelPlacement`** says the stream's models carry `placement`. A device that read the stream before
+the server had it holds a cursor past its models: when it first sees the name, it reads the stream once
+from the beginning. Models read before the server kept the values still come without one then, and come
+again, with a new revision, when the server reads them again.
