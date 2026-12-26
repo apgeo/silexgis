@@ -9,11 +9,11 @@ pane beside the map, the pop-out 3D window and the page of an upload's results â
 page as a library (`src/caveview/loadDankezCaveView.ts`, `src/caveview/secondViewerHost.ts`,
 `src/components/caveview/SecondViewerPanel.tsx`). CaveView.js stays the default.
 
-## The library: `lib/v2.5.28-slx.13/`
+## The library: `lib/v2.5.28-slx.14/`
 
-Release `v2.5.28-slx.13` of this project's fork, https://github.com/apgeo/CaveView.js: tag
-`v2.5.28-slx.13` at commit `d4fa6e04`, based on upstream LochViewer 2.5.28. The viewer reports itself as
-`2.5.28+d4fa6e04`. 31 files, 3,485,843 bytes; the
+Release `v2.5.28-slx.14` of this project's fork, https://github.com/apgeo/CaveView.js: tag
+`v2.5.28-slx.14` at commit `047064b7`, based on upstream LochViewer 2.5.28. The viewer reports itself as
+`2.5.28+047064b7`. 31 files, 3,499,240 bytes; the
 JavaScript is about 2.5 MB (0.8 MB compressed) and the wall texture 0.3 MB. Since `v2.5.15-slx.6`
 the viewer speaks Romanian, and for `.lox` and `.3d` files it lists exactly the stations CaveView.js
 lists for the same file; since `v2.5.15-slx.7` a click on one of those stations reports it whether or
@@ -26,13 +26,18 @@ projection is switched. Since `v2.5.15-slx.9` a host can leave out groups of the
 it is ready â€” and its full interface offers the same six colourings of the survey legs as its strip. Since
 `v2.5.15-slx.11` the About control gives way on a strip too narrow even for both menus, as on a phone, so
 the layers menu stays in reach. Since `v2.5.19-slx.12` its help guide can be used from the keyboard and its
-compass is a button. This release moves the fork onto upstream 2.5.28: a `.lox` model's walls are built off
-the page's thread, a terrain surface is shaded by slope with seven other styles to choose from, contour lines
-start switched off, the reader can choose the background's colour, and the texture panel is laid out anew.
-Upstream's online map pictures and surface export are the standalone application's and are not in this folder.
+compass is a button. Since `v2.5.28-slx.13` it is based on upstream 2.5.28: a `.lox` model's walls are built
+off the page's thread, a terrain surface is shaded by slope with seven other styles to choose from, contour
+lines start switched off, the reader can choose the background's colour, and the texture panel is laid out
+anew; upstream's online map pictures and surface export are the standalone application's and are not in this
+folder. This release adds the slim toolbar: the strip's last control switches to a toolbar with every view,
+more layers, measuring between two stations, a depth slice and a "More" panel (the slow turn, the size and
+content of the labels, the rotation gizmo), and its own last control switches back. The strip stays what
+the viewer opens with; this application passes no choice of its own, so the reader's switch lasts until
+the viewer is mounted again.
 
 **Vendored unchanged.** The folder is the release's `lib/` byte for byte, and
-`lib/v2.5.28-slx.13.SHA256SUMS` is the release's own checksum list for it. The client's unit
+`lib/v2.5.28-slx.14.SHA256SUMS` is the release's own checksum list for it. The client's unit
 tests check every file against that list and that the folder holds nothing else, so an edited or
 added file fails them. `src/caveview/lochviewer.d.ts` is the folder's `lochviewer.d.ts` with a
 header in front; the same tests check it is otherwise identical.
@@ -65,9 +70,9 @@ an exact allow-list.
 another's `node_modules` through a link builds without the `vendor-*` chunks):
 
 ```
-git clone --branch v2.5.28-slx.13 https://github.com/apgeo/CaveView.js
+git clone --branch v2.5.28-slx.14 https://github.com/apgeo/CaveView.js
 cd CaveView.js
-git checkout d4fa6e04
+git checkout 047064b7
 npm ci --ignore-scripts
 npm run build:library      # into dist-library/; ends by running npm run check:library
 ```

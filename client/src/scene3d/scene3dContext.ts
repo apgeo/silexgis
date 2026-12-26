@@ -98,6 +98,8 @@ import type {
   Scene3DCameraState,
   Scene3DCore,
   Scene3DCutawayFootprint,
+  Scene3DGraphics,
+  Scene3DGroundDetail,
   Scene3DImageOverlayOptions,
   Scene3DImageryOptions,
   Scene3DLocalScan,
@@ -561,6 +563,7 @@ function imageryProviderFor(
         enablePickFeatures: false,
         // The provider's tiling is the same web-mercator pyramid the template's {z} counts in.
         ...ceiling,
+        ...(options.bounds ? { rectangle: Rectangle.fromDegrees(...options.bounds) } : {}),
       });
   }
 }
@@ -648,6 +651,8 @@ class CesiumScene3D implements Scene3DCore {
   private readonly removeRenderErrorHandler: () => void;
   private readonly contextLossListeners = new Set<(state: Scene3DContextLossState) => void>();
   private readonly removeContextLostHandler: () => void;
+  /** What `getGraphics` answered, kept because a lost context can no longer be asked. */
+  private graphics: Scene3DGraphics | undefined;
 
   /** Every batch currently in the scene, so a source built twice under one id cannot orphan one. */
   private readonly vectorSourceIds = new Map<string, Scene3DVectorSource<never>>();
@@ -671,6 +676,8 @@ class CesiumScene3D implements Scene3DCore {
     hasFootprint: false,
   };
   private readonly surfaceListeners = new Set<(state: Scene3DSurfaceState) => void>();
+  /** The ground detail the engine started with, which is what this scene draws unless told. */
+  private readonly ownGroundDetail: Required<Scene3DGroundDetail>;
   private cutawayFootprint: Scene3DCutawayFootprint | undefined;
   private clippingPolygons: ClippingPolygonCollection | undefined;
   private cutawayFill: Primitive | undefined;
@@ -882,6 +889,10 @@ class CesiumScene3D implements Scene3DCore {
     // how to draw a batch never costs a capability query.
     this.drapedLinesAvailable = GroundPolylinePrimitive.isSupported(scene);
     this.surfaceState = this.surfaceStateNow();
+    this.ownGroundDetail = {
+      maximumScreenSpaceError: scene.globe.maximumScreenSpaceError,
+      tileCacheSize: scene.globe.tileCacheSize,
+    };
 
     // Settings measured on this scene and deliberately LEFT AS THEY ARE, recorded so the next
     // person does not spend the afternoon rediscovering them:
@@ -895,7 +906,8 @@ class CesiumScene3D implements Scene3DCore {
     //     separable from run-to-run variance here, and changing a setting on evidence that cannot
     //     decide which way it points is guessing with extra steps.
     //   * Globe detail (`maximumScreenSpaceError`). Doubling it measured +4.3%, paid for with a
-    //     visibly coarser basemap. Not worth it at the distances a survey is read from.
+    //     visibly coarser basemap. Not worth it at the distances a survey is read from. A host on
+    //     a device short of memory may still choose it, through `setGroundDetail`.
     //   * Resolution scale. Halving it measured +33%, and it is not taken: the engine already
     //     ignores a phone's device pixel ratio and draws at CSS resolution, so this view is not
     //     short of fill rate — it would trade a blurred image for headroom it does not need. The
@@ -1082,6 +1094,26 @@ class CesiumScene3D implements Scene3DCore {
 
   reportContextRecovered(): void {
     contextLossPolicyFor(this.widget.container).recordRecovered();
+  }
+
+  getGraphics(): Scene3DGraphics | undefined {
+    if (this.graphics || this.widget.isDestroyed()) {
+      return this.graphics;
+    }
+    // Asked of the drawing surface rather than of the library, whose own handle on the context is
+    // private: a surface that already has a context hands the same one back when asked for its
+    // kind, and nothing when asked for the other.
+    const { canvas } = this.widget;
+    const webgl2 = canvas.getContext('webgl2');
+    const gl = webgl2 ?? canvas.getContext('webgl');
+    // A lost context answers every question with null.
+    if (!gl || gl.isContextLost()) {
+      return undefined;
+    }
+    const names = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer: unknown = gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    this.graphics = { webglVersion: webgl2 ? 2 : 1, renderer: String(renderer ?? '') };
+    return this.graphics;
   }
 
   // ---- what a scripted recording asks of the scene ----
@@ -2561,6 +2593,19 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     }
     // Black is the engine's own default and what this scene has always shown with no sky drawn.
     this.widget.scene.backgroundColor = Color.fromCssColorString(css ?? '#000000');
+    this.widget.scene.requestRender();
+  }
+
+  setGroundDetail(detail: Scene3DGroundDetail | undefined): void {
+    if (this.widget.isDestroyed()) {
+      return;
+    }
+    const { maximumScreenSpaceError: error = NaN, tileCacheSize: kept = NaN } = detail ?? {};
+    const { globe } = this.widget.scene;
+    globe.maximumScreenSpaceError =
+      Number.isFinite(error) && error > 0 ? error : this.ownGroundDetail.maximumScreenSpaceError;
+    globe.tileCacheSize =
+      Number.isFinite(kept) && kept >= 0 ? kept : this.ownGroundDetail.tileCacheSize;
     this.widget.scene.requestRender();
   }
 

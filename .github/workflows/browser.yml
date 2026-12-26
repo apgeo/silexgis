@@ -5,7 +5,8 @@
 #
 # The desktop project is dealt into shards by Playwright itself. The three phone projects are
 # small enough to share one job, and that job is the only one that installs WebKit. The specs that
-# need a photo library beside the application have a job of their own, which brings two along.
+# need a photo library beside the application have a job of their own, which brings two along. So has the
+# spec that needs a document converter, which answers in the converter's place itself.
 #
 # Hosted runners on purpose (see integration.yml for why a self-hosted runner must never take a
 # pull-request trigger on a public repository). Pushes to master, nightly, and on demand.
@@ -127,6 +128,42 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: browser-production-bundle
+          path: |
+            client/test-results
+            client/test-results-again
+            client/playwright-report
+          if-no-files-found: ignore
+
+  # A write-up is offered as a PDF only where a document converter is configured and answering, and
+  # the runs above configure none, so the spec skips there. scripts/e2e-write-up-pdf.mjs configures
+  # one, and the spec answers in its place with a small stand-in: there is no image to fetch, so
+  # this runs on every push. It checks this application's side, not a real converter's layout.
+  write-up-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+        working-directory: client
+      - run: npx playwright install --with-deps chromium
+        working-directory: client
+      - name: The write-up as a PDF, against a stand-in converter
+        run: node scripts/e2e-write-up-pdf.mjs
+      - name: Keep the traces of what failed
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: browser-write-up-pdf
           path: |
             client/test-results
             client/test-results-again

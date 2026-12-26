@@ -409,6 +409,20 @@ describe('imagery layers', () => {
     expect(overlay.options.minimumTerrainLevel).toBe(9);
   });
 
+  it('asks for no tile outside the ground a source says it covers', async () => {
+    const session = acquire();
+    session.engine.addImageryLayer('pack', { urlTemplate: 'https://a/{z}/{x}/{y}', bounds: [10, 20, 11, 21] });
+    session.engine.addImageryLayer('world', { urlTemplate: 'https://b/{z}/{x}/{y}' });
+
+    const [pack, world] = engine.engineState.providers;
+    expect(pack.rectangle).toEqual({ west: 10, south: 20, east: 11, north: 21 });
+    // Left out altogether rather than handed over empty: the engine then covers its whole tiling.
+    expect(world).not.toHaveProperty('rectangle');
+
+    session.engine.replaceImageryLayer('world', { urlTemplate: 'https://c/{z}/{x}/{y}', bounds: [1, 2, 3, 4] });
+    expect(engine.engineState.providers.at(-1)!.rectangle).toEqual({ west: 1, south: 2, east: 3, north: 4 });
+  });
+
   it('adds, lists and removes layers by the id the caller chose', async () => {
     const session = acquire();
 
@@ -1026,6 +1040,81 @@ describe('coordinates', () => {
 
     expect(session.engine.screenToPosition({ x: 100, y: 200 })).toBeUndefined();
     session.release();
+  });
+});
+
+describe('how much the ground asks of the machine', () => {
+  const globe = () => engine.engineState.widgets.at(-1)!.scene.globe;
+  const detail = () => [globe().maximumScreenSpaceError, globe().tileCacheSize];
+
+  it('is left at the engine defaults until a host asks for something else', () => {
+    acquire();
+    expect(detail()).toEqual([2, 100]);
+  });
+
+  it('takes a coarser ground and a smaller cache, and asks for the frame that shows it', () => {
+    const { engine: scene3d } = acquire();
+    const { scene } = engine.engineState.widgets.at(-1)!;
+    const before = scene.renderRequests;
+
+    scene3d.setGroundDetail({ maximumScreenSpaceError: 4, tileCacheSize: 20 });
+
+    expect(detail()).toEqual([4, 20]);
+    expect(scene.renderRequests).toBeGreaterThan(before);
+  });
+
+  it('puts what a call leaves out, or gives no usable number for, back to the scene’s own', () => {
+    const { engine: scene3d } = acquire();
+    scene3d.setGroundDetail({ maximumScreenSpaceError: 4, tileCacheSize: 0 });
+    expect(detail()).toEqual([4, 0]);
+
+    scene3d.setGroundDetail({ tileCacheSize: 30 });
+    expect(detail()).toEqual([2, 30]);
+
+    // An error of nothing would have the engine refine the ground without end.
+    scene3d.setGroundDetail({ maximumScreenSpaceError: 0, tileCacheSize: -1 });
+    expect(detail()).toEqual([2, 100]);
+    scene3d.setGroundDetail({ maximumScreenSpaceError: NaN, tileCacheSize: Infinity });
+    expect(detail()).toEqual([2, 100]);
+
+    scene3d.setGroundDetail({ maximumScreenSpaceError: 8, tileCacheSize: 5 });
+    scene3d.setGroundDetail(undefined);
+    expect(detail()).toEqual([2, 100]);
+  });
+
+  it('is ignored once the scene is gone', () => {
+    const session = acquire();
+    session.release();
+    expect(() => session.engine.setGroundDetail({ tileCacheSize: 20 })).not.toThrow();
+  });
+});
+
+describe('which graphics the scene got', () => {
+  it('names the WebGL version and the card', () => {
+    expect(acquire().engine.getGraphics()).toEqual({ webglVersion: 2, renderer: 'Invented card 9000' });
+  });
+
+  it('says so when the browser gave the older WebGL, and takes the plain name where it is all there is', () => {
+    engine.engineState.webgl2 = false;
+    engine.engineState.graphics.unmasked = undefined;
+    expect(acquire().engine.getGraphics()).toEqual({ webglVersion: 1, renderer: 'Invented renderer' });
+  });
+
+  it('keeps an answer it gave, because a lost context or a closed scene can no longer be asked', () => {
+    const session = acquire();
+    const answer = session.engine.getGraphics();
+    engine.engineState.graphics.lost = true;
+    expect(session.engine.getGraphics()).toEqual(answer);
+    session.release();
+    expect(session.engine.getGraphics()).toEqual(answer);
+  });
+
+  it('answers nothing rather than a made-up name when it was never asked in time', () => {
+    const session = acquire();
+    engine.engineState.graphics.lost = true;
+    expect(session.engine.getGraphics()).toBeUndefined();
+    session.release();
+    expect(session.engine.getGraphics()).toBeUndefined();
   });
 });
 
