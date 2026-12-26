@@ -112,7 +112,7 @@ describe('SyncSettingsForm', () => {
       'RejectedHeldBytesRetentionDays',
     ];
     for (const locale of [en, ro]) {
-      const messaging = locale.admin.messaging as Record<string, string>;
+      const messaging = locale.admin.messaging as unknown as Record<string, string>;
       for (const setting of SETTINGS) {
         expect(messaging[`sync${setting}`], setting).toBeTruthy();
         expect(messaging[`sync${setting}Hint`], `${setting} help`).toBeTruthy();

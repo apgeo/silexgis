@@ -15,7 +15,7 @@ import { sendAsTheAccount } from '../api/client.ts';
  * stale cached viewer across upgrades. A new vendored build lands in a new directory and
  * changes this constant in the same commit, so every asset URL changes with it.
  */
-export const CAVEVIEW_HOME = '/caveview/v2.9.0-slx.26/';
+export const CAVEVIEW_HOME = '/caveview/v2.9.0-slx.28/';
 
 const SCRIPT_URL = `${CAVEVIEW_HOME}js/CaveView2.min.js`;
 const CSS_URL = `${CAVEVIEW_HOME}css/caveview.css`;
@@ -600,6 +600,12 @@ export interface CaveViewer extends CaveViewLayers {
    * of the model that is selected.
    */
   getSectionColor(ref: CaveViewRef): string | null;
+  /**
+   * Draws legs each in a colour of its own, named by the stations at their ends in either order, and
+   * every other leg in the colour of what is not selected; null takes the colours away and puts back
+   * the shading there was. How many of the model's legs were coloured; null with no model loaded.
+   */
+  setLegColors(legs: readonly CaveViewLegColour[] | null, options?: { dashed?: boolean }): number | null;
   /** Null for a reference naming no survey, and for a survey with no station in it. */
   getSectionBounds(ref: CaveViewRef): CaveViewSectionBounds | null;
   /** Null with no model loaded, and for a viewer whose container is not displayed. */
@@ -655,6 +661,13 @@ export interface CaveViewToolbarOptions {
 export interface CaveViewToolbar {
   /** Takes the toolbar off its container. Also removed when the viewer is disposed. */
   dispose(): void;
+}
+
+/** One leg, by the stations at its ends, and the CSS colour it is drawn in. */
+export interface CaveViewLegColour {
+  from: string;
+  to: string;
+  color: string;
 }
 
 /** The shading modes the viewer's `shadingMode` takes, as the namespace names them. */

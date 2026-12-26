@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SilexGis.Api.Common;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Karstnet;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Surveys;
 
@@ -97,6 +99,10 @@ public static class JobEndpoints
             .WithTags("Jobs")
             .WithSummary("Enqueues a sweep that reads again every line-plot survey an older version of the reader read, so that surveys read before the leg dates were kept gain them; requires Execute on the Jobs domain; refused with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running.")
             .ProducesProblem(StatusCodes.Status409Conflict);
+        api.MapPost("/jobs/karst-reference-backfill", EnqueueKarstReferenceBackfillAsync)
+            .WithTags("Jobs")
+            .WithSummary("Enqueues a sweep that has the karstnet worker check the network figures of every survey it has not checked yet; requires Execute on the Jobs domain; refused with karstnet.not_enabled (409) where the installation runs no such worker, and with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running.")
+            .ProducesProblem(StatusCodes.Status409Conflict);
         api.MapGet("/jobs/sweeps", SweepsAsync)
             .WithTags("Jobs")
             .WithSummary("The maintenance sweeps and the latest job of each; requires Read on the Jobs domain.");
@@ -135,6 +141,23 @@ public static class JobEndpoints
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
         => EnqueueAsync(ProcessingJobKinds.SurveyLegDatesBackfill, db, accessAccessor, ct);
+
+    private static async Task<Results<Ok<ProcessingJobDto>, UnauthorizedHttpResult, ProblemHttpResult>> EnqueueKarstReferenceBackfillAsync(
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IOptions<KarstnetOptions> karstnet,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is not null
+            && AccessEvaluator.Decide(ctx, AccessDomain.Jobs, AccessAction.Execute, null).Allowed
+            && !karstnet.Value.Enabled)
+        {
+            return ApiProblems.Conflict("karstnet.not_enabled", "This installation does not run the karstnet worker.");
+        }
+
+        return await EnqueueAsync(ProcessingJobKinds.KarstReferenceBackfill, db, accessAccessor, ct);
+    }
 
     /// <summary>
     /// Queues a maintenance sweep. Each takes no input of its own — the work it does is a
@@ -200,6 +223,7 @@ public static class JobEndpoints
     private static async Task<Results<Ok<List<MaintenanceSweepDto>>, UnauthorizedHttpResult, ProblemHttpResult>> SweepsAsync(
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
+        IOptions<KarstnetOptions> karstnet,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -213,7 +237,10 @@ public static class JobEndpoints
             return ApiProblems.Forbidden("access.forbidden");
         }
 
-        var kinds = ProcessingJobKinds.OperatorSweeps;
+        // The check by karstnet is a sweep only where there is a karstnet worker to do it.
+        var kinds = ProcessingJobKinds.OperatorSweeps
+            .Where(k => k != ProcessingJobKinds.KarstReferenceBackfill || karstnet.Value.Enabled)
+            .ToList();
         var latestIds = await db.ProcessingJobs.AsNoTracking()
             .Where(j => kinds.Contains(j.Kind))
             .GroupBy(j => j.Kind)

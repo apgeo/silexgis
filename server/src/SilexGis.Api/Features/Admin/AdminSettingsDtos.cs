@@ -116,6 +116,7 @@ public sealed record AdminSettingsDto(
     ActivityLogSettingsDto ActivityLog,
     RepositoryBuildSettingsDto RepositoryBuilds,
     RepositoryBuildLimitsDto RepositoryBuildLimits,
+    KarstAnalysisSettingsDto KarstAnalyses,
     bool MailConfigured,
     bool SmsConfigured,
     IReadOnlyList<string> Notices,
@@ -144,7 +145,8 @@ public sealed record AdminSettingsVersionsDto(
     string MapSymbols,
     string ActivityLog,
     string RepositoryBuilds,
-    string RepositoryBuildLimits);
+    string RepositoryBuildLimits,
+    string KarstAnalyses);
 
 /// <summary>
 /// What the installation has decided about surveys sent from a field device: whether a cave an
@@ -167,6 +169,13 @@ public sealed record RepositoryBuildSettingsDto(bool CompileEveryCommit);
 /// </summary>
 [EveryValueRequired]
 public sealed record RepositoryBuildLimitsDto(int KeepRuns, int KeepNewestRuns, long ProjectStoreMaxBytes, long StoreMaxBytes);
+
+/// <summary>
+/// Who may ask for an analysis of a passage network, where the installation runs the karstnet
+/// worker; without it nobody can.
+/// </summary>
+[EveryValueRequired]
+public sealed record KarstAnalysisSettingsDto(KarstAnalysisRunBy RunBy);
 
 /// <summary>
 /// The test-data generator's switch. <paramref name="Enabled"/> is the administrators' half;
@@ -509,6 +518,11 @@ public sealed class SurveyUploadSettingsDtoValidator : AbstractValidator<SurveyU
     // One switch, and either value is a valid decision; the validator exists so the route is
     // validated like every other settings section.
     public SurveyUploadSettingsDtoValidator() => RuleFor(x => x).NotNull();
+}
+
+public sealed class KarstAnalysisSettingsDtoValidator : AbstractValidator<KarstAnalysisSettingsDto>
+{
+    public KarstAnalysisSettingsDtoValidator() => RuleFor(x => x.RunBy).IsInEnum();
 }
 
 public sealed class RepositoryBuildSettingsDtoValidator : AbstractValidator<RepositoryBuildSettingsDto>

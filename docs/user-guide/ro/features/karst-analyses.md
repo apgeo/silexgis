@@ -171,6 +171,10 @@ Panoul se încheie cu cât de completă a fost citirea:
   au fost calculate pe ce a rămas.
 - Dacă nu este consemnat ce a lăsat deoparte citirea, spune că valorile ar putea acoperi mai puțin
   decât conține fișierul.
+- Pe o instalare care își verifică cifrele cu **karstnet**, programul de referință publicat pentru
+  ele, poate adăuga *„Fiecare cifră de mai sus a fost calculată și de karstnet …, cu aceleași
+  rezultate”*. Fără acest rând cifrele sunt aceleași și nu este nimic în neregulă: verificarea este
+  opțională și poate fi încă la coadă.
 
 O peșteră poate avea mai multe cartări încărcate, iar panoul o numește pe cea din care a măsurat
 (*„Măsurat din cartarea …”*). Valorile luate din două cartări diferite nu sunt aceeași
@@ -211,6 +215,87 @@ nicio stație nu a măsurat o secțiune completă; sau rețeaua de galerii nu a 
 pe care nu o poți citi. Apare însă pentru o peșteră pe care o poți citi, dar nu o poți localiza
 exact, cu aceleași reguli și valori pe care le vede proprietarul ei: sunt numărători, uniformități,
 înclinări și forme de galerie luate pe întreaga peșteră, și niciuna nu spune unde se află o galerie.
+
+---
+
+## Analize ale rețelei
+
+Unele cifre ale rețelei de galerii cer prea mult timp pentru a fi calculate la fiecare topografie, așa că
+se calculează când le cere cineva. Panoul **Analize ale rețelei** de pe pagina peșterii apare acolo unde
+instalarea folosește programul karstnet; fără el se văd doar rezultatele mai vechi.
+
+Apasă **Analiză nouă**, alege una și apoi **Pornește**. Fereastra spune cam cât durează și mai întreabă o
+dată înaintea uneia lungi, pentru că programul face un singur lucru odată, iar ceilalți așteaptă între
+timp. Poți părăsi pagina: ești anunțat când este gata. Cine poate porni o analiză stabilesc
+administratorii; rezultatele le poate citi oricine poate citi peștera.
+
+| Analiza | Ce spune |
+|---|---|
+| **Dimensiunea fractală** | cât de bine umple rețeaua spațiul în care se află: 1 este o singură linie, mai mult este o rețea mai deasă |
+| **Dimensiunea mersului aleator** | cât de încet se îndepărtează de start cineva care merge la întâmplare: 2 pe o linie sau o grilă deschisă, mai mult acolo unde fundăturile și ocolurile îl țin pe loc |
+| **Exponentul conductanței** | cât de repede se pierde legătura dintre două locuri, pentru o curgere, când crește distanța dintre ele |
+| **Conductanța între două stații** | cât de ușor ajunge o curgere de la una la cealaltă prin toate căile dintre ele, luate împreună |
+| **Curgerea între două stații** | aceeași curgere, galerie cu galerie: ce vize o duc și ce parte din ea fiecare |
+| **Sectoarele rețelei** | ce părți ale peșterii țin împreună, cu multe căi în interiorul unei părți și puține între părți |
+| **Mărimea galeriilor din vizele la pereți** | lățimea și înălțimea mediană la stațiile de la care s-au vizat pereții |
+| **Mărimea estimată a galeriilor unde nu s-a măsurat** | cât ar putea măsura galeriile la celelalte stații, calculat din cele măsurate din apropiere |
+| **Locuri de verificat în topografie** | vize probabile la pereți nemarcate ca atare, bucăți care ajung aproape una de alta, bucle aproape închise |
+
+Primele trei sunt pante: cifra se citește de pe o dreaptă dusă printr-un șir de puncte. **Arată curba**
+desenează punctele și dreapta. Privește-o înainte de a folosi cifra: dacă punctele nu stau pe o dreaptă,
+cifra spune puțin, oricât de îngust i-ar fi intervalul. Punctele prin care dreapta nu a fost dusă sunt
+desenate goale.
+
+- **Intervalul** spune cât de bine se potrivește dreapta cu punctele ei, nu cât de bună este topografia.
+  Unde apare doar limita de jos, punctele nu dau una de sus.
+- Unde punctele merg drept sau invers decât ar trebui, rețeaua nu are o astfel de cifră, iar pagina o spune.
+- Tragerile sunt la întâmplare, dar pornesc de la **sămânță**, deci aceeași sămânță dă același rezultat.
+  O altă sămânță arată cât de mult depinde rezultatul de întâmplare.
+- **O viză conduce** fie cu atât mai puțin cu cât este mai lungă, ca și cum toate galeriile ar fi la fel de
+  largi, fie la fel, oricare i-ar fi lungimea. Compară peșteri doar după rezultate cu aceeași alegere.
+- O topografie din mai multe bucăți este măsurată pe cea mai mare, sau pe cea în care se află cele două
+  stații, iar rezultatul spune acest lucru. Cele două analize ale **mărimii galeriilor** și
+  **Locuri de verificat în topografie** folosesc toate bucățile.
+- Conductanța dintre două stații este un număr mic, așa că alături este scris ce înseamnă: galeria unică, sau
+  șirul de vize, prin care ar trece la fel de mult.
+- Conductanța arată cum sunt legate galeriile. Nu este un debit: mărimea galeriilor nu intră în ea.
+
+### Pe hartă și în listă
+
+**Arată pe hartă** desenează curgerea, sectoarele sau mărimea galeriilor viză cu viză, peste liniile
+topografiei. O mică legendă din colț spune ce înseamnă culorile, iar crucea ei scoate desenul de pe hartă.
+**Arată în 3D** desenează același lucru pe modelul 3D al topografiei, pe care
+îl poți roti; acolo culoarea mai deschisă înseamnă o cifră mai mare. Desenul este doar al tău: nu apare în nicio vedere partajată și dispare când te deconectezi.
+
+- **Curgerea**: vizele care nu duc nimic sunt gri. O fundătură nu duce niciodată nimic.
+- **Sectoarele**: culorile doar deosebesc părțile între ele. Părțile depind de numărul cerut, așa că
+  încearcă mai multe; sunt un mod de a citi peștera, nu o constatare despre ea. Pot ieși mai multe decât ai
+  cerut: o parte care nu este legată într-o singură bucată este împărțită.
+- **Mărimea galeriilor**: culoarea este rădăcina pătrată din lățime ori înălțime. O stație aflată la o
+  ramificație sau într-un puț nu are o singură lățime, iar una cu vize doar într-o parte este cunoscută pe
+  jumătate; acestea nu sunt luate în calcul. Cifrele vin din vizele la pereți din
+  fișierul topografiei, iar panoul despre secțiunile galeriilor folosește distanțele notate până la pereți,
+  așa că cele două pot să difere.
+- **Mărimea estimată a galeriilor**: este desenată întrerupt, pentru că nu a măsurat-o nimeni. În legendă
+  alege **Minim** sau **Maxim** ca să vezi capetele intervalului în care se poate afla mărimea. Unde desenul se
+  schimbă mult între ele, estimarea spune puțin.
+
+O estimare cere cel puțin 30 de stații cu lățimea și înălțimea măsurate. Este încercată întâi pe acele stații,
+de fiecare dată fără mărimea stației însăși, iar rezultatul spune cu cât a greșit și cu cât ar fi greșit
+mărimea de mijloc a peșterii. Dacă cele două sunt apropiate, nu folosi estimarea. Estimările nu sunt numărate
+niciodată printre mărimile măsurate, nici aici, nici în altă parte a aplicației.
+
+**Arată locurile** înșiră ce a găsit ultima analiză, după numele stațiilor. Sunt sugestii pentru cine
+întocmește topografia: nimic din ea nu se schimbă. Patru sau mai multe fundături de câte o viză în
+jurul unei stații trec drept vize probabile la pereți, deși și galeriile laterale scurte pot arăta la fel, iar între două stații apropiate poate fi foarte bine
+rocă.
+
+Amândouă cer dreptul de a vedea unde se află peștera. Cine nu îl are vede doar cifrele întregii peșteri.
+
+Dacă ceri același lucru de două ori, primești rezultatul care există deja. O nouă citire a topografiei
+șterge rezultatele, pentru că ele erau despre vechea rețea. Cât timp programul nu
+este pornit, panoul o spune, iar ce s-a cerut așteaptă. Alegerea stațiilor cere dreptul de a vedea unde
+se află peștera; cine nu îl are vede rezultatul, dar nu și între ce stații este.
 
 ---
 

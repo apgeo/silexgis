@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
-import { formatFigure } from './numberFormat.ts';
+import { formatFigure, roundToSize } from './numberFormat.ts';
 
 describe('formatFigure', () => {
   it('writes a measure in the page language, so Romanian takes a comma for the decimal point', () => {
@@ -17,5 +17,11 @@ describe('formatFigure', () => {
   it('says an unknown figure with a dash rather than nought', () => {
     expect(formatFigure(null, 'en')).toBe('—');
     expect(formatFigure(undefined, 'ro')).toBe('—');
+  });
+});
+
+describe('roundToSize', () => {
+  it('keeps the decimals of a figure that is nothing without them, and drops those of a length', () => {
+    expect([0.873, 1.416, -0.5, 1234.56].map(roundToSize)).toEqual([0.87, 1.42, -0.5, 1235]);
   });
 });

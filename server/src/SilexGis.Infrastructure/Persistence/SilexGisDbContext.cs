@@ -285,6 +285,10 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
 
     public DbSet<SurveyTopology> SurveyTopologies => Set<SurveyTopology>();
 
+    public DbSet<SurveyTopologyReference> SurveyTopologyReferences => Set<SurveyTopologyReference>();
+
+    public DbSet<KarstAnalysis> KarstAnalyses => Set<KarstAnalysis>();
+
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
 
     public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();

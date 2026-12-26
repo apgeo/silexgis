@@ -123,6 +123,10 @@ services:
       # the tiler's announcement of what it can do. The application routes each step to the
       # directory of the worker that runs it.
       SILEXGIS__Scans__HdmappingHandoffRoot: /data/scans-hdmapping
+      # Where the application leaves a passage network for the karstnet worker and where the answer
+      # comes back (docker-compose.karstnet.yml). Set whether or not a worker is running, like the
+      # directories above.
+      SILEXGIS__Karstnet__HandoffRoot: /data/karstnet
       # The installation's own vector basemap: where a region an administrator downloads is kept,
       # the directory its tile server reads. Off in this file, because the tile server is not part
       # of it: the basemap overlay (docker-compose.basemap.yml, named in COMPOSE_FILE in the sample
@@ -148,6 +152,8 @@ services:
       - silexgis-scans:/data/scans
       # The HDMapping worker's jobs, apart from the tiler's (see HdmappingHandoffRoot above).
       - silexgis-scans-hdmapping:/data/scans-hdmapping
+      # The karstnet worker's jobs: one passage network each, removed once the answer is read.
+      - silexgis-karstnet:/data/karstnet
     # Answers "is the application up and its database reachable", which is what the web service
     # waits for below. The runtime image carries bash but neither curl nor wget, and installing a
     # tool only for this would grow the image, so the probe is a plain HTTP/1.0 request written to
@@ -244,3 +250,4 @@ volumes:
   silexgis-basemap:
   silexgis-scans:
   silexgis-scans-hdmapping:
+  silexgis-karstnet:

@@ -5399,6 +5399,81 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("import_batch_items", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.KarstAnalysis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Elements")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("elements");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("KarstnetVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("karstnet_version");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Parameters")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters");
+
+                    b.Property<long?>("ProcessingJobId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("processing_job_id");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SurveyModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_model_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_karst_analyses");
+
+                    b.HasIndex("ProcessingJobId")
+                        .HasDatabaseName("ix_karst_analyses_processing_job_id");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_karst_analyses_requested_by_user_id");
+
+                    b.HasIndex("SurveyModelId", "Kind", "Parameters")
+                        .IsUnique()
+                        .HasDatabaseName("ix_karst_analyses_survey_model_id_kind_parameters");
+
+                    b.ToTable("karst_analyses", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.LinkKind", b =>
                 {
                     b.Property<long>("Id")
@@ -10566,6 +10641,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("mean_tortuosity");
 
+                    b.Property<Guid?>("MeasuredFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("measured_file_id");
+
                     b.Property<double?>("MinBranchLengthM")
                         .HasColumnType("double precision")
                         .HasColumnName("min_branch_length_m");
@@ -10601,6 +10680,47 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDatabaseName("ix_survey_topology_cyclomatic_number");
 
                     b.ToTable("survey_topology", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.SurveyTopologyReference", b =>
+                {
+                    b.Property<Guid>("SurveyModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_model_id");
+
+                    b.Property<DateTime>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("Differences")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("differences")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("KarstnetVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("karstnet_version");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer")
+                        .HasColumnName("outcome");
+
+                    b.HasKey("SurveyModelId")
+                        .HasName("pk_survey_topology_references");
+
+                    b.HasIndex("Outcome")
+                        .HasDatabaseName("ix_survey_topology_references_outcome");
+
+                    b.ToTable("survey_topology_references", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.SurveyUpload", b =>
@@ -14885,6 +15005,30 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_import_batch_items_trip_recording_points_trip_recording_poi");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.KarstAnalysis", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.ProcessingJob", null)
+                        .WithMany()
+                        .HasForeignKey("ProcessingJobId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_karst_analyses_processing_jobs_processing_job_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_karst_analyses_users_requested_by_user_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.SurveyTopology", "Topology")
+                        .WithMany()
+                        .HasForeignKey("SurveyModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_karst_analyses_survey_topology_survey_model_id");
+
+                    b.Navigation("Topology");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.MapView", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.CavingGroup", null)
@@ -15882,6 +16026,18 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_survey_topology_survey_models_survey_model_id");
 
                     b.Navigation("SurveyModel");
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.SurveyTopologyReference", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.SurveyTopology", "Topology")
+                        .WithOne()
+                        .HasForeignKey("SilexGis.Domain.Entities.SurveyTopologyReference", "SurveyModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_survey_topology_references_survey_topology_survey_model_id");
+
+                    b.Navigation("Topology");
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.SurveyUpload", b =>

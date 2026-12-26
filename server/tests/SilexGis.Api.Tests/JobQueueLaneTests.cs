@@ -254,6 +254,42 @@ public sealed class JobQueueLaneTests : IDisposable, IClassFixture<PostgresFixtu
     }
 
     [Fact]
+    public async Task The_karstnet_worker_takes_the_checks_that_wait_for_it_and_no_other_lane_takes_them()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await AloneInTheQueueAsync(db);
+
+        // The check is the oldest row, so every other lane meets it first and has to pass it.
+        var check = Queued(ProcessingJobKinds.KarstReferenceReading);
+        db.ProcessingJobs.Add(check);
+        await db.SaveChangesAsync();
+        var ordinary = Queued(ProcessingJobKinds.TextExtraction);
+        var sweep = Queued(ProcessingJobKinds.KarstReferenceBackfill);
+        db.ProcessingJobs.AddRange(ordinary, sweep);
+        await db.SaveChangesAsync();
+
+        // The lane as an installation configures it leaves the check alone too.
+        var configured = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["GeoreferencedMaps:SheetJobsOnHeavyLane"] = "true" })
+            .Build();
+        JobLane.GeneralFor(configured).Kinds.ShouldContain(ProcessingJobKinds.KarstReferenceReading);
+
+        foreach (var lane in new[] { JobLane.Terrain, JobLane.RenderNode, JobLane.Pipeline, JobLane.Publish, JobLane.GitServer })
+        {
+            (await JobsSql.ClaimNextAsync(db, lane, Lease, CancellationToken.None)).ShouldBeNull();
+        }
+
+        // The sweep only queues checks, so it is the general worker's.
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBe(ordinary.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBe(sweep.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.General, Lease, CancellationToken.None)).ShouldBeNull();
+        (await JobsSql.ClaimNextAsync(db, JobLane.Karstnet, Lease, CancellationToken.None)).ShouldBe(check.Id);
+        (await JobsSql.ClaimNextAsync(db, JobLane.Karstnet, Lease, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Restarting_one_worker_leaves_the_other_lanes_running_job_alone()
     {
         await using var scope = factory.Services.CreateAsyncScope();

@@ -334,6 +334,12 @@ holds and how many of them record the measurement, caves with no type recorded i
 enough to read off. It is kept rather than dropped, so the counts still add up to the caves in
 scope.
 
+Three of the measurements are read from the cave's survey instead of from its record: how evenly its
+passages point in every direction, its **fractal dimension** and its **conductance exponent**. The last
+two exist only for a cave where somebody ran that analysis
+([Karst analyses](karst-analyses.md)), and only a run with the values the form first offers is counted,
+because figures worked out with different values cannot be compared.
+
 Read the sentences these screens print, because they are doing real work:
 
 - **A joined interval says so.** Where too few caves fall in one interval to show it on its own,

@@ -168,6 +168,10 @@ The panel ends with how complete the reading was:
   that the figures were computed over what remained.
 - If it is not recorded what the reading left out, it says that the figures may cover less than
   the file contains.
+- On an installation that checks its figures against **karstnet**, the published reference program
+  for them, it may add *"Every figure above was also computed by karstnet …, with the same
+  results"*. Without that line the figures are the same ones, and nothing is wrong: the check is
+  optional, and it can still be waiting.
 
 A cave can hold several uploaded surveys, and the panel names the one it measured from
 (*"Measured from the survey …"*). Figures taken from two different surveys are not the same
@@ -208,6 +212,86 @@ measured a complete cross-section; or the passage network was never measured.
 for a cave you may not read. It does appear for a cave you may read but not place exactly, with
 the same rules and figures its owner sees: they are counts, evenness, steepness and passage shape
 taken over the whole cave, and none of them says where a passage lies.
+
+---
+
+## Network analyses
+
+Some figures of the passage network take too long to compute for every survey, so they are computed when
+somebody asks. The card **Network analyses** on the cave's page is there where the installation runs the
+karstnet worker; without it, only results from earlier are shown.
+
+Press **New analysis**, choose one, and **Start**. The window says roughly how long it takes and asks a
+second time before a long one, because the worker does one thing at a time and others wait meanwhile.
+You can leave the page: you are told when it is done. Who may start an analysis is set by the
+administrators; everyone who may read the cave may read the results.
+
+| Analysis | What it says |
+|---|---|
+| **Fractal dimension** | how fully the network fills the space it is in: 1 is a single line, higher is a denser web |
+| **Random-walk dimension** | how slowly a random walker gets away from its start: 2 on an open line or grid, higher where dead ends and detours hold it back |
+| **Conductance exponent** | how quickly two places lose their connection for a flow as the distance between them grows |
+| **Conductance between two stations** | how easily a flow gets from the one to the other through all the ways between them together |
+| **Flow between two stations** | the same flow passage by passage: which legs carry it, and what share each |
+| **Sectors of the network** | which parts of the cave hang together, with many ways within a part and few between parts |
+| **Passage size from wall shots** | the median width and height at the stations whose surveyor shot the walls |
+| **Estimated passage size where none was measured** | what the passages may measure at the other stations, worked out from the measured ones nearby |
+| **Places to check in the survey** | likely wall shots nobody marked, pieces that come near each other, loops that nearly close |
+
+The first three are slopes: the figure is read off a line put through a series of points. **Show the
+curve** draws those points and the line. Look at it before you use the figure — if the points do not lie
+on a line, the figure means little, however narrow its interval. Points that the line was not put through
+are drawn hollow.
+
+- The **interval** says how well the line fits its points, not how good the survey is. Where only a lower
+  end is given, the points set no upper one.
+- Where the points run flat or the wrong way, the network has no such figure, and the page says so.
+- The draws are random but start from the **seed**, so the same seed gives the same result. Another seed
+  shows how much the result depends on chance.
+- **A leg conducts** either less the longer it is, as if every passage were equally wide, or the same
+  whatever its length. Compare caves only by results that used the same choice.
+- A survey in several pieces is measured over its largest piece, or over the one the two stations are in,
+  and the result says so. The two **passage size** analyses and
+  **Places to check in the survey** use every piece.
+- A conductance between two stations is a small number, so its meaning is written beside it: the single
+  passage, or the row of legs, that would let as much through.
+- Conductance is about how the passages are joined. It is not a discharge: passage size is not in it.
+
+### On the map, and in a list
+
+**Show on map** draws the flow, the sectors or the passage size leg by leg on the map, over the cave's
+survey lines. A small key in the corner says what the colours mean, and its cross takes the drawing off.
+**Show in 3D** draws the
+same on the survey's 3D model, which you can turn; there the brighter colour is the higher figure.
+The drawing is yours alone: it is in no shared view, and it is gone when you sign out.
+
+- **Flow**: legs that carry nothing are grey. A dead end never carries any.
+- **Sectors**: the colours only tell the parts apart. The parts depend on the number you ask for, so try
+  more than one; they are a way to read the cave, not a finding about it. You can get more than you asked
+  for: a part that does not hang together is divided.
+- **Passage size**: the colour is the square root of width times height. A station at a junction or on a
+  shaft has no one width, and one shot to one side only is half known; these are left out. The figures come from the wall shots in the survey file, while the card
+  **Passage size** uses the recorded distances to the walls, so the two need not agree.
+- **Estimated passage size**: drawn dashed, because nobody measured it. In the key, choose **Lowest** or
+  **Highest** to see the ends of the range the size may lie in. Where the picture changes much between them,
+  the estimate says little.
+
+An estimate needs at least 30 stations with a measured width and height. It is tried on those stations
+first, each time without the station's own size, and the result says how far off it was, beside how far off
+the cave's middle size would have been. If the two are close, do not use the estimate. Estimates are never
+counted among the measured sizes, here or anywhere else in the application.
+
+**Show the places** lists what the last analysis found, by station name. They are suggestions for whoever
+draws up the survey: nothing in it is changed. Four or more dead ends of one leg around a station count as
+likely wall shots, though short side passages can look the same, and a pair of stations that is near each other may well have
+solid rock between them.
+
+Both need the right to see where the cave is. A reader without it sees the figures of the whole cave only.
+
+Asking for the same thing twice gives the result that is already there. Reading the survey again deletes
+the results, because they were about the old network. While the worker is not running, the card says so and
+what was asked for waits. Choosing stations needs the right to see where the
+cave is; a reader without it sees the result, but not between which stations.
 
 ---
 

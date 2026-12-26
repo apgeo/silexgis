@@ -516,6 +516,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, PointCloudPipelineHandler>();
         services.AddSingleton<Scans.ScanWorkerHandoff>();
         services.AddScoped<Scans.ScanStepRuns>();
+        Karstnet.KarstnetRegistration.AddKarstnet(services, configuration);
         services.AddScoped<Scans.PointCloudProcessing>();
         services.AddScoped<Scans.ScanSurfaceSaving>();
         services.AddScoped<Scans.ScanStepParameterSchemas>();
@@ -630,6 +631,7 @@ public static class DependencyInjection
         // the general worker one build would hold up every conversion, reading and sweep behind it
         // for its whole duration.
         services.AddHostedService<TerrainProcessingJobWorker>();
+        services.AddHostedService<Karstnet.KarstnetJobWorker>();
 
         // Scans have a worker of their own too: a run waits for hours on a program outside this
         // process, and neither terrain nor imports have to wait for that.

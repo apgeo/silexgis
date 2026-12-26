@@ -1197,6 +1197,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/karst-reference-backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues a sweep that has the karstnet worker check the network figures of every survey it has not checked yet; requires Execute on the Jobs domain; refused with karstnet.not_enabled (409) where the installation runs no such worker, and with job.sweep_in_progress (409, carrying jobId) while one of its kind is queued or running. */
+        post: operations["jobEnqueueKarstReferenceBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/sweeps": {
         parameters: {
             query?: never;
@@ -2031,6 +2048,23 @@ export interface paths {
         put?: never;
         /** Checks a pipeline definition as a build would, without building it or storing anything; a template's author may try it against a draft. */
         post: operations["validatePipelineDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/karstnet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the optional karstnet worker stands and which surveys' network figures it does not confirm; requires Read on the Jobs domain. Names only surveys of caves whose exact location the caller may see and counts the rest. */
+        get: operations["getKarstnetStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9695,6 +9729,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/karst-analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets who may ask the karstnet worker for an analysis of a cave's passage network: whoever may edit the cave, full administrators only, or whoever may read it. */
+        put: operations["adminSettingsSaveKarstAnalyses"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/activity-log": {
         parameters: {
             query?: never;
@@ -11451,6 +11502,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/caves/{caveId}/karst-analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The analyses of one cave's passage network by the karstnet worker, what may be asked for and what it costs; for everyone who may read the cave. */
+        get: operations["listKarstAnalyses"];
+        put?: never;
+        /** Asks for an analysis of a cave's passage network. Answers with the analysis there already is when the same was asked before, unless that one failed. Who may ask is an installation setting. */
+        post: operations["startKarstAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/caves/{caveId}/karst-analyses/{analysisId}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One analysis leg by leg or station by station, placed on the survey. Withheld from a caller who may not place the cave exactly. */
+        get: operations["getKarstAnalysisDetails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/caves/{caveId}/karst-analyses/{analysisId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes an analysis, calling it off when it has not finished; for whoever asked for it and whoever may edit the cave. */
+        delete: operations["deleteKarstAnalysis"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scan-profiles": {
         parameters: {
             query?: never;
@@ -11992,6 +12095,7 @@ export interface components {
             activityLog: components["schemas"]["ActivityLogSettingsDto"];
             repositoryBuilds: components["schemas"]["RepositoryBuildSettingsDto"];
             repositoryBuildLimits: components["schemas"]["RepositoryBuildLimitsDto"];
+            karstAnalyses: components["schemas"]["KarstAnalysisSettingsDto"];
             mailConfigured: boolean;
             smsConfigured: boolean;
             notices: string[];
@@ -12014,6 +12118,7 @@ export interface components {
             activityLog: string;
             repositoryBuilds: string;
             repositoryBuildLimits: string;
+            karstAnalyses: string;
         };
         AdminUserCavingGroupRefDto: {
             /** Format: uuid */
@@ -13443,6 +13548,7 @@ export interface components {
             averageClusteringCoefficient: null | number;
             /** Format: date-time */
             computedAt: string;
+            karstnetConfirmation: null | components["schemas"]["KarstnetConfirmationDto"];
         };
         CaveTypeCountDto: {
             /** Format: int64 */
@@ -16255,6 +16361,162 @@ export interface components {
         JsonElement: unknown;
         JsonNode: unknown;
         JsonObject: Record<string, never>;
+        KarstAnalysesDto: {
+            enabled: boolean;
+            workerRunning: boolean;
+            measured: boolean;
+            mayRun: boolean;
+            mayPickStations: boolean;
+            /** Format: uuid */
+            surveyModelId: null | string;
+            /** Format: int32 */
+            stations: number;
+            /** Format: double */
+            confirmAboveSeconds: number;
+            kinds: components["schemas"]["KarstAnalysisKindDto"][];
+            analyses: components["schemas"]["KarstAnalysisDto"][];
+        };
+        KarstAnalysisDetailsDto: {
+            kind: string;
+            legs: components["schemas"]["KarstDrawnLegDto"][];
+            wallShots: components["schemas"]["KarstStationPairDto"][];
+            joints: components["schemas"]["KarstStationPairDto"][];
+            loops: components["schemas"]["KarstStationPairDto"][];
+        };
+        KarstAnalysisDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            parameters: components["schemas"]["KarstAnalysisParameters"];
+            status: components["schemas"]["KarstAnalysisStatus"];
+            failureCode: null | string;
+            result: null | components["schemas"]["KarstAnalysisResult"];
+            karstnetVersion: null | string;
+            mine: boolean;
+            mayDelete: boolean;
+            hasDetails: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            computedAt: null | string;
+        };
+        KarstAnalysisKindDto: {
+            kind: string;
+            defaults: components["schemas"]["KarstAnalysisParameters"];
+            /** Format: double */
+            estimatedSeconds: number;
+            tooLarge: boolean;
+        };
+        KarstAnalysisParameters: {
+            /** Format: int32 */
+            seed?: null | number;
+            /** Format: int32 */
+            maxRadius?: null | number;
+            /** Format: int32 */
+            walks?: null | number;
+            /** Format: int32 */
+            pairs?: null | number;
+            conductance?: null | string;
+            fromStation?: null | string;
+            toStation?: null | string;
+            /** Format: int32 */
+            sectors?: null | number;
+            /** Format: double */
+            joinWithinM?: null | number;
+        };
+        KarstAnalysisRequest: {
+            kind: string;
+            parameters?: null | components["schemas"]["KarstAnalysisParameters"];
+            /** @default false */
+            confirmed: boolean;
+        };
+        KarstAnalysisResult: {
+            /** Format: double */
+            value: number;
+            /** Format: double */
+            low: null | number;
+            /** Format: double */
+            high: null | number;
+            /** Format: double */
+            confidence: null | number;
+            /** Format: int32 */
+            stations: number;
+            /** Format: int32 */
+            stationsUsed: number;
+            /** Format: int32 */
+            legsUsed: number;
+            /** Format: int32 */
+            pieces: number;
+            curve?: null | components["schemas"]["KarstCurve"];
+            /** Format: double */
+            shortestWayM?: null | number;
+            /** Format: double */
+            straightLineM?: null | number;
+            /** Format: int32 */
+            legsCarrying?: null | number;
+            /** Format: double */
+            carryingM?: null | number;
+            sectors?: null | components["schemas"]["KarstSector"][];
+            /** Format: int32 */
+            joiningLegs?: null | number;
+            /** Format: double */
+            joiningM?: null | number;
+            /** Format: double */
+            medianHeightM?: null | number;
+            /** Format: int32 */
+            junctions?: null | number;
+            /** Format: int32 */
+            unmeasured?: null | number;
+            /** Format: int32 */
+            likelyWallShots?: null | number;
+            /** Format: int32 */
+            missingJoints?: null | number;
+            /** Format: int32 */
+            possibleLoops?: null | number;
+            /** Format: int32 */
+            estimated?: null | number;
+            /** Format: int32 */
+            outOfReach?: null | number;
+            /** Format: double */
+            coverage?: null | number;
+            widthEstimate?: null | components["schemas"]["KarstSizeEstimate"];
+            heightEstimate?: null | components["schemas"]["KarstSizeEstimate"];
+        };
+        /** @enum {unknown} */
+        KarstAnalysisRunBy: "caveEditors" | "administrators" | "caveReaders";
+        KarstAnalysisSettingsDto: {
+            runBy: components["schemas"]["KarstAnalysisRunBy"];
+        };
+        /** @enum {unknown} */
+        KarstAnalysisStatus: "queued" | "running" | "ready" | "failed";
+        KarstCurve: {
+            points: components["schemas"]["KarstCurvePoint"][];
+            /** Format: int32 */
+            fitFrom: number;
+            /** Format: int32 */
+            fitTo: number;
+            /** Format: double */
+            slope: null | number;
+            /** Format: double */
+            intercept: null | number;
+        };
+        KarstCurvePoint: {
+            /** Format: double */
+            x: null | number;
+            /** Format: double */
+            y: null | number;
+        };
+        KarstDrawnLegDto: {
+            line: number[][];
+            /** Format: double */
+            value: null | number;
+            from: string;
+            to: string;
+            /** Format: double */
+            low?: null | number;
+            /** Format: double */
+            high?: null | number;
+        };
         /** @enum {unknown} */
         KarstificationClass: "unknown" | "veryLow" | "low" | "moderate" | "high" | "veryHigh";
         KarstificationComponentDto: {
@@ -16333,6 +16595,81 @@ export interface components {
             };
             treatmentForAll?: null | string;
             defaultTreatment?: null | string;
+        };
+        KarstnetConfirmationDto: {
+            karstnetVersion: string;
+            /** Format: date-time */
+            checkedAt: string;
+        };
+        KarstnetDifferenceDto: {
+            figure: string;
+            /** Format: double */
+            ours: null | number;
+            /** Format: double */
+            karstnet: null | number;
+        };
+        KarstnetStatusDto: {
+            enabled: boolean;
+            workerRunning: boolean;
+            /** Format: date-time */
+            workerSeenAt: null | string;
+            karstnetVersion: null | string;
+            /** Format: int32 */
+            waiting: number;
+            /** Format: int32 */
+            measured: number;
+            /** Format: int32 */
+            agree: number;
+            /** Format: int32 */
+            differ: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            unchecked: number;
+            surveys: components["schemas"]["KarstnetSurveyDto"][];
+            /** Format: int32 */
+            hiddenSurveys: number;
+        };
+        KarstnetSurveyDto: {
+            /** Format: uuid */
+            surveyModelId: string;
+            surveyModelName: string;
+            /** Format: uuid */
+            caveId: string;
+            caveName: null | string;
+            karstnetVersion: string;
+            /** Format: date-time */
+            checkedAt: string;
+            failureCode: null | string;
+            differences: components["schemas"]["KarstnetDifferenceDto"][];
+        };
+        KarstSector: {
+            /** Format: int32 */
+            stations: number;
+            /** Format: double */
+            lengthM: number;
+        };
+        KarstSizeEstimate: {
+            /** Format: double */
+            typicalErrorPercent: number;
+            /** Format: double */
+            plainErrorPercent: number;
+            variogram: components["schemas"]["KarstVariogram"];
+        };
+        KarstStationPairDto: {
+            from: string;
+            to: string;
+            /** Format: double */
+            distanceM: null | number;
+        };
+        KarstVariogram: {
+            points: components["schemas"]["KarstCurvePoint"][];
+            /** Format: double */
+            nugget: number;
+            /** Format: double */
+            sill: number;
+            /** Format: double */
+            rangeM: number;
         };
         KeepPipelineRunRequest: {
             note: null | string;
@@ -19657,7 +19994,7 @@ export interface components {
             basisKind: string;
         };
         /** @enum {unknown} */
-        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex";
+        RegistryMeasure: "surveyedLength" | "estimatedLength" | "depth" | "positiveDepth" | "negativeDepth" | "realExtension" | "projectedExtension" | "volume" | "area" | "ramificationIndex" | "orientationEntropy3D" | "fractalDimension" | "conductanceExponent";
         RegistryPercentileRow: {
             /** Format: double */
             fraction: number;
@@ -27844,6 +28181,44 @@ export interface operations {
             };
         };
     };
+    jobEnqueueKarstReferenceBackfill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessingJobDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     jobSweeps: {
         parameters: {
             query?: never;
@@ -29830,6 +30205,44 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getKarstnetStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KarstnetStatusDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -52126,6 +52539,48 @@ export interface operations {
             };
         };
     };
+    adminSettingsSaveKarstAnalyses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KarstAnalysisSettingsDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSettingsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     adminSettingsSaveActivityLog: {
         parameters: {
             query?: never;
@@ -58974,6 +59429,143 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listKarstAnalyses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KarstAnalysesDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    startKarstAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KarstAnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KarstAnalysisDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getKarstAnalysisDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caveId: string;
+                analysisId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KarstAnalysisDetailsDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deleteKarstAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caveId: string;
+                analysisId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

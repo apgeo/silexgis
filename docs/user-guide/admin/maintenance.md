@@ -13,7 +13,8 @@ reading, a photograph's position is taken off its camera data.
 Which leaves a question every growing archive eventually asks: *what about everything that
 arrived before that worked?*
 
-Five **backfill sweeps** answer it. Each one walks the installation's existing rows and does
+Five **backfill sweeps** answer it, and a sixth where the installation runs the optional karstnet
+worker. Each one walks the installation's existing rows and does
 the work that was not done at the time.
 
 ---
@@ -28,7 +29,7 @@ the work that was not done at the time.
 
 ---
 
-## The five sweeps
+## The sweeps
 
 ### Text extraction
 
@@ -133,6 +134,24 @@ caves. When `readByOlderReader` is 0 there is nothing for the sweep to do.
 
 **Nothing starts it by itself**, as nothing starts any sweep: each is a step an administrator takes
 after an upgrade, at a time of their choosing, and the count above says whether it is due.
+
+### Network figures checked by karstnet
+
+Listed only where the installation runs the optional karstnet worker (see the
+[installation guide](../../INSTALL.md#karstnet-worker-optional)). karstnet is the published reference
+program for the figures of a cave's **Passage network** card. Every survey read is checked by it
+afterwards, by itself; the sweep queues the check of **every survey not checked yet** by the karstnet
+version the worker runs.
+
+**Run it** once after switching the worker on, after an upgrade that brings a newer karstnet, and to
+try again the surveys it could not measure.
+
+The card also shows how the checks stand: whether the worker is running, how many surveys karstnet
+confirms, how many it does not, how many it could not measure, and how many are not checked yet. Each
+survey that differs is listed with the figures of both programs, for the caves whose exact
+location you may see; the others are only counted. **A difference means that one of the two programs
+is wrong about that survey.** The cave page keeps showing SilexGIS's own figure and says nothing of the difference to its
+readers, so please report it to the developers of SilexGIS.
 
 ---
 

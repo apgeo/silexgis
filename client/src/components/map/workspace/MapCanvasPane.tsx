@@ -35,6 +35,7 @@ import BaseLayerChooser from '../BaseLayerChooser.tsx';
 import CenterlineWithheldNotice from '../CenterlineWithheldNotice.tsx';
 import EditToolbar from '../EditToolbar.tsx';
 import { drawShapeForType } from '../featureTypeGroups.ts';
+import KarstDrawingLegend from '../KarstDrawingLegend.tsx';
 import MapContextMenu from '../MapContextMenu.tsx';
 import MapFilterEditor from '../MapFilterEditor.tsx';
 import MapFilterNotice from '../MapFilterNotice.tsx';
@@ -246,6 +247,7 @@ export default function MapCanvasPane({
         The notice comes after the map in the tab order, beside the dock toggles it is a
         shortcut for, so it never lengthens the way from the page start to the map. */}
     <div className={`map-corner-stack${isMobile ? ' map-corner-stack-mobile' : ''}`}>
+      {!mapChromeHidden && <KarstDrawingLegend />}
       <CenterlineWithheldNotice
         centerlinesVisible={centerlinesVisible}
         panelHidden={layersHidden}

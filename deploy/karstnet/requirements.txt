@@ -1,4 +1,4 @@
-# Pinned environment for the karst topology oracle.
+# Pinned environment of the karstnet worker and of the developer's karst topology oracle.
 #
 # Every version here was resolved once inside the pinned base image and frozen, so a
 # regeneration a year from now computes the same numbers as the golden files it is
@@ -6,7 +6,7 @@
 # allowed to re-resolve anything, because a metric that silently changes with a
 # transitive upgrade is worse than one that fails to install.
 #
-# Base image (pinned by digest in karstnet-oracle.mjs): python:3.11-slim
+# Base image (pinned by digest in the Dockerfile beside this file and in karstnet-oracle.mjs): python:3.11-slim
 #   -> Python 3.11.16
 #
 # 3.11 rather than something newer because mplstereonet is unmaintained and resolves

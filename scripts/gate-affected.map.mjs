@@ -444,6 +444,8 @@ export const groups = {
     'SurveyCompilationLogTests', 'SurveyCompilationTests', 'SurveyFormatReaderTests',
     'SurveyGraphExtractorTests', 'SurveyGraphTests', 'SurveyMeshTests', 'SurveyModelReadingTests',
     'SurveyModelTests', 'SurveyPlacementTests', 'SurveySegmentSubstrateTests', 'SurveySourceTests',
+    // The check of a survey's network figures by the karstnet worker, queued with every reading.
+    'KarstReferenceCheckTests',
     'SurveyTopologyTests', 'SurveyWallBuilderTests', 'SurveyWallsTests',
     // The walls a survey was given, read back out of their file for a render bundle.
     'FlybyBlenderBundleApiTests', 'FlybyBlenderBundleTests', 'GlbReaderTests',
@@ -787,6 +789,8 @@ export const areas = {
   'server/src/SilexGis.Api/Features/History/': 'history',
   'server/src/SilexGis.Api/Features/Import/': 'imports',
   'server/src/SilexGis.Api/Features/Jobs/': 'jobs',
+  // The status of the karstnet worker's checks, and the worker's side of the surveys' reading.
+  'server/src/SilexGis.Api/Features/Karstnet/': ['KarstAnalysisTests', 'KarstReferenceCheckTests'],
   'server/src/SilexGis.Api/Features/Map/': 'map',
   'server/src/SilexGis.Api/Features/MapLayers/': [],
   'server/src/SilexGis.Api/Features/MapViews/': 'mapViews',
@@ -915,6 +919,7 @@ export const areas = {
   // The internal-address rule applied to a request to an address an administrator typed: the SMS
   // gateway's and the outside addresses told of a repository's builds.
   'server/src/SilexGis.Infrastructure/Net/': [...groups.messaging, ...groups.sms, ...groups.pipelines],
+  'server/src/SilexGis.Infrastructure/Karstnet/': ['KarstAnalysisTests', 'KarstReferenceCheckTests', 'JobQueueLaneTests', 'SurveyGraphTests'],
   'server/src/SilexGis.Infrastructure/Surveys/': 'surveys',
   // A survey version made from a compiled project, and the notices of its end: shared by a device's
   // upload and a repository build's import step.
@@ -1035,8 +1040,9 @@ export const crossCutting = {
     'GitServerOrdinaryAccountTests', 'GitTokenReconcileTests', 'GraphSearchTests',
     'HistoryRestoreTests', 'HostedLinkTests', 'HostedRepositoryCavesTests',
     'HostedRepositoryGenerationTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
-    'MaintenanceSweepTests', 'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests',
-    'MapPassageDepthTests', 'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
+    'KarstAnalysisTests', 'KarstReferenceCheckTests', 'MaintenanceSweepTests',
+    'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests', 'MapPassageDepthTests',
+    'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
     'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
     'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
     'PhotoLibraryEndpointTests', 'PhotoLibrarySearchEndpointTests', 'PhotoLibraryTests',
@@ -1110,14 +1116,14 @@ export const crossCutting = {
     'GeoreferencedMapStationPointTests', 'GeoreferencedMapTests', 'GitServerAccessSyncTests',
     'GraphDisclosureTests', 'GraphParityTests', 'GraphRelationParityTests', 'HiddenRowCapTests',
     'HistoryRestoreTests', 'HistoryTests', 'HostedRepositoryCavesTests',
-    'HostedRepositoryGenerationTests', 'HypsometryTests', 'KarstLinkExportTests',
-    'MapClusterConfigurationTests', 'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests',
-    'MapPassageDepthTests', 'MapPointPatternTests', 'MapWindowMembershipTests',
-    'PhotoBytesProtectionTests', 'PhotoImportTests', 'PhotoLibraryEndpointTests',
-    'PipelineAdminRouteTests', 'PipelineAdoptionTests', 'PipelineArtefactRouteTests',
-    'PipelineCaveRecordTests', 'PipelineDataOutEndToEndTests', 'PipelineDataRightsTests',
-    'PipelineEndToEndPublishTests', 'PipelineFileBuildTests',
-    'PipelineHostedSourceNotEnabledTests', 'PipelineKeptBuildTests',
+    'HostedRepositoryGenerationTests', 'HypsometryTests', 'KarstAnalysisTests',
+    'KarstLinkExportTests', 'KarstReferenceCheckTests', 'MapClusterConfigurationTests',
+    'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests', 'MapPassageDepthTests',
+    'MapPointPatternTests', 'MapWindowMembershipTests', 'PhotoBytesProtectionTests',
+    'PhotoImportTests', 'PhotoLibraryEndpointTests', 'PipelineAdminRouteTests',
+    'PipelineAdoptionTests', 'PipelineArtefactRouteTests', 'PipelineCaveRecordTests',
+    'PipelineDataOutEndToEndTests', 'PipelineDataRightsTests', 'PipelineEndToEndPublishTests',
+    'PipelineFileBuildTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineKeptBuildTests',
     'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests', 'PipelineLeadBindingTests',
     'PipelineLeadProtectionTests', 'PipelineLinkWiringTests', 'PipelineModelUnreadableTests',
     'PipelineOwnerTests', 'PipelineProjectTests', 'PipelinePublicShareRouteTests',

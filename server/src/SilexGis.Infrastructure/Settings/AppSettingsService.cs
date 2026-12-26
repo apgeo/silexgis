@@ -92,6 +92,11 @@ public sealed class AppSettingsService(
     public ValueTask<TestDataSettings> GetTestDataAsync(CancellationToken ct = default) =>
         GetAsync<TestDataSettings>(AppSettingSections.TestData, "TestData", ct);
 
+    // The same configuration section as the worker's own switch and limits (KarstnetOptions); the two
+    // share no member name, so neither reads the other's keys.
+    public ValueTask<KarstAnalysisSettings> GetKarstAnalysesAsync(CancellationToken ct = default) =>
+        GetAsync<KarstAnalysisSettings>(AppSettingSections.KarstAnalyses, "Karstnet", ct);
+
     // The same configuration section as the deployment's queue and writer limits
     // (ActivityLogOptions); the two share no member name, so neither reads the other's keys.
     public ValueTask<ActivityLogSettings> GetActivityLogAsync(CancellationToken ct = default) =>

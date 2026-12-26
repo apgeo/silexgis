@@ -86,6 +86,11 @@ public static class CaveTopologyEndpoints
             return TypedResults.Ok(new CaveTopologyAnswerDto(request.Id, null));
         }
 
+        var confirmation = await db.SurveyTopologyReferences.AsNoTracking()
+            .Where(r => r.SurveyModelId == row.SurveyModelId && r.Outcome == KarstReferenceOutcome.Agrees)
+            .Select(r => new KarstnetConfirmationDto(r.KarstnetVersion, r.CheckedAt))
+            .FirstOrDefaultAsync(ct);
+
         return TypedResults.Ok(new CaveTopologyAnswerDto(request.Id, new CaveTopologyDto(
             request.Id,
             row.SurveyModelId,
@@ -120,7 +125,8 @@ public static class CaveTopologyEndpoints
             row.AverageShortestPathLength,
             row.CentralPointDominance,
             row.AverageClusteringCoefficient,
-            row.ComputedAt)));
+            row.ComputedAt,
+            confirmation)));
     }
 
 }

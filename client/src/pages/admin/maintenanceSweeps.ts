@@ -11,4 +11,5 @@ export const MAINTENANCE_SWEEP_TEXT_KEYS: Record<MaintenanceSweepKind, string> =
   'photo-geo-backfill': 'photoGeo',
   'survey-reading-backfill': 'surveyReading',
   'survey-leg-dates-backfill': 'surveyLegDates',
+  'karst-reference-backfill': 'karstReference',
 };

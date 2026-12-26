@@ -16,8 +16,8 @@ using SilexGis.Infrastructure.Persistence;
 namespace SilexGis.Infrastructure.Migrations
 {
     [DbContext(typeof(SilexGisDbContext))]
-    [Migration("20261225061700_ScanStepRuns")]
-    partial class ScanStepRuns
+    [Migration("20261225153519_KarstAnalysisElements")]
+    partial class KarstAnalysisElements
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -5402,6 +5402,81 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("import_batch_items", (string)null);
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.KarstAnalysis", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Elements")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("elements");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("KarstnetVersion")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("karstnet_version");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Parameters")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters");
+
+                    b.Property<long?>("ProcessingJobId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("processing_job_id");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
+
+                    b.Property<short>("Status")
+                        .HasColumnType("smallint")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SurveyModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_model_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_karst_analyses");
+
+                    b.HasIndex("ProcessingJobId")
+                        .HasDatabaseName("ix_karst_analyses_processing_job_id");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_karst_analyses_requested_by_user_id");
+
+                    b.HasIndex("SurveyModelId", "Kind", "Parameters")
+                        .IsUnique()
+                        .HasDatabaseName("ix_karst_analyses_survey_model_id_kind_parameters");
+
+                    b.ToTable("karst_analyses", (string)null);
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.LinkKind", b =>
                 {
                     b.Property<long>("Id")
@@ -9083,97 +9158,6 @@ namespace SilexGis.Infrastructure.Migrations
                     b.ToTable("scan_step_defaults", (string)null);
                 });
 
-            modelBuilder.Entity("SilexGis.Domain.Entities.ScanStepRun", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<int>("Attempt")
-                        .HasColumnType("integer")
-                        .HasColumnName("attempt");
-
-                    b.Property<DateTimeOffset?>("DeadlineAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("deadline_at");
-
-                    b.Property<string>("Directory")
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)")
-                        .HasColumnName("directory");
-
-                    b.Property<string>("ErrorCode")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("error_code");
-
-                    b.Property<DateTimeOffset?>("FinishedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("finished_at");
-
-                    b.PrimitiveCollection<Guid[]>("InputArtifactIds")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid[]")
-                        .HasColumnName("input_artifact_ids")
-                        .HasDefaultValueSql("'{}'::uuid[]");
-
-                    b.Property<DateTimeOffset>("IssuedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("issued_at");
-
-                    b.Property<long>("JobId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("job_id");
-
-                    b.Property<string>("ParamsHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("params_hash");
-
-                    b.Property<double?>("Seconds")
-                        .HasColumnType("double precision")
-                        .HasColumnName("seconds");
-
-                    b.Property<short>("Status")
-                        .HasColumnType("smallint")
-                        .HasColumnName("status");
-
-                    b.Property<string>("StepId")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("step_id");
-
-                    b.Property<Guid>("SurveyUploadId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("survey_upload_id");
-
-                    b.Property<string>("Tool")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("tool");
-
-                    b.Property<string>("ToolVersion")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("tool_version");
-
-                    b.HasKey("Id")
-                        .HasName("pk_scan_step_runs");
-
-                    b.HasIndex(new[] { "SurveyUploadId", "IssuedAt" }, "ix_scan_step_runs_upload_issued_at")
-                        .HasDatabaseName("ix_scan_step_runs_upload_issued_at");
-
-                    b.HasIndex(new[] { "SurveyUploadId" }, "ux_scan_step_runs_running")
-                        .IsUnique()
-                        .HasDatabaseName("ux_scan_step_runs_running")
-                        .HasFilter("status = 0");
-
-                    b.ToTable("scan_step_runs", (string)null);
-                });
-
             modelBuilder.Entity("SilexGis.Domain.Entities.SpeleolocImportSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10211,6 +10195,10 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("mean_tortuosity");
 
+                    b.Property<Guid?>("MeasuredFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("measured_file_id");
+
                     b.Property<double?>("MinBranchLengthM")
                         .HasColumnType("double precision")
                         .HasColumnName("min_branch_length_m");
@@ -10246,6 +10234,47 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasDatabaseName("ix_survey_topology_cyclomatic_number");
 
                     b.ToTable("survey_topology", (string)null);
+                });
+
+            modelBuilder.Entity("SilexGis.Domain.Entities.SurveyTopologyReference", b =>
+                {
+                    b.Property<Guid>("SurveyModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("survey_model_id");
+
+                    b.Property<DateTime>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("Differences")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("differences")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("KarstnetVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("karstnet_version");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer")
+                        .HasColumnName("outcome");
+
+                    b.HasKey("SurveyModelId")
+                        .HasName("pk_survey_topology_references");
+
+                    b.HasIndex("Outcome")
+                        .HasDatabaseName("ix_survey_topology_references_outcome");
+
+                    b.ToTable("survey_topology_references", (string)null);
                 });
 
             modelBuilder.Entity("SilexGis.Domain.Entities.SurveyUpload", b =>
@@ -10374,14 +10403,6 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasColumnName("status");
 
-                    b.Property<DateTimeOffset?>("StopRequestedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("stop_requested_at");
-
-                    b.Property<Guid?>("StopRequestedBy")
-                        .HasColumnType("uuid")
-                        .HasColumnName("stop_requested_by");
-
                     b.Property<DateOnly?>("SurveyDate")
                         .HasColumnType("date")
                         .HasColumnName("survey_date");
@@ -10426,9 +10447,6 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasIndex(new[] { "RequestedBy", "CreatedAt" }, "ix_survey_uploads_requested_by_created_at")
                         .HasDatabaseName("ix_survey_uploads_requested_by_created_at");
-
-                    b.HasIndex(new[] { "StopRequestedBy" }, "ix_survey_uploads_stop_requested_by")
-                        .HasDatabaseName("ix_survey_uploads_stop_requested_by");
 
                     b.HasIndex(new[] { "UploadBatchId" }, "ix_survey_uploads_upload_batch_id")
                         .HasDatabaseName("ix_survey_uploads_upload_batch_id");
@@ -14530,6 +14548,30 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_import_batch_items_trip_recording_points_trip_recording_poi");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.KarstAnalysis", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.ProcessingJob", null)
+                        .WithMany()
+                        .HasForeignKey("ProcessingJobId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_karst_analyses_processing_jobs_processing_job_id");
+
+                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_karst_analyses_users_requested_by_user_id");
+
+                    b.HasOne("SilexGis.Domain.Entities.SurveyTopology", "Topology")
+                        .WithMany()
+                        .HasForeignKey("SurveyModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_karst_analyses_survey_topology_survey_model_id");
+
+                    b.Navigation("Topology");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.MapView", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.CavingGroup", null)
@@ -15314,16 +15356,6 @@ namespace SilexGis.Infrastructure.Migrations
                         .HasConstraintName("fk_user_scan_profile_choices_users_user_id");
                 });
 
-            modelBuilder.Entity("SilexGis.Domain.Entities.ScanStepRun", b =>
-                {
-                    b.HasOne("SilexGis.Domain.Entities.SurveyUpload", null)
-                        .WithMany()
-                        .HasForeignKey("SurveyUploadId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_scan_step_runs_survey_uploads_survey_upload_id");
-                });
-
             modelBuilder.Entity("SilexGis.Domain.Entities.SpeleolocImportSession", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.StoredFile", null)
@@ -15504,6 +15536,18 @@ namespace SilexGis.Infrastructure.Migrations
                     b.Navigation("SurveyModel");
                 });
 
+            modelBuilder.Entity("SilexGis.Domain.Entities.SurveyTopologyReference", b =>
+                {
+                    b.HasOne("SilexGis.Domain.Entities.SurveyTopology", "Topology")
+                        .WithOne()
+                        .HasForeignKey("SilexGis.Domain.Entities.SurveyTopologyReference", "SurveyModelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_survey_topology_references_survey_topology_survey_model_id");
+
+                    b.Navigation("Topology");
+                });
+
             modelBuilder.Entity("SilexGis.Domain.Entities.SurveyUpload", b =>
                 {
                     b.HasOne("SilexGis.Domain.Entities.Cave", null)
@@ -15526,12 +15570,6 @@ namespace SilexGis.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_survey_uploads_users_requested_by");
-
-                    b.HasOne("SilexGis.Infrastructure.Identity.SilexGisUser", null)
-                        .WithMany()
-                        .HasForeignKey("StopRequestedBy")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_survey_uploads_users_stop_requested_by");
 
                     b.HasOne("SilexGis.Domain.Entities.UploadBatch", null)
                         .WithMany()

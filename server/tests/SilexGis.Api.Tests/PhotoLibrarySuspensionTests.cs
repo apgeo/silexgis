@@ -493,6 +493,8 @@ public sealed class PhotoLibrarySuspensionTests
 
         public ValueTask<TestDataSettings> GetTestDataAsync(CancellationToken ct = default) => throw NotAsked();
 
+        public ValueTask<KarstAnalysisSettings> GetKarstAnalysesAsync(CancellationToken ct = default) => throw NotAsked();
+
         public ValueTask<MapSymbolSettings> GetMapSymbolsAsync(CancellationToken ct = default) => throw NotAsked();
 
         public ValueTask<SilexGis.Domain.Activity.ActivityLogSettings> GetActivityLogAsync(CancellationToken ct = default) =>

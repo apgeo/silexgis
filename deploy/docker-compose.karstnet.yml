@@ -1,0 +1,68 @@
+# karstnet worker overlay: lets the application check its own passage-network figures against
+# karstnet, the published reference implementation of them.
+#
+# Entirely optional, and absent unless you start it. Without it every figure on the cave page is
+# still computed and shown, by the application itself; what is missing is the second opinion.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.karstnet.yml up -d
+#
+# Requires in .env (or `up` stops and says so):
+#   SILEXGIS__Karstnet__Enabled=true
+#
+# Optional in .env:
+#   SILEXGIS_KARSTNET_MEMORY=2g               # the container's limit
+#   SILEXGIS_KARSTNET_CPUS=1                  # one job runs at a time, on one processor
+#   SILEXGIS_KARSTNET_POLL_SECONDS=2          # how often it looks for work
+#
+# The worker publishes no port and answers nothing: it watches a directory on a volume that the
+# application writes jobs into, and writes its answer back beside each request. It is given no
+# database credentials, no network at all, a read-only filesystem, no capabilities, and limits on
+# memory, processors and processes: it runs a dozen third-party Python packages over surveys, and
+# with no network none of them can send one anywhere. A job's directory is removed as soon as the
+# application has read the answer.
+#
+# The image is built here (about 1 GB: Python with numpy, scipy, pandas and geopandas, which
+# karstnet loads), which is why it is an overlay rather than part of the stack.
+#
+# Surveys read before the worker was switched on are not checked until somebody asks: on the
+# maintenance page, run the sweep "Network figures checked by karstnet".
+#
+# Stop it again with:
+#   docker compose -f docker-compose.yml -f docker-compose.karstnet.yml stop karstnet-worker
+# and remove SILEXGIS__Karstnet__Enabled from .env, or the application will keep handing jobs to a
+# service that is no longer there.
+name: silexgis
+
+services:
+  api:
+    environment:
+      # Guarded rather than merely documented: a worker running beside an application that has not
+      # been told to use it looks exactly like no worker at all.
+      SILEXGIS__Karstnet__Enabled: ${SILEXGIS__Karstnet__Enabled:?set SILEXGIS__Karstnet__Enabled=true in .env so the application hands its networks to the worker}
+
+  karstnet-worker:
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    build:
+      context: ./karstnet
+    restart: unless-stopped
+    network_mode: none
+    volumes:
+      - silexgis-karstnet:/data/karstnet
+    environment:
+      SILEXGIS_KARSTNET_ROOT: /data/karstnet
+      SILEXGIS_KARSTNET_POLL_SECONDS: ${SILEXGIS_KARSTNET_POLL_SECONDS:-2}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${SILEXGIS_KARSTNET_MEMORY:-2g}
+    cpus: ${SILEXGIS_KARSTNET_CPUS:-1}
+    pids_limit: 64
+    tmpfs:
+      - /tmp:size=64m

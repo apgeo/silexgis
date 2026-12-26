@@ -185,3 +185,68 @@ describe('deleting a record', () => {
     ).toHaveLength(0);
   });
 });
+
+describe('a reading that waits for another one', () => {
+  const REPOSITORIES = '/api/v1/caves/{caveId}/pipeline-projects';
+  const OPTIONS = '/api/v1/caves/{caveId}/pipeline-projects/link-options';
+
+  /** The cave's page as far as its repositories go, with their answer held back until it is let through. */
+  function openCave() {
+    let answer = () => {};
+    get.mockImplementation((path: string) =>
+      path === REPOSITORIES
+        ? new Promise((resolve) => {
+            answer = () => resolve({ data: [], response: new Response(null, { status: 200 }) });
+          })
+        : answers({ canLink: true }),
+    );
+    const { wrapper } = harness();
+    const page = renderHook(
+      () => {
+        const { data: projects } = hooks.usePipelineProjects('gone', true);
+        const options = hooks.usePipelineLinkOptions('gone', projects != null);
+        return { projects, options, remove: hooks.useDeleteCave() };
+      },
+      { wrapper },
+    );
+    return { page, letRepositoriesAnswer: () => act(async () => answer()) };
+  }
+
+  it('is not asked for a cave deleted while the first was still on its way', async () => {
+    const { page, letRepositoriesAnswer } = openCave();
+    await act(async () => {
+      await page.result.current.remove.mutateAsync('gone');
+    });
+    await letRepositoriesAnswer();
+
+    await waitFor(() => expect(page.result.current.projects).toEqual([]));
+    page.rerender();
+    expect(readsOf(OPTIONS)).toBe(0);
+  });
+
+  it('is not asked while the deletion is still being answered, and is once it was refused', async () => {
+    const { page, letRepositoriesAnswer } = openCave();
+    let refuse = (_: Error) => {};
+    del.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    let removal: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      removal = page.result.current.remove.mutateAsync('gone').catch(() => undefined);
+    });
+    await letRepositoriesAnswer();
+    await waitFor(() => expect(page.result.current.projects).toEqual([]));
+    expect(readsOf(OPTIONS)).toBe(0);
+
+    await act(async () => {
+      refuse(new Error('refused'));
+      await removal;
+    });
+    await waitFor(() => expect(readsOf(OPTIONS)).toBe(1));
+  });
+
+  it('is asked once where the cave stays', async () => {
+    const { page, letRepositoriesAnswer } = openCave();
+    await letRepositoriesAnswer();
+    await waitFor(() => expect(page.result.current.options.data).toEqual({ canLink: true }));
+    expect(readsOf(OPTIONS)).toBe(1);
+  });
+});

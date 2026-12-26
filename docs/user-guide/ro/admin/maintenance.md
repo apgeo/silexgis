@@ -13,7 +13,8 @@ este paginat pentru citire, poziția unei fotografii este scoasă din datele apa
 Ceea ce ridică o întrebare pe care orice arhivă în creștere ajunge s-o pună: *dar cu tot ce a
 sosit înainte ca acelea să funcționeze?*
 
-Cinci **operațiuni de recuperare** răspund. Fiecare parcurge rândurile existente ale instalării și
+Cinci **operațiuni de recuperare** răspund, și o a șasea acolo unde instalarea rulează serviciul
+opțional karstnet. Fiecare parcurge rândurile existente ale instalării și
 face munca ce nu s-a făcut la vremea ei.
 
 ---
@@ -28,7 +29,7 @@ face munca ce nu s-a făcut la vremea ei.
 
 ---
 
-## Cele cinci operațiuni
+## Operațiunile
 
 ### Citirea textului
 
@@ -138,6 +139,24 @@ peșteri. Când `readByOlderReader` este 0, operațiunea nu are nimic de făcut.
 **Nimic nu o pornește de la sine**, cum nimic nu pornește nicio operațiune: fiecare este un pas pe
 care un administrator îl face după o actualizare, când alege el, iar numărul de mai sus spune dacă
 e cazul.
+
+### Verificarea cifrelor rețelei cu karstnet
+
+Apare doar acolo unde instalarea rulează serviciul opțional karstnet (vezi
+[ghidul de instalare](../../../INSTALL.md#karstnet-worker-optional)). karstnet este programul de
+referință publicat pentru cifrele din cardul **Rețeaua de galerii** al unei peșteri. Fiecare topografie
+citită este verificată apoi de el, de la sine; operațiunea pune la coadă verificarea **fiecărei
+topografii neverificate încă** de versiunea karstnet pe care o rulează serviciul.
+
+**Rulează-o** o dată după pornirea serviciului, după o actualizare care aduce un karstnet mai nou și
+pentru a încerca din nou topografiile pe care nu le-a putut măsura.
+
+Cardul arată și cum stau verificările: dacă serviciul rulează, câte topografii confirmă karstnet, câte
+nu, câte nu a putut măsura și câte nu sunt verificate încă. Fiecare topografie care diferă este
+listată cu cifrele ambelor programe, pentru peșterile a căror locație exactă o poți vedea; celelalte sunt doar
+numărate. **O diferență înseamnă că unul dintre cele două programe greșește în privința acelei
+topografii.** Pagina peșterii arată în continuare cifra calculată de SilexGIS și nu le spune
+cititorilor despre diferență, așa că te rugăm să o raportezi dezvoltatorilor SilexGIS.
 
 ---
 

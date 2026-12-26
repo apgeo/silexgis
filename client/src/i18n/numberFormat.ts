@@ -20,3 +20,21 @@ export function formatFigure(
         minimumFractionDigits: Math.min(minimumDecimals, decimals),
       }).format(value);
 }
+
+/**
+ * A figure whose size is not known beforehand, by its first `digits` significant digits: a conductance
+ * of 0.00416 is that and not the nought a fixed number of places would make of it.
+ */
+export function formatSignificant(value: number | null | undefined, language: string, digits = 4): string {
+  return value === null || value === undefined || !Number.isFinite(value)
+    ? '—'
+    : new Intl.NumberFormat(language, { maximumSignificantDigits: digits }).format(value);
+}
+
+/**
+ * A figure rounded as far as it can be and still be told from its neighbours: a length in metres to the
+ * whole metre, a ratio or a dimension, which is a small number, to two decimals.
+ */
+export function roundToSize(value: number): number {
+  return Math.abs(value) < 10 ? Math.round(value * 100) / 100 : Math.round(value);
+}

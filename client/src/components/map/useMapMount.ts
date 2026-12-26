@@ -63,6 +63,7 @@ import {
   getWorkspaceMap,
 } from '../../map/mapContext.ts';
 import { attachContextMenu, type MapContextMenuTarget } from '../../map/contextMenu.ts';
+import { attachKarstDrawing, createKarstDrawingLayer, KARST_DRAWING_LAYER_ID } from '../../map/karstDrawingLayer.ts';
 import { MapEditController } from '../../map/mapEdit.ts';
 import { attachSelection } from '../../map/selection.ts';
 import { useWorkspacePanesStore } from '../../stores/workspacePanesStore.ts';
@@ -105,6 +106,8 @@ export function useMapMount() {
       [PASSAGE_DEPTH_LAYER_ID, createPassageDepthLayer],
       [PHOTO_LAYER_ID, createPhotoLayer],
     [TRIP_LAYER_ID, createTripLayer],
+      // Somebody asked for this one cave's legs to be coloured, so they lie over the plain ones.
+      [KARST_DRAWING_LAYER_ID, createKarstDrawingLayer],
       // On top of the data it is drawn over: it is one short line answering a question somebody
       // asked, and it is of no use at all under the surveys it joins.
       [CLOSEST_APPROACH_LAYER_ID, createClosestApproachLayer],
@@ -127,6 +130,7 @@ export function useMapMount() {
     // it.
     const detachOverburdenHighlight = attachOverburdenHighlight();
     const detachRowHighlight = attachRowHighlight();
+    const detachKarstDrawing = attachKarstDrawing();
     const detachLoader = attachEntranceLoader(map);
     const detachFeatureLoader = attachSurfaceFeatureLoader(map);
     const detachCenterlineLoader = attachCenterlineLoader(map);
@@ -190,6 +194,7 @@ export function useMapMount() {
       detachApproach();
       detachOverburdenHighlight();
       detachRowHighlight();
+      detachKarstDrawing();
       detachLoader();
       detachFeatureLoader();
       detachCenterlineLoader();
