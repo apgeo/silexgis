@@ -85,8 +85,8 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             """);
 
         // Tables no update since has touched are written through the model; the three this one adds
-        // columns to, and the documents with their files, above and below, by hand, as they were
-        // before it.
+        // columns to, the uploads, which a later one adds columns to, and the documents with their
+        // files, above and below, by hand, as they were before it.
         Guid survey, version, model, sheet;
         await using (var db = Context(connectionString))
         {
@@ -94,19 +94,14 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             db.CaveSurveys.Add(caveSurvey);
             var batch = new UploadBatch { StartedByUserId = owner, Source = UploadSource.Interactive, Label = "invented upload" };
             db.UploadBatches.Add(batch);
-            var upload = new SurveyUpload
-            {
-                CaveFeatureId = cave,
-                CaveSurveyId = caveSurvey.Id,
-                UploadBatchId = batch.Id,
-                Source = SurveyOrigin.Therion,
-                SurveyTitle = "Invented survey",
-                VersionAt = DateTimeOffset.UtcNow,
-                RequestedBy = owner,
-                ExpiresAt = DateTimeOffset.UtcNow.AddHours(24),
-                Status = SurveyUploadStatus.Succeeded,
-            };
-            db.SurveyUploads.Add(upload);
+            await db.SaveChangesAsync();
+            var upload = Guid.CreateVersion7();
+            await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
+                INSERT INTO survey_uploads (id, cave_feature_id, cave_survey_id, upload_batch_id, source, survey_title, version_at,
+                    created_cave, status, progress, requested_by, expires_at, created_at, updated_at)
+                VALUES ('{upload}', '{cave}', '{caveSurvey.Id}', '{batch.Id}', {(short)SurveyOrigin.Therion}, 'Invented survey', now(),
+                    false, {(short)SurveyUploadStatus.Succeeded}, 0, '{owner}', now() + interval '24 hours', now(), now());
+                """);
             var surveyModel = new SurveyModel
             {
                 CaveFeatureId = cave,
@@ -114,7 +109,7 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
                 FileId = modelFile,
                 Format = SurveyModelFormat.Lox,
                 IsCurrent = true,
-                SurveyUploadId = upload.Id,
+                SurveyUploadId = upload,
             };
             db.SurveyModels.Add(surveyModel);
             var map = new GeoreferencedMap
@@ -128,7 +123,7 @@ public sealed class PipelinePublishMigrationTests(PostgresFixture postgres) : IA
             };
             db.GeoreferencedMaps.Add(map);
             await db.SaveChangesAsync();
-            (survey, version, model, sheet) = (caveSurvey.Id, upload.Id, surveyModel.Id, map.Id);
+            (survey, version, model, sheet) = (caveSurvey.Id, upload, surveyModel.Id, map.Id);
         }
 
         await MigrationFixtureSql.ExecuteAsync(connectionString, $"""
