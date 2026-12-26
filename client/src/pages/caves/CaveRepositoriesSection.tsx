@@ -900,6 +900,9 @@ function durationSeconds(step: PipelineStep): number | null {
   return Math.max(0, Math.round((Date.parse(step.finishedAt) - Date.parse(step.startedAt)) / 1000));
 }
 
+/** The widest a step's name and the sentences under it get before they wrap, in pixels. */
+const STEP_TEXT_WIDTH = 320;
+
 /**
  * One build opened: what was wrong with its pipeline file, where, and its steps — each with its
  * status, attempts, time, stage while running, the sentence for why it failed, its log and a way
@@ -945,12 +948,25 @@ function RunDetail({
           {
             title: t('pipelines.step'),
             render: (_, step) => (
-              <Flex vertical>
+              // What a step is doing, or why it failed, stands under its name: the table is wider than its
+              // card on a common screen, and a column further right is out of sight until it is scrolled.
+              // The width is bounded because the table is as wide as its longest line otherwise.
+              <Flex vertical style={{ maxWidth: STEP_TEXT_WIDTH }}>
                 <Typography.Text>{t(`pipelines.stepNames.${stepNameKey(step.stepId)}`, { defaultValue: step.stepId })}</Typography.Text>
                 {step.targetId && <Typography.Text type="secondary">{step.targetId}</Typography.Text>}
                 {step.worker && (
                   <Typography.Text type="secondary" data-testid={`pipeline-step-worker-${run.id}-${step.stepId}`}>
                     {t('pipelines.ranOnWorker', { worker: step.worker })}
+                  </Typography.Text>
+                )}
+                {step.status === 'running' && stageText(step.progressCode, step.progressMessage, t) && (
+                  <Typography.Text type="secondary" data-testid={`pipeline-step-stage-${run.id}-${step.stepId}`}>
+                    {stageText(step.progressCode, step.progressMessage, t)}
+                  </Typography.Text>
+                )}
+                {(step.status === 'failed' || step.status === 'cancelled') && step.errorCode && (
+                  <Typography.Text type="danger" data-testid={`pipeline-step-reason-${run.id}-${step.stepId}`}>
+                    {pipelineErrorText(step.errorCode, step.errorMessage, t)}
                   </Typography.Text>
                 )}
               </Flex>
@@ -1000,21 +1016,6 @@ function RunDetail({
                 </Flex>
               );
             },
-          },
-          {
-            title: <HiddenTitle>{t('pipelines.details')}</HiddenTitle>,
-            render: (_, step) => (
-              <Flex vertical gap={2}>
-                {step.status === 'running' && stageText(step.progressCode, step.progressMessage, t) && (
-                  <Typography.Text type="secondary" data-testid={`pipeline-step-stage-${run.id}-${step.stepId}`}>
-                    {stageText(step.progressCode, step.progressMessage, t)}
-                  </Typography.Text>
-                )}
-                {(step.status === 'failed' || step.status === 'cancelled') && step.errorCode && (
-                  <Typography.Text type="danger">{pipelineErrorText(step.errorCode, step.errorMessage, t)}</Typography.Text>
-                )}
-              </Flex>
-            ),
           },
           {
             title: <HiddenTitle>{t('pipelines.actions')}</HiddenTitle>,

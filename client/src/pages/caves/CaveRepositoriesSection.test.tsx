@@ -388,8 +388,12 @@ describe('the cave repositories section', () => {
     // A step made for a target is named as its kind; an unknown kind by its id.
     expect(within(detail).getAllByText('Compile').length).toBe(2);
     expect(within(detail).getByText('report.extra')).toBeTruthy();
-    expect(within(detail).getByText('The step ran out of time.')).toBeTruthy();
-    expect(within(detail).getByText('Compiling with Therion.')).toBeTruthy();
+    // Why a step failed, and what a running one is doing, stand in the cell that names the step, the
+    // first of its row: any further right is out of sight until the table is scrolled.
+    const firstCellOf = (id: string) =>
+      within(detail).getByTestId(`pipeline-step-status-r1-${id}`).closest('tr')!.cells[0].textContent;
+    expect(firstCellOf('compile.main')).toBe('CompileThe step ran out of time.');
+    expect(firstCellOf('compile.other')).toBe('CompileCompiling with Therion.');
     expect(within(detail).getAllByText('4 s').length).toBe(3);
     expect(screen.getByTestId('pipeline-run-status-r1').textContent).toBe('Stopped');
   });
