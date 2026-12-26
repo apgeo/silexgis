@@ -233,6 +233,8 @@ public static class SurveyUploadWrites
                 .SetProperty(u => u.ErrorCode, (string?)null)
                 .SetProperty(u => u.ErrorMessage, (string?)null)
                 .SetProperty(u => u.LogTail, (string?)null)
+                .SetProperty(u => u.StopRequestedAt, (DateTimeOffset?)null)
+                .SetProperty(u => u.StopRequestedBy, (Guid?)null)
                 .SetProperty(u => u.FinishedAt, (DateTimeOffset?)null)
                 .SetProperty(u => u.UpdatedAt, now), ct) > 0;
     }
@@ -251,10 +253,19 @@ public static class SurveyUploadWrites
     /// same hold before they move a receiving upload on, which is why every one of them does: the
     /// completion, the uploader's abandoning it, and the sweep that closes it when it expires.
     /// </remarks>
-    public static async Task<bool> HoldReceivingAsync(SilexGisDbContext db, Guid uploadId, CancellationToken ct) =>
+    public static Task<bool> HoldReceivingAsync(SilexGisDbContext db, Guid uploadId, CancellationToken ct) =>
+        HoldAsync(db, uploadId, SurveyUploadStatus.Receiving, ct);
+
+    /// <summary>
+    /// Holds an upload in the status the caller read against every other writer until the caller's
+    /// transaction ends, and answers false — holding nothing — when it has moved on. Every write of a
+    /// run waits for such a hold and looks at the status again after it, so a run that was about to
+    /// start or to end either did so before the hold or finds what the holder wrote.
+    /// </summary>
+    public static async Task<bool> HoldAsync(SilexGisDbContext db, Guid uploadId, SurveyUploadStatus status, CancellationToken ct) =>
         await db.SurveyUploads
-            .Where(u => u.Id == uploadId && u.Status == SurveyUploadStatus.Receiving)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, SurveyUploadStatus.Receiving), ct) > 0;
+            .Where(u => u.Id == uploadId && u.Status == status)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, status), ct) > 0;
 
     private static string? Head(string? text, int length) =>
         text is null || text.Length <= length ? text : text[..length];

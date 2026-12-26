@@ -435,10 +435,6 @@ public static class ProcessingJobKinds
     /// and on the general lane every import and conversion behind it would wait for all of them.
     /// </para>
     /// <para>
-    /// A point cloud's run is here for the first reason as well: it waits on a worker that takes
-    /// minutes to hours over one cloud.
-    /// </para>
-    /// <para>
     /// A test-data run and its removal are here for the first reason, and for one of their own:
     /// a run queues hundreds of ordinary jobs (readings, conversions) that must be able to run on
     /// the general lane while it is still generating, instead of waiting behind it.
@@ -446,9 +442,18 @@ public static class ProcessingJobKinds
     /// </remarks>
     public static readonly IReadOnlyList<string> TerrainLane =
         [
-            TerrainBuild, TerrainDerivative, BasemapExtract, PointCloudPipeline, TestDataGenerate,
-            TestDataRemove, CavePotentialRun,
+            TerrainBuild, TerrainDerivative, BasemapExtract, TestDataGenerate, TestDataRemove,
+            CavePotentialRun,
         ];
+
+    /// <summary>
+    /// The runs of scans, which a worker of their own claims. A run waits on a program outside this
+    /// process for minutes to hours, doing nothing itself meanwhile: on the general lane it would
+    /// stand in front of every import behind it, and on the heavy lane a terrain build would wait
+    /// for somebody's cloud to be tiled, and the cloud for the terrain, though neither uses what
+    /// the other does.
+    /// </summary>
+    public static readonly IReadOnlyList<string> ScanLane = [PointCloudPipeline];
 
     /// <summary>
     /// The kinds nobody is waiting on, which a worker takes only when no other job of its lane is

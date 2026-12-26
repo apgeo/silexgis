@@ -126,6 +126,12 @@ public static class SurveyPipelineFailures
     public const string SurfaceUnplaced = "survey_pipeline.surface_unplaced";
 
     /// <summary>
+    /// Somebody asked for the scan's run to stop, and it did. Not a fault of anything: what its
+    /// finished steps made is kept, and running the upload again goes on from there.
+    /// </summary>
+    public const string Stopped = "survey_pipeline.stopped";
+
+    /// <summary>
     /// Something went wrong that the run did not expect. The server's own log has the whole of it;
     /// the upload's row says only that, because the inside of the server is not the uploader's to
     /// read.
@@ -267,6 +273,18 @@ public static class SurveyPipelineNotes
     /// such a worker is installed processes it.
     /// </summary>
     public const string NoOdometry = "Archived and inspected. Not processed: this server has no worker that runs HDMapping.";
+
+    /// <summary>What a scan's run says when the worker was stopped during a step and is asked for it once more.</summary>
+    public const string TryingAgain = "The worker was restarted; trying again.";
+
+    /// <summary>What a scan's run says while the worker its next step needs is on another scan.</summary>
+    public const string WaitingForWorker = "Waiting: the worker this step needs is processing another scan.";
+
+    /// <summary>What a scan's run says while its next step would fit, were it not for the room another scan's step is about to use.</summary>
+    public const string WaitingForRoom = "Waiting: another scan being processed is about to use the storage space this step needs.";
+
+    /// <summary>What a scan says once its run has stopped because somebody asked it to.</summary>
+    public const string Stopped = "The run was stopped. What its finished steps made is kept, and running the upload again goes on from there.";
 
     /// <summary>
     /// The note of a point-cloud run that estimated a cloud over the installation's thresholds

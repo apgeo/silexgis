@@ -38,6 +38,50 @@ public sealed class JobQueueLaneTests : IDisposable, IClassFixture<PostgresFixtu
             postgres.ConnectionString,
             configureServices: JobWorkers.RemoveFrom);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Every_kind_belongs_to_exactly_one_lane(bool sheetsOnTheHeavyLane)
+    {
+        var configured = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["GeoreferencedMaps:SheetJobsOnHeavyLane"] = sheetsOnTheHeavyLane ? "true" : "false",
+            })
+            .Build();
+        var kinds = typeof(ProcessingJobKinds)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToList();
+        kinds.Count.ShouldBeGreaterThan(20);
+
+        // Every lane there is, found rather than listed, so that one added later is held to this as
+        // well; the two an installation configures are taken as it configures them.
+        var lanes = typeof(JobLane)
+            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(p => p.PropertyType == typeof(JobLane))
+            .ToDictionary(p => p.Name, p => (JobLane)p.GetValue(null)!);
+        lanes.Keys.ShouldContain(nameof(JobLane.Scans));
+        if (!sheetsOnTheHeavyLane)
+        {
+            ShouldDivide(lanes);
+        }
+
+        lanes[nameof(JobLane.General)] = JobLane.GeneralFor(configured);
+        lanes[nameof(JobLane.Terrain)] = JobLane.TerrainFor(configured);
+        ShouldDivide(lanes);
+
+        void ShouldDivide(Dictionary<string, JobLane> among)
+        {
+            foreach (var kind in kinds)
+            {
+                among.Where(l => l.Value.Kinds.Contains(kind) != l.Value.Excluded).Select(l => l.Key)
+                    .ShouldHaveSingleItem($"the lanes that claim {kind}");
+            }
+        }
+    }
+
     [Fact]
     public async Task The_general_worker_steps_over_a_terrain_job()
     {

@@ -92,6 +92,39 @@ public sealed record StorageFigures(
     /// <summary>How full the installation is: the worst of its cap, the scans' cap and the two volumes.</summary>
     public StorageLevel Level => StorageRules.Worst(Levels.Values);
 
+    /// <summary>
+    /// The figures with room taken by scan steps that are running now and have not written it yet:
+    /// what they are to add to the file store — <paramref name="accountBytes"/> of it for the account
+    /// asked about — and what they need on the worker's volume.
+    /// </summary>
+    public StorageFigures WithTaken(long accountBytes, long storeBytes, long workerBytes) => this with
+    {
+        AccountUsedBytes = AccountUsedBytes + accountBytes,
+        StoreUsedBytes = StoreUsedBytes + storeBytes,
+        ScanUsedBytes = ScanUsedBytes + storeBytes,
+        StoreFreeBytes = StoreFreeBytes - storeBytes,
+        WorkerFreeBytes = WorkerFreeBytes - workerBytes,
+    };
+
+    /// <summary>
+    /// Whether the file store and a worker's hand-off directory may be on one disk, so that what is
+    /// written to either is missing from both.
+    /// </summary>
+    public bool WorkerMayShareStoreDisk { get; init; }
+
+    /// <summary>
+    /// The figures with the most room there can be expected to be once the scan steps running now have
+    /// ended: on the two disks, what those steps were estimated to use is given back. Their job directories are
+    /// removed when they end, and a product that replaces an earlier one is there beside it until then.
+    /// The quota and the caps are left as they are: those count stored files, and a running step has
+    /// none that will go again.
+    /// </summary>
+    public StorageFigures WithGivenBack(long storeBytes, long workerBytes) => this with
+    {
+        StoreFreeBytes = StoreFreeBytes + storeBytes + (WorkerMayShareStoreDisk ? workerBytes : 0),
+        WorkerFreeBytes = WorkerFreeBytes + workerBytes + (WorkerMayShareStoreDisk ? storeBytes : 0),
+    };
+
     /// <summary>What the builds of all linked repositories keep, counted over the stored files their rows name; zero when not read.</summary>
     public long PipelineStoreUsedBytes { get; init; }
 
@@ -124,6 +157,7 @@ public sealed class StorageFiguresService(
     IOptions<PipelineOptions> pipeline,
     IAppSettingsService settings,
     ScanWorkerHandoff handoff,
+    VolumeSpace volumes,
     TimeProvider clock)
 {
     private readonly string storeRoot = Path.GetFullPath(files.Value.Root, AppContext.BaseDirectory);
@@ -161,6 +195,8 @@ public sealed class StorageFiguresService(
         var scanReserved = await ReservedAsync(u => (u.Source == SurveyOrigin.PointCloud || u.Source == SurveyOrigin.Mandeye), excludingUploadId, ct);
 
         var settings = files.Value;
+        var store = volumes.Read(storeRoot);
+        var workers = handoff.Enabled ? handoff.Roots.Select(volumes.Read).OfType<VolumeFigures>().ToList() : [];
         return new StorageFigures(
             accountUsed,
             accountCap,
@@ -168,10 +204,14 @@ public sealed class StorageFiguresService(
             settings.MaxTotalStoreBytes > 0 ? settings.MaxTotalStoreBytes : null,
             scanStored + scanReserved,
             scans.Value.TotalCap,
-            FreeBytes(storeRoot),
-            handoff.Enabled ? WorkerFreeBytes() : null,
+            store?.FreeBytes,
+            // A step is refused on the workers' volume with the least room.
+            workers.Count == 0 ? null : workers.Min(v => v.FreeBytes),
             Math.Max(0, storage.Value.MinFreeBytes),
-            storage.Value.Thresholds);
+            storage.Value.Thresholds)
+        {
+            WorkerMayShareStoreDisk = store is { } ofStore && workers.Exists(ofStore.MayBeOneWith),
+        };
     }
 
     /// <summary>
@@ -232,38 +272,5 @@ public sealed class StorageFiguresService(
         return db.SurveyUploadFiles.AsNoTracking()
             .Where(f => f.Status == SurveyUploadFileStatus.Declared && uploads.Any(u => u.Id == f.SurveyUploadId))
             .SumAsync(f => f.DeclaredSize, ct);
-    }
-
-    /// <summary>
-    /// The free space of the volume holding <paramref name="directory"/>, or null when it cannot
-    /// be read. The directory is made first so that a fresh installation, whose store has never
-    /// been written, still answers for the volume it will be on.
-    /// </summary>
-    /// <summary>The least free space of the workers' hand-off directories: a step is refused on the volume with the least room.</summary>
-    private long? WorkerFreeBytes()
-    {
-        long? least = null;
-        foreach (var root in handoff.Roots)
-        {
-            if (FreeBytes(root) is { } free && (least is null || free < least))
-            {
-                least = free;
-            }
-        }
-
-        return least;
-    }
-
-    public static long? FreeBytes(string directory)
-    {
-        try
-        {
-            Directory.CreateDirectory(directory);
-            return new DriveInfo(directory).AvailableFreeSpace;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return null;
-        }
     }
 }

@@ -12,6 +12,18 @@ namespace SilexGis.Infrastructure.Surveys;
 public static class SurveyUploadNotices
 {
     /// <summary>
+    /// Whether whoever asked for the upload is told that its run was stopped: when somebody else
+    /// stopped it. Who stopped it themselves knows; and where nobody is named, the application
+    /// stopped it because the scan is being taken away, and a notice would lead to nothing.
+    /// </summary>
+    /// <remarks>
+    /// Nobody is named either when the account that asked was deleted in the seconds before the run
+    /// ended. That one uploader is then not told; their upload's page still says what happened.
+    /// </remarks>
+    public static bool TellsOfStop(SurveyUpload upload, Guid? stoppedBy) =>
+        stoppedBy is { } by && by != upload.RequestedBy;
+
+    /// <summary>
     /// Adds the notice to <paramref name="db"/> for the caller's save to write. Its words are the
     /// survey's title and the cave's name and nothing else: the run's own messages stay on the
     /// version's page, because the compiler's words over the caver's files can name stations and

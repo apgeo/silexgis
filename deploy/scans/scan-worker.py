@@ -34,6 +34,11 @@ Layout of the hand-off directory (``SILEXGIS_SCANS_ROOT``, ``/data/scans`` in th
                                  "tool", "toolVersion", "startedAt", "finishedAt", "seconds",
                                  "peakRssBytes", "logTail": [...], "data": {...}}
 
+The directory is the application's to remove, and it does not wait for ever: a worker told to stop and
+still inside one long call of a library has its job directory, and the cancel marker with it, removed
+under it after some seconds. A job whose directory is gone is therefore called off: nothing is written
+for it any more, and the worker goes on to the next one.
+
 Both files that cross the boundary are renamed into place, and both sides must do it that way: a
 reader that looks while an ordinary write is half done sees a truncated file, and a truncated
 request is a job of the wrong thing.
@@ -205,6 +210,10 @@ class Cancelled(Exception):
     """The application called the job off while it ran."""
 
 
+class DirectoryGone(Cancelled):
+    """The job's directory was removed while the job ran, and the marker that said to stop with it."""
+
+
 class TimedOut(Exception):
     """The job reached its time limit and was stopped."""
 
@@ -357,6 +366,18 @@ class Job:
 
     # -- the small things every step shares --------------------------------------------------
 
+    def gone(self) -> Path | None:
+        """The outermost of the directories this job needs that is not there any more, or None. A
+        directory being emptied loses its request before it goes, and counts as gone from then on:
+        a file written into it now would only keep it from being removed."""
+        jobs = self.directory.parent
+        for path in (jobs.parent, jobs, self.directory, self.directory / "request.json"):
+            try:
+                path.stat()
+            except (FileNotFoundError, NotADirectoryError):
+                return self.directory if path.name == "request.json" else path
+        return None
+
     def log(self, line: str) -> None:
         with self.log_path.open("a", encoding="utf-8") as handle:
             handle.write(f"{now()} {line}\n")
@@ -372,6 +393,8 @@ class Job:
         """Called from inside every long loop: stops the job when it was called off or ran too long."""
         if (self.directory / "cancel").exists():
             raise Cancelled()
+        if self.gone() is not None:
+            raise DirectoryGone()
         if time.monotonic() - self.clock > self.timeout:
             raise TimedOut()
 
@@ -506,6 +529,35 @@ class IntensityWatch:
     @property
     def has_intensity(self) -> bool:
         return self.field and self.seen
+
+
+class ColourWatch:
+    """The largest red, green or blue among the points seen so far.
+
+    A colour is stored in 16 bits, and some programs write 0 to 255 there all the same. The tiler
+    keeps the upper eight bits, so such a cloud would come out black. It is told apart by its
+    largest value over every point: a dark stretch of a cloud with 16-bit colours, its beginning
+    for one, looks just like it."""
+
+    def __init__(self, coloured: bool) -> None:
+        self.field = coloured
+        self.largest = 0
+
+    def look(self, chunk) -> None:
+        if self.field and self.largest < 256:
+            self.largest = max(self.largest, *(int(chunk[name].max(initial=0)) for name in ("red", "green", "blue")))
+
+    @property
+    def scale(self) -> int:
+        """What every colour is multiplied by before the tiler keeps its upper eight bits."""
+        return 256 if 0 < self.largest < 256 else 1
+
+    def account(self) -> str:
+        if self.largest == 0:
+            return "every colour in the file is black, and is left as it is"
+        if self.scale == 1:
+            return "the file's colours use all 16 bits, and are left as they are"
+        return f"the file's colours go no higher than {self.largest} (0 to 255 instead of 0 to 65535), and are multiplied by 256"
 
 
 def ensure_extent(summary: dict, source: Path, job: Job) -> None:
@@ -737,11 +789,13 @@ def step_tile(job: Job) -> None:
         # what is wanted here, and overflow the integers of a georeferenced file doing it.
         header.offsets = np.asarray(reader.header.offsets, dtype=np.float64) - np.asarray(centre)
         intensity = IntensityWatch(summary)
+        colours = ColourWatch(want_rgb and summary["hasRgb"])
         done = 0
         with laspy.open(local, mode="w", header=header) as writer:
             for chunk in reader.chunk_iterator(CHUNK_POINTS):
                 job.check()
                 intensity.look(chunk)
+                colours.look(chunk)
                 writer.write_points(laspy.PackedPointRecord(chunk.array, chunk.point_format))
                 done += len(chunk)
                 job.progress(0.02 + 0.08 * done / max(1, total), f"recentred {done:,} of {total:,} points")
@@ -756,7 +810,14 @@ def step_tile(job: Job) -> None:
         "py3dtiles", "convert", str(local), "--out", str(tiles),
         "--jobs", str(int(TILE_JOBS)), "--cache_size", str(int(TILE_CACHE_MB)),
         "--spec-version", spec,
+        # Always said, also when it is 1 and changes nothing. Not told, py3dtiles reads a few points of a
+        # coloured cloud before it starts its processes, to judge the scale; the decompressor's
+        # threads begun by that read do not exist in the processes forked after it, and each waits
+        # for them for ever on its first read of a cloud longer than one compressed chunk.
+        "--color_scale", str(colours.scale),
     ]
+    if colours.field:
+        job.log(colours.account())
     if want_intensity and has_intensity:
         command += ["--extra-fields", "intensity"]
     if not (want_rgb and has_rgb):
@@ -2163,7 +2224,21 @@ RUNNERS = {
 
 # -- the loop ----------------------------------------------------------------------------------
 
+def let_go(job: Job) -> None:
+    """Says in the worker's own log, the only place left to say it, why a job gets no answer."""
+    lost = job.gone() or job.directory
+    if lost == job.directory:
+        say(f"{job.directory.name}: called off; its directory {lost} was removed, so nothing is written for it")
+    else:
+        # Not something the application does to call a job off, so it must not read like it.
+        say(f"{job.directory.name}: LOST, not called off; {lost} is gone, and every job with it. "
+            "Is the scans volume still mounted?")
+
+
 def finish(job: Job, status: str, reason: str = "") -> None:
+    if job.gone() is not None:
+        let_go(job)
+        return
     result = {
         "status": status,
         "step": job.request.get("step"),
@@ -2180,7 +2255,12 @@ def finish(job: Job, status: str, reason: str = "") -> None:
         "logTail": job.log_tail(),
         "data": job.data,
     }
-    write_json(job.directory / "result.json", result)
+    try:
+        write_json(job.directory / "result.json", result)
+    except FileNotFoundError:
+        # Removed between the look above and this write.
+        let_go(job)
+        return
     say(f"{job.directory.name}: {status}" + (f" ({reason})" if reason else ""))
 
 
@@ -2190,6 +2270,10 @@ def claim(directory: Path, stamp: str) -> bool:
     try:
         handle = os.open(directory / "started", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except FileExistsError:
+        return False
+    except FileNotFoundError:
+        # Called off and removed while it waited behind the job before it.
+        let_go(Job(directory))
         return False
     with os.fdopen(handle, "w", encoding="utf-8") as out:
         out.write(stamp + "\n")
@@ -2242,7 +2326,11 @@ def run_job(directory: Path, resume: bool = False) -> None:
     except MemoryError:
         finish(job, "failed", "the worker ran out of memory")
     except Exception as error:  # noqa: BLE001 - a bug here must still answer the request
-        job.log(f"unexpected: {error!r}")
+        # A write that found its directory gone is one of these too; finish says so.
+        try:
+            job.log(f"unexpected: {error!r}")
+        except FileNotFoundError:
+            pass
         finish(job, "failed", f"unexpected error: {error!r}"[:500])
 
 
@@ -2347,16 +2435,17 @@ def self_test(root: Path) -> int:
     import laspy
     import numpy as np
 
-    global ROOT
+    global ROOT, CHUNK_POINTS
     ROOT = root
     jobs = root / "jobs"
     jobs.mkdir(parents=True, exist_ok=True)
     write_json(root / "capabilities.json", capabilities())
 
-    # 20 000 points on a noisy tube 8 m long, placed at UTM-sized coordinates on purpose, so that
-    # the tiles are proven to carry none of them.
+    # 160 000 coloured points on a noisy tube 8 m long, placed at UTM-sized coordinates on purpose, so
+    # that the tiles are proven to carry none of them. More than one compressed chunk (50 000 points):
+    # a shorter file is read without the decompressor's threads and would not show them missing.
     rng = np.random.default_rng(7)
-    n = 20_000
+    n = 160_000
     t = rng.uniform(0, 8, n)
     angle = rng.uniform(0, 2 * np.pi, n)
     radius = 1.5 + rng.normal(0, 0.02, n)
@@ -2369,7 +2458,12 @@ def self_test(root: Path) -> int:
     las = laspy.LasData(header)
     las.x, las.y, las.z = x, y, z
     las.intensity = rng.integers(0, 65535, n, dtype=np.uint16)
-    las.red = las.green = las.blue = rng.integers(0, 65535, n, dtype=np.uint16)
+    # 16-bit colours, and dark ones below 256 at both ends of the file: neither its first points nor its
+    # last say what the colours are.
+    las.red, las.green, las.blue = (rng.integers(0, 65536, n, dtype=np.uint16) for _ in range(3))
+    for field in ("red", "green", "blue"):
+        las[field][:60_000] //= 256
+        las[field][-40_000:] //= 256
 
     def job(name: str, step: str, parameters: dict, inputs: dict, files: dict) -> dict:
         directory = jobs / name
@@ -2437,6 +2531,42 @@ def self_test(root: Path) -> int:
         expect(tiled["data"]["pointCount"] == down["data"]["pointsOut"], "the display copy was tiled")
         expect(not (jobs / "tile" / "tiles").exists() and not (jobs / "tile" / "local.laz").exists(),
                "the tile job leaves only its products behind")
+
+    # The colours, read back out of the tiles, for a file that uses all 16 bits and for one that writes 0 to
+    # 255 there. The whole cloud each time, looked at in several pieces as a large one is.
+    def colours_of(name: str):
+        found = []
+        with zipfile.ZipFile(jobs / name / "tiles.zip") as pack:
+            for entry in pack.namelist():
+                if not entry.endswith(".pnts"):
+                    continue
+                tile = pack.read(entry)
+                json_bytes, = struct.unpack("<I", tile[12:16])
+                table = json.loads(tile[28:28 + json_bytes])
+                found.append(np.frombuffer(tile, np.uint8, 3 * table["POINTS_LENGTH"],
+                                           28 + json_bytes + table["RGB"]["byteOffset"]).reshape(-1, 3))
+        return np.concatenate(found)
+
+    eight = laspy.LasData(header)
+    eight.x, eight.y, eight.z, eight.intensity = x, y, z, las.intensity
+    eight.red, eight.green, eight.blue = (rng.integers(0, 256, n, dtype=np.uint16) for _ in range(3))
+    piece, CHUNK_POINTS = CHUNK_POINTS, 50_000
+    for name, bits, cloud, divisor in (("tile-whole", "16-bit", las, 256), ("tile-eight", "8-bit", eight, 1)):
+        whole = job(name, "py3dtiles.tile", {"specVersion": "1.0", "rgb": True, "intensity": True},
+                    {"pointCloudLaz": "cloud.laz"}, {"cloud.laz": cloud})
+        expect(whole["status"] == "ok" and whole["data"].get("pointCount") == n and whole["data"].get("rgb") is True,
+               f"a cloud with {bits} colours, several compressed chunks long, was tiled: {whole['status']} {whole['reason']}")
+        if whole["status"] != "ok":
+            continue
+        shown = colours_of(name)
+        meant = np.stack([np.asarray(cloud[field]) // divisor for field in ("red", "green", "blue")], axis=1).astype(np.uint8)
+        expect(shown.max() > 0, f"its tiles are not black: the largest colour in them is {shown.max()}")
+        # Each colour once: the tiler repeats some points in its coarser tiles.
+        expect(np.array_equal(np.unique(shown, axis=0), np.unique(meant, axis=0)),
+               f"its tiles hold the file's {bits} colours, all of them and no other")
+        expect(any("the file's colours" in line and ("256" in line) == (bits == "8-bit") for line in whole["logTail"]),
+               "the step's log says what was done with the colours")
+    CHUNK_POINTS = piece
 
     # The pictures: a top view of the tube and a profile unrolled along its axis, 8 m long.
     class Text:

@@ -172,7 +172,14 @@ function VersionContents({ version }: { version: SurveyUploadListItem }) {
       <div>
         <Typography.Text strong>{t('surveyUploads.artefacts.title')}</Typography.Text>
         <div style={{ marginTop: 4 }}>
-          {upload ? <SurveyUploadArtefacts artefacts={upload.artefacts} /> : <Skeleton active paragraph={{ rows: 1 }} title={false} />}
+          {upload ? (
+            <SurveyUploadArtefacts
+              artefacts={upload.artefacts}
+              running={upload.status === 'queued' || upload.status === 'running'}
+            />
+          ) : (
+            <Skeleton active paragraph={{ rows: 1 }} title={false} />
+          )}
         </div>
       </div>
     </Flex>

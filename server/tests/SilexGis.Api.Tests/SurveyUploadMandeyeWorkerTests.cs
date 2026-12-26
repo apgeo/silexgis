@@ -265,7 +265,7 @@ public sealed class SurveyUploadMandeyeWorkerTests : IAsyncLifetime, IDisposable
         shown.GetProperty("stage").GetString().ShouldBe("odometry");
         shown.GetProperty("error").GetProperty("code").GetString().ShouldBe(SurveyPipelineFailures.WorkerInterrupted);
         shown.GetProperty("error").GetProperty("message").GetString()!.ShouldContain("odometry stage");
-        worker.Steps.ShouldBe([HdmappingOdometryStep.StepId]);
+        worker.Steps.ShouldBe([HdmappingOdometryStep.StepId, HdmappingOdometryStep.StepId], "the step is tried once more before the run is failed");
         (await ArtefactsAsync(id)).ShouldNotContain(a => a.Kind == ScanArtifactKind.HdmSession);
         Directory.GetDirectories(Path.Combine(handoffRoot, "jobs")).ShouldBeEmpty();
     }

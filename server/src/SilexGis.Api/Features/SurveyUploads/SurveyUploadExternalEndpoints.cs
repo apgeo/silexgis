@@ -414,7 +414,8 @@ public static partial class SurveyUploadEndpoints
             return TypedResults.Ok(await ToDtoAsync(db, tokens, links, options.Value, upload, found.Cave, writable: true, ct));
         }
 
-        // The step's products are all in: the run is queued again, and reuses them. The wait is
+        // The step's products are all in: the run is queued again, and reuses them, whichever step
+        // the run that waited had been asked to do again. The wait is
         // taken off the recipe in the same save, so a second request for the last product cannot
         // queue it twice — it finds the upload no longer waiting.
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
@@ -425,7 +426,7 @@ public static partial class SurveyUploadEndpoints
             }
 
             await db.Entry(upload).ReloadAsync(ct);
-            upload.Options = ScanRecipes.ToOptionsJson(waiting.Recipe with { Waiting = null });
+            upload.Options = ScanRecipes.ToOptionsJson(waiting.Recipe with { Waiting = null, RerunFrom = null });
             upload.Status = SurveyUploadStatus.Queued;
             Queue(db, upload);
             await db.SaveChangesAsync(ct);

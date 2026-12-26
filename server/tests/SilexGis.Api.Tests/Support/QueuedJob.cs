@@ -93,11 +93,20 @@ internal static class QueuedJob
         try
         {
             await handler.ExecuteAsync(job, ct);
+            KeepTracked(db, job);
             job.Status = ProcessingJobStatus.Succeeded;
             job.Error = null;
         }
         catch (Exception e)
         {
+            if (handler.RunsAgainAfter(job, e, ct))
+            {
+                // As the worker does, which puts such a job back through a context of its own: what
+                // the attempt left half done on this one is not saved.
+                db.ChangeTracker.Clear();
+            }
+
+            KeepTracked(db, job);
             job.Status = ProcessingJobStatus.Failed;
             job.Error = e.Message.Length <= 4000 ? e.Message : e.Message[..4000];
             job.CompletedAt = DateTimeOffset.UtcNow;
@@ -110,6 +119,15 @@ internal static class QueuedJob
         job.LeaseExpiresAt = null;
         await db.SaveChangesAsync(ct);
         return job;
+    }
+
+    // As the worker does: a handler may have emptied the context the job's row was on.
+    private static void KeepTracked(SilexGisDbContext db, ProcessingJob job)
+    {
+        if (db.Entry(job).State == EntityState.Detached)
+        {
+            db.ProcessingJobs.Attach(job);
+        }
     }
 
     /// <summary>

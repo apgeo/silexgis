@@ -77,6 +77,14 @@ public class SurveyUploadPipelineHandler(
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
     /// <summary>
+    /// How often, and how long apart, a stopped scan's end is written when the database does not
+    /// answer: about as long as a database takes to restart.
+    /// </summary>
+    private const int StopAttempts = 15;
+
+    private static readonly TimeSpan StopRetryDelay = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// What the uploader is told when the queue gave the run up: its runner was lost on every
     /// attempt it was allowed, so nothing about the survey was decided.
     /// </summary>
@@ -85,10 +93,15 @@ public class SurveyUploadPipelineHandler(
 
     /// <summary>
     /// The survey archive's kind here; a point cloud's run is queued under a kind of its own so
-    /// that it waits on the long-work lane, and is handled by the same code through
+    /// that it waits on the scans' lane, and is handled by the same code through
     /// <see cref="PointCloudPipelineHandler"/>.
     /// </summary>
     public virtual string Kind => ProcessingJobKinds.SurveyUploadPipeline;
+
+    /// <summary>A compile starts over from nothing, so a survey archive's run is not repeated by itself.</summary>
+    public virtual bool RetriesPassingFailures => false;
+
+    public virtual bool RunsAgainAfter(ProcessingJob job, Exception failure, CancellationToken ct) => false;
 
     /// <summary>
     /// A run given up by the queue fails its upload, where it had got to, and tells the uploader —
@@ -109,26 +122,75 @@ public class SurveyUploadPipelineHandler(
             return;
         }
 
+        // The step this run left with a worker is nobody's now, whoever the upload belongs to next.
+        await ScanStepRuns.LoseAsync(db, payload.SurveyUploadId, job.Id, DateTimeOffset.UtcNow, ct);
+
         // A run asked for again after this one wrote its verdict and then lost its runner — the
         // upload was finished, so a rerun was allowed — is queued beside it, and the upload's
         // queued state is that run's. Failing it here would drop the run somebody asked for and
         // show them a failure of the one before.
-        var others = await db.ProcessingJobs.AsNoTracking()
-            .Where(j => j.Kind == Kind && j.Id != job.Id
-                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
-            .ToListAsync(ct);
-        if (others.Any(j => AbandonedJob.PayloadOf<SurveyUploadPipelinePayload>(j)?.SurveyUploadId == payload.SurveyUploadId))
+        if ((await OtherRunsAsync(job.Id, payload.SurveyUploadId, ct)).Count > 0)
         {
             return;
         }
 
-        if (!await SurveyUploadWrites.GiveUpAsync(db, payload.SurveyUploadId, SurveyPipelineFailures.Unexpected, GivenUpMessage, ct))
+        // A run somebody had asked to stop, and whose runner was lost before it did, has stopped.
+        var stopping = await db.SurveyUploads.AsNoTracking()
+            .AnyAsync(u => u.Id == payload.SurveyUploadId && u.StopRequestedAt != null, ct);
+        var (code, words) = stopping
+            ? (SurveyPipelineFailures.Stopped, SurveyPipelineNotes.Stopped)
+            : (SurveyPipelineFailures.Unexpected, GivenUpMessage);
+        if (!await SurveyUploadWrites.GiveUpAsync(db, payload.SurveyUploadId, code, words, ct))
         {
             return;
         }
 
         var upload = await db.SurveyUploads.AsNoTracking().FirstAsync(u => u.Id == payload.SurveyUploadId, ct);
-        await SurveyUploadNotices.QueueAsync(db, upload, succeeded: false, ct);
+        if (!stopping || SurveyUploadNotices.TellsOfStop(upload, upload.StopRequestedBy))
+        {
+            await SurveyUploadNotices.QueueAsync(db, upload, succeeded: false, ct);
+        }
+    }
+
+    /// <summary>The jobs of the same upload, besides one, that wait in the queue or are running.</summary>
+    private async Task<List<ProcessingJob>> OtherRunsAsync(long jobId, Guid uploadId, CancellationToken ct)
+    {
+        var others = await db.ProcessingJobs.AsNoTracking()
+            .Where(j => j.Kind == Kind && j.Id != jobId
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
+            .ToListAsync(ct);
+        return others.FindAll(j => AbandonedJob.PayloadOf<SurveyUploadPipelinePayload>(j)?.SurveyUploadId == uploadId);
+    }
+
+    /// <summary>
+    /// Whether the scan was asked to be processed again after this job was queued. A run is asked for
+    /// only once the one before has ended, so this job is then left over from a run that is over, and
+    /// everything about the new one, a step to be done again above all, is kept under the new job.
+    /// </summary>
+    private async Task<bool> LeftOverAsync(ScanRun scan, CancellationToken ct) =>
+        (await OtherRunsAsync(scan.JobId, scan.UploadId, ct)).Exists(j => j.Id > scan.JobId);
+
+    /// <summary>
+    /// Marks the upload as picked up by this job, or answers false when it does not wait for it. For a
+    /// scan whether a later job waits is looked at while the upload's row is held: a run is asked for by
+    /// a write of that row, with its job, so one that is asked for at this moment is either seen here or
+    /// finds the scan running and is refused.
+    /// </summary>
+    private async Task<bool> StartAsync(ScanRun? scan, Guid uploadId, CancellationToken ct)
+    {
+        if (scan is null)
+        {
+            return await SurveyUploadWrites.StartAsync(db, uploadId, ct);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await SurveyUploadWrites.StartAsync(db, uploadId, ct) || await LeftOverAsync(scan, ct))
+        {
+            return false;
+        }
+
+        await transaction.CommitAsync(ct);
+        return true;
     }
 
     public async Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
@@ -137,11 +199,21 @@ public class SurveyUploadPipelineHandler(
             ?? throw new InvalidOperationException("The survey upload job names no upload.");
 
         var upload = await db.SurveyUploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == payload.SurveyUploadId, ct);
-        if (upload is null || !await SurveyUploadWrites.StartAsync(db, upload.Id, ct))
+        var scan = upload is not null && ScanOrigins.IsScan(upload.Source) ? ScanRun.Of(upload.Id, job) : null;
+        if (scan is not null && upload is { Status: SurveyUploadStatus.Running, StopRequestedAt: not null }
+            && !await LeftOverAsync(scan, ct))
         {
-            // Deleted, or no longer waiting for a run: a job left over from a state the upload has
+            // Asked to stop, and the application restarted before it had: the run is ended where it
+            // was, and not started over to find that out.
+            await StopScanAsync(scan, upload, upload.Stage ?? SurveyUploadStage.Archive, ct);
+            return;
+        }
+
+        if (upload is null || !await StartAsync(scan, upload.Id, ct))
+        {
+            // Deleted, or no longer waiting for this run: a job left over from a state the upload has
             // since left has nothing to do.
-            logger.LogInformation("Survey upload {UploadId} is not waiting for a run; nothing to do", payload.SurveyUploadId);
+            logger.LogInformation("Survey upload {UploadId} is not waiting for this run; nothing to do", payload.SurveyUploadId);
             return;
         }
 
@@ -150,11 +222,16 @@ public class SurveyUploadPipelineHandler(
         var keepRunDirectory = false;
         try
         {
+            if (scan is not null)
+            {
+                await pointClouds.BeginRunAsync(scan, ct);
+            }
+
             var archived = await ArchivedFilesAsync(upload.Id, ct);
             if (upload.Source == SurveyOrigin.Mandeye)
             {
                 // A raw recording is every file of the folder, all of them its archive.
-                await RunRecordingAsync(upload, archived, reached => stage = reached, ct);
+                await RunRecordingAsync(scan!, upload, archived, reached => stage = reached, ct);
                 await NotifyAsync(upload, succeeded: true);
                 return;
             }
@@ -176,7 +253,7 @@ public class SurveyUploadPipelineHandler(
             {
                 // The point-cloud run reports each stage it enters, so a failure is recorded at
                 // the stage it happened in rather than at the one this method last set.
-                await RunPointCloudAsync(upload, archiveFile, reached => stage = reached, ct);
+                await RunPointCloudAsync(scan!, upload, archiveFile, reached => stage = reached, ct);
                 await NotifyAsync(upload, succeeded: true);
                 return;
             }
@@ -246,11 +323,36 @@ public class SurveyUploadPipelineHandler(
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // The host is stopping, which is not this upload's verdict: the row stays running and
-            // the job is handed back at the next start.
+            // the job is handed back at the next start. What a scan's run left with a worker stays
+            // with the worker, to be taken up then.
+            throw;
+        }
+        catch (ScanRunTakenOverException e)
+        {
+            LogTakenOver(e);
+        }
+        catch (ScanRunStoppedException)
+        {
+            // The job did what was asked of it, so it ends as done and not as failed.
+            await StopScanAsync(scan!, upload, stage, ct);
+        }
+        catch (Exception e) when (RunsAgainAfter(job, e, ct))
+        {
+            // Nothing is written about it, neither on the step nor on the upload, which goes on being
+            // processed: the queue puts the job back, and the run is taken up where it is now.
+            logger.LogWarning(
+                "Survey upload {UploadId} lost the database at {Stage}; its run is taken up again shortly", upload.Id, stage);
             throw;
         }
         catch (SurveyPipelineException e)
         {
+            // Not given up because the host is stopping: a verdict that is lost is hours of work
+            // done again to reach it a second time.
+            if (!await EndScanAsync(scan, e.Code, CancellationToken.None))
+            {
+                return;
+            }
+
             logger.LogInformation("Survey upload {UploadId} stopped at {Stage}: {Code}", upload.Id, stage, e.Code);
             await SurveyUploadWrites.FailAsync(db, upload.Id, stage, e.Code, e.Message, CancellationToken.None);
             await NotifyAsync(upload, succeeded: false);
@@ -262,6 +364,11 @@ public class SurveyUploadPipelineHandler(
             // log, which is the operator's; the row says only that it happened, because the inside
             // of the server is not the uploader's to read.
             logger.LogError(e, "Survey upload {UploadId} failed unexpectedly at {Stage}", upload.Id, stage);
+            if (!await EndScanAsync(scan, SurveyPipelineFailures.Unexpected, ct))
+            {
+                return;
+            }
+
             // A compile whose processes could not be confirmed ended: what is in its directory may
             // still be changing, so it is left as it is rather than walked and deleted.
             keepRunDirectory = e is SurveyCompileUnsettledException;
@@ -283,6 +390,87 @@ public class SurveyUploadPipelineHandler(
             }
         }
     }
+
+    /// <summary>
+    /// Ends the step a failed scan's run still has open, before the upload is said to have failed.
+    /// Answers false when the run is no longer this process's: how it ends is then for whoever took
+    /// it up to say, and nothing is written about it here.
+    /// </summary>
+    private async Task<bool> EndScanAsync(ScanRun? scan, string failure, CancellationToken ct)
+    {
+        if (scan is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await pointClouds.EndRunAsync(scan, failure, ct);
+            return true;
+        }
+        catch (ScanRunTakenOverException e)
+        {
+            LogTakenOver(e);
+            return false;
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            // The upload's own failure is what somebody is waiting to be told; a step left open is
+            // closed by the next run of the scan.
+            logger.LogWarning(e, "The step survey upload {UploadId} was in could not be closed", scan.UploadId);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Ends a scan's run that somebody asked to stop: the step it was in is called off, and the
+    /// upload says that it was stopped, and where. What the finished steps made is not touched.
+    /// </summary>
+    /// <remarks>
+    /// The upload is told last. Until then nobody can ask for another run, so none finds this one's
+    /// step still open or its job still with the worker. A database that is out of reach for the
+    /// moment is asked again for a while: the run is over, and an upload left saying that it runs is
+    /// one nobody could ever start again. If the application is stopped in the middle of this, the
+    /// request to stop still stands on the row, and the run taken up again comes straight here.
+    /// </remarks>
+    private async Task StopScanAsync(ScanRun scan, SurveyUpload upload, SurveyUploadStage stage, CancellationToken ct)
+    {
+        Guid? stoppedBy;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                stoppedBy = await db.SurveyUploads.AsNoTracking()
+                    .Where(u => u.Id == upload.Id).Select(u => u.StopRequestedBy).FirstOrDefaultAsync(ct);
+                await pointClouds.StopRunAsync(scan, ct);
+                await pointClouds.HeldAsync(
+                    scan,
+                    token => SurveyUploadWrites.FailAsync(
+                        db, upload.Id, stage, SurveyPipelineFailures.Stopped, SurveyPipelineNotes.Stopped, token),
+                    ct);
+                break;
+            }
+            catch (ScanRunTakenOverException e)
+            {
+                LogTakenOver(e);
+                return;
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && attempt < StopAttempts && JobRetry.IsPassing(e))
+            {
+                logger.LogWarning(e, "The run of survey upload {UploadId} could not be ended as stopped yet", upload.Id);
+                await Task.Delay(StopRetryDelay, ct);
+            }
+        }
+
+        logger.LogInformation("Survey upload {UploadId} was stopped at {Stage}, as asked", upload.Id, stage);
+        if (SurveyUploadNotices.TellsOfStop(upload, stoppedBy))
+        {
+            await NotifyAsync(upload, succeeded: false);
+        }
+    }
+
+    private void LogTakenOver(ScanRunTakenOverException e) =>
+        logger.LogWarning("A scan's run was given up without a verdict: {Reason}", e.Message);
 
     /// <summary>
     /// Tells the uploader the run ended, and how, with a link to the page it is watched on. The
@@ -594,7 +782,7 @@ public class SurveyUploadPipelineHandler(
     /// whoever catches a failure knows where it happened.
     /// </summary>
     private async Task RunPointCloudAsync(
-        SurveyUpload upload, ArchivedFile archive, Action<SurveyUploadStage> entering, CancellationToken ct)
+        ScanRun run, SurveyUpload upload, ArchivedFile archive, Action<SurveyUploadStage> entering, CancellationToken ct)
     {
         var stage = SurveyUploadStage.Inspect;
         entering(stage);
@@ -608,13 +796,15 @@ public class SurveyUploadPipelineHandler(
         }
 
         // What an earlier run's processing wrote is read before the header's facts are written
-        // over it, so a rerun that reuses that processing can carry its facts across.
+        // over it, and written again with them: a rerun that reuses that processing carries its
+        // facts across, and a run stopped and taken up again while it waits for a worker — more than
+        // once, over some hours — still finds what its finished steps said.
         var earlier = PointCloudFacts.FromJson(await db.SurveyModels.AsNoTracking()
             .Where(m => m.SurveyUploadId == upload.Id && m.PointCloud != null)
             .Select(m => m.PointCloud)
             .FirstOrDefaultAsync(ct));
         var model = await PointCloudUploadRun.RecordAsync(
-            db, upload, new ArchivedPointCloud(archive.RowId, archive.Name, archive.FileId, archive.SizeBytes, archive.Sha256), facts, ct);
+            db, upload, new ArchivedPointCloud(archive.RowId, archive.Name, archive.FileId, archive.SizeBytes, archive.Sha256), facts.WithProcessingOf(earlier), ct);
 
         if (!pointClouds.Enabled)
         {
@@ -622,25 +812,26 @@ public class SurveyUploadPipelineHandler(
             entering(stage);
             await SurveyUploadWrites.ProgressAsync(
                 db, upload.Id, stage, SurveyPipelineProgress.Band(stage).Start, "Tiling the point cloud.", ct);
+            await pointClouds.EndRunAsync(run, failure: null, ct);
             await SurveyUploadWrites.SucceedAsync(db, upload.Id, stage, SurveyPipelineNotes.NoTiler, ct);
             return;
         }
 
         var recipe = ScanRecipes.FromOptionsJson(upload.Options)
             ?? throw new SurveyPipelineException(SurveyPipelineFailures.Unexpected, "The upload carries no recipe to run.");
-        if (recipe.RerunFrom is not null || recipe.Waiting is not null)
+        if (recipe.Waiting is not null)
         {
-            // A step asked to be done again is done again by this run and no other: the request
-            // is taken off the stored recipe now, so a later plain rerun reuses as it always did.
             // A wait for a step done elsewhere is over once a run starts; it waits again, with
-            // what it then waits for, if it reaches that step without its products.
-            var once = ScanRecipes.ToOptionsJson(recipe with { RerunFrom = null, Waiting = null });
-            await db.SurveyUploads.Where(u => u.Id == upload.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Options, once), ct);
+            // what it then waits for, if it reaches that step without its products. A step asked to
+            // be done again stays asked for: this run may be stopped and taken up again, and has to
+            // find what it was asked. Whoever queues the next run takes it off.
             recipe = recipe with { Waiting = null };
+            var started = ScanRecipes.ToOptionsJson(recipe);
+            await db.SurveyUploads.Where(u => u.Id == upload.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Options, started), ct);
         }
 
-        var outcome = await pointClouds.RunAsync(upload, model, facts, earlier, recipe, entering, ct);
+        var outcome = await pointClouds.RunAsync(run, upload, model, facts, earlier, recipe, entering, ct);
         if (outcome.AwaitingExternal is { } waitingFor)
         {
             await SurveyUploadWrites.AwaitExternalAsync(db, upload.Id, SurveyPipelineNotes.AwaitingExternal(waitingFor), ct);
@@ -673,7 +864,7 @@ public class SurveyUploadPipelineHandler(
     /// worker is installed carries on from here.
     /// </summary>
     private async Task RunRecordingAsync(
-        SurveyUpload upload, IReadOnlyList<ArchivedFile> archived, Action<SurveyUploadStage> entering, CancellationToken ct)
+        ScanRun run, SurveyUpload upload, IReadOnlyList<ArchivedFile> archived, Action<SurveyUploadStage> entering, CancellationToken ct)
     {
         var stage = SurveyUploadStage.Inspect;
         entering(stage);
@@ -719,23 +910,24 @@ public class SurveyUploadPipelineHandler(
         {
             stage = refined ? SurveyUploadStage.Export : SurveyUploadStage.Odometry;
             entering(stage);
+            await pointClouds.EndRunAsync(run, failure: null, ct);
             await SurveyUploadWrites.SucceedAsync(db, upload.Id, stage, SurveyPipelineNotes.NoOdometry, ct);
             return;
         }
 
         var recipe = ScanRecipes.FromOptionsJson(upload.Options)
             ?? throw new SurveyPipelineException(SurveyPipelineFailures.Unexpected, "The upload carries no recipe to run.");
-        if (recipe.RerunFrom is not null || recipe.Waiting is not null)
+        if (recipe.Waiting is not null)
         {
-            // As for a point cloud: a step asked to be done again is done again by this run only,
-            // and a wait for a step done elsewhere ends when a run starts.
-            var once = ScanRecipes.ToOptionsJson(recipe with { RerunFrom = null, Waiting = null });
-            await db.SurveyUploads.Where(u => u.Id == upload.Id)
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Options, once), ct);
+            // As for a point cloud: a wait for a step done elsewhere ends when a run starts, and a
+            // step asked to be done again stays asked for while this run may be taken up again.
             recipe = recipe with { Waiting = null };
+            var started = ScanRecipes.ToOptionsJson(recipe);
+            await db.SurveyUploads.Where(u => u.Id == upload.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Options, started), ct);
         }
 
-        var outcome = await pointClouds.RunAsync(upload, model, facts, earlier, recipe, entering, ct);
+        var outcome = await pointClouds.RunAsync(run, upload, model, facts, earlier, recipe, entering, ct);
         if (outcome.AwaitingExternal is { } waitingFor)
         {
             // Stopped before a step done on another computer: its inputs are offered for download,

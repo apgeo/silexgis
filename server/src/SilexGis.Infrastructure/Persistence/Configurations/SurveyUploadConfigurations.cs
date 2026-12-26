@@ -86,6 +86,11 @@ public sealed class SurveyUploadConfiguration : IEntityTypeConfiguration<SurveyU
         // where a survey came from is asked about long after its uploader has left.
         builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.RequestedBy).OnDelete(DeleteBehavior.Restrict);
 
+        // Asking a run to stop is no reason to keep an account that goes.
+        builder.HasOne<SilexGisUser>().WithMany().HasForeignKey(x => x.StopRequestedBy).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.StopRequestedBy, "ix_survey_uploads_stop_requested_by")
+            .HasDatabaseName("ix_survey_uploads_stop_requested_by");
+
         builder.HasIndex(x => x.CaveFeatureId, "ix_survey_uploads_cave_feature_id")
             .HasDatabaseName("ix_survey_uploads_cave_feature_id");
         builder.HasIndex(x => x.UploadBatchId, "ix_survey_uploads_upload_batch_id")

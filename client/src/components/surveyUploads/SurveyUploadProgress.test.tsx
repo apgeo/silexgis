@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import ro from '../../i18n/locales/ro.json';
-import { surveyUploadStageStates } from '../../api/hooks.ts';
+import { surveyUploadStageStates, type SurveyUploadStage } from '../../api/hooks.ts';
 import SurveyUploadProgressPanel, { type SurveyUploadProgressView } from './SurveyUploadProgress.tsx';
 import { currentStageIndex } from './currentStage.ts';
 import { SURVEY_UPLOAD_REQUEST_ERROR_KEYS, SURVEY_UPLOAD_RUN_ERROR_KEYS } from './surveyUploadProblems.ts';
@@ -17,7 +17,11 @@ import { SURVEY_UPLOAD_REQUEST_ERROR_KEYS, SURVEY_UPLOAD_RUN_ERROR_KEYS } from '
  * and the results.
  */
 
-function show(view: Partial<SurveyUploadProgressView> & Pick<SurveyUploadProgressView, 'status'>, logShown = true) {
+function show(
+  view: Partial<SurveyUploadProgressView> & Pick<SurveyUploadProgressView, 'status'>,
+  logShown = true,
+  canRerun = false,
+) {
   const full: SurveyUploadProgressView = {
     progress: 0,
     message: null,
@@ -28,7 +32,7 @@ function show(view: Partial<SurveyUploadProgressView> & Pick<SurveyUploadProgres
   };
   return render(
     <MemoryRouter>
-      <SurveyUploadProgressPanel view={full} logShown={logShown} />
+      <SurveyUploadProgressPanel view={full} logShown={logShown} canRerun={canRerun} />
     </MemoryRouter>,
   );
 }
@@ -48,6 +52,18 @@ describe('the progress view', () => {
       expect(screen.getByText(stage)).toBeInTheDocument();
     }
     expect(screen.getByTestId('survey-upload-status')).toHaveTextContent('Running');
+    // What is not there yet may still come: an empty list is no verdict before the end.
+    expect(screen.getByTestId('survey-upload-no-artefacts')).toHaveTextContent('Nothing yet.');
+  });
+
+  it('puts the names of a recording\'s eight stages under their numbers, and a cloud\'s five beside them', () => {
+    const cloud = ['archive', 'inspect', 'downsample', 'tile', 'store'];
+    const recording = ['archive', 'inspect', 'odometry', 'export', 'check', 'downsample', 'tile', 'store'];
+    for (const [names, under] of [[cloud, false], [recording, true]] as [SurveyUploadStage[], boolean][]) {
+      show({ status: 'running', stages: names.map((stage) => ({ stage, state: 'pending' })) });
+      expect(screen.getByTestId('survey-upload-stages').classList.contains('ant-steps-title-vertical'), String(names.length)).toBe(under);
+      cleanup();
+    }
   });
 
   it('shows a finished upload with only a note as a success, with nothing produced', () => {
@@ -60,7 +76,7 @@ describe('the progress view', () => {
 
     expect(screen.getByTestId('survey-upload-message')).toHaveTextContent('Archived and read, not compiled.');
     expect(screen.queryByTestId('survey-upload-error')).toBeNull();
-    expect(screen.getByTestId('survey-upload-no-artefacts')).toBeInTheDocument();
+    expect(screen.getByTestId('survey-upload-no-artefacts')).toHaveTextContent('Nothing was produced.');
     expect(screen.getByTestId('survey-upload-status')).toHaveTextContent('Finished');
   });
 
@@ -74,6 +90,38 @@ describe('the progress view', () => {
 
     expect(screen.getByTestId('survey-upload-error')).toHaveTextContent('not a TopoDroid survey archive');
     expect(screen.getByTestId('survey-upload-error-code')).toHaveTextContent('survey_pipeline.archive_invalid');
+  });
+
+  it('shows a run somebody stopped calmly, and says what running it again does only where it can be run', () => {
+    const stopped = {
+      status: 'failed' as const,
+      progress: 40,
+      error: { code: 'survey_pipeline.stopped', message: 'The run was stopped.' },
+      stages: surveyUploadStageStates({ status: 'failed', stage: 'tile', pointCloud: true }),
+    };
+    const { container } = show(stopped, true, true);
+    expect(screen.queryByTestId('survey-upload-error')).toBeNull();
+    expect(screen.getByTestId('survey-upload-stopped')).toHaveTextContent('Stopped. “Run again” goes on from the last finished step.');
+    expect(screen.getByTestId('survey-upload-status')).toHaveTextContent('Stopped');
+    expect(container.querySelector('.ant-progress-status-exception')).toBeNull();
+    expect(container.querySelector('.ant-steps-item-error')).toBeNull();
+    cleanup();
+
+    show(stopped);
+    expect(screen.getByTestId('survey-upload-stopped')).toHaveTextContent('What its finished steps made is kept.');
+    expect(screen.getByTestId('survey-upload-stopped')).not.toHaveTextContent('Run again');
+    cleanup();
+
+    // The same look on a real failure is what makes the two tellings apart mean something.
+    const failed = show({ ...stopped, error: { code: 'survey_pipeline.worker_failed', message: null } });
+    expect(screen.getByTestId('survey-upload-error')).toBeInTheDocument();
+    expect(failed.container.querySelector('.ant-progress-status-exception')).not.toBeNull();
+    expect(failed.container.querySelector('.ant-steps-item-error')).not.toBeNull();
+  });
+
+  it('says that a run is stopping until it has', () => {
+    show({ status: 'running', stopping: true });
+    expect(screen.getByTestId('survey-upload-status')).toHaveTextContent('Stopping…');
   });
 
   it('points a failed compile to the log only when the page draws one', () => {

@@ -30,7 +30,9 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
     private const string LeavesRows = "test-adds-then-fails";
     private const string Reports = "test-reports-progress";
 
-    private static readonly string[] Kinds = [Passing, NotRetried, Broken, LeavesRows, Reports];
+    private const string Empties = "test-empties-its-context";
+
+    private static readonly string[] Kinds = [Passing, NotRetried, Broken, LeavesRows, Reports, Empties];
 
     private readonly SilexGisApiFactory factory;
     private HttpClient owner = null!;
@@ -49,6 +51,7 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
                 services.AddScoped<IProcessingJobHandler, BrokenInputHandler>();
                 services.AddScoped<IProcessingJobHandler, AddsThenFailsHandler>();
                 services.AddScoped<IProcessingJobHandler, ReportsProgressHandler>();
+                services.AddScoped<IProcessingJobHandler, EmptiesItsContextHandler>();
             });
 
     public async ValueTask InitializeAsync()
@@ -192,6 +195,22 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         (await db.Tags.AnyAsync(t => t.Slug == SlugFor(id))).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(0, ProcessingJobStatus.Succeeded)]
+    [InlineData(1, ProcessingJobStatus.Failed)]
+    public async Task A_job_whose_handler_emptied_the_context_it_was_given_still_ends(int failures, ProcessingJobStatus ending)
+    {
+        var id = await QueueAsync(Empties, failures);
+
+        await TurnAsync();
+
+        var ended = await ReadAsync(id);
+        ended.Status.ShouldBe(ending);
+        ended.CompletedAt.ShouldNotBeNull();
+        ended.LeaseExpiresAt.ShouldBeNull();
+        (await JobNoticesAsync()).Length.ShouldBe(1);
     }
 
     [Fact]
@@ -461,6 +480,19 @@ public sealed class JobRetryAndProgressTests : IAsyncLifetime, IDisposable, ICla
         {
             db.Tags.Add(new Tag { Name = "Left over", Slug = SlugFor(job.Id) });
             throw new InvalidOperationException("Failed after adding a row it never saved.");
+        }
+    }
+
+    private sealed class EmptiesItsContextHandler(SilexGisDbContext db) : IProcessingJobHandler
+    {
+        public string Kind => Empties;
+
+        public Task ExecuteAsync(ProcessingJob job, CancellationToken ct)
+        {
+            db.ChangeTracker.Clear();
+            return FailuresBeforeSuccess(job) > 0
+                ? throw new InvalidOperationException("Failed after emptying its context.")
+                : Task.CompletedTask;
         }
     }
 

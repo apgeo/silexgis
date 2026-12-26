@@ -23,8 +23,9 @@ public sealed record ScanRecipeStep(string StepId, JsonElement Parameters, strin
 /// <param name="RerunFrom">
 /// The id of a step from which a rerun repeats the work even where an earlier run's artefacts
 /// would do, or null to reuse whatever still matches. Set by a rerun that asks for a step to be
-/// done again; a step before it is still reused. One-shot: the run that takes it up clears it
-/// from the stored recipe, so the next plain rerun reuses again.
+/// done again; a step before it is still reused. It lasts for one run, and stays on the stored
+/// recipe for the whole of it, because that run may be stopped with the application and taken up
+/// again; whatever queues another run clears it, so the next plain rerun reuses again.
 /// </param>
 /// <param name="DisplayChosen">
 /// Whether somebody chose how much of the cloud to show — the whole of it, or a thinned copy.
@@ -48,9 +49,10 @@ public sealed record ScanRecipeStep(string StepId, JsonElement Parameters, strin
 /// <param name="Surface">
 /// The surface somebody asked to be made of the scan and saved as a cave's walls — which cave, and
 /// by whom — or null when none is asked for. Carried beside the surface step rather than in its
-/// parameters, because where the product goes says nothing about what the worker makes. One-shot,
-/// like <paramref name="RerunFrom"/>: the run that saves the surface removes the request and the
-/// step from the stored recipe, so a later rerun does not make a second wall mesh unasked.
+/// parameters, because where the product goes says nothing about what the worker makes. One-shot:
+/// the run that saves the surface removes the request and the step from the stored recipe in the
+/// same transaction, so neither a later rerun nor this run taken up again makes a second wall mesh
+/// unasked.
 /// </param>
 public sealed record ScanRecipe(
     IReadOnlyList<ScanRecipeStep> Steps,

@@ -311,3 +311,70 @@ test('a finished scan offers its session for refining, and the server refuses a 
   expect(declared.files.map((file) => file.name)).toEqual(['session.zip']);
   await expect(page.getByText('A refined session is sent as the next version of a scan this server processed from a recording.')).toBeVisible();
 });
+
+test('a scan being processed is stopped, says that it was, and is run again', async ({ page }) => {
+  test.setTimeout(180_000);
+  const folder = test.info().outputPath('Stopped_e2e');
+  writeRecording(folder);
+  const { uploadId } = await sendWithOdometryElsewhere(page, folder);
+
+  // The lane has no scan worker, so a run that lasts long enough to be stopped is stood in for; the
+  // run asked for at the end is the server's own.
+  const odometry = {
+    stepId: 'hdmapping.odometry',
+    status: 'running',
+    attempt: 1,
+    startedAt: new Date(Date.now() - 95_000).toISOString(),
+    finishedAt: null as string | null,
+    seconds: null,
+    tool: null,
+    toolVersion: null,
+    errorCode: null,
+  };
+  const running = await answerStatusWith(page, uploadId, (dto) => {
+    Object.assign(dto, { status: 'running', stage: 'odometry', progress: 20, message: 'LiDAR odometry.', finishedAt: null, steps: [odometry] });
+  });
+  await page.route(
+    (url) => url.pathname === `/api/v1/survey-uploads/${uploadId}/stop`,
+    (route) => {
+      running.stopRequested = true;
+      return route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify(running) });
+    },
+  );
+  await page.reload();
+
+  const stop = page.getByTestId('survey-upload-stop');
+  await expect(stop).toHaveText('Stop', { timeout: 30_000 });
+  await expect(page.getByTestId('scan-steps')).toContainText('Odometry');
+  await expect(page.getByTestId('survey-upload-rerun')).toHaveCount(0);
+  await stop.click();
+  const asking = page.getByRole('tooltip').filter({ hasText: 'What is finished is kept.' });
+  await asking.getByRole('button', { name: 'Stop' }).click();
+  await expect(stop).toHaveText('Stopping…');
+  await expect(stop).toBeDisabled();
+
+  // The run looks for a stop every couple of seconds; the page finds out by itself that it ended.
+  odometry.status = 'stopped';
+  odometry.finishedAt = new Date().toISOString();
+  delete running.stopRequested;
+  Object.assign(running, {
+    status: 'failed',
+    message: null,
+    error: { code: 'survey_pipeline.stopped', message: 'The run was stopped.' },
+    finishedAt: odometry.finishedAt,
+  });
+  await expect(page.getByTestId('survey-upload-stopped')).toContainText('goes on from the last finished step', { timeout: 15_000 });
+  await expect(page.getByTestId('survey-upload-error')).toHaveCount(0);
+  await expect(page.getByTestId('scan-steps')).toContainText('Stopped');
+  await expect(stop).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'wait' });
+  const asked = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/v1/survey-uploads/${uploadId}/rerun`,
+  );
+  await page.getByTestId('survey-upload-rerun').click();
+  await page.getByRole('tooltip').getByRole('button', { name: 'Run again' }).click();
+  expect((await asked).status()).toBe(202);
+  await expect(page.getByTestId('survey-upload-message')).toContainText('no worker that runs HDMapping', { timeout: 90_000 });
+  await expect(page.getByTestId('survey-upload-stopped')).toHaveCount(0);
+});

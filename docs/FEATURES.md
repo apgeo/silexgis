@@ -195,7 +195,9 @@ feature and walkthroughs of whole jobs.
   row — before it is tiled for the browser. The processing settings are **profiles**, personal,
   per caving group or for the installation, edited in a form drawn from the installed HDMapping's
   own settings, imported from and exported to HDMapping's `.toml` files with a key-by-key report,
-  and recorded with every run. A scan is viewed on its own in its own metres — coloured by recorded
+  and recorded with every run. A run goes on after a restart of the server, can be **stopped**
+  without losing what its finished steps made, and lists its steps with their times; an installation
+  processes one scan at a time, or two side by side. A scan is viewed on its own in its own metres — coloured by recorded
   colour, intensity or height, with a two-point measure — and, once placed, in the 3D view beside
   the cave's survey, nearest caves first within a budget. It is placed from the file's own
   coordinate system, from the recording's satellite fixes, by entrance and bearing, or by pairing

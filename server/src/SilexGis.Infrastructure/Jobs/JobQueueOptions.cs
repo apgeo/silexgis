@@ -43,7 +43,15 @@ public sealed class JobQueueOptions
     /// How often a worker looks for jobs whose lease has run out, in seconds, besides once at
     /// start. Zero or less means at start only.
     /// </summary>
-    public int SweepSeconds { get; set; } = 60;
+    /// <remarks>
+    /// The workers for scans look at least every <see cref="DefaultSweepSeconds"/> whatever this
+    /// says: a scan's run that lost its application is counted as under way until it is taken back,
+    /// and with one run allowed at a time every other scan waits for that.
+    /// </remarks>
+    public int SweepSeconds { get; set; } = DefaultSweepSeconds;
+
+    /// <summary>What <see cref="SweepSeconds"/> is when it is not set.</summary>
+    public const int DefaultSweepSeconds = 60;
 
     /// <summary>The lease length in force, never under two seconds.</summary>
     public TimeSpan Lease => TimeSpan.FromSeconds(Math.Max(2, LeaseSeconds));

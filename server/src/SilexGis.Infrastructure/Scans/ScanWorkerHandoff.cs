@@ -77,9 +77,10 @@ public sealed class ScanWorkerException(string code, string message, IReadOnlyLi
 /// A job that nothing takes within the pickup wait is given up as having no worker; one that runs
 /// past the time limit is called off by writing <c>cancel</c>, which the worker answers by
 /// stopping the tool and writing a cancelled result. The job's directory is the application's to
-/// remove, and it is removed once the products have been stored or the failure recorded — except
-/// when the host is shutting down mid-wait, when it is left as it is so the resumed run can take
-/// it up again.
+/// remove, and it is removed once the products have been stored and what they say recorded, or the
+/// failure recorded — never because the host is shutting down: then it is left as it is, a finished
+/// answer included, and the run that is taken up after the restart finds it by the row the
+/// application keeps of every job it left here (<see cref="ScanStepRuns"/>).
 /// </para>
 /// </remarks>
 public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvider clock, ILogger<ScanWorkerHandoff> logger)
@@ -148,6 +149,13 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
 
     /// <summary>The hand-off directory of the worker that runs <paramref name="stepId"/>.</summary>
     public string RootFor(string stepId) => HdmappingWorkerSteps.Contains(stepId) ? HdmappingRoot : Root;
+
+    /// <summary>
+    /// A word for the worker that runs <paramref name="stepId"/>: two steps with the same word are
+    /// done one after the other. Workers that share a directory share a word, because from here
+    /// they look like one.
+    /// </summary>
+    public string WorkerFor(string stepId) => HdmappingSeparate && HdmappingWorkerSteps.Contains(stepId) ? "hdmapping" : "tiler";
 
     /// <summary>Whether this installation says it has a worker at all.</summary>
     public bool Enabled => options.Value.ProcessingEnabled;
@@ -290,7 +298,9 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
     /// come before that; so an absent announcement is given the same grace a job nothing has
     /// taken yet gets, re-read at the poll interval, and is null only once that has passed.
     /// </summary>
-    public async Task<ScanWorkerCapabilities?> AwaitCapabilitiesAsync(CancellationToken ct)
+    /// <param name="watch">Asked on every look that found nothing, for a reason to stop waiting; it ends the wait by throwing.</param>
+    /// <param name="ct">The host's stopping.</param>
+    public async Task<ScanWorkerCapabilities?> AwaitCapabilitiesAsync(Func<CancellationToken, Task> watch, CancellationToken ct)
     {
         var by = clock.GetUtcNow() + options.Value.PickupWait;
         while (true)
@@ -301,6 +311,7 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
                 return announced;
             }
 
+            await watch(ct);
             if (clock.GetUtcNow() >= by)
             {
                 return null;
@@ -333,6 +344,76 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
 
         Directory.CreateDirectory(directory);
         return directory;
+    }
+
+    /// <summary>
+    /// Every job directory of one scan there is, under either root: they are named for the scan
+    /// first. What is in them is the worker's to write and is not looked at here.
+    /// </summary>
+    public IReadOnlyList<string> JobDirectoriesOf(Guid uploadId)
+    {
+        var found = new List<string>();
+        foreach (var root in Roots)
+        {
+            try
+            {
+                found.AddRange(Directory.EnumerateDirectories(Path.Combine(root, JobsDirectory), $"{uploadId:N}-*"));
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // No worker has ever been started there.
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Every job directory there is under either root, with the scan its name says it is for. One
+    /// whose name does not begin with a scan's id is not the application's, and is left out.
+    /// </summary>
+    public IReadOnlyList<(Guid UploadId, string Directory)> AllJobDirectories()
+    {
+        const int IdLength = 32;
+        var found = new List<(Guid, string)>();
+        foreach (var root in Roots)
+        {
+            try
+            {
+                foreach (var directory in Directory.EnumerateDirectories(Path.Combine(root, JobsDirectory)))
+                {
+                    var name = Path.GetFileName(directory);
+                    if (name.Length > IdLength && name[IdLength] == '-'
+                        && Guid.TryParseExact(name[..IdLength], "N", out var uploadId))
+                    {
+                        found.Add((uploadId, directory));
+                    }
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // No worker has ever been started there.
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Whether a job directory holds a request: everything the worker needs was copied in before it was written.</summary>
+    public bool WasIssued(string directory) => File.Exists(Path.Combine(directory, RequestFile));
+
+    /// <summary>
+    /// Calls a job off if the worker may still be on it, and removes its directory. A link at the
+    /// directory's name is removed and never followed.
+    /// </summary>
+    public async Task DiscardAsync(string directory, CancellationToken ct)
+    {
+        if (new DirectoryInfo(directory).LinkTarget is null)
+        {
+            await WithdrawAsync(directory, ct);
+        }
+
+        Forget(directory);
     }
 
     /// <summary>
@@ -370,18 +451,40 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
         File.Move(Path.Combine(directory, RequestFile + PartialSuffix), Path.Combine(directory, RequestFile), overwrite: true);
     }
 
+    /// <summary>Waits for the worker's answer to a job left for it just now, as the other overload does.</summary>
+    public Task<ScanJobResult> WaitAsync(string directory, Func<double, string?, CancellationToken, Task> progress, CancellationToken ct) =>
+        WaitAsync(directory, clock.GetUtcNow() + options.Value.JobTimeout, progress, _ => Task.CompletedTask, ct);
+
     /// <summary>
     /// Waits for the worker's answer, reporting progress as it goes. Throws
     /// <see cref="ScanWorkerException"/> when nothing takes the job in time or the job runs past
     /// its limit; a host shutdown's cancellation is let through untouched, the directory left as
     /// it is for the resumed run.
     /// </summary>
-    public async Task<ScanJobResult> WaitAsync(string directory, Func<double, string?, CancellationToken, Task> progress, CancellationToken ct)
+    /// <param name="directory">The job's directory.</param>
+    /// <param name="deadline">
+    /// When the job is called off: counted from when it was issued, which for a job taken up after a
+    /// restart was before this wait began. An answer already there is read however late it is.
+    /// </param>
+    /// <param name="progress">Told what the worker says it is doing, when that changes.</param>
+    /// <param name="watch">
+    /// Asked on every look for a reason to stop waiting that is not in the directory; it ends the
+    /// wait by throwing, and the directory is left as it is.
+    /// </param>
+    /// <param name="ct">The host's stopping.</param>
+    /// <remarks>
+    /// How long nothing may take the job is counted from when this wait began, not from when the job
+    /// was issued: where the whole server came back, the worker is given its time to come back too.
+    /// </remarks>
+    public async Task<ScanJobResult> WaitAsync(
+        string directory,
+        DateTimeOffset deadline,
+        Func<double, string?, CancellationToken, Task> progress,
+        Func<CancellationToken, Task> watch,
+        CancellationToken ct)
     {
         var settings = options.Value;
-        var began = clock.GetUtcNow();
-        var pickupBy = began + settings.PickupWait;
-        var limit = began + settings.JobTimeout;
+        var pickupBy = clock.GetUtcNow() + settings.PickupWait;
         var lastProgress = (-1d, (string?)null);
 
         while (true)
@@ -389,9 +492,18 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
             ct.ThrowIfCancellationRequested();
             if (File.Exists(Path.Combine(directory, ResultFile)))
             {
-                return await ReadResultAsync(directory, ct);
+                var result = await ReadResultAsync(directory, ct);
+                if (result.Status == ScanJobStatus.Cancelled && clock.GetUtcNow() >= deadline)
+                {
+                    // Called off for its time limit by a wait that the host's stopping then cut
+                    // short: the worker's answer to that is the time limit, not a verdict of its own.
+                    throw PastLimit(directory);
+                }
+
+                return result;
             }
 
+            await watch(ct);
             var now = clock.GetUtcNow();
             var started = File.Exists(Path.Combine(directory, StartedFile));
             if (!started && now >= pickupBy)
@@ -401,13 +513,10 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
                     $"Nothing took the job in {(int)settings.PickupWait.TotalSeconds} seconds: processing is switched on, but no point-cloud worker is running.");
             }
 
-            if (now >= limit)
+            if (now >= deadline)
             {
                 await WithdrawAsync(directory, ct);
-                throw new ScanWorkerException(
-                    Domain.Surveys.SurveyPipelineFailures.WorkerTimeout,
-                    $"The step ran past the {(int)settings.JobTimeout.TotalSeconds} seconds this installation allows one step, and was stopped.",
-                    LogTailOf(directory));
+                throw PastLimit(directory);
             }
 
             var reported = ReadProgress(directory);
@@ -420,6 +529,12 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
             await Task.Delay(PollInterval, ct);
         }
     }
+
+    private ScanWorkerException PastLimit(string directory) =>
+        new(
+            Domain.Surveys.SurveyPipelineFailures.WorkerTimeout,
+            $"The step ran past the {(int)options.Value.JobTimeout.TotalSeconds} seconds this installation allows one step, and was stopped.",
+            LogTailOf(directory));
 
     /// <summary>
     /// Calls a job off and waits a moment for the worker to confirm. Answers whether it did; a
@@ -469,6 +584,15 @@ public sealed class ScanWorkerHandoff(IOptions<ScanOptions> options, TimeProvide
         {
             if (Directory.Exists(directory))
             {
+                // The request goes first. The rest goes file by file, and a worker looking in between
+                // would find a request whose answer is already gone: it would answer it once more, or
+                // begin it again, in a directory on its way out. Not through a link, though: what a
+                // link points to is not the application's to empty.
+                if (new DirectoryInfo(directory).LinkTarget is null)
+                {
+                    File.Delete(Path.Combine(directory, RequestFile));
+                }
+
                 Directory.Delete(directory, recursive: true);
             }
         }

@@ -65,6 +65,7 @@ routing table, so a route cannot start or stop accepting a key without that test
 | `PUT /api/v1/survey-uploads/{id}/files/{name}` | send one file |
 | `POST /api/v1/survey-uploads/{id}/complete` | say every file is in; queues the run |
 | `POST /api/v1/survey-uploads/{id}/rerun` | run a finished upload again |
+| `POST /api/v1/survey-uploads/{id}/stop` | stop a point cloud's queued or running processing |
 | `DELETE /api/v1/survey-uploads/{id}` | give up an upload still receiving files |
 | `POST /api/v1/survey-uploads/{id}/public-link` | make a new public link for a finished upload (the result screen's *Make a new link*) |
 | `DELETE /api/v1/survey-uploads/{id}/public-link` | withdraw the upload's public link (*Withdraw link*) |

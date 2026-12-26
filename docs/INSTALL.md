@@ -2256,8 +2256,47 @@ archived, its facts shown on the cave, and the run ends saying the cloud was not
 tiles it once a worker is there. The same two notes as for the terrain worker apply: every later
 `docker compose` command must repeat the same `-f` list (or set `COMPOSE_FILE` in `.env`), and
 turning it off again means stopping the `scans-worker` service **and** removing
-`SILEXGIS__Scans__ProcessingEnabled` from `.env`. Stopping it while a job is running abandons that
-job; the upload is told so when the worker comes back, and can be run again.
+`SILEXGIS__Scans__ProcessingEnabled` from `.env`.
+
+**Restarts.** Restarting or updating the *application* does not cost a scan its work: the worker
+goes on with the step it is on, and the application, once it is back, waits for that same step or
+takes the answer that came meanwhile, and carries on from there. The step's time limit counts from
+when it was handed over, so it runs on while the application is away. The same holds when the
+*database* is away for a while: the run is taken up again by itself within a few minutes. At the
+tenth such interruption of one run, of either kind, the upload fails and says so. Restarting the
+*worker* loses the step it was on: when it is back, the application has the step done once more by
+itself, and if the worker is stopped in it a second time the upload fails, says so, and can be run
+again with *Rerun* — which keeps the steps that were finished. What a run that ended badly leaves in
+the shared directories is removed by the application within about a minute, or as soon as the scan
+it is working on is done.
+
+**Beside other work.** Scans have a line of their own in the application's queue: a scan waits for the
+scans before it and for nothing else, and a terrain build no longer waits behind a scan or a scan
+behind a terrain build. The two can therefore run **at the same time**, so give the machine memory for
+both: the terrain worker's limit (`SILEXGIS_TERRAIN_WORKER_MEMORY`, 8 GB by default) **and** the larger
+of the two scan workers' (16 GB each by default). A limit is each container's own and says nothing
+about their sum; a machine that cannot hold both has to be given smaller limits, or the kernel ends one
+of them in the middle of its work. *Administration → Builds and queue* shows how many scans wait and
+which step each one being processed is in.
+
+**One scan at a time, or two.** Scans are processed one after another unless you say otherwise.
+`SILEXGIS__Scans__RunsAtOnce=2` in `.env` lets two be processed at the same time. Each worker still does
+one step at a time, so this helps an installation that runs the HDMapping worker beside the tiler: one
+scan is registered while another is tiled, and two scans that need the same worker take turns, the
+waiting one saying so on its page. With the tiler alone there is little to gain. Before setting it:
+
+- **memory** — both scan workers can be at their limits together (`SILEXGIS_SCANS_WORKER_MEMORY` and
+  `SILEXGIS_SCANS_HDM_MEMORY`, 16 GB each by default) and a terrain build beside them (8 GB): 40 GB with
+  the defaults, on top of the database and the application;
+- **disk** — nothing to set: a step that does not fit beside what the other scan's step has written
+  and is about to write waits until that one is done. It is refused at once only when it would not
+  fit even then, and after the wait when the disk has still no room for it.
+
+The setting is read when the application starts, so it takes effect when the `api` container is
+recreated (`docker compose … up -d api`); a value other than 1 or 2 stops the application from starting,
+and its log says why. After it is lowered from 2 to 1, two scans that were being processed are both
+finished before the rule of one applies. After a restart, no other scan is started until the
+interrupted one has been taken up again, which can take about three minutes.
 
 **Proving a built image.** `node scripts/scans-worker-check.mjs <cloud.las|cloud.laz>` starts the
 worker image the way the overlay does (no network, read-only, no capabilities, bounded), hands it
@@ -3603,6 +3642,7 @@ the reasoning beside each one.
 | `SILEXGIS__Scans__HdmappingHandoffRoot` | empty (the compose stack sets `/data/scans-hdmapping`) | the HDMapping worker's own hand-off directory, on a volume only it and the application mount. The steps that worker runs (odometry, export and the exported cloud's check) are left here, and its announcement and default parameters are read from here, so it never sees the tiler's jobs. Empty, both workers share `HandoffRoot` |
 | `SILEXGIS__Scans__PickupSeconds` | `300` | how long a job may wait in the hand-off directory before something takes it. Past this the run fails saying no worker is running, rather than waiting for an answer nothing will write |
 | `SILEXGIS__Scans__JobTimeoutSeconds` | `14400` | the most one worker step (estimate, thin, tile) may run before it is called off and the run fails. Four hours: tiling was measured at about a minute per 40 million points |
+| `SILEXGIS__Scans__RunsAtOnce` | `1` | how many scans are processed at the same time: `1` or `2`, and no other value starts the application. Two never use the same worker together, so `2` helps where the HDMapping worker runs beside the tiler, and needs memory for both at once (see *One scan at a time, or two*). Read at start: a change takes effect when the application is restarted |
 | `SILEXGIS__Scans__DisplayWarnPoints` | `50000000` | above this many points, the upload is shown the estimate table and a thinned display copy is suggested |
 | `SILEXGIS__Scans__DisplayAdvisePoints` | `200000000` | above this many points, a thinned display copy is strongly advised |
 | `SILEXGIS__Scans__WarnTileBytes` | `2147483648` | above this many estimated bytes of tiles (2 GiB), a thinned display copy is suggested whatever the point count |
@@ -3802,7 +3842,7 @@ the reasoning beside each one.
 | `SILEXGIS__Jobs__PollSeconds` | `2` | how often the background workers look for queued work — imports, conversions, readings, sweeps. **0 switches background work off entirely, and queued jobs keep accumulating** |
 | `SILEXGIS__Jobs__LeaseSeconds` | `120` | how long a running job stays its worker's without the worker renewing its claim. A job whose claim runs out was lost — the process died under it, or its outcome could not be saved — and is taken back: queued again, or failed once it has had three attempts, so a job that keeps bringing the application down stops doing so on its third start. After a restart, a job the old process was running is picked up again within this plus the sweep interval. Shorter means a lost job resumes sooner; too short, and a busy machine that is late renewing hands a live job to a second runner |
 | `SILEXGIS__Jobs__HeartbeatSeconds` | `30` | how often a running job's claim is renewed. A value of zero or less, or more than half the lease, is replaced by a third of the lease, so a renewal can be missed once without the job being taken away |
-| `SILEXGIS__Jobs__SweepSeconds` | `60` | how often each worker looks for jobs whose claim has run out, besides once at start. Zero or less means at start only |
+| `SILEXGIS__Jobs__SweepSeconds` | `60` | how often each worker looks for jobs whose claim has run out, besides once at start. Zero or less means at start only, but for scans: a scan's run whose claim has run out holds up the others, so they are looked for at least every 60 seconds whatever this says |
 | `SILEXGIS__Announcements__PaidChannelsEnabled` | `false` | whether an announcement to a caving group may go out by a channel that charges for every message. Off, so an installation opts into spending money rather than inheriting it — and while it is off such a channel is not merely hidden: no member can choose it, no preference for it resolves to anything, and no outbound copy on it is created. Also editable in **Admin → Installation settings → Notifications**; what is saved there replaces this value. The charging channel is the **text message**, so switching this on can put real messages on a real bill: it additionally needs the `SILEXGIS__Sms__*` settings (or **Admin → Installation settings → SMS**) pointing at a working gateway, and only an announcement to a caving group may use it. A member is texted only if they have confirmed a telephone number on their own security page |
 | `SILEXGIS__Announcements__DailyPaidMessageCap` | `100` | how much this installation will send in a day on a charging channel before it refuses, counted in the **segments** a gateway bills for rather than in messages — one Romanian diacritic makes a message cost two of them, so this buys a Romanian installation about half as many messages as an English one. Counted over what is already committed today, including copies still waiting to go out, because money committed is money spent. An announcement that has been accepted and not yet handed out is charged what its wording was weighed at when it was accepted — the club's own name in it, in whichever language costs most — so a long club name is projected as the expensive thing it is; anything else queued without being weighed is charged a floor of two segments apiece until it is sent. Values of zero or less are ignored in favour of the default — the switch above is how an installation sends none. Also editable in **Admin → Installation settings → Notifications** |
 | `SILEXGIS__Telemetry__OtlpEndpoint` | *(empty)* | the OpenTelemetry collector the application sends traces, metrics and logs to — `http://collector:4317` for gRPC, the base address `http://collector:4318` for HTTP (the per-signal paths are added). Empty turns telemetry off; an address that is not `http://` or `https://` stops the start. See [Telemetry](#telemetry-optional) |

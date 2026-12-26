@@ -50,7 +50,8 @@ este partea lungă — cam cât durează înregistrarea însăși, uneori mai mu
 exportat, verificat, estimat și împărțit în dale.
 
 Nu trebuie să stai cu ochii pe ea: închide pagina și revino mai târziu — cardul **Topografii** al
-peșterii arată scanarea și stadiul rulării ei.
+peșterii arată scanarea și stadiul rulării ei. Ai pornit-o cu setările greșite? **Oprește**, pe pagina
+de stare, încheie rularea și păstrează ce s-a terminat.
 
 ## Pasul 3 — Alege cât de mult se afișează
 

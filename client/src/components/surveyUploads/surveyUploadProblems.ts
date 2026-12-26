@@ -5,6 +5,9 @@ import { formatBytes, insufficientFigures, limitKey } from '../storage/storageFi
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
+/** What a run somebody stopped ends with. It is recorded where a failure is and is shown as none. */
+export const SURVEY_UPLOAD_STOPPED = 'survey_pipeline.stopped';
+
 /**
  * How a processing run can end badly, in the words of somebody who has to act on it. These codes
  * sit in the `error` member of an upload's status, or of one of its artefacts — the status call
@@ -38,6 +41,7 @@ export const SURVEY_UPLOAD_RUN_ERROR_KEYS: Record<string, string> = {
   'survey_pipeline.worker_timeout': 'surveyUploads.problems.workerTimeout',
   'survey_pipeline.worker_interrupted': 'surveyUploads.problems.workerInterrupted',
   'survey_pipeline.export_invalid': 'surveyUploads.problems.exportInvalid',
+  [SURVEY_UPLOAD_STOPPED]: 'surveyUploads.problems.stopped',
 };
 
 /**
@@ -50,6 +54,8 @@ export const SURVEY_UPLOAD_REQUEST_ERROR_KEYS: Record<string, string> = {
   'survey_upload.not_completed': 'surveyUploads.problems.notCompleted',
   'survey_upload.run_in_progress': 'surveyUploads.problems.runInProgress',
   'survey_upload.rerun_not_offered': 'surveyUploads.problems.rerunNotOffered',
+  'survey_upload.stop_not_offered': 'surveyUploads.problems.stopNotOffered',
+  'survey_upload.not_running': 'surveyUploads.problems.notRunning',
   'survey_upload.output_unknown': 'surveyUploads.problems.outputUnknown',
   'survey_upload.public_links_disabled': 'surveyUploads.problems.publicLinksDisabled',
   'survey_upload.public_link_forbidden': 'surveyUploads.problems.publicLinkForbidden',

@@ -10212,6 +10212,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/survey-uploads/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks a scan's queued or running processing to stop. What its finished steps made is kept, and a rerun goes on from there. */
+        post: operations["stopSurveyUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/survey-uploads/{id}/public-link": {
         parameters: {
             query?: never;
@@ -11269,7 +11286,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How the queue's lanes, the build steps, the compiler and the build store stand; requires Read on the Jobs domain. Names no cave, repository or person, and answers with builds switched off too. */
+        /** How the queue's lanes, the build steps, the scans' steps, the compiler and the build store stand; requires Read on the Jobs domain. Names no cave, repository or person, and answers with builds switched off too. */
         get: operations["getPipelineQueue"];
         put?: never;
         post?: never;
@@ -18331,6 +18348,7 @@ export interface components {
             /** Format: int32 */
             stepWorkers: number;
             runningSteps: components["schemas"]["PipelineRunningStepDto"][];
+            runningScanSteps: components["schemas"]["PipelineRunningScanStepDto"][];
             compiler: components["schemas"]["PipelineCompilerDto"];
             runners: components["schemas"]["PipelineRunnerDto"][];
             store: components["schemas"]["PipelineStoreDto"];
@@ -18435,6 +18453,15 @@ export interface components {
             networkIsolation: boolean;
             inputProtection: string;
             toolVersion: null | string;
+        };
+        PipelineRunningScanStepDto: {
+            /** Format: int64 */
+            jobId: number;
+            stepId: string;
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            startedAt: string;
         };
         PipelineRunningStepDto: {
             /** Format: int64 */
@@ -20026,6 +20053,8 @@ export interface components {
             source: components["schemas"]["ScanStepSchemaSource"];
         };
         /** @enum {unknown} */
+        ScanStepRunStatus: "running" | "succeeded" | "kept" | "failed" | "stopped" | "lost";
+        /** @enum {unknown} */
         ScanStepSchemaSource: "registry" | "worker" | "stored";
         SearchDocumentItemDto: {
             /** Format: uuid */
@@ -21336,6 +21365,8 @@ export interface components {
             external?: null | components["schemas"]["SurveyUploadExternalWaitDto"];
             repositoryBuild?: null | boolean;
             modelTakenOver?: null | boolean;
+            stopRequested?: null | boolean;
+            steps?: null | components["schemas"]["SurveyUploadStepDto"][];
         };
         SurveyUploadErrorDto: {
             code: string;
@@ -21643,6 +21674,21 @@ export interface components {
         };
         /** @enum {unknown} */
         SurveyUploadStatus: "receiving" | "queued" | "running" | "succeeded" | "failed" | "abandoned";
+        SurveyUploadStepDto: {
+            stepId: string;
+            status: components["schemas"]["ScanStepRunStatus"];
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: double */
+            seconds: null | number;
+            tool: null | string;
+            toolVersion: null | string;
+            errorCode: null | string;
+        };
         SurveyUploadSurfaceRequest: {
             /** Format: uuid */
             caveId?: null | string;
@@ -53990,6 +54036,64 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    stopSurveyUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyUploadDto"];
                 };
             };
             /** @description Unauthorized */

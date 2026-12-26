@@ -20,6 +20,15 @@ public interface IProcessingJobHandler
     /// </summary>
     bool RetriesPassingFailures => false;
 
+    /// <summary>
+    /// Whether the queue runs <paramref name="job"/> again after it failed with
+    /// <paramref name="failure"/>. The worker decides with exactly this. By default a kind that
+    /// <see cref="RetriesPassingFailures"/> is run again as <see cref="JobRetry.WillBeRetried"/> says;
+    /// a kind whose runs are taken up where they were may have its own bound.
+    /// </summary>
+    bool RunsAgainAfter(ProcessingJob job, Exception failure, CancellationToken ct) =>
+        RetriesPassingFailures && JobRetry.WillBeRetried(job, failure, ct);
+
     Task ExecuteAsync(ProcessingJob job, CancellationToken ct);
 
     /// <summary>

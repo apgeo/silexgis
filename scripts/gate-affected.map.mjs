@@ -271,6 +271,8 @@ export const groups = {
     'ChangeAttributionTests',
     // A job's lease, its renewal, the sweep that takes lost jobs back, and the attempt ceiling.
     'JobLeaseTests',
+    // The lanes, and the scans' own: how often a lost run is taken up, and what is cleared up after it.
+    'JobQueueLaneTests', 'ScanLaneTests', 'ScansAtOnceTests',
   ],
   map: [
     // Which of a cave's meshes it is drawn by is one rule, read here and by the render bundle.
@@ -527,6 +529,12 @@ export const groups = {
     'SurveyUploadPipelineTests', 'TopoDroidArchiveReaderTests', 'SurveyUploadContractTests',
     'SurveyUploadPointCloudTests', 'SurveyUploadMandeyeTests', 'SurveyUploadMandeyeWorkerTests', 'SurveyUploadExternalStepTests', 'ScanStepSchemaTests',
     'ProcessingProfileUseTests', 'ScanExternalOutputCheckTests', 'ScanWorkerHandoffFilesTests', 'ScanWorkerHandoffRootsTests',
+    // A scan's run across a restart of the application, asked to stop, and what its worker is sent.
+    'ScanRunResumeTests', 'ScanRunStopTests', 'ScanRunWatchTests', 'ScanRequestParityTests',
+    // Their own line in the queue, what a lost run leaves behind, and a removal that asks a scan to stop.
+    'ScanLaneTests',
+    // One or two of them processed at once, taking turns with a worker and with the room.
+    'ScansAtOnceTests',
     // The real compiler in its sandbox, where the machine has it.
     'SurveyUploadTherionTests',
     // A version's page saying a repository's publication took its model over.
@@ -678,12 +686,16 @@ export const groups = {
   storage: [
     'StorageRoomTests', 'StorageAlertTests', 'StorageReportTests', 'SurveyUploadPointCloudTests',
     'SurveyUploadPointCloudWorkerTests', 'UploadLimitsAndResumeTests', 'SyncStagedUploadTests', 'OptionsDocumentationTests',
+    // A scan's step that fits by itself and not beside another scan's.
+    'ScansAtOnceTests',
   ],
   // The administrators' test-data generator: its switch, its runs and their removal, and the
   // guards that hold it to the schema and to the job and option registries it joins.
   testData: [
     'TestDataGeneratorTests', 'OptionsDocumentationTests', 'JobFailureRecordingTests', 'EnumBindingTests',
     'TestDataPeopleTests', 'TestDataUndergroundTests', 'TestDataActivityTests', 'TestDataDocumentsTests', 'TestDataGeodataTests', 'TestDataLanguageAndTerrainTests', 'TestDataHotspotsTests',
+    // A removal asks the scans among its rows to stop first.
+    'ScanLaneTests',
   ],
   // Processing profiles: the named parameter sets a scan step runs with, who sees and changes
   // them, and the parameter schema they are checked against.
@@ -1042,7 +1054,7 @@ export const crossCutting = {
     'ProcessingProfileUseTests', 'PublicTripMomentPicturesTests',
     'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests', 'RenderNodeApiTests',
     'ReportTemplateTests', 'ResLinkApiTests', 'RosterFullAdministratorsGuardTests',
-    'RosterTrusteeRightsBoundTests', 'SavedFilterTests', 'SpeleolocTripImportTests',
+    'RosterTrusteeRightsBoundTests', 'SavedFilterTests', 'ScanRunStopTests', 'SpeleolocTripImportTests',
     'SpeologieCatalogueTests', 'StagedImportTests', 'StorageReportTests',
     'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelTests',
     'SurveySourceTests', 'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',

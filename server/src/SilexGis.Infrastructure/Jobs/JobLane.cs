@@ -24,10 +24,16 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
 {
     /// <summary>Everything except the kinds that have a worker of their own.</summary>
     public static JobLane General { get; } =
-        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane], Excluded: true);
+        new([.. ProcessingJobKinds.TerrainLane, .. ProcessingJobKinds.ScanLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane], Excluded: true);
 
     /// <summary>Terrain builds, and nothing else.</summary>
     public static JobLane Terrain { get; } = new(ProcessingJobKinds.TerrainLane, Excluded: false);
+
+    /// <summary>
+    /// The runs of scans, and nothing else: each waits on a worker outside this process, which
+    /// keeps no other job from being done here meanwhile.
+    /// </summary>
+    public static JobLane Scans { get; } = new(ProcessingJobKinds.ScanLane, Excluded: false);
 
     /// <summary>
     /// The render nodes' kinds, and nothing else: claimed only through the render-node routes, by
@@ -56,10 +62,10 @@ public sealed record JobLane(IReadOnlyList<string> Kinds, bool Excluded)
     /// lane when <c>GeoreferencedMaps:SheetJobsOnHeavyLane</c> is set.
     /// </summary>
     public static JobLane GeneralFor(IConfiguration configuration) =>
-        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane], Excluded: true);
+        new([.. HeavyKinds(configuration), .. ProcessingJobKinds.ScanLane, .. ProcessingJobKinds.NodeLane, .. ProcessingJobKinds.PipelineLane, .. ProcessingJobKinds.PublishLane, .. ProcessingJobKinds.GitServerLane], Excluded: true);
 
     /// <summary>
-    /// The heavy lane as this installation configures it; with <see cref="RenderNode"/>,
+    /// The heavy lane as this installation configures it; with <see cref="Scans"/>, <see cref="RenderNode"/>,
     /// <see cref="Pipeline"/>, <see cref="Publish"/> and <see cref="GitServer"/>, the complement of <see cref="GeneralFor"/>.
     /// </summary>
     public static JobLane TerrainFor(IConfiguration configuration) => new(HeavyKinds(configuration), Excluded: false);

@@ -182,6 +182,7 @@ public static partial class SurveyUploadEndpoints
 
         MapExternalStepEndpoints(uploads, fileCap);
         MapSurfaceEndpoints(uploads);
+        MapStopEndpoint(uploads);
         MapPublicLinkEndpoints(api);
         MapViewerEndpoints(api);
         return api;
@@ -446,6 +447,14 @@ public static partial class SurveyUploadEndpoints
             if (current is not null && (current.Surface is not null || current.Steps.Any(s => s.StepId == MeshSurfaceStep.StepId)))
             {
                 current = PointCloudRecipes.WithoutSurface(current);
+                upload.Options = ScanRecipes.ToOptionsJson(current);
+            }
+
+            // A step asked to be done again was asked of the last run. It stays on the recipe while
+            // that run may be stopped and taken up again, and ends when somebody asks for another.
+            if (current?.RerunFrom is not null)
+            {
+                current = current with { RerunFrom = null };
                 upload.Options = ScanRecipes.ToOptionsJson(current);
             }
 
@@ -758,7 +767,7 @@ public static partial class SurveyUploadEndpoints
         db.ProcessingJobs.Add(new ProcessingJob
         {
             // A point cloud waits on a worker for minutes to hours, so its run goes on the
-            // long-work lane under a kind of its own; the run itself is the same.
+            // scans' lane under a kind of its own; the run itself is the same.
             Kind = ScanOrigins.IsScan(upload.Source) ? ProcessingJobKinds.PointCloudPipeline : ProcessingJobKinds.SurveyUploadPipeline,
             Payload = JsonSerializer.Serialize(new SurveyUploadPipelinePayload(upload.Id), JsonSerializerOptions.Web),
         });
@@ -1021,7 +1030,9 @@ public static partial class SurveyUploadEndpoints
             upload.FinishedAt,
             writable ? await ExternalWaitDtoAsync(db, upload, ct) : null,
             IsRepositoryBuild(upload) ? true : null,
-            await ModelTakenOverAsync(db, upload, ct) ? true : null);
+            await ModelTakenOverAsync(db, upload, ct) ? true : null,
+            StopIsAsked(upload) ? true : null,
+            await StepsOfLastRunAsync(db, upload, ct));
     }
 
     /// <summary>

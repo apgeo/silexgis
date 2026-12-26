@@ -42,6 +42,7 @@ public sealed class ScanSurfaceSaving(
     SilexGisDbContext db,
     IFileStore fileStore,
     DocumentWriteService documents,
+    ScanStepRuns steps,
     ILogger<ScanSurfaceSaving> logger)
 {
     /// <summary>The media type a surface is stored under, as the scan's artefact and as the wall mesh's file.</summary>
@@ -49,11 +50,15 @@ public sealed class ScanSurfaceSaving(
 
     /// <summary>
     /// Saves the surface among <paramref name="made"/> as the requested cave's wall mesh, then takes
-    /// the request and the step out of the upload's stored recipe. Fails the run, naming why, when
+    /// the request and the step out of the upload's stored recipe and closes the step as done, with
+    /// whatever else the context holds unsaved. Fails the run, naming why, when
     /// the scan is not placed or the cave is gone: a surface that cannot be set down is not saved
     /// anywhere it would be mistaken for walls.
     /// </summary>
     public async Task<SurveyModel> SaveAsync(
+        ScanRun run,
+        ScanStepRun row,
+        ScanJobResult result,
         SurveyUpload upload,
         SurveyModel scan,
         ScanRecipe recipe,
@@ -91,6 +96,7 @@ public sealed class ScanSurfaceSaving(
         string storagePath;
         long size;
         string sha256;
+        await using var unnamed = new UnnamedFiles(fileStore, logger);
         await using (var placedFile = new FileStream(
             placedPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81_920, FileOptions.DeleteOnClose))
         {
@@ -109,7 +115,7 @@ public sealed class ScanSurfaceSaving(
             size = placedFile.Length;
             sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(placedFile, ct));
             placedFile.Position = 0;
-            storagePath = await fileStore.SaveAsync(placedFile, ".stl", ct);
+            storagePath = unnamed.Add(await fileStore.SaveAsync(placedFile, ".stl", ct));
         }
 
         var stem = FileFormats.FitFileName(upload.SurveyTitle);
@@ -135,21 +141,36 @@ public sealed class ScanSurfaceSaving(
         SurveyModelReading.QueueFirst(db, model, request.RequestedBy);
         await SurveyModelCurrency.TakeIfUnclaimedAsync(db, model, ct);
 
-        // Saved with the recipe that no longer asks for it, so a later rerun makes no second mesh.
+        // Saved with the recipe that no longer asks for it, in one transaction: a stop between the
+        // two would either lose the mesh without a word or, the other way round, make a second one
+        // when the run is taken up again. Held against the run being handed to another process for
+        // the same reason. The step ends with them, or it would be listed as cut short though its
+        // mesh is there: taken up again, the run has no such step any more to finish.
         var stripped = ScanRecipes.ToOptionsJson(PointCloudRecipes.WithoutSurface(ScanRecipes.FromOptionsJson(upload.Options) ?? recipe));
+        await steps.SucceedAsync(
+            run,
+            row,
+            result,
+            ct,
+            async token =>
+            {
+                await db.SurveyUploads.Where(u => u.Id == upload.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.Options, stripped), token);
+                try
+                {
+                    await db.SaveChangesAsync(token);
+                }
+                catch (DbUpdateException) when (model.IsCurrent)
+                {
+                    // Another wall mesh of the cave took the mark at the same moment: this one is kept
+                    // without it. The failed save went back to where it began, not the transaction.
+                    model.IsCurrent = false;
+                    await db.SaveChangesAsync(token);
+                }
+
+                unnamed.Named();
+            });
         upload.Options = stripped;
-        await db.SurveyUploads.Where(u => u.Id == upload.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Options, stripped), ct);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException) when (model.IsCurrent)
-        {
-            // Another wall mesh of the cave took the mark at the same moment: this one is kept without it.
-            model.IsCurrent = false;
-            await db.SaveChangesAsync(ct);
-        }
 
         logger.LogInformation(
             "Survey upload {UploadId}: surface of {Triangles} triangles saved as wall mesh {ModelId} of cave {CaveId}",

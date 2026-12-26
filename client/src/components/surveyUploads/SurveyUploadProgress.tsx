@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { StageProgress, SurveyUploadArtefactView, SurveyUploadStatus } from '../../api/hooks.ts';
 import SurveyUploadArtefacts from './SurveyUploadArtefacts.tsx';
 import { currentStageIndex } from './currentStage.ts';
-import { surveyUploadRunErrorText } from './surveyUploadProblems.ts';
+import { SURVEY_UPLOAD_STOPPED, surveyUploadRunErrorText } from './surveyUploadProblems.ts';
 
 /** What the view needs from either answer — the signed-in status or the public envelope. */
 export interface SurveyUploadProgressView {
@@ -16,6 +16,8 @@ export interface SurveyUploadProgressView {
   artefacts: readonly SurveyUploadArtefactView[];
   /** Whether the run stopped before a step done on another computer: ended, but not finished. */
   awaitingExternal?: boolean;
+  /** Whether somebody asked the run to stop and it has not ended yet. */
+  stopping?: boolean;
 }
 
 const COMPILE_FAILED = 'survey_pipeline.compile_failed';
@@ -28,6 +30,8 @@ const STEP_STATUS = {
   skipped: 'wait',
 } as const;
 
+/** A cloud's five stages fit beside their numbers in either language; a recording has eight. */
+const MOST_STAGES_WITH_NAMES_BESIDE = 5;
 
 /**
  * How far a run has got: the bar, the stages each with their own state, what the server last said,
@@ -42,16 +46,23 @@ const STEP_STATUS = {
  * Stages are drawn as the steps themselves so a run that stopped early leaves the later ones
  * plainly unvisited. The bar never animates by itself: an animation promises a rate the server
  * does not give.
+ *
+ * A run somebody stopped is recorded as ended without success and is no failure: nothing here is
+ * red for it, and a page that can run the upload again says what that does.
  */
 export default function SurveyUploadProgressPanel({
   view,
   logShown,
+  canRerun = false,
 }: {
   view: SurveyUploadProgressView;
   logShown: boolean;
+  /** Whether the page this is on offers this reader to run the upload again. */
+  canRerun?: boolean;
 }) {
   const { t } = useTranslation();
-  const failed = view.status === 'failed';
+  const stopped = view.status === 'failed' && view.error?.code === SURVEY_UPLOAD_STOPPED;
+  const failed = view.status === 'failed' && !stopped;
   const awaiting = view.awaitingExternal === true;
   const succeeded = view.status === 'succeeded' && !awaiting;
   const errorText = !view.error
@@ -66,9 +77,11 @@ export default function SurveyUploadProgressPanel({
         size="small"
         data-testid="survey-upload-stages"
         current={currentStageIndex(view.stages)}
+        // Beside their numbers the names of a longer run have no room and break inside words.
+        titlePlacement={view.stages.length > MOST_STAGES_WITH_NAMES_BESIDE ? 'vertical' : 'horizontal'}
         items={view.stages.map(({ stage, state }) => ({
           title: <span data-testid={`survey-upload-stage-${stage}`}>{t(`surveyUploads.stages.${stage}`)}</span>,
-          status: STEP_STATUS[state],
+          status: stopped && state === 'failed' ? 'wait' : STEP_STATUS[state],
           content: state === 'skipped' ? t('surveyUploads.stageStates.skipped') : undefined,
         }))}
       />
@@ -80,10 +93,23 @@ export default function SurveyUploadProgressPanel({
       />
 
       <Typography.Text type="secondary" data-testid="survey-upload-status">
-        {awaiting ? t('surveyUploads.external.status') : t(`surveyUploads.status.${view.status}`)}
+        {awaiting
+          ? t('surveyUploads.external.status')
+          : stopped
+            ? t('surveyUploads.stop.status')
+            : view.stopping
+              ? t('surveyUploads.stop.stopping')
+              : t(`surveyUploads.status.${view.status}`)}
       </Typography.Text>
 
-      {failed && view.error ? (
+      {stopped ? (
+        <Alert
+          type="info"
+          showIcon
+          data-testid="survey-upload-stopped"
+          title={canRerun ? t('surveyUploads.stop.stoppedRerun') : t('surveyUploads.problems.stopped')}
+        />
+      ) : failed && view.error ? (
         <Alert
           type="error"
           showIcon
@@ -112,7 +138,10 @@ export default function SurveyUploadProgressPanel({
       <div>
         <Typography.Text strong>{t('surveyUploads.artefacts.title')}</Typography.Text>
         <div style={{ marginTop: 8 }}>
-          <SurveyUploadArtefacts artefacts={view.artefacts} />
+          <SurveyUploadArtefacts
+            artefacts={view.artefacts}
+            running={view.status === 'queued' || view.status === 'running'}
+          />
         </div>
       </div>
     </Flex>

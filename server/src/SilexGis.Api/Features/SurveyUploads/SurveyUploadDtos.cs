@@ -475,6 +475,15 @@ public sealed record SurveyUploadPublicLinkDto(
 /// the repository's now and the version no longer lists it. Left out otherwise. Names no repository,
 /// so it says nothing about a link the reader may not see.
 /// </param>
+/// <param name="StopRequested">
+/// True while a scan's run that somebody asked to stop has not ended yet. Left out otherwise, a run
+/// that did stop included: it says so in <paramref name="Error"/>.
+/// </param>
+/// <param name="Steps">
+/// What a scan's last run did, step by step, in the order it did it; a step tried twice is there
+/// twice. Left out for anything but a scan, for a run that has not come to its first step, and for
+/// one from before steps were recorded.
+/// </param>
 public sealed record SurveyUploadDto(
     Guid Id,
     SurveyUploadStatus Status,
@@ -504,7 +513,30 @@ public sealed record SurveyUploadDto(
     DateTimeOffset? FinishedAt,
     SurveyUploadExternalWaitDto? External = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? RepositoryBuild = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelTakenOver = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ModelTakenOver = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? StopRequested = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SurveyUploadStepDto>? Steps = null);
+
+/// <summary>One try at a step of a scan's processing.</summary>
+/// <param name="StepId">The step's registry id, such as <c>hdmapping.odometry</c>.</param>
+/// <param name="Status">Under way, done, kept from an earlier run, failed, stopped, or given up.</param>
+/// <param name="Attempt">From 1; 2 for the try made after the worker was stopped in the first.</param>
+/// <param name="StartedAt">When the step was handed over, or its earlier products were kept.</param>
+/// <param name="FinishedAt">When it ended; null while it is under way.</param>
+/// <param name="Seconds">How long the worker says it took, when it said so.</param>
+/// <param name="Tool">The program the worker ran.</param>
+/// <param name="ToolVersion">The program's version, as the worker reported it.</param>
+/// <param name="ErrorCode">Why it failed, as a stable code.</param>
+public sealed record SurveyUploadStepDto(
+    string StepId,
+    ScanStepRunStatus Status,
+    int Attempt,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? FinishedAt,
+    double? Seconds,
+    string? Tool,
+    string? ToolVersion,
+    string? ErrorCode);
 
 /// <summary>A scan's step done on another computer, which the run waits for.</summary>
 /// <param name="StepId">The step's registry id, such as <c>hdmapping.odometry</c>.</param>

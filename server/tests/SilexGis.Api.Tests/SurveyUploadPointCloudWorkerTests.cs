@@ -527,7 +527,7 @@ public sealed class SurveyUploadPointCloudWorkerTests : IAsyncLifetime, IDisposa
     }
 
     [Fact]
-    public async Task A_point_cloud_is_queued_on_the_long_work_lane()
+    public async Task A_point_cloud_is_queued_on_the_scans_lane()
     {
         var caveId = await CreateCaveAsync();
         var id = await SendAsync(owner, "Lane", caveId, ("scan.laz", SyntheticLas.Las(points: 3, compressed: true)));
@@ -546,11 +546,12 @@ public sealed class SurveyUploadPointCloudWorkerTests : IAsyncLifetime, IDisposa
 
         // Asked of the claim itself, the way each worker asks it, inside a transaction that is
         // rolled back so nothing is really claimed: the general lane drains everything it would
-        // take and never reaches this job, and the long-work lane does reach it.
+        // take and never reaches this job, nor does the long-work lane, and the scans' lane does.
         await using var transaction = await db.Database.BeginTransactionAsync();
         var lease = TimeSpan.FromMinutes(5);
         (await DrainAsync(JobLane.General)).ShouldNotContain(jobId);
-        (await DrainAsync(JobLane.Terrain)).ShouldContain(jobId);
+        (await DrainAsync(JobLane.Terrain)).ShouldNotContain(jobId);
+        (await DrainAsync(JobLane.Scans)).ShouldContain(jobId);
         await transaction.RollbackAsync();
 
         async Task<List<long>> DrainAsync(JobLane lane)

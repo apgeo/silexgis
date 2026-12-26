@@ -43,6 +43,18 @@ public abstract class ProcessingJobWorkerBase(
     /// <summary>How this worker polls and sweeps, as configured.</summary>
     protected JobQueueOptions QueueOptions => options;
 
+    /// <summary>
+    /// How many runners a job of this lane may lose before it is given up. A job that takes its
+    /// runner down with it is what the bound is for, and a few tries tell; a lane whose jobs run for
+    /// hours and are taken up where they were allows more, because the application being updated
+    /// while one runs costs it a runner too.
+    /// </summary>
+    protected virtual int MaxLostRunners => JobRetry.MaxAttempts;
+
+    /// <summary>How often this worker looks for lost jobs after the look at start, or null for not again.</summary>
+    protected virtual TimeSpan? SweepInterval =>
+        options.SweepSeconds > 0 ? TimeSpan.FromSeconds(options.SweepSeconds) : null;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var pollSeconds = options.PollSeconds;
@@ -72,7 +84,7 @@ public abstract class ProcessingJobWorkerBase(
         // does a process that died while another one was already up.
         // Timed on a monotonic stopwatch: an interval, not a moment, so a clock set back or forward
         // under the process neither holds the sweep off nor runs it on every poll.
-        var sweepInterval = options.SweepSeconds > 0 ? TimeSpan.FromSeconds(options.SweepSeconds) : (TimeSpan?)null;
+        var sweepInterval = SweepInterval;
         System.Diagnostics.Stopwatch? sinceSweep = null;
 
         // Looked at between jobs as well as between polls: a lane kept busy by a queue that never
@@ -114,6 +126,13 @@ public abstract class ProcessingJobWorkerBase(
     }
 
     /// <summary>
+    /// Claims the job this worker does next, or answers null when there is none it may start now. A
+    /// lane whose jobs have more to say about that than their age overrides it.
+    /// </summary>
+    protected virtual Task<long?> ClaimNextAsync(SilexGisDbContext db, TimeSpan lease, CancellationToken ct) =>
+        JobsSql.ClaimNextAsync(db, lane, lease, ct);
+
+    /// <summary>
     /// Takes the next ready job of this worker's lane and runs it; false when none was ready. What
     /// one turn of the poll does — open to a subclass so a test can drive a lane of its own a turn
     /// at a time instead of waiting on the timer.
@@ -124,7 +143,7 @@ public abstract class ProcessingJobWorkerBase(
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
 
         var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
-        var jobId = await JobsSql.ClaimNextAsync(db, lane, options.Lease, ct);
+        var jobId = await ClaimNextAsync(db, options.Lease, ct);
         if (jobId is null)
         {
             return false;
@@ -201,10 +220,11 @@ public abstract class ProcessingJobWorkerBase(
         try
         {
             await handler.ExecuteAsync(job, ct);
+            KeepTracked(db, job);
             job.Status = ProcessingJobStatus.Succeeded;
             job.Error = null;
         }
-        catch (Exception e) when (handler.RetriesPassingFailures && JobRetry.WillBeRetried(job, e, ct))
+        catch (Exception e) when (handler.RunsAgainAfter(job, e, ct))
         {
             // Put back through a context of its own: this one may hold the attempt's half-done
             // changes, and they must not be saved on the way out. Nothing is told to the requester
@@ -240,6 +260,7 @@ public abstract class ProcessingJobWorkerBase(
                 return await RecordFailureApartAsync(job.Id, attempt, Truncated(e.Message), clock, ct) ? false : null;
             }
 
+            KeepTracked(db, job);
             job.Status = ProcessingJobStatus.Failed;
             job.Error = Truncated(e.Message);
         }
@@ -275,6 +296,19 @@ public abstract class ProcessingJobWorkerBase(
                 ? failure
                 : Truncated(e.GetBaseException().Message);
             return await RecordFailureApartAsync(job.Id, attempt, error, clock, ct) ? false : null;
+        }
+    }
+
+    /// <summary>
+    /// A handler shares this context and may have emptied it, to be rid of what a failed stage left on
+    /// it. The job's own row went with the rest, and its outcome would then be saved as nothing: the
+    /// job would read as running until its lease ran out, and be run a second time.
+    /// </summary>
+    private static void KeepTracked(SilexGisDbContext db, ProcessingJob job)
+    {
+        if (db.Entry(job).State == EntityState.Detached)
+        {
+            db.ProcessingJobs.Attach(job);
         }
     }
 
@@ -334,7 +368,7 @@ public abstract class ProcessingJobWorkerBase(
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
         List<ProcessingJob> stopped = [];
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var failed = await JobsSql.ReturnStaleAsync(db, lane, JobRetry.MaxAttempts, InterruptedError, ct);
+        var failed = await JobsSql.ReturnStaleAsync(db, lane, MaxLostRunners, InterruptedError, ct);
         if (failed.Count > 0)
         {
             logger.LogWarning(

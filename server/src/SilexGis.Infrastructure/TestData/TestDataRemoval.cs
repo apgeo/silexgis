@@ -7,6 +7,7 @@ using SilexGis.Domain;
 using SilexGis.Domain.Entities;
 using SilexGis.Infrastructure.Features;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.TestData;
 
@@ -25,6 +26,16 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
         new HashSet<string>(TestDataSession.SelfListedTables.Concat(["features", "tags", "users", "trip_types", "document_types", "upload_batches", "import_batches", "terrain_builds", "terrain_derivative_layers"]), StringComparer.Ordinal);
 
     private const int Chunk = 50;
+
+    /// <summary>How long the run's scans are given to stop before the removal gives up. Short in tests, which set it.</summary>
+    public TimeSpan ScanStopWait { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>How often the scans are looked at meanwhile.</summary>
+    public TimeSpan ScanStopPoll { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>What a removal that could not stop a scan fails with, after <see cref="RemovalFailedPrefix"/>.</summary>
+    public const string ScansStillRunning =
+        "a scan of this test data is still being processed and did not stop when it was asked to. Nothing was removed; start the removal again in a few minutes.";
 
     public async Task RemoveAsync(Guid runId, CancellationToken ct)
     {
@@ -85,6 +96,7 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
 
         var notes = new List<string>();
         var listed = rows.ToLookup(r => r.TableName, r => r.RowId, StringComparer.Ordinal);
+        await StopScansAsync([.. listed["survey_uploads"].Select(Guid.Parse)], ct);
         TestDataPeopleRemoval.Kept people;
         IReadOnlyList<StoredFile> storedGone;
         TestDataGeodataLeftovers geodata;
@@ -257,6 +269,37 @@ public sealed class TestDataRemoval(IServiceScopeFactory scopes, TimeProvider cl
         logger.LogInformation(
             "Test-data run {RunId} removed: {Removed} features removed, {KeptInUse} kept because in use, {Kept} kept for data beneath them",
             runId, removed, keptInUse, kept);
+    }
+
+    /// <summary>
+    /// Asks the run's scans that are queued or being processed to stop, and waits until they have. A
+    /// scan is carried out by a worker of its own, beside this removal: its rows taken from under it
+    /// would leave it to fail at whatever it wrote next, with its job still with the program that
+    /// tiles it.
+    /// </summary>
+    private async Task StopScansAsync(List<Guid> uploads, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<IChangeContext>().Begin(ChangeSource.Generated);
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var scans = db.SurveyUploads.Where(u => uploads.Contains(u.Id)
+            && (u.Source == SurveyOrigin.PointCloud || u.Source == SurveyOrigin.Mandeye)
+            && (u.Status == SurveyUploadStatus.Queued || u.Status == SurveyUploadStatus.Running));
+        foreach (var upload in await scans.ToListAsync(ct))
+        {
+            await SurveyUploadStop.AskAsync(db, upload, by: null, clock, ct);
+        }
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (await scans.AnyAsync(ct))
+        {
+            if (waited.Elapsed >= ScanStopWait)
+            {
+                throw new InvalidOperationException(ScansStillRunning);
+            }
+
+            await Task.Delay(ScanStopPoll, ct);
+        }
     }
 
     /// <summary>
