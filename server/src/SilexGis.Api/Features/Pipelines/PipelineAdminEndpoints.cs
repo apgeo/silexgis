@@ -10,6 +10,7 @@ using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.GitServer;
 using SilexGis.Infrastructure.Jobs;
+using SilexGis.Infrastructure.Karstnet;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Engine;
@@ -52,6 +53,7 @@ public static class PipelineAdminEndpoints
     public const string LanePipeline = "pipeline";
     public const string LanePublish = "publish";
     public const string LaneGitServer = "git-server";
+    public const string LaneKarstnet = "karstnet";
 
     public static RouteGroupBuilder MapPipelineAdminEndpoints(this RouteGroupBuilder api)
     {
@@ -173,6 +175,12 @@ public static class PipelineAdminEndpoints
         if (configuration.GetSection(GitServerOptions.SectionName).GetValue<bool>(nameof(GitServerOptions.Enabled)))
         {
             lanes = [.. lanes, (LaneGitServer, JobLane.GitServer)];
+        }
+
+        // So is the karstnet worker's.
+        if (configuration.GetSection(KarstnetOptions.SectionName).GetValue<bool>(nameof(KarstnetOptions.Enabled)))
+        {
+            lanes = [.. lanes, (LaneKarstnet, JobLane.Karstnet)];
         }
 
         return [.. lanes.Select(l =>

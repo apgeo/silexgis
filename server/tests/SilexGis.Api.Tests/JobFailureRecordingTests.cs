@@ -157,6 +157,9 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             // marked Queued rather than Failed while a retry is coming, and an attempt's evidence
             // is written in one transaction, so a second attempt reads the same export again.
             ProcessingJobKinds.PipelineDataRead,
+            // An analysis somebody asked for: its row waits as Queued rather than Failed while a
+            // retry is coming, and an attempt writes its whole result in one statement.
+            ProcessingJobKinds.KarstAnalysisRun,
             // Record nothing on a subject: a re-run starts over, and what an attempt wrote is
             // either all saved or none of it.
             ProcessingJobKinds.AccessHistoryPrune,
@@ -165,6 +168,10 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
             ProcessingJobKinds.DocumentPurge,
             ProcessingJobKinds.ImportCommit,
             ProcessingJobKinds.PhotoGeoBackfill,
+            // Karstnet's check of a survey replaces its one row in a transaction, and only while the
+            // figures it compared are still the survey's; the sweep queues no check already waiting.
+            ProcessingJobKinds.KarstReferenceReading,
+            ProcessingJobKinds.KarstReferenceBackfill,
             // Writes one snapshot row in one save, then prunes old ones: a second attempt adds a
             // later snapshot, which is what the next day's run would do anyway.
             ProcessingJobKinds.StorageReport,
@@ -222,6 +229,7 @@ public sealed class JobFailureRecordingTests : IAsyncLifetime, IDisposable, ICla
     [InlineData(ProcessingJobKinds.TerrainDerivative)]
     [InlineData(ProcessingJobKinds.TextExtraction)]
     [InlineData(ProcessingJobKinds.PipelineDataRead)]
+    [InlineData(ProcessingJobKinds.KarstAnalysisRun)]
     public void The_kinds_that_hold_their_failure_back_are_the_kinds_that_retry(string kind)
     {
         using var scope = factory.Services.CreateScope();

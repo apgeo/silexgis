@@ -793,8 +793,11 @@ export async function chooseOption(
     .locator('.ant-select-dropdown:visible .ant-select-item-option')
     .filter({ hasText: new RegExp(`^${literal}$`) });
   await expect(option).toBeVisible({ timeout: 15_000 });
+  // Counted rather than read off the option: a list longer than its window keeps only the rows in
+  // view, so on the way round to a row above the starting one that row is not on the page for a while.
+  const highlighted = option.and(page.locator('.ant-select-item-option-active'));
   for (let step = 0; step < 30; step++) {
-    if (await option.evaluate((el) => el.classList.contains('ant-select-item-option-active'))) {
+    if ((await highlighted.count()) > 0) {
       break;
     }
     await page.keyboard.press('ArrowDown');

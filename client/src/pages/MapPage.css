@@ -640,6 +640,33 @@ html[data-theme='dark'] .map-workspace-panel {
   bottom: 36px;
 }
 
+/* What the colours of one cave's analysed legs mean, for as long as they are drawn. */
+.map-karst-legend {
+  max-width: min(300px, calc(50% - 8px));
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--ant-color-bg-elevated, #fff);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.map-karst-legend-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.map-karst-legend-ramp {
+  height: 10px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 2px;
+}
+
+.map-karst-legend-ends {
+  display: flex;
+  justify-content: space-between;
+}
+
 /* Survey lines held back at this zoom, said on the map while the layer panel is closed. A
    sentence, so it wraps rather than running across the map — and at most half the map's width,
    because the bottom-right corner holds the background chooser and the attribution, and a notice

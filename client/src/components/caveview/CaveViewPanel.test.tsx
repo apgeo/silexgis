@@ -109,6 +109,7 @@ const setLiveMarkerClusterLabel = vi.fn();
 const setStationMedia = vi.fn();
 const clearStationMedia = vi.fn();
 const setStationMediaMarkers = vi.fn();
+const setLegColors = vi.fn();
 /**
  * The surveys the fake drawing has, as the real viewer's tree hands them over, and every call that
  * showed or hid one — which is the whole of what narrowing a drawing to declared parts does to it.
@@ -173,6 +174,7 @@ class FakeViewer {
   setStationMedia = setStationMedia;
   clearStationMedia = clearStationMedia;
   setStationMediaMarkers = setStationMediaMarkers;
+  setLegColors = setLegColors;
   getSurveyTree = () => surveyTree;
   setSectionVisible = setSectionVisible;
   // Bound per instance exactly as the panel reads it, and absent — as an older vendored
@@ -1823,6 +1825,21 @@ describe('CaveViewPanel', () => {
       // browser for good.
       expect(stationLabelOver).toBe(true);
       expect(lastViewerConfig!.view).toBeUndefined();
+    });
+
+    it('draws the legs it is given in their colours, and asks nothing of the viewer when given none', async () => {
+      setLegColors.mockClear();
+      const legs = [{ from: 'cave.1', to: 'cave.2', color: '#fdf28c' }];
+      setLegColors.mockReturnValueOnce(0);
+      const onLegsColoured = vi.fn();
+      await renderReady({ legColours: { legs, dashed: true }, onLegsColoured });
+      expect(setLegColors).toHaveBeenLastCalledWith(legs, { dashed: true });
+      expect(onLegsColoured).toHaveBeenCalledWith(0);
+
+      cleanup();
+      setLegColors.mockClear();
+      await renderReady();
+      expect(setLegColors).not.toHaveBeenCalled();
     });
 
     it('leaves the pointer alone when no pictures are coming', async () => {

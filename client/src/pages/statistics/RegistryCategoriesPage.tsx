@@ -40,7 +40,7 @@ function boxOf(group: RegistryCategoryGroup): FiveNumber | null {
 }
 
 const figure = (value: number | null) =>
-  value === null ? '' : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  value === null ? '' : value.toLocaleString(undefined, { maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 });
 
 /**
  * One measurement compared across the cave types or rock types of the caves this reader may

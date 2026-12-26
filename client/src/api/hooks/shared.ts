@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutationState, useQueryClient } from '@tanstack/react-query';
 import type { Query, QueryClient } from '@tanstack/react-query';
 import { ApiError, retryAfterOf, retryQuery } from '../client.ts';
 import { noteVersionOfReading } from '../readingVersion.ts';
@@ -65,6 +66,32 @@ export async function unwrapVoid(
       retryAfterOf(response),
     );
   }
+}
+
+/** Names the deletion of caves, so that a page can tell whether its own cave is on its way out. */
+export const caveDeletionKey = ['caves', 'delete'] as const;
+
+/**
+ * Whether the cave has been deleted, or is being deleted, since the calling component appeared.
+ *
+ * For a reading that is asked only once another one has answered. The page of a deleted cave is
+ * still on screen for a moment, and an answer that was on its way when the cave was deleted would
+ * start such a reading for a cave that is no longer there; `invalidateAfterDelete` cannot hold it
+ * back, since it had not been asked yet. A deletion that was refused does not count, and neither
+ * does one from before: a cave can be restored and opened again.
+ */
+export function useCaveIsGoing(caveId: string): boolean {
+  const [since] = useState(() => Date.now());
+  return (
+    useMutationState({
+      filters: {
+        mutationKey: caveDeletionKey,
+        predicate: ({ state }) =>
+          state.variables === caveId && state.submittedAt >= since && (state.status === 'pending' || state.status === 'success'),
+      },
+      select: () => true,
+    }).length > 0
+  );
 }
 
 /**

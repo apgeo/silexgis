@@ -289,6 +289,7 @@ public sealed class CaveDenyRouteTests(PostgresFixture postgres) : IAsyncLifetim
             ["PUT caves/{caveId}/external-ids/{system}"] = Json(new { value = "12345" }),
             ["PUT caves/{caveId}/depth-places"] = Json(new { depthM = 12.5, stationName = "a.2", placeLabel = "Invented place", note = (string?)null }),
             ["PUT caves/{id}/level-bands"] = Json(new { bands = new[] { new { fromM = 600, toM = 640, label = "Invented level" } }, note = (string?)null }),
+            ["POST caves/{caveId}/karst-analyses"] = Json(new { kind = "fractal-dimension", parameters = (object?)null, confirmed = false }),
             ["POST caves/{caveId}/pipeline-projects"] = Json(new
             {
                 name = "Invented project",

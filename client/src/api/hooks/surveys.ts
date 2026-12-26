@@ -173,6 +173,8 @@ function invalidateCaveSurveyFigures(queryClient: QueryClient, caveId: string) {
   // "no figures", not refused, so asking again after the last survey has gone is safe and is what
   // takes the old figures off the page.
   void queryClient.invalidateQueries({ queryKey: queryKeys.caveTopology(caveId) });
+  // They go with the network they were computed over.
+  void queryClient.invalidateQueries({ queryKey: queryKeys.karstAnalyses(caveId) });
 }
 
 /**

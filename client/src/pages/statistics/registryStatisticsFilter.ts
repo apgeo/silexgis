@@ -253,6 +253,9 @@ export const RegistryMeasureNames = [
   'volume',
   'area',
   'ramificationIndex',
+  'orientationEntropy3D',
+  'fractalDimension',
+  'conductanceExponent',
 ] as const;
 
 /**

@@ -145,7 +145,7 @@ public class RegistryStatisticsSqlTests
         foreach (var measure in Enum.GetValues<RegistryMeasure>())
         {
             RegistryStatisticsSql.ColumnOf(measure).ShouldNotBeNullOrWhiteSpace();
-            RegistryStatisticsSql.ColumnOf(measure).ShouldNotBe("altitude");
+            RegistryStatisticsSql.ColumnOf(measure).ShouldNotContain("altitude");
         }
 
         // A value outside it is refused rather than interpolated, which is what keeps the column

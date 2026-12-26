@@ -12,7 +12,7 @@ namespace SilexGis.Infrastructure.Statistics;
 /// number on a cave may be summarised. <b>Altitude is deliberately absent.</b> A height above sea
 /// level is a coordinate: asked one range at a time it narrows to a value, and a value plus the
 /// little else a registry gives away places a cave whose position is closed to the caller. Every
-/// measure below is a measurement of the cave itself and locates nothing.
+/// measure below is a measurement of the cave itself, or of its survey's passage network, and locates nothing.
 /// </remarks>
 public enum RegistryMeasure
 {
@@ -45,6 +45,15 @@ public enum RegistryMeasure
 
     /// <summary>Ramification index — passage length over extent, a pure number.</summary>
     RamificationIndex = 9,
+
+    /// <summary>How evenly the passages run in every direction of space, from 0 to 1, measured from the cave's survey.</summary>
+    OrientationEntropy3D = 10,
+
+    /// <summary>The fractal dimension of the passage network, where somebody had karstnet compute it with the values first offered.</summary>
+    FractalDimension = 11,
+
+    /// <summary>The conductance exponent of the passage network, on the same terms.</summary>
+    ConductanceExponent = 12,
 }
 
 /// <summary>

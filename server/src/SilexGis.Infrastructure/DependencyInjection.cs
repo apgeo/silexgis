@@ -507,6 +507,7 @@ public static class DependencyInjection
         services.AddScoped<IProcessingJobHandler, SurveyUploadPipelineHandler>();
         services.AddScoped<IProcessingJobHandler, PointCloudPipelineHandler>();
         services.AddSingleton<Scans.ScanWorkerHandoff>();
+        Karstnet.KarstnetRegistration.AddKarstnet(services, configuration);
         services.AddScoped<Scans.PointCloudProcessing>();
         services.AddScoped<Scans.ScanSurfaceSaving>();
         services.AddScoped<Scans.ScanStepParameterSchemas>();
@@ -638,6 +639,7 @@ public static class DependencyInjection
         // the general worker one build would hold up every conversion, reading and sweep behind it
         // for its whole duration.
         services.AddHostedService<TerrainProcessingJobWorker>();
+        services.AddHostedService<Karstnet.KarstnetJobWorker>();
 
         // Render jobs are claimed by render nodes over HTTP — machines the operator runs a render
         // worker on — and by no worker of this process. Their lane is looked after by a sweep of

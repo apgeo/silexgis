@@ -2127,6 +2127,63 @@ twenty times the recording), not a memory-backed temporary directory. It needs t
 (`--build` builds it) and a recording of your own, takes about 1.5 times the recording's length,
 and is not part of the hosted build.
 
+## karstnet worker (optional)
+
+The figures of a cave's **Passage network** card (loops, junctions, branch lengths, tortuosity and the
+rest) are computed by the application itself. [karstnet](https://github.com/karstnet/karstnet) is the
+published reference program for the same figures. With this overlay the application has karstnet
+measure every survey it reads and compares the results, so that a mistake in either program is seen
+rather than believed. karstnet is Python, so it runs as a service of its own:
+
+```bash
+cd deploy
+# in .env:
+#   SILEXGIS__Karstnet__Enabled=true
+docker compose -f docker-compose.yml -f docker-compose.karstnet.yml up -d
+```
+
+**What changes when it runs.** Nothing in the figures: the application's own are the ones shown,
+always. Where karstnet confirms all of them, the card says so, naming the karstnet version. Where it
+does not, readers are told nothing, and **Administration → Maintenance** lists the survey and the
+figures that differ, for accounts with the *Read* right on Jobs. Such a difference is a defect in one
+of the two programs; please report it. The check runs after a survey's reading, on a queue of its own:
+it never delays the reading and never makes it fail.
+
+**Surveys read before the worker was switched on** are checked when somebody runs the sweep *Network
+figures checked by karstnet* on the same page. Run it again after an upgrade that brings a newer
+karstnet: a check made by another version counts as not done. It also tries again the surveys karstnet
+could not check, so run it after raising one of the limits below.
+
+While the worker is stopped the checks wait in the queue and run when it is back. The two figures for
+the spread of passage directions are left out of the comparison where a leg points exactly along the
+line between two ten-degree bins, because rounding alone then decides which bin it counts in.
+
+It is isolated the way the point-cloud worker is: **no network at all**, no database credentials, a
+read-only filesystem, no Linux capabilities, and limits on memory (`SILEXGIS_KARSTNET_MEMORY`, 2 GB by
+default), processors (`SILEXGIS_KARSTNET_CPUS`, 1) and processes. The application and the worker meet on
+the `silexgis-karstnet` volume: the application writes the positions of a survey's stations, in the
+survey file's own metres, and the legs between them, without any name; the worker writes its figures
+back; the directory is removed as soon as the answer has been read. The image is built on your machine
+from `deploy/karstnet` (about 1 GB, every package at a pinned version). An ordinary survey takes about a
+tenth of a second.
+
+**It is entirely optional, and not running it is the default.** The same two notes as for the other
+workers apply: every later `docker compose` command must repeat the same `-f` list (or set
+`COMPOSE_FILE` in `.env`), and turning it off again means stopping the `karstnet-worker` service **and**
+removing `SILEXGIS__Karstnet__Enabled` from `.env`.
+
+**Analyses on request.** The same worker computes figures that are too slow to compute for every survey:
+the fractal dimension, the random-walk dimension, the conductance exponent, and the conductance between
+two chosen stations. They are asked for on the cave's page (*Network analyses*) and read by everyone who
+may read the cave. The worker does one job at a time, so who may start one is a choice of the
+installation, in **Administration → Installation settings → Network analyses**: whoever may edit the cave
+(the default), full administrators only, or whoever may read it.
+
+**Proving a built image.** `node scripts/karstnet-worker-check.mjs` starts the image the way the overlay
+does and hands it a reference network with known figures, a survey of one leg and several requests it
+must refuse, and prints a verdict. It needs the image built as `silexgis-karstnet:dev`
+(`docker build -t silexgis-karstnet:dev deploy/karstnet`).
+
 ## Render nodes
 
 A member can ask for a flyby to be **rendered on the server**: its Blender bundle is stored here and
@@ -3420,6 +3477,12 @@ the reasoning beside each one.
 | `SILEXGIS__Scans__DisplayAdvisePoints` | `200000000` | above this many points, a thinned display copy is strongly advised |
 | `SILEXGIS__Scans__WarnTileBytes` | `2147483648` | above this many estimated bytes of tiles (2 GiB), a thinned display copy is suggested whatever the point count |
 | `SILEXGIS__Scans__ControlPointWarnMetres` | `0.5` | when a scan is placed by control points, a pair whose scan point lands further than this many metres from its station is flagged as probably paired with the wrong station. Held between 0.01 and 100 |
+| `SILEXGIS__Karstnet__Enabled` | `false` | whether this installation runs the karstnet worker, which checks the passage-network figures of every survey read (see *karstnet worker (optional)*). Set together with the overlay that starts the worker. Off, nothing is queued for it and no page mentions it |
+| `SILEXGIS__Karstnet__HandoffRoot` | `data/karstnet` (the compose stack sets `/data/karstnet`) | the directory the application and the karstnet worker leave jobs and answers for each other in, on a volume they share; both compose files already name the same one |
+| `SILEXGIS__Karstnet__PickupSeconds` | `120` | how long a job may wait for a running worker to take it before it is given up and tried again later. 1 to 3600 |
+| `SILEXGIS__Karstnet__JobTimeoutSeconds` | `3600` | the most one job may run before it is stopped; the survey is then listed as one that could not be checked. 5 seconds to 7 days |
+| `SILEXGIS__Karstnet__RunBy` | `CaveEditors` | who may ask the worker for a network analysis until an administrator saves a choice in the installation settings: `CaveEditors`, `Administrators` or `CaveReaders` |
+| `SILEXGIS__Karstnet__MaxStations` | `100000` | the largest network handed to the worker, in stations. The time some figures take grows with the square of the network, so a larger one is listed as not checked instead |
 | `SILEXGIS__SurveyUploads__CaveCreation` | `true` | whether a survey upload that names no cave may make one, named after the survey's title (numbered `(2)`, `(3)`… when a cave the uploader can see already has the name), on the uploader's ordinary right to create caves. `false` refuses such an upload, and the device has to name a cave the account can write to |
 | `SILEXGIS__SurveyUploads__DefaultCaveTypeId` | *(unset)* | the cave type a cave made from a survey upload gets when the upload names none. Unset, the installation's ordinary cave type |
 | `SILEXGIS__SurveyUploads__DefaultOutputs` | `lox,3d,plan-pdf,extended-pdf` | the outputs a survey upload's processing produces when the upload asks for none, as catalogue names separated by commas. The account's own *always produce* list and the setting below are added to it, never taken away |

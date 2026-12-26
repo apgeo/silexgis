@@ -85,6 +85,10 @@ public static class AdminSettingsEndpoints
             .WithSummary(
                 "Switches the test-data generator on or off for full administrators. "
                 + "Works only where the deployment allows the generator at all (TestData:Allowed).");
+        admin.MapPut("/karst-analyses", SaveKarstAnalysesAsync)
+            .WithValidation<KarstAnalysisSettingsDto>()
+            .WithSummary("Sets who may ask the karstnet worker for an analysis of a cave's passage network: "
+                + "whoever may edit the cave, full administrators only, or whoever may read it.");
         admin.MapPut("/activity-log", SaveActivityLogAsync)
             .WithValidation<ActivityLogSettingsDto>()
             .WithSummary("Set what the activity log keeps and for how long. Every switch is sent; a profile is "
@@ -865,6 +869,39 @@ public static class AdminSettingsEndpoints
             http, transaction, settings, AppSettingSections.TestData, emailDelivery, smsDelivery, testData.Value, ct));
     }
 
+    private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveKarstAnalysesAsync(
+        KarstAnalysisSettingsDto request,
+        HttpContext http,
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IAppSettingsService settings,
+        IEmailDelivery emailDelivery,
+        ISmsDelivery smsDelivery,
+        IOptions<TestDataOptions> testData,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!AccessEvaluator.Decide(ctx, AccessDomain.Settings, AccessAction.Write, null).Allowed)
+        {
+            return ApiProblems.Forbidden("access.forbidden");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await HoldSectionAsync(http, db, settings, AppSettingSections.KarstAnalyses, testData.Value, ct) is { } stale)
+        {
+            return stale;
+        }
+
+        await settings.SaveAsync(AppSettingSections.KarstAnalyses, new KarstAnalysisSettings { RunBy = request.RunBy }, ct);
+        return TypedResults.Ok(await AnswerSavedAsync(
+            http, transaction, settings, AppSettingSections.KarstAnalyses, emailDelivery, smsDelivery, testData.Value, ct));
+    }
+
     private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveMapSymbolsAsync(
         MapSymbolSettingsDto request,
         HttpContext http,
@@ -1077,6 +1114,7 @@ public static class AdminSettingsEndpoints
             AppSettingSections.SurveyUploads =>
                 new SurveyUploadSettingsDto((await settings.GetSurveyUploadsAsync(ct)).FirstModelOfCreatedCave),
             AppSettingSections.TestData => new TestDataSettingsDto((await settings.GetTestDataAsync(ct)).Enabled, testData.Allowed),
+            AppSettingSections.KarstAnalyses => new KarstAnalysisSettingsDto((await settings.GetKarstAnalysesAsync(ct)).RunBy),
             AppSettingSections.MapSymbols => MapSymbolsShown(await settings.GetMapSymbolsAsync(ct)),
             AppSettingSections.ActivityLog => ActivityLogShown(await settings.GetActivityLogAsync(ct)),
             AppSettingSections.RepositoryBuilds =>
@@ -1113,6 +1151,7 @@ public static class AdminSettingsEndpoints
         var activityLog = await Read<ActivityLogSettingsDto>(AppSettingSections.ActivityLog);
         var repositoryBuilds = await Read<RepositoryBuildSettingsDto>(AppSettingSections.RepositoryBuilds);
         var repositoryBuildLimits = await Read<RepositoryBuildLimitsDto>(AppSettingSections.RepositoryBuildLimits);
+        var karstAnalyses = await Read<KarstAnalysisSettingsDto>(AppSettingSections.KarstAnalyses);
 
         return new AdminSettingsDto(
             mail.Shown,
@@ -1131,6 +1170,7 @@ public static class AdminSettingsEndpoints
             activityLog.Shown,
             repositoryBuilds.Shown,
             repositoryBuildLimits.Shown,
+            karstAnalyses.Shown,
             await emailDelivery.IsConfiguredAsync(ct),
             await smsDelivery.IsConfiguredAsync(ct),
             notices ?? [],
@@ -1150,7 +1190,8 @@ public static class AdminSettingsEndpoints
                 symbols.Version,
                 activityLog.Version,
                 repositoryBuilds.Version,
-                repositoryBuildLimits.Version));
+                repositoryBuildLimits.Version,
+                karstAnalyses.Version));
     }
 
     // The values as stored, not as held in range: the page shows what was saved or configured, and

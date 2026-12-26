@@ -15,6 +15,7 @@ import {
   useSurveyReaderStatus,
   type MaintenanceSweepKind,
 } from '../../api/hooks/maintenance.ts';
+import KarstnetStatus from './KarstnetStatus.tsx';
 import { MAINTENANCE_SWEEP_TEXT_KEYS } from './maintenanceSweeps.ts';
 
 const STATUS_COLOURS: Record<ProcessingJob['status'], string | undefined> = {
@@ -89,6 +90,8 @@ export default function MaintenancePage() {
                     readByOlderReader={due.data?.readByOlderReader}
                     readingQueued={due.data?.readingQueued}
                   />
+                ) : sweep.kind === 'karst-reference-backfill' ? (
+                  <KarstnetStatus enabled={canRead} />
                 ) : null
               }
             />

@@ -67,6 +67,7 @@ import { SEEDED_PARTICIPANT_ROLE_CODES } from '../components/trips/participantRo
 import { TRACKING_CSV_PROBLEMS } from '../components/trips/trackingCsvProblems.ts';
 import { TRACKING_PROBLEM_MESSAGE_KEYS } from '../components/trips/trackingProblems.ts';
 import { PUBLISHED_LINK_STATUSES } from '../pages/admin/publishedLinkStatuses.ts';
+import { KARSTNET_FAILURE_TEXT_KEYS, KARSTNET_FIGURE_TEXT_KEYS } from '../pages/admin/karstnetFigures.ts';
 import { MAINTENANCE_SWEEP_TEXT_KEYS } from '../pages/admin/maintenanceSweeps.ts';
 import { SEEDED_TRIP_TYPE_CODES } from '../components/trips/tripTypes.ts';
 import {
@@ -971,6 +972,16 @@ describe('i18n locales', () => {
     const statuses: components['schemas']['ProcessingJobStatus'][] = ['queued', 'running', 'succeeded', 'failed'];
     expect(Object.keys(en.maintenance.statuses).sort()).toEqual([...statuses].sort());
     expect(Object.keys(ro.maintenance.statuses).sort()).toEqual([...statuses].sort());
+  });
+
+  it('every figure karstnet is compared on, and every reason it could not measure one, is worded in both locales', () => {
+    for (const locale of [en, ro]) {
+      const topology: Record<string, string> = locale.statistics.topology;
+      expect(Object.values(KARSTNET_FIGURE_TEXT_KEYS).filter((key) => !topology[key])).toEqual([]);
+      expect(Object.keys(locale.maintenance.karstnet.failures).sort()).toEqual(
+        Object.values(KARSTNET_FAILURE_TEXT_KEYS).sort(),
+      );
+    }
   });
 
   it('every repository build state and trigger is named in both locales, and nothing else', () => {

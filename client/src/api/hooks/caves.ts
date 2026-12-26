@@ -10,6 +10,7 @@ import { api } from '../client.ts';
 import { sharesKeepingVersion } from '../readingVersion.ts';
 import type { components, paths } from '../schema';
 import {
+  caveDeletionKey,
   invalidateAfterDelete,
   unwrap,
   unwrapVersioned,
@@ -284,6 +285,7 @@ export function useUpdateCave(id: string) {
 export function useDeleteCave() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: caveDeletionKey,
     mutationFn: (id: string) => unwrapVoid(api.DELETE('/api/v1/caves/{id}', { params: { path: { id } } })),
     onSuccess: (_, id) => void invalidateAfterDelete(queryClient, ['caves'], id),
   });

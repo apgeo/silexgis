@@ -117,6 +117,22 @@ public static class ProcessingJobKinds
     public const string SurveyLegDatesBackfill = "survey-leg-dates-backfill";
 
     /// <summary>
+    /// Have the karstnet worker measure one survey's passage network, and record whether its
+    /// figures agree with the ones stored for that survey.
+    /// </summary>
+    public const string KarstReferenceReading = "karst-reference-reading";
+
+    /// <summary>
+    /// Queue a <see cref="KarstReferenceReading"/> for every measured survey that has none for its
+    /// present reading and the worker's present karstnet version: the surveys read before the
+    /// worker was switched on or upgraded. Started by an operator; it only queues.
+    /// </summary>
+    public const string KarstReferenceBackfill = "karst-reference-backfill";
+
+    /// <summary>Have the karstnet worker run one analysis of a survey's passage network that somebody asked for.</summary>
+    public const string KarstAnalysisRun = "karst-analysis-run";
+
+    /// <summary>
     /// Read an archived compilation log into the quality figures it reports: how the run ended,
     /// what it ran as, and how well each of the survey's loops closed.
     /// </summary>
@@ -407,6 +423,13 @@ public static class ProcessingJobKinds
     public static readonly IReadOnlyList<string> GitServerLane = [GitServerSync, GitTokenSweep];
 
     /// <summary>
+    /// What waits for the karstnet worker, on a lane of its own: that worker takes one job at a time
+    /// and a study of a large system runs for minutes to hours, so on the general lane every import
+    /// behind one would wait for it, and on the heavy lane it would wait behind terrain builds.
+    /// </summary>
+    public static readonly IReadOnlyList<string> KarstnetLane = [KarstReferenceReading, KarstAnalysisRun];
+
+    /// <summary>
     /// The kinds that run on a worker of their own rather than on the general one.
     /// </summary>
     /// <remarks>
@@ -469,6 +492,7 @@ public static class ProcessingJobKinds
         DocumentConversion, DocumentConversionBackfill, AccessHistoryPrune, FeatureIntegrityVerify,
         UploadSessionSweep, DocumentPurge, TripPurge, TerrainUploadSweep, SurveyUploadSweep,
         StorageCheck, StorageReport, ActivityLogPrune, PipelineRetention,
+        KarstReferenceBackfill, KarstReferenceReading,
     ];
 
     /// <summary>
@@ -479,6 +503,6 @@ public static class ProcessingJobKinds
     public static readonly IReadOnlyList<string> OperatorSweeps =
     [
         TextExtractionBackfill, DocumentConversionBackfill, PhotoGeoBackfill, SurveyReadingBackfill,
-        SurveyLegDatesBackfill,
+        SurveyLegDatesBackfill, KarstReferenceBackfill,
     ];
 }

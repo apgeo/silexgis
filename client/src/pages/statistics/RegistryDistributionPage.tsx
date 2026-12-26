@@ -20,6 +20,7 @@ import {
 } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
+import { roundToSize } from '../../i18n/numberFormat.ts';
 import { basisSentence } from './basisSentence';
 import { useSearchParams } from 'react-router-dom';
 
@@ -352,7 +353,7 @@ export default function RegistryDistributionPage() {
                   style={{ marginTop: 4, marginBottom: 0 }}
                 >
                   {t('registryStats.tailSpan', {
-                    from: number(Math.round(tailSpan.from)),
+                    from: number(roundToSize(tailSpan.from)),
                     intervals: tailSpan.intervals,
                     total: tailSpan.total,
                   })}
@@ -417,10 +418,10 @@ export default function RegistryDistributionPage() {
                   <Descriptions.Item label="μ">{data.lognormal.mu.toFixed(3)}</Descriptions.Item>
                   <Descriptions.Item label="σ">{data.lognormal.sigma.toFixed(3)}</Descriptions.Item>
                   <Descriptions.Item label={t('registryStats.median')}>
-                    {number(Math.round(data.lognormal.median))}
+                    {number(roundToSize(data.lognormal.median))}
                   </Descriptions.Item>
                   <Descriptions.Item label={t('registryStats.mean')}>
-                    {number(Math.round(data.lognormal.mean))}
+                    {number(roundToSize(data.lognormal.mean))}
                   </Descriptions.Item>
                   <Descriptions.Item label={t('registryStats.fittedOver')}>
                     {t('registryStats.fittedOverValue', { caves: data.lognormal.count })}
@@ -442,7 +443,7 @@ export default function RegistryDistributionPage() {
                     })}
                   </Descriptions.Item>
                   <Descriptions.Item label={t('registryStats.tailFrom')}>
-                    {number(Math.round(data.paretoTail.lowerBound))}
+                    {number(roundToSize(data.paretoTail.lowerBound))}
                   </Descriptions.Item>
                   <Descriptions.Item label={t('registryStats.fittedOver')}>
                     {t('registryStats.fittedOverValue', { caves: data.paretoTail.tailCount })}

@@ -187,13 +187,8 @@ public static class SurveyTopologyAnalyzer
 
         // Band j starts at the slope whose cap above it holds the fraction of the hemisphere that
         // the bins below it do not: the sine of the lower edge of band j is j·36/181.
-        int binCount = 1 + (AzimuthBins3D * (DipBands3D - 1));
-        var bandStarts = new double[DipBands3D];
-        for (int j = 0; j < DipBands3D; j++)
-        {
-            bandStarts[j] = Math.Asin(j * AzimuthBins3D / (double)binCount) * 180.0 / Math.PI;
-        }
-
+        int binCount = DirectionBins3D;
+        var bandStarts = BandStarts3D();
         var weights = new double[binCount];
         foreach (var g in geometries)
         {
@@ -213,6 +208,27 @@ public static class SurveyTopologyAnalyzer
             weights[(band * AzimuthBins3D) + Bin(bearing, 0.0, 360.0, AzimuthBins3D)] += g.Length;
         }
         return NormalisedEntropy(weights);
+    }
+
+    private const int DirectionBins3D = 1 + (AzimuthBins3D * (DipBands3D - 1));
+
+    private static double[] BandStarts3D() =>
+        [.. Enumerable.Range(0, DipBands3D).Select(j => Math.Asin(j * AzimuthBins3D / (double)DirectionBins3D) * 180.0 / Math.PI)];
+
+    /// <summary>
+    /// Whether a leg points, to within a billionth of a degree, along the line between two bins of
+    /// either spread of direction. Another program that rounds the last digit of a bearing the other
+    /// way counts such a leg in the neighbouring bin, and its spread is then a different and equally
+    /// good one.
+    /// </summary>
+    public static bool HasDirectionOnBinEdge(CenterlineGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        const double Hair = 1e-9;
+        var bands = BandStarts3D();
+        return graph.EdgeGeometries().Any(g =>
+            (g.PlanLength > 0 && Math.Abs(Math.IEEERemainder(g.AzimuthDegrees, 10.0)) < Hair)
+            || (g.Length > 0 && bands.Skip(1).Any(b => Math.Abs(Math.Abs(g.DipDegrees) - b) < Hair)));
     }
 
     /// <summary>

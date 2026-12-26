@@ -101,6 +101,7 @@ export type SurveyUploadSettings = components['schemas']['SurveyUploadSettingsDt
 export type RepositoryBuildSettings = components['schemas']['RepositoryBuildSettingsDto'];
 export type RepositoryBuildLimits = components['schemas']['RepositoryBuildLimitsDto'];
 export type TestDataSettings = components['schemas']['TestDataSettingsDto'];
+export type KarstAnalysisSettings = components['schemas']['KarstAnalysisSettingsDto'];
 export type MapSymbolSettings = components['schemas']['MapSymbolSettingsDto'];
 export type TestDataOverview = components['schemas']['TestDataOverviewDto'];
 export type TestDataRun = components['schemas']['TestDataRunDto'];

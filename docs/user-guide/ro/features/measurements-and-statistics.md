@@ -328,6 +328,12 @@ numărătorile și nu are cutie — *Prea puține peșteri măsurate pentru o cu
 percentilele ei ar fi aproape cifrele propriilor peșteri, gata de citit. Este păstrată, nu omisă,
 ca numărătorile să se adune tot la peșterile din domeniu.
 
+Trei dintre măsurători sunt citite din topografia peșterii, nu din fișa ei: cât de uniform sunt
+îndreptate galeriile în toate direcțiile, **dimensiunea fractală** și **exponentul conductanței**. Ultimele
+două există doar la o peșteră la care cineva a rulat analiza respectivă
+([Analize carstice](karst-analyses.md)) și se numără doar o rulare cu valorile propuse inițial de
+formular, pentru că cifrele calculate cu valori diferite nu se pot compara.
+
 Citește frazele pe care le tipăresc aceste ecrane, pentru că fac o treabă reală:
 
 - **Un interval unit spune că este unit.** Acolo unde prea puține peșteri cad într-un interval ca

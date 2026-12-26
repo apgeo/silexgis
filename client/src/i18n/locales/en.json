@@ -801,7 +801,30 @@
     "scaleInvalid": "Type a scale such as 1:25000 or 25000.",
     "overviewMap": "Overview map",
     "noSelectionInScene": "Click a feature in the scene to see details.",
-    "viaEntrance": "via {{name}}"
+    "viaEntrance": "via {{name}}",
+    "karstDrawing": {
+      "layer": "Network analysis",
+      "close": "Take off the map",
+      "orMore": "{{value}} m or more",
+      "title": {
+        "flow": "Flow",
+        "sectors": "Sectors",
+        "passage-size": "Passage size",
+        "passage-size-estimate": "Estimated passage size"
+      },
+      "note": {
+        "flow": "The share of the flow each leg carries. Grey legs carry none.",
+        "sectors": "One colour for each sector. Grey legs lead from one to another.",
+        "passage-size": "The square root of width times height. Grey legs were not measured.",
+        "passage-size-estimate": "An estimate, not a measurement: the square root of width times height. Lowest and highest are the ends of the range it may lie in. Grey legs were measured, or are not connected to any that were."
+      },
+      "figureLabel": "Which figure is drawn",
+      "figure": {
+        "low": "Lowest",
+        "value": "Estimate",
+        "high": "Highest"
+      }
+    }
   },
   "dialog": {
     "dockToSide": "Dock to the side of the map",
@@ -3972,7 +3995,163 @@
       "completenessWhole": "Every leg in the survey file joined the station network, and no two stations shared a position. The figures above cover the whole of it.",
       "completenessPartial": "{{dropped}} leg(s) in the survey file could not be attached to the station network, and {{merged}} station(s) shared a position with another and became a single node. The figures above were computed over what remained.",
       "completenessUnknown": "It is not recorded what the reading of this survey may have left out, so the figures above may cover less than the file contains.",
-      "measuredFromModel": "Measured from the survey “{{name}}”. A cave may hold several uploaded surveys, and figures taken from two different ones are not the same measurement."
+      "measuredFromModel": "Measured from the survey “{{name}}”. A cave may hold several uploaded surveys, and figures taken from two different ones are not the same measurement.",
+      "confirmed": "Every figure above was also computed by karstnet {{version}}, the published reference program for them, with the same results."
+    },
+    "analyses": {
+      "title": "Network analyses",
+      "intro": "Slower figures of the passage network, computed on request by karstnet, the published reference program for them.",
+      "start": "New analysis",
+      "startTitle": "Analyse the passage network",
+      "run": "Start",
+      "none": "Nothing has been analysed yet.",
+      "kind": "Analysis",
+      "kinds": {
+        "fractal-dimension": "Fractal dimension",
+        "random-walk-dimension": "Random-walk dimension",
+        "conductance-exponent": "Conductance exponent",
+        "equivalent-conductance": "Conductance between two stations",
+        "flow": "Flow between two stations",
+        "sectors": "Sectors of the network",
+        "passage-size": "Passage size from wall shots",
+        "passage-size-estimate": "Estimated passage size where none was measured",
+        "clean-up": "Places to check in the survey"
+      },
+      "gloss": {
+        "fractal-dimension": "How fully the network fills the space it is in: 1 is a single line, higher is a denser web. Read off how the network shrinks when it is covered with ever wider boxes.",
+        "random-walk-dimension": "How slowly a random walker gets away from its start: 2 on an open line or grid, higher where dead ends and detours hold it back.",
+        "conductance-exponent": "How quickly two places lose their connection for a flow as the distance between them grows: higher means that distance costs more.",
+        "equivalent-conductance": "How easily a flow gets from the one station to the other through all the ways between them together.",
+        "flow": "Which passages a flow from the one station to the other would take, and what share of it each would carry, if every passage were equally wide.",
+        "sectors": "Which parts of the cave hang together: stations are grouped so that there are many ways within a group and few between groups.",
+        "passage-size": "The median width and height at the stations whose surveyor shot the walls, measured across the passage.",
+        "passage-size-estimate": "What the passages may measure at the stations nobody measured, worked out from the measured stations nearest along the passages. These are estimates, not measurements.",
+        "clean-up": "Places worth a second look: wall shots nobody marked as such, pieces of the survey that come near each other, and dead ends close to a place they are a long way round from. They are suggestions; nothing in the survey is changed."
+      },
+      "seed": "Seed",
+      "seedHint": "The random draws start from this number: the same seed gives the same result.",
+      "maxRadius": "Largest box radius, in legs",
+      "walks": "Walks",
+      "pairs": "Pairs of stations",
+      "conductance": "A leg conducts",
+      "conductanceOption": {
+        "length": "less the longer it is",
+        "equal": "the same whatever its length"
+      },
+      "fromStation": "From station",
+      "toStation": "To station",
+      "stationHint": "Begin typing a station name.",
+      "estimate": "Takes roughly {{time}}.",
+      "seconds": "{{value}} s",
+      "minutes": "{{value}} min",
+      "longRun": "This analysis takes roughly {{time}}, and the worker does one thing at a time. Others wait meanwhile.",
+      "tooLarge": "This network is too large for this analysis.",
+      "status": {
+        "queued": "Waiting",
+        "running": "Running",
+        "ready": "Ready",
+        "failed": "No result"
+      },
+      "interval": "{{low}} to {{high}}, with {{percent}}% confidence",
+      "noInterval": "too few points to say how sure it is",
+      "away": "The worker is not running at the moment. What is asked for waits until it is.",
+      "atLeast": "at least {{low}}, with {{percent}}% confidence; the points set no upper end",
+      "asPassage": "per metre: like one passage {{value}} m long",
+      "asLegs": "like {{value}} legs in a row",
+      "between": "Between {{from}} and {{to}}",
+      "betweenHidden": "Between two stations",
+      "distances": "Shortest way {{way}} m, straight line {{line}} m.",
+      "coverage": "The network is in {{pieces}} pieces; this is about the {{used}} stations of one of them, out of {{stations}}.",
+      "computed": "karstnet {{version}}, {{date}}",
+      "showCurve": "Show the curve",
+      "hideCurve": "Hide the curve",
+      "points": "measured",
+      "fit": "fitted line",
+      "axis": {
+        "fractal-dimension": {
+          "x": "mean leg length after covering (m)",
+          "y": "boxes needed"
+        },
+        "random-walk-dimension": {
+          "x": "steps",
+          "y": "mean squared distance (m²)"
+        },
+        "conductance-exponent": {
+          "x": "straight distance (m)",
+          "y": "mean conductance"
+        }
+      },
+      "variogram": {
+        "width": "width",
+        "height": "height",
+        "x": "way through the passages (m)",
+        "y": "difference in size (logarithms)"
+      },
+      "delete": "Delete",
+      "cancelRun": "Call off",
+      "deleteConfirm": "Delete this result? It can be computed again.",
+      "cancelConfirm": "Call this analysis off?",
+      "deleteFailed": "It could not be deleted.",
+      "disabled": "The karstnet worker is switched off here; these are earlier results.",
+      "failure": {
+        "karstnet_too_few_points": "The network is too small for this figure.",
+        "karstnet_no_trend": "The points this figure is read off run flat or the wrong way, so the network has no such figure.",
+        "karstnet_leg_without_length": "The survey has a leg of no length, so conductance by length is undefined. Choose legs that all conduct the same.",
+        "karstnet_station_not_in_network": "A chosen station is not on a surveyed passage.",
+        "karstnet_stations_not_connected": "The two stations are in pieces of the survey that do not meet.",
+        "karstnet_same_place": "The two stations stand at the same point.",
+        "karstnet_time_limit": "It took longer than one analysis may.",
+        "karstnet_no_worker": "The karstnet worker was not running.",
+        "karstnet_too_large": "The network is too large for the worker.",
+        "karstnet_too_few_stations": "The network has too few stations for that many sectors.",
+        "karstnet_no_sectors": "The network does not divide into that many sectors. Try another number.",
+        "karstnet_no_wall_shots": "The survey file holds no wall shots to measure a passage by.",
+        "karstnet_no_measurable_station": "The survey has wall shots, but at no station do they give both a width and a height. A junction and a shaft have no one width, and shots to one side only leave the other unknown.",
+        "karstnet_too_few_sizes": "Too few stations have a measured width and height to estimate the others: at least 30 are needed.",
+        "karstnet_sizes_too_scattered": "The measured stations lie too far apart along the passages, or in too many separate pieces of the survey, to show how size changes.",
+        "karstnet_same_size_everywhere": "Every measured station has the same width, or the same height, so there is nothing to learn from how it changes.",
+        "karstnet_nothing_to_estimate": "Every station that could be given an estimate has a measured size already.",
+        "other": "The analysis failed."
+      },
+      "refusal": {
+        "karst_analysis_station_unknown": "The survey has no station of that name.",
+        "karst_analysis_too_many_waiting": "You already have as many analyses waiting as one account may.",
+        "karst_analysis_too_large": "This network is too large for this analysis with these values.",
+        "karst_analysis_not_measured": "The survey is being read again. Try in a moment.",
+        "karstnet_not_enabled": "The karstnet worker is switched off here.",
+        "other": "The analysis could not be started."
+      },
+      "sectors": "Sectors",
+      "joinWithinM": "Near means within, in metres",
+      "joinWithinHint": "Two places this close are pointed out.",
+      "size": "{{width}} m wide, {{height}} m high",
+      "sizeEstimated": "estimated: about {{width}} m wide, {{height}} m high",
+      "metres": "{{value}} m",
+      "carrying": "Legs that carry some of it: {{count}} of {{legs}}, {{metres}} m together.",
+      "sectorSizes": "Their lengths: {{sizes}}. Legs that lead from one to another: {{count}}.",
+      "sectorsDivided": "There are more than were asked for, because a part that did not hang together was divided.",
+      "sizedStations": "Measured at {{measured}} of {{stations}} stations. Left out: {{junctions}} at junctions, where there is no one width, and {{unmeasured}} whose shots do not give both a width and a height, as on a shaft or with shots to one side only.",
+      "estimatedStations": "Estimated at {{estimated}} stations from {{measured}} measured ones. In pieces of the survey where nothing was measured, and so left out: {{outOfReach}}.",
+      "estimateError": "Tried on the measured stations, half of the estimates were less than {{width}}% off in width and {{height}}% in height; giving every station the cave's middle size, {{plainWidth}}% and {{plainHeight}}%. The ranges are as wide as it takes to hold {{coverage}}% of the measured sizes. Junctions and shafts are seldom measured, so there the estimate is less sure than that.",
+      "estimateNoBetter": "Here the estimated widths or heights are no better than the cave's middle one: do not rely on the estimate.",
+      "suggested": "Likely wall shots: {{wallShots}}. Pieces that come near each other: {{joints}}. Loops that nearly close: {{loops}}.",
+      "showOnMap": "Show on map",
+      "showIn3d": "Show in 3D",
+      "noModel": "The 3D model could not be opened.",
+      "legsNotFound": "The 3D model has none of the stations of this analysis, so nothing is coloured. The survey may have been replaced since; run the analysis again.",
+      "showList": "Show the places",
+      "hideList": "Hide the places",
+      "detailsFailed": "The details could not be read.",
+      "cleanUp": {
+        "wallShots": "Likely wall shots",
+        "wallShotsHint": "At least four dead ends around one station, one leg each. Short side passages can look the same.",
+        "joints": "Pieces that may join",
+        "jointsHint": "The two nearest stations of two pieces of the survey.",
+        "loops": "Loops that may close",
+        "loopsHint": "A dead end near a station that is at least ten times as far through the passages.",
+        "distance": "Apart (m)",
+        "first": "The first {{shown}} of {{all}}."
+      }
     }
   },
   "permissions": {
@@ -5843,7 +6022,15 @@
       "buildLimitsProjectMaxHint": "0 means no limit. Otherwise at least 0.06 GB (64 MB). Files shared by several builds are counted once.",
       "buildLimitsStoreMax": "Space for all repository builds",
       "buildLimitsStoreMaxHint": "0 means no limit. Administrators are told when a build is refused for want of room.",
-      "photoLibrariesIntro": "These switches stop this installation using a photo library it already has, and start it again afterwards. They cannot connect one: which libraries this installation has is decided by the deployment that gave them their addresses and credentials."
+      "photoLibrariesIntro": "These switches stop this installation using a photo library it already has, and start it again afterwards. They cannot connect one: which libraries this installation has is decided by the deployment that gave them their addresses and credentials.",
+      "karstAnalysesTab": "Network analyses",
+      "karstAnalysesIntro": "Who may ask the karstnet worker for an analysis of a cave’s passage network. It does one thing at a time, so this is about who may keep it busy; the results are open to everyone who may read the cave. It only matters where the worker is switched on (SILEXGIS__Karstnet__Enabled=true).",
+      "karstAnalysesRunBy": "Who may start an analysis",
+      "karstAnalysesRunByOption": {
+        "caveEditors": "Whoever may edit the cave",
+        "administrators": "Full administrators only",
+        "caveReaders": "Whoever may read the cave"
+      }
     },
     "basemap": {
       "tab": "Own basemap",
@@ -6247,7 +6434,8 @@
         "render-node": "Render nodes",
         "pipeline": "Repository builds",
         "publish": "Publications",
-        "git-server": "Git server"
+        "git-server": "Git server",
+        "karstnet": "karstnet checks"
       },
       "queued": "Waiting",
       "running": "Running",
@@ -10182,7 +10370,10 @@
       "projectedExtension": "Projected extension (m)",
       "volume": "Volume (m³)",
       "area": "Area (m²)",
-      "ramificationIndex": "Ramification index"
+      "ramificationIndex": "Ramification index",
+      "orientationEntropy3D": "Evenness of passage directions in space (0 to 1)",
+      "fractalDimension": "Fractal dimension (karstnet)",
+      "conductanceExponent": "Conductance exponent (karstnet)"
     },
     "regionsTitle": "The registry by region",
     "regionsCard": "Caves per region",
@@ -13407,6 +13598,30 @@
       "surveyLegDates": {
         "title": "Survey dates",
         "body": "Reads again only the surveys an earlier version of SilexGIS read — those marked “Read by an earlier version” in a cave's list — so that their legs gain the day they were surveyed. Run it after an upgrade whose notes say surveys are read differently; once its readings have finished, a second run finds nothing to do."
+      },
+      "karstReference": {
+        "title": "Network figures checked by karstnet",
+        "body": "Has karstnet, the published reference program for the figures that describe a cave's passage network, measure every survey it has not checked yet, and compares the results with the figures SilexGIS computed. Surveys karstnet could not check are tried again. Every survey read from now on is checked by itself; run this once after switching the karstnet worker on, and after upgrading it."
+      }
+    },
+    "karstnet": {
+      "loadFailed": "How the karstnet checks stand could not be read just now.",
+      "running": "The karstnet worker is running (karstnet {{version}}).",
+      "stopped": "The karstnet worker is not running; it was last seen {{when}}. Checks wait in the queue until it is back.",
+      "neverSeen": "No karstnet worker has been seen. This installation is set up to use one: start it, or switch the setting off.",
+      "counts": "Surveys measured: {{measured}}. Confirmed by karstnet: {{agree}}; different: {{differ}}; could not be checked: {{failed}}; not checked yet: {{unchecked}}.",
+      "waiting": "Checks waiting or running: {{waiting}}.",
+      "differHint": "A difference means that one of the two programs is wrong about that network. The cave page keeps showing SilexGIS's own figure. Please report it to the developers of SilexGIS with the figures below.",
+      "hidden": "Surveys of caves you may not see that are also different or could not be checked: {{hidden}}.",
+      "checked": "(karstnet {{version}}, {{when}})",
+      "difference": "{{figure}}: SilexGIS {{ours}}, karstnet {{karstnet}}",
+      "undefined": "undefined",
+      "failures": {
+        "refused": "The karstnet worker refused this survey's network.",
+        "failed": "karstnet could not measure this network.",
+        "timeLimit": "karstnet ran past the time one check is allowed.",
+        "unreadable": "The karstnet worker's answer could not be used.",
+        "tooLarge": "The network has more stations than this installation hands to karstnet."
       }
     }
   },

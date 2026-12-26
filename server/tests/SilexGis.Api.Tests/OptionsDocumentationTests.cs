@@ -98,6 +98,7 @@ public class OptionsDocumentationTests
         ("Sync", typeof(SyncSettings)),
         ("SurveyUploads", typeof(SurveyUploadSettings)),
         ("TestData", typeof(TestDataSettings)),
+        ("Karstnet", typeof(KarstAnalysisSettings)),
         ("MapSymbols", typeof(MapSymbolSettings)),
         ("ActivityLog", typeof(SilexGis.Domain.Activity.ActivityLogSettings)),
         ("RepositoryBuilds", typeof(RepositoryBuildSettings)),
