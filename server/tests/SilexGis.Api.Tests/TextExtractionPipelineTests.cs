@@ -438,6 +438,29 @@ public sealed class TextExtractionPipelineTests : IAsyncLifetime, IDisposable, I
         enqueue.StatusCode.ShouldBe(HttpStatusCode.OK, payload);
         JsonDocument.Parse(payload).RootElement.GetProperty("kind").GetString()
             .ShouldBe("text-extraction-backfill");
+
+        // The tests of this class share a database, and a sweep still running when the next one
+        // uploads finds that file unread and queues a second reading of it.
+        await WaitForSweepsAsync();
+    }
+
+    /// <summary>Waits until no sweep over the archive is queued or running.</summary>
+    private async Task WaitForSweepsAsync()
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+        while (true)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            if (!await db.ProcessingJobs.AnyAsync(j => j.Kind == ProcessingJobKinds.TextExtractionBackfill
+                && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running)))
+            {
+                return;
+            }
+
+            DateTimeOffset.UtcNow.ShouldBeLessThan(deadline, "the sweep never finished");
+            await Task.Delay(200);
+        }
     }
 
     /// <summary>Runs the sweep directly, standing in for an operator starting it.</summary>
