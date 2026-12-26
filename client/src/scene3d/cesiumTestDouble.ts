@@ -408,6 +408,17 @@ export const SceneTransforms = {
   },
 };
 
+/** A light from one direction, holding a copy of the one it was given as the real one does. */
+export class DirectionalLight {
+  direction: object;
+  intensity: number;
+
+  constructor(options: { direction: object; intensity?: number }) {
+    this.direction = { ...options.direction };
+    this.intensity = options.intensity ?? 1;
+  }
+}
+
 /** The only direction this stand-in's camera ever looks; see `FakeCamera.directionWC`. */
 const STRAIGHT_DOWN = { straightDown: true } as const;
 
@@ -1716,7 +1727,7 @@ class FakeGlobe {
    * makes and the one thing a single number cannot stand in for. Set it and `terrainHeight` is
    * ignored; leave it and every point answers the same, as the bare ellipsoid does.
    */
-  terrainHeightAt: ((longitudeDegrees: number, latitudeDegrees: number) => number) | undefined =
+  terrainHeightAt: ((longitudeDegrees: number, latitudeDegrees: number) => number | undefined) | undefined =
     undefined;
   /**
    * Raised with the number of surface tiles still being fetched. The real globe raises it as
@@ -1820,6 +1831,8 @@ class FakeScene {
   /** Where anything drawn against the ground rather than in the air goes; a separate list. */
   readonly groundPrimitives = new FakePrimitiveCollection();
   readonly renderError = new FakeEvent();
+  /** The sun, at the strength the real scene starts with. */
+  light: object = { intensity: 2 };
   readonly screenSpaceCameraController = new FakeScreenSpaceCameraController();
   /** Raised before each drawn frame; a test raises it to stand in for the scene drawing one. */
   readonly preRender = new FakeEvent();

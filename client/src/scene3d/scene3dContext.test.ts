@@ -1089,6 +1089,39 @@ describe('how much the ground asks of the machine', () => {
   });
 });
 
+describe('what lights the models', () => {
+  const scene = () => engine.engineState.widgets.at(-1)!.scene;
+
+  it('is the sun until a host asks for the light at the eye, and the same sun again after', () => {
+    const { engine: scene3d } = acquire();
+    const sun = scene().light;
+    const before = scene().renderRequests;
+
+    scene3d.setLight('camera');
+    expect(scene().light).not.toBe(sun);
+    // As strong as the sun it replaces, not the half of it that kind of light starts at.
+    expect(scene().light).toMatchObject({ intensity: 2 });
+    expect(scene().renderRequests).toBeGreaterThan(before);
+
+    scene3d.setLight('sun');
+    expect(scene().light).toBe(sun);
+  });
+
+  it('faces where the viewer looks on every frame drawn', () => {
+    const { engine: scene3d } = acquire();
+    scene3d.setLight('camera');
+    Object.defineProperty(scene().camera, 'directionWC', { value: { x: 0, y: 0.6, z: 0.8 } });
+    scene().render();
+    expect(scene().light).toMatchObject({ direction: { x: 0, y: 0.6, z: 0.8 } });
+  });
+
+  it('is ignored once the scene is gone', () => {
+    const session = acquire();
+    session.release();
+    expect(() => session.engine.setLight('camera')).not.toThrow();
+  });
+});
+
 describe('which graphics the scene got', () => {
   it('names the WebGL version and the card', () => {
     expect(acquire().engine.getGraphics()).toEqual({ webglVersion: 2, renderer: 'Invented card 9000' });
@@ -2847,6 +2880,34 @@ describe("the ground's elevation", () => {
     expect(session.engine.groundHeight(25.3, 45.7)).toBe(1100);
     expect(session.engine.groundHeight(25.4, 45.7)).toBe(1400);
     session.release();
+  });
+
+  it('tells ground that is not drawn yet from ground at the ellipsoid', () => {
+    const { engine: scene3d, release } = acquire();
+    scene().globe.terrainHeightAt = () => undefined;
+    expect(scene3d.groundHeightIfDrawn(25.3, 45.7)).toBeUndefined();
+    expect(scene3d.groundHeight(25.3, 45.7)).toBe(0);
+
+    scene().globe.terrainHeightAt = () => 0;
+    expect(scene3d.groundHeightIfDrawn(25.3, 45.7)).toBe(0);
+
+    // The flat chord of a coarse tile is no answer either.
+    scene().globe.terrainHeightAt = () => -35_966;
+    expect(scene3d.groundHeightIfDrawn(25.3, 45.7)).toBeUndefined();
+
+    release();
+    expect(scene3d.groundHeightIfDrawn(25.3, 45.7)).toBeUndefined();
+  });
+
+  it('answers on the edge between two tiles from the ground beside it', () => {
+    const { engine: scene3d, release } = acquire();
+    // Nothing on the meridian itself, nor on a parallel through the point: a corner of four tiles.
+    scene().globe.terrainHeightAt = (longitude, latitude) =>
+      longitude === 25.3 || latitude === 45.7 ? undefined : 1100;
+
+    expect(scene3d.groundHeightIfDrawn(25.3, 45.7)).toBe(1100);
+    expect(scene3d.groundHeight(25.3, 45.7)).toBe(1100);
+    release();
   });
 
   it('does not believe a ground height the earth does not have', async () => {

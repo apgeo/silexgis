@@ -21,6 +21,7 @@ import {
   Credit,
   CustomShader,
   Ellipsoid,
+  DirectionalLight,
   EllipsoidTerrainProvider,
   Event as EngineEvent,
   GeographicTilingScheme,
@@ -100,6 +101,7 @@ import type {
   Scene3DCutawayFootprint,
   Scene3DGraphics,
   Scene3DGroundDetail,
+  Scene3DLight,
   Scene3DImageOverlayOptions,
   Scene3DImageryOptions,
   Scene3DLocalScan,
@@ -196,6 +198,20 @@ const GROUND_AHEAD_PROBES = 8;
  * of kilometres a coarse tile's chord reports. See `groundHeightAt`.
  */
 const GROUND_HEIGHT_LIMIT_METERS = 12_000;
+
+/**
+ * How far to the side the ground is asked again where a point itself has no answer, in degrees:
+ * about a metre. A point exactly on the edge of a tile can fall between the triangles of the two
+ * tiles that meet there, with drawn ground all around it. Both diagonals, because at a corner one
+ * of them may run along nothing but edges.
+ */
+const GROUND_EDGE_STEP_DEGREES = 1e-5;
+const GROUND_EDGE_STEPS: readonly (readonly [number, number])[] = [
+  [1, 1],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+];
 
 /** A point box gets this zoom instead of an unframeable rectangle — the 2D map's `fit` maximum. */
 const POINT_FIT_ZOOM = 17;
@@ -651,6 +667,10 @@ class CesiumScene3D implements Scene3DCore {
   private readonly removeRenderErrorHandler: () => void;
   private readonly contextLossListeners = new Set<(state: Scene3DContextLossState) => void>();
   private readonly removeContextLostHandler: () => void;
+  /** The light the scene was made with, which is the sun's; kept to be put back. */
+  private readonly sunLight: CesiumWidget['scene']['light'];
+  /** The light at the viewer's eye while it is the one in use, turned with the camera each frame. */
+  private cameraLight: DirectionalLight | undefined;
   /** What `getGraphics` answered, kept because a lost context can no longer be asked. */
   private graphics: Scene3DGraphics | undefined;
 
@@ -893,6 +913,7 @@ class CesiumScene3D implements Scene3DCore {
       maximumScreenSpaceError: scene.globe.maximumScreenSpaceError,
       tileCacheSize: scene.globe.tileCacheSize,
     };
+    this.sunLight = scene.light;
 
     // Settings measured on this scene and deliberately LEFT AS THEY ARE, recorded so the next
     // person does not spend the afternoon rediscovering them:
@@ -927,6 +948,13 @@ class CesiumScene3D implements Scene3DCore {
       this.refreshSurface();
       for (const listener of [...this.beforeRenderListeners]) {
         listener();
+      }
+      // Last, so it is turned to where the camera ends up for this frame.
+      if (this.cameraLight) {
+        this.cameraLight.direction = Cartesian3.clone(
+          scene.camera.directionWC,
+          this.cameraLight.direction,
+        );
       }
     };
     scene.preRender.addEventListener(onPreRender);
@@ -1942,6 +1970,10 @@ class CesiumScene3D implements Scene3DCore {
     return this.groundHeightAt(longitude, latitude);
   }
 
+  groundHeightIfDrawn(longitude: number, latitude: number): number | undefined {
+    return this.widget.isDestroyed() ? undefined : this.drawnGroundHeightAt(longitude, latitude);
+  }
+
   // ---- vertical exaggeration ----
 
   setVerticalExaggeration(factor: number): void {
@@ -2607,6 +2639,23 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
     globe.tileCacheSize =
       Number.isFinite(kept) && kept >= 0 ? kept : this.ownGroundDetail.tileCacheSize;
     this.widget.scene.requestRender();
+  }
+
+  setLight(light: Scene3DLight): void {
+    if (this.widget.isDestroyed()) {
+      return;
+    }
+    const { scene } = this.widget;
+    this.cameraLight =
+      light === 'camera'
+        ? new DirectionalLight({
+            direction: scene.camera.directionWC,
+            // As strong as the sun it stands in for: this class of light is half that by default.
+            intensity: this.sunLight.intensity,
+          })
+        : undefined;
+    scene.light = this.cameraLight ?? this.sunLight;
+    scene.requestRender();
   }
 
   onSurfaceStateChanged(listener: (state: Scene3DSurfaceState) => void): () => void {
@@ -3402,11 +3451,28 @@ void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
    * believe an impossible one.
    */
   private groundHeightAt(longitude: number, latitude: number): number {
-    const drawn = this.widget.scene.globe.getHeight(Cartographic.fromDegrees(longitude, latitude));
+    return this.drawnGroundHeightAt(longitude, latitude) ?? 0;
+  }
+
+  /** The same, or undefined where the globe has no answer or an impossible one. */
+  private drawnGroundHeightAt(longitude: number, latitude: number): number | undefined {
+    const { globe } = this.widget.scene;
+    let drawn = globe.getHeight(Cartographic.fromDegrees(longitude, latitude));
+    for (const [east, north] of GROUND_EDGE_STEPS) {
+      if (drawn !== undefined) {
+        break;
+      }
+      drawn = globe.getHeight(
+        Cartographic.fromDegrees(
+          longitude + east * GROUND_EDGE_STEP_DEGREES,
+          latitude + north * GROUND_EDGE_STEP_DEGREES,
+        ),
+      );
+    }
     // The globe answers from the surface it drew, which was stretched by the factor of that frame.
     // The bound is on the true height: it is about what the earth has, not about how it is drawn.
     const height = drawn === undefined ? undefined : this.trueHeight(drawn, this.lastFrameExaggeration);
-    return height !== undefined && Math.abs(height) <= GROUND_HEIGHT_LIMIT_METERS ? height : 0;
+    return height !== undefined && Math.abs(height) <= GROUND_HEIGHT_LIMIT_METERS ? height : undefined;
   }
 
   /** Builds the pointer handler the first time anything subscribes, and not before. */

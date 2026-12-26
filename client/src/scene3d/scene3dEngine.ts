@@ -680,6 +680,15 @@ export interface Scene3DTerrain {
    * free.
    */
   groundHeight(longitude: number, latitude: number): number;
+  /**
+   * The same height, or undefined where the drawn ground does not say: no surface tile is drawn
+   * there yet, or the one that is drawn is too coarse to be believed. For a caller to whom "not
+   * known" and "at the ellipsoid" are different answers, `groundHeight` being 0 for both.
+   *
+   * An answer may still come from a coarser surface than the final one, as with `groundHeight`.
+   * With no elevation model the ground is the ellipsoid, and a drawn point answers about 0.
+   */
+  groundHeightIfDrawn(longitude: number, latitude: number): number | undefined;
 }
 
 // ---- vertical exaggeration ------------------------------------------------------
@@ -1120,6 +1129,15 @@ export interface Scene3DGroundDetail {
   tileCacheSize?: number;
 }
 
+/**
+ * What lights the things in the scene that take light: models, and tiles that carry no colours of
+ * their own. The ground and its pictures are not lit.
+ *
+ * - `sun`: the sun of the moment, so the same model looks different by the hour.
+ * - `camera`: a light at the viewer's eye, facing where they look, the same at every hour.
+ */
+export type Scene3DLight = 'sun' | 'camera';
+
 /** What the scene was given to draw with, and how much of it the ground may take. */
 export interface Scene3DMachine {
   /**
@@ -1137,6 +1155,11 @@ export interface Scene3DMachine {
    * graphics context starts at its own settings again.
    */
   setGroundDetail(detail: Scene3DGroundDetail | undefined): void;
+  /**
+   * Chooses the light. A scene starts with the sun, and one rebuilt after a lost graphics context
+   * starts with it again.
+   */
+  setLight(light: Scene3DLight): void;
 }
 
 // ---- the whole surface, and the part that exists today -----------------------
