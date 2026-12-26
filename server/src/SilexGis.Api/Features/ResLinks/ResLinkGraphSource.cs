@@ -47,28 +47,18 @@ internal sealed class ResLinkGraphSource(
 
             var projected = await ResLinkEndpoints.ProjectAsync(
                 db, targets, associations, protection, photoPositions, access, ctx, [link], ct, skipCuration: true);
-            return await AnswerAsync([.. projected.Skip(page.Offset).Take(page.Limit)], 1, ctx, ct);
+            return Answer([.. projected.Skip(page.Offset).Take(page.Limit)], 1);
         }
 
         GraphWire.TryTargetWorld(seed.Type, out var world);
         var (links, total) = await ResLinkEndpoints.IncidentLinksAsync(
             db, targets, associations, protection, photoPositions, placePoints, placeStations, access, ctx,
             world, seed.Guid, null, page.Offset, page.Limit, ct, withCuration: false);
-        return await AnswerAsync(links, total, ctx, ct);
+        return Answer(links, total);
     }
 
-    private async Task<GraphSourceAnswer> AnswerAsync(
-        IReadOnlyList<ResLinkDto> links, int total, AccessContext ctx, CancellationToken ct)
+    private static GraphSourceAnswer Answer(IReadOnlyList<ResLinkDto> links, int total)
     {
-        // A protected centerline is never named to a viewer who may not place it exactly — its
-        // own address answers that viewer with a not-found — so a member naming one is drawn
-        // as a bare placeholder of its own even where the chip would carry a title.
-        var featureMembers = links.SelectMany(l => l.Members)
-            .Where(m => m.Display is not null && m.TargetType == GraphWire.Name(GraphNodeType.Feature))
-            .Select(m => m.TargetId)
-            .ToList();
-        var withheld = await protection.WithheldCenterlineIdsAsync(ctx, featureMembers, ct);
-
         var nodes = new List<GraphNodeRef>();
         var edges = new List<GraphEdgeRef>();
         foreach (var link in links)
@@ -85,7 +75,7 @@ internal sealed class ResLinkGraphSource(
                     ? parsed
                     : throw new InvalidOperationException($"Member target type '{member.TargetType}' has no graph node type.");
                 string memberKey;
-                if (member.Display is null || (type == GraphNodeType.Feature && withheld.Contains(member.TargetId)))
+                if (member.Display is null)
                 {
                     memberKey = GraphWire.RestrictedKey(member.Id);
                     nodes.Add(new GraphNodeRef(memberKey, type, null, Restricted: true));

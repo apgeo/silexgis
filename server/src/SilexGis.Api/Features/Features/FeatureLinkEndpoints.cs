@@ -14,7 +14,9 @@ namespace SilexGis.Api.Features.Features;
 /// Typed associations between features (not containment). A locating link on a record
 /// with exact coordinates discloses a protected endpoint's position by proximity, so
 /// such links are redacted — in both directions — for callers without exact view on
-/// the protected endpoint.
+/// the protected endpoint. A protected centerline the caller may not place exactly is
+/// unreadable to them, as at its own address, so a link of any kind that names one is
+/// neither shown nor accepted.
 /// </summary>
 public static class FeatureLinkEndpoints
 {
@@ -112,8 +114,7 @@ public static class FeatureLinkEndpoints
         var targetIds = request.Links.Select(l => l.ToId).Distinct().ToArray();
         if (targetIds.Length > 0)
         {
-            var visibleTargets = await db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers)
-                .Where(f => targetIds.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct);
+            var visibleTargets = await ReadableEndpointsAsync(db, protection, ctx, targetIds, ct);
             if (visibleTargets.Count != targetIds.Length)
             {
                 // A target the caller cannot read is reported exactly like a missing one.
@@ -131,9 +132,7 @@ public static class FeatureLinkEndpoints
         // not keep one by naming it either (an unreadable target is refused as missing). Such
         // stored rows are preserved verbatim and out of reach.
         var storedTargets = stored.Select(l => l.ToId).Distinct().ToList();
-        var readableTargets = (await db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers)
-                .Where(f => storedTargets.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct))
-            .ToHashSet();
+        var readableTargets = await ReadableEndpointsAsync(db, protection, ctx, storedTargets, ct);
         var endpointIds = storedTargets.Concat(targetIds).Append(id).Distinct().ToList();
         var redacted = await protection.RedactedLinkTargetIdsAsync(ctx, endpointIds, ct);
         bool HiddenFromCaller(FeatureLink link) =>
@@ -194,8 +193,7 @@ public static class FeatureLinkEndpoints
 
         var kindsById = await LinkKindsOfAsync(db, links.Select(l => l.LinkKindId), ct);
         var otherIds = links.Select(l => l.FromId == id ? l.ToId : l.FromId).Distinct().ToArray();
-        var readableOthers = (await db.Features.AsNoTracking().VisibleTo(ctx!, db.Features, db.FeatureSetMembers)
-            .Where(f => otherIds.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct)).ToHashSet();
+        var readableOthers = await ReadableEndpointsAsync(db, protection, ctx!, otherIds, ct);
         var redacted = await protection.RedactedLinkTargetIdsAsync(ctx, [.. otherIds, id], ct);
 
         return links
@@ -207,6 +205,25 @@ public static class FeatureLinkEndpoints
             .ThenBy(l => l.FromId == id ? l.ToId : l.FromId)
             .Select(l => new FeatureLinkDto(l.FromId, l.ToId, kindsById[l.LinkKindId].Code, l.Note))
             .ToList();
+    }
+
+    /// <summary>
+    /// Of the given features, the ones a link may name to this caller: readable, and not a
+    /// protected centerline they may not place exactly. What is shown, what may be written and
+    /// what a replace must leave alone all ask this, so a caller cannot sever a link they were
+    /// not shown nor learn of a centerline by naming it.
+    /// </summary>
+    private static async Task<HashSet<Guid>> ReadableEndpointsAsync(
+        SilexGisDbContext db,
+        FeatureProtection protection,
+        AccessContext ctx,
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken ct)
+    {
+        var readable = (await db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+            .Where(f => ids.Contains(f.Id)).Select(f => f.Id).ToListAsync(ct)).ToHashSet();
+        readable.ExceptWith(await protection.WithheldCenterlineIdsAsync(ctx, readable, ct));
+        return readable;
     }
 
     private static async Task<Dictionary<long, LinkKind>> LinkKindsOfAsync(

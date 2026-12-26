@@ -177,8 +177,8 @@ public sealed class GraphTestKit : IAsyncDisposable
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Gives the viewer Read on one feature by an entry made on that row alone.</summary>
-    public async Task GrantViewerAsync(Guid featureId)
+    /// <summary>Gives the viewer Read (or the actions named) on one feature by an entry made on that row alone.</summary>
+    public async Task GrantViewerAsync(Guid featureId, AccessAction actions = AccessAction.Read)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
@@ -188,7 +188,7 @@ public sealed class GraphTestKit : IAsyncDisposable
             SubjectId = ViewerId,
             Effect = AccessEffect.Allow,
             Domain = AccessDomain.Features,
-            Actions = AccessAction.Read,
+            Actions = actions,
             ScopeKind = AccessScopeKind.Object,
             ScopeFeatureId = featureId,
         });

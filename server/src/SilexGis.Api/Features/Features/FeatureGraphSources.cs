@@ -22,8 +22,9 @@ internal static class FeatureGraphPaging
 
 /// <summary>
 /// Typed links between features, in their stored direction, read through the feature links
-/// route's own view: a link whose other end is unreadable is absent, and a locating link is
-/// absent whenever either end is one the viewer may not place exactly.
+/// route's own view: a link whose other end is unreadable (a protected centerline the viewer
+/// may not place exactly included) is absent, and a locating link is absent whenever either
+/// end is one the viewer may not place exactly.
 /// </summary>
 internal sealed class FeatureLinkGraphSource(SilexGisDbContext db, FeatureProtection protection) : IGraphEdgeSource
 {
@@ -37,16 +38,6 @@ internal sealed class FeatureLinkGraphSource(SilexGisDbContext db, FeatureProtec
         var id = seed.Guid;
         var links = await FeatureLinkEndpoints.LinksViewAsync(db, protection, ctx, id, ct);
         var otherIds = links.Select(l => l.FromId == id ? l.ToId : l.FromId).Distinct().ToList();
-
-        // A link of a kind that does not locate can still name a protected centerline the
-        // viewer may not place exactly; the graph never names one (its own address answers
-        // with a not-found), so such a link is left out before counting.
-        var withheld = await protection.WithheldCenterlineIdsAsync(ctx, otherIds, ct);
-        if (withheld.Count > 0)
-        {
-            links = [.. links.Where(l => !withheld.Contains(l.FromId == id ? l.ToId : l.FromId))];
-            otherIds = [.. otherIds.Where(o => !withheld.Contains(o))];
-        }
         var titles = otherIds.Count == 0
             ? []
             : await db.Features.AsNoTracking()

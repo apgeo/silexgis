@@ -3,7 +3,6 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common.Targets;
 using SilexGis.Domain.Access;
-using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Common.Graph;
@@ -11,13 +10,13 @@ namespace SilexGis.Api.Common.Graph;
 /// <summary>
 /// The ten resource-link target kinds, resolved through the link target directory: a graph
 /// node of one of them is drawn with exactly what a link chip naming the same item shows,
-/// and is not drawn wherever that chip would be bare. One rule is added for features: a
-/// protected centerline the viewer may not place exactly is not resolved at all, as the
-/// feature's own address answers it with a not-found — and since this resolution is both the
-/// seed check and the backstop over every source, no category can draw one or open it.
+/// and is not drawn wherever that chip would be bare. That includes a protected centerline
+/// the viewer may not place exactly, which the directory does not resolve — and since this
+/// resolution is both the seed check and the backstop over every source, no category can
+/// draw one or open it.
 /// </summary>
 public sealed class GraphTargetNodeResolver(
-    ResLinkTargetDirectory targets, SilexGisDbContext db, FeatureProtection protection) : IGraphNodeResolver
+    ResLinkTargetDirectory targets, SilexGisDbContext db) : IGraphNodeResolver
 {
     private static readonly GraphNodeType[] Handled =
     [
@@ -49,14 +48,6 @@ public sealed class GraphTargetNodeResolver(
         }
 
         var displays = await targets.Of(world).ResolveAsync(ctx, guids, ct);
-        if (type == GraphNodeType.Feature && displays.Count > 0)
-        {
-            var withheld = await protection.WithheldCenterlineIdsAsync(ctx, [.. displays.Keys], ct);
-            if (withheld.Count > 0)
-            {
-                displays = displays.Where(d => !withheld.Contains(d.Key)).ToDictionary(d => d.Key, d => d.Value);
-            }
-        }
 
         // A feature's kind styles its node (a cave is drawn unlike an entrance). Asked only for
         // the ids the resolver already admitted, so it decides nothing about readability.

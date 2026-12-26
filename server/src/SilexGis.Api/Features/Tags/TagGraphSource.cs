@@ -19,7 +19,7 @@ namespace SilexGis.Api.Features.Tags;
 /// each decided by the same target read the taggings list asks of it.
 /// </summary>
 internal sealed class TagGraphSource(
-    SilexGisDbContext db, IAccessService access, ResLinkTargetDirectory targets, FeatureProtection protection) : IGraphEdgeSource
+    SilexGisDbContext db, IAccessService access, ResLinkTargetDirectory targets) : IGraphEdgeSource
 {
     private const string Tagged = "tagged";
 
@@ -102,7 +102,7 @@ internal sealed class TagGraphSource(
             }
         }
 
-        var items = await GraphPaging.TitledAsync(targets, protection, ctx, [.. readable.Select(r =>
+        var items = await GraphPaging.TitledAsync(targets, ctx, [.. readable.Select(r =>
         {
             var far = GraphPaging.Node(r.Item1, r.Item2);
             return new GraphItem(null, far, GraphPaging.Edge(Category, far, seedNode, Tagged));

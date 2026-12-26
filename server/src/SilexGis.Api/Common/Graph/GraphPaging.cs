@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using SilexGis.Api.Common.Targets;
 using SilexGis.Domain.Access;
-using SilexGis.Infrastructure.Permissions;
 
 namespace SilexGis.Api.Common.Graph;
 
@@ -52,12 +51,11 @@ public static class GraphPaging
     /// source's own route names its far ends by a rule the source does not repeat (a person's
     /// label, an expedition's name): ordering then follows exactly what the node will be drawn
     /// with, and the count never includes an item the drawing would leave out — which is why a
-    /// protected centerline the viewer may not place exactly is dropped here too, by the rule
-    /// the node resolution applies to it.
+    /// protected centerline the viewer may not place exactly is dropped here too: the
+    /// directory does not resolve one.
     /// </summary>
     public static async Task<IReadOnlyList<GraphItem>> TitledAsync(
         ResLinkTargetDirectory targets,
-        FeatureProtection protection,
         AccessContext ctx,
         IReadOnlyList<GraphItem> items,
         CancellationToken ct)
@@ -72,13 +70,9 @@ public static class GraphPaging
 
             var ids = group.Select(i => Guid.Parse(i.Far.Id!)).Distinct().ToList();
             var displays = await targets.Of(world).ResolveAsync(ctx, ids, ct);
-            var withheld = group.Key == GraphNodeType.Feature
-                ? await protection.WithheldCenterlineIdsAsync(ctx, [.. displays.Keys], ct)
-                : [];
             foreach (var item in group)
             {
-                var farId = Guid.Parse(item.Far.Id!);
-                if (!withheld.Contains(farId) && displays.TryGetValue(farId, out var display))
+                if (displays.TryGetValue(Guid.Parse(item.Far.Id!), out var display))
                 {
                     result.Add(item with { FarTitle = display.Title });
                 }

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
+using SilexGis.Domain;
+using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Api.Tests;
 
@@ -193,6 +198,72 @@ public sealed class GraphParityTests : IAsyncLifetime, IDisposable, IClassFixtur
         if (!aroundGuarded && who != "viewer")
         {
             expected.ShouldContain($"parent:{groupChild}");
+        }
+    }
+
+    /// <summary>
+    /// The children list tells of exactly the children whose own address answers, whichever way
+    /// a child is narrowed and whichever way the parent was reached — and so does the graph.
+    /// </summary>
+    [Fact]
+    public async Task A_child_is_listed_exactly_where_its_own_address_answers()
+    {
+        var m = Guid.NewGuid().ToString("N")[..8];
+        var openParent = await kit.FeatureAsync($"Graf open parent {m}");
+        var grantedParent = await kit.FeatureAsync($"Graf granted parent {m}", "private");
+        await kit.GrantViewerAsync(grantedParent);
+
+        foreach (var parent in new[] { openParent, grantedParent })
+        {
+            var open = await kit.FeatureAsync($"Graf open child {m}", parentId: parent);
+            var closed = await kit.FeatureAsync($"Graf private child {m}", "private", parent);
+            var clubs = await kit.FeatureAsync($"Graf club child {m}", parentId: parent);
+            await kit.ShareWithGroupAsync(GroupShared.Feature, clubs);
+            var unnamed = await kit.FeatureAsync($"Graf unnamed club child {m}", parentId: parent);
+            using (var scope = factory.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().Features
+                    .Where(f => f.Id == unnamed)
+                    .ExecuteUpdateAsync(u => u.SetProperty(f => f.Visibility, Visibility.CavingGroup)
+                        .SetProperty(f => f.CavingGroupId, (Guid?)null));
+            }
+
+            var denied = await kit.FeatureAsync($"Graf denied child {m}", parentId: parent);
+            await kit.DenyViewerAsync(denied);
+            Guid[] all = [open, closed, clubs, unnamed, denied];
+
+            foreach (var client in new[] { kit.Owner, kit.Viewer, kit.Member })
+            {
+                if (client == kit.Member && parent == grantedParent)
+                {
+                    continue; // The parent itself is not theirs to read.
+                }
+
+                var answering = new HashSet<Guid>();
+                foreach (var child in all)
+                {
+                    if ((await client.GetAsync($"/api/v1/features/{child}")).StatusCode == HttpStatusCode.OK)
+                    {
+                        answering.Add(child);
+                    }
+                }
+
+                var listed = (await GraphTestKit.BodyAsync(client, $"/api/v1/features/{parent}/children?pageSize=500"))
+                    .GetProperty("items").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToHashSet();
+                listed.ShouldBe(answering, ignoreOrder: true);
+                GraphTestKit.Neighbours(
+                        await GraphTestKit.GraphAsync(client, "feature", parent, "hierarchy"),
+                        "hierarchy", GraphTestKit.FeatureKey(parent))
+                    .ShouldBe(answering.Select(GraphTestKit.FeatureKey), ignoreOrder: true);
+
+                if (client == kit.Viewer)
+                {
+                    // A parent open to every account lends its audience to the children inside it;
+                    // a grant on the parent's row alone lends nothing. An unnamed club and a deny
+                    // stop the first as well.
+                    answering.ShouldBe(parent == openParent ? [open, closed, clubs] : [open], ignoreOrder: true);
+                }
+            }
         }
     }
 

@@ -25,8 +25,7 @@ internal sealed class AttachmentGraphSource(
     SilexGisDbContext db,
     IAccessService access,
     AssociationDisclosure associations,
-    ResLinkTargetDirectory targets,
-    FeatureProtection protection) : IGraphEdgeSource
+    ResLinkTargetDirectory targets) : IGraphEdgeSource
 {
     public GraphCategory Category => GraphCategory.Attachment;
 
@@ -84,7 +83,7 @@ internal sealed class AttachmentGraphSource(
             }
         }
 
-        return GraphPaging.Page(seedNode, await GraphPaging.TitledAsync(targets, protection, ctx, items, ct), page);
+        return GraphPaging.Page(seedNode, await GraphPaging.TitledAsync(targets, ctx, items, ct), page);
     }
 
     private static string RoleCode(AttachmentRole role) => JsonNamingPolicy.CamelCase.ConvertName(role.ToString());

@@ -199,6 +199,7 @@ public sealed class FeatureTargetResolver(
     SilexGisDbContext db,
     IAccessService access,
     AssociationDisclosure associations,
+    FeatureProtection protection,
     IFileAccessTokenService tokens) : IResLinkTargetResolver
 {
     public AttachedEntityType? TargetType => null;
@@ -228,6 +229,15 @@ public sealed class FeatureTargetResolver(
         }
 
         var rows = await Project(Readable(ctx).Where(f => ids.Contains(f.Id))).ToListAsync(ct);
+
+        // A protected centerline the caller may not place exactly answers its own address with
+        // a not-found, so it is unreadable here as well: no chip names it, whatever the
+        // installation reveals about associations, and it cannot be named as a link's target.
+        var withheld = await protection.WithheldCenterlineIdsAsync(ctx, [.. rows.Select(r => r.Id)], ct);
+        if (withheld.Count > 0)
+        {
+            rows = [.. rows.Where(r => !withheld.Contains(r.Id))];
+        }
 
         // The whole page's containment in one batched answer, not one walk per chip: a
         // role field is a row of these, and a per-chip query would make the field cost
