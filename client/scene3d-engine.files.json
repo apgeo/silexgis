@@ -1,0 +1,14 @@
+[
+  "map/pointer.ts",
+  "scene3d/altitude3d.ts",
+  "scene3d/camera3d.ts",
+  "scene3d/caveFootprint3d.ts",
+  "scene3d/contextLoss.ts",
+  "scene3d/estimatedPassages.ts",
+  "scene3d/exaggeration3d.ts",
+  "scene3d/presenterBridge3d.ts",
+  "scene3d/pseudoZoom.ts",
+  "scene3d/scene3dContext.ts",
+  "scene3d/scene3dEngine.ts",
+  "scene3d/viewBounds3d.ts"
+]

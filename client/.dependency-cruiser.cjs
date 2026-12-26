@@ -5,6 +5,13 @@
  * the 3D engine, PDF and charting libraries each stay behind their one module, and page slices
  * don't reach into each other's internals.
  */
+
+// The 3D engine's own files, under src/. The release script reads the same list, so what is checked
+// here is what is released.
+const sceneEngineFiles = `^src/(${require('./scene3d-engine.files.json')
+  .map((file) => file.replaceAll('.', '\\.'))
+  .join('|')})$`;
+
 module.exports = {
   forbidden: [
     {
@@ -79,6 +86,19 @@ module.exports = {
       severity: 'error',
       from: { pathNot: '^src/scene3d/scene3dContext\\.ts$' },
       to: { path: '^node_modules/(cesium|@cesium)/' },
+    },
+    {
+      name: 'scene3d-engine-stands-alone',
+      comment:
+        'The files that make up the 3D engine are released, unchanged, for other applications to '
+        + 'build into their own pages. There they have each other and the 3D library and nothing '
+        + 'else, so one import of a store, a translation or another scene module breaks every one '
+        + 'of those builds and none of ours. A file the engine really needs joins the set: add it '
+        + 'to scene3d-engine.files.json and name it in the notes of the next release. Type-only '
+        + 'imports count.',
+      severity: 'error',
+      from: { path: sceneEngineFiles },
+      to: { pathNot: [sceneEngineFiles, '^node_modules/(cesium|@cesium)/'] },
     },
     {
       name: 'pdfjs-only-in-the-pdf-module',
