@@ -22,7 +22,7 @@ const READY: ReadyInfo = {
   viewer: 'dankez-caveview',
   version: '2.5.28+test',
   build: {
-    release: 'v2.5.28-slx.13',
+    release: 'v2.5.28-slx.14',
     version: '2.5.28',
     commit: null,
     commitDate: null,
