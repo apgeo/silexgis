@@ -541,10 +541,13 @@ describe('run', () => {
     const r2 = join(scratch, 'q2.json');
     const env = envFor(dir);
     const first = spawn(process.execPath, [script, 'run', '--result', r1, '--', process.execPath, '-e', 'setTimeout(() => {}, 2500)'], { env });
+    // Listened for from the start: a process that ended before anybody listened is waited for for ever.
+    const firstEnded = new Promise((r) => first.on('exit', r));
     await until('the first run to hold the lock', () => readOwner(dir)?.pid === first.pid);
     const second = spawn(process.execPath, [script, 'run', '--result', r2, '--', process.execPath, '-e', 'process.exit(0)'], { env });
-    await new Promise((r) => first.on('exit', r));
-    await new Promise((r) => second.on('exit', r));
+    const secondEnded = new Promise((r) => second.on('exit', r));
+    await firstEnded;
+    await secondEnded;
     const v1 = JSON.parse(readFileSync(r1, 'utf8'));
     const v2 = JSON.parse(readFileSync(r2, 'utf8'));
     assert.ok(v2.startedAt >= v1.endedAt, 'the second started only once the first had finished');
