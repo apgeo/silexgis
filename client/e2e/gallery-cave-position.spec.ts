@@ -103,8 +103,16 @@ async function openGallery(page: Page, run: string) {
   await expect(page.getByRole('heading', { name: 'Photographs' })).toBeVisible({ timeout: 45_000 });
   const box = page.getByPlaceholder('Search captions and places');
   await box.fill(run);
+  // The list asked for again with the search in it is the page's own word that it has taken the
+  // search up. The address changes before that, and an editor opened in between is opened afresh
+  // when the page catches up, losing a row already started. The number of pictures cannot tell
+  // the two apart: the gallery may hold the same two before the search.
+  const searched = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/api/v1/photos') && new URL(r.url()).searchParams.has('filter'),
+  );
   await box.press('Enter');
   await expect(page).toHaveURL(/[?&]filter=/);
+  await searched;
   await expect(page.getByTestId('photo-tile')).toHaveCount(2, { timeout: 30_000 });
 }
 
