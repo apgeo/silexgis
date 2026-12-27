@@ -16,12 +16,12 @@ import {
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { basisSentence } from './basisSentence';
-import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, isSettledRefusal } from '../../api/client.ts';
 import { downloadFile, registryRegionsExportUrl } from '../../api/download.ts';
 import { useCaveTypes, useRegistryRegions, useRockTypes } from '../../api/hooks.ts';
 import type { RegistryRegionRow } from '../../api/hooks.ts';
+import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import {
   readRegistryRegionsFilter,
   registryRegionsQuery,
@@ -50,7 +50,7 @@ import {
 export default function RegistryRegionsPage() {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParamsAtOnce();
 
   const filter = useMemo(() => readRegistryRegionsFilter(searchParams), [searchParams]);
 

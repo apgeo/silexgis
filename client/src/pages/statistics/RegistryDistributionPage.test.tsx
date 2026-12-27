@@ -4,6 +4,7 @@ import { App, ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { lateRouter } from '../../testLateRouter.ts';
 
 import { ApiError } from '../../api/client.ts';
 import type { RegistryDistribution } from '../../api/hooks.ts';
@@ -212,5 +213,37 @@ describe('a failed read of the registry figures', () => {
 
     expect(await screen.findByText('Invented reason.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: i18n.t('common.retry') })).toBeNull();
+  });
+});
+
+describe('RegistryDistributionPage while the router is late', () => {
+  it('keeps the region asked for, and the words typed since, when another control is turned', () => {
+    distributionSpy.mockReturnValue({ data: answer(), isError: false, error: null });
+    const { LateRouter, written, arrive } = lateRouter('/statistics/distribution');
+    render(
+      <App>
+        <LateRouter>
+          <RegistryDistributionPage />
+        </LateRouter>
+      </App>,
+    );
+    const region = () => screen.getByTestId('registry-region');
+
+    fireEvent.change(region(), { target: { value: 'Apuseni' } });
+    fireEvent.keyDown(region(), { key: 'Enter', code: 'Enter', keyCode: 13 });
+    expect(written).toEqual(['/statistics/distribution?region=Apuseni']);
+
+    // Leaving the count of intervals for the scale asks two things in one press.
+    fireEvent.change(screen.getByTestId('registry-bins'), { target: { value: '25' } });
+    fireEvent.blur(screen.getByTestId('registry-bins'));
+    fireEvent.click(screen.getByText(i18n.t('registryStats.logCount')));
+
+    expect(new URLSearchParams(written.at(-1)!.split('?')[1]).get('region')).toBe('Apuseni');
+    expect(written.at(-1)).toContain('bins=25');
+    expect(written.at(-1)).toContain('scale=log');
+
+    fireEvent.change(region(), { target: { value: 'Apuseni, north' } });
+    arrive();
+    expect(region()).toHaveValue('Apuseni, north');
   });
 });

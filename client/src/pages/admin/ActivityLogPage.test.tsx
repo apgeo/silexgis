@@ -2,9 +2,10 @@
 import { App } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { lateRouter } from '../../testLateRouter.ts';
 
 /**
  * The activity log page: what it lists, how a click in a row narrows the list, what a summary row
@@ -141,5 +142,33 @@ describe('ActivityLogPage', () => {
     show();
 
     expect(await screen.findByTestId('activity-load-failed')).toBeTruthy();
+  });
+});
+
+describe('ActivityLogPage while the router is late', () => {
+  it('keeps the reference asked for, and the characters typed since, when another filter is set', async () => {
+    const { LateRouter, written, arrive } = lateRouter('/admin/activity');
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <LateRouter>
+          <App>
+            <ActivityLogPage />
+          </App>
+        </LateRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('ana.invented');
+    const reference = () => screen.getByPlaceholderText(t('activityLog.referencePlaceholder'));
+
+    fireEvent.change(reference(), { target: { value: '0af7' } });
+    fireEvent.keyDown(reference(), { key: 'Enter', code: 'Enter', keyCode: 13 });
+    expect(written).toEqual(['/admin/activity?reference=0af7']);
+    fireEvent.click(screen.getByText(t('activityLog.visitorsOnly')));
+    expect(written.at(-1)).toContain('reference=0af7');
+    expect(written.at(-1)).toContain('visitors=');
+
+    fireEvent.change(reference(), { target: { value: '0af76519' } });
+    arrive();
+    expect(reference()).toHaveValue('0af76519');
   });
 });

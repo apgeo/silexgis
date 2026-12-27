@@ -1,33 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState, type ReactNode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { createPath, Router, type Navigator, type To } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
+import { lateRouter } from '../testLateRouter.ts';
 import { useSearchParamsAtOnce } from './useSearchParamsAtOnce.ts';
 
 afterEach(cleanup);
 
 /** The hook under a router that takes an address up only when told to, as a busy browser does. */
 function late(start: string) {
-  const written: string[] = [];
-  let arrive = (_: string) => {};
-  const go = (to: To) => void written.push(typeof to === 'string' ? to : createPath(to));
-  const navigator: Navigator = { createHref: (to) => (typeof to === 'string' ? to : createPath(to)), go: () => {}, push: go, replace: go };
-  function Late({ children }: { children: ReactNode }) {
-    const [location, setLocation] = useState(start);
-    arrive = setLocation;
-    return (
-      <Router location={location} navigator={navigator}>
-        {children}
-      </Router>
-    );
-  }
-  const { result } = renderHook(() => useSearchParamsAtOnce(), { wrapper: Late });
+  const { LateRouter, written, arrive } = lateRouter(start);
+  const { result } = renderHook(() => useSearchParamsAtOnce(), { wrapper: LateRouter });
   return {
     written,
     now: () => result.current[0].toString(),
     write: (next: string) => act(() => result.current[1](new URLSearchParams(next), { replace: true })),
-    arrive: (address: string) => act(() => arrive(address)),
+    arrive,
   };
 }
 

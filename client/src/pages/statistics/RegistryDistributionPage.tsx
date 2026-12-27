@@ -22,7 +22,6 @@ import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { roundToSize } from '../../i18n/numberFormat.ts';
 import { basisSentence } from './basisSentence';
-import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, isSettledRefusal } from '../../api/client.ts';
 import { downloadFile, registryDistributionExportUrl } from '../../api/download.ts';
@@ -32,6 +31,7 @@ import {
   useRockTypes,
   type RegistryPercentileRow,
 } from '../../api/hooks.ts';
+import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import { RegistryDistributionChart } from '../../components/statistics/RegistryDistributionChart.tsx';
 import {
   distributionBars,
@@ -71,7 +71,7 @@ import {
 export default function RegistryDistributionPage() {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParamsAtOnce();
 
   const filter = useMemo(() => readRegistryDistributionFilter(searchParams), [searchParams]);
 

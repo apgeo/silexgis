@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { App as AntApp } from 'antd';
-import { createPath, MemoryRouter, Router, useLocation, type Navigator, type To } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import i18n from '../../i18n';
@@ -11,6 +10,7 @@ import { emptyDocument, withWhere } from '../../filters/document.ts';
 import type { FilterDocument, FilterNode } from '../../filters/types.ts';
 import { encodeFilter } from '../../filters/url.ts';
 import { expectEveryFieldNamed } from '../../testFieldNames.ts';
+import { lateRouter } from '../../testLateRouter.ts';
 
 const { photosSpy, editorSpy, savedFilters, extentCutShort, photosFailure, photoItems } = vi.hoisted(() => ({
   photosFailure: { current: undefined as unknown },
@@ -125,30 +125,17 @@ function show(entry = '/gallery') {
   );
 }
 
-/**
- * The gallery under a router that takes an address up only when told to, as a busy browser does: the
- * address bar has changed and the page is not drawn from it yet.
- */
+/** The gallery under a router that hands it an address only when told to. */
 function showUnderLateRouter() {
-  const written: string[] = [];
-  let arrive = (_: string) => {};
-  const go = (to: To) => void written.push(typeof to === 'string' ? to : createPath(to));
-  const navigator: Navigator = { createHref: (to) => (typeof to === 'string' ? to : createPath(to)), go: () => {}, push: go, replace: go };
-  function Late() {
-    const [location, setLocation] = useState('/gallery');
-    arrive = setLocation;
-    return (
-      <Router location={location} navigator={navigator}>
-        <GalleryPage />
-      </Router>
-    );
-  }
+  const { LateRouter, written, arrive } = lateRouter('/gallery');
   render(
     <AntApp>
-      <Late />
+      <LateRouter>
+        <GalleryPage />
+      </LateRouter>
     </AntApp>,
   );
-  return { written, arrive: () => act(() => arrive(written.at(-1)!)) };
+  return { written, arrive };
 }
 
 function search(text: string) {

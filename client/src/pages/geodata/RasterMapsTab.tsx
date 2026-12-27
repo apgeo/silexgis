@@ -32,7 +32,7 @@ import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.t
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, type NavigateOptions } from 'react-router-dom';
 import {
   useCan,
   usePipelineSlotByEntity,
@@ -101,17 +101,25 @@ interface EditFormValues {
   cavingGroupId?: string | null;
 }
 
+interface Props {
+  /**
+   * The address, as the page has it. The page mounts this tab the moment it is chosen, which can be
+   * before the router says so; reading the address here would be reading the tab before it.
+   */
+  searchParams: URLSearchParams;
+  onSearchParams: (next: URLSearchParams, options?: NavigateOptions) => void;
+}
+
 /**
  * Georeferenced raster maps: upload GeoTIFFs, map sheets in PDF or scanned maps, watch them processed,
  * place a sheet that carries no position of its own, manage, show on map.
  */
-export default function RasterMapsTab() {
+export default function RasterMapsTab({ searchParams, onSearchParams }: Props) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { message } = App.useApp();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [searchParams, setSearchParams] = useSearchParams();
   // The tab owns the conditions in the address while it is the active one (the page mounts it only
   // then), so a link to this tab carries them.
   const rasterFilter = useMemo(() => readWorldFilter(searchParams, RASTER_WORLD), [searchParams]);
@@ -258,7 +266,7 @@ export default function RasterMapsTab() {
         unreadableLink={rasterFilter.unreadableLink}
         refused={isError}
         onChange={(where, savedFilterId) => {
-          setSearchParams(writeWorldFilter(searchParams, RASTER_WORLD, { where, savedFilterId }), { replace: true });
+          onSearchParams(writeWorldFilter(searchParams, RASTER_WORLD, { where, savedFilterId }), { replace: true });
           setPage(1);
         }}
       />
