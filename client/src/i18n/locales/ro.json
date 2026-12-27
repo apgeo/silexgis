@@ -10043,6 +10043,7 @@
       "readAgain": "Citește din nou",
       "ready": "{{target}}: citit din publicarea {{number}} · {{people}} nume și {{sessions}} sesiuni",
       "readyNoNumber": "{{target}}: {{people}} nume și {{sessions}} sesiuni citite",
+      "mayIncludeOthers": "{{target}}: aceste cifre pot cuprinde și ridicări ale altor ținte, pentru că niciun model 3D publicat al acestei ținte nu a fost citit încă",
       "leftOut_one": "{{target}}: {{count}} sesiune a fost lăsată deoparte, pentru că ridicarea ei nu este în modelul 3D al acestei ținte",
       "leftOut": "{{target}}: {{count}} sesiuni au fost lăsate deoparte, pentru că ridicările lor nu sunt în modelul 3D al acestei ținte",
       "failed": "{{target}}: ultima citire nu a reușit — {{reason}} Ce s-a citit înainte rămâne.",
