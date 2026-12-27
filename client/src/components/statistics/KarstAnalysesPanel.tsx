@@ -346,7 +346,7 @@ function AnalysisRow({
             <KarstModelModal drawing={inModel.drawing} surveyModelId={inModel.surveyModelId} onClose={() => setInModel(null)} />
           </Suspense>
         )}
-        {listShown && <KarstCleanUpList caveId={caveId} analysis={analysis} />}
+        {listShown && <KarstCleanUpList caveId={caveId} analysis={analysis} surveyModelId={surveyModelId} />}
         {curveShown && result?.curve && <KarstAnalysisCurveChart kind={kind} curve={result.curve} />}
         {curveShown && result?.widthEstimate && result.heightEstimate && (
           <KarstVariogramChart width={result.widthEstimate.variogram} height={result.heightEstimate.variogram} />

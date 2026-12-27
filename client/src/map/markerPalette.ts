@@ -301,4 +301,6 @@ export const karstDrawingPalette = {
   casing: 'rgba(255, 255, 255, 0.85)',
   /** The same amounts over the 3D viewer's black, where the more is the brighter. */
   rampOnBlack: ['#6a55c9', '#a84fb0', '#dc5a80', '#f28350', '#f9b63a', '#fdf28c'],
+  /** The stations of a place worth checking: over the 3D viewer's black, and as writing on its grey plates. */
+  place: '#fdf28c',
 } as const;

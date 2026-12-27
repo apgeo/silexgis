@@ -288,7 +288,8 @@ niciodată printre mărimile măsurate, nici aici, nici în altă parte a aplica
 **Arată locurile** înșiră ce a găsit ultima analiză, după numele stațiilor. Sunt sugestii pentru cine
 întocmește topografia: nimic din ea nu se schimbă. Patru sau mai multe fundături de câte o viză în
 jurul unei stații trec drept vize probabile la pereți, deși și galeriile laterale scurte pot arăta la fel, iar între două stații apropiate poate fi foarte bine
-rocă.
+rocă. **Arată în 3D**, de lângă o pereche, deschide modelul 3D al topografiei în acel loc, cu amândouă stațiile
+marcate cu numele lor.
 
 Amândouă cer dreptul de a vedea unde se află peștera. Cine nu îl are vede doar cifrele întregii peșteri.
 

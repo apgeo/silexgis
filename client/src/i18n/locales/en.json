@@ -4158,7 +4158,9 @@
         "loops": "Loops that may close",
         "loopsHint": "A dead end near a station that is at least ten times as far through the passages.",
         "distance": "Apart (m)",
-        "first": "The first {{shown}} of {{all}}."
+        "first": "The first {{shown}} of {{all}}.",
+        "marked": "Both stations are marked on the model. Turn it to see how they lie to each other.",
+        "apart": "They are {{value}} m apart."
       }
     }
   },
