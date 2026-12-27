@@ -190,7 +190,8 @@ over for when it last asked. A dash means that nothing on this page stands in th
 the machine is there at all.
 
 **Administration → Builds and queue** shows the same machines in short: whether each is there and how many
-builds it holds.
+builds it holds. It also says how many build steps this server runs at once and, besides those, how many may
+wait for build workers or run on them at once: a step that waits for a machine keeps nothing on the server busy.
 
 ## What a build says
 

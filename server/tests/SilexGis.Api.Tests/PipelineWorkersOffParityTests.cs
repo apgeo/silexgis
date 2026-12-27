@@ -97,6 +97,7 @@ public sealed class PipelineWorkersOffParityTests(PostgresFixture postgres) : ID
 
         queue.GetProperty("runners").EnumerateArray().Select(r => r.GetProperty("name").GetString())
             .ShouldBe(["in-process", "therion-local"]);
+        queue.GetProperty("stepsElsewhere").ValueKind.ShouldBe(switchedOn ? JsonValueKind.Number : JsonValueKind.Null);
         status.GetProperty("compilerAvailable").GetBoolean().ShouldBeTrue();
 
         statements.Naming("pipeline_step_runs").ShouldNotBeEmpty("the statements of the builds were heard");

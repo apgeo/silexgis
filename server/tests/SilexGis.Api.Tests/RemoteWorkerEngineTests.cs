@@ -610,6 +610,8 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
         (line.GetProperty("name").GetString(), line.GetProperty("online").GetBoolean(), line.GetProperty("onDemand").GetBoolean(),
             line.GetProperty("holding").GetInt32(), line.GetProperty("maxConcurrent").GetInt32()).ShouldBe(("a box on the page", true, false, 1, 1));
         line.EnumerateObject().Count().ShouldBe(5);
+        (await QueueAsync()).GetProperty("stepsElsewhere").GetInt32()
+            .ShouldBe(PipelineStepWorker.MostElsewhere, "beside the one step this application runs at once");
         (await QueueAsync()).GetProperty("runners").EnumerateArray().Select(r => r.GetProperty("name").GetString()).ShouldNotContain("remote-worker");
 
         var folders = world.FoldersOf(task.AttemptId);

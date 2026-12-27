@@ -197,7 +197,9 @@ trecut când calculatorul a cerut ultima dată de lucru. O liniuță înseamnă 
 cale; dacă un calculator este sau nu acolo îți spune starea.
 
 **Administrare → Construiri și coadă** arată aceleași calculatoare pe scurt: dacă sunt acolo și câte
-construiri țin.
+construiri țin. Tot acolo scrie câți pași de construire rulează deodată pe acest server și, pe lângă aceștia,
+câți pot aștepta noduri de construire sau pot rula pe ele deodată: un pas care așteaptă un calculator nu ține
+ocupat nimic pe server.
 
 ## Ce spune o construire
 

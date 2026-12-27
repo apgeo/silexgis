@@ -12,7 +12,11 @@ namespace SilexGis.Api.Features.Pipelines;
 /// </summary>
 /// <param name="Enabled">Whether repository builds are offered; when not, the page says so and the rest is still answered.</param>
 /// <param name="Lanes">The queue's lanes, each with its counts.</param>
-/// <param name="StepWorkers">How many build steps this application runs at once.</param>
+/// <param name="StepWorkers">How many build steps this application runs at once on this server.</param>
+/// <param name="StepsElsewhere">
+/// How many more steps may wait for build machines, or run on them, without taking the place of one
+/// that runs here; null while steps run on this server alone.
+/// </param>
 /// <param name="RunningSteps">The build steps running now, by job.</param>
 /// <param name="RunningScanSteps">The steps scans are in now. Answered with repository builds switched off too: scans have nothing to do with them.</param>
 /// <param name="Compiler">The survey compiler and how it is confined.</param>
@@ -23,6 +27,7 @@ public sealed record PipelineQueueDto(
     bool Enabled,
     IReadOnlyList<PipelineLaneDto> Lanes,
     int StepWorkers,
+    int? StepsElsewhere,
     IReadOnlyList<PipelineRunningStepDto> RunningSteps,
     IReadOnlyList<PipelineRunningScanStepDto> RunningScanSteps,
     PipelineCompilerDto Compiler,
