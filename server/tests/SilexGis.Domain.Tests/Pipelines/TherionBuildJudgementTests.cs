@@ -100,11 +100,32 @@ public class TherionBuildJudgementTests
         TherionConfigText.LayoutScale(Layouts + exports).ShouldBe(scale);
 
     [Fact]
-    public void A_configuration_that_exports_maps_and_no_drawing_for_reading_gives_no_scale()
+    public void A_configuration_that_exports_backgrounds_alone_does_not_give_their_scale()
     {
-        TherionConfigText.LayoutScale(Layouts + "export map -fmt xvi -o back.xvi -layout sketching\n").ShouldBeNull();
-        TherionConfigText.LayoutScale(Layouts + "export model -o cave.lox\nexport map -o outline.kml\n").ShouldBeNull();
+        TherionConfigText.LayoutScale(Layouts + "export map -fmt xvi -o back.xvi -layout sketching\n").ShouldBe(500);
+        TherionConfigText.LayoutScale("layout sketching\n  scale 1 50\nendlayout\nexport map -fmt xvi -o back.xvi -layout sketching\n").ShouldBeNull();
     }
+
+    [Theory]
+    [InlineData("export map -fmt esri -o gis -layout print\n", 500)]
+    [InlineData("export map -o back.xvi -layout sketching\nexport map -o outline.kml -layout print\n", 500)]
+    [InlineData("export map -o outline.kml -layout print\nexport map -o back.xvi -layout print\n", 500)]
+    [InlineData("export map -o back.xvi -layout sketching\nexport map -o outline.kml\n", 500)]
+    [InlineData("export model -o cave.lox\nexport map -o outline.kml\n", 50)]
+    public void With_no_drawing_the_layout_of_map_data_gives_the_scale(string exports, int scale) =>
+        TherionConfigText.LayoutScale(Layouts + exports).ShouldBe(scale);
+
+    [Theory]
+    [InlineData("language ro\n", "ro")]
+    [InlineData("lang en_US # invented\n", "en_US")]
+    [InlineData("language sk\nsource cave.th\nlanguage \"es\"\r\n", "es")]
+    [InlineData("layout a\n  language ru\nendlayout\n", null)]
+    [InlineData("# language ro\n", null)]
+    [InlineData("language\n", null)]
+    [InlineData("language ro;export\n", null)]
+    [InlineData("source cave.th\n", null)]
+    public void The_language_a_configuration_sets_is_its_last_outside_a_block(string text, string? language) =>
+        TherionConfigText.Language(text).ShouldBe(language);
 
     [Fact]
     public void A_drawing_that_names_no_layout_does_not_take_a_sketching_backgrounds()

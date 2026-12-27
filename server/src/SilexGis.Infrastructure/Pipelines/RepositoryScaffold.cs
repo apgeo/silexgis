@@ -191,7 +191,11 @@ public static class RepositoryScaffold
             throw new InvalidOperationException("The planned configuration does not name its source once.");
         }
 
-        var config = planned.Remove(at, sourceLine.Length).TrimEnd('\n') + $"\n\n# the repository's configuration\ninput \"{copyRelative}\"\n";
+        // Therion gives a map the language set above its export, and the build's exports stand above
+        // the repository's configuration: the language it sets is said before them.
+        var language = TherionConfigText.Language(bytewise) is { } said ? $"language {said}\n" : "";
+        var config = planned.Remove(at, sourceLine.Length).Insert(at, language).TrimEnd('\n')
+            + $"\n\n# the repository's configuration\ninput \"{copyRelative}\"\n";
         var expected = TopodroidProjectScaffold.ExpectedOutputs(options);
         return new ScaffoldPreview(
             relative,
