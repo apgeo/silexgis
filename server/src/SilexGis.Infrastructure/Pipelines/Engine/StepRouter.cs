@@ -37,9 +37,9 @@ public sealed record StepRoute(
 /// <param name="Placement">Where its plan says it runs.</param>
 /// <param name="Attempt">The attempt, from 1.</param>
 /// <param name="PreviousFailureCode">
-/// How the attempt before it ended when a worker had it and failed it, or null. Never the code on
-/// that attempt's own row: a failure in passing leaves the row open, and the claim that opened this
-/// attempt has stamped it as lost, whatever it was.
+/// How the attempt before it ended when a worker had it and failed it, or null. Read from the task
+/// the worker had, not from that attempt's own row, which may say only that it was lost, or carry
+/// the worker's own code.
 /// </param>
 public sealed record StepRouteQuestion(WorkerTaskFacts Step, string Placement, int Attempt, string? PreviousFailureCode);
 

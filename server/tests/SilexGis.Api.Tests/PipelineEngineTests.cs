@@ -221,17 +221,16 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
     [Fact]
     public async Task A_reclaim_after_a_cancel_closes_the_old_attempt_lost_and_cancels_even_a_step_that_cannot_be_stopped()
     {
-        runner.Scripts["a"] = InMemoryScripts.Transient(1, InMemoryScripts.Succeed());
+        runner.Scripts["a"] = NeverAnswersAsync;
         await using var pipeline = await PipelineAsync(Linear(Stubborn));
         var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
 
-        // The fetch, then the step's first attempt, which fails in passing: its job is put back,
-        // not yet due, and the step stays running on the attempt left open.
-        while (await pipeline.Lane.TurnAsync(CancellationToken.None))
-        {
-        }
-
+        // The step's runner dies: its job is taken back, and the step stays running on the attempt left open.
+        await DieDuringAsync(pipeline, "a", 1);
         var before = (await pipeline.ReadAsync(runId)).Step("a");
+        await ExpireLeaseAsync(pipeline, (await pipeline.JobOfAsync(before.Id)).Id);
+        await pipeline.SweepAsync();
         before.Status.ShouldBe(PipelineStatus.Running);
         (await pipeline.JobOfAsync(before.Id)).Status.ShouldBe(ProcessingJobStatus.Queued);
         (await pipeline.CancelAsync(runId)).ShouldBeTrue();
@@ -244,6 +243,133 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
         run.Step("a").Status.ShouldBe(PipelineStatus.Cancelled);
         run.Step("a").Attempts.Select(a => a.Status).ShouldBe([PipelineAttemptStatus.Lost]);
         Dispatched().ShouldBe(["fetch", "a"]);
+    }
+
+    /// <summary>
+    /// An attempt that ended by itself is over: the next one waits for nothing, and the history has
+    /// the reason it gave. Set to a time no test would sit out, the settle would show itself.
+    /// </summary>
+    [Fact]
+    public async Task An_attempt_a_runner_handed_back_is_closed_with_its_own_code_and_the_next_opens_at_once()
+    {
+        runner.Scripts["a"] = InMemoryScripts.Transient(1, InMemoryScripts.Succeed(), code: "test.runner_away");
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        pipeline.Observer.FenceSettle = TimeSpan.FromHours(1);
+        var runId = await pipeline.StartAsync(Commit);
+        await TurnUntilNoneIsDueAsync(pipeline);
+
+        // Between the two the step is still under way, as the claim that comes expects to find it.
+        var between = (await pipeline.ReadAsync(runId)).Step("a");
+        between.Status.ShouldBe(PipelineStatus.Running);
+        var ended = between.Attempts.ShouldHaveSingleItem();
+        (ended.Status, ended.ErrorCode).ShouldBe((PipelineAttemptStatus.Failed, "test.runner_away"));
+        (await pipeline.JobOfAsync(between.Id)).Status.ShouldBe(ProcessingJobStatus.Queued);
+        (await WithDbAsync(pipeline, db => db.PipelineStepAttempts.AsNoTracking().Where(a => a.PipelineStepRunId == between.Id)
+            .Select(a => a.FinishedAt).SingleAsync())).ShouldNotBeNull();
+
+        await pipeline.DrainAsync().WaitAsync(TimeSpan.FromMinutes(1));
+        var run = await pipeline.ReadAsync(runId);
+        run.Status.ShouldBe(PipelineStatus.Succeeded);
+        run.Step("a").Attempts.Select(a => (a.Status, a.ErrorCode))
+            .ShouldBe([(PipelineAttemptStatus.Failed, "test.runner_away"), (PipelineAttemptStatus.Succeeded, null)]);
+    }
+
+    /// <summary>A runner that never said its step is over leaves the attempt open, whatever the engine was told.</summary>
+    [Fact]
+    public async Task An_attempt_that_did_not_end_by_itself_is_left_open_and_the_next_waits_for_it_to_settle()
+    {
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+
+        // Whether it started anything is not known.
+        runner.DispatchFails["a"] = new TimeoutException("The runner did not answer.");
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        runner.DispatchFails.Clear();
+        var left = (await pipeline.ReadAsync(runId)).Step("a");
+        (await pipeline.JobOfAsync(left.Id)).Status.ShouldBe(ProcessingJobStatus.Queued);
+        left.Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Running);
+
+        await pipeline.DrainAsync();
+        (await pipeline.ReadAsync(runId)).Step("a").Attempts.Select(a => (a.Status, a.ErrorCode))
+            .ShouldBe([(PipelineAttemptStatus.Lost, PipelineFailureSentences.StepLost), (PipelineAttemptStatus.Succeeded, null)]);
+
+        // And a host that stops while the step runs.
+        runner.Scripts["a"] = NeverAnswersAsync;
+        runner.Dispatched.Clear();
+        var second = await pipeline.StartAsync(OtherCommit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        await DieDuringAsync(pipeline, "a", 1);
+        (await pipeline.ReadAsync(second)).Step("a").Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Running);
+    }
+
+    [Fact]
+    public async Task A_late_runner_that_hands_its_attempt_back_closes_nothing()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.Scripts["a"] = async call =>
+        {
+            await release.Task;
+            throw new StepTransientException("test.runner_away", "The test runner says not now.");
+        };
+        await using var pipeline = await PipelineAsync(Linear(ConformanceSteps.Make));
+        var runId = await pipeline.StartAsync(Commit);
+        (await pipeline.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+        var late = pipeline.Lane.TurnAsync(CancellationToken.None);
+        await WhenDispatchedAsync("a", 1);
+        var stepId = (await pipeline.ReadAsync(runId)).Step("a").Id;
+        await pipeline.SetJobAsync((await pipeline.JobOfAsync(stepId)).Id, ProcessingJobStatus.Running, 2);
+        release.SetResult();
+        await late.WaitAsync(TimeSpan.FromSeconds(60));
+
+        (await pipeline.ReadAsync(runId)).Step("a").Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Running);
+        (await pipeline.JobOfAsync(stepId)).Status.ShouldBe(ProcessingJobStatus.Running, "it is another runner's by now");
+    }
+
+    /// <summary>Nobody works on a step that waits in the queue for its next attempt, so its build ends when it is stopped.</summary>
+    [Fact]
+    public async Task A_build_stopped_while_a_step_waits_for_its_next_attempt_ends_at_once_and_so_does_one_stopped_just_before()
+    {
+        runner.Scripts["a"] = InMemoryScripts.Transient(1, InMemoryScripts.Succeed());
+        await using var pipeline = await PipelineAsync(Linear(Stubborn));
+        var runId = await pipeline.StartAsync(Commit);
+        await TurnUntilNoneIsDueAsync(pipeline);
+        (await pipeline.ReadAsync(runId)).Step("a").Status.ShouldBe(PipelineStatus.Running);
+        (await pipeline.CancelAsync(runId)).ShouldBeTrue();
+        await EndedAsync(runId);
+
+        // Its job is still in the queue, and finds nothing to do.
+        await pipeline.DrainAsync();
+        await EndedAsync(runId);
+
+        // Asked to stop while the attempt was still under way: ended with the attempt.
+        var second = Guid.Empty;
+        runner.Scripts["a"] = async _ =>
+        {
+            (await pipeline.CancelAsync(second)).ShouldBeTrue();
+            throw new StepTransientException("test.not_now", "The test runner says not now.");
+        };
+        runner.Dispatched.Clear();
+        second = await pipeline.StartAsync(OtherCommit);
+        await TurnUntilNoneIsDueAsync(pipeline);
+        await EndedAsync(second);
+
+        async Task EndedAsync(Guid id)
+        {
+            var run = await pipeline.ReadAsync(id);
+            run.Status.ShouldBe(PipelineStatus.Cancelled);
+            run.Step("a").Status.ShouldBe(PipelineStatus.Cancelled);
+            run.Step("a").Attempts.ShouldHaveSingleItem().Status.ShouldBe(PipelineAttemptStatus.Failed);
+            Dispatched().ShouldBe(["fetch", "a"]);
+        }
+    }
+
+    /// <summary>Runs what is due, and nothing that waits for its next attempt.</summary>
+    private static async Task TurnUntilNoneIsDueAsync(QueuePipeline pipeline)
+    {
+        while (await pipeline.Lane.TurnAsync(CancellationToken.None))
+        {
+        }
     }
 
     [Fact]
@@ -259,8 +385,8 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
         run.ErrorCode.ShouldBe("test.runner_away");
         var step = run.Step("a");
         step.ErrorCode.ShouldBe("test.runner_away");
-        step.Attempts.Select(a => a.Status).ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Lost, PipelineAttemptStatus.Failed]);
-        step.Attempts[^1].ErrorCode.ShouldBe("test.runner_away");
+        step.Attempts.Select(a => (a.Status, a.ErrorCode))
+            .ShouldBe(Enumerable.Repeat((PipelineAttemptStatus.Failed, (string?)"test.runner_away"), JobRetry.MaxAttempts));
     }
 
     [Fact]

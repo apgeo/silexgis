@@ -258,8 +258,9 @@ public sealed partial class PipelineEngine(
     }
 
     /// <summary>
-    /// Asks a run to stop, in one transaction of its own: every queued step is cancelled at once, and
-    /// the run ends at once when nothing of it is running. False when the run has ended or is gone.
+    /// Asks a run to stop, in one transaction of its own: every step that is queued, or waits in the
+    /// queue for its next attempt, is cancelled at once, and the run ends at once when nothing of it is
+    /// running. False when the run has ended or is gone.
     /// </summary>
     public async Task<bool> RequestCancelAsync(Guid runId, Guid? by, CancellationToken ct)
     {
@@ -289,6 +290,18 @@ public sealed partial class PipelineEngine(
         {
             run.CancelRequestedAt = clock.GetUtcNow();
             run.CancelRequestedBy = by;
+            await db.SaveChangesAsync(ct);
+        }
+
+        // A running step whose attempt is closed was handed back to the queue: nobody works on it,
+        // and an attempt is opened only under the lock held here. Its job finds it ended.
+        var waiting = await db.PipelineStepRuns
+            .Where(s => s.PipelineRunId == runId && s.Status == PipelineStatus.Running
+                && db.PipelineStepAttempts.Any(a => a.PipelineStepRunId == s.Id && a.Attempt == s.Attempt && a.Status != PipelineAttemptStatus.Running))
+            .ToListAsync(ct);
+        if (waiting.Count > 0)
+        {
+            waiting.ForEach(s => MoveStep(s, PipelineStatus.Cancelled));
             await db.SaveChangesAsync(ct);
         }
 
@@ -510,6 +523,62 @@ public sealed partial class PipelineEngine(
 
         await db.SaveChangesAsync(ct);
         await AdvanceAsync(run.Id, finalAttempt: job.Attempts >= JobRetry.MaxAttempts, ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Closes an attempt that failed in passing and of which nothing runs any more, in one
+    /// transaction, behind the job's fence and under the run's lock, and only while the step is still
+    /// running on it. The step stays running, for the attempt the queue will open next — unless the run
+    /// was asked to stop, which nothing has to be waited for any more. False when nothing was written.
+    /// </summary>
+    /// <remarks>
+    /// A step that is running with its attempt closed is therefore one that waits in the queue, and
+    /// nothing else: the closing of an attempt that ends its step moves the step with it.
+    /// </remarks>
+    public async Task<bool> HandBackAsync(ProcessingJob job, OpenedAttempt opened, string code, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(opened);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (!await JobsSql.HoldIfStillOursAsync(db, job.Id, job.Attempts, ct) || !await PipelineRunsSql.LockAsync(db, opened.RunId, ct))
+        {
+            return false;
+        }
+
+        var run = await db.PipelineRuns.SingleAsync(r => r.Id == opened.RunId, ct);
+        var step = await db.PipelineStepRuns.SingleOrDefaultAsync(s => s.Id == opened.StepRunId, ct);
+        var attempt = await db.PipelineStepAttempts.SingleOrDefaultAsync(a => a.Id == opened.AttemptId, ct);
+        if (step is null || attempt is not { Status: PipelineAttemptStatus.Running }
+            || PipelineStates.IsTerminal(run.Status)
+            || step.Status != PipelineStatus.Running
+            || step.Attempt != opened.Attempt)
+        {
+            return false;
+        }
+
+        attempt.Status = PipelineAttemptStatus.Failed;
+        attempt.ErrorCode = code;
+        attempt.ErrorMessage = PipelineFailureSentences.For(code);
+        attempt.FinishedAt = clock.GetUtcNow();
+        if (workers.Value.Enabled)
+        {
+            // Its runner closed its task; one whose offer failed half-way may have left it standing.
+            await WorkerTasksSql.CloseOfStepAsync(db, step.Id, ct);
+        }
+
+        if (run.CancelRequestedAt is not null)
+        {
+            MoveStep(step, PipelineStatus.Cancelled);
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (run.CancelRequestedAt is not null)
+        {
+            await AdvanceAsync(run.Id, ct);
+        }
+
         await transaction.CommitAsync(ct);
         return true;
     }

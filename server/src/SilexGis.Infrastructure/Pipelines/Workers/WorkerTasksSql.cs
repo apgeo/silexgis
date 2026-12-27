@@ -463,7 +463,7 @@ public static class WorkerTasksSql
 
     /// <summary>
     /// How the attempt before <paramref name="attempt"/> of a step ended on a worker, as its task was
-    /// closed; null when it had none. The attempt's own row says only that it was lost.
+    /// closed; null when it had none.
     /// </summary>
     public static async Task<string?> PreviousClosingAsync(SilexGisDbContext db, Guid stepRunId, int attempt, CancellationToken ct)
     {

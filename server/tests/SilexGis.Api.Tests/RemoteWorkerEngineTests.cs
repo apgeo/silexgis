@@ -152,7 +152,8 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
         (await building).ShouldNotBeNull();
         var (_, compile) = await ReadAsync(runId);
         compile.Worker.ShouldBe("therion-local");
-        (await AttemptsAsync(compile.Id)).Select(a => a.Status).ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Succeeded]);
+        (await AttemptsAsync(compile.Id)).Select(a => (a.Status, a.ErrorCode)).ShouldBe(
+            [(PipelineAttemptStatus.Failed, PipelineFailureSentences.WorkerUnavailable), (PipelineAttemptStatus.Succeeded, null)]);
         (await TasksAsync(runId)).ShouldHaveSingleItem().ClosedAs.ShouldBe(WorkerTaskClosings.Unclaimed);
 
         // With no compiler of its own the installation asks again, until the queue tries no more.
@@ -180,7 +181,8 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
 
         var (_, compile) = await ReadAsync(runId);
         compile.Worker.ShouldBe("therion-local", "a worker that has just died is taken for one that is there, and is not asked again");
-        (await AttemptsAsync(compile.Id)).Count.ShouldBe(2);
+        (await AttemptsAsync(compile.Id)).Select(a => (a.Status, a.ErrorCode)).ShouldBe(
+            [(PipelineAttemptStatus.Failed, PipelineFailureSentences.WorkerLost), (PipelineAttemptStatus.Succeeded, null)]);
         (await TasksAsync(runId)).ShouldHaveSingleItem().ClosedAs.ShouldBe(WorkerTaskClosings.Expired);
         (await world.DbAsync(db => WorkerTasksSql.PreviousClosingAsync(db, compile.Id, 2, CancellationToken.None))).ShouldBe(WorkerTaskClosings.Expired);
         (await world.DbAsync(db => WorkerTasksSql.PreviousClosingAsync(db, compile.Id, 3, CancellationToken.None)))
@@ -359,8 +361,12 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
 
         var (_, compile) = await ReadAsync(runId);
         compile.Status.ShouldBe(PipelineStatus.Failed);
-        (await AttemptsAsync(compile.Id)).Select(a => a.Status)
-            .ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Lost, PipelineAttemptStatus.Failed]);
+        (await AttemptsAsync(compile.Id)).Select(a => (a.Status, a.ErrorCode)).ShouldBe(
+        [
+            (PipelineAttemptStatus.Failed, PipelineFailureSentences.WorkerUnavailable),
+            (PipelineAttemptStatus.Failed, PipelineFailureSentences.WorkerUnavailable),
+            (PipelineAttemptStatus.Failed, compile.ErrorCode),
+        ]);
         File.Exists(Path.Combine(world.FoldersOf(attemptId).Output, StepContract.ResultFile)).ShouldBeTrue("nothing of the folder is touched");
         (await world.TaskAsync(held.Id)).State.ShouldBe(PipelineWorkerTaskState.Reported);
         (await LogAsync(compile.Id)).ShouldContain(l => l.Content.Contains("its folder is kept"));
