@@ -212,6 +212,7 @@ ocupat nimic pe server.
 | *Niciun nod de construire al acestei instalări nu are voie să primească acest depozit…* | Peștera este protejată și niciun calculator nu are voie să primească peșteri protejate, sau persoana care răspunde de calculator nu are voie să vadă depozitul |
 | *Arhivată, necompilată: niciun nod de construire al acestei instalări nu are voie să primească acest depozit, iar acest server nu are un compilator de topografii.* | Același lucru, aflat înainte de a încerca compilarea. Îndreaptă-l, apoi apasă **Construiește acum** |
 | *Arhivată, necompilată: acest server nu are un compilator de topografii.* | Niciun calculator nu **poate** compila, deși serverul se bazează pe ele: programul calculatorului este prea vechi sau nu a declarat încă nimeni că rulează configurația livrată. Pagina spune care dintre ele. Îndreaptă lucrul acela, apoi apasă **Construiește acum** — SilexGIS nu se întoarce singur la acest commit |
+| *Nodurile de construire care puteau rula acest pas au fost retrase sau oprite, sau nu îl pot prelua așa cum sunt configurate acum…* | Când a început construirea era un calculator acolo, iar acum niciunul nu mai are voie să preia pasul. Pagina spune de ce, pentru fiecare calculator. Pornește unul, schimbă-i setările sau emite altul, apoi apasă **Rulează din nou** |
 | *Nodul de construire nu a putut rula pasul.* | Calculatorul a refuzat sau programul lui a dat greș. În **Jurnalul** pasului scrie ce a spus |
 
 Pe un server care are compilatorul lui, dai rar peste vreuna dintre ele: când niciun calculator nu poate

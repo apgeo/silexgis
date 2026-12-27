@@ -9155,6 +9155,7 @@
       "compiler_busy": "Compilatorul a fost ocupat prea mult timp. Construirea nu a început; pornește-o din nou mai târziu.",
       "worker_unavailable": "Niciun nod de construire nu a preluat pasul la timp.",
       "worker_lost": "Nodul de construire care rula pasul nu a mai răspuns.",
+      "no_worker_left": "Nodurile de construire care puteau rula acest pas au fost retrase sau oprite, sau nu îl pot prelua așa cum sunt configurate acum. Un administrator poate vedea de ce în pagina nodurilor de construire; construiește din nou după aceea.",
       "worker_not_trusted": "Niciun nod de construire al acestei instalări nu are voie să primească acest depozit; un administrator poate schimba asta, sau construirea poate rula pe compilatorul acestui server.",
       "worker_refused": "Nodul de construire nu a putut rula pasul.",
       "compile_unsettled": "Compilarea s-a încheiat, dar nu s-a putut confirma că tot ce a pornit s-a oprit, așa că nu s-a folosit nimic din ce a scris. Dosarul ei este păstrat pentru administrator.",

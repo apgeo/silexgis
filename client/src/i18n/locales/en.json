@@ -9155,6 +9155,7 @@
       "compiler_busy": "The compiler was busy for too long. The build was not started; run it again later.",
       "worker_unavailable": "No worker took the step in time.",
       "worker_lost": "The worker that ran the step stopped answering.",
+      "no_worker_left": "The build workers that could run this step were withdrawn or switched off, or may not take it as they are set up now. An administrator can see why on the build workers' page; build again after that.",
       "worker_not_trusted": "No worker of this installation may receive this repository; an administrator can change that, or the build can run on this server's own compiler.",
       "worker_refused": "The worker could not run the step.",
       "compile_unsettled": "The compile ended, but not everything it started could be confirmed stopped, so nothing it wrote was used. Its folder is kept for the administrator.",

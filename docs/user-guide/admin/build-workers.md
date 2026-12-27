@@ -204,6 +204,7 @@ wait for build workers or run on them at once: a step that waits for a machine k
 | *No worker of this installation may receive this repository…* | The cave is protected and no machine may have protected caves, or the person who answers for the machine may not see the repository |
 | *Archived, not compiled: no build worker of this installation may receive this repository, and this server has no survey compiler.* | The same, found out before the compile was tried. Put it right, then press **Build now** |
 | *Archived, not compiled: this server has no survey compiler.* | No machine **can** do it, although the server relies on them: the machine's program is too old, or nobody has said yet that it runs the shipped set-up. The page says which. Put it right, then press **Build now** — SilexGIS does not come back to this commit by itself |
+| *The build workers that could run this step were withdrawn or switched off, or may not take it as they are set up now…* | A machine was there when the build began, and none may take the step any more. The page says why for each machine. Switch one on, change its settings or issue another, then press **Run again** |
 | *The worker could not run the step.* | The machine refused, or its program failed. The step's **Log** has its words |
 
 On a server with a compiler of its own you rarely meet any of these: when no machine can take a build, the
