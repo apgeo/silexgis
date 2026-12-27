@@ -3,7 +3,6 @@ import { expect, type Page, type Response } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import { editorOfItsOwn, type Account } from './arrange.ts';
 import {
-  centreOnDemoCave,
   deleteFeature,
   gotoRoute,
   login,
@@ -11,6 +10,7 @@ import {
   registryRow,
   paletteEntry,
   confirmOk,
+  overDemoCaveCluster,
   ownMapPoint,
 } from './helpers.ts';
 
@@ -29,25 +29,11 @@ test.describe.configure({ mode: 'default' });
 test('cluster click lists its member entrances in the panel', async ({ page }) => {
   await login(page);
 
-  // Centre on the demo cave from the feature list. Search results deliberately carry no
-  // coordinates, so picking one opens the record rather than moving the map — "show on
-  // map" is the action that centres it.
-  await centreOnDemoCave(page);
-
-  // Get below the clustering threshold BEFORE clicking anything. Interleaving the two
-  // cannot work: a click that lands on a single entrance selects it, and selecting one
-  // flies the map back to zoom 15 — so a loop that zooms out and clicks in the same
-  // breath undoes its own progress and never reaches a cluster. "Show on map" fits a
-  // point, which lands at max zoom, so come down far enough to be sure.
-  const canvas = page.locator('.map-canvas');
-  for (let i = 0; i < 12; i++) {
-    await page.locator('.ol-zoom-out').click();
-  }
-
-  // Now only the click is retried — for the zoom animation and the debounced bbox
-  // loader, which settle at their own pace.
+  const cluster = await overDemoCaveCluster(page);
+  // Only the click is retried, for the frame between the server's answer arriving and the map
+  // having drawn it.
   await expect(async () => {
-    await canvas.click();
+    await page.mouse.click(cluster.x, cluster.y);
     await expect(page.getByText(/entrances in this area/)).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 
@@ -258,8 +244,15 @@ test('map context menu: typed add-here, cave placement and coordinate copy', asy
   // Right-click opens the typed add menu; picking a point type places it there.
   await canvas.click({ button: 'right', position: { x: 430, y: 250 } });
   await expect(page.getByText('Copy coordinates')).toBeVisible();
-  await page.getByText('Add feature').hover();
-  await page.getByRole('menuitem', { name: 'Sinkhole / Doline' }).click();
+  // The list of types stands open only while the pointer is over its door, and a menu still opening
+  // can slide the door out from under a pointer that does not move: the list then closes for good.
+  // So the pointer comes back to the door, from beside it, until the list is there to pick from.
+  const sinkhole = page.getByRole('menuitem', { name: 'Sinkhole / Doline' });
+  await expect(async () => {
+    await page.getByText('Copy coordinates').hover();
+    await page.getByText('Add feature').hover();
+    await sinkhole.click({ timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
 
   // Picking closes the menu entirely (its layers would sit above the dialog).
   await expect(page.getByRole('menuitem', { name: 'Sinkhole / Doline' })).toBeHidden();
