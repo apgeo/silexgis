@@ -63,6 +63,7 @@ export function usePipelineStatus() {
  * installation offers repository builds.
  */
 export function usePipelineProjects(caveId: string, enabled: boolean) {
+  const going = useCaveIsGoing(caveId);
   return useQuery({
     queryKey: queryKeys.pipelineProjects(caveId),
     queryFn: async () => {
@@ -75,7 +76,8 @@ export function usePipelineProjects(caveId: string, enabled: boolean) {
         throw error;
       }
     },
-    enabled,
+    // Its asker waits for what the installation offers, whose answer may come after the cave was deleted.
+    enabled: enabled && !going,
     // Asked again while a publication is queued or under way, so the card sees it end.
     refetchInterval: (query) => (query.state.data?.some((project) => project.applying != null) ? PIPELINE_PUBLICATION_POLL_MS : false),
   });

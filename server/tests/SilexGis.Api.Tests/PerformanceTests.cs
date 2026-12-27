@@ -323,6 +323,7 @@ public sealed class PerformanceTests : IAsyncLifetime, IDisposable, IClassFixtur
 
         await AssertEntranceLayerPlansAsync(ownerId, strangerId);
         await AssertReaderPlansAsync(memberId);
+        await AssertCountryLayersAsync(ownerId, memberId, strangerId);
         await AssertUnnarrowedFeatureReadPlansAsync(memberId);
         await AssertSurveySubstratePlansAsync(strangerId);
         await AssertProximityPlanAsync(strangerId);
@@ -1079,11 +1080,112 @@ public sealed class PerformanceTests : IAsyncLifetime, IDisposable, IClassFixtur
             "SELECT id FROM feature_types WHERE code = @code", new { code = FeatureTypeSeeds.Sinkhole });
         var (totalsSql, totalsParameters) = KarstIndexWindowSql.BuildTotals(
             ctx, areaIds, sinkholeTypeId, toleranceDegrees: 360d / (256d * 128d));
-        var totals = await ExplainAsync(connection, totalsParameters, "member karst index totals", totalsSql);
+        var totals = await ExplainAsync(
+            connection, totalsParameters, "member karst index totals", totalsSql, KarstIndexWindowSql.TotalsSettings);
         totals.ShouldContain("ix_features_ancestor_ids", Case.Insensitive,
             "karst index totals: an area's contents must be found through the ancestor-array index");
         totals.ShouldNotContain("Seq Scan on features", Case.Insensitive,
             "karst index totals: no area may scan the whole feature table for its contents");
+        await AssertPlannedAsSentAsync(
+            connection, totalsParameters, "member karst index totals", totalsSql, KarstIndexWindowSql.TotalsSettings);
+    }
+
+    /// <summary>
+    /// The statements behind the two country-wide layers that are neither clustered nor cut to a
+    /// page — the cross-kind feature layer and the karst index — are sent without compilation, and
+    /// answer every caller with the same rows as the bare statements do.
+    /// </summary>
+    /// <remarks>
+    /// The rows are compared for the owner, a member who reads through a grant and a viewer who
+    /// reads through visibility alone, because the access checks are the part of each statement the
+    /// setting makes run differently. A share of the seeded rows is protected while they are
+    /// compared: which protected row is in a window is decided by one of these statements.
+    /// </remarks>
+    private async Task AssertCountryLayersAsync(Guid ownerId, Guid memberId, Guid strangerId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var connection = db.Database.GetDbConnection();
+        var country = new Bbox(19.9, 43.5, 29.1, 48.1);
+        var areaTypeIds = (await connection.QueryAsync<long>(
+            "SELECT id FROM feature_types WHERE code = ANY(@codes)",
+            new { codes = new[] { FeatureTypeSeeds.KarstArea, FeatureTypeSeeds.Massif, FeatureTypeSeeds.Hill } })).ToArray();
+        var sinkholeTypeId = await connection.QuerySingleAsync<long>(
+            "SELECT id FROM feature_types WHERE code = @code", new { code = FeatureTypeSeeds.Sinkhole });
+
+        // Written and undone rather than wrapped in a transaction: inside one the settings are left out,
+        // and the two answers compared below would both be the bare statement's.
+        const string protect = """
+            UPDATE features SET location_protected = @on AND kind = 1, is_protected_effective = @on
+            WHERE owner_user_id = @owner AND ancestor_ids && ARRAY(
+                SELECT c.id FROM features c
+                WHERE c.owner_user_id = @owner AND c.kind = 1 AND c.name LIKE 'Perf Cave %00')
+            """;
+        (await connection.ExecuteAsync(protect, new { on = true, owner = ownerId })).ShouldBeGreaterThan(EntrancesPerCave);
+        try
+        {
+            foreach (var (caller, userId) in new[] { ("owner", ownerId), ("member", memberId), ("stranger", strangerId) })
+            {
+                var ctx = await AccessContextResolver.ResolveAsync(db, userId);
+                IQueryable<FeatureLayerRow> Layer(IReadOnlyCollection<Guid> members) => MapEndpoints.FeatureLayerQuery(
+                    db, db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers),
+                    country, members, [FeatureKind.CaveEntrance],
+                    featureTypeId: null, category: null, tag: null, maxPoints: 10000);
+
+                var (membersSql, membersParameters) = WindowMembershipSql.Build(
+                    ctx, country.West, country.South, country.East, country.North, 5000d, [FeatureKind.CaveEntrance]);
+                var bareMembers = (await connection.QueryAsync<Guid>(membersSql, membersParameters)).ToList();
+                var areaIds = (await KarstIndexWindowSql.AreasAsync(
+                    db, ctx, country.West, country.South, country.East, country.North, areaTypeIds, [], 1000,
+                    CancellationToken.None)).Select(a => a.Id).ToArray();
+                var (totalsSql, totalsParameters) = KarstIndexWindowSql.BuildTotals(ctx, areaIds, sinkholeTypeId, 0.01);
+                var bareTotals = (await connection.QueryAsync<KarstIndexTotalsRow>(totalsSql, totalsParameters)).ToList();
+                var bareLayer = (await Layer(bareMembers).ToListAsync()).Select(r => (r.Id, r.Name, r.IsProtectedEffective)).ToList();
+
+                var sentMembers = await WindowMembershipSql.ProtectedMembersAsync(
+                    db, ctx, country.West, country.South, country.East, country.North, 5000d,
+                    [FeatureKind.CaveEntrance], CancellationToken.None);
+                var sentTotals = await KarstIndexWindowSql.TotalsAsync(
+                    db, ctx, areaIds, sinkholeTypeId, 0.01, CancellationToken.None);
+                List<(Guid, string?, bool)> sentLayer;
+                await using (await PlannerSql.WithoutJitAsync(db.Database, CancellationToken.None))
+                {
+                    sentLayer = [.. (await Layer(sentMembers).ToListAsync()).Select(r => (r.Id, r.Name, r.IsProtectedEffective))];
+                }
+
+                output.WriteLine(
+                    $"country layers, as the {caller}: {sentMembers.Count} protected members, {sentLayer.Count} layer rows, "
+                    + $"{areaIds.Length} areas holding {sentTotals.Sum(t => t.DepressionCount)} sinkholes");
+                sentMembers.Order().ShouldBe(bareMembers.Order(), $"{caller}: the protected members of the country");
+                sentLayer.ShouldBe(bareLayer, $"{caller}: the capped feature layer over the country");
+                sentTotals.ShouldBe(bareTotals, $"{caller}: what the areas of the country add up to");
+                sentTotals.Sum(t => t.DepressionCount).ShouldBePositive($"{caller}: the areas must hold something to add up");
+                sentMembers.ShouldNotBeEmpty($"{caller}: some of the protected entrances must be in the window");
+                sentLayer.Count.ShouldBe(10000, $"{caller}: the window must hold more rows than the layer returns");
+
+                if (userId != memberId)
+                {
+                    continue;
+                }
+
+                await AssertPlannedAsSentAsync(
+                    connection, membersParameters, "member country window entrances", membersSql, WindowMembershipSql.Settings);
+                var bare = await ExplainEfAsync(Layer(bareMembers), "member features layer (country), bare");
+                bare.ShouldContain("JIT:", Case.Sensitive,
+                    "member features layer (country): the control — without the read scope the planner must compile "
+                    + "this statement, or the check below passes for a reason that is not the setting");
+                await using (await PlannerSql.WithoutJitAsync(db.Database, CancellationToken.None))
+                {
+                    var sent = await ExplainEfAsync(Layer(bareMembers), "member features layer (country), as sent");
+                    sent.ShouldNotContain("JIT:", Case.Sensitive,
+                        "member features layer (country): the statement must be planned without JIT compilation as it is sent");
+                }
+            }
+        }
+        finally
+        {
+            await connection.ExecuteAsync(protect, new { on = false, owner = ownerId });
+        }
     }
 
     /// <summary>

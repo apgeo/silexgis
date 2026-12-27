@@ -76,6 +76,50 @@ public sealed class HostedLinkTests(PostgresFixture postgres) : IAsyncLifetime, 
         (await world.LevelAsync(repository, "owner")).ShouldBe(GitCollaboration.Write);
     }
 
+    [Theory]
+    [InlineData(nameof(IGitServer.CreateRepositoryAsync))]
+    [InlineData(nameof(IGitServer.SetBranchRuleAsync))]
+    public async Task A_run_that_falls_between_the_repository_and_its_link_leaves_both_alone(string after)
+    {
+        // Making a git account queues a run, and whoever has just made one links a repository next.
+        await world.GitAccountAsync("owner");
+        var cave = await world.Rights.CreateCaveAsync();
+        var repository = world.Unique("between");
+        world.Server.Meanwhile[after] = world.SyncAsync;
+
+        await world.HostedLinkAsync(cave, repository);
+
+        world.Server.Meanwhile.ShouldBeEmpty("the run fell where it was meant to");
+        (await world.Server.RepositoryAsync(repository, None)).Archived.ShouldBeFalse("an archived repository refuses the first push");
+        (await world.LevelAsync(repository, "owner")).ShouldBe(GitCollaboration.Write);
+        (await world.PushersAsync(repository)).ShouldNotBeNull().Count.ShouldBe(1);
+        var row = await world.DbAsync(db => db.GitHostedRepositories.AsNoTracking().SingleAsync(r => r.Name == repository));
+        row.State.ShouldBe(GitHostedRepositoryState.Active);
+        row.RemoteId.ShouldNotBeNull("the number is saved with the link");
+    }
+
+    [Fact]
+    public async Task A_repository_left_without_its_link_is_closed_once_no_request_can_still_be_making_it()
+    {
+        await world.SyncAsync(); // the server is empty, so it is taken as this installation's own
+        var repository = world.Unique("left-over");
+        await world.Server.CreateRepositoryAsync(repository, "main", None);
+        await world.DbAsync(async db =>
+        {
+            db.GitHostedRepositories.Add(new GitHostedRepository { Name = repository, Generation = 1 });
+            await db.SaveChangesAsync();
+        });
+
+        await world.SyncAsync();
+        (await world.Server.RepositoryAsync(repository, None)).Archived.ShouldBeFalse();
+
+        var longAgo = DateTimeOffset.UtcNow - GitServerAccessSync.BeingMadeFor - TimeSpan.FromMinutes(1);
+        await world.DbAsync(db => db.GitHostedRepositories
+            .Where(r => r.Name == repository).ExecuteUpdateAsync(s => s.SetProperty(r => r.CreatedAt, longAgo)));
+        await world.SyncAsync();
+        (await world.Server.RepositoryAsync(repository, None)).Archived.ShouldBeTrue();
+    }
+
     [Fact]
     public async Task A_maker_the_server_could_not_let_in_at_once_is_let_in_by_the_run()
     {

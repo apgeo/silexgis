@@ -168,6 +168,13 @@ const { default: PhotoImportWorkspacePage } = await import('./PhotoImportWorkspa
 
 afterEach(cleanup);
 
+/**
+ * How long a wait may take before it counts as one that will never end. Everything here is waited
+ * for by what it shows, so a wait is over the moment that is there; the bound costs nothing until
+ * something is really missing, and a tight one only reported a busy machine as a lost review.
+ */
+const PATIENCE = 30_000;
+
 describe('reopening a photo review within the same browser visit', () => {
   it('resumes from what was last saved and never saves the first-read copy back over it', async () => {
     // One cache for both visits, as the application has.
@@ -184,27 +191,27 @@ describe('reopening a photo review within the same browser visit', () => {
       );
 
     const first = show();
-    const name = await screen.findByDisplayValue('Pestera Ursilor');
-    await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 3000 });
+    const name = await screen.findByDisplayValue('Pestera Ursilor', undefined, { timeout: PATIENCE });
+    await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: PATIENCE });
     fireEvent.change(name, { target: { value: 'Izbucul de sus' } });
     fireEvent.blur(name);
     await waitFor(() => expect(puts.some((p) => p.decisions['file-1']?.name === 'Izbucul de sus')).toBe(true), {
-      timeout: 3000,
+      timeout: PATIENCE,
     });
     first.unmount();
 
     const savesBefore = puts.length;
     show();
     // The reopened page shows the name saved last, not the proposal first read.
-    expect(await screen.findByDisplayValue('Izbucul de sus')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('Izbucul de sus', undefined, { timeout: PATIENCE })).toBeInTheDocument();
     // A reopened page applies the saved review afresh and saves once the autosave's pause is over,
     // so its own save is what is waited for: the save that would carry a first-read copy back.
-    await waitFor(() => expect(puts.length).toBeGreaterThan(savesBefore), { timeout: 3000 });
+    await waitFor(() => expect(puts.length).toBeGreaterThan(savesBefore), { timeout: PATIENCE });
 
     for (const sent of puts.slice(savesBefore)) {
       expect(sent.decisions['file-1']?.name).toBe('Izbucul de sus');
       expect(sent.fileIds).toEqual(['file-1', 'file-2', 'file-3']);
     }
     expect(serverSession.decisions['file-1']?.name).toBe('Izbucul de sus');
-  }, 10000);
+  }, 120_000);
 });

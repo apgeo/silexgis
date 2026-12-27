@@ -2,19 +2,18 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './consoleGuard.ts';
 import {
-  deleteFeature, gotoRoute, login, longPressMap, mapAddress, overlayTreeNode, pixelOnMap, tapMap,
+  deleteFeature, gotoRoute, login, longPressMap, mapAddress, overDemoCaveCluster, overlayTreeNode, tapMap,
 } from './helpers.ts';
-
-// Where the demonstration data puts the main entrance of Peștera Demo Mare.
-const DEMO_CAVE_ENTRANCE = { lat: 45.5312, lon: 25.4472 };
-// Far enough back that the server aggregates: it hands the map clusters below zoom eleven, in
-// cells some fifty kilometres across at this one, which holds every demonstration cave near here.
-const CLUSTERED_ZOOM = 7;
 
 // Runs in the `mobile-android` project only (Pixel 7, 412x915, touch). These cover the
 // phone layout — the docks-as-drawers swap and the chrome that has to step aside at this
 // width — and full editing by finger, which is the point of the phone support rather than
 // a nice-to-have: every tool a cursor has must be reachable without one.
+
+// Out at sea, a long way from the demonstration data. The specs for a wide screen save shapes on the
+// map as it opens and select them again by clicking where they drew them; a phone's map opens on the
+// same place, so what is saved here in the middle of it lay under one of those clicks.
+const MAP_OF_ITS_OWN = { lat: 43.5, lon: 31, zoom: 8 };
 
 /** Arms drawing for a feature type through the palette, the way a thumb reaches it. */
 async function armType(page: Page, typeName: string) {
@@ -51,34 +50,8 @@ test('docks become drawers, and the details drawer opens when something is picke
   await expect(page.getByText('Base layers')).toBeHidden();
 
   // Stand back over the demo cave, to where the server hands the map clusters instead of single
-  // entrances — by address, so the camera is known exactly, and the cluster is then found from
-  // what the server said it drew. It used to be taken to be under the middle of the screen, which
-  // held only while the demonstration caves were alone out there: the day another spec left a
-  // cave eleven kilometres off, the cluster's centre moved and the middle of the screen was a
-  // different cave.
-  const camera = { ...DEMO_CAVE_ENTRANCE, zoom: CLUSTERED_ZOOM };
-  const answered = page.waitForResponse((response) => {
-    const url = new URL(response.url());
-    return (
-      url.pathname === '/api/v1/map/cave-entrances' &&
-      url.searchParams.get('zoom') === String(CLUSTERED_ZOOM) &&
-      response.ok()
-    );
-  });
-  await gotoRoute(page, mapAddress(camera));
-  const drawn = (await (await answered).json()) as {
-    features: { properties: { cluster?: boolean }; geometry: { coordinates: [number, number] } }[];
-  };
-  const clusters = drawn.features
-    .filter((feature) => feature.properties.cluster === true)
-    .map((feature) => ({ lon: feature.geometry.coordinates[0], lat: feature.geometry.coordinates[1] }));
-  expect(clusters.length, 'the map should be handed clusters at this zoom').toBeGreaterThan(0);
-  // The cave's own cluster is the nearest one: a cluster stands at the middle of its members, and
-  // every member of this one is within a few pixels of the cave at this zoom.
-  const off = (place: { lon: number; lat: number }) =>
-    Math.hypot(place.lon - camera.lon, place.lat - camera.lat);
-  const cluster = clusters.reduce((nearest, place) => (off(place) < off(nearest) ? place : nearest));
-  const spot = await pixelOnMap(page, camera, cluster.lat, cluster.lon);
+  // entrances.
+  const spot = await overDemoCaveCluster(page);
 
   // Picking on the map opens the details drawer by itself: with no dock on screen, a
   // selection would otherwise appear to do nothing at all. Only the tap is retried, for the
@@ -189,6 +162,7 @@ test('the app declares itself installable, with icons that exist', async ({ page
 test('a point feature is placed by long-pressing the map', async ({ page }) => {
   const featureName = `E2E Touch Point ${Date.now()}`;
   await login(page);
+  await gotoRoute(page, mapAddress(MAP_OF_ITS_OWN));
 
   // Long-press is the phone's right-click, and the only way to place a point exactly:
   // the feature lands where the finger pressed, not where a fat tap was guessed to be.
@@ -214,6 +188,7 @@ test('a point feature is placed by long-pressing the map', async ({ page }) => {
 test('a line is drawn, corrected and finished entirely by finger', async ({ page }) => {
   const featureName = `E2E Touch Line ${Date.now()}`;
   await login(page);
+  await gotoRoute(page, mapAddress(MAP_OF_ITS_OWN));
 
   await armType(page, 'Fracture line / Fault');
   const sketchBar = page.getByTestId('map-sketch-bar');
@@ -249,6 +224,11 @@ test('a line is drawn, corrected and finished entirely by finger', async ({ page
   // Desktop deletes vertices with alt-click, which needs a keyboard the phone has not got.
   await page.getByTestId('edit-tool-strip').getByRole('button', { name: /^Modify/ }).click();
   await tapMap(page, 200, 380);
+  // At a person's pace: the map waits a quarter of a second for a second tap before it makes a click
+  // of the first. Touching the vertex took hold of the line and must not then open it as well: the
+  // details sheet that opening brings up covers both Delete vertex and Save.
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole('heading', { name: featureName })).toHaveCount(0);
   await page.getByTestId('map-sketch-bar').getByTestId('sketch-delete-vertex').click();
 
   // The deletion is an ordinary pending geometry edit, so Save comes back to life for it.

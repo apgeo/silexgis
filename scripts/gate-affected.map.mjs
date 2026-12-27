@@ -400,8 +400,12 @@ export const groups = {
     'FeatureListFilterTests', 'CaveWindowEntranceTests',
   ],
   // With the smoke test because it asks the same kind of question one step earlier: not whether
-  // the application answers, but whether each test was given the application its mode promises.
-  about: ['ApiSmokeTests', 'ResponseCompressionTests', 'TestClassDisposalTests', 'TestModeTests'],
+  // the application answers, but whether each test was given the application its mode promises —
+  // and, for the lost-update tests, the race they mean to be in.
+  about: [
+    'ApiSmokeTests', 'ResponseCompressionTests', 'TestClassDisposalTests', 'TestModeTests',
+    'AnotherWriterFirstTests',
+  ],
   // How a database the old migration chain built is moved onto the baseline; a change to
   // persistence or the migrations selects the whole suite anyway, so this group only names it.
   migrationBaseline: [
@@ -990,14 +994,27 @@ export const full = [
   'server/SilexGis.slnx',
 ];
 
-// Guards that walk the whole endpoint table rather than one slice's routes: a route mapped (or a
-// validator added) in any feature answers to them the day it changes, not on the next whole run.
-// A slice's own group cannot carry them, because the slice that breaks the rule is never the
-// slice the guard is filed under.
-export const routeTableWalks = {
-  triggers: ['server/src/SilexGis.Api/Features/'],
-  classes: ['AnonymousSurfaceTests', 'EnumBindingTests', 'RequestValidationCoverageTests'],
-};
+// Guards that look at the whole of something rather than at one slice's part of it — the endpoint
+// table, the settings and the documents that name them, a vocabulary, the test sources themselves.
+// The change that breaks such a rule is never made in the area the guard is filed under, so a
+// targeted run that went by area alone was green over changes that turned the whole run red. Every
+// selection that runs anything therefore runs all of them.
+//
+// Only cheap ones belong here: they are paid by every targeted run. Beside their groups, not
+// instead of them.
+export const guards = [
+  // The endpoint table: who reaches it with no account or with an access key, what it validates,
+  // how it refuses a value outside a closed list, and what the activity log calls it.
+  'AccessKeySurfaceTests', 'ActivityClassificationTests', 'AnonymousSurfaceTests',
+  'EnumBindingTests', 'RequestValidationCoverageTests',
+  // What has to be written down where somebody else reads it.
+  'ContractManifestTests', 'OptionsDocumentationTests', 'PublishedReadRefusalDocumentationTests',
+  'WorkerOptionsDocumentationTests',
+  // A kind added to a vocabulary without the two halves that make it usable.
+  'NotificationTargetKindCoverageTests',
+  // How the test classes are written.
+  'TestClassDisposalTests',
+];
 
 // The access walk and location protection are asserted suite-wide, not slice-wide: a change
 // to the rules they implement must answer to every class that asserts a denial or an

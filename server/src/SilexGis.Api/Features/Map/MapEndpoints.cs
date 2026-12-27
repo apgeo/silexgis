@@ -964,19 +964,27 @@ public static class MapEndpoints
         var protectedMembers = await WindowMembershipSql.ProtectedMembersAsync(
             db, ctx, box.West, box.South, box.East, box.North,
             accessOptions.Value.LocationGridMeters, kindFilter, ct);
-        var rows = await FeatureLayerQuery(
-                db,
-                FilteredReadable(
-                    db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers),
-                    narrowing.Narrowing!),
-                box,
-                protectedMembers,
-                kindFilter,
-                featureTypeId,
-                categoryFilter,
-                tag: null,
-                mapOptions.Value.MaxPoints)
-            .ToListAsync(ct);
+        // The cap orders every match before it truncates, so over a wide window each readable row is
+        // visited and its ancestors probed. The planner prices that high enough to compile the
+        // statement, which for a reader who owns none of the rows cost more than the probes did.
+        List<FeatureLayerRow> rows;
+        await using (await PlannerSql.WithoutJitAsync(db.Database, ct))
+        {
+            rows = await FeatureLayerQuery(
+                    db,
+                    FilteredReadable(
+                        db.Features.AsNoTracking().VisibleTo(ctx, db.Features, db.FeatureSetMembers),
+                        narrowing.Narrowing!),
+                    box,
+                    protectedMembers,
+                    kindFilter,
+                    featureTypeId,
+                    categoryFilter,
+                    tag: null,
+                    mapOptions.Value.MaxPoints)
+                .ToListAsync(ct);
+        }
+
         if (rows.Count == 0)
         {
             return TypedResults.Ok(FeatureCollection.Of([]));

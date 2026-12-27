@@ -27,6 +27,12 @@ public sealed class WorkerHeldClaims
         return null;
     }
 
+    /// <summary>
+    /// How many places the worker holds now. To look with: <see cref="TryHold"/> takes the place it
+    /// asks about, and a claim that comes in that moment is sent away.
+    /// </summary>
+    public int HeldBy(Guid workerId) => held.GetValueOrDefault(workerId);
+
     private void GiveBack(Guid workerId)
     {
         // The entry goes with its last claim, unless another came between the two.

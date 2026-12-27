@@ -65,6 +65,17 @@ public sealed record KarstIndexTotalsRow(
 public static class KarstIndexWindowSql
 {
     /// <summary>
+    /// The planner settings the totals are sent under: not compiled. The statement probes the
+    /// ancestors of every row inside every area for the visibility cascade and is priced far above
+    /// what it costs to run, so compiling it was time added to every request and won back by none.
+    /// </summary>
+    /// <remarks>
+    /// Bitmap scans stay on: the contents of an area are found through the inverted index on the
+    /// ancestor array, and such an index can be read no other way.
+    /// </remarks>
+    public static readonly IReadOnlyList<string> TotalsSettings = [PlannerSql.WithoutJit];
+
+    /// <summary>
     /// The readable outlines of the given types in the window by the membership rule, in id order,
     /// at most <paramref name="limit"/> of them.
     /// </summary>
@@ -152,9 +163,7 @@ public static class KarstIndexWindowSql
 
         var (sql, parameters) = BuildTotals(
             ctx, gatedAreaIds, depressionTypeId, toleranceDegrees, countEntrances);
-        var rows = await db.Database.GetDbConnection().QueryAsync<KarstIndexTotalsRow>(
-            new CommandDefinition(sql, parameters, cancellationToken: ct));
-        return [.. rows];
+        return await PlannerSql.QueryAsync<KarstIndexTotalsRow>(db.Database, sql, parameters, TotalsSettings, ct);
     }
 
     /// <summary>
