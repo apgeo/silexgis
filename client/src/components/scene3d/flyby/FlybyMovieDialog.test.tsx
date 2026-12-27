@@ -256,7 +256,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe('making a movie of a flyby', () => {
+// An export draws, encodes and shows the progress of some three hundred frames, each a render of the
+// panel: seconds of plain work, and several times that beside a busy machine. Every loop below gives
+// up by itself after a counted number of tries, so the runner's own limit has only a hang to end.
+const AN_EXPORT = { timeout: 180_000 };
+
+describe('making a movie of a flyby', AN_EXPORT, () => {
   it('boxes the scene to the movie\'s frame beside the panel, and to a vertical one when that is chosen', async () => {
     const { scene } = renderFlyby();
     expect(scene.wrapElement).not.toHaveClass('scene3d-wrap-framed');
@@ -460,7 +465,7 @@ describe('making a movie of a flyby', () => {
   });
 });
 
-describe('a flyby movie that cannot be made', () => {
+describe('a flyby movie that cannot be made', AN_EXPORT, () => {
   it('says the export failed, saves nothing, hands the view back and lets it be tried again', async () => {
     encoding.breakAt = 12;
     useFlybyStore.setState({ movie: { ...DEFAULT_FLYBY_MOVIE_SETTINGS, format: 'webm', draft: true } });
