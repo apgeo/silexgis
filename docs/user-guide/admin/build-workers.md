@@ -183,7 +183,7 @@ If the step reads **Reused**, nothing had changed since the last build, and noth
 | **Not calling** | It is switched off, has no network, or its program has stopped |
 | **Started on demand** | It is quiet because there is no work, and that is expected |
 | **Switched off** | Somebody switched it off here; it is offered nothing |
-| **Withdrawn** | Its token no longer works, for good |
+| **Withdrawn** | Its token no longer works, for good. **What it may be sent** then says *Nothing: it was withdrawn* |
 
 **Why it is not offered builds** gives each reason in a sentence, and how many builds the machine was passed
 over for when it last asked. A dash means that nothing on this page stands in the way; the state says whether

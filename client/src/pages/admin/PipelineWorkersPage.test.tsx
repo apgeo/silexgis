@@ -212,7 +212,16 @@ describe('the build workers page', () => {
       }),
       worker({ id: 'w3', name: 'invented-ci', online: false, onDemand: true }),
       worker({ id: 'w4', name: 'invented-old', enabled: false, offers: [{ capability: 'therion', offered: false, reason: 'disabled' }] }),
-      worker({ id: 'w5', name: 'invented-gone', revokedAt: '2026-12-22T10:00:00Z', mayEdit: false }),
+      worker({
+        id: 'w5',
+        name: 'invented-gone',
+        revokedAt: '2026-12-22T10:00:00Z',
+        mayEdit: false,
+        exactLocations: true,
+        exactLocationsSetBy: OTHER,
+        exactLocationsSetAt: '2026-12-21T10:00:00Z',
+        sandboxNote: 'an invented note',
+      }),
     ];
     show();
     const row = (name: string) => within(screen.getByTestId('pipeline-workers-table')).getByText(name).closest('tr')!;
@@ -231,6 +240,8 @@ describe('the build workers page', () => {
     expect(row('invented-ci')).toHaveTextContent('Started on demand');
     expect(row('invented-old')).toHaveTextContent('Switched off');
     expect(row('invented-gone')).toHaveTextContent('Withdrawn');
+    // Nothing it was trusted with reads as if it still were.
+    expect(screen.getByTestId('pipeline-worker-trust-invented-gone').textContent).toBe('Nothing: it was withdrawn.');
     // Nothing is left to do with it but what was not chosen when it was withdrawn.
     expect(within(row('invented-gone')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Stop reusing its results…']);
   });

@@ -190,7 +190,7 @@ pasul apare ca **Refolosită**, nu se schimbase nimic de la ultima construire ș
 | **Nu se anunță** | Este stins, nu are rețea sau programul lui s-a oprit |
 | **Pornit la cerere** | Tace fiindcă nu este de lucru, și așa trebuie |
 | **Oprit** | L-a oprit cineva de aici; nu i se oferă nimic |
-| **Retras** | Tokenul lui nu mai funcționează, definitiv |
+| **Retras** | Tokenul lui nu mai funcționează, definitiv. La **Ce poate primi** scrie atunci *Nimic: a fost retras* |
 
 **De ce nu i se oferă construiri** dă fiecare motiv într-o propoziție și spune peste câte construiri s-a
 trecut când calculatorul a cerut ultima dată de lucru. O liniuță înseamnă că nimic de pe pagina asta nu stă în

@@ -13746,6 +13746,7 @@
     "whatIsSent": "A worker is sent the whole repository at the commit it builds: the survey, the exact position of the cave, the drawings and the names of the surveyors. What a machine has received cannot be taken back, and a download that has begun runs to its end. Give a token only to a machine whose owner may have those files.",
     "loadFailed": "The build workers could not be loaded.",
     "empty": "No build worker is issued.",
+    "trustEnded": "Nothing: it was withdrawn.",
     "issueAction": "Issue a build worker…",
     "issueTitle": "Issue a build worker",
     "issue": "Issue the token",

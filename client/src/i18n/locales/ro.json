@@ -13746,6 +13746,7 @@
     "whatIsSent": "Un nod primește întregul depozit la commitul pe care îl construiește: topografia, poziția exactă a peșterii, desenele și numele topografilor. Ce a primit un calculator nu mai poate fi luat înapoi, iar o descărcare începută merge până la capăt. Dă un token doar unui calculator al cărui proprietar are voie să aibă aceste fișiere.",
     "loadFailed": "Nodurile de construire nu au putut fi încărcate.",
     "empty": "Nu este emis niciun nod de construire.",
+    "trustEnded": "Nimic: a fost retras.",
     "issueAction": "Emite un nod de construire…",
     "issueTitle": "Emite un nod de construire",
     "issue": "Emite tokenul",
