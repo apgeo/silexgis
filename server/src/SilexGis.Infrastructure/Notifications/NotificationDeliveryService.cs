@@ -3,11 +3,13 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Notifications;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Identity;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Notifications;
@@ -48,6 +50,8 @@ public sealed class NotificationDeliveryService(
     IUnsubscribeTokens unsubscribeTokens,
     IConfiguration configuration,
     IAppSettingsService settings,
+    IAccessService access,
+    FeatureProtection protection,
     TimeProvider clock,
     ILogger<NotificationDeliveryService> logger)
 {
@@ -240,6 +244,15 @@ public sealed class NotificationDeliveryService(
         if (dropped.Count > 0)
         {
             db.NotificationDeliveries.RemoveRange(dropped);
+        }
+
+        // And the third: a line names the thing the event was about, and in the hours it waited
+        // the recipient may have lost the right to open it.
+        if (wanted.Count > 0)
+        {
+            var unreadable = await WithheldAsync(user, [.. wanted.Select(d => notifications[d.NotificationId])], ct);
+            db.NotificationDeliveries.RemoveRange(wanted.Where(d => unreadable.Contains(d.NotificationId)));
+            wanted.RemoveAll(d => unreadable.Contains(d.NotificationId));
         }
 
         if (wanted.Count == 0)
@@ -559,7 +572,11 @@ public sealed class NotificationDeliveryService(
         MessageResult result;
         try
         {
-            if (await SuppressedNowAsync(user, row, channel, ct))
+            // So is the recipient's right to open what the message names, and for the same reason:
+            // the name and the link were written down when the event happened, and this is the last
+            // moment before they leave for good.
+            if (await SuppressedNowAsync(user, row, channel, ct)
+                || (await WithheldAsync(user, [row], ct)).Count > 0)
             {
                 db.NotificationDeliveries.Remove(delivery);
                 return;
@@ -623,6 +640,17 @@ public sealed class NotificationDeliveryService(
                 user, Resolve(row.Category, channel.Kind, stored, await PaidChannelsAllowedAsync(ct)))
             is NotificationRoute.Suppress;
     }
+
+    /// <summary>
+    /// Of one recipient's notifications, the ones naming something the recipient may not open now
+    /// — the inbox's own answer, asked with the recipient's own access.
+    /// </summary>
+    private async Task<HashSet<long>> WithheldAsync(
+        SilexGisUser user, IReadOnlyCollection<Notification> rows, CancellationToken ct) =>
+        rows.All(row => row.TargetKind is null)
+            ? []
+            : await NotificationReadability.WithheldAsync(
+                db, access, protection, await AccessContextResolver.ResolveAsync(db, user.Id, ct), rows, ct);
 
     /// <summary>
     /// One recipient's stored matrix row per channel for one category. Absent channels are absent

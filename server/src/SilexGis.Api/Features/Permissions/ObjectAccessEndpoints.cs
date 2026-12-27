@@ -259,8 +259,10 @@ public static class ObjectAccessEndpoints
             .Where(e => e.Effect == AccessEffect.Allow
                 && !alreadyGranted.Any(a => a.SubjectKind == e.SubjectKind && a.SubjectId == e.SubjectId))
             .ToList();
+        // Saved first, so that who may be told is decided with the new rules in place; the notices
+        // commit with them all the same.
+        await db.SaveChangesAsync(ct);
         await NotifyGranteesAsync(db, access, protection, user, target, newlyGranted, ct);
-
         await db.SaveChangesAsync(ct);
         var rules = await LoadAsync(db, user, target, ct);
         var produced = await DirectRulesVersionAsync(db, target, ct);
@@ -358,10 +360,17 @@ public static class ObjectAccessEndpoints
     /// its account-holding members, since that is how most people actually receive access.
     /// </summary>
     /// <remarks>
-    /// Naming the record is safe here and nowhere near the location rules: a grant confers
-    /// Read on it, names are shown in every list to anyone with Read, and what location
-    /// protection hides is coordinates and address fields — never the name. The message
-    /// carries the name and a link, and no geometry of any kind.
+    /// <para>
+    /// Naming the record is nowhere near the location rules: names are shown in every list to
+    /// anyone with Read, and what location protection hides is coordinates and address fields —
+    /// never the name. The message carries the name and a link, and no geometry of any kind.
+    /// </para>
+    /// <para>
+    /// A grant does not always confer Read — it may name other actions alone, or meet a deny that
+    /// outranks it — and a notice names the record to whoever gets it. Where the notice says what
+    /// it is about, that is decided when it is read and again when a copy is sent. A kind the
+    /// notice cannot name has nothing to decide against later, so it is decided here.
+    /// </para>
     /// </remarks>
     private static async Task NotifyGranteesAsync(
         SilexGisDbContext db,
@@ -412,6 +421,13 @@ public static class ObjectAccessEndpoints
             }
         }
 
+        var targetKind = TargetKindOf(target);
+        if (targetKind is null)
+        {
+            recipients = [.. await NotificationRecipients.WhoMayReadAsync(
+                db, access, target.Entity, recipients, excluding: null, ct)];
+        }
+
         if (recipients.Count == 0)
         {
             return;
@@ -420,7 +436,6 @@ public static class ObjectAccessEndpoints
         var actorLabels = await ProfileDirectory.ResolveLabelsAsync(db, user, [user.UserId], ct);
         var actorName = actorLabels.GetValueOrDefault(user.UserId) ?? string.Empty;
         var objectName = NameOf(target);
-        var targetKind = TargetKindOf(target);
 
         foreach (var recipient in recipients)
         {
@@ -469,6 +484,7 @@ public static class ObjectAccessEndpoints
         ObjectAccessTarget.Attached { Type: AttachedEntityType.GeoreferencedMap } => NotificationTargetKind.GeoreferencedMap,
         ObjectAccessTarget.Attached { Type: AttachedEntityType.MapView } => NotificationTargetKind.MapView,
         ObjectAccessTarget.Attached { Type: AttachedEntityType.Expedition } => NotificationTargetKind.Expedition,
+        ObjectAccessTarget.Attached { Type: AttachedEntityType.Event } => NotificationTargetKind.Event,
         _ => null,
     };
 
