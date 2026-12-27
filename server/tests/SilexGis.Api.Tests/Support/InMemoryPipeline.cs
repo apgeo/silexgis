@@ -49,6 +49,9 @@ public sealed class InMemoryStepRunner(params string[] placements) : IStepRunner
     /// <summary>When set, what asking a step to stop throws, as a runner that cannot be reached does.</summary>
     public Exception? CancelFails { get; set; }
 
+    /// <summary>Per step id, what dispatching it throws, as a runner whose answer was lost does.</summary>
+    public ConcurrentDictionary<string, Exception> DispatchFails { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Every dispatch, in order: the step and its attempt.</summary>
     public ConcurrentQueue<(string StepId, int Attempt)> Dispatched { get; } = new();
 
@@ -67,6 +70,11 @@ public sealed class InMemoryStepRunner(params string[] placements) : IStepRunner
         ct.ThrowIfCancellationRequested();
         var request = step.Request;
         Dispatched.Enqueue((request.StepId, request.Attempt));
+        if (DispatchFails.TryGetValue(request.StepId, out var failure))
+        {
+            throw failure;
+        }
+
         var cancel = new CancellationTokenSource();
         attempts[request.AttemptId] = (cancel, step.Folders);
         var script = Scripts.GetValueOrDefault(request.StepId) ?? InMemoryScripts.Succeed();
@@ -497,12 +505,16 @@ public sealed class InMemoryExecutor
             var verdict = await RunAttemptAsync(run, step, attempt, ct);
             await CloseAsync(run, step, attempt, verdict, ct);
         }
-        catch (StepTransientException) when (job.Attempts < MaxAttempts)
+        catch (StepTransientException e) when (job.Attempts < MaxAttempts)
         {
-            // Put back, as the queue does with a passing failure; the next claim closes this attempt lost.
+            // Put back, as the queue does with a passing failure, the attempt closed with its own code.
             await runLock.WaitAsync(ct);
             try
             {
+                attempt.Status = PipelineAttemptStatus.Failed;
+                attempt.ErrorCode = e.Code;
+                attempt.ErrorMessage = PipelineFailureSentences.For(e.Code);
+                attempt.FinishedAt = DateTimeOffset.UtcNow;
                 jobs.Enqueue(job);
             }
             finally

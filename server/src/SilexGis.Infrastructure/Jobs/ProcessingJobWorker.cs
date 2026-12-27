@@ -115,7 +115,7 @@ public abstract class ProcessingJobWorkerBase(
             {
                 // Drain the queue, then sleep until the next tick.
                 await SweepIfDueAsync();
-                while (MayTakeWork && await RunNextAsync(stoppingToken))
+                while (MayTakeWork && await TakeNextAsync(stoppingToken))
                 {
                     await SweepIfDueAsync();
                 }
@@ -142,13 +142,21 @@ public abstract class ProcessingJobWorkerBase(
         JobsSql.ClaimNextAsync(db, lane, lease, ct);
 
     /// <summary>
+    /// One turn of the poll: false when no job was ready. It ends with its job, unless a lane whose
+    /// jobs can leave this worker free while they last says otherwise.
+    /// </summary>
+    protected virtual Task<bool> TakeNextAsync(CancellationToken ct) => RunNextAsync(ct);
+
+    /// <summary>
     /// Takes the next ready job of this worker's lane and runs it; false when none was ready. What
     /// one turn of the poll does — open to a subclass so a test can drive a lane of its own a turn
-    /// at a time instead of waiting on the timer.
+    /// at a time instead of waiting on the timer. <paramref name="prepare"/> is given the services the
+    /// job's handler will be made from, before a job is claimed.
     /// </summary>
-    protected async Task<bool> RunNextAsync(CancellationToken ct)
+    protected async Task<bool> RunNextAsync(CancellationToken ct, Action<IServiceProvider>? prepare = null)
     {
         using var scope = scopeFactory.CreateScope();
+        prepare?.Invoke(scope.ServiceProvider);
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
 
         var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();

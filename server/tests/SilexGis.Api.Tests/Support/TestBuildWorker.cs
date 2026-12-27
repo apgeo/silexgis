@@ -139,6 +139,17 @@ internal sealed class SwitchedCompiler(FakeSurveyCompiler inner) : ISurveyCompil
 
     public int Calls => inner.Calls;
 
-    public Task<SurveyCompileResult> CompileAsync(
-        SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct) => inner.CompileAsync(request, progress, ct);
+    /// <summary>Waited for by each compile before it does anything; nothing unless given.</summary>
+    public Func<CancellationToken, Task>? Before { get; set; }
+
+    public async Task<SurveyCompileResult> CompileAsync(
+        SurveyCompileRequest request, IProgress<SurveyCompileProgress> progress, CancellationToken ct)
+    {
+        if (Before is { } before)
+        {
+            await before(ct);
+        }
+
+        return await inner.CompileAsync(request, progress, ct);
+    }
 }

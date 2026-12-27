@@ -176,7 +176,7 @@ public sealed class PipelineWorkerProcessTests(PostgresFixture postgres) : IAsyn
         compile.Worker.ShouldEndWith(WorkerStepName.Suffix(worker.Id));
         (await world.DbAsync(db => db.PipelineStepAttempts.Where(a => a.PipelineStepRunId == compile.Id)
             .OrderBy(a => a.Attempt).Select(a => a.Status).ToListAsync()))
-            .ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Succeeded]);
+            .ShouldBe([PipelineAttemptStatus.Failed, PipelineAttemptStatus.Succeeded]);
         Directory.EnumerateFileSystemEntries(WorkDir).ShouldBeEmpty();
     }
 

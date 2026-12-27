@@ -44,8 +44,9 @@ namespace SilexGis.Infrastructure.Pipelines.Engine;
 /// </para>
 /// <para>
 /// A failed step is a finished job: the handler returns normally. It throws only for a host that is
-/// stopping and for a failure in passing the queue will run again; the attempt left open is then
-/// closed lost by the next claim.
+/// stopping and for a failure in passing the queue will run again. An attempt that ended by itself,
+/// with nothing of it running any more, is closed with its own code before its job is handed back;
+/// any other is left open, and the next claim gives it time to settle and closes it lost.
 /// </para>
 /// </remarks>
 public sealed class PipelineStepJobHandler(
@@ -60,6 +61,7 @@ public sealed class PipelineStepJobHandler(
     IOptions<FilesOptions> files,
     IOptions<SurveyCompilerOptions> compilerOptions,
     StepFenceConnection fenceConnection,
+    StepSeat seat,
     ILogger<PipelineStepJobHandler> logger,
     PipelineStepObserver? observer = null) : IProcessingJobHandler
 {
@@ -140,16 +142,15 @@ public sealed class PipelineStepJobHandler(
         await using var progress = new StepProgressWriter(scopes, opened.StepRunId, job.Id, opened.Attempt, logger);
         log.Start();
         progress.Start();
-        StepFolderPaths? folders = null;
+        var underWay = new AttemptUnderWay();
         var leftOpen = true;
         var hostStopping = false;
-        var keepFolders = false;
         try
         {
             AttemptClosing closing;
             try
             {
-                closing = await RunAttemptAsync(opened, log, progress, made => folders = made, () => keepFolders = true, fence.Lost, ct);
+                closing = await RunAttemptAsync(opened, log, progress, underWay, fence.Lost, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -163,6 +164,15 @@ public sealed class PipelineStepJobHandler(
                 {
                     await progress.DisposeAsync();
                     await SayWaitingForWorkerAsync(opened, job, ct);
+                }
+
+                // With the fence gone, or something of the attempt perhaps still at work, it is not
+                // this one's to say that the attempt is over.
+                if (!underWay.MayStillRun && !fence.Lost.IsCancellationRequested)
+                {
+                    // Its log first: a step that ends with this takes no more lines.
+                    await KeepLogAsync(log);
+                    await HandBackAsync(job, opened, e, ct);
                 }
 
                 throw;
@@ -220,20 +230,20 @@ public sealed class PipelineStepJobHandler(
         {
             if (leftOpen)
             {
-                // The attempt stays open for the next claim to close lost; what it wrote is kept.
+                // The step is not over, whether or not its attempt is; what it wrote is kept.
                 await KeepLogAsync(log);
             }
 
-            if (folders is not null && keepFolders)
+            if (underWay is { Folders: { } kept, KeepFolders: true })
             {
                 // Something the step started may still work there: what is in it may change between
                 // a check and a delete, so it is left whole for the work directory's sweep, which
                 // removes it once it is older than any step may run, or for the administrator.
                 logger.LogWarning(
                     "Pipeline step {StepRunId}, attempt {Attempt}: its folder {Folder} is kept, since not everything it started was confirmed ended",
-                    opened.StepRunId, opened.Attempt, folders.Root);
+                    opened.StepRunId, opened.Attempt, kept.Root);
             }
-            else if (folders is not null && !hostStopping)
+            else if (underWay.Folders is { } folders && !hostStopping)
             {
                 StepFolders.Delete(folders, logger);
             }
@@ -297,11 +307,12 @@ public sealed class PipelineStepJobHandler(
     /// engine's grace, which start only once the step has begun; before that, a compile's wait for a
     /// turn at the compiler and the settle a holder that took the step over waited before opening;
     /// after them, the grace a cancelled step is given before the engine stops waiting for it. A
-    /// step that may go to another machine can wait for one instead, be stopped through that runner,
-    /// and take the transfers beside its limit (<paramref name="remote"/>, all zero when none can).
+    /// step that may go to another machine can wait for one before it waits for a turn here, be stopped
+    /// through that runner, and take the transfers beside its limit (<paramref name="remote"/>, all
+    /// zero when none can).
     /// </summary>
     /// <remarks>
-    /// Any step is given the longest of the waits and the longest stop any runner can take: which
+    /// Any step is given both waits and the longest stop any runner can take: which
     /// runner a step goes to is known only once its attempt is opened, and waiting too little is the
     /// costly mistake — on the queue's last attempt the claimant gives up and the honest holder's work
     /// is thrown away with the step.
@@ -310,9 +321,8 @@ public sealed class PipelineStepJobHandler(
         TimeSpan timeLimit, TimeSpan grace, TimeSpan settle, PipelineOptions settings, IEnumerable<IStepRunner> localRunners,
         (TimeSpan Wait, TimeSpan Stop, TimeSpan Transfer) remote)
     {
-        var longestWait = Longer(settings.EffectiveCompileQueueWait, remote.Wait);
         var longestStop = localRunners.Select(StopAllowanceOf).Aggregate(remote.Stop, Longer);
-        return timeLimit + grace + remote.Transfer + longestWait + settle + CancelGraceFor(settings, longestStop) + longestStop;
+        return timeLimit + grace + remote.Transfer + remote.Wait + settings.EffectiveCompileQueueWait + settle + CancelGraceFor(settings, longestStop) + longestStop;
     }
 
     private static TimeSpan Longer(TimeSpan one, TimeSpan other) => one > other ? one : other;
@@ -387,8 +397,10 @@ public sealed class PipelineStepJobHandler(
     internal static long SourceDateEpochOf(OpenedAttempt opened) => CompileEpoch.For(opened.CommitTime, opened.RunCreatedAt);
 
     /// <summary>
-    /// How a build worker failed the attempt before this one, read from that attempt's task: the
-    /// attempt's own row says only that it was lost. Null when no worker had it.
+    /// How a build worker failed the attempt before this one, read from that attempt's task. Not from
+    /// the attempt's own row: that says lost of one whose process died, whatever its worker did, and
+    /// carries a worker's own code where only that a worker gave the step up matters. Null when no
+    /// worker had it and it was not for want of one that it ended.
     /// </summary>
     private async Task<string?> PreviousFailureAsync(OpenedAttempt opened, CancellationToken ct)
     {
@@ -422,14 +434,47 @@ public sealed class PipelineStepJobHandler(
         }
     }
 
-    /// <param name="keepFolder">
-    /// Called when the attempt's folder must be left as it is: something the step started may still
-    /// run there — the runner said so, or did not end even after it was given its own stop's time.
-    /// Called before the attempt ends, on every way out, the fence's loss included.
-    /// </param>
+    /// <summary>What the way out of an attempt needs to know of it, however it ended.</summary>
+    private sealed class AttemptUnderWay
+    {
+        /// <summary>Its folders, once they are made.</summary>
+        public StepFolderPaths? Folders { get; set; }
+
+        /// <summary>
+        /// The folder must be left as it is: something the step started may still run there — the
+        /// runner said so, or did not end even after it was given its own stop's time.
+        /// </summary>
+        public bool KeepFolders { get; set; }
+
+        /// <summary>
+        /// Something of the attempt may still be at work: it was given to a runner, and the runner has
+        /// not said that it is over. Set before the runner is asked, and taken back only on its word.
+        /// </summary>
+        public bool MayStillRun { get; set; }
+    }
+
+    /// <summary>
+    /// Closes an attempt that ended by itself before its job goes back to the queue, so that the next
+    /// one need not wait for it and the history says how it ended. One that cannot be closed is left
+    /// open, as that of a process that died is.
+    /// </summary>
+    private async Task HandBackAsync(ProcessingJob job, OpenedAttempt opened, Exception failure, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<PipelineEngine>().HandBackAsync(
+                job, opened, failure is StepTransientException { Code: var code } ? code : PipelineFailureSentences.Unexpected, ct);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(
+                e, "Pipeline step {StepRunId}, attempt {Attempt}: that it ended could not be written; it is left open", opened.StepRunId, opened.Attempt);
+        }
+    }
+
     private async Task<AttemptClosing> RunAttemptAsync(
-        OpenedAttempt opened, StepLogWriter log, StepProgressWriter progress, Action<StepFolderPaths> made, Action keepFolder,
-        CancellationToken lost, CancellationToken ct)
+        OpenedAttempt opened, StepLogWriter log, StepProgressWriter progress, AttemptUnderWay underWay, CancellationToken lost, CancellationToken ct)
     {
         var type = catalogue.Find(opened.StepType);
         if (type is null || type.Retired)
@@ -499,7 +544,7 @@ public sealed class PipelineStepJobHandler(
         }
 
         var folders = StepFolders.Create(settings.WorkRoot(files.Value.Root), opened.AttemptId);
-        made(folders);
+        underWay.Folders = folders;
         // A step given its inputs by reference reads the rows they are named by, and no file of
         // them is laid out for it.
         if (!type.InputsByReference)
@@ -534,10 +579,23 @@ public sealed class PipelineStepJobHandler(
         using var timeout = new CancellationTokenSource();
         using var cancel = new CancellationTokenSource();
         using var stepCt = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token, cancel.Token, lost);
+        if (route.Elsewhere)
+        {
+            // Waiting for a machine, and for what it does then, is nothing a step worker has to be kept for.
+            seat.Leave();
+        }
+
         StepExecution execution;
+        underWay.MayStillRun = true;
         try
         {
             execution = await runner.DispatchAsync(new StepInvocation(request, folders, log, progress), stepCt.Token);
+        }
+        catch (StepTransientException)
+        {
+            // Its "not now": it started nothing. Any other way out of a dispatch says nothing of that.
+            underWay.MayStillRun = false;
+            throw;
         }
         catch (OperationCanceledException) when (lost.IsCancellationRequested && !ct.IsCancellationRequested)
         {
@@ -599,6 +657,10 @@ public sealed class PipelineStepJobHandler(
         {
             await watching.CancelAsync();
             await watcher;
+            if (execution.Completion.IsCompleted)
+            {
+                underWay.MayStillRun = execution.Completion is { IsCompletedSuccessfully: true, Result.Unsettled: true };
+            }
         }
 
         // What becomes of the folder is decided from whether the runner finished, never from the
@@ -615,9 +677,10 @@ public sealed class PipelineStepJobHandler(
             saidUnsettled = execution.Completion.Result.Unsettled;
         }
 
+        underWay.MayStillRun = !settled;
         if (!settled)
         {
-            keepFolder();
+            underWay.KeepFolders = true;
             log.Write(
                 StepLogStreams.Engine,
                 "Not everything this step started could be confirmed ended, so its folder is kept as it is for the administrator.\n");

@@ -9,7 +9,7 @@ public enum WorkerPreference
     /// <summary>This server's own compiler; a worker only when there is none.</summary>
     Local,
 
-    /// <summary>A worker that may be sent the build; this server when none may.</summary>
+    /// <summary>A worker that may be sent the build and has room for it; this server when there is none, or none took it.</summary>
     Workers,
 }
 
@@ -41,7 +41,10 @@ public sealed class PipelineWorkerOptions
     /// </summary>
     public int ClaimHoldSeconds { get; set; } = 20;
 
-    /// <summary>How long one attempt of a step waits for a worker, 30 seconds to 2 hours.</summary>
+    /// <summary>
+    /// How long one attempt of a step waits for a worker, 30 seconds to 2 hours. A step this server
+    /// could run itself waits less for a worker that is there.
+    /// </summary>
     public TimeSpan OfferWait { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>How recent a worker's last call makes it one that is there, 30 to 3600.</summary>
