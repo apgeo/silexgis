@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import net from 'node:net';
 import { delimiter, dirname, join } from 'node:path';
@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { REFUSED_EXIT_CODE, isListening, portRefusal } from './e2e-ports.mjs';
+import { labelArgs, thisRun } from './e2e-runs.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -144,4 +145,71 @@ test('a refusal leaves a database container of the same name untouched', async (
     await held.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/**
+ * Runs the runner with a `docker` that records what it is asked and shows one database container
+ * under the run's name, labelled with this test process as its owner. `labels` overrides the owner.
+ */
+async function runBesideAContainer(labels) {
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-docker-stub-'));
+  const record = join(dir, 'calls.txt');
+  const ports = { db: String(await freePort()), api: String(await freePort()), dev: String(await freePort()) };
+  const owner = thisRun({ ...ports, api: '1', dev: '2' }, '/another/checkout');
+  const args = labelArgs({ ...owner, ...labels }).filter((_, at) => at % 2 === 1);
+  writeFileSync(join(dir, 'containers.json'), JSON.stringify([{
+    Id: 'the-other-container',
+    Name: `/silexgis-e2e-db-${ports.db}`,
+    Created: '2026-01-01T00:00:00Z',
+    State: { Status: 'running' },
+    Config: { Labels: Object.fromEntries(args.map((label) => [label.slice(0, label.indexOf('=')), label.slice(label.indexOf('=') + 1)])) },
+  }]));
+  writeFileSync(join(dir, 'docker'), [
+    '#!/bin/sh',
+    `echo "$@" >> "${record}"`,
+    'case "$1" in',
+    '  ps) echo the-other-container ;;',
+    `  inspect) cat "${join(dir, 'containers.json')}" ;;`,
+    '  run) exit 1 ;;',
+    'esac',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  try {
+    const result = spawnSync(process.execPath, [join(repoRoot, 'scripts', 'e2e.mjs')], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${dir}${delimiter}${process.env.PATH}`,
+        SILEXGIS_E2E_REUSE: '',
+        SILEXGIS_E2E_DB_PORT: ports.db,
+        SILEXGIS_E2E_API_PORT: ports.api,
+        SILEXGIS_E2E_DEV_PORT: ports.dev,
+      },
+    });
+    return { result, calls: readFileSync(record, 'utf8') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const stubbed = {
+  skip: process.platform === 'win32' || !existsSync(join(repoRoot, 'client', 'node_modules'))
+    ? 'needs a POSIX shell for the stand-in docker, and an installed client' : false,
+};
+
+test('a living run that shares only the database port keeps its database', stubbed, async () => {
+  // None of its ports is listening yet, and its API and development ports are not this run's.
+  const { result, calls } = await runBesideAContainer({});
+  assert.equal(result.status, REFUSED_EXIT_CODE, result.stderr);
+  assert.match(result.stderr, /E2E_RUN_IN_PROGRESS: .*SILEXGIS_E2E_DB_PORT/);
+  assert.doesNotMatch(calls, /^(rm|run) /m);
+});
+
+test('a dead run\'s container is removed, by its id, before the database is started', stubbed, async () => {
+  const { calls } = await runBesideAContainer({ start: 'another start' });
+  const acts = calls.split('\n').filter((line) => /^(rm|run) /.test(line));
+  assert.equal(acts[0], 'rm -f -v the-other-container');
+  assert.match(acts[1], /^run -d --name silexgis-e2e-db-/);
+  // The start failed, and what holds the name is not this run's: it is not removed by name.
+  assert.equal(acts.length, 2, calls);
 });
