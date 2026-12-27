@@ -59,6 +59,9 @@ internal sealed class FakeGitServer : IGitServer
     /// <summary>Calls, by name, that fail as the server refusing them, each time they are made, until taken out.</summary>
     public ConcurrentDictionary<string, GitServerFailure> Failing { get; } = new();
 
+    /// <summary>What else happens right after a call, by name, before its caller goes on; done once.</summary>
+    public ConcurrentDictionary<string, Func<Task>> Meanwhile { get; } = new();
+
     /// <summary>Every push list set, in order: the repository, the branch and the accounts named.</summary>
     public ConcurrentQueue<(string Repository, string Branch, long[] Pushers)> RulesSet { get; } = new();
 
@@ -407,16 +410,25 @@ internal sealed class FakeGitServer : IGitServer
             return Task.FromException<T>(new GitServerException(failure, 422));
         }
 
+        T result;
         lock (gate)
         {
             try
             {
-                return Task.FromResult(body());
+                result = body();
             }
             catch (GitServerException e)
             {
                 return Task.FromException<T>(e);
             }
         }
+
+        return Meanwhile.TryRemove(call, out var act) ? AfterAsync(act, result) : Task.FromResult(result);
+    }
+
+    private static async Task<T> AfterAsync<T>(Func<Task> act, T result)
+    {
+        await act();
+        return result;
     }
 }

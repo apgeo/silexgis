@@ -64,6 +64,12 @@ public sealed class GitServerAccessSync(
     TimeProvider clock,
     ILogger<GitServerAccessSync> logger)
 {
+    /// <summary>
+    /// How long a repository's row may stand without the server's number before it counts as left
+    /// over: a request that makes one writes the number with the link, seconds after the row.
+    /// </summary>
+    public static readonly TimeSpan BeingMadeFor = TimeSpan.FromMinutes(5);
+
     private GitServerOptions Settings => options.Value;
 
     /// <summary>
@@ -87,6 +93,11 @@ public sealed class GitServerAccessSync(
         var further = new List<(string Name, long ServerGeneration)>();
         var behind = new List<(string Name, long Generation)>();
         var unnumbered = new List<string>();
+
+        // A request is making it right now: its link is not written yet, and whether the list read
+        // above has the repository is chance. Neither says anything about it.
+        bool BeingMade(GitHostedRepository row) => row.RemoteId is null && now - row.CreatedAt < BeingMadeFor;
+
         foreach (var repository in repositories)
         {
             var row = Ours(repository)
@@ -116,6 +127,11 @@ public sealed class GitServerAccessSync(
             }
 
             seen.Add(row.Name);
+            if (BeingMade(row))
+            {
+                continue;
+            }
+
             row.RemoteId ??= repository.Id;
             row.SizeBytes = repository.SizeBytes;
             row.SizeSeenAt = now;
@@ -147,7 +163,7 @@ public sealed class GitServerAccessSync(
             }
         }
 
-        foreach (var row in rows.Where(r => !seen.Contains(r.Name) && r.State != GitHostedRepositoryState.Missing))
+        foreach (var row in rows.Where(r => !seen.Contains(r.Name) && r.State != GitHostedRepositoryState.Missing && !BeingMade(r)))
         {
             // Nothing is made by itself: the administration page lists it.
             row.State = GitHostedRepositoryState.Missing;
@@ -205,7 +221,9 @@ public sealed class GitServerAccessSync(
         var removalsDone = true;
         var service = users.FirstOrDefault(u => GitServerBootstrap.IsService(u, Settings))?.Id;
         var rows = await db.GitHostedRepositories
-            .Where(r => r.State != GitHostedRepositoryState.Missing)
+            // Without the server's number it is still being made: the request that makes it lets its
+            // maker in and queues the next run.
+            .Where(r => r.State != GitHostedRepositoryState.Missing && r.RemoteId != null)
             .OrderBy(r => r.Name)
             .ToListAsync(ct);
         var accountRows = await db.GitAccounts.AsNoTracking().Where(a => a.RemoteId != null).ToListAsync(ct);
