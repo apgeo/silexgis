@@ -142,7 +142,7 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
     }
 
     [Fact]
-    public async Task A_step_no_worker_takes_is_compiled_here_at_the_next_attempt_and_fails_so_when_there_is_no_compiler_here()
+    public async Task A_step_no_worker_takes_is_compiled_here_in_the_same_attempt_and_fails_so_when_there_is_no_compiler_here()
     {
         await ReadyWorkerAsync();
         var linkId = await LinkAsync();
@@ -152,8 +152,7 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
         (await building).ShouldNotBeNull();
         var (_, compile) = await ReadAsync(runId);
         compile.Worker.ShouldBe("therion-local");
-        (await AttemptsAsync(compile.Id)).Select(a => (a.Status, a.ErrorCode)).ShouldBe(
-            [(PipelineAttemptStatus.Failed, PipelineFailureSentences.WorkerUnavailable), (PipelineAttemptStatus.Succeeded, null)]);
+        (await AttemptsAsync(compile.Id)).Select(a => (a.Status, a.ErrorCode)).ShouldBe([(PipelineAttemptStatus.Succeeded, null)]);
         (await TasksAsync(runId)).ShouldHaveSingleItem().ClosedAs.ShouldBe(WorkerTaskClosings.Unclaimed);
 
         // With no compiler of its own the installation asks again, until the queue tries no more.
@@ -523,32 +522,37 @@ public sealed class RemoteWorkerEngineTests(PostgresFixture postgres) : IAsyncLi
         }
     }
 
-    /// <summary>Nothing is offered while the only worker that may have the step is away; the queue asks again, three times in all.</summary>
+    /// <summary>
+    /// A step is offered while the only worker that may have it is away, so that it is found by it the
+    /// moment it is back. When it is not back in all that time the queue asks again, three times in
+    /// all, and offers nothing more.
+    /// </summary>
     [Fact]
-    public async Task A_step_whose_worker_went_away_after_the_plan_is_asked_for_again_and_goes_to_it_when_it_is_back()
+    public async Task A_step_whose_worker_went_away_after_the_plan_waits_on_offer_and_goes_to_it_when_it_is_back()
     {
         own.IsAvailable = false;
         using var worker = await ReadyWorkerAsync();
         var runId = await world.BuildAsync(await LinkAsync());
         await ToTheCompileAsync(runId);
         await SeenAsync(daysAgo: 1);
-        (await world.RunBuildAsync(runId)).ShouldBeNull();
+        var building = Start(runId);
+        await WaitedTooLongAsync(runId, 1);
+        (await building).ShouldBeNull();
         var (_, compile) = await ReadAsync(runId);
+        (await TasksAsync(runId)).Count.ShouldBe(1);
         (compile.Status, compile.ErrorCode).ShouldBe((PipelineStatus.Failed, PipelineFailureSentences.WorkerUnavailable));
         (await AttemptsAsync(compile.Id)).Count.ShouldBe(3);
         (await LogAsync(compile.Id)).ShouldContain(l => l.Content.Contains(PipelineFailureSentences.For(PipelineFailureSentences.WorkerUnavailable)));
 
         await SeenAsync(daysAgo: 0);
         runId = await world.BuildAsync(await LinkAsync());
-        var lane = await ToTheCompileAsync(runId);
+        await ToTheCompileAsync(runId);
         await SeenAsync(daysAgo: 1);
-        (await lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
-        (await ReadAsync(runId)).Compile.Status.ShouldNotBe(PipelineStatus.Failed);
-        (await worker.Client.ClaimAsync()).ShouldBeNull("it is back, and nothing was put on offer meanwhile");
-        var building = Start(runId);
+        building = Start(runId);
+        await OfferedAsync(runId, 1);
         await worker.BuildAsync(await worker.ClaimAsync());
         (await building).ShouldNotBeNull();
-        (await AttemptsAsync((await ReadAsync(runId)).Compile.Id)).Count.ShouldBe(2);
+        (await AttemptsAsync((await ReadAsync(runId)).Compile.Id)).Count.ShouldBe(1);
 
         Task SeenAsync(int daysAgo) => world.DbAsync(db => db.PipelineWorkers
             .ExecuteUpdateAsync(s => s.SetProperty(w => w.LastSeenAt, DateTimeOffset.UtcNow.AddDays(-daysAgo))));

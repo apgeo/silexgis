@@ -2,6 +2,7 @@
 using Npgsql;
 using NpgsqlTypes;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Pipelines.Workers;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
@@ -463,15 +464,19 @@ public static class WorkerTasksSql
 
     /// <summary>
     /// How the attempt before <paramref name="attempt"/> of a step ended on a worker, as its task was
-    /// closed; null when it had none.
+    /// closed. One that had no task because there was no worker to offer it to counts as one nobody
+    /// claimed; null for any other that had none.
     /// </summary>
     public static async Task<string?> PreviousClosingAsync(SilexGisDbContext db, Guid stepRunId, int attempt, CancellationToken ct)
     {
         await using var command = await PipelineRunsSql.CommandAsync(db, ct);
         command.CommandText = """
-            SELECT t.closed_as FROM pipeline_worker_tasks t JOIN pipeline_step_attempts a ON a.id = t.attempt_id
+            SELECT CASE WHEN t.id IS NOT NULL THEN t.closed_as WHEN a.error_code = @none THEN @unclaimed END
+            FROM pipeline_step_attempts a LEFT JOIN pipeline_worker_tasks t ON t.attempt_id = a.id
             WHERE a.pipeline_step_run_id = @step AND a.attempt = @attempt - 1
             """;
+        command.Parameters.Add(new NpgsqlParameter("none", NpgsqlDbType.Text) { Value = PipelineFailureSentences.WorkerUnavailable });
+        command.Parameters.Add(new NpgsqlParameter("unclaimed", NpgsqlDbType.Text) { Value = WorkerTaskClosings.Unclaimed });
         command.Parameters.Add(new NpgsqlParameter("step", stepRunId));
         command.Parameters.Add(new NpgsqlParameter("attempt", attempt));
         return await command.ExecuteScalarAsync(ct) as string;

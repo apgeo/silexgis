@@ -185,11 +185,12 @@ public sealed class StepRouterTests
     }
 
     /// <summary>
-    /// Whoever waits for a step must outwait a holder whose step is on another machine: the longer
-    /// wait and the longer stop count, not both, and the transfers come on top.
+    /// Whoever waits for a step must outwait a holder whose step may be on another machine: one that
+    /// waited for a worker may wait for a turn here after it, so both waits count; of the stops only
+    /// the longer does; and the transfers come on top.
     /// </summary>
     [Fact]
-    public void A_step_that_may_leave_this_server_can_be_held_for_the_longer_wait_the_longer_stop_and_the_transfers()
+    public void A_step_that_may_leave_this_server_can_be_held_for_both_waits_the_longer_stop_and_the_transfers()
     {
         var settings = new PipelineOptions { CompileQueueWait = TimeSpan.FromSeconds(1000), CancelGrace = TimeSpan.FromSeconds(30) };
         TimeSpan Hold(int wait, int stop, int transfer) => PipelineStepJobHandler.LongestHold(
@@ -199,8 +200,8 @@ public sealed class StepRouterTests
 
         var here = Hold(0, 0, 0);
         here.ShouldBe(TimeSpan.FromSeconds(600 + 30 + 10 + 1000 + 50 + 50));
-        Hold(900, 8, 0).ShouldBe(here, "neither is longer than what a step here can take");
-        Hold(1200, 8, 0).ShouldBe(here + TimeSpan.FromSeconds(200));
+        Hold(0, 8, 0).ShouldBe(here, "the stop is no longer than what a step here can take");
+        Hold(900, 8, 0).ShouldBe(here + TimeSpan.FromSeconds(900));
         Hold(0, 70, 0).ShouldBe(here + TimeSpan.FromSeconds(40), "the stop counts twice: before the engine gives up on it, and after");
         Hold(0, 0, 300).ShouldBe(here + TimeSpan.FromSeconds(300));
     }

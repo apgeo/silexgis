@@ -61,6 +61,7 @@ public sealed class PipelineStepJobHandler(
     IOptions<FilesOptions> files,
     IOptions<SurveyCompilerOptions> compilerOptions,
     StepFenceConnection fenceConnection,
+    StepSeat seat,
     ILogger<PipelineStepJobHandler> logger,
     PipelineStepObserver? observer = null) : IProcessingJobHandler
 {
@@ -306,11 +307,12 @@ public sealed class PipelineStepJobHandler(
     /// engine's grace, which start only once the step has begun; before that, a compile's wait for a
     /// turn at the compiler and the settle a holder that took the step over waited before opening;
     /// after them, the grace a cancelled step is given before the engine stops waiting for it. A
-    /// step that may go to another machine can wait for one instead, be stopped through that runner,
-    /// and take the transfers beside its limit (<paramref name="remote"/>, all zero when none can).
+    /// step that may go to another machine can wait for one before it waits for a turn here, be stopped
+    /// through that runner, and take the transfers beside its limit (<paramref name="remote"/>, all
+    /// zero when none can).
     /// </summary>
     /// <remarks>
-    /// Any step is given the longest of the waits and the longest stop any runner can take: which
+    /// Any step is given both waits and the longest stop any runner can take: which
     /// runner a step goes to is known only once its attempt is opened, and waiting too little is the
     /// costly mistake — on the queue's last attempt the claimant gives up and the honest holder's work
     /// is thrown away with the step.
@@ -319,9 +321,8 @@ public sealed class PipelineStepJobHandler(
         TimeSpan timeLimit, TimeSpan grace, TimeSpan settle, PipelineOptions settings, IEnumerable<IStepRunner> localRunners,
         (TimeSpan Wait, TimeSpan Stop, TimeSpan Transfer) remote)
     {
-        var longestWait = Longer(settings.EffectiveCompileQueueWait, remote.Wait);
         var longestStop = localRunners.Select(StopAllowanceOf).Aggregate(remote.Stop, Longer);
-        return timeLimit + grace + remote.Transfer + longestWait + settle + CancelGraceFor(settings, longestStop) + longestStop;
+        return timeLimit + grace + remote.Transfer + remote.Wait + settings.EffectiveCompileQueueWait + settle + CancelGraceFor(settings, longestStop) + longestStop;
     }
 
     private static TimeSpan Longer(TimeSpan one, TimeSpan other) => one > other ? one : other;
@@ -399,7 +400,7 @@ public sealed class PipelineStepJobHandler(
     /// How a build worker failed the attempt before this one, read from that attempt's task. Not from
     /// the attempt's own row: that says lost of one whose process died, whatever its worker did, and
     /// carries a worker's own code where only that a worker gave the step up matters. Null when no
-    /// worker had it.
+    /// worker had it and it was not for want of one that it ended.
     /// </summary>
     private async Task<string?> PreviousFailureAsync(OpenedAttempt opened, CancellationToken ct)
     {
@@ -578,6 +579,12 @@ public sealed class PipelineStepJobHandler(
         using var timeout = new CancellationTokenSource();
         using var cancel = new CancellationTokenSource();
         using var stepCt = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token, cancel.Token, lost);
+        if (route.Elsewhere)
+        {
+            // Waiting for a machine, and for what it does then, is nothing a step worker has to be kept for.
+            seat.Leave();
+        }
+
         StepExecution execution;
         underWay.MayStillRun = true;
         try

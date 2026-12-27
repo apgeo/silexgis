@@ -203,7 +203,7 @@ construiri țin.
 
 | Construirea spune | Ce înseamnă și ce ai de făcut |
 |---|---|
-| *Se așteaptă un nod de construire.* | Compilarea așteaptă să o preia un calculator. Dacă nu e niciunul acolo, SilexGIS renunță după câteva minute; dacă sunt toate ocupate, așteaptă mai mult, cel mult vreo jumătate de oră |
+| *Se așteaptă un nod de construire.* | Compilarea așteaptă să o preia un calculator. Dacă nu e niciunul acolo, SilexGIS renunță după vreun sfert de oră; dacă sunt toate ocupate, așteaptă mai mult, cel mult vreo jumătate de oră. Celelalte construiri merg mai departe între timp. Dacă și serverul poate compila, o face el însuși după jumătate de minut |
 | *Un nod de construire preia commitul.* · *Nodul de construire trimite rezultatele.* | O are un calculator |
 | *Niciun nod de construire nu a preluat pasul la timp.* | Nu era acolo niciun calculator sau erau toate ocupate. SilexGIS a încercat de trei ori înainte să renunțe. Pornește calculatorul, apoi apasă **Rulează din nou** la acea construire |
 | *Nodul de construire care rula pasul nu a mai răspuns.* | Calculatorul s-a oprit sau a rămas fără rețea la mijlocul lucrului, iar reîncercările nu au ajutat. Vezi ce are calculatorul, apoi **Rulează din nou** |

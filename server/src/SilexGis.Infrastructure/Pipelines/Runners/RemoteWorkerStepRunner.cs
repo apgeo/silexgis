@@ -13,6 +13,18 @@ using SilexGis.Infrastructure.Pipelines.Workers;
 
 namespace SilexGis.Infrastructure.Pipelines.Runners;
 
+/// <summary>How long a step this server can run itself is offered to build workers first.</summary>
+/// <param name="Wait">The longest the offer stands.</param>
+/// <param name="AnyoneFree">Whether a worker that may have the step is there and has room for it now; once none is, the offer is taken back.</param>
+public sealed record OfferTerms(TimeSpan Wait, Func<CancellationToken, Task<bool>> AnyoneFree);
+
+/// <summary>
+/// No worker began a step that was on offer, and none can any more: nothing of it was sent to anybody
+/// and nothing was put into its folder, so another runner may be given the same attempt.
+/// </summary>
+public sealed class StepNotTakenException()
+    : StepTransientException(PipelineFailureSentences.WorkerUnavailable, "No worker ran the step: none took it while it was on offer.");
+
 /// <summary>
 /// Runs a step on a build worker: it offers the step as a task, watches the task's row until a
 /// worker has ended it, or is given up, and answers as any runner does. What the worker wrote lies
@@ -68,7 +80,15 @@ public sealed class RemoteWorkerStepRunner(
 
     public bool Serves(string placement) => options.Value.Enabled && StepPlacements.CapabilityOf(placement) is not null;
 
-    public async Task<StepExecution> DispatchAsync(StepInvocation step, CancellationToken ct)
+    /// <summary>Offers the step for as long as the installation lets one attempt wait for a worker.</summary>
+    public Task<StepExecution> DispatchAsync(StepInvocation step, CancellationToken ct) => OfferAsync(step, null, ct);
+
+    /// <summary>
+    /// Offers the step on <paramref name="terms"/>, for a caller that has another runner for it: its
+    /// completion then throws <see cref="StepNotTakenException"/> when no worker began it. With none,
+    /// as <see cref="DispatchAsync"/>.
+    /// </summary>
+    public async Task<StepExecution> OfferAsync(StepInvocation step, OfferTerms? terms, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(step);
         ct.ThrowIfCancellationRequested();
@@ -80,7 +100,7 @@ public sealed class RemoteWorkerStepRunner(
         Guid taskId;
         try
         {
-            taskId = await OfferAsync(step.Request, ct);
+            taskId = await AddTaskAsync(step.Request, ct);
         }
         catch
         {
@@ -94,7 +114,7 @@ public sealed class RemoteWorkerStepRunner(
         {
             using (listening)
             {
-                return await RunAsync(step, taskId, started, ct);
+                return await RunAsync(step, taskId, terms, started, ct);
             }
         }, CancellationToken.None);
         return new StepExecution(step.Request.AttemptId, completion, started.Task);
@@ -113,7 +133,7 @@ public sealed class RemoteWorkerStepRunner(
         await WorkerTasksSql.AskToStopAsync(db, execution.AttemptId, ct);
     }
 
-    private async Task<Guid> OfferAsync(StepRequest request, CancellationToken ct)
+    private async Task<Guid> AddTaskAsync(StepRequest request, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
@@ -167,12 +187,13 @@ public sealed class RemoteWorkerStepRunner(
     /// <param name="Unclosed">The database would not have the task closed.</param>
     private sealed record Ending(StepLaunchOutcome? Outcome, Exception? Failure, bool Unclosed = false);
 
-    private async Task<StepLaunchOutcome> RunAsync(StepInvocation step, Guid taskId, TaskCompletionSource started, CancellationToken ct)
+    private async Task<StepLaunchOutcome> RunAsync(
+        StepInvocation step, Guid taskId, OfferTerms? terms, TaskCompletionSource started, CancellationToken ct)
     {
         Ending ending;
         try
         {
-            ending = await WatchAsync(step, taskId, started, ct);
+            ending = await WatchAsync(step, taskId, terms, started, ct);
         }
         catch (Exception e)
         {
@@ -191,12 +212,13 @@ public sealed class RemoteWorkerStepRunner(
         return ending.Outcome ?? throw ending.Failure!;
     }
 
-    private async Task<Ending> WatchAsync(StepInvocation step, Guid taskId, TaskCompletionSource started, CancellationToken ct)
+    private async Task<Ending> WatchAsync(
+        StepInvocation step, Guid taskId, OfferTerms? terms, TaskCompletionSource started, CancellationToken ct)
     {
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            var over = await LookAsync(step, taskId, started, ct);
+            var over = await LookAsync(step, taskId, terms, started, ct);
             if (over is not null)
             {
                 return over;
@@ -207,13 +229,14 @@ public sealed class RemoteWorkerStepRunner(
     }
 
     /// <summary>One look at the task: what it calls for is done, and null says to go on watching.</summary>
-    private async Task<Ending?> LookAsync(StepInvocation step, Guid taskId, TaskCompletionSource started, CancellationToken ct)
+    private async Task<Ending?> LookAsync(
+        StepInvocation step, Guid taskId, OfferTerms? terms, TaskCompletionSource started, CancellationToken ct)
     {
         try
         {
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
-            var seen = await WorkerTasksSql.LookAsync(db, taskId, options.Value.OfferWait, ct);
+            var seen = await WorkerTasksSql.LookAsync(db, taskId, terms?.Wait ?? options.Value.OfferWait, ct);
             if (seen is null)
             {
                 return Over(NotNow("its task is gone"));
@@ -228,6 +251,12 @@ public sealed class RemoteWorkerStepRunner(
             {
                 case PipelineWorkerTaskState.Offered when seen.CancelRequested:
                     return await EndAsync(taskId, seen, WorkerTaskClosings.Cancelled, () => Stopped(step, seen));
+                case PipelineWorkerTaskState.Offered when terms is not null && (seen.OfferedTooLong || !await terms.AnyoneFree(ct)):
+                    // Closed only while it is still on offer: a worker that claims it in this moment has it.
+                    return await EndAsync(taskId, seen, WorkerTaskClosings.Unclaimed, () => Over(new StepNotTakenException()));
+                case PipelineWorkerTaskState.Claimed when terms is not null && seen is { LeaseOver: true, Contacted: false, OfferedTooLong: true }:
+                    // Its holder was sent nothing, and under a lease that is over it is sent nothing any more.
+                    return await EndAsync(taskId, seen, WorkerTaskClosings.Unclaimed, () => Over(new StepNotTakenException()));
                 case PipelineWorkerTaskState.Offered when seen.OfferedTooLong:
                     return await EndAsync(taskId, seen, WorkerTaskClosings.Unclaimed, () => Over(NotNow("no worker took it in time")));
                 case PipelineWorkerTaskState.Claimed when seen.CancelRequested && (seen.CancelDelivered || seen.LeaseOver):
