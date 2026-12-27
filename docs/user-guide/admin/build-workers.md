@@ -196,7 +196,7 @@ builds it holds.
 
 | The build says | What it means, and what to do |
 |---|---|
-| *Waiting for a worker.* | The compile is waiting for a machine to take it. With no machine there, SilexGIS gives up after a few minutes; while all are busy it waits longer, about half an hour at most |
+| *Waiting for a worker.* | The compile is waiting for a machine to take it. With no machine there, SilexGIS gives up after about a quarter of an hour; while all are busy it waits longer, about half an hour at most. Other builds go on meanwhile. Where the server can compile too, it does so itself after half a minute |
 | *A worker is fetching the commit.* · *The worker is sending the outputs.* | A machine has it |
 | *No worker took the step in time.* | No machine was there, or all were busy. SilexGIS tried three times before giving up. Start the machine, then press **Run again** on the build |
 | *The worker that ran the step stopped answering.* | The machine was switched off or lost its network in the middle, and trying again did not help. Look at the machine, then **Run again** |

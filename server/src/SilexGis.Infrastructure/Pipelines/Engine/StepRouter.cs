@@ -16,20 +16,25 @@ namespace SilexGis.Infrastructure.Pipelines.Engine;
 /// <param name="Capabilities">What the step's sandbox is held to on that runner; null exactly when there is no runner.</param>
 /// <param name="FailureCode">With no runner: the stable code the attempt ends with.</param>
 /// <param name="Passing">With no runner: whether a later attempt may find one, so that the queue tries the step again.</param>
+/// <param name="Elsewhere">The step is offered to build workers first, so that this server has nothing to do for it until one has ended it or none took it.</param>
 /// <param name="TransferAllowance">What the step's time limit gains for bringing its files to the runner and back; zero for one on this server.</param>
 public sealed record StepRoute(
-    IStepRunner? Runner, RunnerCapabilities? Capabilities, string? FailureCode, bool Passing, TimeSpan TransferAllowance)
+    IStepRunner? Runner, RunnerCapabilities? Capabilities, string? FailureCode, bool Passing, bool Elsewhere, TimeSpan TransferAllowance)
 {
     /// <summary>The attempt goes to <paramref name="runner"/>, held to <paramref name="capabilities"/>.</summary>
-    public static StepRoute To(IStepRunner runner, RunnerCapabilities capabilities, TimeSpan transferAllowance = default)
+    public static StepRoute To(IStepRunner runner, RunnerCapabilities capabilities)
     {
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(capabilities);
-        return new StepRoute(runner, capabilities, null, Passing: false, transferAllowance);
+        return new StepRoute(runner, capabilities, null, Passing: false, Elsewhere: false, TimeSpan.Zero);
     }
 
+    /// <summary>The attempt is put on offer to build workers by <paramref name="runner"/>, held to <paramref name="capabilities"/>.</summary>
+    public static StepRoute Offered(IStepRunner runner, RunnerCapabilities capabilities, TimeSpan transferAllowance) =>
+        To(runner, capabilities) with { Elsewhere = true, TransferAllowance = transferAllowance };
+
     /// <summary>Nothing takes the attempt, for <paramref name="failureCode"/>.</summary>
-    public static StepRoute None(string failureCode, bool passing) => new(null, null, failureCode, passing, TimeSpan.Zero);
+    public static StepRoute None(string failureCode, bool passing) => new(null, null, failureCode, passing, Elsewhere: false, TimeSpan.Zero);
 }
 
 /// <summary>One attempt that needs a runner.</summary>
@@ -37,9 +42,9 @@ public sealed record StepRoute(
 /// <param name="Placement">Where its plan says it runs.</param>
 /// <param name="Attempt">The attempt, from 1.</param>
 /// <param name="PreviousFailureCode">
-/// How the attempt before it ended when a worker had it and failed it, or null. Never the code on
-/// that attempt's own row: a failure in passing leaves the row open, and the claim that opened this
-/// attempt has stamped it as lost, whatever it was.
+/// How the attempt before it ended when a worker had it and failed it, or none was there to have it,
+/// or null. Of a worker's failure it is read from the task the worker had, not from that attempt's
+/// own row, which may say only that it was lost, or carry the worker's own code.
 /// </param>
 public sealed record StepRouteQuestion(WorkerTaskFacts Step, string Placement, int Attempt, string? PreviousFailureCode);
 
@@ -57,7 +62,8 @@ public sealed record StepRouteQuestion(WorkerTaskFacts Step, string Placement, i
 /// <para>
 /// With them on, a step that names a capability may also go to a worker: to one that may be sent the
 /// build now, by the rule a claim and every download ask again. Which side is preferred is a setting,
-/// and either stands in for the other. The questions about workers are asked in a scope of its own,
+/// and either stands in for the other: where this server could run the step itself, only a worker with
+/// room for it is waited for, and not for long. The questions about workers are asked in a scope of its own,
 /// because two of them come from inside the engine's transaction: they lock nothing, and do not see
 /// what that transaction has not committed.
 /// </para>
@@ -70,6 +76,12 @@ public sealed class StepRouter(
     IOptions<PipelineWorkerOptions> workers,
     IOptions<SurveyCompilerOptions> compilerOptions)
 {
+    /// <summary>
+    /// The longest a worker that is there is waited for by a step this server could run itself: many
+    /// times what one that is idle takes to answer, and short beside a compile.
+    /// </summary>
+    public static readonly TimeSpan ShortOffer = TimeSpan.FromSeconds(30);
+
     private readonly IReadOnlyList<IStepRunner> local = [.. localRunners];
 
     /// <summary>
@@ -92,24 +104,29 @@ public sealed class StepRouter(
     public async Task<StepRoute> RouteAsync(StepRouteQuestion question, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(question);
-        var (here, field) = await ChooseAsync(question.Step, question.Placement, WorkerFailed(question.PreviousFailureCode), ct);
-        if (here is not null)
-        {
-            return StepRoute.To(here, here.Capabilities);
-        }
-
+        var (own, field) = await ChooseAsync(question.Step, question.Placement, WorkerFailed(question.PreviousFailureCode), ct);
         if (field is null)
         {
-            return StepRoute.None(PipelineFailureSentences.CapabilityMissing, passing: false);
+            return own is null
+                ? StepRoute.None(PipelineFailureSentences.CapabilityMissing, passing: false)
+                : StepRoute.To(own, own.Capabilities);
         }
 
-        if (field.Ready.Count > 0)
+        // Those who are there; with none, those who may come back, whom a step waits for once: one that
+        // no worker took in all that time is not put on offer again until a worker is there.
+        var asked = field.Ready.Count > 0 ? field.Ready
+            : question.PreviousFailureCode == PipelineFailureSentences.WorkerUnavailable ? []
+            : field.Able;
+        if (asked.Count > 0)
         {
-            return StepRoute.To(remote, Least([.. field.Ready.Select(r => r.Capabilities)]), workers.Value.TransferAllowance);
+            return StepRoute.Offered(
+                own is null ? remote : new OfferedStepRunner(remote, own, TermsFor(question.Step, field)),
+                Least([.. asked.Select(r => r.Capabilities)]),
+                workers.Value.TransferAllowance);
         }
 
         // One that may have the step and is not calling now may call later; the rest is for an administrator.
-        return field.Able ? StepRoute.None(PipelineFailureSentences.WorkerUnavailable, passing: true)
+        return field.Able.Count > 0 ? StepRoute.None(PipelineFailureSentences.WorkerUnavailable, passing: true)
             : field.Refusals.Any(IsAboutTheBuild) ? StepRoute.None(PipelineFailureSentences.WorkerNotTrusted, passing: false)
             : field.Refusals.Any(r => r is WorkerRefusal.SandboxNotAttested or WorkerRefusal.SandboxUnmet)
                 ? StepRoute.None(PipelineFailureSentences.RequirementRefused, passing: false)
@@ -124,10 +141,10 @@ public sealed class StepRouter(
     public async Task<string?> ToolEntryAsync(WorkerTaskFacts step, string placement, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(step);
-        var (here, field) = await ChooseAsync(step, placement, workerFailed: false, ct);
-        if (here is not null || field is null)
+        var (own, field) = await ChooseAsync(step, placement, workerFailed: false, ct);
+        if (field is null)
         {
-            var capabilities = here?.Capabilities;
+            var capabilities = own?.Capabilities;
             return StepReuse.ToolEntry(capabilities?.ToolVersion, capabilities?.ToolEnvironment);
         }
 
@@ -168,44 +185,84 @@ public sealed class StepRouter(
         }
 
         var field = await AskWorkersAsync(step, id, ct);
-        return field.Ready.Count > 0 || (!here.Available && field.Able) ? (true, true, null)
+        return field.Ready.Count > 0 || (!here.Available && field.Able.Count > 0) ? (true, true, null)
             : (here.Available, false,
                 !here.Available && field.Refusals.Count > 0 && field.Refusals.All(IsAboutTheBuild)
                     ? PipelinePlanner.WorkersMayNotReceiveWarning
                     : null);
     }
 
-    /// <summary>A worker that may be sent a step and is there to take it.</summary>
-    private sealed record ReadyWorker(RunnerCapabilities Capabilities, string? ToolEntry);
+    /// <summary>A worker that may be sent a step.</summary>
+    /// <param name="Capabilities">What it can hold the step to.</param>
+    /// <param name="ToolEntry">The tool it would run it with.</param>
+    /// <param name="Calls">It called of late.</param>
+    /// <param name="OnDemand">It is started when there is work, so its silence says nothing.</param>
+    /// <param name="Full">It holds as many steps as it may: by what this server gave it, not by what it says.</param>
+    private sealed record AbleWorker(RunnerCapabilities Capabilities, string? ToolEntry, bool Calls, bool OnDemand, bool Full)
+    {
+        public bool Ready => Calls || OnDemand;
+
+        public bool Free => Ready && !Full;
+    }
 
     /// <summary>What the workers are to one step.</summary>
-    /// <param name="Ready">Those that may have it and called of late, or are started when there is work.</param>
-    /// <param name="Able">Whether any may have it, calling or not.</param>
+    /// <param name="Able">Those that may have it, calling or not.</param>
     /// <param name="Refusals">Why each other worker with the step's capability may not.</param>
-    private sealed record WorkerField(IReadOnlyList<ReadyWorker> Ready, bool Able, IReadOnlyList<WorkerRefusal> Refusals);
+    private sealed record WorkerField(IReadOnlyList<AbleWorker> Able, IReadOnlyList<WorkerRefusal> Refusals)
+    {
+        /// <summary>Those that may have it and called of late, or are started when there is work.</summary>
+        public IReadOnlyList<AbleWorker> Ready { get; } = [.. Able.Where(w => w.Ready)];
+    }
 
     /// <summary>
-    /// The one choice between the two sides: a runner of this installation, or, with none, what the
-    /// workers are to the step — null when they are not asked at all.
+    /// The one choice between the two sides: this installation's own runner for the step, or null
+    /// also where that one could not hold it to its sandbox and a worker could; and what the workers
+    /// are to it, null when the step is not for them and is run here if it can be. With both, the
+    /// workers go first, and one of them has room for it.
     /// </summary>
     /// <param name="workerFailed">
     /// A worker had the step and failed it just now. It is run here then, if it can be, whatever is
     /// preferred: a worker that has died is taken for one that is there for a while yet, and one
     /// started on demand always is.
     /// </param>
-    private async Task<(IStepRunner? Here, WorkerField? Workers)> ChooseAsync(
+    private async Task<(IStepRunner? Own, WorkerField? Workers)> ChooseAsync(
         WorkerTaskFacts step, string placement, bool workerFailed, CancellationToken ct)
     {
-        var here = LocalRunner(placement);
+        var own = LocalRunner(placement);
         var settings = workers.Value;
         if (!settings.Enabled || StepPlacements.CapabilityOf(placement) is null
-            || (here is not null && (workerFailed || settings.Prefer == WorkerPreference.Local)))
+            || (own is not null && settings.Prefer == WorkerPreference.Local))
         {
-            return (here, null);
+            return (own, null);
+        }
+
+        // One of this server's that cannot hold the step to its sandbox would only refuse it.
+        var fit = own is not null && SandboxRequirements.Unmet(step.Sandbox, own.Capabilities).Count == 0;
+        if (fit && workerFailed)
+        {
+            return (own, null);
         }
 
         var field = await AskWorkersAsync(step, null, ct);
-        return field.Ready.Count == 0 && here is not null ? (here, null) : (null, field);
+        if (own is not null && !fit)
+        {
+            return field.Able.Count > 0 ? (null, field) : (own, null);
+        }
+
+        return fit && !field.Able.Any(w => w.Free) ? (own, null) : (own, field);
+    }
+
+    /// <summary>
+    /// How long a step this server could run itself is offered first: briefly to a worker that calls;
+    /// where only one started on demand has room for it, for as long as any step waits, since starting
+    /// a machine takes its time. Either way until no worker has room for it any more.
+    /// </summary>
+    private OfferTerms TermsFor(WorkerTaskFacts step, WorkerField field)
+    {
+        var longest = workers.Value.OfferWait;
+        return new OfferTerms(
+            field.Able.Any(w => w is { Free: true, Calls: true }) && ShortOffer < longest ? ShortOffer : longest,
+            async ct => (await AskWorkersAsync(step, null, ct)).Able.Any(w => w.Free));
     }
 
     /// <summary>Whether a worker, calling or not, could be given such a step of some build: everything but whose build it is.</summary>
@@ -233,14 +290,14 @@ public sealed class StepRouter(
         var project = projectId is { } id ? await db.PipelineProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) : null;
         if (projectId is not null && project is null)
         {
-            return new WorkerField([], false, []);
+            return new WorkerField([], []);
         }
 
         var registry = scope.ServiceProvider.GetRequiredService<WorkerRegistry>();
         var trust = scope.ServiceProvider.GetRequiredService<WorkerTrust>();
         var online = await registry.OnlineAsync(TimeSpan.FromSeconds(workers.Value.OnlineSeconds), ct);
-        var ready = new List<ReadyWorker>();
-        var able = false;
+        var holding = await registry.HoldingAsync(ct);
+        var able = new List<AbleWorker>();
         var refusals = new List<WorkerRefusal>();
         foreach (var worker in (await registry.ListAsync(ct)).Where(w => w is { Enabled: true, RevokedAt: null } && w.Capabilities.Contains(step.Capability)))
         {
@@ -254,16 +311,16 @@ public sealed class StepRouter(
                 continue;
             }
 
-            able = true;
-            if (worker.OnDemand || online.Contains(worker.Id))
-            {
-                var said = WorkerTrust.AnnouncementOf(worker)!;
-                ready.Add(new ReadyWorker(
-                    WorkerOffer.Effective(said.Runner, worker.SandboxAttested), said.Steps.First(s => s.Type == step.StepType).ToolEntry));
-            }
+            var said = WorkerTrust.AnnouncementOf(worker)!;
+            able.Add(new AbleWorker(
+                WorkerOffer.Effective(said.Runner, worker.SandboxAttested),
+                said.Steps.First(s => s.Type == step.StepType).ToolEntry,
+                online.Contains(worker.Id),
+                worker.OnDemand,
+                holding.GetValueOrDefault(worker.Id) >= worker.MaxConcurrent));
         }
 
-        return new WorkerField(ready, able, refusals);
+        return new WorkerField(able, refusals);
     }
 
     private static bool WorkerFailed(string? previousFailureCode) =>

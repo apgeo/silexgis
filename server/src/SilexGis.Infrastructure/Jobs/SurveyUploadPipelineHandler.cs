@@ -308,7 +308,7 @@ public class SurveyUploadPipelineHandler(
             var compiledNote = await new SurveyUploadImport(artefacts).StoreAsync(
                 upload,
                 cave,
-                SurveyUploadImport.Compiled(project, scaffold.ExpectedOutputs, compiled.Produced, log, logText),
+                SurveyUploadImport.Compiled(project, scaffold.ExpectedOutputs, compiled.Produced, log, logText, asked.MapScale),
                 scaffold.ExpectedOutputs.Count,
                 scaffold.SketchesDrawn.Count > 0,
                 linksSkipped: 0,

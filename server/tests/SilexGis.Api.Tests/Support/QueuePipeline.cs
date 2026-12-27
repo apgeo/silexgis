@@ -301,10 +301,34 @@ public sealed class QueuePipeline : IAsyncDisposable
         await scope.ServiceProvider.GetRequiredService<PipelineEngine>().SweepOrphansAsync(ct);
     }
 
-    public ValueTask DisposeAsync()
+    /// <summary>
+    /// Ends the jobs this one's builds left unfinished: the tests of a class share a database, and the
+    /// next one's sweep would take such a job back once its lease has run out, and its drain run it.
+    /// </summary>
+    public async ValueTask DisposeAsync()
     {
-        Factory.Dispose();
-        return ValueTask.CompletedTask;
+        try
+        {
+            await using var scope = Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var steps = await db.PipelineStepRuns.AsNoTracking()
+                .Where(s => db.PipelineRuns.Any(r => r.Id == s.PipelineRunId && r.PipelineProjectId == ProjectId))
+                .Select(s => s.Id)
+                .ToListAsync();
+            var open = await db.ProcessingJobs.AsNoTracking()
+                .Where(j => j.Kind == ProcessingJobKinds.PipelineStep
+                    && (j.Status == ProcessingJobStatus.Queued || j.Status == ProcessingJobStatus.Running))
+                .Select(j => new { j.Id, j.Payload })
+                .ToListAsync();
+            var ours = open.Where(j => steps.Exists(s => j.Payload.Contains(s.ToString(), StringComparison.Ordinal))).Select(j => j.Id).ToList();
+            await db.ProcessingJobs.Where(j => ours.Contains(j.Id)).ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Status, ProcessingJobStatus.Failed)
+                .SetProperty(j => j.LeaseExpiresAt, (DateTimeOffset?)null));
+        }
+        finally
+        {
+            Factory.Dispose();
+        }
     }
 
     /// <summary>The pipeline lane's worker, a turn or a sweep at a time.</summary>

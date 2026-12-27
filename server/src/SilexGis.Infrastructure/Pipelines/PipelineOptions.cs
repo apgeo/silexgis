@@ -76,7 +76,8 @@ public sealed class PipelineOptions
 
     /// <summary>
     /// How many step workers this process runs, each one step at a time. Two builds of two
-    /// repositories then run side by side; one repository still has one build at a time.
+    /// repositories then run side by side; one repository still has one build at a time. A step that
+    /// was offered to build workers keeps none of them busy.
     /// </summary>
     public int StepWorkers { get; set; } = 2;
 

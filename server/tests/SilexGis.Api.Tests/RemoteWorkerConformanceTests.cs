@@ -44,6 +44,9 @@ public abstract class RemoteWorkerConformance(PostgresFixture postgres, bool res
     /// </summary>
     protected override int ExitCodeOfAStepThatIgnoresItsCancel => StepExitCodes.Ok;
 
+    /// <summary>A worker's code is kept only when it is one a compile ends with, which none of the suite's is.</summary>
+    protected override string CodeOfAnAttemptHandedBack(string given) => PipelineFailureSentences.WorkerRefused;
+
     protected override IConformanceExecutor Create(ConformanceSetup setup) => new Adapter(setup, postgres, resultAsObject);
 
     private sealed class Adapter(ConformanceSetup setup, PostgresFixture postgres, bool resultAsObject) : IConformanceExecutor

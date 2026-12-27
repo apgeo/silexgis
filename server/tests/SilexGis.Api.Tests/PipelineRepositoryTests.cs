@@ -282,6 +282,24 @@ public sealed class PipelineRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void The_language_the_repositorys_configuration_sets_is_said_before_the_builds_layout_and_exports()
+    {
+        Write("thconfig", "source cave.th\nexport map -o plan.pdf\nlanguage ro\n");
+
+        RepositoryScaffold.Write(root, "thconfig", ["plan-pdf", "lox"], 500);
+
+        var lines = Read(RepositoryScaffold.ConfigFileName).Split('\n').ToList();
+        var said = lines.IndexOf("language ro");
+        said.ShouldBeGreaterThan(0);
+        said.ShouldBeLessThan(lines.FindIndex(l => l.StartsWith("layout ", StringComparison.Ordinal)));
+        said.ShouldBeLessThan(lines.FindIndex(l => l.StartsWith("export ", StringComparison.Ordinal)));
+
+        Write("thconfig", "source cave.th\nexport map -o plan.pdf\n");
+        RepositoryScaffold.Write(root, "thconfig", ["plan-pdf", "lox"], 500);
+        Read(RepositoryScaffold.ConfigFileName).ShouldNotContain("language");
+    }
+
+    [Fact]
     public void The_folders_the_projects_own_exports_write_into_are_made_inside_the_project()
     {
         Write("cave/thconfig", "source cave.th\ninput ../shared/more.thconfig\nexport map -o \"drawn maps/a4/plan.pdf\"\nexport model -output ../models/cave.lox\n# export map -o silent/plan.pdf\n");

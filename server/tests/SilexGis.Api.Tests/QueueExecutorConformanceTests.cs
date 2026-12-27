@@ -151,6 +151,9 @@ public abstract class ExecutorConformance : IDisposable
     /// </summary>
     protected virtual int ExitCodeOfAStepThatIgnoresItsCancel => StepExitCodes.NotSeen;
 
+    /// <summary>What an attempt records whose runner said "not now" with the code <paramref name="given"/>: that code.</summary>
+    protected virtual string CodeOfAnAttemptHandedBack(string given) => given;
+
     public void Dispose()
     {
         if (Directory.Exists(root))
@@ -450,7 +453,8 @@ public abstract class ExecutorConformance : IDisposable
 
         var step = (await executor.ReadAsync(runId)).Step("a");
         step.Status.ShouldBe(PipelineStatus.Succeeded);
-        step.Attempts.Select(a => a.Status).ShouldBe([PipelineAttemptStatus.Lost, PipelineAttemptStatus.Succeeded]);
+        step.Attempts.Select(a => a.Status).ShouldBe([PipelineAttemptStatus.Failed, PipelineAttemptStatus.Succeeded]);
+        step.Attempts[0].ErrorCode.ShouldBe(CodeOfAnAttemptHandedBack("test.not_now"));
 
         var all = await executor.ReadLogAsync(step.Id, 0, 1000);
         all.Select(c => c.Attempt).ShouldBe(all.Select(c => c.Attempt).Order());

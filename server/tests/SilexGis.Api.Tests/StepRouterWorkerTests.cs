@@ -111,12 +111,12 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
             var both = await RouteAsync(run);
             if (prefer == WorkerPreference.Workers && without is null)
             {
-                IsRemote(both);
+                IsRemote<OfferedStepRunner>(both);
             }
             else
             {
                 both.Runner.ShouldBeOfType<TherionCompileStepRunner>($"{prefer}");
-                both.TransferAllowance.ShouldBe(TimeSpan.Zero);
+                (both.TransferAllowance, both.Elsewhere).ShouldBe((TimeSpan.Zero, false));
             }
 
             // What this server has just been handed back by a worker it runs itself, when it can.
@@ -125,20 +125,33 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
                 (await RouteAsync(run, code)).Runner.ShouldBeOfType<TherionCompileStepRunner>($"{prefer}, {code}");
             }
 
-            (await RouteAsync(run, PipelineFailureSentences.StepLost)).Runner.ShouldBeSameAs(both.Runner, "any other failure says nothing of a worker");
+            (await RouteAsync(run, PipelineFailureSentences.StepLost)).Runner.ShouldNotBeNull()
+                .ShouldBeOfType(both.Runner!.GetType(), "any other failure says nothing of a worker");
 
             own.IsAvailable = false;
             foreach (var code in new[] { null, PipelineFailureSentences.WorkerLost })
             {
                 var alone = await RouteAsync(run, code);
-                if (without is null)
+                if (without is null or PipelineFailureSentences.WorkerUnavailable)
                 {
-                    IsRemote(alone);
+                    // One that is away may be back at any moment, and finds the step waiting for it.
+                    IsRemote<RemoteWorkerStepRunner>(alone);
                     continue;
                 }
 
                 (alone.Runner, alone.Capabilities, alone.FailureCode).ShouldBe((null, null, without), $"{prefer}");
-                alone.Passing.ShouldBe(without == PipelineFailureSentences.WorkerUnavailable);
+                alone.Passing.ShouldBeFalse();
+            }
+
+            // Offered for as long as a step is and taken by nobody: again only to one that is there.
+            var again = await RouteAsync(run, PipelineFailureSentences.WorkerUnavailable);
+            if (without is null)
+            {
+                IsRemote<RemoteWorkerStepRunner>(again);
+            }
+            else
+            {
+                (again.Runner, again.FailureCode, again.Passing).ShouldBe((null, without, without == PipelineFailureSentences.WorkerUnavailable));
             }
         }
 
@@ -173,6 +186,37 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
             Settings.OfferWait + TimeSpan.FromSeconds(Settings.LeaseSeconds),
             world.Factory.Services.GetRequiredService<RemoteWorkerStepRunner>().StopAllowance,
             Settings.TransferAllowance));
+    }
+
+    /// <summary>A server that builds for itself, and counts on workers only where it cannot, asks nothing about them.</summary>
+    [Fact]
+    public async Task A_step_this_server_runs_first_is_routed_without_a_question_about_the_workers()
+    {
+        await WorkerAsync();
+        using var statements = new StatementLog(postgres.ConnectionString);
+        Settings.Prefer = WorkerPreference.Local;
+        (await RouteAsync(openRun)).Runner.ShouldBeOfType<TherionCompileStepRunner>();
+        (Settings.Prefer, Settings.Enabled) = (WorkerPreference.Workers, false);
+        (await RouteAsync(openRun)).Runner.ShouldBeOfType<TherionCompileStepRunner>();
+        statements.Naming("pipeline_worker").ShouldBeEmpty();
+        Settings.Enabled = true;
+        (await RouteAsync(openRun)).Runner.ShouldBeOfType<OfferedStepRunner>();
+        statements.Naming("pipeline_worker").ShouldNotBeEmpty("the log hears them");
+    }
+
+    /// <summary>A compiler that is not confined refuses a repository's compile, so it stands in for no worker.</summary>
+    [Fact]
+    public async Task A_step_this_servers_compiler_may_not_run_waits_for_a_worker_with_its_hands_full()
+    {
+        await world.RunBuildAsync(openRun);
+        Settings.Prefer = WorkerPreference.Workers;
+        own.Confined = false;
+        var worker = await WorkerAsync();
+        await world.HoldAsync(openRun, worker);
+        IsRemote<RemoteWorkerStepRunner>(await RouteAsync(openRun));
+        IsRemote<RemoteWorkerStepRunner>(await RouteAsync(openRun, PipelineFailureSentences.WorkerLost));
+        own.Confined = true;
+        (await RouteAsync(openRun)).Runner.ShouldBeOfType<TherionCompileStepRunner>("it may run it, and the worker cannot now");
     }
 
     [Fact]
@@ -279,6 +323,9 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         await SetAsync(await WorkerAsync(), w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
         var link = (await world.LinkAsync(await world.CreateCaveAsync(), world.Repository().Url)).GetProperty("id").GetGuid();
         var run = await world.BuildAsync(link);
+
+        // It is offered once, for the worker to find when it is back; it is not, for as long as a step is offered.
+        Settings.OfferWait = TimeSpan.FromSeconds(1);
         await world.RunBuildAsync(run);
 
         var (state, code, plan) = await world.DbAsync(async db =>
@@ -289,7 +336,7 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         var read = RunPlan.Parse(plan!).ShouldNotBeNull();
         read.Steps.ShouldContain(s => s.Type == PipelineSteps.TherionCompile);
         (state, code).ShouldBe((PipelineStatus.Failed, PipelineFailureSentences.WorkerUnavailable));
-        (await world.DbAsync(db => db.PipelineWorkerTasks.CountAsync(t => t.RunId == run))).ShouldBe(0, "nothing is offered to a worker that is not there");
+        (await world.DbAsync(db => db.PipelineWorkerTasks.CountAsync(t => t.RunId == run))).ShouldBe(1, "one that nobody took is not offered again while no worker is there");
 
         // Started again by hand, the same commit is compiled by what is there now.
         own.IsAvailable = true;
@@ -309,6 +356,7 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
         await SetAsync(await WorkerAsync(), w => w.LastSeenAt = DateTimeOffset.UtcNow.AddDays(-1));
         var link = (await world.LinkAsync(await world.CreateCaveAsync(), world.Repository().Url)).GetProperty("id").GetGuid();
         var run = await world.BuildAsync(link);
+        Settings.OfferWait = TimeSpan.FromSeconds(1);
         var lane = new QueuePipeline.LaneWorker(
             world.Factory.Services.GetRequiredService<IServiceScopeFactory>(), world.Factory.Services.GetRequiredService<IConfiguration>());
 
@@ -325,9 +373,10 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
 
     // ---- what the tests share ----------------------------------------------------------------
 
-    private static void IsRemote(StepRoute route)
+    private static void IsRemote<TRunner>(StepRoute route)
     {
-        route.Runner.ShouldBeOfType<RemoteWorkerStepRunner>();
+        route.Runner.ShouldBeOfType<TRunner>();
+        route.Elsewhere.ShouldBeTrue();
         route.Capabilities.ShouldNotBeNull().Confined.ShouldBeTrue();
         route.TransferAllowance.ShouldBe(TimeSpan.FromMinutes(5));
         route.FailureCode.ShouldBeNull();

@@ -246,8 +246,8 @@ public static class WorkerTaskClosings
     /// <summary>
     /// The code an attempt ends with in passing when its task ended so, for the decision where the
     /// next attempt runs; null when the ending says nothing against sending the step to a worker again.
-    /// Read from the task because the attempt's own row does not say it: an attempt that failed in
-    /// passing stays open, and is stamped as lost when the step is next claimed.
+    /// Read from the task because the attempt's own row need not say it: one whose process died is
+    /// stamped as lost when the step is next claimed, and one a worker gave up has the worker's code.
     /// </summary>
     public static string? FailureCode(string? closedAs) => closedAs switch
     {

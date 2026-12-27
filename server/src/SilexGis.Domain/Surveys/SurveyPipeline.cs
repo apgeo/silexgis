@@ -435,11 +435,21 @@ public static partial class SurveyCompileOutcome
     /// that MetaPost, which draws it, met a length past what it can hold ("Value is too large"),
     /// which on a map much too large it does before Therion measures the page.
     /// </summary>
-    public static bool MapTooLarge(string? logText) =>
+    /// <param name="logText">The log.</param>
+    /// <param name="pageLongestM">
+    /// The longest side of the survey's map on paper at the scale it was drawn at, in metres, when
+    /// the log measured the survey. MetaPost meets such a length in a small map too, where some line
+    /// of a drawing comes out wrong at that scale and at others: of a map shorter than what
+    /// MetaPost can hold, its message says nothing about the size.
+    /// </param>
+    public static bool MapTooLarge(string? logText, double? pageLongestM) =>
         !string.IsNullOrEmpty(logText)
         && (logText.Contains("too large for PDF", StringComparison.OrdinalIgnoreCase)
             || logText.Contains("maximal scale", StringComparison.OrdinalIgnoreCase)
-            || logText.Contains("! Value is too large", StringComparison.Ordinal));
+            || (logText.Contains("! Value is too large", StringComparison.Ordinal) && !(pageLongestM < MetaPostLongestM)));
+
+    /// <summary>The longest length MetaPost can hold, 4096 of its points of 1/72 inch, in metres.</summary>
+    public const double MetaPostLongestM = 4096 * 0.0254 / 72;
 
     /// <summary>
     /// The largest scale Therion's log says the map can be drawn at ("maximal scale for this map is

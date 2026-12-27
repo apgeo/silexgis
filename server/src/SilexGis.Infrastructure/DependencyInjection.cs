@@ -479,6 +479,7 @@ public static class DependencyInjection
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.ReleaseRecordStep>();
         services.AddScoped<Pipelines.Engine.IApiStep, Pipelines.Steps.TherionInputsStep>();
         services.AddScoped<Pipelines.Engine.PipelineEngine>();
+        services.AddScoped<Pipelines.Engine.StepSeat>();
         services.AddScoped<IProcessingJobHandler, Pipelines.Engine.PipelineStepJobHandler>();
         services.AddScoped<Pipelines.Store.PipelineStoreCaps>();
         services.AddScoped<Pipelines.Store.PipelineProjectStoreAlerts>();

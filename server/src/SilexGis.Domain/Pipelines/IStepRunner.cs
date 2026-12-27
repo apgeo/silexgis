@@ -144,7 +144,7 @@ public interface IStepRunner
 /// <param name="code">The stable code the step fails with when no attempt is left.</param>
 /// <param name="message">What happened, for the server's log.</param>
 /// <param name="inner">What caused it.</param>
-public sealed class StepTransientException(string code, string message, Exception? inner = null) : Exception(message, inner)
+public class StepTransientException(string code, string message, Exception? inner = null) : Exception(message, inner)
 {
     public string Code { get; } = code;
 }
