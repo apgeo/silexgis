@@ -182,6 +182,9 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
         locale={{ emptyText: t('pipelines.none') }}
         expandable={{
           columnTitle: <HiddenTitle>{t('a11y.expandColumn')}</HiddenTitle>,
+          // A fixed column is what keeps an opened row to the width of the card: without one the row is
+          // as wide as the whole table, and what stands at its right is out of sight until scrolled to.
+          fixed: 'left',
           expandedRowRender: (project) => (
             <Flex vertical gap={12}>
               <RepositoryTargets project={project} />
@@ -647,6 +650,7 @@ function RunList({ caveId, project }: { caveId: string; project: PipelineProject
         data-testid={`pipeline-runs-${project.id}`}
         expandable={{
           columnTitle: <HiddenTitle>{t('a11y.expandColumn')}</HiddenTitle>,
+          fixed: 'left', // As above: an opened build keeps to the card's width.
           expandedRowRender: (run) => (
             <RunDetail
               run={run}
