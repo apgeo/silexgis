@@ -364,6 +364,27 @@ public sealed class PipelineEngineTests(PostgresFixture postgres) : IClassFixtur
         }
     }
 
+    /// <summary>The tests here share a database: a step one of them killed must not be run by another's drain.</summary>
+    [Fact]
+    public async Task A_step_a_test_left_running_is_not_run_by_the_next_one()
+    {
+        runner.Scripts["a"] = NeverAnswersAsync;
+        await using (var left = await PipelineAsync(Linear(ConformanceSteps.Make)))
+        {
+            var runId = await left.StartAsync(Commit);
+            (await left.Lane.TurnAsync(CancellationToken.None)).ShouldBeTrue();
+            await DieDuringAsync(left, "a", 1);
+            await ExpireLeaseAsync(left, (await left.JobOfAsync((await left.ReadAsync(runId)).Step("a").Id)).Id);
+        }
+
+        runner.Scripts["a"] = InMemoryScripts.Succeed();
+        runner.Dispatched.Clear();
+        await using var next = await PipelineAsync(Linear(ConformanceSteps.Make));
+        await next.SweepAsync();
+        await next.DrainAsync();
+        Dispatched().ShouldBeEmpty();
+    }
+
     /// <summary>Runs what is due, and nothing that waits for its next attempt.</summary>
     private static async Task TurnUntilNoneIsDueAsync(QueuePipeline pipeline)
     {
