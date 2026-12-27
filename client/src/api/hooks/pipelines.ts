@@ -708,14 +708,17 @@ export function useSetPipelinePublishMode(caveId: string, projectId: string) {
 
 /**
  * Which repository's publications write a thing the caller already reads; null when none does —
- * which is also the answer for a repository the caller may not know of.
+ * which is also the answer for a repository the caller may not know of. Asked only where the
+ * installation offers repository builds, which this looks up itself: it is asked from pages that
+ * have nothing else to do with repositories, and with builds off the server has no such route.
  */
 export function usePipelineSlotByEntity(kind: PipelineSlotEntityKind, id: string | null | undefined) {
+  const { data: status } = usePipelineStatus();
   return useQuery({
     queryKey: queryKeys.pipelineSlotByEntity(kind, id ?? ''),
     queryFn: async () =>
       (await unwrap(api.GET('/api/v1/pipeline-slots/by-entity', { params: { query: { kind, id: id! } } }))).slot,
-    enabled: Boolean(id),
+    enabled: Boolean(id) && status?.enabled === true,
     retry: retryUnlessRefused,
     staleTime: 60_000,
   });

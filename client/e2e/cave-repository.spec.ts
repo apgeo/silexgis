@@ -396,3 +396,41 @@ test("on a phone the titles of the repository card and the 3D model card stand c
     }
   }
 });
+
+/**
+ * A cave with a survey model, on an installation that builds no repositories. The one the suite runs
+ * against builds them, so the answer that says so is changed on its way to the page; the page must
+ * then ask nothing else about repositories, which such an installation would refuse, each refusal an
+ * error in the browser's console.
+ */
+test('where repositories are not built, a cave page asks nothing about them', async ({ page }) => {
+  await login(page);
+  const found = await asPerson<{ items: { id: string }[] }>(page, 'GET', `/api/v1/caves?search=${encodeURIComponent('Peștera Demo')}&pageSize=50`);
+  let cave: string | undefined;
+  let model = '';
+  for (const { id } of found.items) {
+    const models = await asPerson<{ name: string }[]>(page, 'GET', `/api/v1/caves/${id}/survey-models`);
+    if (models.length > 0) {
+      cave = id;
+      model = models[0].name;
+      break;
+    }
+  }
+  expect(cave, 'the demonstration data holds no cave with a survey model').toBeTruthy();
+
+  await page.route((url) => url.pathname === '/api/v1/pipelines/status', async (route) => {
+    await route.fulfill({ json: { ...((await (await route.fetch()).json()) as object), enabled: false } });
+  });
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/') && pathname.includes('pipeline')) {
+      asked.push(pathname);
+    }
+  });
+  await gotoRoute(page, `/caves/${cave}`);
+  await expect(page.locator('.ant-card').filter({ hasText: '3D survey models' }).getByText(model, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.waitForLoadState('networkidle');
+  expect([...new Set(asked)]).toEqual(['/api/v1/pipelines/status']);
+  await expect(page.getByTestId('cave-repositories')).toHaveCount(0);
+});
