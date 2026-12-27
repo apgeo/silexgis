@@ -206,18 +206,6 @@ test.describe('relations graph', () => {
       await page.getByLabel('Search the graph').fill(`nothing called this ${stamp}`);
       await expect(page.getByTestId('graph-search-count')).toBeVisible();
 
-      // How much one step brings in is a press away, and the next step asks for the chosen number.
-      await page.getByTestId('graph-settings-button').click();
-      await page.getByTestId('graph-neighbour-limit').click();
-      await page.locator('.ant-select-dropdown:visible').getByTitle('100', { exact: true }).click();
-      await page.keyboard.press('Escape');
-      await expect(page.getByTestId('graph-settings')).toBeHidden();
-      await listItem(page, network.near).getByTestId('graph-list-select').click();
-      const asked = page.waitForRequest((r) => r.url().includes('/graph/neighbourhood') && r.url().includes(network.near));
-      await page.getByTestId('graph-expand').click();
-      expect(new URL((await asked).url()).searchParams.get('limit')).toBe('100');
-      await expect(listItem(page, network.far)).toBeVisible();
-
       // The details of a chosen item name it and offer its page.
       await listItem(page, network.near).getByTestId('graph-list-select').click();
       await page.getByTestId('graph-details-open-button').click();
@@ -284,6 +272,44 @@ test.describe('relations graph', () => {
     } finally {
       await viewer.context.close();
       for (const id of [open, readable, hidden]) {
+        await asPerson(page, 'DELETE', `/api/v1/caves/${id}`).catch(() => undefined);
+      }
+    }
+  });
+
+  test('asks for as many items a step as the person chose, and remembers the choice', async ({ page, browser }) => {
+    const stamp = `${Date.now()}${String(test.info().parallelIndex).padStart(2, '0')}`;
+    await login(page);
+    const network = await arrangeNetwork(page, stamp);
+    // The choice is an account preference, so it is made by an account of this flow's own.
+    const reader = await signedInElsewhere(browser, await registerAccount(page.request, 'graphstep'));
+    const own = reader.page;
+    const limitAskedFor = async (id: string, act: () => Promise<unknown>): Promise<string | null> => {
+      const asked = own.waitForRequest((r) => r.url().includes('/graph/neighbourhood') && r.url().includes(id));
+      await act();
+      return new URL((await asked).url()).searchParams.get('limit');
+    };
+    try {
+      const address = `/graph?type=feature&id=${network.seed}`;
+      expect(await limitAskedFor(network.seed, () => gotoRoute(own, address))).toBe('40');
+      await expect(canvas(own)).toHaveAttribute('data-node-count', '3', { timeout: 30_000 });
+
+      const saved = own.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/me/preferences') && r.ok());
+      await own.getByTestId('graph-settings-button').click();
+      await own.getByTestId('graph-neighbour-limit').click();
+      await own.locator('.ant-select-dropdown:visible').getByTitle('100', { exact: true }).click();
+      await own.getByTestId('graph-settings-button').click();
+      await expect(own.getByTestId('graph-settings')).toBeHidden();
+
+      await listItem(own, network.near).getByTestId('graph-list-select').click();
+      expect(await limitAskedFor(network.near, () => own.getByTestId('graph-expand').click())).toBe('100');
+      await expect(listItem(own, network.far)).toBeVisible({ timeout: 30_000 });
+
+      await saved;
+      expect(await limitAskedFor(network.seed, () => own.reload())).toBe('100');
+    } finally {
+      await reader.context.close();
+      for (const id of network.ids) {
         await asPerson(page, 'DELETE', `/api/v1/caves/${id}`).catch(() => undefined);
       }
     }
