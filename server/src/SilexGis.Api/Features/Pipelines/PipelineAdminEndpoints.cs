@@ -130,6 +130,7 @@ public static class PipelineAdminEndpoints
             options.Enabled,
             await LanesAsync(db, configuration, now, ct),
             options.EffectiveStepWorkers,
+            workerOptions.Value.Enabled ? PipelineStepWorker.ElsewhereOf(options) : null,
             await RunningStepsAsync(db, ct),
             await RunningScanStepsAsync(db, ct),
             Compiler(compilerOptions.Value, compiler, turns, now),

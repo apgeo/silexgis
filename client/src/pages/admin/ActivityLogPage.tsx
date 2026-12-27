@@ -16,9 +16,9 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
 import { api, ApiError } from '../../api/client.ts';
 import type { ActivityEvent, ActivityGroup, AuditEntry } from '../../api/hooks.ts';
+import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import HiddenTitle from '../../components/a11y/HiddenTitle.tsx';
 import Button from '../../components/Button.tsx';
@@ -60,7 +60,7 @@ const failedRead = (status: number, error: unknown) =>
 export default function ActivityLogPage() {
   const { t, i18n } = useTranslation();
   const phone = useIsMobile();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParamsAtOnce();
   const view = viewFromParams(params);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);

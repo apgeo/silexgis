@@ -18701,6 +18701,8 @@ export interface components {
             lanes: components["schemas"]["PipelineLaneDto"][];
             /** Format: int32 */
             stepWorkers: number;
+            /** Format: int32 */
+            stepsElsewhere: null | number;
             runningSteps: components["schemas"]["PipelineRunningStepDto"][];
             runningScanSteps: components["schemas"]["PipelineRunningScanStepDto"][];
             compiler: components["schemas"]["PipelineCompilerDto"];

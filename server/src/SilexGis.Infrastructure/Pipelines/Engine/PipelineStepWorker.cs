@@ -59,6 +59,18 @@ public sealed class PipelineStepWorker(
     /// </summary>
     public const int MostElsewhere = 16;
 
+    /// <summary>
+    /// How many steps this process lets go in all with these settings, beside those its workers run: its
+    /// workers' equal shares of <see cref="MostElsewhere"/>, at least one each.
+    /// </summary>
+    public static int ElsewhereOf(PipelineOptions settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.EffectiveStepWorkers * ElsewhereEach(settings);
+    }
+
+    private static int ElsewhereEach(PipelineOptions settings) => Math.Max(1, MostElsewhere / settings.EffectiveStepWorkers);
+
     private readonly List<Task> elsewhere = [];
 
     // With builds off nothing queues a step, and a step left from before is not run.
@@ -97,7 +109,7 @@ public sealed class PipelineStepWorker(
     protected override async Task<bool> TakeNextAsync(CancellationToken ct)
     {
         elsewhere.RemoveAll(job => job.IsCompleted);
-        var room = elsewhere.Count < Math.Max(1, MostElsewhere / options.Value.EffectiveStepWorkers);
+        var room = elsewhere.Count < ElsewhereEach(options.Value);
         var left = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var job = RunNextAsync(ct, services => services.GetRequiredService<StepSeat>().Given(() => room && left.TrySetResult()));
         if (await Task.WhenAny(job, left.Task) == job)

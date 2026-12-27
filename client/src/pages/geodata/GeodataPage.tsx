@@ -33,7 +33,7 @@ import CavingGroupPicker from '../../components/cavingGroups/CavingGroupPicker.t
 import { refusalText } from '../../components/geodata/refusalText.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { downloadFile, geofileListExportUrl } from '../../api/download.ts';
 import {
   useCan,
@@ -44,6 +44,7 @@ import {
   useUploadGeofile,
   type GeofileInfo,
 } from '../../api/hooks.ts';
+import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.ts';
 import { fitGeoJsonGeometry } from '../../map/mapContext.ts';
 import { useWorkspaceStore } from '../../stores/workspaceStore.ts';
@@ -78,7 +79,7 @@ interface EditFormValues {
 export default function GeodataPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParamsAtOnce();
   const { message } = App.useApp();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -485,10 +486,10 @@ export default function GeodataPage() {
         // The tab is in the address so a confirmation can send the importer straight to the
         // list of what it did — and so that list is a place somebody can link to.
         activeKey={tab}
-        onChange={(key) => setSearchParams(key === 'vector' ? {} : { tab: key }, { replace: true })}
+        onChange={(key) => setSearchParams(new URLSearchParams(key === 'vector' ? {} : { tab: key }), { replace: true })}
         items={[
           { key: 'vector', label: t('geodata.tabVector'), children: vectorTab },
-          { key: 'raster', label: t('geodata.tabRaster'), children: tab === 'raster' ? <RasterMapsTab /> : null },
+          { key: 'raster', label: t('geodata.tabRaster'), children: tab === 'raster' ? <RasterMapsTab searchParams={searchParams} onSearchParams={setSearchParams} /> : null },
           { key: 'batches', label: t('geodata.tabImports'), children: <ImportBatchesTab /> },
         ]}
       />

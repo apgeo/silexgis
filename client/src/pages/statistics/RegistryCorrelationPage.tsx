@@ -18,11 +18,11 @@ import {
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { basisSentence } from './basisSentence';
-import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, isSettledRefusal } from '../../api/client.ts';
 import { downloadFile, registryCorrelationExportUrl } from '../../api/download.ts';
 import { useCaveTypes, useRegistryCorrelation, useRegistryDistribution, useRockTypes } from '../../api/hooks.ts';
+import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import { RegistryCorrelationChart } from '../../components/statistics/RegistryCorrelationChart.tsx';
 import {
   correlationLine,
@@ -59,7 +59,7 @@ import {
 export default function RegistryCorrelationPage() {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParamsAtOnce();
 
   const filter = useMemo(() => readRegistryCorrelationFilter(searchParams), [searchParams]);
 

@@ -3,12 +3,12 @@ import { useMemo } from 'react';
 import { Alert, Card, Empty, Flex, Input, Select, Skeleton, Table, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { basisSentence } from './basisSentence';
-import { useSearchParams } from 'react-router-dom';
 
 import { ApiError, isSettledRefusal } from '../../api/client.ts';
 import Button from '../../components/Button.tsx';
 import { useCaveTypes, useRegistryCategories, useRockTypes } from '../../api/hooks.ts';
 import type { RegistryCategoryGroup } from '../../api/hooks.ts';
+import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import { SummaryBoxChart } from '../../components/statistics/DistributionCharts.tsx';
 import type { FiveNumber } from '../../components/statistics/distributions.ts';
 import {
@@ -55,7 +55,7 @@ const figure = (value: number | null) =>
  */
 export default function RegistryCategoriesPage() {
   const { t } = useTranslation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParamsAtOnce();
 
   const filter = useMemo(() => readRegistryCategoriesFilter(searchParams), [searchParams]);
   const apply = (change: Partial<RegistryCategoriesFilter>) => {

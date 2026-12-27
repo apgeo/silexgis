@@ -202,6 +202,16 @@ h1.ant-typography.page-title-5 {
     white-space: normal;
     overflow-wrap: break-word;
   }
+
+  /* A card with buttons beside a title too long to stand on their line: they go under the title,
+     which otherwise keeps no width of its own and is drawn beneath them. */
+  .ant-card.card-head-wraps > .ant-card-head > .ant-card-head-wrapper {
+    flex-wrap: wrap;
+  }
+
+  .ant-card.card-head-wraps > .ant-card-head .ant-card-head-title {
+    flex: 0 1 auto;
+  }
 }
 
 /* On a touch screen (the same query the application's coarse-pointer hook reads): the stepping

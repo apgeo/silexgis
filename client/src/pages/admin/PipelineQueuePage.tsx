@@ -199,6 +199,12 @@ function LanesPanel({ queue }: { queue: PipelineQueue }) {
         <Typography.Text>
           {t('admin.pipelines.stepWorkers')}: <Typography.Text strong>{queue.stepWorkers}</Typography.Text>
         </Typography.Text>
+        {/* Only where steps may go to build workers: such a step takes none of the places above. */}
+        {queue.stepsElsewhere != null && (
+          <Typography.Text data-testid="pipeline-queue-steps-elsewhere">
+            {t('admin.pipelines.stepsElsewhere')}: <Typography.Text strong>{queue.stepsElsewhere}</Typography.Text>
+          </Typography.Text>
+        )}
         <Typography.Text strong>{t('admin.pipelines.runningSteps')}</Typography.Text>
         <Table
           size="small"

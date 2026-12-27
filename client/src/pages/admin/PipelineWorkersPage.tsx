@@ -427,6 +427,14 @@ function Operator({ worker }: { worker: PipelineWorker }) {
 
 function Trust({ worker }: { worker: PipelineWorker }) {
   const { t } = useTranslation();
+  if (worker.revokedAt) {
+    // What it was trusted with is kept on its record and holds no more; the audit log says who gave it.
+    return (
+      <Typography.Text type="secondary" data-testid={`pipeline-worker-trust-${worker.name}`}>
+        {t('pipelineWorkers.trustEnded')}
+      </Typography.Text>
+    );
+  }
   return (
     <Flex vertical gap={6} style={{ maxWidth: 280 }} data-testid={`pipeline-worker-trust-${worker.name}`}>
       <span>{worker.capabilities.map((capability) => capabilityText(capability, t)).join(', ')}</span>

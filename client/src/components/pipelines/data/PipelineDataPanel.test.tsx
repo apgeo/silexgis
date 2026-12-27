@@ -3,9 +3,10 @@ import { App } from 'antd';
 import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TargetData } from '../../../api/hooks/pipelineData.ts';
 import i18n from '../../../i18n';
 
-/** What the panel says of a reading that left sessions out. Every name and id is invented. */
+/** What the panel says of a reading that left sessions out, or could not tell which to leave out. Every name and id is invented. */
 
 const get = vi.fn();
 vi.mock('../../../api/client.ts', async (original) => ({
@@ -41,10 +42,10 @@ function target(leftOut: number) {
   };
 }
 
-function show(leftOut: number) {
+function show(leftOut: number, over: Partial<TargetData> = {}) {
   get.mockImplementation((path: string) =>
     Promise.resolve({
-      data: path.endsWith('/data') ? { targets: [target(leftOut)] } : { items: [], page: 1, pageSize: 50, totalItems: 0 },
+      data: path.endsWith('/data') ? { targets: [{ ...target(leftOut), ...over }] } : { items: [], page: 1, pageSize: 50, totalItems: 0 },
       response: new Response(null, { status: 200 }),
     }),
   );
@@ -80,5 +81,23 @@ describe("the survey data's panel on a repository's card", () => {
     show(0);
     await screen.findByTestId('pipeline-data-state-main');
     expect(screen.queryByTestId('pipeline-data-left-out-main')).toBeNull();
+  });
+
+  it('says beside the figures that they may count other surveys, only while they may', async () => {
+    show(0, { mayIncludeOtherSurveys: true });
+    expect((await screen.findByTestId('pipeline-data-may-include-others-main')).textContent).toBe(
+      "main: these figures may count the surveys of other targets too, because no published 3D model of this target has been read yet",
+    );
+    cleanup();
+
+    // Without figures there is nothing it would be about.
+    show(0, { mayIncludeOtherSurveys: true, exportStatus: 'reading' });
+    await screen.findByTestId('pipeline-data-state-main');
+    expect(screen.queryByTestId('pipeline-data-may-include-others-main')).toBeNull();
+    cleanup();
+
+    show(0);
+    await screen.findByTestId('pipeline-data-state-main');
+    expect(screen.queryByTestId('pipeline-data-may-include-others-main')).toBeNull();
   });
 });

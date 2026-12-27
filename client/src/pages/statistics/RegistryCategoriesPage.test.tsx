@@ -4,6 +4,7 @@ import { App, ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { lateRouter } from '../../testLateRouter.ts';
 import { ApiError } from '../../api/client.ts';
 
 import type { RegistryCategoryComparison } from '../../api/hooks.ts';
@@ -187,5 +188,34 @@ describe('a failed read of the registry figures', () => {
 
     expect(await screen.findByText('Invented reason.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: i18n.t('common.retry') })).toBeNull();
+  });
+});
+
+describe('RegistryCategoriesPage while the router is late', () => {
+  it('keeps the region asked for, and the words typed since, when another control is turned', () => {
+    categoriesSpy.mockReturnValue({ data: comparison(), isError: false });
+    const { LateRouter, written, arrive } = lateRouter('/statistics/categories');
+    render(
+      <App>
+        <LateRouter>
+          <RegistryCategoriesPage />
+        </LateRouter>
+      </App>,
+    );
+    const region = () => screen.getByTestId('registry-categories-region');
+
+    fireEvent.change(region(), { target: { value: 'Apuseni' } });
+    fireEvent.keyDown(region(), { key: 'Enter', code: 'Enter', keyCode: 13 });
+    expect(written).toEqual(['/statistics/categories?region=Apuseni']);
+
+    fireEvent.mouseDown(within(screen.getByTestId('registry-categories-measure')).getByRole('combobox'));
+    fireEvent.click(screen.getByTitle('Depth (m)'));
+
+    expect(new URLSearchParams(written.at(-1)!.split('?')[1]).get('region')).toBe('Apuseni');
+    expect(written.at(-1)).toContain('measure=depth');
+
+    fireEvent.change(region(), { target: { value: 'Apuseni, north' } });
+    arrive();
+    expect(region()).toHaveValue('Apuseni, north');
   });
 });

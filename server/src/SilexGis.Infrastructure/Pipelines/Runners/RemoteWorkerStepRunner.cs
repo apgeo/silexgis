@@ -97,6 +97,9 @@ public sealed class RemoteWorkerStepRunner(
         // folder was deleted cannot bring it back.
         Directory.CreateDirectory(StepFolders.PartsOf(step.Folders));
         var listening = sinks.Open(step);
+
+        // Said before a worker can know of the step: the claim says that it was taken, and is not said over.
+        Waiting(step);
         Guid taskId;
         try
         {
@@ -108,7 +111,6 @@ public sealed class RemoteWorkerStepRunner(
             throw;
         }
 
-        Waiting(step);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var completion = Task.Run(async () =>
         {

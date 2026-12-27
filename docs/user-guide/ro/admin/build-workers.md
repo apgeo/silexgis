@@ -190,14 +190,16 @@ pasul apare ca **Refolosită**, nu se schimbase nimic de la ultima construire ș
 | **Nu se anunță** | Este stins, nu are rețea sau programul lui s-a oprit |
 | **Pornit la cerere** | Tace fiindcă nu este de lucru, și așa trebuie |
 | **Oprit** | L-a oprit cineva de aici; nu i se oferă nimic |
-| **Retras** | Tokenul lui nu mai funcționează, definitiv |
+| **Retras** | Tokenul lui nu mai funcționează, definitiv. La **Ce poate primi** scrie atunci *Nimic: a fost retras* |
 
 **De ce nu i se oferă construiri** dă fiecare motiv într-o propoziție și spune peste câte construiri s-a
 trecut când calculatorul a cerut ultima dată de lucru. O liniuță înseamnă că nimic de pe pagina asta nu stă în
 cale; dacă un calculator este sau nu acolo îți spune starea.
 
 **Administrare → Construiri și coadă** arată aceleași calculatoare pe scurt: dacă sunt acolo și câte
-construiri țin.
+construiri țin. Tot acolo scrie câți pași de construire rulează deodată pe acest server și, pe lângă aceștia,
+câți pot aștepta noduri de construire sau pot rula pe ele deodată: un pas care așteaptă un calculator nu ține
+ocupat nimic pe server.
 
 ## Ce spune o construire
 
@@ -210,6 +212,7 @@ construiri țin.
 | *Niciun nod de construire al acestei instalări nu are voie să primească acest depozit…* | Peștera este protejată și niciun calculator nu are voie să primească peșteri protejate, sau persoana care răspunde de calculator nu are voie să vadă depozitul |
 | *Arhivată, necompilată: niciun nod de construire al acestei instalări nu are voie să primească acest depozit, iar acest server nu are un compilator de topografii.* | Același lucru, aflat înainte de a încerca compilarea. Îndreaptă-l, apoi apasă **Construiește acum** |
 | *Arhivată, necompilată: acest server nu are un compilator de topografii.* | Niciun calculator nu **poate** compila, deși serverul se bazează pe ele: programul calculatorului este prea vechi sau nu a declarat încă nimeni că rulează configurația livrată. Pagina spune care dintre ele. Îndreaptă lucrul acela, apoi apasă **Construiește acum** — SilexGIS nu se întoarce singur la acest commit |
+| *Nodurile de construire care puteau rula acest pas au fost retrase sau oprite, sau nu îl pot prelua așa cum sunt configurate acum…* | Când a început construirea era un calculator acolo, iar acum niciunul nu mai are voie să preia pasul. Pagina spune de ce, pentru fiecare calculator. Pornește unul, schimbă-i setările sau emite altul, apoi apasă **Rulează din nou** |
 | *Nodul de construire nu a putut rula pasul.* | Calculatorul a refuzat sau programul lui a dat greș. În **Jurnalul** pasului scrie ce a spus |
 
 Pe un server care are compilatorul lui, dai rar peste vreuna dintre ele: când niciun calculator nu poate

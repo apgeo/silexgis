@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { App } from 'antd';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useSearchParams } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { ApiError } from '../../api/client.ts';
@@ -103,12 +103,18 @@ vi.mock('../../components/geodata/placement/PlacementEditorModal.tsx', () => ({
 
 const { default: RasterMapsTab } = await import('./RasterMapsTab.tsx');
 
+/** The tab as the geodata page holds it: the page has the address, and hands it down. */
+function Tab() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  return <RasterMapsTab searchParams={searchParams} onSearchParams={setSearchParams} />;
+}
+
 function openEditor(caveFeatureId: string | null) {
   rows = [raster(caveFeatureId)];
   const { container } = render(
     <MemoryRouter>
       <App>
-        <RasterMapsTab />
+        <Tab />
       </App>
     </MemoryRouter>,
   );
@@ -136,7 +142,7 @@ describe('RasterMapsTab — saving and deleting', () => {
     const { container } = render(
       <MemoryRouter>
         <App>
-          <RasterMapsTab />
+          <Tab />
         </App>
       </MemoryRouter>,
     );
@@ -160,7 +166,7 @@ describe('RasterMapsTab — saving and deleting', () => {
     const { container } = render(
       <MemoryRouter>
         <App>
-          <RasterMapsTab />
+          <Tab />
         </App>
       </MemoryRouter>,
     );
@@ -222,7 +228,7 @@ describe('RasterMapsTab — the list filter', () => {
     render(
       <MemoryRouter initialEntries={[`/geodata?tab=raster${search}`]}>
         <App>
-          <RasterMapsTab />
+          <Tab />
         </App>
       </MemoryRouter>,
     );
@@ -260,7 +266,7 @@ describe('RasterMapsTab — without the right to change maps', () => {
     const { container } = render(
       <MemoryRouter>
         <App>
-          <RasterMapsTab />
+          <Tab />
         </App>
       </MemoryRouter>,
     );
@@ -307,7 +313,7 @@ describe('RasterMapsTab — map sheets drawn from a document', () => {
     return render(
       <MemoryRouter>
         <App>
-          <RasterMapsTab />
+          <Tab />
         </App>
       </MemoryRouter>,
     );

@@ -183,14 +183,15 @@ If the step reads **Reused**, nothing had changed since the last build, and noth
 | **Not calling** | It is switched off, has no network, or its program has stopped |
 | **Started on demand** | It is quiet because there is no work, and that is expected |
 | **Switched off** | Somebody switched it off here; it is offered nothing |
-| **Withdrawn** | Its token no longer works, for good |
+| **Withdrawn** | Its token no longer works, for good. **What it may be sent** then says *Nothing: it was withdrawn* |
 
 **Why it is not offered builds** gives each reason in a sentence, and how many builds the machine was passed
 over for when it last asked. A dash means that nothing on this page stands in the way; the state says whether
 the machine is there at all.
 
 **Administration → Builds and queue** shows the same machines in short: whether each is there and how many
-builds it holds.
+builds it holds. It also says how many build steps this server runs at once and, besides those, how many may
+wait for build workers or run on them at once: a step that waits for a machine keeps nothing on the server busy.
 
 ## What a build says
 
@@ -203,6 +204,7 @@ builds it holds.
 | *No worker of this installation may receive this repository…* | The cave is protected and no machine may have protected caves, or the person who answers for the machine may not see the repository |
 | *Archived, not compiled: no build worker of this installation may receive this repository, and this server has no survey compiler.* | The same, found out before the compile was tried. Put it right, then press **Build now** |
 | *Archived, not compiled: this server has no survey compiler.* | No machine **can** do it, although the server relies on them: the machine's program is too old, or nobody has said yet that it runs the shipped set-up. The page says which. Put it right, then press **Build now** — SilexGIS does not come back to this commit by itself |
+| *The build workers that could run this step were withdrawn or switched off, or may not take it as they are set up now…* | A machine was there when the build began, and none may take the step any more. The page says why for each machine. Switch one on, change its settings or issue another, then press **Run again** |
 | *The worker could not run the step.* | The machine refused, or its program failed. The step's **Log** has its words |
 
 On a server with a compiler of its own you rarely meet any of these: when no machine can take a build, the
