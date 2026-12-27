@@ -98,6 +98,7 @@ public sealed record PhotoCandidateSet(
 public sealed class PhotoCandidateService(
     SilexGisDbContext db,
     FeatureProtection protection,
+    PhotoPositionDisclosure disclosure,
     VisibleProximitySearch proximity,
     IVectorIO vectorIo,
     IFileStore fileStore)
@@ -119,6 +120,13 @@ public sealed class PhotoCandidateService(
         {
             return new PhotoCandidateSet([], 0, null, null);
         }
+
+        // Being allowed to look at a picture is not being allowed to know where it was taken. One
+        // whose position is kept from this caller is reviewed as a picture that recorded none, so
+        // neither the proposed place, the distances around it nor what a confirmation creates
+        // says where the camera stood.
+        var shown = await disclosure.DisclosableIdsAsync(ctx, [.. files.Select(f => f.Id)], ct);
+        files = [.. files.Select(f => shown.Contains(f.Id) ? f : WithoutPosition(f))];
 
         var byId = files.ToDictionary(f => f.Id);
         var track = await TrackIndexAsync(options, ctx, ct);
@@ -230,6 +238,20 @@ public sealed class PhotoCandidateService(
             false,
             []);
     }
+
+    /// <summary>What a review needs of a picture, without anything its camera measured of the place.</summary>
+    private static StoredFile WithoutPosition(StoredFile file) => new()
+    {
+        Id = file.Id,
+        DocumentVersionId = file.DocumentVersionId,
+        StoragePath = file.StoragePath,
+        Sha256 = file.Sha256,
+        OriginalName = file.OriginalName,
+        MimeType = file.MimeType,
+        Kind = file.Kind,
+        ContentCreatedAt = file.ContentCreatedAt,
+        CreatedAt = file.CreatedAt,
+    };
 
     private static PhotoMemberInfo Member(StoredFile file) => new(
         file.Id,

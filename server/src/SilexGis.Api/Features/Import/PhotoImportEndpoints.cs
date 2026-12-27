@@ -164,6 +164,7 @@ public static class PhotoImportEndpoints
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
+        PhotoPositionDisclosure photos,
         Infrastructure.Features.FeatureWriteService writer,
         IAccessContextAccessor accessAccessor,
         CancellationToken ct)
@@ -205,6 +206,15 @@ public static class PhotoImportEndpoints
         {
             return ApiProblems.BadRequest(
                 "feature.photo_not_attached", "That picture is not attached to this object.");
+        }
+
+        // The object is the caller's to place, but the picture may also be of something that is
+        // not, and moving the object onto its position would tell them where that is. Answered as
+        // a picture that records no position, which is how the picture itself is shown to them.
+        if (!(await photos.DisclosableIdsAsync(ctx, [file.Id], ct)).Contains(file.Id))
+        {
+            return ApiProblems.BadRequest(
+                "feature.photo_not_placed", "That picture records no position.");
         }
 
         // One transaction, the hierarchy lock first: the recompute below reads the containment
