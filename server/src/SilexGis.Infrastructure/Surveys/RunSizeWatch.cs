@@ -17,7 +17,8 @@ namespace SilexGis.Infrastructure.Surveys;
 /// soon as the sum passes the bound, so a tree the compile swaps or links in under it can make the
 /// sum wrong, and can never make this read or write a file. A folder the walk may not read, or one
 /// nested past the longest path, counts as past the bound: a compile that hides what it writes
-/// behind a mode or a depth is stopped as one that wrote too much.
+/// behind a mode or a depth is stopped as one that wrote too much. A file or a folder removed under
+/// the walk is not hidden, only gone, and counts as nothing.
 /// </para>
 /// <para>
 /// What no walk can see — a file the compile deleted and keeps open — is bounded by the free space
@@ -68,16 +69,14 @@ public static class RunSizeWatch
                 foreach (var entry in entries)
                 {
                     looked++;
-                    if (entry.LinkTarget is not null)
-                    {
-                        continue;
-                    }
-
                     if (entry is DirectoryInfo child)
                     {
-                        pending.Push(child);
+                        if (child.LinkTarget is null)
+                        {
+                            pending.Push(child);
+                        }
                     }
-                    else if (entry is FileInfo file && (sum += file.Length) > bound)
+                    else if (entry is FileInfo file && (sum += SizeOf(file)) > bound)
                     {
                         return true;
                     }
@@ -94,6 +93,22 @@ public static class RunSizeWatch
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The size of a file, nothing for a link, and nothing for one removed since it was listed: a
+    /// compile makes and removes files of its own all the time, and one that is gone takes no room.
+    /// </summary>
+    private static long SizeOf(FileInfo file)
+    {
+        try
+        {
+            return file.LinkTarget is null ? file.Length : 0;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>
