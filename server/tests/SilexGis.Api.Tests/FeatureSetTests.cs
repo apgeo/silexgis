@@ -154,6 +154,79 @@ public sealed class FeatureSetTests : IAsyncLifetime, IDisposable, IClassFixture
     }
 
     /// <summary>
+    /// The size told of a set is the length of the list the same caller is given: a size that
+    /// counted the rest too would say how many of the set's caves are kept from them.
+    /// </summary>
+    [Fact]
+    public async Task The_size_of_a_set_counts_the_members_its_reader_may_see_and_no_others()
+    {
+        var open = await CreateCaveAsync(editor, $"Size Open {suffix}", "authenticated");
+        var refused = await CreateCaveAsync(editor, $"Size Refused {suffix}", "authenticated");
+        var hidden = await CreateCaveAsync(editor, $"Size Hidden {suffix}");
+        var set = await CreateSetAsync($"Size {suffix}");
+        (await admin.PutAsJsonAsync($"/api/v1/feature-sets/{set}/members", new { featureIds = new[] { open, refused, hidden } }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // Two readers of sets: one refused a cave by name, one nobody refused anything. The caves'
+        // owner reads sets too.
+        var bystanderId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"fset-bys-{suffix}@t.local");
+        using var bystander = await AuthHelper.BearerClientAsync(factory, $"fset-bys-{suffix}@t.local");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var editorId = await db.Users.Where(u => u.Email == $"fset-edi-{suffix}@t.local").Select(u => u.Id).SingleAsync();
+            foreach (var reader in new[] { viewerId, bystanderId, editorId })
+            {
+                db.AccessEntries.Add(new AccessEntry
+                {
+                    SubjectKind = AccessSubjectKind.User,
+                    SubjectId = reader,
+                    Effect = AccessEffect.Allow,
+                    Domain = AccessDomain.FeatureSets,
+                    Actions = AccessAction.Read | AccessAction.Write,
+                    ScopeKind = AccessScopeKind.All,
+                });
+            }
+
+            db.AccessEntries.Add(new AccessEntry
+            {
+                SubjectKind = AccessSubjectKind.User,
+                SubjectId = viewerId,
+                Effect = AccessEffect.Deny,
+                Domain = AccessDomain.Features,
+                Actions = AccessAction.Read,
+                ScopeKind = AccessScopeKind.Object,
+                ScopeFeatureId = refused,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var (who, client, expected) in new[]
+                 {
+                     ("refused one cave", viewer, new[] { open }),
+                     ("refused nothing", bystander, [open, refused]),
+                     ("the caves' owner", editor, [open, refused, hidden]),
+                     ("full administrator", admin, [open, refused, hidden]),
+                 })
+        {
+            (await client.GetFromJsonAsync<JsonElement>($"/api/v1/feature-sets/{set}/members"))
+                .EnumerateArray().Select(m => m.GetProperty("id").GetGuid())
+                .ShouldBe(expected, ignoreOrder: true, who);
+            (await client.GetFromJsonAsync<JsonElement>($"/api/v1/feature-sets/{set}"))
+                .GetProperty("memberCount").GetInt32().ShouldBe(expected.Length, who);
+            (await client.GetFromJsonAsync<JsonElement>("/api/v1/feature-sets/"))
+                .EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == set)
+                .GetProperty("memberCount").GetInt32().ShouldBe(expected.Length, who);
+        }
+
+        // The answer to a change says the same size.
+        var described = await viewer.PutAsJsonAsync($"/api/v1/feature-sets/{set}",
+            new { name = $"Size {suffix}", description = "described" });
+        described.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await described.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("memberCount").GetInt32().ShouldBe(1);
+    }
+
+    /// <summary>
     /// Every other route of the resource: an account is needed, a caller with no right over sets is
     /// refused beside one who has it on the same set, and an id that names no set is a coded miss.
     /// </summary>
