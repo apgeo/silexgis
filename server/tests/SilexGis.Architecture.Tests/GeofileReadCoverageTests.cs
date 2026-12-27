@@ -54,7 +54,7 @@ public class GeofileReadCoverageTests
         ["server/src/SilexGis.Api/Features/Users/UserDeleteBlockers.cs"] =
             new(1, "counts an account's own layers before the account is removed; a count, to an administrator"),
         ["server/src/SilexGis.Infrastructure/Jobs/AccountDataExportHandler.cs"] =
-            new(1, "a person's own layers, in their own export"),
+            new(1, "a person's own layers, in their own export; each named only when the rule shows it to them"),
         ["server/src/SilexGis.Infrastructure/Documents/DocumentWriteService.cs"] =
             new(1, "whether a stored file is still a layer's before it is removed; yes or no, to the clean-up"),
         ["server/src/SilexGis.Infrastructure/Documents/DocumentDeletionService.cs"] =

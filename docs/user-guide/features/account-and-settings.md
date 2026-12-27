@@ -61,7 +61,8 @@ you are listed.
 an administrator."*
 
 **Export your data** — a copy of your profile, addresses, settings, saved filters and a list of
-what you have added. Queued, prepared in the background, then downloadable.
+what you have added. Something you added or read but may no longer open is listed by its kind and
+date only, without its name. Queued, prepared in the background, then downloadable.
 
 **Calendar feed** — shown only when an administrator has switched feeds on. Creates the secret
 address a phone or desktop calendar subscribes to, lists the ones you have by name and date, and
