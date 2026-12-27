@@ -10,7 +10,6 @@ import ReadFailedAlert from '../../components/ReadFailedAlert.tsx';
 import { ApiError } from '../../api/client.ts';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router-dom';
 import {
   hasAccessAction,
   useAlbums,
@@ -25,6 +24,7 @@ import {
 import Lightbox from '../../components/gallery/Lightbox.tsx';
 import PhotoCreditDrawer from '../../components/gallery/PhotoCreditDrawer.tsx';
 import PhotoGrid from '../../components/gallery/PhotoGrid.tsx';
+import { useSearchParamsAtOnce } from '../../hooks/useSearchParamsAtOnce.ts';
 import { viewPhoto } from '../../components/gallery/photoView.ts';
 import FilterEditor from '../../components/filters/FilterEditor.tsx';
 import {
@@ -63,7 +63,9 @@ const PageSize = 60;
 export default function GalleryPage() {
   const { t } = useTranslation();
   const { message } = App.useApp();
-  const [params, setParams] = useSearchParams();
+  // What this page wrote last holds before the router has brought it back: the condition editor opened
+  // right after a search is seeded with the search, and keeps what is started in it when it arrives.
+  const [params, setParams] = useSearchParamsAtOnce();
   const { data: capabilities } = useCapabilities();
   const canRead = hasAccessAction(capabilities?.domains.documents, 'read');
   const canWrite = hasAccessAction(capabilities?.domains.documents, 'write');
