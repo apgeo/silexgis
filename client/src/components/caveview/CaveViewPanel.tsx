@@ -92,8 +92,17 @@ export interface CaveViewFocusRequest {
   kind: 'station' | 'survey';
   /** The dotted path the viewer itself uses, as authored. */
   ref: string;
+  /** For a station: how many metres of the survey about it to take in, for a place that needs a close look. */
+  span?: number;
   /** Told whether the loaded model turned out to hold it. */
   onSettled?: (found: boolean) => void;
+}
+
+/** One station marked over the model. */
+export interface CaveViewStationMark {
+  station: string;
+  label: string;
+  color: string;
 }
 
 export interface CaveViewPanelProps {
@@ -272,6 +281,11 @@ export interface CaveViewPanelProps {
    */
   focusRequest?: CaveViewFocusRequest;
   /**
+   * Stations marked over the model, each with its label. Watched by identity. One the model does not
+   * hold is drawn nowhere, and the panel then says that the point is not in this model.
+   */
+  stationMarks?: readonly CaveViewStationMark[];
+  /**
    * The cave's other line plots, which this one can be looked at together with.
    *
    * <b>Offered by the mount, because only the mount knows there is a cave.</b> This panel is handed
@@ -415,6 +429,7 @@ export default function CaveViewPanel({
   crsLookup,
   markerLabels = 'derived',
   focusRequest,
+  stationMarks,
   compare,
 }: CaveViewPanelProps) {
   const { t, i18n } = useTranslation();
@@ -519,6 +534,7 @@ export default function CaveViewPanel({
   const drawnMarkersRef = useRef(new Map<string, DrawnMarker>());
   /** The marks of notes about the cave last handed to the viewer, by the mark's own name. */
   const drawnCaveNotesRef = useRef(new Map<string, DrawnMarker>());
+  const drawnStationMarksRef = useRef(new Map<string, DrawnMarker>());
   /** The stretch lines last handed to the viewer, by the stretch each one draws. */
   const drawnStretchesRef = useRef(new Map<string, DrawnStretch>());
 
@@ -650,6 +666,7 @@ export default function CaveViewPanel({
     // again — which the marker effect does as soon as this one reports the model loaded.
     drawnMarkersRef.current = new Map();
     drawnCaveNotesRef.current = new Map();
+    drawnStationMarksRef.current = new Map();
     // The same of the lines drawn for people between two stations, and of what was learned about
     // which of them the model taken off the screen could not route.
     drawnStretchesRef.current = new Map();
@@ -1123,7 +1140,9 @@ export default function CaveViewPanel({
     const moved =
       focusRequest.kind === 'survey'
         ? viewer.focusSurvey(focusRequest.ref)
-        : viewer.focusStation(focusRequest.ref);
+        : focusRequest.span === undefined
+          ? viewer.focusStation(focusRequest.ref)
+          : viewer.focusStation(focusRequest.ref, { span: focusRequest.span });
     void moved.then(
       () => {
         if (!abandoned) focusRequest.onSettled?.(true);
@@ -1140,6 +1159,27 @@ export default function CaveViewPanel({
       abandoned = true;
     };
   }, [focusRequest, status]);
+
+  // ---- Stations marked by the caller ----
+  //
+  // After the move above, which takes the notice of a missing point off as it starts: a marked station
+  // the model does not hold is said also where the one the camera went to is there.
+  useEffect(() => {
+    const viewer = viewerRef.current?.viewer;
+    if (viewer === undefined || status !== 'ready') {
+      return;
+    }
+    const wanted = new Map<string, DrawnMarker>(
+      (stationMarks ?? []).map((mark, index) => [`station-mark-${index}`, { ...mark }]),
+    );
+    if (wanted.size === 0 && drawnStationMarksRef.current.size === 0) {
+      return;
+    }
+    drawnStationMarksRef.current = syncLiveMarkers(viewer, drawnStationMarksRef.current, wanted, { duration: 0 });
+    if (viewer.getLiveMarkers().some((marker) => wanted.has(marker.id) && !marker.resolved)) {
+      setMissingPart(true);
+    }
+  }, [stationMarks, status]);
 
   // ---- A place asked for from the list of who is where ----
   //

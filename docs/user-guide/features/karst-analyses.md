@@ -284,7 +284,8 @@ counted among the measured sizes, here or anywhere else in the application.
 **Show the places** lists what the last analysis found, by station name. They are suggestions for whoever
 draws up the survey: nothing in it is changed. Four or more dead ends of one leg around a station count as
 likely wall shots, though short side passages can look the same, and a pair of stations that is near each other may well have
-solid rock between them.
+solid rock between them. **Show in 3D** beside a pair opens the survey's 3D model at that place, with both
+stations marked by name.
 
 Both need the right to see where the cave is. A reader without it sees the figures of the whole cave only.
 

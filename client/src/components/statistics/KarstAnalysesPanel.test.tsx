@@ -432,6 +432,49 @@ describe('the analyses of a passage network', () => {
     expect(screen.queryByTestId('karst-clean-up-loops')).not.toBeInTheDocument();
   });
 
+  it('opens the 3D model at a place to check with both its stations marked, for a reader told of the survey', async () => {
+    detailsSpy.mockReturnValue({
+      legs: [],
+      wallShots: [{ from: 'a.1', to: 'a.2', distanceM: null }],
+      joints: [],
+      loops: [{ from: 'a.7', to: 'a.90', distanceM: 1.5 }],
+    });
+    const cleanUp: KarstAnalysis = {
+      ...flow,
+      kind: 'clean-up',
+      parameters: { ...blank(), joinWithinM: 15 },
+      result: { ...flow.result!, value: 2, likelyWallShots: 1, missingJoints: 0, possibleLoops: 1 },
+    };
+    show(answer({ analyses: [cleanUp], surveyModelId: 'm-1' }));
+    fireEvent.click(screen.getByText('Show the places'));
+    panelSpy.mockClear();
+    fireEvent.click(within(await screen.findByTestId('karst-clean-up-loops')).getByTestId('karst-place-in-3d'));
+    await waitFor(() => expect(panelSpy).toHaveBeenCalled(), { timeout: 15_000 });
+    expect(panelSpy.mock.lastCall![0]).toMatchObject({
+      fileUrl: '/deep.3d',
+      focusRequest: { kind: 'station', ref: 'a.7', span: 20 },
+      stationMarks: [
+        { station: 'a.7', label: 'a.7' },
+        { station: 'a.90', label: 'a.90' },
+      ],
+    });
+    expect(screen.getByRole('dialog')).toHaveTextContent('Loops that may close — a.7, a.90');
+    expect(screen.getByRole('dialog')).toHaveTextContent('They are 1.5 m apart.');
+
+    // A wall shot has no distance to state.
+    cleanup();
+    show(answer({ analyses: [cleanUp], surveyModelId: 'm-1' }));
+    fireEvent.click(screen.getByText('Show the places'));
+    fireEvent.click(within(await screen.findByTestId('karst-clean-up-wallShots')).getByTestId('karst-place-in-3d'));
+    expect(await screen.findByRole('dialog')).not.toHaveTextContent('apart');
+
+    cleanup();
+    show(answer({ analyses: [cleanUp], surveyModelId: null }));
+    fireEvent.click(screen.getByText('Show the places'));
+    expect(await screen.findByTestId('karst-clean-up-loops')).toBeInTheDocument();
+    expect(screen.queryByTestId('karst-place-in-3d')).not.toBeInTheDocument();
+  });
+
   it('calls off a run that has not finished', async () => {
     show(answer({ analyses: [{ ...ready, status: 'running', result: null, mayDelete: true }] }));
     fireEvent.click(screen.getByText('Call off'));

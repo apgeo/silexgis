@@ -324,6 +324,11 @@ export interface CaveViewFocusOptions {
    * link, where the camera is moving anyway.
    */
   popup?: boolean;
+  /**
+   * How many metres of the survey to take in about the station. The camera then keeps its direction,
+   * and only ever comes nearer. Left out, it turns to the station from where it is.
+   */
+  span?: number;
 }
 
 export interface CaveViewer extends CaveViewLayers {

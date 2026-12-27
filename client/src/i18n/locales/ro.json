@@ -4158,7 +4158,9 @@
         "loops": "Bucle care poate se închid",
         "loopsHint": "O fundătură lângă o stație până la care drumul prin galerii este de cel puțin zece ori mai lung.",
         "distance": "Distanța (m)",
-        "first": "Primele {{shown}} din {{all}}."
+        "first": "Primele {{shown}} din {{all}}.",
+        "marked": "Amândouă stațiile sunt marcate pe model. Rotește-l ca să vezi cum stau una față de alta.",
+        "apart": "Distanța dintre ele este de {{value}} m."
       }
     }
   },

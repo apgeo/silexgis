@@ -14,6 +14,7 @@ import {
   type KarstDrawingFigure,
 } from '../../workspace/karstDrawing.ts';
 import Button from '../Button.tsx';
+import './KarstDrawingLegend.css';
 
 /**
  * What the colours of an analysed passage network mean, and the way to take it off the map again.

@@ -191,6 +191,14 @@ test('an analysis is taken to the map with its key, and taken off again there', 
   const key = page.getByTestId('map-karst-legend');
   await expect(key).toContainText(caveName, { timeout: 30_000 });
   await expect(key).toContainText('100%');
+  // Nothing of the map's own lies over the key: neither the profile button nor the edit toolbar.
+  const keyBox = (await key.boundingBox())!;
+  for (const over of [page.getByTestId('terrain-profile-tool'), page.locator('.map-edit-overlay')]) {
+    const box = (await over.boundingBox())!;
+    const apart =
+      box.y >= keyBox.y + keyBox.height || keyBox.y >= box.y + box.height || box.x >= keyBox.x + keyBox.width || keyBox.x >= box.x + box.width;
+    expect(apart, `${JSON.stringify(box)} over ${JSON.stringify(keyBox)}`).toBe(true);
+  }
   await key.getByRole('button', { name: 'Take off the map' }).click();
   await expect(key).toHaveCount(0);
 });
@@ -273,6 +281,8 @@ test('an analysis is drawn over the survey in 3D, on the legs the survey has und
     await expect(window3d.getByTestId('caveview-container').locator('canvas').first()).toBeAttached({ timeout: 30_000 });
     await expect(window3d.getByTestId('caveview-loading')).toHaveCount(0, { timeout: 30_000 });
     await expect(window3d.getByText('100%')).toBeVisible();
+    // The page was opened by its address, so whatever draws the scale came with this window and not with the map.
+    expect((await window3d.locator('.map-karst-legend-ramp').boundingBox())!.height).toBeGreaterThan(5);
 
     // Pale yellow, the top of the scale. The plain survey is counted the same way below, so a viewer
     // that drew that colour anyway would fail the test instead of passing it.
@@ -305,6 +315,111 @@ test('an analysis is drawn over the survey in 3D, on the legs the survey has und
     await expect(window3d.getByTestId('caveview-container').locator('canvas').first()).toBeAttached({ timeout: 30_000 });
     await expect(window3d.getByTestId('caveview-loading')).toHaveCount(0, { timeout: 30_000 });
     expect(await yellow(), 'the plain survey has that colour too, so the count above says nothing').toBeLessThan(drawn / 4);
+  } finally {
+    await tryAsPerson(page, 'DELETE', `/api/v1/caves/${caveId}`);
+  }
+});
+
+test('a place to check is opened on the survey in 3D, with both its stations marked', async ({ page }) => {
+  // The worker's answer is played with two stations of this survey, by the names the server read: what
+  // only a real viewer shows is that it finds them, goes there and writes both names.
+  test.setTimeout(180_000);
+  await login(page);
+  const caveId = await caveWithSurvey(page, []);
+  try {
+    const read = async (route: string) => {
+      const answer = await page.request.get(`/api/v1${route}`, {
+        headers: { Authorization: `Bearer ${await bearerToken(page)}` },
+      });
+      expect(answer.status(), route).toBe(200);
+      return answer.json();
+    };
+    await expect
+      .poll(async () => (await read(`/caves/${caveId}/survey-models`))[0].status, { timeout: 60_000 })
+      .toBe('ready');
+    const modelId = (await read(`/caves/${caveId}/survey-models`))[0].id as string;
+    const shot = (
+      (await read(`/survey-models/${modelId}/shots?pageSize=200`)).items as {
+        fromStationName: string | null;
+        toStationName: string | null;
+      }[]
+    ).find((entry) => entry.fromStationName && entry.toStationName)!;
+
+    let to = shot.toStationName!;
+    await page.route(/\/caves\/[^/]+\/karst-analyses\/[^/]+\/details$/, (route) =>
+      route.fulfill({
+        json: { kind: 'clean-up', legs: [], wallShots: [], joints: [], loops: [{ from: shot.fromStationName, to, distanceM: 2.5 }] },
+      }),
+    );
+    await page.route(/\/caves\/[^/]+\/karst-analyses$/, (route) =>
+      route.fulfill({
+        json: {
+          enabled: true,
+          workerRunning: true,
+          measured: true,
+          mayRun: false,
+          mayPickStations: true,
+          surveyModelId: modelId,
+          stations: 200,
+          confirmAboveSeconds: 60,
+          kinds: [],
+          analyses: [
+            {
+              id: '01900000-0000-7000-8000-000000000003',
+              kind: 'clean-up',
+              parameters: { joinWithinM: 15 },
+              status: 'ready',
+              result: { value: 1, stations: 200, stationsUsed: 200, legsUsed: 199, pieces: 1, likelyWallShots: 0, missingJoints: 0, possibleLoops: 1 },
+              karstnetVersion: '2.0.2',
+              mine: true,
+              mayDelete: false,
+              hasDetails: true,
+              createdAt: '2026-12-25T10:00:00Z',
+              computedAt: '2026-12-25T10:00:01Z',
+            },
+          ],
+        },
+      }),
+    );
+    const open = async () => {
+      await gotoRoute(page, `/caves/${caveId}`);
+      await page.getByRole('button', { name: 'Show the places' }).click();
+      await page.getByTestId('karst-place-in-3d').click();
+      const place = page.getByRole('dialog').filter({ has: page.getByTestId('caveview-container') });
+      await expect(place.getByTestId('caveview-container').locator('canvas').first()).toBeAttached({ timeout: 30_000 });
+      await expect(place.getByTestId('caveview-loading')).toHaveCount(0, { timeout: 30_000 });
+      return place;
+    };
+
+    const place = await open();
+    await expect(place).toContainText('They are 2.5 m apart.');
+    // The marks' own pale yellow.
+    const marked = async () => {
+      const bytes = [...(await place.getByTestId('caveview-container').screenshot())];
+      return page.evaluate(async (data) => {
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(data)], { type: 'image/png' }));
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(bitmap, 0, 0);
+        const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height);
+        let count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (Math.abs(pixels[i]! - 253) < 14 && Math.abs(pixels[i + 1]! - 242) < 14 && Math.abs(pixels[i + 2]! - 140) < 24) count++;
+        }
+        return count;
+      }, bytes);
+    };
+    await expect.poll(marked, { timeout: 60_000 }).toBeGreaterThan(30);
+    await expect(place.getByTestId('caveview-missing-part')).toHaveCount(0);
+    // The camera is still on its way when the names appear; the picture is of where it stops.
+    await page.waitForTimeout(3_000);
+    await page.screenshot({ path: test.info().outputPath('place.png') });
+
+    // The same press where the model has no such station, so the silence above means that both were found.
+    to = 'no.such.station';
+    await expect((await open()).getByTestId('caveview-missing-part')).toBeVisible({ timeout: 30_000 });
   } finally {
     await tryAsPerson(page, 'DELETE', `/api/v1/caves/${caveId}`);
   }

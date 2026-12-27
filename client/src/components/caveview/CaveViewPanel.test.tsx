@@ -1842,6 +1842,22 @@ describe('CaveViewPanel', () => {
       expect(setLegColors).not.toHaveBeenCalled();
     });
 
+    it('marks the stations it is given by name, and says so when the model lacks one of them', async () => {
+      const mark = (station: string) => ({ station, label: station, color: '#f9b63a' });
+      await renderReady({ stationMarks: [mark('cave.1'), mark('cave.2')] });
+      expect(addLiveMarker.mock.calls.map(([, station, options]) => [station, options])).toEqual([
+        ['cave.1', { label: 'cave.1', color: '#f9b63a' }],
+        ['cave.2', { label: 'cave.2', color: '#f9b63a' }],
+      ]);
+      expect(screen.queryByTestId('caveview-missing-part')).not.toBeInTheDocument();
+
+      cleanup();
+      missingStations.add('cave.9');
+      await renderReady({ focusRequest: { kind: 'station', ref: 'cave.1', span: 20 }, stationMarks: [mark('cave.1'), mark('cave.9')] });
+      expect(focusStation).toHaveBeenLastCalledWith('cave.1', { span: 20 });
+      expect(screen.getByTestId('caveview-missing-part')).toBeInTheDocument();
+    });
+
     it('leaves the pointer alone when no pictures are coming', async () => {
       await renderReady();
 
