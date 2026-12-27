@@ -1966,8 +1966,8 @@ Authorization: Bearer <token>
 ### 17.3 Load
 
 Nothing SilexGIS ships limits how often these files are read: they never reach the application, and its
-own limits do not cover them. A square of about 340 small files, four at a time, when a caver asks for it,
-is fine. An operator's own proxy may limit; on `429` or `503` wait, as long as `Retry-After` says when it is
+own limits do not cover them. A square of up to about 800 small files, the rows of tiles next to it
+included, four at a time, when a caver asks for it, is fine. An operator's own proxy may limit; on `429` or `503` wait, as long as `Retry-After` says when it is
 there, and go on from the tile reached. There is no packed file for a square.
 
 The development server of `07-dev-server.md` has no ground and no web server in front, so it announces no
