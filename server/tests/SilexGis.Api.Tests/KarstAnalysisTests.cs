@@ -421,6 +421,10 @@ public sealed class KarstAnalysisTests : IAsyncLifetime, IClassFixture<PostgresF
     [Fact]
     public async Task What_nothing_will_finish_is_ended()
     {
+        // The database is the whole class's, and the test that runs with no worker leaves a run whose job is
+        // over. Those are ended first, so that the count below is of this test's own whatever ran before it.
+        await QueryAsync(db => KarstAnalysisCleanup.CloseStrandedAsync(db, DateTime.UtcNow, default));
+
         var (cave, _) = await ReadSurveyAsync();
         var stranded = await StartAsync(owner, cave, new { kind = Fractal });
         var waiting = await StartAsync(owner, cave, new { kind = Fractal, parameters = new { seed = 2 } });
