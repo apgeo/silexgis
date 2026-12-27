@@ -405,11 +405,7 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         await world.DbAsync(db => db.PipelineWorkers.Where(w => w.Id == issued.Id).ExecuteUpdateAsync(s => s.SetProperty(w => w.MaxConcurrent, 8)));
         var claims = world.Factory.Services.GetRequiredService<WorkerHeldClaims>();
         var held = new[] { client.ClaimAsync(waitSeconds: 20), client.ClaimAsync(waitSeconds: 20) };
-        await UntilAsync(() =>
-        {
-            using var place = claims.TryHold(issued.Id);
-            return Task.FromResult(place is null);
-        });
+        await UntilAsync(() => Task.FromResult(claims.HeldBy(issued.Id) == WorkerHeldClaims.Most));
 
         var asked = System.Diagnostics.Stopwatch.StartNew();
         (await client.ClaimAsync(waitSeconds: 20)).ShouldBeNull();
