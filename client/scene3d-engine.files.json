@@ -4,6 +4,7 @@
   "scene3d/camera3d.ts",
   "scene3d/caveFootprint3d.ts",
   "scene3d/contextLoss.ts",
+  "scene3d/cutProbe.ts",
   "scene3d/estimatedPassages.ts",
   "scene3d/exaggeration3d.ts",
   "scene3d/presenterBridge3d.ts",

@@ -7,6 +7,10 @@ import type { FakeRenderedProvider, UrlTemplateImageryProvider } from './cesiumT
 // than to the library itself.
 vi.mock('cesium', () => import('./cesiumTestDouble.ts'));
 
+/** What trying a cut came to; undefined where it could not be tried, as in this runner. */
+const cut = vi.hoisted(() => ({ works: undefined as boolean | undefined }));
+vi.mock('./cutProbe.ts', () => ({ groundCutWorks: () => cut.works }));
+
 // Imported after the mock is declared, so the module under test binds to the double. The scene it
 // owns is a per-window singleton held in module scope, exactly like the drawing context it stands
 // for — so every test below releases what it acquired, and the module is back to having no scene
@@ -31,6 +35,7 @@ function acquire(element: HTMLElement = container()): Scene3DSession {
 
 beforeEach(() => {
   engine.engineState.reset();
+  cut.works = undefined;
 });
 
 afterEach(() => {
@@ -2351,6 +2356,28 @@ describe('the ground over the cave', () => {
     // Every one of those is a change the chrome has to be able to report.
     expect(reported).toEqual(['angle', 'belowSurface', undefined]);
     session.release();
+  });
+
+  it('refuses the cutaway where a cut was tried and removed no ground', () => {
+    // Taken at its word, such a browser would hide the whole cave behind ground it never cut.
+    cut.works = false;
+    const session = acquire();
+    lookDownFromAbove();
+    session.engine.setCutawayFootprint(footprint());
+
+    session.engine.setSurfaceMode('cutaway');
+
+    expect(session.engine.getSurfaceState()).toMatchObject({
+      requested: 'cutaway',
+      effective: 'overlay',
+      cutawayAvailable: false,
+    });
+    expect(engine.engineState.widgets[0].scene.globe.depthTestAgainstTerrain).toBe(false);
+  });
+
+  it.each([true, undefined])('offers the cutaway when trying one came to %s', (works) => {
+    cut.works = works;
+    expect(acquire().engine.getSurfaceState().cutawayAvailable).toBe(true);
   });
 
   it('refuses the cutaway on a browser that cannot draw one, and says so', async () => {

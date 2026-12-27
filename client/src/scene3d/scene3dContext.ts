@@ -65,8 +65,11 @@ import {
 } from 'cesium';
 // @ts-expect-error The library exports this class but leaves it out of its type declarations.
 import { TerrainPicker as UntypedTerrainPicker } from 'cesium';
+// @ts-expect-error The same for its shaders; this one holds the code it cuts the ground with.
+import { _shadersVectorCommon as cuttingShader } from 'cesium';
 import { coarsePointer } from '../map/pointer.ts';
 import { drawnAltitude, samePlacement } from './altitude3d.ts';
+import { groundCutWorks } from './cutProbe.ts';
 import {
   DEFAULT_ESTIMATED_PASSAGES_DISPLAY,
   ESTIMATED_NODE_NAME,
@@ -902,8 +905,11 @@ class CesiumScene3D implements Scene3DCore {
     // Cutting a hole in the ground needs floating-point textures, which a browser may not have
     // even when it draws everything else here perfectly well. Asked once, and reported through
     // the surface state so the chrome can offer the mode or explain its absence rather than
-    // presenting a control that quietly does nothing.
-    this.cutawayAvailable = ClippingPolygonCollection.isSupported(scene);
+    // presenting a control that quietly does nothing. Having them is not yet cutting: some drivers
+    // then remove no ground at all, so a cut is tried as well, and only one that was tried and
+    // failed counts against it.
+    this.cutawayAvailable =
+      ClippingPolygonCollection.isSupported(scene) && groundCutWorks(cuttingShader) !== false;
     // Laying a line along the ground needs a depth-texture extension for the same sort of reason,
     // and a browser can have one capability without the other. Asked once, here, so that deciding
     // how to draw a batch never costs a capability query.

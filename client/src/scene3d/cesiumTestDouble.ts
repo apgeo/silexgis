@@ -485,6 +485,9 @@ export class NearFarScalar {
 // outline was handed over, whether the cut is switched on, and what the scene put inside it are
 // all things this application decides and must therefore be checkable here.
 
+/** The library's shader code, which nothing here can run: a check that needs it finds none. */
+export const _shadersVectorCommon: string | undefined = undefined;
+
 export class ClippingPolygon {
   readonly positions: FakeCartesian3[];
   constructor(options: { positions: FakeCartesian3[] }) {

@@ -148,3 +148,30 @@ test('the ground above a surveyed cave is cut away in the real engine, and put b
     .toBeLessThan(0.01);
   await expect(page.getByText(/^Drawing stopped:/)).toHaveCount(0);
 });
+
+test('graphics that only claim to cut the ground away are not offered it', async ({ page }) => {
+  test.slow();
+  // The fault of a real driver, put into this one: the size of a texture handed to a function reads
+  // as nothing, so the outline of the opening has no edges. No error is raised anywhere.
+  await page.addInitScript(() => {
+    const { shaderSource } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+      shaderSource.call(this, shader, source.replaceAll('textureSize(gridCellIndicesTexture, 0)', 'ivec2(0)'));
+    };
+  });
+  await page.context().route('**://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+      body: tintedPng(256, STREET_BLUE),
+    }),
+  );
+  await login(page);
+  await page.goto('/map3d#3d/46.50180/22.70120/1500/0.0/-90.0');
+  await waitForScene3dReady(page, 60_000);
+  await page.getByTestId('scene3d-layers-trigger').click();
+  const panel = page.getByTestId('scene3d-layer-panel');
+  await expect(panel.getByRole('radio', { name: 'Cut it away' })).toBeDisabled();
+  await expect(panel.getByRole('radio', { name: 'Show the cave through it' })).toBeChecked();
+});
