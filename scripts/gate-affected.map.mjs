@@ -635,7 +635,7 @@ export const groups = {
     'PipelineWorkersMigrationTests', 'PipelineWorkerOptionsTests', 'PipelineWorkerAdminTests', 'PipelineWorkerTrustTests',
     'PipelineWorkerApiTests', 'WorkerProtocolSchemaTests', 'StepFolderOutputPathTests',
     // Which runner a step goes to, and that nothing of a build moves while no worker may have one.
-    'StepRouterTests', 'StepRouterWorkerTests', 'RemoteWorkerEngineTests', 'PipelineWorkersOffParityTests',
+    'StepRouterTests', 'StepRouterWorkerTests', 'RemoteWorkerEngineTests', 'PipelineWorkerWaitTests', 'PipelineWorkersOffParityTests',
     // The worker's program against the application: every case of the step queue run by it, and the
     // program itself as a process calling over a socket.
     'RemoteWorkerConformanceTests', 'RemoteWorkerObjectResultConformanceTests', 'PipelineWorkerProcessTests',
