@@ -285,6 +285,7 @@ export default function SurveyModelSection({
   return (
     <Card
       title={t('surveyModels.title')}
+      className="card-head-wraps"
       style={{ marginTop: 16 }}
       extra={
         // Offered once the list has been read: adding under a list that was never read invites

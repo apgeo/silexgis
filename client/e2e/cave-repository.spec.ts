@@ -361,3 +361,38 @@ test("binding a repository's second target to a second cave lists the repository
   await expect(there.getByText('Invented repository of two targets')).toBeVisible();
   await expect(there.getByTestId('pipeline-linked-on')).toHaveText(`Linked on ${firstName}`);
 });
+
+test("on a phone the titles of the repository card and the 3D model card stand clear of their buttons", async ({ page }) => {
+  await login(page);
+  await createCave(page, `E2E Narrow Card Cave ${Date.now()}`);
+  for (const [title, card] of [
+    ['Repositories', page.getByTestId('cave-repositories')],
+    ['3D survey models', page.locator('.ant-card').filter({ has: page.getByTestId('survey-model-upload-point-cloud') })],
+  ] as const) {
+    const head = card.locator('.ant-card-head');
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(head.getByRole('button')).toHaveCount(2, { timeout: 15_000 });
+      // Measured in one go: the words, not the box they are in, which is as narrow as it is made.
+      const boxes = await head.evaluate((element) => {
+        const words = document.createRange();
+        words.selectNodeContents(element.querySelector('.ant-card-head-title')!);
+        const box = ({ left, right, top, bottom }: DOMRect) => ({ left, right, top, bottom });
+        return {
+          title: element.querySelector('.ant-card-head-title')!.getBoundingClientRect().width,
+          words: Array.from(words.getClientRects(), box),
+          buttons: Array.from(element.querySelectorAll('button'), (button) => box(button.getBoundingClientRect())),
+          head: box(element.getBoundingClientRect()),
+        };
+      });
+      const crossed = boxes.words.filter((word) =>
+        boxes.buttons.some((b) => word.left < b.right && b.left < word.right && word.top < b.bottom && b.top < word.bottom));
+      expect(crossed, `words of “${title}” under a button at ${width} px`).toEqual([]);
+      expect(boxes.title, `the room “${title}” has at ${width} px`).toBeGreaterThan(80);
+      for (const button of boxes.buttons) {
+        expect(button.right).toBeLessThanOrEqual(boxes.head.right);
+        expect(button.left).toBeGreaterThanOrEqual(boxes.head.left);
+      }
+    }
+  }
+});
