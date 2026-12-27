@@ -98,15 +98,15 @@ public static class TherionConfigText
     /// <summary>
     /// The scale the configuration draws its own maps at, as 1 to this: that of the layout its first
     /// export of a drawing for reading names — a map before an atlas — else that of its first
-    /// layout giving a scale; null when no layout gives one this reads, when the scale is outside
-    /// what a build draws at, or when it exports maps and none of them is a drawing for reading.
+    /// layout giving a scale; null when no layout gives one this reads, or when the scale is outside
+    /// what a build draws at.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// A drawing for reading is a PDF, an SVG or an XHTML page. An <c>.xvi</c> is a background to
-    /// sketch over and a KML, a shapefile or a DXF holds no page, so the scale of a layout such an
-    /// export names says nothing of how large the cave is meant to be drawn. A layout only such
-    /// exports name is not taken for the first one either.
+    /// A drawing for reading is a PDF, an SVG or an XHTML page. A KML, a shapefile or a DXF holds no
+    /// page, so the layout such an export names gives the scale only when no drawing does. An
+    /// <c>.xvi</c> is a background to sketch over, drawn large whatever the cave's size: a layout
+    /// that only such exports name never gives it.
     /// </para>
     /// <para>
     /// A layout's <c>scale</c> is read in the two forms projects write it: <c>scale 1 500</c>, two
@@ -154,20 +154,31 @@ public static class TherionConfigText
             .Where(w => w.Count > 0 && (Is(w[0], "map") || Is(w[0], "atlas")))
             .ToList();
         var drawings = exports.Where(IsDrawing).OrderBy(w => Is(w[0], "atlas")).ToList();
-        if (exports.Count > 0 && drawings.Count == 0)
-        {
-            return null;
-        }
-
         if (drawings.Count > 0 && LayoutOf(drawings[0]) is { } named && scales.TryGetValue(named, out var drawn))
         {
             return drawn;
         }
 
-        var others = exports.Except(drawings).Select(LayoutOf).ToHashSet(StringComparer.Ordinal);
-        others.ExceptWith(drawings.Select(LayoutOf));
-        return inOrder.Find(l => !others.Contains(l)) is { } first ? scales[first] : null;
+        // The layouts passed over: with a drawing, every one that no drawing names; with none, only
+        // those the backgrounds alone name.
+        var backgrounds = exports.Where(IsBackground).ToList();
+        var passedOver = (drawings.Count > 0 ? exports.Except(drawings) : backgrounds).Select(LayoutOf).ToHashSet(StringComparer.Ordinal);
+        passedOver.ExceptWith((drawings.Count > 0 ? drawings : exports.Except(backgrounds)).Select(LayoutOf));
+        var outline = drawings.Count > 0
+            ? null
+            : exports.Except(backgrounds).Select(LayoutOf).FirstOrDefault(l => l is not null && scales.ContainsKey(l));
+        return (outline ?? inOrder.Find(l => !passedOver.Contains(l))) is { } first ? scales[first] : null;
     }
+
+    /// <summary>
+    /// The language the configuration sets for what comes after it — its last <c>language</c> outside
+    /// a block, as Therion's code for it — or null when it sets none that reads as one.
+    /// </summary>
+    public static string? Language(string text) =>
+        OutsideBlocks(Commands(text))
+            .Where(c => c.Word is "language" or "lang")
+            .Select(c => FirstArgument(c.Rest))
+            .LastOrDefault(l => l.Length is > 0 and <= 16 && l.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-'));
 
     private static bool Is(string word, string name) => string.Equals(word, name, StringComparison.OrdinalIgnoreCase);
 
@@ -189,6 +200,13 @@ public static class TherionConfigText
         var output = Option(words, "-o", "-output");
         return output is null || Is(words[0], "atlas") || !OtherMapEndings.Any(e => output.EndsWith(e, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>Whether a map export makes an <c>.xvi</c>, the background a survey is sketched over.</summary>
+    private static bool IsBackground(List<string> words) =>
+        !IsDrawing(words)
+        && (Option(words, "-fmt", "-format") is { } format
+            ? Is(format, "xvi")
+            : Option(words, "-o", "-output")?.EndsWith(".xvi", StringComparison.OrdinalIgnoreCase) == true);
 
     private static readonly string[] DrawingFormats = ["pdf", "svg", "xhtml"];
 

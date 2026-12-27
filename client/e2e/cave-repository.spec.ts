@@ -200,6 +200,17 @@ test('a build shows its steps and their logs, a pipeline file describes it or is
   await expect(firstSteps.getByTestId(`pipeline-step-status-${first}-release`)).toContainText('Built');
   await expect(card.getByTestId(`pipeline-run-warning-${first}`)).toContainText('Archived, not compiled');
 
+  // The opened build keeps to the card, however wide the table of builds is: its steps' columns are
+  // reached by scrolling the steps, not by scrolling every table around them. The window is narrow
+  // enough for the table of builds to be wider than the card, or this proves nothing.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1000, height: viewport.height });
+  const cardWidth = async () => (await card.boundingBox())!.width;
+  const runs = card.getByTestId(`pipeline-runs-${projectId}`).locator('table').first();
+  await expect.poll(async () => (await runs.evaluate((table) => table.scrollWidth)) - (await cardWidth())).toBeGreaterThan(50);
+  await expect.poll(async () => (await firstSteps.boundingBox())!.width - (await cardWidth())).toBeLessThanOrEqual(0);
+  await page.setViewportSize(viewport);
+
   // 2. The fetch's log says which commit it read.
   await firstSteps.getByTestId(`pipeline-log-${first}-fetch`).click();
   const drawer = page.getByTestId('pipeline-log-drawer');

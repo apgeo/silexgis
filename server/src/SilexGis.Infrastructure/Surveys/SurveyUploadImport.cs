@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Pipelines;
 using SilexGis.Domain.Surveys;
 using Therion.Build;
 
@@ -17,9 +18,11 @@ public sealed class SurveyUploadImport(SurveyUploadArtefactStore artefacts)
     /// <param name="produced">The expected paths the compiler wrote in full.</param>
     /// <param name="log">The compiler's log, read; null when it wrote none that reads as one.</param>
     /// <param name="logText">The compiler's log as text.</param>
+    /// <param name="scale">The scale its maps were drawn at, as 1 to this.</param>
     public static SurveyCompiledProject Compiled(
-        string project, IReadOnlyList<SurveyExpectedOutput> expected, IReadOnlyCollection<string> produced, TherionLogSummary? log, string logText)
+        string project, IReadOnlyList<SurveyExpectedOutput> expected, IReadOnlyCollection<string> produced, TherionLogSummary? log, string logText, int scale)
     {
+        var extent = ExtentOf(log);
         var made = produced.ToHashSet(StringComparer.Ordinal);
         var epsg = TherionCoordinateSystems.EpsgOf(log?.OutputCoordinateSystem);
         return new SurveyCompiledProject(
@@ -31,8 +34,16 @@ public sealed class SurveyUploadImport(SurveyUploadArtefactStore artefacts)
             // A log that names an output coordinate system is a survey with a position; when no
             // EPSG code is known for it, that is a different fact from a survey fixed nowhere.
             CoordinateSystemUnknown: epsg is null && !string.IsNullOrWhiteSpace(log?.OutputCoordinateSystem),
-            MissingPdfCode: SurveyCompileOutcome.MapTooLarge(logText) ? SurveyPipelineFailures.MapTooLarge : null);
+            MissingPdfCode: SurveyCompileOutcome.MapTooLarge(logText, extent is null ? null : TrialScales.PageLongestM(extent, scale))
+                ? SurveyPipelineFailures.MapTooLarge
+                : null);
     }
+
+    /// <summary>How far the survey reaches, as the compiler's log measures it; null when it does not.</summary>
+    public static SurveyExtent? ExtentOf(TherionLogSummary? log) =>
+        log is { EastWestRange: { } eastWest, NorthSouthRange: { } northSouth }
+            ? new SurveyExtent(eastWest.Length, northSouth.Length, log.VerticalRange?.Length ?? 0)
+            : null;
 
     /// <summary>
     /// Stores what a compile produced as the version's outputs and answers the note the version

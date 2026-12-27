@@ -10,8 +10,8 @@ using SilexGis.Infrastructure.Pipelines.Workers;
 namespace SilexGis.Infrastructure.Pipelines.Engine;
 
 /// <summary>
-/// A worker for pipeline steps: one serial loop, so one step at a time per worker. A process runs as
-/// many as <see cref="PipelineOptions.StepWorkers"/> says, all on the same lane.
+/// A worker for pipeline steps: one serial loop, so one step at a time per worker, beside those that
+/// only wait for another machine. A process runs as many as <see cref="PipelineOptions.StepWorkers"/> says, all on the same lane.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,6 +32,13 @@ namespace SilexGis.Infrastructure.Pipelines.Engine;
 /// the workers that are left.
 /// </para>
 /// <para>
+/// A step offered to build workers is not one of those a worker runs: this process does nothing for it
+/// but look whether it was taken and has ended, and a machine that is away or has its hands full can
+/// keep it waiting for many minutes. Its handler gives its place up (<see cref="StepSeat"/>), and the
+/// worker claims the next step beside it. How many it lets go at once is bounded, since each still
+/// holds its fence's database session.
+/// </para>
+/// <para>
 /// After each stale sweep it fails the steps whose job ended while they were still open — the
 /// handler threw on its last attempt — which no sweep of the queue would ever close. Every worker
 /// does; the failing is idempotent under the run's lock.
@@ -46,6 +53,14 @@ public sealed class PipelineStepWorker(
     int index = 0)
     : ProcessingJobWorkerBase(JobLane.Pipeline, scopeFactory, configuration, logger)
 {
+    /// <summary>
+    /// The most steps all of this process's workers together let go while other machines have them. One
+    /// more keeps its worker, as any step does.
+    /// </summary>
+    public const int MostElsewhere = 16;
+
+    private readonly List<Task> elsewhere = [];
+
     // With builds off nothing queues a step, and a step left from before is not run.
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -67,7 +82,47 @@ public sealed class PipelineStepWorker(
     private async Task RunAsync(CancellationToken stoppingToken)
     {
         using var scope = logger.BeginScope(new Dictionary<string, object> { ["PipelineStepWorker"] = index });
-        await base.ExecuteAsync(stoppingToken);
+        try
+        {
+            await base.ExecuteAsync(stoppingToken);
+        }
+        finally
+        {
+            // Each takes its offer back when it is stopped; the process does not end under them.
+            await Task.WhenAll(elsewhere);
+        }
+    }
+
+    /// <summary>Claims the next step and stays with it until it ends, or has left for another machine.</summary>
+    protected override async Task<bool> TakeNextAsync(CancellationToken ct)
+    {
+        elsewhere.RemoveAll(job => job.IsCompleted);
+        var room = elsewhere.Count < Math.Max(1, MostElsewhere / options.Value.EffectiveStepWorkers);
+        var left = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var job = RunNextAsync(ct, services => services.GetRequiredService<StepSeat>().Given(() => room && left.TrySetResult()));
+        if (await Task.WhenAny(job, left.Task) == job)
+        {
+            return await job;
+        }
+
+        elsewhere.Add(EndOfAsync(job, ct));
+        return true;
+    }
+
+    /// <summary>Waits for a job this worker let go, whose failure to be recorded nobody else would tell.</summary>
+    private async Task EndOfAsync(Task job, CancellationToken ct)
+    {
+        try
+        {
+            await job;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "How a pipeline step on another machine ended could not be recorded; its lease will run out");
+        }
     }
 
     protected override async Task AfterSweepAsync(IServiceScopeFactory scopes, CancellationToken ct)

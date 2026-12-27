@@ -69,6 +69,33 @@ public sealed class RunSizeWatchTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_removed_while_it_is_looked_at_does_not_count_as_past_the_bound()
+    {
+        // What Therion and TeX do all through a compile: files made and removed again.
+        var run = Directory.CreateDirectory(Path.Combine(root, "run")).FullName;
+        using var ended = new CancellationTokenSource();
+        var churn = Task.Run(() =>
+        {
+            for (var i = 0; !ended.IsCancellationRequested; i = (i + 1) % 50)
+            {
+                var file = Path.Combine(run, $"scratch-{i}.tmp");
+                File.WriteAllBytes(file, new byte[64]);
+                File.Delete(Path.Combine(run, $"scratch-{(i + 25) % 50}.tmp"));
+            }
+        });
+
+        var past = 0;
+        for (var look = 0; look < 5000; look++)
+        {
+            past += RunSizeWatch.Exceeds(run, 1024L * 1024 * 1024, out _) ? 1 : 0;
+        }
+
+        await ended.CancelAsync();
+        await churn;
+        past.ShouldBe(0);
+    }
+
+    [Fact]
     public void A_folder_the_walk_cannot_list_counts_as_past_the_bound()
     {
         if (OperatingSystem.IsWindows())
