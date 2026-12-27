@@ -456,7 +456,9 @@ public sealed class TherionCompileStepRunner(
                 // make is recorded as missing by the import rather than costing the model too.
                 // Only a drawing the build asked for is drawn at the build's scale: one of the
                 // configuration's own that is too large is not cured by another.
-                var mapTooLarge = reconciled.Missing.Any(IsDrawing) && SurveyCompileOutcome.MapTooLarge(compiled.LogText);
+                var extent = SurveyUploadImport.ExtentOf(log);
+                var mapTooLarge = reconciled.Missing.Any(IsDrawing)
+                    && SurveyCompileOutcome.MapTooLarge(compiled.LogText, extent is null ? null : TrialScales.PageLongestM(extent, drawnAt));
                 var maximal = mapTooLarge ? SurveyCompileOutcome.MaximalScale(compiled.LogText) : null;
                 step.Log.Write(StepLogStreams.Engine, TrialScales.RulesOutEveryScale(maximal)
                     ? "Therion wrote the survey's model, then stopped: a map is too large for a PDF page, and by Therion's own limit it fits none at any scale a build draws at. The model is kept; look for a part of the survey or of a drawing that lies very far from the rest.\n"
@@ -470,10 +472,9 @@ public sealed class TherionCompileStepRunner(
                     // What a smaller scale to try is reckoned from: the survey's extent as Therion
                     // measured it, and the largest scale it said the map fits at, when it said one.
                     // Figures only — no station's name or position.
-                    if (log is { EastWestRange: { } eastWest, NorthSouthRange: { } northSouth })
+                    if (extent is not null)
                     {
-                        data[TrialScales.ExtentMember] = TrialScales.ExtentData(
-                            new SurveyExtent(eastWest.Length, northSouth.Length, log.VerticalRange?.Length ?? 0));
+                        data[TrialScales.ExtentMember] = TrialScales.ExtentData(extent);
                     }
 
                     if (maximal is { } largest)

@@ -48,7 +48,17 @@ public class TherionBuildJudgementTests
     [InlineData("", false)]
     [InlineData(null, false)]
     public void A_map_too_large_for_a_page_is_told_from_the_compilers_log(string? log, bool tooLarge) =>
-        SurveyCompileOutcome.MapTooLarge(log).ShouldBe(tooLarge);
+        SurveyCompileOutcome.MapTooLarge(log, pageLongestM: null).ShouldBe(tooLarge);
+
+    [Theory]
+    [InlineData("! Value is too large (5461.40).\n", 0.7, false)]
+    [InlineData("! Value is too large (5461.40).\n", 1.4, false)]
+    [InlineData("! Value is too large (5461.40).\n", 1.5, true)]
+    [InlineData("! Value is too large (5461.40).\n", 12.0, true)]
+    [InlineData("therion: error -- Map is too large for PDF format. Try smaller scale!\n", 0.7, true)]
+    [InlineData("warning -- maximal scale for this map is 1:3200\n", 0.7, true)]
+    public void A_length_metapost_cannot_hold_says_the_map_is_too_large_only_when_the_map_is_as_long(string log, double pageLongestM, bool tooLarge) =>
+        SurveyCompileOutcome.MapTooLarge(log, pageLongestM).ShouldBe(tooLarge);
 
     [Fact]
     public void A_map_too_large_has_a_sentence_of_its_own_on_its_artefact()
