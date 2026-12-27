@@ -18,7 +18,10 @@ import { tintedPng } from './png.ts';
 // refuses an element another one covers, which is the whole of what this file adds.
 //
 // Everything runs under software drawing on this machine, so the waits are generous and nothing is
-// measured against a frame rate.
+// measured against a frame rate. Waiting for the scene to stop drawing is most of what a test here
+// costs, and on a shared build machine two such waits can take most of the usual two minutes. So a
+// test makes at most two, and has longer than usual for them; each wait still has a limit of its own.
+test.describe.configure({ timeout: 240_000 });
 
 /** The street map every scene here is drawn on, served locally so its colour is known. */
 const STREET_BLUE = [118, 168, 208] as const;
@@ -94,7 +97,7 @@ async function shareOfColour(page: Page, png: Buffer, [red, green, blue]: readon
   );
 }
 
-test('the camera controls answer a real click at desktop width, and keep asking about what is in view', async ({
+test('looking from the north answers a real click at desktop width, and keeps asking about what is in view', async ({
   page,
 }) => {
   await serveStreetMap(page);
@@ -126,13 +129,24 @@ test('the camera controls answer a real click at desktop width, and keep asking 
   // the place but much lower — measured here at two levels finer than the plan view.
   expect(fromNorth.zoom).toBeGreaterThanOrEqual(straightDown.zoom - 1);
 
-  // Back to the plan view, and the perspective taken out of it: the box frustum is sized by the
-  // engine from where the camera stands, so the zoom it reports is the real library's to answer.
-  await page.getByTestId('scene3d-preset-top').click();
-  await expect(page.getByTestId('scene3d-preset-top')).toHaveAttribute('aria-pressed', 'true', {
-    timeout: 30_000,
-  });
+  // And back to the plan view.
+  const top = page.getByTestId('scene3d-preset-top');
+  await top.click();
+  await expect(top).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+});
+
+test('taking the perspective out answers a real click, and keeps asking about the same detail', async ({ page }) => {
+  await serveStreetMap(page);
+  await watchScene3dDrawing(page);
+  await login(page);
+  const entrance = await entranceToPick(page);
+  const queries = recordCenterlineQueries(page);
+  await openSceneAt(page, entrance.lat, entrance.lon);
   await waitForScene3dQuiet(page);
+  const straightDown = queries.at(-1)!;
+
+  // The box frustum is sized by the engine from where the camera stands, so the zoom it reports is
+  // the real library's to answer.
   const projection = page.getByTestId('scene3d-projection-toggle');
   const beforeFlattening = queries.length;
   await projection.click();
@@ -149,6 +163,12 @@ test('the camera controls answer a real click at desktop width, and keep asking 
   expect(Math.abs(orthographic.zoom - straightDown.zoom)).toBeLessThanOrEqual(1);
   await projection.click();
   await expect(projection).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('following the flat map and the layer list answer a real click at desktop width', async ({ page }) => {
+  await serveStreetMap(page);
+  await login(page);
+  await openSceneAt(page, 45.53, 25.3, 30_000);
 
   // Following the flat map: off and back on, each a press of the control where it is drawn.
   const coupling = page.getByTestId('scene3d-coupling-toggle');
