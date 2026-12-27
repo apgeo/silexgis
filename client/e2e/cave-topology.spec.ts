@@ -191,6 +191,14 @@ test('an analysis is taken to the map with its key, and taken off again there', 
   const key = page.getByTestId('map-karst-legend');
   await expect(key).toContainText(caveName, { timeout: 30_000 });
   await expect(key).toContainText('100%');
+  // Nothing of the map's own lies over the key: neither the profile button nor the edit toolbar.
+  const keyBox = (await key.boundingBox())!;
+  for (const over of [page.getByTestId('terrain-profile-tool'), page.locator('.map-edit-overlay')]) {
+    const box = (await over.boundingBox())!;
+    const apart =
+      box.y >= keyBox.y + keyBox.height || keyBox.y >= box.y + box.height || box.x >= keyBox.x + keyBox.width || keyBox.x >= box.x + box.width;
+    expect(apart, `${JSON.stringify(box)} over ${JSON.stringify(keyBox)}`).toBe(true);
+  }
   await key.getByRole('button', { name: 'Take off the map' }).click();
   await expect(key).toHaveCount(0);
 });
@@ -273,6 +281,8 @@ test('an analysis is drawn over the survey in 3D, on the legs the survey has und
     await expect(window3d.getByTestId('caveview-container').locator('canvas').first()).toBeAttached({ timeout: 30_000 });
     await expect(window3d.getByTestId('caveview-loading')).toHaveCount(0, { timeout: 30_000 });
     await expect(window3d.getByText('100%')).toBeVisible();
+    // The page was opened by its address, so whatever draws the scale came with this window and not with the map.
+    expect((await window3d.locator('.map-karst-legend-ramp').boundingBox())!.height).toBeGreaterThan(5);
 
     // Pale yellow, the top of the scale. The plain survey is counted the same way below, so a viewer
     // that drew that colour anyway would fail the test instead of passing it.

@@ -257,6 +257,7 @@ function AnalysisRow({
         )}
         {result && between && result.value > 0 && (
           <Typography.Text type="secondary">
+            {' '}
             {t(parameters.conductance === 'equal' ? 'statistics.analyses.asLegs' : 'statistics.analyses.asPassage', {
               value: formatSignificant(1 / result.value, i18n.language),
             })}
