@@ -400,8 +400,12 @@ export const groups = {
     'FeatureListFilterTests', 'CaveWindowEntranceTests',
   ],
   // With the smoke test because it asks the same kind of question one step earlier: not whether
-  // the application answers, but whether each test was given the application its mode promises.
-  about: ['ApiSmokeTests', 'ResponseCompressionTests', 'TestClassDisposalTests', 'TestModeTests'],
+  // the application answers, but whether each test was given the application its mode promises —
+  // and, for the lost-update tests, the race they mean to be in.
+  about: [
+    'ApiSmokeTests', 'ResponseCompressionTests', 'TestClassDisposalTests', 'TestModeTests',
+    'AnotherWriterFirstTests',
+  ],
   // How a database the old migration chain built is moved onto the baseline; a change to
   // persistence or the migrations selects the whole suite anyway, so this group only names it.
   migrationBaseline: [
