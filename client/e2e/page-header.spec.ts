@@ -92,14 +92,13 @@ test('a long title wraps on its own line on a phone and keeps its distance on a 
       for (const size of [PHONE, DESKTOP]) {
         await open(page, path, size);
         if (pick) {
-          // On a phone the shelves are folded into a panel above the documents.
-          const shelf = page.getByRole('treeitem').filter({ hasText: pick });
-          const folded = page.locator('.ant-collapse-header').first();
-          await expect(shelf.or(folded).first()).toBeVisible({ timeout: 30_000 });
-          if (!(await shelf.isVisible())) {
-            await folded.click();
+          // On a phone the shelves are folded into a panel above the documents. Decided by the size
+          // asked for and not by what is on screen: the page arrives at a desktop's width, with the
+          // shelves open, and for a moment after it is made a phone's they are still there to see.
+          if (size === PHONE) {
+            await page.locator('.ant-collapse-header').first().click({ timeout: 30_000 });
           }
-          await shelf.click();
+          await page.getByRole('treeitem').filter({ hasText: pick }).click({ timeout: 30_000 });
         }
         const where = `${path} at ${size.width}px`;
         const boxes = await measure(page, title);

@@ -189,8 +189,15 @@ test('an event says who is coming, and a deadline is not asked', async ({ page }
   // The value read back afterwards cannot stand in for this. The text is whatever was typed
   // whether or not anybody was chosen, so it says the same thing in both cases; what distinguishes
   // them is the option going active, which is asserted before the key that depends on it.
-  const suggestion = page.locator('.ant-select-item-option').filter({ hasText: 'Ana Demo' }).first();
+  //
+  // Nor is seeing that option enough on its own. The list opens on everybody, with this person
+  // somewhere in it, and is replaced by the answer to what was typed: a key pressed in between moves
+  // the highlight in the first list and the second arrives with nothing highlighted. The answer is
+  // in once nobody else is listed.
+  const suggestions = page.locator('.ant-select-item-option');
+  const suggestion = suggestions.filter({ hasText: 'Ana Demo' }).first();
   await expect(suggestion).toBeVisible({ timeout: 15_000 });
+  await expect(suggestions.filter({ hasNotText: 'Ana Demo' })).toHaveCount(0, { timeout: 15_000 });
   await page.keyboard.press('ArrowDown');
   await expect(suggestion).toHaveClass(/ant-select-item-option-active/);
   await page.keyboard.press('Enter');
