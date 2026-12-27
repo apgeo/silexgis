@@ -36,24 +36,17 @@ describe('classification', () => {
     const r = classify(['server/src/SilexGis.Api/Features/Cabinets/CabinetEndpoints.cs'], map);
     assert.equal(r.mode, 'targeted');
     assert.deepEqual(r.classes, [
-      // Every feature slice also answers to the walks over the whole endpoint table.
-      'AnonymousSurfaceTests',
       'CabinetApiTests', 'CabinetTreeTests',
-      'EnumBindingTests',
       'FilterWorldConformanceTests', 'FilterWorldListParityTests', 'GraphRelationParityTests',
-      'RequestValidationCoverageTests',
-    ]);
+      ...map.guards,
+    ].sort());
   });
 
   it('a Domain area routes to the same group as its feature slice', () => {
     const feature = classify(['server/src/SilexGis.Api/Features/TripLogs/TripEndpoints.cs'], map);
     const domain = classify(['server/src/SilexGis.Domain/Trips/TripPlan.cs'], map);
     assert.equal(domain.mode, 'targeted');
-    // The endpoint-table walks come with the Api slice only: a Domain file maps no route. A walk
-    // the group itself names (the trips group names the enum-binding guard) stays in both.
-    const walks = map.routeTableWalks.classes;
-    assert.deepEqual([...new Set([...domain.classes, ...walks])].sort(), [...feature.classes].sort());
-    assert.ok(walks.some((c) => !domain.classes.includes(c)));
+    assert.deepEqual(domain.classes, feature.classes);
   });
 
   it('an unclaimed server path fails closed to the full suite', () => {
@@ -77,7 +70,7 @@ describe('classification', () => {
   it('a touched test class selects itself', () => {
     const r = classify(['server/tests/SilexGis.Api.Tests/GeofileTests.cs'], map);
     assert.equal(r.mode, 'targeted');
-    assert.deepEqual(r.classes, ['GeofileTests']);
+    assert.deepEqual(r.classes, ['GeofileTests', ...map.guards].sort());
   });
 
   it('access-rule changes add every denial- and obfuscation-asserting class', () => {
@@ -89,10 +82,20 @@ describe('classification', () => {
     for (const c of map.crossCutting.locationClasses) assert.ok(trig.classes.includes(c), c);
   });
 
-  it('any feature slice selects the guards that walk the whole endpoint table', () => {
-    const r = classify(['server/src/SilexGis.Api/Features/Geofiles/GeofileEndpoints.cs'], map);
-    assert.equal(r.mode, 'targeted');
-    for (const c of map.routeTableWalks.classes) assert.ok(r.classes.includes(c), c);
+  it('every selection that runs anything runs the guards over the whole API, whatever layer it came from', () => {
+    for (const changed of [
+      'server/src/SilexGis.Api/Features/Geofiles/GeofileEndpoints.cs',
+      'server/src/SilexGis.Domain/Trips/TripPlan.cs',
+      'server/src/SilexGis.Infrastructure/PhotoLibraries/ImmichClient.cs',
+      'server/tests/SilexGis.Api.Tests/GeofileTests.cs',
+    ]) {
+      const r = classify([changed], map);
+      assert.equal(r.mode, 'targeted', changed);
+      for (const c of ['EnumBindingTests', 'OptionsDocumentationTests', ...map.guards]) {
+        assert.ok(r.classes.includes(c), `${changed} does not select ${c}`);
+      }
+    }
+    assert.equal(new Set(map.guards).size, map.guards.length);
   });
 
   it('client-only and deployment-only changes select nothing', () => {
@@ -162,7 +165,7 @@ describe('the map cannot rot', () => {
   it('every class the map names exists as a test source file', () => {
     const everywhere = [
       ...Object.values(map.groups).flat(),
-      ...map.routeTableWalks.classes,
+      ...map.guards,
       ...map.crossCutting.permissionClasses,
       ...map.crossCutting.locationClasses,
     ];
