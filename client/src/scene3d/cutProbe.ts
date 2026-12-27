@@ -43,6 +43,7 @@ const OUTLINE: readonly { sampler: string; channels: 1 | 4; texels: readonly num
 ];
 const OUTLINE_TEXTURE_WIDTH = 2;
 
+let tried = false;
 let known: boolean | undefined;
 
 /**
@@ -51,13 +52,19 @@ let known: boolean | undefined;
  * whose code no longer fits this one. Not having been able to ask is no reason to take the cut
  * away from a browser that may well do it.
  *
- * Tried on a canvas of its own, which is let go of at once. A definite answer is kept for as long
- * as the page lives.
+ * Tried on a canvas of its own, which is let go of at once, and once for as long as the page lives,
+ * whatever came of it. **Ask before the scene has its drawing context**: in some older Android
+ * browsers a context made after the scene's leaves the scene's canvas one flat colour until it is
+ * resized, however briefly the later one lived. That is also why an answer of undefined is kept: a
+ * second try would be made beside a living scene.
  *
  * @param library the shader code the library cuts with, or whatever it has in that place.
  */
 export function groundCutWorks(library: unknown): boolean | undefined {
-  known ??= typeof library === 'string' ? tryCut(library) : undefined;
+  if (!tried) {
+    tried = true;
+    known = typeof library === 'string' ? tryCut(library) : undefined;
+  }
   return known;
 }
 
@@ -100,7 +107,9 @@ function cutsTheMiddle(gl: WebGL2RenderingContext, library: string): boolean | u
   for (const [unit, { sampler, channels, texels }] of OUTLINE.entries()) {
     const location = gl.getUniformLocation(program, sampler);
     if (!location) {
-      return undefined;
+      // Code that never names this texture packs its outline some other way, and says nothing about
+      // the driver. Code that names it and was built without it no longer reads the outline.
+      return library.includes(sampler) ? false : undefined;
     }
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());

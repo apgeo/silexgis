@@ -175,3 +175,30 @@ test('graphics that only claim to cut the ground away are not offered it', async
   await expect(panel.getByRole('radio', { name: 'Cut it away' })).toBeDisabled();
   await expect(panel.getByRole('radio', { name: 'Show the cave through it' })).toBeChecked();
 });
+
+test('nothing takes a drawing context of its own once the scene has one', async ({ page }) => {
+  // In some older Android browsers that empties the scene's canvas until it is resized, with no
+  // error and with every tile reported as drawn. This browser does not do it, so the order is held.
+  await page.addInitScript(() => {
+    const made: string[] = [];
+    const { getContext } = HTMLCanvasElement.prototype;
+    const seen = new WeakSet<HTMLCanvasElement>();
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const context = Reflect.apply(getContext, this, args) as unknown;
+      if (context && String(args[0]).startsWith('webgl') && !seen.has(this)) {
+        seen.add(this);
+        made.push(this.isConnected ? 'scene' : 'detached');
+      }
+      return context;
+    } as typeof getContext;
+    Object.assign(window, { drawingContextsMade: made });
+  });
+  await login(page);
+  await page.goto('/map3d#3d/46.50180/22.70120/1500/0.0/-90.0');
+  await waitForScene3dReady(page, 60_000);
+  const made = await page.evaluate(
+    () => (window as unknown as { drawingContextsMade: string[] }).drawingContextsMade,
+  );
+  expect(made).toContain('detached');
+  expect(made.at(-1)).toBe('scene');
+});

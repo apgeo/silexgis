@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // Whether a real browser cuts is asked of a real browser, in the cut-away browser test. What is
 // held here is what the check makes of each way it can turn out, above all that a check that could
 // not be made is not taken for a cut that failed.
-const LIBRARY = 'bool vectorClip(vec2 uv);';
+const LIBRARY = `uniform highp sampler2D u_clippingGridCellIndicesTexture;
+bool vectorClip(vec2 uv);`;
 
 /** The middle quarter of a four by four picture, red channel only, which is all that is read. */
 function picture(inside: number, outside: number): Uint8Array {
@@ -81,11 +82,20 @@ describe('whether the ground can really be cut', () => {
   it.each([
     ['the browser gives no second drawing context', () => null],
     ['the shader does not build', () => graphics(picture(0, 0), { getProgramParameter: false }).gl],
-    ['the library reads its outline from elsewhere', () => graphics(picture(0, 0), { getUniformLocation: null }).gl],
     ['the context was lost while drawing', () => graphics(picture(0, 0), { isContextLost: true }).gl],
   ])('does not say when %s', async (_, given) => {
     browserGives(given());
     expect((await groundCutWorks())()).toBeUndefined();
+  });
+
+  it('says no when the code that reads the outline was dropped from the built shader', async () => {
+    browserGives(graphics(picture(0, 0), { getUniformLocation: null }).gl);
+    expect((await groundCutWorks())()).toBe(false);
+  });
+
+  it('does not say when the library reads its outline from elsewhere', async () => {
+    browserGives(graphics(picture(0, 0), { getUniformLocation: null }).gl);
+    expect((await groundCutWorks('bool vectorClip(vec2 uv);'))()).toBeUndefined();
   });
 
   it('does not say, and asks for no canvas, when the library no longer has the code', async () => {
@@ -94,13 +104,16 @@ describe('whether the ground can really be cut', () => {
     expect(getContext).not.toHaveBeenCalled();
   });
 
-  it('tries once a page, but again after a try that said nothing', async () => {
-    browserGives(null);
+  it.each([
+    ['said yes', () => graphics(picture(255, 0)).gl, true],
+    ['said no', () => graphics(picture(0, 0)).gl, false],
+    ['said nothing', () => null, undefined],
+  ])('tries once a page, also after a try that %s', async (_, given, answer) => {
+    // By the second time a scene may be on screen, and a context made beside it can empty it.
+    browserGives(given());
     const ask = await groundCutWorks();
-    expect(ask()).toBeUndefined();
-    browserGives(graphics(picture(255, 0)).gl);
-    expect(ask()).toBe(true);
-    expect(ask()).toBe(true);
+    expect(ask()).toBe(answer);
+    expect(ask()).toBe(answer);
     expect(getContext).toHaveBeenCalledOnce();
   });
 });

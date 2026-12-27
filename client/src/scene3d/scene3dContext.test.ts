@@ -8,8 +8,13 @@ import type { FakeRenderedProvider, UrlTemplateImageryProvider } from './cesiumT
 vi.mock('cesium', () => import('./cesiumTestDouble.ts'));
 
 /** What trying a cut came to; undefined where it could not be tried, as in this runner. */
-const cut = vi.hoisted(() => ({ works: undefined as boolean | undefined }));
-vi.mock('./cutProbe.ts', () => ({ groundCutWorks: () => cut.works }));
+const cut = vi.hoisted(() => ({ works: undefined as boolean | undefined, asked: () => {} }));
+vi.mock('./cutProbe.ts', () => ({
+  groundCutWorks: () => {
+    cut.asked();
+    return cut.works;
+  },
+}));
 
 // Imported after the mock is declared, so the module under test binds to the double. The scene it
 // owns is a per-window singleton held in module scope, exactly like the drawing context it stands
@@ -36,6 +41,7 @@ function acquire(element: HTMLElement = container()): Scene3DSession {
 beforeEach(() => {
   engine.engineState.reset();
   cut.works = undefined;
+  cut.asked = () => {};
 });
 
 afterEach(() => {
@@ -2356,6 +2362,16 @@ describe('the ground over the cave', () => {
     // Every one of those is a change the chrome has to be able to report.
     expect(reported).toEqual(['angle', 'belowSurface', undefined]);
     session.release();
+  });
+
+  it('tries the cut before the scene has a canvas that a later one could empty', () => {
+    const scenesWhenAsked: number[] = [];
+    cut.asked = () => scenesWhenAsked.push(engine.engineState.widgets.length);
+
+    acquire();
+
+    expect(scenesWhenAsked).toEqual([0]);
+    expect(engine.engineState.widgets).toHaveLength(1);
   });
 
   it('refuses the cutaway where a cut was tried and removed no ground', () => {

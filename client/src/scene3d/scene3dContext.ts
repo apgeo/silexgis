@@ -814,6 +814,8 @@ class CesiumScene3D implements Scene3DCore {
   private pointCloudDetail: Scene3DPointCloudDetail = DEFAULT_POINT_CLOUD_DETAIL;
 
   constructor(container: HTMLElement) {
+    // Before the widget, whose canvas a drawing context made later can empty; see `groundCutWorks`.
+    const cutFailed = groundCutWorks(cuttingShader) === false;
     this.widget = new CesiumWidget(container, {
       // Without this the widget builds its own basemap from the vendor's hosted imagery service.
       // Base imagery comes from this installation's own layer catalog instead.
@@ -906,10 +908,9 @@ class CesiumScene3D implements Scene3DCore {
     // even when it draws everything else here perfectly well. Asked once, and reported through
     // the surface state so the chrome can offer the mode or explain its absence rather than
     // presenting a control that quietly does nothing. Having them is not yet cutting: some drivers
-    // then remove no ground at all, so a cut is tried as well, and only one that was tried and
+    // then remove no ground at all, so a cut was tried as well, and only one that was tried and
     // failed counts against it.
-    this.cutawayAvailable =
-      ClippingPolygonCollection.isSupported(scene) && groundCutWorks(cuttingShader) !== false;
+    this.cutawayAvailable = ClippingPolygonCollection.isSupported(scene) && !cutFailed;
     // Laying a line along the ground needs a depth-texture extension for the same sort of reason,
     // and a browser can have one capability without the other. Asked once, here, so that deciding
     // how to draw a batch never costs a capability query.
