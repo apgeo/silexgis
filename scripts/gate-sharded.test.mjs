@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { listClasses, shard, testDir } from './gate-shard.mjs';
 import { summarise } from './gate-lock.mjs';
 import {
+  diedEarly,
   hostsOf,
   modeComplaint,
   modeOf,
@@ -105,6 +106,11 @@ test('a class that measures responsiveness is kept out of the deal and still run
   assert.equal(quiet.some((name) => inShards.includes(name)), false);
   // Nothing is lost between the two: every class is in a shard or in the quiet run, once.
   assert.deepEqual([...inShards, ...quiet].sort(), [...all].sort());
+});
+
+test('a run whose test process died is told from one whose tests failed', () => {
+  assert.equal(diedEarly(`${red}\n`), false);
+  assert.equal(diedEarly(`Catastrophic failure: Test process crashed with exit code 137.\n${red}\n`), true);
 });
 
 test('the mode is what the command says, else what the environment says, else precise', () => {

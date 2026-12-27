@@ -177,11 +177,34 @@ export function withCrossCutting(mapSource, lists) {
   return out;
 }
 
-/** The `dotnet test --filter` expression selecting exactly these classes. */
-export function filterExpression(classes) {
+/**
+ * The test classes a class's own file declares: itself, and any other with tests of its own that
+ * stands in the same file. Files are what the deals and the map name; a second class in one would
+ * otherwise be in no filter, and run nowhere without anybody being told.
+ */
+export function classesBeside(name, directory = path.join(HERE, '..', TEST_DIR)) {
+  let source;
+  try {
+    source = readFileSync(path.join(directory, `${name}.cs`), 'utf8');
+  } catch {
+    return [name];
+  }
+  const declared = [...source.matchAll(/^(?:(?:public|internal|sealed|partial|abstract|static) )*(?:class|record|struct|interface|enum) (\w+)/gm)];
+  const others = declared
+    .filter((m, i) => / ?class /.test(m[0]) && !/abstract |static /.test(m[0])
+      && /^\s*\[\w*(?:Fact|Theory)\b/m.test(source.slice(m.index, declared[i + 1]?.index)))
+    .map((m) => m[1]);
+  return [...new Set([name, ...others])];
+}
+
+/** The `dotnet test --filter` expression selecting exactly these classes and those declared beside them. */
+export function filterExpression(classes, directory) {
   // The trailing dot pins the match to the class: FullyQualifiedName is Namespace.Class.Method,
   // and `~` alone would let one class name select another that merely starts with it.
-  return classes.map((c) => `FullyQualifiedName~${TEST_NAMESPACE}.${c}.`).join('|');
+  return classes
+    .flatMap((c) => classesBeside(c, directory))
+    .map((c) => `FullyQualifiedName~${TEST_NAMESPACE}.${c}.`)
+    .join('|');
 }
 
 /**

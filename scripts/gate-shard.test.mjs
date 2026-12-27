@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 
+import { filterExpression } from './gate-affected.mjs';
 import { listClasses, shard, testDir } from './gate-shard.mjs';
 
 describe('dealing the suite into shards', () => {
@@ -62,5 +63,24 @@ describe('dealing the suite into shards', () => {
     }
     assert.ok(listed.length > 0, 'git listed no files in the test project');
     assert.deepEqual(offenders, [], `tests outside the class convention would run in no shard: ${offenders.join(', ')}`);
+  });
+
+  // A class declared in another's file is dealt with that file: the filter has to name it.
+  it('every class with tests of its own is named by the filter of the whole deal', () => {
+    const filter = filterExpression(listClasses());
+    const missed = [];
+    for (const file of listClasses()) {
+      const source = readFileSync(join(testDir, `${file}.cs`), 'utf8');
+      const declared = [...source.matchAll(/^(?!\s)[a-z ]*class (\w+)/gm)];
+      declared.forEach((m, i) => {
+        const body = source.slice(m.index, declared[i + 1]?.index);
+        if (m[0].includes('abstract ') || !/\[(Fact|Theory)\b/.test(body)) return;
+        if (!filter.includes(`.${m[1]}.`)) missed.push(m[1]);
+      });
+    }
+    assert.deepEqual(missed, []);
+    for (const name of ['AuthRateLimitTests', 'PublicQrRateLimitTests', 'TokenCertificateStoreTests']) {
+      assert.ok(filter.includes(`.${name}.`), `${name} is declared in another class's file and is not named`);
+    }
   });
 });

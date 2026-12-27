@@ -80,6 +80,11 @@ export function summaryLineOf(output) {
   return lines ? lines.at(-1).trim() : null;
 }
 
+/** Whether the runner says its test process went away under it; the summary counts only what had ended by then. */
+export function diedEarly(output) {
+  return /Test process crashed|Test host process crashed|The active test run was aborted/i.test(output || '');
+}
+
 /**
  * How many test threads each shard gets when the caller does not say.
  *
@@ -396,7 +401,7 @@ function run({ name, classes, project, results, threads, startedAt, mode, runId 
     'dotnet',
     [
       'test', project, '--no-build',
-      '--filter', filterExpression(classes),
+      '--filter', filterExpression(classes, dirname(project)),
       '--results-directory', results,
       '--logger', `trx;LogFileName=${name}.trx`,
       ...(threads ? ['--', `xUnit.MaxParallelThreads=${threads}`] : []),
@@ -550,11 +555,15 @@ async function main() {
   }
   let failed = ended.length === 0 || complaint !== null;
   for (const { name, log, exitCode } of ended) {
-    const summary = summaryLineOf(readFileSync(log, 'utf8'));
+    const output = readFileSync(log, 'utf8');
+    const summary = summaryLineOf(output);
     if (summary) {
       console.log(summary);
     } else {
       console.log(`${name}: the runner printed no summary (exit ${exitCode}); see ${log}`);
+    }
+    if (diedEarly(output)) {
+      console.log(`${name}: its test process died before it had ended, so tests dealt to it may have no result: compare ${name}.trx with \`dotnet test --list-tests\``);
     }
     if (exitCode !== 0 || !summary) failed = true;
   }

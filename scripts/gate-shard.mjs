@@ -9,7 +9,7 @@
 // on, sorted and dealt round-robin: the same tree always deals the same way, every class lands
 // in exactly one shard, and a class added tomorrow is in some shard the day it is added. The
 // test beside this file proves the first two and that no test attribute hides in a file the
-// convention would miss.
+// convention would miss. Where a file declares a second test class, the filter names that one too.
 //
 // Usage, from the repository root:
 //   node scripts/gate-shard.mjs --index <0-based> --count <shards> [--filter | --list | --json]
