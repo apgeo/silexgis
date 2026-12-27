@@ -64,7 +64,7 @@ public static class FeatureSetEndpoints
             return ApiProblems.Forbidden();
         }
 
-        return TypedResults.Ok(await Project(db.FeatureSets.AsNoTracking().OrderBy(s => s.Name), db).ToListAsync(ct));
+        return TypedResults.Ok(await Project(db.FeatureSets.AsNoTracking().OrderBy(s => s.Name), db, ctx).ToListAsync(ct));
     }
 
     private static async Task<Results<Ok<FeatureSetDto>, UnauthorizedHttpResult, ProblemHttpResult>> GetAsync(
@@ -81,14 +81,14 @@ public static class FeatureSetEndpoints
             return ApiProblems.Forbidden();
         }
 
-        var set = await Project(db.FeatureSets.AsNoTracking().Where(s => s.Id == id), db).FirstOrDefaultAsync(ct);
+        var set = await Project(db.FeatureSets.AsNoTracking().Where(s => s.Id == id), db, ctx).FirstOrDefaultAsync(ct);
         return set is null ? ApiProblems.NotFound(NotFoundCode) : TypedResults.Ok(set);
     }
 
     /// <summary>
     /// The set's features, filtered by what the caller may read. A set is a security
-    /// anchor, not a way to enumerate rows somebody cannot otherwise see, so the count
-    /// on the set itself and this list can legitimately differ.
+    /// anchor, not a way to enumerate rows somebody cannot otherwise see, and the size told
+    /// on the set itself is the length of this list for the same reason.
     /// </summary>
     private static async Task<Results<Ok<List<FeatureSetMemberDto>>, UnauthorizedHttpResult, ProblemHttpResult>> GetMembersAsync(
         Guid id, SilexGisDbContext db, IAccessContextAccessor accessAccessor, CancellationToken ct)
@@ -205,7 +205,7 @@ public static class FeatureSetEndpoints
             return NameTaken();
         }
 
-        return TypedResults.Ok(await Project(db.FeatureSets.AsNoTracking().Where(s => s.Id == id), db).FirstAsync(ct));
+        return TypedResults.Ok(await Project(db.FeatureSets.AsNoTracking().Where(s => s.Id == id), db, ctx).FirstAsync(ct));
     }
 
     /// <summary>
@@ -374,9 +374,17 @@ public static class FeatureSetEndpoints
     /// Projects to the wire shape. Takes the source already ordered and filtered: sorting
     /// a projected record is not something the database can be asked to do.
     /// </summary>
+    /// <remarks>
+    /// The size counts the members the caller may read, through the filter the members route
+    /// uses. A size that counted the others too would say, against that list, how many of the
+    /// set's features are kept from the caller.
+    /// </remarks>
     private static IQueryable<FeatureSetDto> Project(
-        IQueryable<FeatureSet> source, SilexGisDbContext db) =>
-        source.Select(s => new FeatureSetDto(
+        IQueryable<FeatureSet> source, SilexGisDbContext db, AccessContext ctx)
+    {
+        var readable = db.Features.VisibleTo(ctx, db.Features, db.FeatureSetMembers);
+        return source.Select(s => new FeatureSetDto(
             s.Id, s.Name, s.Slug, s.Description,
-            db.FeatureSetMembers.Count(m => m.FeatureSetId == s.Id)));
+            readable.Count(f => db.FeatureSetMembers.Any(m => m.FeatureSetId == s.Id && m.FeatureId == f.Id))));
+    }
 }

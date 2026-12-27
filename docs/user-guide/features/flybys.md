@@ -546,7 +546,9 @@ offered.
   waiting render at once and a running one within a minute, when the node next says how far it got.
 - When it is done, **Download the film** — and Blender's log beside it. The film is yours alone
   and is kept on the server for two weeks (the panel says until when), then deleted, and it stays in
-  the panel when no node is calling. You also get a notification when a render finishes or fails.
+  the panel when no node is calling. If a cave, a place or a photograph in the film is closed to you
+  in the meantime, the film can no longer be downloaded. You also get a notification when a render
+  finishes or fails.
 - One render of yours runs at a time. A render that fails because of the node (it stopped
   answering, its disk was full, Blender crashed) is tried again, on that node or another, a few
   times; one that fails because of the scene is not, and the panel says why — and what the node

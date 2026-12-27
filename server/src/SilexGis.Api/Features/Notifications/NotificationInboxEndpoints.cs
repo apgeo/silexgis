@@ -345,25 +345,7 @@ public static class NotificationInboxEndpoints
         IReadOnlyList<Notification> rows,
         CancellationToken ct)
     {
-        var targets = new Dictionary<long, NotificationTarget>();
-        foreach (var row in rows)
-        {
-            // A kind without an id names nothing that can be checked, so it is treated as
-            // withheld: protection that cannot be applied fails closed.
-            if (row is { TargetKind: { } kind, TargetId: { } id })
-            {
-                targets[row.Id] = new NotificationTarget(kind, id);
-            }
-        }
-
-        var readable = await NotificationTargets.ReadableAsync(
-            db, access, protection, ctx, [.. targets.Values.Distinct()], ct);
-
-        var withheld = rows
-            .Where(row => row.TargetKind is not null
-                && !(targets.TryGetValue(row.Id, out var target) && readable.Contains(target)))
-            .Select(row => row.Id)
-            .ToHashSet();
+        var withheld = await NotificationReadability.WithheldAsync(db, access, protection, ctx, rows, ct);
 
         var rendering = await renderer.RenderAsync(
             readerId, http.Request.Headers.AcceptLanguage.ToString(), rows, withheld, ct);
@@ -375,7 +357,7 @@ public static class NotificationInboxEndpoints
                 row.Category,
                 row.TemplateKey,
                 rendering.Titles.GetValueOrDefault(row.Id),
-                !withheld.Contains(row.Id) && targets.TryGetValue(row.Id, out var target)
+                !withheld.Contains(row.Id) && NotificationReadability.TargetOf(row) is { } target
                     ? NotificationTargets.RouteTo(row, target)
                     : null,
                 withheld.Contains(row.Id),

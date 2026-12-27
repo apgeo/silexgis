@@ -97,8 +97,9 @@ And:
   it; you open it and read the conversation there.
 - If a remark is deleted the link still takes you to the right page. If the document goes,
   the line says the subject is no longer available rather than sending you to a dead link.
-- Whether you may still read something is decided **for you personally at the moment the
-  message is written**. Somebody who has lost access is told nothing.
+- Whether you may still read something is decided **for you personally when the message is
+  written, and again when a mail or a text message is sent**. Somebody who has lost access in
+  between is sent nothing.
 - A **draft** tells nobody, since telling you a draft changed would be telling you it exists.
 - A write that **changed nothing** sends nothing.
 

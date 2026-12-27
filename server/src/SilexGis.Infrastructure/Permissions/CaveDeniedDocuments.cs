@@ -15,8 +15,8 @@ namespace SilexGis.Infrastructure.Permissions;
 /// <remarks>
 /// <para>
 /// A document's ties are every place this application records that a document is of something,
-/// gathered in <see cref="Ties"/>: an attachment of its current file — to the cave, an entrance,
-/// any feature inside it, or to something that is not a feature at all, which counts as a tie
+/// gathered in <see cref="Ties"/>: an attachment of a file of any of its versions — to the cave,
+/// an entrance, any feature inside it, or to something that is not a feature at all, which counts as a tie
 /// elsewhere unless that something is itself of one cave (a map layer, a map sheet, a phone's
 /// recording and its scans) — and every column that names the cave a document was made for. A new
 /// such column is a new tie and belongs there; a document whose only link to a cave is missing from
@@ -161,14 +161,14 @@ internal static class CaveDeniedDocuments
             where featureMember.FeatureId != null
             select new { TripId = tripMember.EntityId!.Value, featureMember.FeatureId };
 
-        // Reports hang on the current revision's file, as every attachment does.
+        // Reports hang on the current revision's file, as every attachment does, and one hung on
+        // an earlier revision by hand is the same report of the same trip.
         var filed =
             from a in db.Attachments.IgnoreQueryFilters()
             where a.Role == AttachmentRole.Report && a.EntityId != null
                 && (a.EntityType == AttachedEntityType.TripLog || a.EntityType == AttachedEntityType.Expedition)
             join f in files on a.FileId equals f.Id
             join v in versions on f.DocumentVersionId equals v.Id
-            where v.IsCurrent
             select new { v.DocumentId, RecordId = a.EntityId!.Value };
         var made =
             from d in db.Documents.IgnoreQueryFilters()
@@ -202,19 +202,22 @@ internal static class CaveDeniedDocuments
         var files = db.StoredFiles.IgnoreQueryFilters();
         var uploads = db.SurveyUploads.IgnoreQueryFilters();
 
-        // Attachments hang on the current revision's file and move with a new revision.
+        // Attachments hang on the current revision's file and move with a new revision; one
+        // written on an earlier revision's file by hand says what the document is of all the same.
         var attachments =
             from a in db.Attachments.IgnoreQueryFilters()
             join f in files on a.FileId equals f.Id
             join v in versions on f.DocumentVersionId equals v.Id
-            where v.IsCurrent
             select new { v.DocumentId, a.FeatureId, a.EntityType, a.EntityId };
 
         // Hung on a feature, or on something that is of no cave: a trip, a camp, a club, a view.
+        // A file is no such thing — it says nothing of what either document is of, and nothing
+        // attaches one to another — so a row that did would tie the document nowhere.
         var attached =
             from a in attachments
             where a.EntityType == null
-                || (a.EntityType != AttachedEntityType.Geofile
+                || (a.EntityType != AttachedEntityType.StoredFile
+                    && a.EntityType != AttachedEntityType.Geofile
                     && a.EntityType != AttachedEntityType.GeoreferencedMap
                     && a.EntityType != AttachedEntityType.TripRecording
                     && a.EntityType != AttachedEntityType.TripRecordingPoint)

@@ -3,6 +3,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using SilexGis.Api.Common;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
 using SilexGis.Infrastructure.Rendering;
 
 namespace SilexGis.Api.Features.Flybys;
@@ -128,7 +129,8 @@ public sealed record FlybyRenderStartedDto(
 /// <para>
 /// <b>A render and its film are its requester's alone</b>: every route here answers about the
 /// caller's own renders, and another account's is a 404 exactly as one that does not exist is. A
-/// film is kept for a while after it is made, then deleted.
+/// film is kept for a while after it is made, then deleted; until then each download asks again
+/// whether its requester may see what it shows, by the rules its bundle was made by.
 /// </para>
 /// </remarks>
 public static class FlybyRenderEndpoints
@@ -204,6 +206,7 @@ public static class FlybyRenderEndpoints
             requester,
             request.Bundle!.Name is { Length: > 0 } name ? name : bundle.FileName,
             bundle.Zip,
+            bundle.Shows,
             draft ? "draft" : "full",
             (request.Container ?? FlybyRenderContainer.Mp4).ToString().ToLowerInvariant(),
             ct,
@@ -273,14 +276,15 @@ public static class FlybyRenderEndpoints
     }
 
     private static async Task<Results<FileStreamHttpResult, UnauthorizedHttpResult, ProblemHttpResult>> FileAsync(
-        Guid id, string name, FlybyRenders renders, IFileStore fileStore, ICurrentUser currentUser, CancellationToken ct)
+        Guid id, string name, FlybyRenders renders, IFileStore fileStore, IAccessContextAccessor accessAccessor, CancellationToken ct)
     {
-        if (currentUser.UserId is not { } requester)
+        if (await accessAccessor.GetAsync(ct) is not { } ctx)
         {
             return TypedResults.Unauthorized();
         }
 
-        if (await renders.FileAsync(requester, id, name, ct) is not { } file)
+        // The same answer for no such file and for a film of something closed to the caller since.
+        if (await renders.FileAsync(ctx, id, name, ct) is not { } file)
         {
             return ApiProblems.NotFound(NotFoundCode);
         }

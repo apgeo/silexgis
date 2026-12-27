@@ -180,7 +180,7 @@ public sealed class RenderNodeLimitsTests : IAsyncLifetime, IDisposable, IClassF
         // And a new render that would go past the cap is refused before anything is stored.
         var renders = scope.ServiceProvider.GetRequiredService<FlybyRenders>();
         var (refused, refusal) = await renders.EnqueueAsync(
-            requesterId, "An invented flyby", new byte[2_500], "full", "mp4", CancellationToken.None);
+            requesterId, "An invented flyby", new byte[2_500], new FlybyRenderShows([], []), "full", "mp4", CancellationToken.None);
         refused.ShouldBeNull();
         refusal.ShouldBe(FlybyRenderRefusal.StorageFull);
         StoredFiles().Count.ShouldBe(MaxFiles + 1);
@@ -508,7 +508,7 @@ public sealed class RenderNodeLimitsTests : IAsyncLifetime, IDisposable, IClassF
         var renders = scope.ServiceProvider.GetRequiredService<FlybyRenders>();
         var bundle = Encoding.UTF8.GetBytes($"an invented bundle {Guid.NewGuid()}");
         var (view, refusal) = await renders.EnqueueAsync(
-            requestedBy ?? requesterId, name, bundle, "full", container, CancellationToken.None, scratchBytes);
+            requestedBy ?? requesterId, name, bundle, new FlybyRenderShows([], []), "full", container, CancellationToken.None, scratchBytes);
         refusal.ShouldBe(FlybyRenderRefusal.None);
         return (view!.Render.Id, view.Job!.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

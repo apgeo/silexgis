@@ -39,8 +39,9 @@ public static class PhotoPositionProtection
     /// irrelevant. Empty means nothing in the archive ties the photo to a place.
     /// </param>
     /// <param name="exactViewable">
-    /// The features from that chain whose exact position the caller may already see — the
-    /// same answer the coordinates themselves get, resolved once for the whole chain.
+    /// The features from that chain the caller may read and whose exact position they may
+    /// already see — the same answer the coordinates themselves get, resolved once for the
+    /// whole chain.
     /// </param>
     public static bool IsDisclosable(
         IReadOnlyCollection<Guid> protectionChain, IReadOnlySet<Guid> exactViewable) =>

@@ -29,7 +29,8 @@ public static class HistoryRestoreReasons
 
     /// <summary>
     /// The caller may change the feature but not this field: a position, its altitude or its
-    /// quality, or promoting an entrance to the cave's main one, all need the exact location.
+    /// quality, or promoting an entrance to the cave's main one, all need the exact location, and
+    /// what changes the cave along with its entrance needs the right to change the cave.
     /// </summary>
     public const string Forbidden = "forbidden";
 

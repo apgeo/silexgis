@@ -290,9 +290,103 @@ public sealed class HistoryRestoreTests : IAsyncLifetime, IDisposable, IClassFix
         oldest.ShouldNotBe(held);
     }
 
-    private object EntranceBody(double lon, double lat, bool isMain) => new
+    /// <summary>
+    /// An entrance goes by its cave until somebody writes a rule on the entrance itself, and then
+    /// by that rule, whichever way it says. Whoever holds the entrance alone puts back what is the
+    /// entrance's own, and not where the cave is drawn or which entrance is its main one.
+    /// </summary>
+    [Fact]
+    public async Task A_rule_on_the_entrance_itself_decides_its_restore_before_the_cave_s()
     {
-        name = "Intrare",
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var plainId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, $"rpln-{suffix}@t.local");
+        var administratorId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, $"radm-{suffix}@t.local");
+        using var plain = await AuthHelper.BearerClientAsync(factory, $"rpln-{suffix}@t.local");
+        using var administrator = await AuthHelper.BearerClientAsync(factory, $"radm-{suffix}@t.local");
+
+        var cave = await CreateCaveAsync(owner, protectedLocation: false, "Str. Intrării 2", "Entrances");
+        var main = await CreateEntranceAsync(cave, 25.41, 45.41, isMain: true);
+        var side = await CreateEntranceAsync(cave, 25.42, 45.42, isMain: false);
+        foreach (var (entrance, lon) in new[] { (main, 25.51), (side, 25.52) })
+        {
+            var put = await owner.PutAsJsonAsync($"/api/v1/cave-entrances/{entrance}", EntranceBody(lon, 45.5, entrance == main, "Redenumită"));
+            put.StatusCode.ShouldBe(HttpStatusCode.OK, await put.Content.ReadAsStringAsync());
+        }
+
+        var mainEdit = await UpdateEntryAsync(main);
+        var sideEdit = await UpdateEntryAsync(side);
+        async Task<HttpStatusCode> AskAsync(HttpClient client, Guid entrance, long edit) =>
+            (await client.PostAsJsonAsync("/api/v1/history/restore", Body(entrance, edit, ["Name"]))).StatusCode;
+
+        // The cave refused to the editor and to an administrator: its entrances go with it.
+        await RuleAsync(cave, editorId, AccessEffect.Deny, AccessAction.Read);
+        await RuleAsync(cave, administratorId, AccessEffect.Deny, AccessAction.Read);
+        (await AskAsync(editor, main, mainEdit)).ShouldBe(HttpStatusCode.NotFound);
+
+        // A rule on the entrance outranks that: Read alone shows it, Write with it changes it.
+        await RuleAsync(main, editorId, AccessEffect.Allow, AccessAction.Read);
+        await RuleAsync(main, editorId, AccessEffect.Deny, AccessAction.Write);
+        (await AskAsync(editor, main, mainEdit)).ShouldBe(HttpStatusCode.Forbidden);
+        await DropRulesAsync(main, editorId);
+        await RuleAsync(main, editorId, AccessEffect.Allow, AccessAction.Read | AccessAction.Write);
+        var (_, applied, skipped) = await RestoreAsync(editor, main, mainEdit, ["Name", "Geom"]);
+        applied.ShouldBe(["Name"]);
+        skipped.ShouldBe([("Geom", "forbidden")]);
+        (await FeatureAsync(main)).Name.ShouldBe("Intrare");
+        (await MainRoleAsync(cave)).ShouldBe((main, 25.51), "the cave stands where it stood");
+
+        // The other entrance has no rule of its own and still goes with the cave; given one, all of
+        // it comes back, for its place is not the cave's.
+        (await AskAsync(editor, side, sideEdit)).ShouldBe(HttpStatusCode.NotFound);
+        await RuleAsync(side, editorId, AccessEffect.Allow, AccessAction.Read | AccessAction.Write);
+        (await RestoreAsync(editor, side, sideEdit, ["Name", "Geom"])).Applied.ShouldBe(["Name", "Geom"], ignoreOrder: true);
+        ((Point)(await FeatureAsync(side)).Geom).X.ShouldBe(25.42, 1e-9);
+
+        // The other way about: the cave is open to somebody, and the entrance is refused to them.
+        (await AskAsync(plain, side, sideEdit)).ShouldBe(HttpStatusCode.OK);
+        await RuleAsync(side, plainId, AccessEffect.Deny, AccessAction.Write);
+        (await AskAsync(plain, side, sideEdit)).ShouldBe(HttpStatusCode.Forbidden);
+        (await AskAsync(plain, main, mainEdit)).ShouldBe(HttpStatusCode.OK);
+        await RuleAsync(main, plainId, AccessEffect.Deny, AccessAction.Read);
+        (await AskAsync(plain, main, mainEdit)).ShouldBe(HttpStatusCode.NotFound);
+
+        // Nobody else is touched: the owner puts the cave's place back with the entrance's, and the
+        // administrator is above every rule.
+        (await AskAsync(administrator, side, sideEdit)).ShouldBe(HttpStatusCode.OK);
+        (await RestoreAsync(owner, main, mainEdit, ["Geom"])).Applied.ShouldBe(["Geom"]);
+        (await MainRoleAsync(cave)).ShouldBe((main, 25.41));
+        using var anonymous = factory.CreateClient();
+        (await AskAsync(anonymous, main, mainEdit)).ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    private async Task RuleAsync(Guid featureId, Guid userId, AccessEffect effect, AccessAction actions)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        db.AccessEntries.Add(new AccessEntry
+        {
+            SubjectKind = AccessSubjectKind.User,
+            SubjectId = userId,
+            Effect = effect,
+            Domain = AccessDomain.Features,
+            Actions = actions,
+            ScopeKind = AccessScopeKind.Object,
+            ScopeFeatureId = featureId,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task DropRulesAsync(Guid featureId, Guid userId)
+    {
+        using var scope = factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>().AccessEntries
+            .Where(e => e.ScopeFeatureId == featureId && e.SubjectId == userId)
+            .ExecuteDeleteAsync();
+    }
+
+    private object EntranceBody(double lon, double lat, bool isMain, string name = "Intrare") => new
+    {
+        name,
         entranceTypeId,
         isMain,
         geom = new { type = "Point", coordinates = new[] { lon, lat } },
