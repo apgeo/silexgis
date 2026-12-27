@@ -49,8 +49,8 @@ public sealed record HistoryRestoreOutcome(
 /// <remarks>
 /// <para>
 /// A restore is an ordinary edit whose values come out of the history, so it is held to the
-/// ordinary edit's rules: the Write permission on the feature (on its cave, for an entrance, as
-/// the entrance's own edit asks), no position written by a caller without exact view, the
+/// ordinary edit's rules: the Write permission on the feature (for an entrance, a rule written on
+/// the entrance itself, and its cave's permission where there is none), no position written by a caller without exact view, the
 /// fields the kind's edit form writes and no others (<see cref="FeatureHistoryFields"/>), and the
 /// write itself through <see cref="FeatureWriteService"/>, which keeps the cave's main entrance
 /// and its point and validates the property document. It runs as a change set of its own, from
@@ -91,12 +91,13 @@ public sealed class HistoryRestoreService(
             .Include(f => f.Entrance)
             .FirstOrDefaultAsync(f => f.Id == featureId, ct);
 
-        // An entrance is read and changed under its cave's permission, exactly as its own edit is.
-        var governing = feature?.Entrance is { } own
+        // An entrance goes by its cave, except where somebody wrote a rule on the entrance itself:
+        // a rule on the part outranks the cave's, whichever way it says.
+        var cave = feature?.Entrance is { } own
             ? await db.Features.FirstOrDefaultAsync(f => f.Id == own.CaveFeatureId, ct)
-            : feature;
-        if (feature is null || governing is null
-            || !(await access.DecideAsync(ctx, AccessAction.Read, governing, ct)).Allowed)
+            : null;
+        if (feature is null || (feature.Entrance is not null && cave is null)
+            || !await MayAsync(ctx, AccessAction.Read, feature, cave, ct))
         {
             return HistoryRestoreOutcome.Refused(HistoryRestoreStatus.NotFound, EntityNotFoundCode);
         }
@@ -109,10 +110,16 @@ public sealed class HistoryRestoreService(
             return HistoryRestoreOutcome.Refused(HistoryRestoreStatus.NotFound, EntryNotFoundCode);
         }
 
-        if (!(await access.DecideAsync(ctx, AccessAction.Write, governing, ct)).Allowed)
+        if (!await MayAsync(ctx, AccessAction.Write, feature, cave, ct))
         {
             return HistoryRestoreOutcome.Refused(HistoryRestoreStatus.Forbidden, "acl.forbidden");
         }
+
+        // Somebody given the entrance alone may put back what is the entrance's own, and not what
+        // would change the cave with it.
+        var writesCave = cave is null
+            || ((await access.DecideAsync(ctx, AccessAction.Read, cave, ct)).Allowed
+                && (await access.DecideAsync(ctx, AccessAction.Write, cave, ct)).Allowed);
 
         if (entry.Action != AuditActions.Updated)
         {
@@ -132,9 +139,14 @@ public sealed class HistoryRestoreService(
 
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         var skipped = new List<HistoryRestoreSkip>();
+
+        // Asked in the order of the reasons' precedence: what is never restorable, then what the
+        // caller may not write or have shown, then what was never kept.
         foreach (var field in requested)
         {
-            var reason = await DecideAsync(feature, entry, changes, field, exact, redactedSet, values, ct);
+            var reason = Gate(feature, changes, field, exact, redactedSet)
+                ?? (writesCave || !ChangesTheCave(feature, field) ? null : HistoryRestoreReasons.Forbidden)
+                ?? await ReadOldAsync(feature, entry, changes, field, values, ct);
             if (reason is not null)
             {
                 skipped.Add(new HistoryRestoreSkip(field, reason));
@@ -165,6 +177,28 @@ public sealed class HistoryRestoreService(
         await db.SaveChangesAsync(ct);
         return new HistoryRestoreOutcome(HistoryRestoreStatus.Done, [.. values.Keys], skipped);
     }
+
+    /// <summary>
+    /// Whether the caller holds an action on a feature: a rule written on the feature itself says,
+    /// and for an entrance without one its cave does, as for the entrance's own edit.
+    /// </summary>
+    private async Task<bool> MayAsync(
+        AccessContext ctx, AccessAction action, Feature feature, Feature? cave, CancellationToken ct)
+    {
+        var own = await access.DecideAsync(ctx, action, feature, ct);
+        return cave is null || own.Level == AccessLevel.Object
+            ? own.Allowed
+            : (await access.DecideAsync(ctx, action, cave, ct)).Allowed;
+    }
+
+    /// <summary>
+    /// Whether a field of an entrance is the cave's as well: which entrance is the main one, and
+    /// where the main one stands, which is where the cave is drawn.
+    /// </summary>
+    private static bool ChangesTheCave(Feature feature, string field) =>
+        feature.Entrance is { } entrance
+        && (field == nameof(CaveEntrance.IsMain)
+            || (entrance.IsMain && field is (nameof(Feature.Geom) or nameof(CaveEntrance.Altitude))));
 
     /// <summary>
     /// The entrance whose main role the restored change took away when it promoted this one —
@@ -240,24 +274,6 @@ public sealed class HistoryRestoreService(
         var hidden = await protection.RedactedLinkTargetIdsAsync(ctx, featureIds, ct);
         return featureIds.All(id => !hidden.Contains(id));
     }
-
-    /// <summary>
-    /// Whether one field may be put back: null and its decoded old value added to
-    /// <paramref name="values"/> when it may, else the reason it may not. The order of the checks
-    /// is the order of the reasons' precedence — what is never restorable, then what the caller
-    /// may not write, then what their history hides, then what was never kept.
-    /// </summary>
-    private async Task<string?> DecideAsync(
-        Feature feature,
-        AuditEntry entry,
-        JsonObject changes,
-        string field,
-        bool exact,
-        HashSet<string> redacted,
-        Dictionary<string, object?> values,
-        CancellationToken ct) =>
-        Gate(feature, changes, field, exact, redacted)
-        ?? await ReadOldAsync(feature, entry, changes, field, values, ct);
 
     /// <summary>
     /// The checks that need nothing but the field and the caller: null when the field may be put
