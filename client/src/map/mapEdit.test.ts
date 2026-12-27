@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import Collection from 'ol/Collection';
 import Map from 'ol/Map';
+import type MapBrowserEvent from 'ol/MapBrowserEvent';
 import View from 'ol/View';
 import Feature from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
@@ -265,6 +266,21 @@ describe('pointer-dependent interaction options', () => {
     controller.setMode('translate');
     const translate = map.getInteractions().getArray().find((i) => i instanceof Translate)!;
     expect(optionOf(translate, 'hitTolerance_')).toBe(10);
+  });
+
+  it('keeps a finger on a vertex out of the map selection handler, and leaves a mouse its click', () => {
+    for (const finger of [true, false]) {
+      coarse = finger;
+      const map = realMap();
+      new MapEditController(map).setMode('modify');
+      const modify = map.getInteractions().getArray().find((i) => i instanceof Modify)! as unknown as {
+        handleUpEvent(event: MapBrowserEvent): boolean;
+      };
+      const lifted = { preventDefault: vi.fn() };
+      modify.handleUpEvent(lifted as unknown as MapBrowserEvent);
+      // The map makes a click of a pointer lifted without its default prevented.
+      expect(lifted.preventDefault).toHaveBeenCalledTimes(finger ? 1 : 0);
+    }
   });
 
   it('keeps sketch clicks out of the map selection handler', () => {
