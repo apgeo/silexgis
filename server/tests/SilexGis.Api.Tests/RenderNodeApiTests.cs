@@ -548,7 +548,7 @@ public sealed class RenderNodeApiTests : IAsyncLifetime, IDisposable, IClassFixt
         await using var scope = factory.Services.CreateAsyncScope();
         var renders = scope.ServiceProvider.GetRequiredService<FlybyRenders>();
         var bundle = Encoding.UTF8.GetBytes($"an invented bundle {Guid.NewGuid()}");
-        var (view, refusal) = await renders.EnqueueAsync(requesterId, "An invented flyby", bundle, plan, container, CancellationToken.None);
+        var (view, refusal) = await renders.EnqueueAsync(requesterId, "An invented flyby", bundle, new FlybyRenderShows([], []), plan, container, CancellationToken.None);
         refusal.ShouldBe(FlybyRenderRefusal.None);
         return (view!.Render.Id, view.Job!.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }

@@ -15,6 +15,7 @@ using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Flybys;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Rendering;
 using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Api.Features.Flybys;
@@ -527,6 +528,9 @@ public static class FlybyBlenderBundleEndpoints
             });
             await db.SaveChangesAsync(ct);
 
+            var shows = new FlybyRenderShows(
+                [.. withWalls.Concat(withLines).Concat(markerIds).Distinct()],
+                [.. summary.PhotosShown.Select(index => photoDocumentIds[index]).Distinct()]);
             return new FlybyBundleOutcome(new FlybyBundleMade(
                 bytes,
                 summary.FolderName + ".zip",
@@ -540,7 +544,8 @@ public static class FlybyBlenderBundleEndpoints
                 summary.Photos,
                 summary.RevealDates.LegsWithoutDate,
                 summary.RevealDates.CavesOnTheSurveyDate,
-                summary.RevealDates.CavesWithoutDate)
+                summary.RevealDates.CavesWithoutDate,
+                shows)
             {
                 ProtectedLeftOut = protectedLeftOut,
                 ProtectedMarkersLeftOut = protectedMarkersLeftOut,
