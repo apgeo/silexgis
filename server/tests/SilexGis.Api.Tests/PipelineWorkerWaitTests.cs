@@ -354,6 +354,34 @@ public sealed class PipelineWorkerWaitTests(PostgresFixture postgres) : IAsyncLi
         await next.StopAsync(CancellationToken.None);
     }
 
+    [Fact]
+    public async Task An_application_that_stops_waits_until_the_offer_of_its_step_is_taken_back()
+    {
+        using var worker = await ReadyWorkerAsync();
+        own.IsAvailable = false;
+        var runId = await world.BuildAsync(await LinkAsync());
+        using var steps = StepWorker();
+        await steps.StartAsync(CancellationToken.None);
+        var offered = await OfferedAsync(runId);
+
+        // Something holds the task's row, so that taking the offer back cannot end yet.
+        Task stopping = Task.CompletedTask;
+        await world.DbAsync(async db =>
+        {
+            await using var held = await db.Database.BeginTransactionAsync();
+            await db.PipelineWorkerTasks.Where(t => t.Id == offered.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.LogBytes, t => t.LogBytes));
+            stopping = steps.StopAsync(CancellationToken.None);
+            await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromSeconds(1)));
+            stopping.IsCompleted.ShouldBeFalse("the application ended under an offer it was still taking back");
+            await held.RollbackAsync();
+            return true;
+        });
+
+        await stopping.WaitAsync(TimeSpan.FromSeconds(30));
+        (await world.TaskAsync(offered.Id)).ClosedAs.ShouldBe(WorkerTaskClosings.Withdrawn);
+    }
+
     // ---- what the tests share ----------------------------------------------------------------
 
     private PipelineStepWorker StepWorker(int workers = 1)
