@@ -128,6 +128,17 @@ public class HistoryProtectionTests
     }
 
     [Fact]
+    public void What_a_follow_link_is_recognised_by_never_reaches_the_timeline_and_its_life_does()
+    {
+        var changes = Changes(("TokenHash", null, "invented-hash"), ("ExpiresAt", null, "2026-01-02T00:00:00+00:00"));
+
+        var result = HistoryProtection.Redact(nameof(TripTrackingShare), changes, governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
+
+        result.Changes!.ContainsKey("TokenHash").ShouldBeFalse();
+        result.Changes!.ContainsKey("ExpiresAt").ShouldBeTrue();
+    }
+
+    [Fact]
     public void An_uploads_log_tail_never_reaches_the_timeline_and_the_rest_does_with_the_exact_view()
     {
         var changes = Changes(("LogTail", "invented log line", null), ("Status", "Failed", "Queued"));

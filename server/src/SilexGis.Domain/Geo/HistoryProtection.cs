@@ -106,6 +106,10 @@ public static class HistoryProtection
         [nameof(Entities.TripTracking.ReferenceStationName), nameof(Entities.TripTracking.DepthFilter),
          nameof(Entities.TripTracking.SurveyModelId), nameof(Entities.TripTracking.CaveFeatureId)];
 
+    // What a follow link's address is recognised by. It says nothing to a reader of the timeline,
+    // which keeps that the link was made, how long it works and when it was taken back.
+    private static readonly string[] TripTrackingShareNoise = [nameof(TripTrackingShare.TokenHash)];
+
     // A compiler's log tail is told only to the cave's writers: station names and fixed
     // coordinates appear in it. The timeline has no per-row answer to "may this caller write the
     // cave", so the tail never appears in it for anybody; its writes are direct updates and do
@@ -148,6 +152,7 @@ public static class HistoryProtection
         : entityType == nameof(StoredFile) ? [.. AlwaysNoise, .. FileNoise]
         : entityType == nameof(TripPositionEvent) ? [.. AlwaysNoise, .. TripPositionEventNoise]
         : entityType == nameof(Entities.TripTracking) ? [.. AlwaysNoise, .. TripTrackingNoise]
+        : entityType == nameof(TripTrackingShare) ? [.. AlwaysNoise, .. TripTrackingShareNoise]
         : entityType == nameof(SurveyUpload) ? [.. AlwaysNoise, .. SurveyUploadNoise]
         : AlwaysNoise;
 
