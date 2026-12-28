@@ -121,7 +121,8 @@ Fiecare înregistrare arată **Elemente legate (n)**. Fiecare rând numește mem
 - O legătură cu un singur membru vizibil pentru tine este marcată **Incompletă** — *„O
   legătură spune ceva abia când unește două sau mai multe."*
 - Un membru pe care nu ai voie să-l citești apare ca **Element restricționat**: *„Legătura
-  numește ceva ce nu ai voie să citești."*
+  numește ceva ce nu ai voie să citești."* Așa apare și o persoană, pentru cine nu are voie să
+  citească lista de persoane.
 - Dacă nimic dintr-o legătură nu îți este vizibil, o spune.
 - Un membru care este o fotografie, o peșteră sau o persoană arată **o imagine mică** —
   fotografia, fotografia reprezentativă a peșterii, portretul persoanei. Celelalte feluri nu arată

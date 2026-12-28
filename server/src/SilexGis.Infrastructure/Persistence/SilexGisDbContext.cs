@@ -55,10 +55,6 @@ public class SilexGisDbContext(DbContextOptions<SilexGisDbContext> options)
 
     public DbSet<FeatureAncestor> FeatureAncestors => Set<FeatureAncestor>();
 
-    public DbSet<Hierarchy> Hierarchies => Set<Hierarchy>();
-
-    public DbSet<HierarchyMembership> HierarchyMemberships => Set<HierarchyMembership>();
-
     public DbSet<LinkKind> LinkKinds => Set<LinkKind>();
 
     public DbSet<FeatureLink> FeatureLinks => Set<FeatureLink>();

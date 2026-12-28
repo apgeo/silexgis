@@ -1110,9 +1110,13 @@ public sealed class ResLinkApiTests : IAsyncLifetime, IDisposable, IClassFixture
             (await SearchIdsAsync(viewer, "caver", token)).ShouldBeEmpty();
             (await SearchIdsAsync(keeper, "caver", token)).ShouldBe([caverId]);
 
-            // Labels shown in the context of a readable link follow the established
-            // roster convention (names are readable in context) and stay.
-            (await ReadJsonAsync(await viewer.GetAsync($"/api/v1/reslinks/{linkId}")))
+            // A link they may read does not name to them somebody the roster would not; to who
+            // may read the roster it still does.
+            var restricted = await (await viewer.GetAsync($"/api/v1/reslinks/{linkId}")).Content.ReadAsStringAsync();
+            restricted.ShouldNotContain(token);
+            JsonDocument.Parse(restricted).RootElement.GetProperty("members")[0]
+                .GetProperty("display").ValueKind.ShouldBe(JsonValueKind.Null);
+            (await ReadJsonAsync(await keeper.GetAsync($"/api/v1/reslinks/{linkId}")))
                 .GetProperty("members")[0].GetProperty("display").GetProperty("title").GetString()
                 .ShouldStartWith(token);
         }

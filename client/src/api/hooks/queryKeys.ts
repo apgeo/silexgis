@@ -327,6 +327,7 @@ export const queryKeys = {
   calendarFeeds: ['me', 'calendar-feeds'] as const,
   phone: ['me', 'phone'] as const,
   adminSettings: ['admin', 'settings'] as const,
+  samplePasswords: ['admin', 'samplePasswords'] as const,
   messageTemplates: ['admin', 'message-templates'] as const,
   capabilities: ['me', 'capabilities'] as const,
   myPermissionGroups: ['me', 'permission-groups'] as const,

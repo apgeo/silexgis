@@ -20,7 +20,7 @@ Pagina are aceste file:
 |---|---|---|
 | **E-mail** | Serverul de e-mail | [E-mail](#e-mail) |
 | **SMS** | Poarta SMS | [Mesaje text](#mesaje-text) |
-| **Politică de autentificare** | Adresele confirmate, ce factori secundari se oferă, cât trăiește un cod | [Politica de autentificare](#politica-de-autentificare) |
+| **Politică de autentificare** | Adresele confirmate, ce factori secundari se oferă, cât trăiește un cod și în ce grupuri de permisiuni intră un cont nou | [Politica de autentificare](#politica-de-autentificare) · [Conturi noi](#conturi-noi) |
 | **Protecția locației** | Două comutatoare despre cât de departe ajung locurile protejate și datele clubului | [Protecția locațiilor](#protecția-locațiilor) |
 | **Import vectorial** | Dacă un import poate sări peste verificare și cum se caută duplicatele | [Import vectorial](#import-vectorial) |
 | **Sincronizare cu telefonul** | Ce primește aplicația de pe telefon și cât așteaptă fișierele nefolosite | [Sincronizare cu telefonul](#sincronizare-cu-telefonul) |
@@ -89,6 +89,35 @@ ale membrilor.
 
 Aceleași coduri sunt cerute și după o autentificare printr-un furnizor extern: un furnizor
 dovedește cine este cineva la furnizor, nu că deține al doilea factor al contului.
+
+### Conturi noi
+
+**Grupurile de permisiuni în care intră orice cont nou** se află în aceeași filă și se salvează cu
+butonul propriu. Se aplică oricărui cont creat de atunci înainte: prin înregistrare liberă, la prima
+autentificare printr-un furnizor extern sau de către un administrator. Conturile existente își
+păstrează grupurile. Lista goală înseamnă că un cont nou este doar în **Toți utilizatorii**, unde
+este deja toată lumea.
+
+Cine intră într-un grup primește drepturile lui, așa că schimbarea listei cere mai mult decât
+dreptul de a schimba setările:
+
+- **Administratori deplini** nu poate fi niciodată în listă. Adaugă fiecare administrator deplin
+  manual.
+- Ca să adaugi un grup, trebuie să ai voie să îl modifici în
+  [Grupuri de permisiuni](permissions.md) și să ai toate drepturile pe care le dă. Ca să scoți un
+  grup care interzice ceva, trebuie să ai ceea ce interzice el.
+- Fără dreptul de a citi grupurile de permisiuni, vezi lista și nu o poți schimba.
+
+Un grup din listă nu poate fi șters; scoate-l întâi din listă.
+
+## Avertismentul despre parola model
+
+O notificare roșie în partea de sus a acestei pagini spune că instalarea folosește încă o parolă
+din fișierul de setări model, pe care o poate citi oricine. O văd doar administratorii deplini. Îi
+numește pe administratorii care se autentifică încă cu acea parolă: fiecare trebuie să și-o schimbe
+din [setările](../features/account-and-settings.md) proprii. Dacă numește baza de date, parola aceea
+o schimbă cel care administrează serverul, așa cum descrie ghidul de instalare. Notificarea dispare
+singură.
 
 ## Protecția locațiilor
 

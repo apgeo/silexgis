@@ -26,19 +26,17 @@ namespace SilexGis.Api.Auth;
 /// hang off, and one left valid is a standing permission to be issued more.
 /// </para>
 /// <para>
-/// One thing this deliberately does not stop, and the reason to say so here rather than let a
-/// reader assume otherwise: an <em>access</em> token already in a client's hands keeps working
-/// until it expires — at most fifteen minutes. Access tokens are self-contained signed JWTs
-/// checked against their signature, not looked up in the store this empties. Closing that window
-/// means validating every API request against the token entry, which is a database read on every
-/// call; the fifteen minutes is accepted instead. What the caller is protected from is the part
-/// that lasts: no new access token can be minted, because the refresh tokens are revoked here and
-/// the browser session that could authorize a fresh one is refused by the rotated security stamp.
+/// It takes effect on the next request: an access token already in a client's hands is looked up in
+/// the token store every time it is presented, so revoking its row refuses it at once. Nor can a
+/// new one be minted, because the refresh tokens are revoked here and the browser session that
+/// could authorize a fresh one is refused by the rotated security stamp. What was already handed
+/// out under an address of its own, such as a signed download link, is not a sign-in and runs out
+/// by itself.
 /// </para>
 /// <para>
-/// Personal access keys are revoked here when the caller asks for it, and then have no such window:
-/// a key is looked up on every request, so the stamp written here refuses it on the device's very
-/// next call. Whether they go is the account holder's choice on a password change or reset, and
+/// Personal access keys are revoked here when the caller asks for it, and are refused as promptly:
+/// a key too is looked up on every request, so the stamp written here refuses it on the device's
+/// very next call. Whether they go is the account holder's choice on a password change or reset, and
 /// off unless chosen: a caver changes a password for many reasons besides a lost phone, and a
 /// key quietly withdrawn from a phone that was never lost stops its uploads in the field with
 /// nothing on the phone to say why. Someone who has lost a device ticks the box, or withdraws
@@ -50,6 +48,27 @@ namespace SilexGis.Api.Auth;
 /// </remarks>
 internal static class SessionRevocation
 {
+    /// <summary>
+    /// Stops the access tokens an account holds while leaving what renews them in place, for an
+    /// administrator's lock.
+    /// </summary>
+    /// <remarks>
+    /// A lock suspends an account rather than ending its sign-ins: while it lasts no token can be
+    /// renewed, because the exchange refuses a locked account, and when it is lifted the same
+    /// refresh token works again, so a phone in the field does not lose its sign-in to a lock that
+    /// was a mistake. Only the tokens already issued need stopping here. Not called for the lock
+    /// that failed passwords bring about: anybody who knows an address can cause that one, and it
+    /// must not let them interrupt the work of the person who is properly signed in.
+    /// </remarks>
+    public static async Task SuspendSessionsAsync(
+        IOpenIddictTokenManager tokens, Guid accountId, CancellationToken ct) =>
+        await tokens.RevokeAsync(
+            subject: accountId.ToString(),
+            client: null,
+            status: OpenIddictConstants.Statuses.Valid,
+            type: OpenIddictConstants.TokenTypeIdentifiers.AccessToken,
+            ct);
+
     public static async Task EndAllSessionsAsync(
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,

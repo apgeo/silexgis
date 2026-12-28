@@ -36,6 +36,8 @@ vi.mock('../../api/hooks.ts', async (importOriginal) => {
 vi.mock('./MailForm.tsx', () => ({ default: () => <div data-testid="section-mail" /> }));
 for (const name of [
   'SmsForm',
+  'NewAccountsForm',
+  'SamplePasswordsWarning',
   'ProtectionForm',
   'ImportForm',
   'NotificationsForm',

@@ -2393,7 +2393,7 @@
       "private": "you and anybody you have named",
       "cavingGroup": "your caving group",
       "authenticated": "everybody with an account here",
-      "public": "anybody at all, including visitors without an account"
+      "public": "everybody with an account here"
     },
     "publishSuccess": "Published. The people named on this trip have been notified.",
     "publishedAt": "Published on",
@@ -3587,7 +3587,7 @@
     "geometrySummary": "Geometry of {{points}} points (too large to record in full)",
     "systemUser": "System",
     "hiddenUser": "Not shown to you",
-    "hiddenInvitation": "Not shown to you",
+    "hiddenFromYou": "Not shown to you",
     "restoreField": "Restore this value",
     "restoreAll": "Restore all values from before this change",
     "restoreAllConfirm": "Put back {{count}} values from before this change?",
@@ -4410,7 +4410,6 @@
       "expeditions": "Expeditions",
       "mapLayers": "Map layers",
       "tags": "Tags",
-      "hierarchies": "Hierarchies",
       "taxonomies": "Taxonomies",
       "cavers": "Cavers",
       "cavingGroups": "Caving groups",
@@ -4454,7 +4453,7 @@
     "nameTaken": "A permission group with this name already exists.",
     "nameInvalid": "The name must contain letters or digits.",
     "lastFullAdmin": "Refused: this would leave no active Full Administrator able to sign in.",
-    "defaultMembership": "New accounts join this group. Remove it from the default-membership setting (SILEXGIS__Auth__DefaultPermissionGroups) before deleting it.",
+    "defaultMembership": "New accounts join this group. Take it off the list under Installation settings, Sign-in policy, New accounts (or out of SILEXGIS__Auth__DefaultPermissionGroups if that list was never saved) before deleting it.",
     "exceedsOwnRights": "Refused: a rule cannot hand out rights you do not hold yourself.",
     "removalExceedsOwnRights": "You cannot remove a deny that withholds rights you do not hold yourself.",
     "denyFullAdministrators": "Refused: no deny can reach Full Administrators — membership of that group is the grant itself.",
@@ -6063,7 +6062,18 @@
         "deleteBlockedTiedGeodata": "Geodata files and georeferenced maps drawn of a cave whose location is protected are listed only to those who may place the cave, and to full administrators."
       }
     },
+    "samplePasswords": {
+      "title": "This installation still uses a password anybody can read",
+      "administrators": "These full administrators still sign in with the password published in the sample settings file: {{names}}. Anybody who can open this site can sign in as them. Each has to change it now, in their own Settings.",
+      "database": "The database still uses the password published in the sample settings file. Change it: the installation guide says how."
+    },
     "settingsProblems": {
+      "defaultGroupUnknown": "One of the groups does not exist any more. Take it off the list and save again.",
+      "defaultGroupImplicit": "Every account is in All Users already. Take it off the list and save again.",
+      "defaultGroupFullAdministrators": "New accounts cannot be made full administrators by a setting. Add each full administrator by hand, in Permission groups.",
+      "defaultGroupNotYours": "You may not change one of these permission groups, so you cannot put it on the list or take it off.",
+      "defaultGroupExceedsOwnRights": "One of the groups gives rights you do not hold, so you cannot hand it to new accounts. A full administrator can.",
+      "defaultGroupRemovalExceedsOwnRights": "One of the groups refuses things you may not do yourself, so you cannot take it off the list. A full administrator can.",
       "invalid": "A value on this form was refused. Check what you entered and save again.",
       "forbidden": "You may not change these settings.",
       "smsGatewayInternal": "The gateway address is on this server or an internal network. The installation's configuration must allow that.",
@@ -6140,6 +6150,11 @@
       "smsWeakest": "The weakest of the three: a number can be moved to another SIM by persuading the mobile operator.",
       "codeLifetime": "Code lifetime (minutes)",
       "resendInterval": "Wait between codes (seconds)",
+      "newAccountsTitle": "New accounts",
+      "newAccountsGroups": "Permission groups every new account joins",
+      "newAccountsHint": "Applies to accounts made from now on, however they are made; accounts that exist keep their groups. You can add only groups whose rights you hold yourself. Everybody is in All Users already.",
+      "newAccountsReadOnly": "Only somebody who may read and change permission groups can change this list.",
+      "newAccountsNone": "None: new accounts are only in All Users",
       "importTab": "Vector import",
       "importIntro": "An imported file is reviewed before anything is created. This is where that step can be removed, and how far duplicate detection looks by default.",
       "allowWithoutReview": "Let a trusted user create objects without reviewing them",
@@ -7408,7 +7423,7 @@
         "private": "Only you will be able to see this point.",
         "cavingGroup": "Members of your caving club will see this point — this works when you belong to exactly one club; otherwise only you will see it until you name a club by editing the point.",
         "authenticated": "Everyone signed in will be able to see this point.",
-        "public": "Anyone will be able to see this point, including visitors who are not signed in."
+        "public": "Everyone signed in will be able to see this point. A map view shared by link can also show it to people without an account."
       }
     },
     "problems": {

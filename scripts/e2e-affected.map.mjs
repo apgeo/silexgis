@@ -35,7 +35,7 @@ export const specs = {
     'settings.spec.ts', 'notification-health.spec.ts', 'published-trips-admin.spec.ts',
     'users-admin.spec.ts',
     'feature-sets.spec.ts',
-    'users-admin.spec.ts', 'map-background-kinds.spec.ts', 'sync-settings-admin.spec.ts',
+    'users-admin.spec.ts', 'map-background-kinds.spec.ts', 'sync-settings-admin.spec.ts', 'new-accounts-settings.spec.ts',
     'storage-admin.spec.ts', 'report-layouts.spec.ts', 'maintenance-admin.spec.ts',
   ],
   audit: ['panel.spec.ts', 'history-phone-upload.spec.ts', 'activity-log.spec.ts'],

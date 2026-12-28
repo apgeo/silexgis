@@ -31,7 +31,7 @@ O proprietate a înregistrării, stabilită de cine a creat-o:
 | **Privată** | Doar proprietarul și cine a primit acces explicit |
 | **Grup de speologie** | Membrii grupului de care este legată |
 | **Utilizatori autentificați** | Oricine are cont aici |
-| **Publică** | Oricine, inclusiv vizitatori fără cont |
+| **Publică** | Oricine are cont aici, exact ca mai sus. Singura diferență: o peșteră sau un obiect de suprafață poate apărea atunci și pe o [vedere de hartă partajată prin link](../features/saved-views-and-windows.md). Publică nu deschide nimic, de una singură, vizitatorilor |
 
 ### 3. Regulile
 
@@ -69,7 +69,7 @@ subiectul.)
 ### Domenii
 
 Obiecte · Jurnale de tură · Fișiere geodate · Hărți georeferențiate · Vederi de hartă salvate
-· Depozitul de fișiere · Documente · Expediții · Straturi de hartă · Etichete · Ierarhii ·
+· Depozitul de fișiere · Documente · Expediții · Straturi de hartă · Etichete ·
 Taxonomii · Speologi · Grupuri de speologie · Conturi de utilizator · Grupuri de permisiuni ·
 Seturi de obiecte · Setările instalării · Texte mesaje · Istoricul de audit · Sarcini · Relief ·
 Liste de verificare · Evenimente din calendar
@@ -149,6 +149,15 @@ cel care l-a făcut, acum și mai târziu — vezi
 un set de obiecte nu ajunge la documentele unei peșteri; doar un refuz pe peștera însăși, și doar cu
 cuprinsul *Doar acest obiect*: cu *Acest obiect și tot ce conține* acoperă intrările și locurile, dar
 nu documentele.
+
+**Un refuz care ajunge la o peșteră fără să o numească** — scris pe un set de obiecte, pe conținutul
+unui grup de speologie sau pe un fel de obiecte — nu decide ce este în peșteră, dar peștera nu mai
+deschide nimic acelei persoane: o intrare pe care o vedea doar pentru că peștera îi era deschisă se
+închide odată cu ea. La fel se întâmplă cu un refuz numai pe o zonă, pentru peșterile pe care le vedea
+doar pentru că zona era deschisă. Ce poate vedea dintr-un motiv propriu
+rămâne deschis: o intrare cu publicul ei, una numită de o regulă, sau toate, pentru cine are un rol
+care îi permite să citească orice obiect. Ca să închizi peștera cu tot ce ține de ea unei astfel de
+persoane, scrie refuzul chiar pe peșteră.
 
 **Verifică ce costă înainte să salvezi.** Un grup de permisiuni care conține un refuz nu te lasă
 să-l salvezi fără să deschizi întâi previzualizarea — vezi mai jos.

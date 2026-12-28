@@ -2393,7 +2393,7 @@
       "private": "tu și persoanele pe care le-ai numit",
       "cavingGroup": "clubul tău speologic",
       "authenticated": "toți cei care au cont aici",
-      "public": "oricine, inclusiv vizitatorii fără cont"
+      "public": "toți cei care au cont aici"
     },
     "publishSuccess": "Publicat. Persoanele menționate în această tură au fost anunțate.",
     "publishedAt": "Publicat la",
@@ -3587,7 +3587,7 @@
     "geometrySummary": "Geometrie cu {{points}} puncte (prea mare pentru a fi înregistrată integral)",
     "systemUser": "Sistem",
     "hiddenUser": "Nu ți se arată",
-    "hiddenInvitation": "Nu ți se arată",
+    "hiddenFromYou": "Nu ți se arată",
     "restoreField": "Restaurează această valoare",
     "restoreAll": "Restaurează toate valorile dinaintea acestei modificări",
     "restoreAllConfirm": "Pui la loc {{count}} de valori dinaintea acestei modificări?",
@@ -4410,7 +4410,6 @@
       "expeditions": "Expediții",
       "mapLayers": "Straturi de hartă",
       "tags": "Etichete",
-      "hierarchies": "Ierarhii",
       "taxonomies": "Taxonomii",
       "cavers": "Speologi",
       "cavingGroups": "Grupuri de speologie",
@@ -4454,7 +4453,7 @@
     "nameTaken": "Există deja un grup de permisiuni cu această denumire.",
     "nameInvalid": "Denumirea trebuie să conțină litere sau cifre.",
     "lastFullAdmin": "Refuzat: nu ar mai rămâne niciun administrator deplin activ care să se poată autentifica.",
-    "defaultMembership": "Conturile noi intră în acest grup. Scoate-l din setarea de apartenență implicită (SILEXGIS__Auth__DefaultPermissionGroups) înainte de a-l șterge.",
+    "defaultMembership": "Conturile noi intră în acest grup. Scoate-l din lista de la Setările instalației, Politică de autentificare, Conturi noi (sau din SILEXGIS__Auth__DefaultPermissionGroups, dacă lista nu a fost salvată niciodată) înainte de a-l șterge.",
     "exceedsOwnRights": "Refuzat: o regulă nu poate acorda drepturi pe care nu le deții tu.",
     "removalExceedsOwnRights": "Nu poți elimina o interdicție care reține drepturi pe care nu le deții tu.",
     "denyFullAdministrators": "Refuzat: nicio interdicție nu îi poate atinge pe Administratorii deplini — apartenența la acel grup este însăși acordarea.",
@@ -6063,7 +6062,18 @@
         "deleteBlockedTiedGeodata": "Fișierele de geodate și hărțile georeferențiate desenate după o peșteră cu localizarea protejată apar doar celor care pot vedea unde e peștera și administratorilor deplini."
       }
     },
+    "samplePasswords": {
+      "title": "Această instalare folosește încă o parolă pe care o poate citi oricine",
+      "administrators": "Acești administratori deplini se autentifică încă cu parola publicată în fișierul de setări model: {{names}}. Oricine poate deschide acest site se poate autentifica în locul lor. Fiecare trebuie să și-o schimbe acum, din Setări.",
+      "database": "Baza de date folosește încă parola publicată în fișierul de setări model. Schimb-o: ghidul de instalare spune cum."
+    },
     "settingsProblems": {
+      "defaultGroupUnknown": "Unul dintre grupuri nu mai există. Scoate-l din listă și salvează din nou.",
+      "defaultGroupImplicit": "Orice cont este deja în Toți utilizatorii. Scoate grupul din listă și salvează din nou.",
+      "defaultGroupFullAdministrators": "Conturile noi nu pot deveni administratori deplini printr-o setare. Adaugă fiecare administrator deplin manual, în Grupuri de permisiuni.",
+      "defaultGroupNotYours": "Nu ai voie să modifici unul dintre aceste grupuri de permisiuni, deci nu îl poți pune în listă și nici scoate din ea.",
+      "defaultGroupExceedsOwnRights": "Unul dintre grupuri dă drepturi pe care nu le ai, deci nu îl poți da conturilor noi. Un administrator deplin poate.",
+      "defaultGroupRemovalExceedsOwnRights": "Unul dintre grupuri interzice lucruri pe care nici tu nu le poți face, deci nu îl poți scoate din listă. Un administrator deplin poate.",
       "invalid": "O valoare din acest formular a fost refuzată. Verifică ce ai introdus și salvează din nou.",
       "forbidden": "Nu ai dreptul să schimbi aceste setări.",
       "smsGatewayInternal": "Adresa gateway-ului este pe acest server sau într-o rețea internă. Configurația instalării trebuie să permită acest lucru.",
@@ -6140,6 +6150,11 @@
       "smsWeakest": "Cea mai slabă dintre cele trei: un număr poate fi mutat pe altă cartelă convingând operatorul de telefonie.",
       "codeLifetime": "Valabilitatea codului (minute)",
       "resendInterval": "Pauză între coduri (secunde)",
+      "newAccountsTitle": "Conturi noi",
+      "newAccountsGroups": "Grupurile de permisiuni în care intră orice cont nou",
+      "newAccountsHint": "Se aplică conturilor create de acum înainte, oricum ar fi create; conturile existente își păstrează grupurile. Poți adăuga doar grupuri ale căror drepturi le ai și tu. Toată lumea este deja în Toți utilizatorii.",
+      "newAccountsReadOnly": "Doar cineva care poate citi și modifica grupurile de permisiuni poate schimba această listă.",
+      "newAccountsNone": "Niciunul: conturile noi sunt doar în Toți utilizatorii",
       "importTab": "Import vectorial",
       "importIntro": "Un fișier importat este verificat înainte să se creeze ceva. Aici acest pas poate fi eliminat și tot aici se stabilește cât de departe caută implicit detectarea duplicatelor.",
       "allowWithoutReview": "Permite unui utilizator de încredere să creeze obiecte fără verificare",
@@ -7408,7 +7423,7 @@
         "private": "Doar tu vei putea vedea acest punct.",
         "cavingGroup": "Membrii clubului tău speologic vor vedea acest punct — asta funcționează dacă faci parte din exact un club; altfel doar tu îl vei vedea până când numești un club editând punctul.",
         "authenticated": "Toți utilizatorii autentificați vor putea vedea acest punct.",
-        "public": "Oricine va putea vedea acest punct, inclusiv vizitatorii neautentificați."
+        "public": "Toți utilizatorii autentificați vor putea vedea acest punct. O vedere de hartă partajată prin link îl poate arăta și unor persoane fără cont."
       }
     },
     "problems": {

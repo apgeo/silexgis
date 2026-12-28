@@ -366,7 +366,20 @@ public static class AccessSql
         // inside it stays with those who may edit it until its group is named. The guard is
         // asked only of an ancestor that already admits, and it reads the partial index over
         // unnamed caving-group rows — empty or nearly so — so a reader pays next to nothing
-        // for it.
+        // for it. It is passed over too when a row on the way up to it, or the ancestor itself, is
+        // denied to the caller by an explicit rule: what somebody may not read is not the reason
+        // they read what is inside it. Emitted only for a caller holding a deny that can refuse a
+        // row and not what lies beneath, so nobody else's statement changes.
+        var deniedOnTheWay = withVisibilityArm && set.CanDenyARowAndNotWhatIsUnderIt
+            ? $"""
+
+                                      AND NOT EXISTS (SELECT 1 FROM features kept
+                                                      WHERE kept.id = ANY({alias}.ancestor_ids)
+                                                        AND anc.id = ANY(kept.ancestor_ids)
+                                                        AND kept.deleted_at IS NULL
+                                                        AND {FeatureRefusal(set, "kept", prefix, parameters)})
+               """
+            : string.Empty;
         var visibilityArm = withVisibilityArm
             ? $"""
 
@@ -384,7 +397,7 @@ public static class AccessSql
                                                         AND unnamed.caving_group_id IS NULL
                                                         AND unnamed.deleted_at IS NULL
                                                         AND unnamed.id = ANY({alias}.ancestor_ids)
-                                                        AND anc.id = ANY(unnamed.ancestor_ids))))
+                                                        AND anc.id = ANY(unnamed.ancestor_ids)){deniedOnTheWay}))
                """
             : string.Empty;
 

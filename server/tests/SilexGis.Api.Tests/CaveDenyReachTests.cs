@@ -208,6 +208,52 @@ public sealed class CaveDenyReachTests : IAsyncLifetime, IDisposable, IClassFixt
     }
 
     /// <summary>
+    /// A cave can also be denied without naming it: through a set it is in, or as one of all caves.
+    /// The entrance and the place are private and were readable through the cave's audience alone,
+    /// which such a cave does not lend to the person it is denied to.
+    /// </summary>
+    [Theory]
+    [InlineData(AccessScopeKind.FeatureSet)]
+    [InlineData(AccessScopeKind.All)]
+    public async Task A_cave_denied_without_being_named_does_not_show_its_parts_either(AccessScopeKind scopeKind)
+    {
+        var (readerId, reader) = await UserAsync(GlobalRoles.Viewer, "nnm");
+        (await reader.GetAsync($"/api/v1/features/{entrance}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var deny = Entry(readerId, AccessEffect.Deny, cave);
+            deny.ScopeKind = scopeKind;
+            deny.ScopeFeatureId = null;
+            if (scopeKind == AccessScopeKind.FeatureSet)
+            {
+                var set = new FeatureSet { Name = $"Invented set {marker}", Slug = $"invented-{marker}" };
+                db.FeatureSets.Add(set);
+                db.FeatureSetMembers.Add(new FeatureSetMember { FeatureSetId = set.Id, FeatureId = cave });
+                deny.ScopeId = set.Id;
+            }
+            else
+            {
+                deny.FeatureKind = FeatureKind.Cave;
+            }
+
+            db.AccessEntries.Add(deny);
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var path in Addresses)
+        {
+            (await reader.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.NotFound, path);
+        }
+
+        (await reader.GetFromJsonAsync<JsonElement>($"/api/v1/features?ids={cave}&ids={entrance}&ids={place}"))
+            .GetProperty("totalItems").GetInt32().ShouldBe(0);
+        (await DrawnEntrancesAsync(reader)).ShouldNotContain(entrance);
+        (await SearchedAsync(reader)).ShouldBeEmpty();
+        (await ExportedAsync(reader)).ShouldBeEmpty();
+    }
+
+    /// <summary>
     /// An entrance a person reads by a rule written on it, under a cave denied to them, is offered
     /// as a place near what they import — without the cave's name or id, which are the cave's.
     /// </summary>

@@ -18,6 +18,8 @@ public interface IAppSettingsService
 
     ValueTask<SecuritySettings> GetSecurityAsync(CancellationToken ct = default);
 
+    ValueTask<NewAccountSettings> GetNewAccountsAsync(CancellationToken ct = default);
+
     ValueTask<ProtectionSettings> GetProtectionAsync(CancellationToken ct = default);
 
     ValueTask<ImportSettings> GetImportAsync(CancellationToken ct = default);

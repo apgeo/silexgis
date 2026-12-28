@@ -413,14 +413,14 @@ The body is always `{"error", "error_description", "error_uri"}`.
 | `400` | `invalid_request` | Malformed — most often a JSON body (§3.3) or a missing parameter. |
 | `400` | `invalid_grant` | The code or refresh token was rejected: spent, expired, replayed (§3.5), issued to a different client, or redeemed with a `redirect_uri` or `code_verifier` that does not match. **Also what a client meets after the account's password was changed or reset**, which revokes every refresh token and authorization that account holds, on every device, deliberately — it is the action somebody takes when a phone has been lost. Ask for a password. |
 | `400` | `invalid_grant` with "the account's email address is not confirmed" | The account's state changed after the token was issued. An administrator can turn on confirmed-email enforcement at any time, and refreshes then start failing for an account that had been working. There is no client-side symptom and nothing the client can do: **show the server's `error_description` verbatim** rather than inventing a diagnosis, or the resulting support call has nothing to go on. |
-| `400` | `invalid_grant` with "The account is locked." | The account is locked — after repeated failed passwords, or by an administrator. Unlike a password change, **this revokes nothing**: the refresh token is refused only while the lock lasts, and the same token works again once the lock lifts. So **keep the tokens**, tell the user the account is locked, and try again later instead of sending them to the password prompt. Retrying in a loop does not shorten the lock. |
+| `400` | `invalid_grant` with "The account is locked." | The account is locked — after repeated failed passwords, or by an administrator. Unlike a password change, **this revokes nothing**: the refresh token is refused only while the lock lasts, and the same token works again once the lock lifts. (An administrator's lock also stops the access tokens already handed out; the refresh token is untouched.) So **keep the tokens**, tell the user the account is locked, and try again later instead of sending them to the password prompt. Retrying in a loop does not shorten the lock. |
 | `400` | `unsupported_grant_type` | Only `authorization_code` and `refresh_token` exist. There is no password grant, no client-credentials grant and no device-code grant on this server, and asking for one is not a configuration problem to be solved at the far end. |
 
 ### On an API call
 
 | Status | What it means |
 |---|---|
-| `401` | The access token has expired — they last 15 minutes. Refresh once, then retry the request. If the refresh also fails, sign in again — do not loop. Note that revoking a session does **not** produce this immediately: an access token is a signed document checked against its signature rather than looked up in a table, so one already issued keeps returning `200` until it expires. What revocation stops is the *next* one (§6). |
+| `401` | The access token has expired — they last 15 minutes — or the sign-in behind it has been ended or suspended (§6). Refresh once, then retry the request. If the refresh also fails, its `error_description` says what to do: keep the tokens while the account is locked, otherwise sign in again — do not loop. Every access token is looked up on every request, so ending a session produces this on the very next call, before the token's own expiry: a client must not treat an unexpired token as proof that it will be accepted. |
 | `403` | The token is valid and the account is not allowed to do this. Not a credential problem; refreshing changes nothing. |
 
 ---
@@ -434,17 +434,21 @@ Worth knowing because none of it is visible from the device:
   account holds is revoked, on every device, and the browser session that could authorize a fresh
   one is refused from that moment. This is deliberate and account-wide rather than confined to the
   device that acted: somebody whose phone has been taken cannot enumerate their sessions and cannot
-  name the one to end, so the action they can reach has to end all of them. **One residual window,
-  stated rather than glossed:** an access token already in the lost device's hands is not recalled —
-  it is validated from its signature, not against the server's store — so it keeps working until it
-  expires, at most 15 minutes after it was issued. Nothing can be minted after that.
+  name the one to end, so the action they can reach has to end all of them. **It takes effect at
+  once:** the access token already in the lost device's hands is refused on its next request, and
+  nothing can be minted after that.
 - **A redeemed refresh token is presented outside the retry window** (§3.5) — the chain is revoked.
-- **The account is deleted, or confirmed-email enforcement is turned on while the address is
-  unconfirmed.**
+- **An administrator resets the account's second factor.** The same as a password change, and the
+  account's access keys are withdrawn too.
+- **Signing out in the web interface** ends that one sign-in and no other: a phone stays signed in.
+- **The account is deleted** — at once, like a password change — **or confirmed-email enforcement is
+  turned on while the address is unconfirmed**, which refuses the next refresh.
 - **The account is locked — suspended, not ended.** Refreshes are refused with `invalid_grant`
   ("The account is locked.") for as long as the lock lasts, whether it came from failed passwords or
-  from an administrator. Nothing is revoked, so the same refresh token works again once the lock
-  lifts. The 15-minute access-token window above applies here too.
+  from an administrator. The refresh token is not revoked, so the same one works again once the lock
+  lifts. An **administrator's** lock also stops the access tokens the account already holds, on the
+  next request; a lock from failed passwords does not, because anybody who knows an address can
+  cause one, so a device in the middle of its work goes on until its access token expires.
 
 What does **not** end a session, and might be expected to:
 

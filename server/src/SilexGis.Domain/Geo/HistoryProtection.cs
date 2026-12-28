@@ -113,6 +113,30 @@ public static class HistoryProtection
     // tracked save.
     private static readonly string[] SurveyUploadNoise = [nameof(SurveyUpload.LogTail)];
 
+    /// <summary>
+    /// Every property by which a history row can name a feature, whatever kind of row it is.
+    /// </summary>
+    /// <remarks>
+    /// Naming a feature is a read of it. A timeline is opened on the strength of reading its own
+    /// entity, and that says nothing about the features its rows name: an entrance somebody was
+    /// shown by a rule of its own names the cave kept from them, and a layer or a map sheet names
+    /// the caves it was tied to before. So each of these is told only to a caller who may read the
+    /// feature it names, on every row alike. By name rather than by kind of row, so that a kind
+    /// added later is covered by using the name the others use; a test compares the list with the
+    /// properties the audited kinds have.
+    /// </remarks>
+    public static readonly IReadOnlyList<string> FeatureReferences =
+        [nameof(FeatureLink.FromId), nameof(FeatureLink.ToId), nameof(ResLinkMember.FeatureId),
+         nameof(CaveEntrance.CaveFeatureId), nameof(TripRecordingPoint.PlaceFeatureId)];
+
+    // Rows that carry a position of their own, or draw one: a link's two ends, an uploaded layer, a
+    // map sheet. Naming a feature on them places it by proximity, so beside reading the feature the
+    // caller must be able to place it — the two questions a trip's list of caves asks. A row that
+    // is itself part of a cave names it without placing it any better than the page of that part
+    // does, and is asked the first question alone.
+    private static readonly string[] PlacesWhatItNames =
+        [nameof(FeatureLink), nameof(Geofile), nameof(GeoreferencedMap)];
+
     private static readonly string FeatureCave = FeatureAudit.TypeName(FeatureKind.Cave);
     private static readonly string FeatureEntrance = FeatureAudit.TypeName(FeatureKind.CaveEntrance);
     private static readonly string FeatureCenterline = FeatureAudit.TypeName(FeatureKind.Centerline);
@@ -127,6 +151,26 @@ public static class HistoryProtection
         : entityType == nameof(SurveyUpload) ? [.. AlwaysNoise, .. SurveyUploadNoise]
         : AlwaysNoise;
 
+    /// <summary>Every feature a change set names in <see cref="FeatureReferences"/>, on either side of the change.</summary>
+    public static IEnumerable<Guid> NamedFeatureIds(JsonObject? changes)
+    {
+        foreach (var reference in FeatureReferences)
+        {
+            if (changes?[reference] is not JsonObject pair)
+            {
+                continue;
+            }
+
+            foreach (var side in new[] { pair["old"], pair["new"] })
+            {
+                if (IdOf(side) is { } id)
+                {
+                    yield return id;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Strips noise and — when the row's protected ancestry denies the caller exact view —
     /// the location-revealing properties from one history row's change set.
@@ -139,14 +183,22 @@ public static class HistoryProtection
     /// </param>
     /// <param name="linkTargetHidden">
     /// Predicate over a referenced feature id: whether a locating link to it must be hidden
-    /// (for rows that merely reference a protected feature — feature links, trip cave-links).
+    /// (for rows that merely reference a protected feature and carry a position of their own —
+    /// feature links, layers, map sheets).
+    /// </param>
+    /// <param name="featureUnreadable">
+    /// Predicate over a referenced feature id: whether this caller may not read the feature at
+    /// all, as its own page would answer them — asked of every reference in
+    /// <see cref="FeatureReferences"/>, on every kind of row.
     /// </param>
     /// <param name="associationHidden">
     /// Whether the caller is kept from being told what this row's attachment points at, as
     /// the association rule decides it — which weighs the installation's reveal setting and
     /// whether the document behind the attachment carries coordinates of its own. Passed in
     /// rather than derived here, so the timeline and the live surfaces cannot come to
-    /// different answers about the same pairing. Ignored for every other entity type.
+    /// different answers about the same pairing. Also true when the caller may not read the
+    /// document itself, which the live list of attachments leaves out whole: its caption says
+    /// what it is about. Ignored for every other entity type.
     /// </param>
     /// <param name="mayWriteSubject">
     /// Whether the caller may change the entity this timeline is about. Some rows hold a part
@@ -183,6 +235,7 @@ public static class HistoryProtection
         JsonObject? changes,
         bool governingHidden,
         Func<Guid, bool> linkTargetHidden,
+        Func<Guid, bool> featureUnreadable,
         bool associationHidden,
         bool mayWriteSubject,
         bool peopleHidden,
@@ -200,6 +253,13 @@ public static class HistoryProtection
         }
 
         var redacted = new List<string>();
+        var placesWhatItNames = PlacesWhatItNames.Contains(entityType);
+        foreach (var reference in FeatureReferences)
+        {
+            RemoveHiddenReference(
+                changes, reference, id => featureUnreadable(id) || (placesWhatItNames && linkTargetHidden(id)), redacted);
+        }
+
         if (entityType == FeatureCave)
         {
             if (governingHidden)
@@ -241,13 +301,6 @@ public static class HistoryProtection
             {
                 RemoveNamed(changes, [nameof(Feature.Geom)], redacted);
             }
-        }
-        else if (entityType == nameof(FeatureLink))
-        {
-            // A locating link's endpoints disclose a protected feature's position by
-            // proximity. Either endpoint hidden → the row's ids are removed.
-            RemoveHiddenReference(changes, nameof(FeatureLink.FromId), linkTargetHidden, redacted);
-            RemoveHiddenReference(changes, nameof(FeatureLink.ToId), linkTargetHidden, redacted);
         }
         else if (entityType == nameof(Attachment))
         {
@@ -355,27 +408,29 @@ public static class HistoryProtection
         }
     }
 
-    // Removes an id-bearing property when either the old or new referenced feature must be
-    // hidden — a locating reference on a record with exact coordinates would disclose the
-    // target by proximity.
+    // Removes an id-bearing property when either the old or the new thing it names must be hidden:
+    // both sides go, since one kept beside a missing other would say that the other was withheld
+    // and which change withheld it.
     private static void RemoveHiddenReference(
-        JsonObject changes, string property, Func<Guid, bool> linkTargetHidden, List<string> redacted)
+        JsonObject changes, string property, Func<Guid, bool> hidden, List<string> redacted)
     {
         if (changes[property] is not JsonObject pair)
         {
             return;
         }
 
-        if ((ReferencedHidden(pair["old"], linkTargetHidden) || ReferencedHidden(pair["new"], linkTargetHidden))
+        if ((ReferencedHidden(pair["old"], hidden) || ReferencedHidden(pair["new"], hidden))
             && changes.Remove(property))
         {
             redacted.Add(property);
         }
     }
 
-    private static bool ReferencedHidden(JsonNode? side, Func<Guid, bool> linkTargetHidden) =>
-        side is JsonValue value && value.TryGetValue<string>(out var text)
-        && Guid.TryParse(text, out var id) && linkTargetHidden(id);
+    private static bool ReferencedHidden(JsonNode? side, Func<Guid, bool> hidden) =>
+        IdOf(side) is { } id && hidden(id);
+
+    private static Guid? IdOf(JsonNode? side) =>
+        side is JsonValue value && value.TryGetValue<string>(out var text) && Guid.TryParse(text, out var id) ? id : null;
 }
 
 /// <summary>Outcome of <see cref="HistoryProtection.Redact"/>: the surviving change set and the removed property names.</summary>

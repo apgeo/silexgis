@@ -3,10 +3,10 @@
 let deliberately = false;
 
 /**
- * Marks this page as leaving on purpose, for good: a sign-out that has already cancelled its
- * renewal key and ended its sign-in cookie. The page's "leave with unsaved work?" questions must
+ * Marks this page as leaving on purpose, for good: a sign-out, which cancels its renewal key and
+ * ends its sign-in cookie on the way out. The page's "leave with unsaved work?" questions must
  * let such a move through, because a member who chose to stay would be left on a page that still
- * looks signed in, holding an access token nothing can renew, with the server's session gone.
+ * looks signed in, holding tokens the server no longer takes.
  */
 export function leaveDeliberately(): void {
   deliberately = true;

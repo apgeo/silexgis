@@ -144,6 +144,8 @@ export const groups = {
     // The permission-group surface as a whole, a roster write bounded by the rulesets a caving
     // group is a trustee of, and the duplicate writes answered with a code when they race.
     'PermissionGroupCrudTests', 'RosterTrusteeRightsBoundTests', 'UniqueViolationRaceTests',
+    // Which permission groups a new account joins, bounded by what the person saving holds.
+    'NewAccountSettingsTests',
     // The shipped groups are given once: one an operator deleted stays deleted.
     'PermissionGroupSeedOnceTests',
   ],
@@ -245,7 +247,11 @@ export const groups = {
     // A sheet tied to a protected cave withheld on every path that reaches a sheet by its id.
     'GeoreferencedMapCaveLinkTests',
   ],
-  history: ['AccessHistoryTests', 'ChangeAttributionTests', 'HistoryRestoreTests', 'HistoryTests', 'SyncUndoTests'],
+  history: [
+    'AccessHistoryTests', 'ChangeAttributionTests', 'HistoryRestoreTests', 'HistoryTests', 'SyncUndoTests',
+    // What a timeline may name to whom, over everything a timeline can be opened for.
+    'HistoryCaveDisclosureTests',
+  ],
   imports: [
     'BulkImportTests', 'PhotoImportTests',
     'ServerDirectoryContainmentTests',
@@ -353,6 +359,8 @@ export const groups = {
     'TokenStorePruneTests',
     // Signing out cancels that sign-in's renewal key at the revocation endpoint.
     'SignOutRevocationTests',
+    // A sign-in ended in any way is refused on its next request.
+    'EndedSignInTests',
     // A personal access key is a second kind of bearer value, kept to the routes that declare it.
     'AccessKeyTests', 'AccessKeySurfaceTests',
   ],
@@ -428,6 +436,8 @@ export const groups = {
     'RealDataGuardTests', 'TestLoginBootstrapContentGuardTests', 'DemoAlongsideRealDataTests',
     // A settings section is saved whole, held to the version its form was filled from.
     'AdminSettingsVersionTests',
+    // A password published in the sample settings file is reported where it is still in use.
+    'SamplePasswordTests',
     // Which map backgrounds a document may copy is an administrator's setting, kept across
     // restarts beside the shipped catalogue's answer.
     'MapBackgroundDocumentChoiceTests',
@@ -1064,9 +1074,9 @@ export const crossCutting = {
     'HostedRepositoryGenerationTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
     'KarstAnalysisTests', 'KarstReferenceCheckTests', 'MaintenanceSweepTests',
     'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests', 'MapPassageDepthTests',
-    'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
-    'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
-    'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
+    'MapSymbolSettingsTests', 'MapViewTests', 'NewAccountSettingsTests',
+    'NotificationHealthTests', 'PermissionGroupCrudTests', 'PhotoGalleryTests',
+    'PhotoImportTests', 'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
     'PhotoLibraryEndpointTests', 'PhotoLibrarySearchEndpointTests', 'PhotoLibraryTests',
     'PipelineAdminRouteTests', 'PipelineArtefactRouteTests', 'PipelineAutoPublishTests',
     'PipelineDataPublishTests', 'PipelineDataRightsTests', 'PipelineKeptBuildTests',
@@ -1081,7 +1091,8 @@ export const crossCutting = {
     'ProcessingProfileTests', 'ProcessingProfileTransferTests', 'ProcessingProfileUseTests',
     'PublicTripMomentPicturesTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
     'RenderNodeApiTests', 'ReportTemplateTests', 'ResLinkApiTests',
-    'RosterFullAdministratorsGuardTests', 'RosterTrusteeRightsBoundTests', 'SavedFilterTests',
+    'ResLinkProtectionFloorTests', 'RosterFullAdministratorsGuardTests',
+    'RosterTrusteeRightsBoundTests', 'SamplePasswordTests', 'SavedFilterTests',
     'ScanRunStopTests', 'SpeleolocTripImportTests', 'SpeologieCatalogueTests',
     'StagedImportTests', 'StorageReportTests', 'SurveyModelPlacementTests',
     'SurveyModelReadingTests', 'SurveyModelTests', 'SurveySourceTests',
@@ -1137,16 +1148,17 @@ export const crossCutting = {
     'GeoreferencedMapCaveLinkTests', 'GeoreferencedMapSheetTests',
     'GeoreferencedMapSourceTests', 'GeoreferencedMapStationPointTests', 'GeoreferencedMapTests',
     'GitServerAccessSyncTests', 'GraphDisclosureTests', 'GraphParityTests',
-    'GraphRelationParityTests', 'HiddenRowCapTests', 'HistoryRestoreTests', 'HistoryTests',
-    'HostedRepositoryCavesTests', 'HostedRepositoryGenerationTests', 'HypsometryTests',
-    'KarstAnalysisTests', 'KarstLinkExportTests', 'KarstReferenceCheckTests',
-    'MapClusterConfigurationTests', 'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests',
-    'MapPassageDepthTests', 'MapPointPatternTests', 'MapWindowMembershipTests',
-    'NotificationReadAtSendingTests', 'PhotoBytesProtectionTests', 'PhotoImportTests',
-    'PhotoLibraryEndpointTests', 'PhotoPositionReadTests', 'PipelineAdminRouteTests',
-    'PipelineAdoptionTests', 'PipelineArtefactRouteTests', 'PipelineCaveRecordTests',
-    'PipelineDataOutEndToEndTests', 'PipelineDataRightsTests', 'PipelineEndToEndPublishTests',
-    'PipelineFileBuildTests', 'PipelineHostedSourceNotEnabledTests', 'PipelineKeptBuildTests',
+    'GraphRelationParityTests', 'HiddenRowCapTests', 'HistoryCaveDisclosureTests',
+    'HistoryRestoreTests', 'HistoryTests', 'HostedRepositoryCavesTests',
+    'HostedRepositoryGenerationTests', 'HypsometryTests', 'KarstAnalysisTests',
+    'KarstLinkExportTests', 'KarstReferenceCheckTests', 'MapClusterConfigurationTests',
+    'MapDensityTests', 'MapFilterTests', 'MapKarstIndexTests', 'MapPassageDepthTests',
+    'MapPointPatternTests', 'MapWindowMembershipTests', 'NotificationReadAtSendingTests',
+    'PhotoBytesProtectionTests', 'PhotoImportTests', 'PhotoLibraryEndpointTests',
+    'PhotoPositionReadTests', 'PipelineAdminRouteTests', 'PipelineAdoptionTests',
+    'PipelineArtefactRouteTests', 'PipelineCaveRecordTests', 'PipelineDataOutEndToEndTests',
+    'PipelineDataRightsTests', 'PipelineEndToEndPublishTests', 'PipelineFileBuildTests',
+    'PipelineHostedSourceNotEnabledTests', 'PipelineKeptBuildTests',
     'PipelineLatestPerTargetTests', 'PipelineLatestRouteTests', 'PipelineLeadBindingTests',
     'PipelineLeadProtectionTests', 'PipelineLinkWiringTests', 'PipelineModelUnreadableTests',
     'PipelineOwnerTests', 'PipelineProjectTests', 'PipelinePublicShareRouteTests',

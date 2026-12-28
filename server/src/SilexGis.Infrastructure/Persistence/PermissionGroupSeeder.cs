@@ -85,7 +85,6 @@ public static class PermissionGroupSeeder
                 RulesetEntry(id, AccessDomain.MapLayers, AccessAction.Read),
                 RulesetEntry(id, AccessDomain.Tags, AccessAction.Read),
                 RulesetEntry(id, AccessDomain.Taxonomies, AccessAction.Read),
-                RulesetEntry(id, AccessDomain.Hierarchies, AccessAction.Read),
                 RulesetEntry(id, AccessDomain.Cavers, AccessAction.Read),
                 // Create keeps the pick-or-create affiliation flow open to everyone.
                 RulesetEntry(id, AccessDomain.CavingGroups, AccessAction.Read | AccessAction.Create),

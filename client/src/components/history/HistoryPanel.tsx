@@ -20,6 +20,7 @@ import {
   entityLabelKey,
   formatValue,
   groupByChangeSet,
+  hiddenWording,
   humanize,
   isGeometrySummary,
   restorableProps,
@@ -389,8 +390,7 @@ function HistoryEventItem({
                 r.redacted ? (
                   <Typography.Text type="secondary">
                     <LockOutlined />{' '}
-                    {/* An answer is not a place: the reason for a hidden position is not its reason. */}
-                    {t(event.entityType === 'TripInvitation' ? 'history.hiddenInvitation' : 'history.hidden')}
+                    {t(hiddenWording(r.prop, event.entityType))}
                   </Typography.Text>
                 ) : (
                   <span>

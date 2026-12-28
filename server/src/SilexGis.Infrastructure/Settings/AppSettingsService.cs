@@ -51,6 +51,13 @@ public sealed class AppSettingsService(
     public ValueTask<SecuritySettings> GetSecurityAsync(CancellationToken ct = default) =>
         GetAsync<SecuritySettings>(AppSettingSections.Security, "Security", ct);
 
+    // The same configuration section as the deployment's sign-in options (AuthOptions), which does
+    // not bind this member itself, so the list has this one home. A stored list that cannot be read
+    // resolves to no groups rather than to the configured ones: the list hands out rights, and an
+    // administrator may have saved it precisely to take a configured group off it.
+    public ValueTask<NewAccountSettings> GetNewAccountsAsync(CancellationToken ct = default) =>
+        GetAsync(AppSettingSections.NewAccounts, "Auth", () => new NewAccountSettings(), ct);
+
     public ValueTask<ProtectionSettings> GetProtectionAsync(CancellationToken ct = default) =>
         GetAsync<ProtectionSettings>(AppSettingSections.Protection, "Protection", ct);
 

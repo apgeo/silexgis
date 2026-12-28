@@ -86,6 +86,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Domain.Calendar;
 using SilexGis.Domain.Notifications;
 using SilexGis.Domain.Permissions;
+using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Identity;
@@ -372,6 +373,11 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     // The roster and caving-group writes ask whether filling a trustee caving group hands an
     // account more than the caller holds; the permission area answers with its own rule judgement.
     builder.Services.AddScoped<ITrusteeRightsBound, SilexGis.Api.Features.Permissions.TrusteeRightsBound>();
+    // Whether a password published in the sample settings file is still in use.
+    builder.Services.AddScoped<SamplePasswordCheck>();
+    // The settings page names the groups every new account joins; whether its caller could hand
+    // those groups to an account directly is the permission area's judgement.
+    builder.Services.AddScoped<IDefaultMembershipBound, SilexGis.Api.Features.Permissions.DefaultMembershipBound>();
     // A trip leaving a camp, and a camp being deleted, take away the rules the camp's sharing wrote
     // on its trips; lifting a deny among them is bounded by the permission area's own judgement.
     builder.Services.AddScoped<IRuleRemovalBound, SilexGis.Api.Features.Permissions.RuleRemovalBound>();
@@ -878,8 +884,8 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
 
         // Registration joins new accounts to these groups by slug; a slug naming no
         // group would silently do nothing per signup, so it is called out once here.
-        var configuredDefaults = scope.ServiceProvider
-            .GetRequiredService<IOptions<AuthOptions>>().Value.DefaultPermissionGroupSlugs;
+        var configuredDefaults = (await scope.ServiceProvider
+            .GetRequiredService<IAppSettingsService>().GetNewAccountsAsync()).GroupSlugs();
         if (configuredDefaults.Count > 0)
         {
             var known = await db.PermissionGroups
@@ -889,7 +895,17 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
             foreach (var unknown in configuredDefaults.Except(known))
             {
                 Log.Warning(
-                    "Auth:DefaultPermissionGroups names no existing permission group: {Slug}", unknown);
+                    "The permission groups new accounts join name no existing group: {Slug}", unknown);
+            }
+
+            // The settings page refuses this one to everybody; a deployment's own configuration is
+            // the operator's to write and is honoured, so it is said on every start instead.
+            if (configuredDefaults.Contains(SeededPermissionGroups.FullAdministratorsSlug))
+            {
+                Log.Warning(
+                    "Every new account becomes a full administrator: Auth:DefaultPermissionGroups names "
+                    + "{Slug}. Take it off unless that is really meant",
+                    SeededPermissionGroups.FullAdministratorsSlug);
             }
         }
     }
@@ -1053,6 +1069,20 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
                     SpeleoLocDevSeeder.GroupName,
                     SpeleoLocDevSeeder.MemberEmail);
                 return;
+        }
+    }
+
+    // An installation that kept a password from the sample settings file is told so at every start,
+    // and starts all the same: refusing to would take a working installation down over an update.
+    using (var scope = app.Services.CreateScope())
+    {
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<SamplePasswordCheck>().WarnAsync(Log.Logger);
+        }
+        catch (Exception e)
+        {
+            Log.Warning(e, "Whether a sample password is still in use could not be checked");
         }
     }
 

@@ -10,20 +10,6 @@ public sealed class AuthOptions
     public bool OpenRegistration { get; set; }
 
     /// <summary>
-    /// Comma-separated permission-group slugs a new account is auto-joined to — at
-    /// self-registration and at auto-provisioning on a first external sign-in. Empty is
-    /// a complete configuration: every account is an implicit member of All Users and
-    /// holds the built-in rules, so nothing has to be configured for signups to work.
-    /// </summary>
-    public string DefaultPermissionGroups { get; set; } = string.Empty;
-
-    /// <summary>The configured slugs, parsed: trimmed, lower-cased, empties dropped.</summary>
-    public IReadOnlyList<string> DefaultPermissionGroupSlugs =>
-        [.. DefaultPermissionGroups
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(s => s.ToLowerInvariant())];
-
-    /// <summary>
     /// Hide the password login form: sign-in is only via configured external providers.
     /// Has no effect (and the form still shows) when no provider is configured, so an
     /// installation cannot lock itself out by flipping this alone.

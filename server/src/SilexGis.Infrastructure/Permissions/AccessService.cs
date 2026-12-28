@@ -110,31 +110,12 @@ public sealed class AccessService(SilexGisDbContext db) : IAccessService
         var setsByFeature = new Dictionary<Guid, Guid[]>();
         if (features.Count > 0)
         {
-            // The audience of every ancestor of every feature in the set, in one query;
+            // The audience of every ancestor of every feature in the set, read once for all;
             // an ancestor that is missing or soft-deleted simply contributes no link to
             // the chain, exactly as the per-row filter left it out.
-            var ancestorsAbove = features
-                .SelectMany(f => f.AncestorIds.Where(id => id != f.Id))
-                .Distinct()
-                .ToArray();
-            if (ancestorsAbove.Length > 0)
-            {
-                ancestorAudience = (await db.Features.AsNoTracking()
-                        .Where(a => ancestorsAbove.Contains(a.Id))
-                        .Select(a => new { a.Id, a.Visibility, a.CavingGroupId, a.AncestorIds })
-                        .ToListAsync(ct))
-                    .ToDictionary(
-                        a => a.Id,
-                        a => new VisibilityFact(a.Visibility, a.CavingGroupId, a.Id, a.AncestorIds));
-            }
-
-            var featureIds = features.Select(f => f.Id).ToList();
-            setsByFeature = (await db.FeatureSetMembers.AsNoTracking()
-                    .Where(m => featureIds.Contains(m.FeatureId))
-                    .Select(m => new { m.FeatureId, m.FeatureSetId })
-                    .ToListAsync(ct))
-                .GroupBy(m => m.FeatureId)
-                .ToDictionary(g => g.Key, g => g.Select(m => m.FeatureSetId).ToArray());
+            ancestorAudience = await FeatureAncestry.LinksAsync(
+                db, [.. features.SelectMany(f => f.AncestorIds.Where(id => id != f.Id))], ct);
+            setsByFeature = await FeatureAncestry.SetsOfAsync(db, [.. features.Select(f => f.Id)], ct);
         }
 
         var facts = new Dictionary<Guid, AccessTargetFacts>(rows.Count);

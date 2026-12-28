@@ -14,8 +14,8 @@ namespace SilexGis.Api.Auth;
 
 /// <summary>
 /// ASP.NET Identity + embedded OpenIddict OIDC server.
-/// Cookie session for the interactive authorize flow; JWT bearer (locally validated) for
-/// the API. Authorization Code + PKCE only — no client secrets, no password grant.
+/// Cookie session for the interactive authorize flow; JWT bearer (its signature checked here and
+/// its row in the token store looked up) for the API. Authorization Code + PKCE only — no client secrets, no password grant.
 /// </summary>
 public static class AuthenticationSetup
 {
@@ -72,8 +72,8 @@ public static class AuthenticationSetup
         // so a stale cookie could mint a fresh code and trade it for a refresh token that lasts
         // weeks. A thirty-minute residual would therefore become a six-week one, which is the
         // opposite of what changing a password is for. The per-request account lookup this costs
-        // is paid only by the cookie scheme, which serves the login and authorize routes alone —
-        // every API route authenticates a bearer token and is untouched.
+        // is paid only by the cookie scheme, which serves the login and authorize routes alone;
+        // an API route authenticates a bearer token, which is checked against the token store.
         services.Configure<SecurityStampValidatorOptions>(options =>
             options.ValidationInterval = TimeSpan.Zero);
 
@@ -150,6 +150,15 @@ public static class AuthenticationSetup
             {
                 options.UseLocalServer();
                 options.UseAspNetCore();
+
+                // An access token is a signed document that says nothing about what happened after
+                // it was issued. Its row in the token store does, so the row is read on every
+                // request that carries one: a sign-in that has been ended — signed out, password
+                // changed or reset, account locked or deleted by an administrator — is refused on
+                // the very next request instead of when the token runs out. The cost is one read by
+                // primary key per authenticated request. The authorization the token hangs off is
+                // not read as well: every path that revokes one revokes its tokens too.
+                options.EnableTokenEntryValidation();
             });
 
         // External login providers (Google/GitHub/generic OIDC) — none unless configured.

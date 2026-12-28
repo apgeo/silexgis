@@ -630,6 +630,30 @@ public sealed record MapSymbolSettings
     };
 }
 
+/// <summary>
+/// What an account is given when it is made, however it is made: by registering itself, by a first
+/// sign-in through an external provider, or by an administrator.
+/// </summary>
+public sealed record NewAccountSettings
+{
+    /// <summary>
+    /// The permission groups a new account joins, as comma-separated short names (slugs). Empty is
+    /// a complete answer: every account is an implicit member of All Users and holds the built-in
+    /// rules. Written one way in the deployment's configuration and here, so both read alike.
+    /// </summary>
+    public string DefaultPermissionGroups { get; init; } = string.Empty;
+
+    /// <summary>The short names, trimmed, lower-cased, each once, empties dropped.</summary>
+    public IReadOnlyList<string> GroupSlugs() =>
+        [.. DefaultPermissionGroups
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => s.ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)];
+
+    public static NewAccountSettings Joining(IEnumerable<string> slugs) =>
+        new() { DefaultPermissionGroups = string.Join(',', slugs) };
+}
+
 public static class AppSettingSections
 {
     /// <summary>
@@ -685,6 +709,9 @@ public static class AppSettingSections
     /// </summary>
     public const string ShippedChecklistGiven = "shippedChecklistGiven";
 
+    /// <summary>What an account is given when it is made: the permission groups it joins.</summary>
+    public const string NewAccounts = "newAccounts";
+
     /// <summary>What the installation has decided about surveys sent from a field device.</summary>
     public const string SurveyUploads = "surveyUploads";
 
@@ -707,5 +734,5 @@ public static class AppSettingSections
     public const string KarstAnalyses = "karstAnalyses";
 
     public static IReadOnlyList<string> All { get; } =
-        [Mail, Sms, Security, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog, RepositoryBuilds, RepositoryBuildLimits, KarstAnalyses];
+        [Mail, Sms, Security, NewAccounts, Protection, Import, Interface, Notifications, Announcements, PhotoLibrarySuspension, Sync, SurveyUploads, TestData, MapSymbols, ActivityLog, RepositoryBuilds, RepositoryBuildLimits, KarstAnalyses];
 }

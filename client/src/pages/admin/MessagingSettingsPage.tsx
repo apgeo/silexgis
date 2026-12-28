@@ -51,6 +51,8 @@ import {
 import MailForm from './MailForm.tsx';
 import SmsForm from './SmsForm.tsx';
 import PolicyForm from './PolicyForm.tsx';
+import NewAccountsForm from './NewAccountsForm.tsx';
+import SamplePasswordsWarning from './SamplePasswordsWarning.tsx';
 import ProtectionForm from './ProtectionForm.tsx';
 import ImportForm from './ImportForm.tsx';
 import NotificationsForm from './NotificationsForm.tsx';
@@ -95,6 +97,8 @@ export default function MessagingSettingsPage() {
         {t('admin.messaging.intro')}
       </Typography.Paragraph>
 
+      <SamplePasswordsWarning />
+
       <ReadFailedAlert
         isError={isError}
         error={error}
@@ -133,7 +137,12 @@ export default function MessagingSettingsPage() {
                   <SafetyOutlined /> {t('admin.messaging.policyTab')}
                 </span>
               ),
-              children: <PolicyForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: (
+                <Flex vertical gap={32}>
+                  <PolicyForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                  <NewAccountsForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                </Flex>
+              ),
             },
             {
               key: 'protection',

@@ -20,7 +20,7 @@ The page has these tabs:
 |---|---|---|
 | **Email** | The mail server | [Email](#email) |
 | **Text messages** | The SMS gateway | [Text messages](#text-messages) |
-| **Sign-in policy** | Confirmed addresses, which second factors are offered, how long a code lives | [Sign-in policy](#sign-in-policy) |
+| **Sign-in policy** | Confirmed addresses, which second factors are offered, how long a code lives, and which permission groups a new account joins | [Sign-in policy](#sign-in-policy) · [New accounts](#new-accounts) |
 | **Location protection** | Two switches about how far protected places and the club's dates travel | [Location protection](#location-protection) |
 | **Vector import** | Whether an import may skip its review, and how duplicates are looked for | [Vector import](#vector-import) |
 | **Phone sync** | What the phone app is given and how long unused files wait | [Phone sync](#phone-sync) |
@@ -87,6 +87,32 @@ pages.
 
 The same codes are asked for after a sign-in through an external provider: a provider proves
 who somebody is at the provider, not that they hold the account's second factor.
+
+### New accounts
+
+**Permission groups every new account joins** is on the same tab, saved by its own button. It
+applies to every account made from then on: by self-registration, by a first sign-in through an
+external provider, or by an administrator. Accounts that exist keep the groups they have. Empty
+means a new account is only in **All Users**, which everybody is in already.
+
+Whoever gets a group gets its rights, so changing this list takes more than changing the
+settings:
+
+- **Full Administrators** can never be on it. Add each full administrator by hand.
+- To add a group you must be allowed to change it in
+  [Permission groups](permissions.md), and hold every right it gives. To take off a group that
+  refuses things, you must hold what it refuses.
+- Without the right to read permission groups, you see the list and cannot change it.
+
+A group on the list cannot be deleted; take it off first.
+
+## The sample password warning
+
+A red notice at the top of this page says that the installation still uses a password from the
+sample settings file, which anybody can read. Only full administrators see it. It names the
+administrators who still sign in with that password: each has to change it in their own
+[settings](../features/account-and-settings.md). If it names the database, whoever runs the
+server changes that password, as the installation guide describes. The notice goes away by itself.
 
 ## Location protection
 

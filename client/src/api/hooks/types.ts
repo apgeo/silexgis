@@ -96,6 +96,7 @@ export type AdminSettings = components['schemas']['AdminSettingsDto'];
 export type MailSettingsWrite = components['schemas']['MailSettingsWriteRequest'];
 export type SmsSettingsWrite = components['schemas']['SmsSettingsWriteRequest'];
 export type SecuritySettings = components['schemas']['SecuritySettingsDto'];
+export type NewAccountSettings = components['schemas']['NewAccountSettingsDto'];
 export type ProtectionSettings = components['schemas']['ProtectionSettingsDto'];
 export type SurveyUploadSettings = components['schemas']['SurveyUploadSettingsDto'];
 export type RepositoryBuildSettings = components['schemas']['RepositoryBuildSettingsDto'];

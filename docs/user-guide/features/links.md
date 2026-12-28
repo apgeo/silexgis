@@ -118,7 +118,7 @@ Each record shows **Linked items (n)**. Each link row names its members and its 
 - A link with only one member visible to you is marked **Incomplete** — *"A link says
   something once it connects two or more."*
 - A member you may not read shows as **Restricted item**: *"This link names something you may
-  not read."*
+  not read."* A person is shown that way to somebody whose account may not read the list of people.
 - If nothing in a link is visible to you, it says so.
 - A member that is a photograph, a cave or a person shows **a small picture** — the photograph,
   the cave's headline picture, the person's portrait. The other kinds show none, since a picture

@@ -75,7 +75,7 @@ it:
 
 The account is made exactly as registering would make it: the same rule that an address can
 hold only one account (*"An account with this address already exists."*), an entry on the
-caver roster, and the installation's default permission groups. Inviting works **whether or not
+caver roster, and the installation's [default permission groups](messaging.md#new-accounts). Inviting works **whether or not
 open registration is switched on** — on an installation with registration closed, it is the
 only way in.
 
@@ -113,8 +113,10 @@ else's account, not an invitation.
 ## Locking and unlocking
 
 **Lock** acts at once, with no confirmation: *"… is locked out."* A locked account cannot sign
-in until somebody unlocks it. **Unlock** lets it back in (*"… can sign in again."*) and clears
-the count of wrong passwords, so the next mistyped one does not lock it straight out again.
+in until somebody unlocks it, and wherever it is signed in already — a browser, a phone — it is
+refused from its next request. **Unlock** lets it back in (*"… can sign in again."*) and clears
+the count of wrong passwords, so the next mistyped one does not lock it straight out again. A phone
+goes on where it was once unlocked; an open browser page may ask to sign in again.
 
 A lock does not remove anything: the account, its roster entry and everything it added stay as
 they were.

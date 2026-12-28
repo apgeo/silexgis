@@ -9,8 +9,18 @@ namespace SilexGis.Domain.Access;
 /// chain sit between the evaluated row and an ancestor that admits the caller. A fact built
 /// without them (<see cref="AncestorIds"/> null) is treated as lying on every path.
 /// </summary>
+/// <param name="Row">
+/// An ancestor's own facts, as a rule about it would be matched against them: an ancestor an
+/// explicit deny keeps from the caller lends no audience to what is under it, and whether one
+/// does is asked of these. Null on the evaluated row's own link, whose rules have been asked by
+/// the time its audience is, and for rows with nothing above them.
+/// </param>
 public readonly record struct VisibilityFact(
-    Visibility Visibility, Guid? CavingGroupId, Guid Id = default, Guid[]? AncestorIds = null);
+    Visibility Visibility,
+    Guid? CavingGroupId,
+    Guid Id = default,
+    Guid[]? AncestorIds = null,
+    AccessTargetFacts? Row = null);
 
 /// <summary>
 /// The context an access check evaluates against — the row's facts for actions on an
