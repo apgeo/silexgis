@@ -142,7 +142,8 @@ rezumat zilnic** — *„o echipă întârziată nu este vestea nimănui diminea
 Îți poate ajunge și ca **mesaj text**, dacă instalarea are o poartă SMS: confirmă-ți numărul, apoi
 pornește mesajele text pentru *O tură la care particip a întârziat* în
 [setările de notificări](notifications.md). Este oprit până atunci. Alarma pleacă prin mesaj text
-chiar și acolo unde clubul nu a acceptat să plătească pentru anunțuri.
+chiar și acolo unde clubul nu a acceptat să plătească pentru anunțuri. Un titlu de tură lung este
+scurtat în el, cu *...* la tăietură; ora la care era așteptată echipa și linkul sunt mereu întregi.
 
 ---
 

@@ -141,7 +141,8 @@ summary** — *"an overdue party is nobody's news in the morning."*
 It can also reach you as a **text message**, if this installation has an SMS gateway: confirm your
 number, then switch text messages on for *A trip I am on is overdue* in your
 [notification settings](notifications.md). It is off until you do. The alarm goes out by text even
-where the club has not agreed to pay for announcements.
+where the club has not agreed to pay for announcements. A long trip title is cut short in it, with
+*...* at the cut; when the party was due and the link are always whole.
 
 ---
 

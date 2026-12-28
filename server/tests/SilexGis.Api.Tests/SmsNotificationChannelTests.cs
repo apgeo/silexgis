@@ -250,6 +250,39 @@ public sealed class SmsNotificationChannelTests : IAsyncLifetime, IDisposable, I
         health.GetProperty("paidMessagesToday").GetInt32().ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    [InlineData("ro", false)]
+    [InlineData("ro", true)]
+    public async Task An_alarm_about_a_trip_with_a_very_long_title_stays_within_three_parts(
+        string language, bool diacritics)
+    {
+        await StartAsync(payForMessages: false);
+        var account = await NewAccountAsync("long");
+        var number = await ConfirmAsync(account, Number(33));
+        (await TryChooseTextAsync(account, NotificationCategory.TripCallout)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        if (language == "ro")
+        {
+            await ReadsRomanianAsync(account);
+        }
+
+        // As long as a title may be.
+        var title = string.Concat(Enumerable.Repeat(diacritics ? "Peștera Înaltă din Țară " : "Avenul din Poiana ", 20))[..255];
+        factory.Messages.Clear();
+        await QueueAlarmAsync(account.Id, title);
+        await DrainAsync();
+
+        var text = factory.Messages.Messages
+            .Single(m => string.Equals(m.Recipient, number, StringComparison.Ordinal)).Body;
+        TextMessageSegments.Count(text).ShouldBeLessThanOrEqualTo(3, text);
+        text.ShouldStartWith(title[..30], Case.Sensitive, "which party it is about stays legible");
+        text.ShouldContain("17:00 UTC", Case.Sensitive, "the hour is never what gives way");
+        text.ShouldEndWith("/trips", Case.Sensitive, "nor is the link");
+        (await DeliveriesAsync(account.Id)).Single(d => d.Channel == NotificationChannel.Sms)
+            .Segments.ShouldBeLessThanOrEqualTo(3);
+    }
+
     [Fact]
     public async Task The_settings_page_offers_the_alarm_by_text_only_where_there_is_a_gateway()
     {
@@ -277,7 +310,7 @@ public sealed class SmsNotificationChannelTests : IAsyncLifetime, IDisposable, I
                 .Any(channel => channel.GetProperty("channel").GetString() == "sms"))
             .Select(c => c.GetProperty("category").GetString())];
 
-    private async Task QueueAlarmAsync(Guid recipientId)
+    private async Task QueueAlarmAsync(Guid recipientId, string? title = null)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
@@ -288,7 +321,7 @@ public sealed class SmsNotificationChannelTests : IAsyncLifetime, IDisposable, I
             MessageTemplateCatalog.NotifyTripCalloutOverdue,
             new Dictionary<string, string>
             {
-                ["tripTitle"] = $"Trip {suffix}",
+                ["tripTitle"] = title ?? $"Trip {suffix}",
                 ["tripDate"] = "2026-01-01",
                 ["expectedReturn"] = "17:00 UTC",
                 ["url"] = "/trips",
