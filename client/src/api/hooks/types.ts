@@ -214,6 +214,9 @@ export interface LibrarySearchQuery {
 
 export type FeatureKind = components['schemas']['FeatureKind'];
 export type FeatureCategory = components['schemas']['FeatureCategory'];
+export type MapKind = components['schemas']['MapKind'];
+export type GeofileFormat = components['schemas']['GeofileFormat'];
+export type SurveyModelFormat = components['schemas']['SurveyModelFormat'];
 
 export interface FeatureListParams {
   page?: number;

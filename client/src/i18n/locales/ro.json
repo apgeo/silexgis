@@ -8059,7 +8059,9 @@
         "surveyModelFormats": {
           "lox": "Therion (.lox)",
           "survex3d": "Survex (.3d)",
-          "stl": "Plasă de pereți (.stl)"
+          "stl": "Plasă de pereți (.stl)",
+          "laz": "Nor de puncte (.laz)",
+          "las": "Nor de puncte (.las)"
         },
         "geofileFormats": {
           "gpx": "GPX",

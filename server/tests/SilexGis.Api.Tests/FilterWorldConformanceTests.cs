@@ -1105,6 +1105,150 @@ public sealed class FilterWorldConformanceTests : IAsyncLifetime, IDisposable, I
         }
     }
 
+    // ---------- a value chosen from a closed list ----------
+
+    /// <summary>
+    /// The lists fixed when the software is built, by the name a field offers them under, and what
+    /// each is a list of.
+    /// </summary>
+    private static readonly Dictionary<string, Type> ClosedLists = new()
+    {
+        ["visibilities"] = typeof(Visibility),
+        ["activityStates"] = typeof(ActivityState),
+        ["featureKinds"] = typeof(FeatureKind),
+        ["featureCategories"] = typeof(FeatureCategory),
+        ["mapKinds"] = typeof(MapKind),
+        ["geofileFormats"] = typeof(GeofileFormat),
+        ["surveyModelFormats"] = typeof(SurveyModelFormat),
+    };
+
+    /// <summary>The lists that are rows somebody can add to, so a choice is a row's identity.</summary>
+    private static readonly string[] RowLists =
+        ["users", "cavingGroups", "tags", "caves", "rockTypes", "caveTypes", "documentTypes", "featureTypes", "tripTypes"];
+
+    /// <summary>
+    /// A name no value has is answered by matching nothing, so sweeping the operators with made-up
+    /// names proves only that nonsense is refused politely. Here every value of every closed list
+    /// is held by a row of its own, asked for the way the builder writes it, and has to bring back
+    /// that row and no other.
+    /// </summary>
+    [Fact]
+    public async Task Every_value_of_every_closed_list_brings_back_exactly_the_rows_that_hold_it()
+    {
+        var ownerId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Editor, $"conf-enum-{tag}@t.local");
+        // Reads the taxonomies as every account does; owns every row below, private ones included.
+        var owner = new AccessContext(ownerId, isFullAdmin: false, [], [TaxonomyReader(ownerId)]);
+
+        var asked = new HashSet<string>();
+        using var outer = factory.Services.CreateScope();
+        foreach (var key in Worlds(outer).Select(w => w.World))
+        {
+            using var described = factory.Services.CreateScope();
+            var fields = (await Worlds(described).Single(w => w.World == key).VocabularyAsync(owner, default)).Fields
+                .Where(f => f.Kind == FieldKind.Id && !f.Key.StartsWith(FeatureFilterFields.PropertyPrefix));
+
+            foreach (var field in fields)
+            {
+                var list = field.Options.ShouldNotBeNull($"{key}.{field.Key} is a choice from no list.");
+                if (!ClosedLists.TryGetValue(list, out var choices))
+                {
+                    RowLists.ShouldContain(list, $"{key}.{field.Key} chooses from '{list}', which this suite does not know: "
+                        + "add it to the closed lists, with its values, or to the lists that are rows.");
+                    continue;
+                }
+
+                asked.Add(list);
+                using var scope = factory.Services.CreateScope();
+                await EveryChoiceFindsItsRowAsync(
+                    scope, Worlds(scope).Single(w => w.World == key), field, choices, owner, $"{tag}{asked.Count}{key}{field.Key}");
+            }
+        }
+
+        asked.Order().ShouldBe(ClosedLists.Keys.Order(), "A closed list no world offers belongs in no list here.");
+    }
+
+    private static async Task EveryChoiceFindsItsRowAsync(
+        IServiceScope scope, IFilterWorld world, FieldDescriptor field, Type choices, AccessContext owner, string mark)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var values = Enum.GetValues(choices).Cast<Enum>().ToList();
+        var fixture = Fixtures.Single(f => f.World == world.World);
+        var matching = await fixture.SeedIndistinguishableAsync(db, owner.UserId, mark, values.Count);
+        var ids = await FoundAsync(matching);
+        ids.Count.ShouldBe(values.Count, $"{world.World}'s fixture did not seed a row for each value of {field.Key}.");
+
+        var holds = new Dictionary<Guid, Enum>();
+        foreach (var (id, value) in ids.Zip(values))
+        {
+            var row = (await db.FindAsync(EntityOf(world), id)).ShouldNotBeNull();
+            if (row is Feature feature && value is FeatureKind kind)
+            {
+                Become(feature, kind);
+            }
+            else
+            {
+                // A field is named after the property it asks about.
+                db.Entry(row).Property(char.ToUpperInvariant(field.Key[0]) + field.Key[1..]).CurrentValue = value;
+            }
+
+            holds[id] = value;
+        }
+
+        await db.SaveChangesAsync();
+
+        foreach (var value in values)
+        {
+            (await AskAsync(FilterOp.Equals, value)).ShouldBe([.. Holding(value)], Says($"is {value}"));
+        }
+
+        (await AskAsync(FilterOp.In, values[0], values[^1])).ShouldBe(
+            [.. Holding(values[0], values[^1])], ignoreOrder: true, Says($"is {values[0]} or {values[^1]}"));
+        (await FoundAsync(new AllOfNode([matching, new NotNode(Condition(FilterOp.Equals, values[0]))]))).ShouldBe(
+            [.. Holding([.. values.Skip(1)])], ignoreOrder: true, Says($"is not {values[0]}"));
+        (await AskAsync(FilterOp.IsEmpty)).ShouldBeEmpty(Says("is empty"));
+        (await AskAsync(FilterOp.IsNotEmpty)).ShouldBe([.. holds.Keys], ignoreOrder: true, Says("is not empty"));
+
+        IEnumerable<Guid> Holding(params Enum[] wanted) => holds.Where(h => wanted.Contains(h.Value)).Select(h => h.Key);
+
+        string Says(string question) => $"{world.World}.{field.Key} {question}";
+
+        // Written the way the builder writes a choice: the name with a small first letter.
+        ConditionNode Condition(FilterOp op, params Enum[] wanted) => new(
+            field.Key, op, [.. wanted.Select(v => new IdValue(System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(v.ToString())))]);
+
+        Task<List<Guid>> AskAsync(FilterOp op, params Enum[] wanted) =>
+            FoundAsync(new AllOfNode([matching, Condition(op, wanted)]));
+
+        async Task<List<Guid>> FoundAsync(FilterNode filter)
+        {
+            var answer = await world.QueryAsync(
+                new WorldQuery(owner, filter, SortKey.Updated, true, null, 0, 50, true), default);
+            answer.Total.ShouldBe(answer.Hits.Count);
+            return [.. answer.Hits.Select(h => h.Id)];
+        }
+    }
+
+    /// <summary>
+    /// Makes a feature of one kind into one of another, with what the schema insists each has: a
+    /// type for a generic one and for no other, a place for an entrance, a course for a centreline.
+    /// </summary>
+    private static void Become(Feature feature, FeatureKind kind)
+    {
+        feature.Kind = kind;
+        if (kind != FeatureKind.Generic)
+        {
+            feature.FeatureTypeId = null;
+        }
+
+        feature.Geom = kind switch
+        {
+            FeatureKind.CaveEntrance => new NetTopologySuite.Geometries.Point(22.5, 46.5) { SRID = 4326 },
+            FeatureKind.Centerline => new NetTopologySuite.Geometries.MultiLineString(
+                [new NetTopologySuite.Geometries.LineString([new(22.5, 46.5), new(22.51, 46.51)])]) { SRID = 4326 },
+            _ => null,
+        };
+    }
+
     [Fact]
     public async Task The_feature_world_offers_typed_properties_only_to_a_caller_who_may_read_the_types()
     {
