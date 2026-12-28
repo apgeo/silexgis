@@ -253,6 +253,8 @@ poziție**. Așadar:
 - Un **original care poartă el însuși coordonate reale** — un nor al cărui antet numește un sistem
   de coordonate sau o înregistrare cu jurnal de satelit — cere dreptul de locație exactă și pentru
   descărcare. Cardul spune de ce nu există link de descărcare atunci când este cazul.
+- O scanare **nu are link public**: pagina publică pe care o poate avea o încărcare de topografie
+  arată desene și modele pe care o scanare nu le produce, așa că nu se oferă niciunul.
 
 Vezi [Protecția locațiilor](../admin/location-protection.md) pentru mecanism.
 

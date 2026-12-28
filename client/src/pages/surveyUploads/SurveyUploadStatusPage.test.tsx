@@ -522,6 +522,13 @@ describe('the upload status page', () => {
     expect(screen.queryByTestId('survey-upload-link-make')).toBeNull();
   });
 
+  it('says a scan has no public page and offers no link', () => {
+    upload = made({ publicLinkRefusal: 'no-public-page' });
+    show();
+    expect(screen.getByTestId('survey-upload-no-link')).toHaveTextContent('have no public page');
+    expect(screen.queryByTestId('survey-upload-link-make')).toBeNull();
+  });
+
   it('reads a refusal code it has no wording for as no reason known', () => {
     upload = made({ publicLinkRefusal: 'some-later-reason' });
     show();

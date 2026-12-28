@@ -393,6 +393,35 @@ public sealed class SurveyUploadPublicLinkTests : IAsyncLifetime, IDisposable, I
     }
 
     [Fact]
+    public async Task A_link_a_scan_was_given_before_scans_were_refused_one_no_longer_opens_and_is_shown_nowhere()
+    {
+        var (id, caveId) = await SendCompiledAsync($"Scanare veche {suffix}");
+        var token = await TokenAsync(id);
+        using var anonymous = factory.CreateClient();
+        (await anonymous.GetAsync($"{Public}/{token}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // The row such an upload left behind: a scan with a live link.
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await db.SurveyUploads.Where(u => u.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Source, SurveyOrigin.PointCloud));
+        }
+
+        var refused = await anonymous.GetAsync($"{Public}/{token}");
+        refused.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await CodeAsync(refused)).ShouldBe(SurveyUploadEndpointsCodes.NotFound);
+        (await anonymous.GetAsync($"{Public}/{token}/log")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+
+        var status = await owner.GetFromJsonAsync<JsonElement>($"{Uploads}/{id}");
+        status.GetProperty("publicLink").ValueKind.ShouldBe(JsonValueKind.Null);
+        status.GetProperty("publicLinkRefusal").GetString().ShouldBe(SurveyUploadPublicLinks.NoPublicPage);
+        var listed = await owner.GetFromJsonAsync<JsonElement>($"{Uploads}?caveId={caveId}");
+        listed.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == id)
+            .GetProperty("publicLink").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task A_withdrawn_link_answers_as_an_invented_one_and_a_new_one_opens_in_its_place()
     {
         var (id, _) = await SendCompiledAsync($"Retrasa {suffix}");

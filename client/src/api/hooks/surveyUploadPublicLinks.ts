@@ -52,7 +52,8 @@ export type PublicLinkRefusal =
   | 'not-wanted'
   | 'no-share-right'
   | 'protected-cave'
-  | 'revoked';
+  | 'revoked'
+  | 'no-public-page';
 
 export const KNOWN_REFUSALS: readonly PublicLinkRefusal[] = [
   'installation-off',
@@ -61,6 +62,7 @@ export const KNOWN_REFUSALS: readonly PublicLinkRefusal[] = [
   'no-share-right',
   'protected-cave',
   'revoked',
+  'no-public-page',
 ];
 
 /**

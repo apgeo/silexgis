@@ -236,6 +236,8 @@ the scan's own metres and carry no position**. So:
 - An **original that itself carries real coordinates** — a cloud whose header names a coordinate
   system, or a recording with a satellite log — needs the exact-location right to download as well.
   The card says why there is no download link when that is the case.
+- A scan has **no public link**: the public page that a survey upload can have shows drawings and
+  models a scan does not make, so none is offered for it.
 
 See [Location protection](../admin/location-protection.md) for the mechanism.
 

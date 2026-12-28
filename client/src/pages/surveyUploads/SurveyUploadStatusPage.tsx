@@ -366,8 +366,8 @@ function StatusBody({ upload, canWrite }: { upload: SurveyUpload; canWrite: bool
  * Whether a link exists is the server's word (`publicLink`), and it shows the address to everyone
  * who may read the upload; only somebody who may write the cave withdraws it or makes another.
  * Without one the page says why when the server gave a reason (`publicLinkRefusal`), and offers to
- * make one — except when the installation's switch is the reason, which no press of the button
- * can change. A protected cave can be given a link, but only through the dialog's explicit
+ * make one — except when the installation's switch is the reason, or the upload is a scan, which has
+ * no public page: no press of the button can change either. A protected cave can be given a link, but only through the dialog's explicit
  * acknowledgement. With no reason given it falls back to a sentence naming the possible ones.
  */
 function PublicLinkCard({ upload, canWrite }: { upload: SurveyUpload; canWrite: boolean }) {
@@ -453,7 +453,7 @@ function PublicLinkCard({ upload, canWrite }: { upload: SurveyUpload; canWrite: 
           <Typography.Text type="secondary" data-testid="survey-upload-no-link">
             {refusal ? t(`surveyUploads.link.refusal.${refusal}`) : t('surveyUploads.link.none')}
           </Typography.Text>
-          {canWrite && refusal !== 'installation-off' && (
+          {canWrite && refusal !== 'installation-off' && refusal !== 'no-public-page' && (
             <Flex>
               <Button size="small" onClick={() => setDialogOpen(true)} data-testid="survey-upload-link-make">
                 {t('surveyUploads.link.make')}

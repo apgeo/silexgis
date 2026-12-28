@@ -162,8 +162,10 @@ public static class TestDataDevicesWriter
             return;
         }
 
-        // A few uploaders always want an extra result, and one keeps links to their members only.
-        foreach (var (account, i) in session.Users.Values.OrderBy(u => u).Take(3).Select((a, i) => (a, i)))
+        // A few uploaders always want an extra result, and one keeps links to their members only. The first survey's uploader
+        // leads the list, so that a run with a single survey still makes a link: a scan has none.
+        var firstUploader = TestDataGeodataWriter.AccountOwner(session, TestDataRng.For(session.Profile.Seed, "survey-upload", 0));
+        foreach (var (account, i) in session.Users.OrderBy(u => u.Value != firstUploader).ThenBy(u => u.Key).Take(3).Select((u, i) => (u.Value, i)))
         {
             db.SurveyUploadPreferences.Add(new SurveyUploadPreference
             {
@@ -374,9 +376,9 @@ public static class TestDataDevicesWriter
             ScanOrigins.IsScan(origin) ? ProcessingJobKinds.PointCloudPipeline : ProcessingJobKinds.SurveyUploadPipeline,
             new SurveyUploadPipelinePayload(upload.Id)));
 
-        // The link to the results, as the upload's completion makes it — unless the uploader keeps none.
+        // The link to the results, as the upload's completion makes it — unless it is a scan or the uploader keeps none.
         var wantsLink = await db.SurveyUploadPreferences.AsNoTracking().Where(p => p.UserId == owner).Select(p => (bool?)p.PublicLinks).FirstOrDefaultAsync(ct) ?? true;
-        if (links is { InstallationOn: true } && wantsLink)
+        if (links is { InstallationOn: true } && wantsLink && SurveyUploadPublicLinks.HasPublicPage(origin))
         {
             links.Issue(upload, owner, cave.Visibility == Visibility.Public ? SurveyUploadLinkAudience.Public : SurveyUploadLinkAudience.Organization);
         }

@@ -86,7 +86,7 @@ describe('publicResultView', () => {
 
 describe('surveyUploadPublicLinkRefusal', () => {
   it('reads every code the server writes, and nothing else', () => {
-    for (const code of ['installation-off', 'account-off', 'no-share-right', 'protected-cave', 'revoked']) {
+    for (const code of ['installation-off', 'account-off', 'no-share-right', 'protected-cave', 'revoked', 'no-public-page']) {
       expect(surveyUploadPublicLinkRefusal({ publicLinkRefusal: code })).toBe(code);
     }
     expect(surveyUploadPublicLinkRefusal({ publicLinkRefusal: 'a-later-reason' })).toBeNull();

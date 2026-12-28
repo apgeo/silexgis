@@ -105,6 +105,7 @@ public static partial class SurveyUploadEndpoints
     public const string PublicLinksDisabledCode = "survey_upload.public_links_disabled";
     public const string PublicLinkForbiddenCode = "survey_upload.public_link_forbidden";
     public const string PublicLinkProtectedCode = "survey_upload.public_link_refused_protected";
+    public const string PublicLinkNoPageCode = "survey_upload.public_link_no_page";
     public const string PublicLinkSignInRequiredCode = "survey_upload.public_link_sign_in_required";
     public const string PublicLogNotFoundCode = "survey_upload.public_log_not_found";
 
@@ -201,11 +202,13 @@ public static partial class SurveyUploadEndpoints
         }
 
         var allowProtected = request?.AllowProtected ?? false;
-        var (refusal, caveProtected) = await links.RefusalForHandAsync(access, ctx, found.Cave, allowProtected, ct);
+        var (refusal, caveProtected) = await links.RefusalForHandAsync(access, ctx, found.Upload, found.Cave, allowProtected, ct);
         switch (refusal)
         {
             case SurveyUploadPublicLinks.InstallationOff:
                 return ApiProblems.Conflict(PublicLinksDisabledCode, "This installation makes no public links.");
+            case SurveyUploadPublicLinks.NoPublicPage:
+                return ApiProblems.Conflict(PublicLinkNoPageCode, "A point cloud or scanner recording has no public page, so it gets no public link.");
             case SurveyUploadPublicLinks.NoShareRight:
                 return TypedResults.Problem(
                     detail: "Making a public link takes the right to share the cave.",

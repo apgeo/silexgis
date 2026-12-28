@@ -21,8 +21,8 @@ namespace SilexGis.Api.Features.SurveyUploads;
 /// the uploader's account asks for one, the account completing it may hand the cave to people
 /// outside the installation (the right a share link of the cave takes), and the cave carries no
 /// location protection — or the upload acknowledged, explicitly, that it does. When one of those
-/// fails no link is made, and the upload records which, so the status page and the device can say
-/// why. Running an upload again keeps its link: the link names the version, and the version is
+/// fails, or the upload is a scan, which has no public page, no link is made, and the upload records
+/// which, so the status page and the device can say why. Running an upload again keeps its link: the link names the version, and the version is
 /// still the same.
 /// </para>
 /// <para>
@@ -73,10 +73,14 @@ public sealed class SurveyUploadPublicLinkService(
         var accountOn = preference?.PublicLinks ?? true;
         var accountAudience = preference?.DefaultLinkAudience ?? SurveyUploadLinkAudience.Public;
 
-        var (mayShare, caveProtected) = InstallationOn && (upload.PublicLinkWanted ?? accountOn)
+        var asked = InstallationOn
+            && SurveyUploadPublicLinks.HasPublicPage(upload.Source)
+            && (upload.PublicLinkWanted ?? accountOn);
+        var (mayShare, caveProtected) = asked
             ? await ShareAndProtectionAsync(access, ctx, cave, ct)
             : (true, false);
         var decision = SurveyUploadPublicLinks.AtCompletion(
+            upload.Source,
             InstallationOn,
             accountOn,
             accountAudience,
@@ -95,20 +99,25 @@ public sealed class SurveyUploadPublicLinkService(
     }
 
     /// <summary>
-    /// Why the caller may not make a link for this cave now, or null when they may, and whether the
-    /// cave is protected (so a link made over an acknowledgement records it). The account preference
+    /// Why the caller may not make a link for this upload of the cave now, or null when they may, and
+    /// whether the cave is protected (so a link made over an acknowledgement records it). The account preference
     /// is not asked: a link made by hand is a deliberate act of its own.
     /// </summary>
     public async Task<(string? Refusal, bool CaveProtected)> RefusalForHandAsync(
-        IAccessService access, AccessContext ctx, Feature cave, bool allowProtected, CancellationToken ct)
+        IAccessService access, AccessContext ctx, SurveyUpload upload, Feature cave, bool allowProtected, CancellationToken ct)
     {
         if (!InstallationOn)
         {
             return (SurveyUploadPublicLinks.InstallationOff, false);
         }
 
+        if (!SurveyUploadPublicLinks.HasPublicPage(upload.Source))
+        {
+            return (SurveyUploadPublicLinks.NoPublicPage, false);
+        }
+
         var (mayShare, caveProtected) = await ShareAndProtectionAsync(access, ctx, cave, ct);
-        return (SurveyUploadPublicLinks.Refusal(InstallationOn, true, mayShare, caveProtected, allowProtected), caveProtected);
+        return (SurveyUploadPublicLinks.Refusal(upload.Source, InstallationOn, true, mayShare, caveProtected, allowProtected), caveProtected);
     }
 
     /// <summary>
@@ -190,6 +199,13 @@ public sealed class SurveyUploadPublicLinkService(
     public async Task<(SurveyUploadPublicLinkDto? Link, string? Refusal)> StateAsync(
         SurveyUpload upload, bool showAddress, CancellationToken ct)
     {
+        if (InstallationOn && !SurveyUploadPublicLinks.HasPublicPage(upload.Source))
+        {
+            // Whatever the row says: one completed before scans were refused a link may hold a live
+            // link that no longer opens, or a reason that would invite somebody to make one.
+            return (null, upload.Status == SurveyUploadStatus.Receiving ? null : SurveyUploadPublicLinks.NoPublicPage);
+        }
+
         var live = await db.SurveyUploadPublicLinks.AsNoTracking()
             .FirstOrDefaultAsync(l => l.SurveyUploadId == upload.Id && l.RevokedAt == null, ct);
         if (live is null)
@@ -216,14 +232,14 @@ public sealed class SurveyUploadPublicLinkService(
     /// may read; an upload with none is absent.
     /// </summary>
     public async Task<Dictionary<Guid, SurveyUploadPublicLinkDto>> OpenLinksAsync(
-        IReadOnlyCollection<(Guid UploadId, Guid CaveId)> uploads, CancellationToken ct)
+        IReadOnlyCollection<(Guid UploadId, Guid CaveId, SurveyOrigin Origin)> uploads, CancellationToken ct)
     {
         if (!InstallationOn || uploads.Count == 0)
         {
             return [];
         }
 
-        var ids = uploads.Select(u => u.UploadId).ToList();
+        var ids = uploads.Where(u => SurveyUploadPublicLinks.HasPublicPage(u.Origin)).Select(u => u.UploadId).ToList();
         var live = await db.SurveyUploadPublicLinks.AsNoTracking()
             .Where(l => ids.Contains(l.SurveyUploadId) && l.RevokedAt == null)
             .ToListAsync(ct);
@@ -251,8 +267,8 @@ public sealed class SurveyUploadPublicLinkService(
     /// <summary>
     /// The upload and cave a presented token opens now, and who it opens for — or null for a token
     /// that is malformed, unknown or revoked, an installation that has turned links off, an upload
-    /// or cave that is gone, and a cave protected now without the link having been made knowing it.
-    /// One answer for all of them; the audience is the caller's to apply, after this.
+    /// or cave that is gone, a scan, which has no public page, and a cave protected now without the
+    /// link having been made knowing it. One answer for all of them; the audience is the caller's to apply, after this.
     /// </summary>
     public async Task<(SurveyUpload Upload, Feature Cave, SurveyUploadLinkAudience Audience)?> ResolveAsync(
         string? token, CancellationToken ct)
@@ -268,7 +284,7 @@ public sealed class SurveyUploadPublicLinkService(
         var upload = link is null
             ? null
             : await db.SurveyUploads.AsNoTracking().FirstOrDefaultAsync(u => u.Id == link.SurveyUploadId, ct);
-        if (link is null || upload is null)
+        if (link is null || upload is null || !SurveyUploadPublicLinks.HasPublicPage(upload.Source))
         {
             return null;
         }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Scans;
 using SilexGis.Domain.Trips;
 
 namespace SilexGis.Domain.Surveys;
@@ -32,19 +33,37 @@ public static class SurveyUploadPublicLinks
     /// <summary>The upload itself asked for no link, whatever the account's preference says.</summary>
     public const string NotWanted = "not-wanted";
 
+    /// <summary>
+    /// The upload is a scan. The public page lists a survey compiler's drawings and models, and a
+    /// scan makes none of them, so its link would open a page without results.
+    /// </summary>
+    public const string NoPublicPage = "no-public-page";
+
     /// <summary>The longest token a request may present; anything longer is not looked up at all.</summary>
     public const int MaxTokenLength = 100;
 
     /// <summary>
+    /// Whether uploads of this origin have a public page at all. Asked when a link is made and again
+    /// on every read, so a link made before a scan was refused one does not open either.
+    /// </summary>
+    public static bool HasPublicPage(SurveyOrigin origin) => !ScanOrigins.IsScan(origin);
+
+    /// <summary>
     /// Why a link is not made, or null when it is. Checked in this order so the reason given is the
-    /// one a person could act on first: an installation that makes no links at all, an account that
-    /// asked for none, a caller without the right, and only then the cave. A protected cave is
-    /// refused unless the person making the link acknowledged, explicitly and for this link, that
+    /// one a person could act on first: an installation that makes no links at all, an upload of a
+    /// kind that has no public page, an account that asked for none, a caller without the right, and
+    /// only then the cave. A protected cave is refused unless the person making the link acknowledged, explicitly and for this link, that
     /// its results show where the cave's passages are — no switch or preference stands in for that.
     /// </summary>
     public static string? Refusal(
-        bool installationOn, bool accountOn, bool mayShare, bool caveProtected, bool protectedAcknowledged = false) =>
+        SurveyOrigin origin,
+        bool installationOn,
+        bool accountOn,
+        bool mayShare,
+        bool caveProtected,
+        bool protectedAcknowledged = false) =>
         !installationOn ? InstallationOff
+        : !HasPublicPage(origin) ? NoPublicPage
         : !accountOn ? AccountOff
         : !mayShare ? NoShareRight
         : caveProtected && !protectedAcknowledged ? ProtectedCave
@@ -57,6 +76,7 @@ public static class SurveyUploadPublicLinks
     /// the account's default. The acknowledgement for a protected cave is the upload's only.
     /// </summary>
     public static SurveyUploadLinkDecision AtCompletion(
+        SurveyOrigin origin,
         bool installationOn,
         bool accountOn,
         SurveyUploadLinkAudience accountAudience,
@@ -66,9 +86,9 @@ public static class SurveyUploadPublicLinks
         bool mayShare,
         bool caveProtected)
     {
-        var refusal = installationOn && wanted == false
+        var refusal = installationOn && HasPublicPage(origin) && wanted == false
             ? NotWanted
-            : Refusal(installationOn, wanted ?? accountOn, mayShare, caveProtected, allowProtected);
+            : Refusal(origin, installationOn, wanted ?? accountOn, mayShare, caveProtected, allowProtected);
         return new SurveyUploadLinkDecision(
             refusal,
             audience ?? accountAudience,

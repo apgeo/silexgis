@@ -58,6 +58,7 @@ export const SURVEY_UPLOAD_REQUEST_ERROR_KEYS: Record<string, string> = {
   'survey_upload.not_running': 'surveyUploads.problems.notRunning',
   'survey_upload.output_unknown': 'surveyUploads.problems.outputUnknown',
   'survey_upload.public_links_disabled': 'surveyUploads.problems.publicLinksDisabled',
+  'survey_upload.public_link_no_page': 'surveyUploads.problems.publicLinkNoPage',
   'survey_upload.public_link_forbidden': 'surveyUploads.problems.publicLinkForbidden',
   'survey_upload.public_link_refused_protected': 'surveyUploads.problems.publicLinkProtected',
   'survey_upload.not_awaiting_external': 'surveyUploads.problems.notAwaitingExternal',

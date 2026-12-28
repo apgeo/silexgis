@@ -8873,6 +8873,7 @@
       "runInProgress": "O rulare a acestei încărcări așteaptă deja sau este în curs.",
       "outputUnknown": "Unul dintre rezultatele cerute nu este produs de acest server.",
       "publicLinksDisabled": "Această instalare nu face linkuri publice.",
+      "publicLinkNoPage": "Scanările laser și norii de puncte nu au pagină publică, deci nu primesc link public.",
       "publicLinkForbidden": "Pentru un link public trebuie să ai dreptul de a partaja peștera.",
       "publicLinkProtected": "Poziția peșterii este protejată. Un link la rezultatele ei se face doar dacă e cerut explicit, știind că arată pe unde trec galeriile.",
       "forbidden": "Poți vedea această peșteră, dar nu o poți modifica.",
@@ -8951,7 +8952,8 @@
         "not-wanted": "Nu s-a făcut link public, deoarece cine a trimis această încărcare a cerut să nu se facă.",
         "installation-off": "Nu s-a făcut link public, deoarece această instalare are linkurile publice oprite.",
         "no-share-right": "Nu s-a făcut link public, deoarece contul care a trimis încărcarea nu poate partaja peștera.",
-        "revoked": "Linkul public al acestei încărcări a fost retras. Cine poate modifica peștera poate face unul nou."
+        "revoked": "Linkul public al acestei încărcări a fost retras. Cine poate modifica peștera poate face unul nou.",
+        "no-public-page": "Scanările laser și norii de puncte nu au pagină publică, deci această încărcare nu are link public."
       },
       "revoked": "Link retras."
     },

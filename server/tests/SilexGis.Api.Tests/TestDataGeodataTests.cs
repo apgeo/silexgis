@@ -104,7 +104,7 @@ public sealed class TestDataGeodataTests : IAsyncLifetime, IDisposable, IClassFi
             (await db.DevicePersons.Where(p => Ids(listed, "device_persons").Contains(p.DeviceUserId)).AllAsync(p => p.CaverId != null)).ShouldBeTrue();
             (await db.SyncSetMembers.CountAsync(m => Ids(listed, "sync_sets").Contains(m.SyncSetId))).ShouldBeGreaterThan(0);
 
-            // Uploads, each with its link; the scan's uploader keeps a profile of their own and the choice of it.
+            // Uploads, the survey with its link and the scan without one; the scan's uploader keeps a profile of their own and the choice of it.
             var uploads = await db.SurveyUploads.Where(u => Ids(listed, "survey_uploads").Contains(u.Id)).ToListAsync();
             uploads.Select(u => u.Source).Order().ShouldBe([SurveyOrigin.TopoDroid, SurveyOrigin.PointCloud], ignoreOrder: true);
             uploads.ShouldAllBe(u => u.Status == SurveyUploadStatus.Queued);
@@ -121,7 +121,7 @@ public sealed class TestDataGeodataTests : IAsyncLifetime, IDisposable, IClassFi
                 reading.Manifest.DatabaseVersion.ShouldBe(TestDataTopoDroid.DatabaseVersion);
             }
 
-            (await db.SurveyUploadPublicLinks.CountAsync(l => uploads.Select(u => u.Id).Contains(l.SurveyUploadId))).ShouldBeGreaterThan(0);
+            (await db.SurveyUploadPublicLinks.Where(l => uploads.Select(u => u.Id).Contains(l.SurveyUploadId)).Select(l => l.SurveyUploadId).ToListAsync()).ShouldBe([topo.Id]);
             (await db.ProcessingProfiles.CountAsync(p => Ids(listed, "processing_profiles").Contains(p.Id) && p.Scope == ProcessingProfileScope.Personal)).ShouldBe(1);
             (await db.ScanProfileChoices.CountAsync(c => Ids(listed, "processing_profiles").Contains(c.ProfileId))).ShouldBe(1);
             var layers = listed.Where(r => r.TableName == "map_layers").Select(r => long.Parse(r.RowId, System.Globalization.CultureInfo.InvariantCulture)).ToList();

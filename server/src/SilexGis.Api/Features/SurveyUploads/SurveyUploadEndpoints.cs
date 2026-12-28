@@ -695,7 +695,7 @@ public static partial class SurveyUploadEndpoints
             .ToListAsync(ct);
         var revisions = await CurrentRevisionsAsync(db, [.. files.Select(f => f.DocumentId!.Value)], ct);
         var labels = await ProfileDirectory.ResolveLabelsAsync(db, user, rows.Select(r => r.RequestedBy), ct);
-        var openLinks = await links.OpenLinksAsync([.. rows.Select(r => (r.Id, r.CaveFeatureId))], ct);
+        var openLinks = await links.OpenLinksAsync([.. rows.Select(r => (r.Id, r.CaveFeatureId, r.Source))], ct);
         var clouds = await PointCloudsOfAsync(db, [.. rows.Where(r => ScanOrigins.IsScan(r.Source)).Select(r => r.Id)], ct);
 
         SurveyUploadListFileDto? Listed(SurveyUploadFile f) =>

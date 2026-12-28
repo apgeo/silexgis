@@ -10,33 +10,55 @@ public class SurveyUploadPublicLinksTests
     [Fact]
     public void A_link_is_made_only_when_every_condition_holds()
     {
-        SurveyUploadPublicLinks.Refusal(true, true, true, false).ShouldBeNull();
-        SurveyUploadPublicLinks.Refusal(true, true, true, true).ShouldBe(SurveyUploadPublicLinks.ProtectedCave);
-        SurveyUploadPublicLinks.Refusal(true, true, false, false).ShouldBe(SurveyUploadPublicLinks.NoShareRight);
-        SurveyUploadPublicLinks.Refusal(true, false, true, false).ShouldBe(SurveyUploadPublicLinks.AccountOff);
-        SurveyUploadPublicLinks.Refusal(false, true, true, false).ShouldBe(SurveyUploadPublicLinks.InstallationOff);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, true, true, false).ShouldBeNull();
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, true, true, true).ShouldBe(SurveyUploadPublicLinks.ProtectedCave);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, true, false, false).ShouldBe(SurveyUploadPublicLinks.NoShareRight);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, false, true, false).ShouldBe(SurveyUploadPublicLinks.AccountOff);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, false, true, true, false).ShouldBe(SurveyUploadPublicLinks.InstallationOff);
     }
 
     [Fact]
     public void The_reason_given_is_the_first_one_a_person_could_act_on()
     {
-        SurveyUploadPublicLinks.Refusal(false, false, false, true).ShouldBe(SurveyUploadPublicLinks.InstallationOff);
-        SurveyUploadPublicLinks.Refusal(true, false, false, true).ShouldBe(SurveyUploadPublicLinks.AccountOff);
-        SurveyUploadPublicLinks.Refusal(true, true, false, true).ShouldBe(SurveyUploadPublicLinks.NoShareRight);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, false, false, false, true).ShouldBe(SurveyUploadPublicLinks.InstallationOff);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, false, false, true).ShouldBe(SurveyUploadPublicLinks.AccountOff);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, true, false, true).ShouldBe(SurveyUploadPublicLinks.NoShareRight);
     }
 
     [Fact]
     public void A_protected_cave_gets_a_link_only_with_the_explicit_acknowledgement()
     {
-        SurveyUploadPublicLinks.Refusal(true, true, true, true, protectedAcknowledged: false)
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, true, true, true, protectedAcknowledged: false)
             .ShouldBe(SurveyUploadPublicLinks.ProtectedCave);
-        SurveyUploadPublicLinks.Refusal(true, true, true, true, protectedAcknowledged: true).ShouldBeNull();
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, true, true, true, protectedAcknowledged: true).ShouldBeNull();
 
         // The acknowledgement answers the cave's protection only: it never stands in for the
         // installation, the account or the right to share.
-        SurveyUploadPublicLinks.Refusal(false, true, true, true, true).ShouldBe(SurveyUploadPublicLinks.InstallationOff);
-        SurveyUploadPublicLinks.Refusal(true, false, true, true, true).ShouldBe(SurveyUploadPublicLinks.AccountOff);
-        SurveyUploadPublicLinks.Refusal(true, true, false, true, true).ShouldBe(SurveyUploadPublicLinks.NoShareRight);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, false, true, true, true, true).ShouldBe(SurveyUploadPublicLinks.InstallationOff);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, false, true, true, true).ShouldBe(SurveyUploadPublicLinks.AccountOff);
+        SurveyUploadPublicLinks.Refusal(SurveyOrigin.TopoDroid, true, true, false, true, true).ShouldBe(SurveyUploadPublicLinks.NoShareRight);
+    }
+
+    [Theory]
+    [InlineData(SurveyOrigin.PointCloud)]
+    [InlineData(SurveyOrigin.Mandeye)]
+    public void A_scan_has_no_public_page_and_no_choice_or_right_gives_it_a_link(SurveyOrigin scan)
+    {
+        SurveyUploadPublicLinks.HasPublicPage(scan).ShouldBeFalse();
+        SurveyUploadPublicLinks.HasPublicPage(SurveyOrigin.TopoDroid).ShouldBeTrue();
+        SurveyUploadPublicLinks.HasPublicPage(SurveyOrigin.Therion).ShouldBeTrue();
+
+        SurveyUploadPublicLinks.Refusal(scan, true, true, true, false, true).ShouldBe(SurveyUploadPublicLinks.NoPublicPage);
+        // An installation without links says that first; no other reason hides that a scan has no page.
+        SurveyUploadPublicLinks.Refusal(scan, false, true, true, false).ShouldBe(SurveyUploadPublicLinks.InstallationOff);
+        foreach (var wanted in new bool?[] { true, false, null })
+        {
+            var decision = SurveyUploadPublicLinks.AtCompletion(
+                scan, installationOn: true, accountOn: true, SurveyUploadLinkAudience.Public, wanted, audience: null,
+                allowProtected: true, mayShare: true, caveProtected: true);
+            decision.Refusal.ShouldBe(SurveyUploadPublicLinks.NoPublicPage);
+            decision.ProtectedAcknowledged.ShouldBeFalse();
+        }
     }
 
     [Fact]
@@ -178,6 +200,7 @@ public class SurveyUploadPublicLinksTests
         bool mayShare = true,
         bool caveProtected = false) =>
         SurveyUploadPublicLinks.AtCompletion(
+            SurveyOrigin.TopoDroid,
             installationOn, accountOn, accountAudience, wanted, audience, allowProtected, mayShare, caveProtected);
 
     private static string[] States(

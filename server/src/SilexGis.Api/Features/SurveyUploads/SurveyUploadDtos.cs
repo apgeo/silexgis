@@ -452,7 +452,7 @@ public sealed record SurveyUploadPublicLinkDto(
 /// <param name="PublicLinkRefusal">
 /// Why the upload has no public link, when it was given none or its link no longer opens:
 /// <c>installation-off</c>, <c>account-off</c>, <c>not-wanted</c>, <c>no-share-right</c>,
-/// <c>protected-cave</c> or <c>revoked</c>; null otherwise.
+/// <c>protected-cave</c>, <c>revoked</c> or <c>no-public-page</c> (a scan); null otherwise.
 /// </param>
 /// <param name="OlderVersions">What the survey's older versions hold of their runs' outputs, and whether that warrants a warning.</param>
 /// <param name="PointCloud">The scan's facts, for an upload of a point cloud whose header has been read.</param>

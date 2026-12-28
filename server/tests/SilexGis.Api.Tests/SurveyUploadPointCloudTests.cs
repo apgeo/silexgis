@@ -101,6 +101,18 @@ public sealed class SurveyUploadPointCloudTests : IAsyncLifetime, IDisposable, I
         shown.GetProperty("error").ValueKind.ShouldBe(JsonValueKind.Null);
         shown.GetProperty("compile").GetBoolean().ShouldBeFalse();
 
+        // A scan has no public page: it is given no link, says why, and none can be made by hand.
+        shown.GetProperty("publicLink").ValueKind.ShouldBe(JsonValueKind.Null);
+        shown.GetProperty("publicLinkRefusal").GetString().ShouldBe("no-public-page");
+        var byHand = await owner.PostAsync($"/api/v1/survey-uploads/{id}/public-link", null);
+        byHand.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await byHand.Content.ReadAsStringAsync()).ShouldContain("survey_upload.public_link_no_page");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            (await db.SurveyUploadPublicLinks.AnyAsync(l => l.SurveyUploadId == id)).ShouldBeFalse();
+        }
+
         var facts = shown.GetProperty("pointCloud");
         facts.GetProperty("pointCount").GetInt64().ShouldBe(3);
         facts.GetProperty("lasVersion").GetString().ShouldBe("1.2");

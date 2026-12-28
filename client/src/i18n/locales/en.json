@@ -8873,6 +8873,7 @@
       "runInProgress": "A run of this upload is already waiting or running.",
       "outputUnknown": "One of the requested results is not produced by this server.",
       "publicLinksDisabled": "This installation makes no public links.",
+      "publicLinkNoPage": "Laser scans and point clouds have no public page, so they get no public link.",
       "publicLinkForbidden": "Making a public link takes the right to share the cave.",
       "publicLinkProtected": "The cave's position is protected. A link to its results is made only when asked for explicitly, knowing that they show where its passages are.",
       "forbidden": "You may see this cave but not change it.",
@@ -8951,7 +8952,8 @@
         "not-wanted": "No public link was made because whoever sent this upload asked for none.",
         "installation-off": "No public link was made because this installation has public links switched off.",
         "no-share-right": "No public link was made because the account that sent this upload may not share the cave.",
-        "revoked": "The public link of this upload was withdrawn. Somebody who may change the cave can make a new one."
+        "revoked": "The public link of this upload was withdrawn. Somebody who may change the cave can make a new one.",
+        "no-public-page": "Laser scans and point clouds have no public page, so this upload has no public link."
       },
       "revoked": "Link withdrawn."
     },

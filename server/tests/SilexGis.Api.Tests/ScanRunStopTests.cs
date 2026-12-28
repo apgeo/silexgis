@@ -531,7 +531,7 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
     // ---- what the last run did ----
 
     [Fact]
-    public async Task An_upload_tells_its_readers_what_its_last_run_did_and_the_public_page_does_not()
+    public async Task An_upload_tells_its_readers_what_its_last_run_did_and_has_no_public_page()
     {
         var interrupted = 0;
         bench.Worker.Answer = (directory, request) =>
@@ -562,7 +562,7 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
         steps[2].EnumerateObject().Select(p => p.Name).ShouldBe(
             ["stepId", "status", "attempt", "startedAt", "finishedAt", "seconds", "tool", "toolVersion", "errorCode"]);
 
-        // The page anybody holding the link may open names no step, and no wish to stop one.
+        // A run asked to stop still shows its steps to those readers, and a scan has no page for anybody else.
         await bench.RerunAsync(id, new { fromStep = Py3dtilesTileStep.StepId });
         var tiling = bench.Worker.Hold(Py3dtilesTileStep.StepId);
         var run = await bench.StartRunAsync(id);
@@ -570,12 +570,7 @@ public sealed class ScanRunStopTests(PostgresFixture postgres) : IAsyncLifetime,
         await bench.RestartAsync(run);
         await bench.StopAsync(id);
         Steps(await bench.ShownAsync(id)).ShouldBe([(PointCloudEstimateStep.StepId, "kept"), (Py3dtilesTileStep.StepId, "running")]);
-        var link = (await bench.ShownAsync(id)).GetProperty("publicLink").GetProperty("url").GetString()!;
-        using var anonymous = bench.Factory.CreateClient();
-        var page = await anonymous.GetFromJsonAsync<JsonElement>($"/api/v1/public/survey-uploads/{link["/p/survey/".Length..]}");
-        page.GetProperty("status").GetString().ShouldBe("running");
-        page.TryGetProperty("steps", out _).ShouldBeFalse();
-        page.TryGetProperty("stopRequested", out _).ShouldBeFalse();
+        (await bench.ShownAsync(id)).GetProperty("publicLink").ValueKind.ShouldBe(JsonValueKind.Null);
         await bench.RunAsync(id);
     }
 
