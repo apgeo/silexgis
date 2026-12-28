@@ -4,8 +4,11 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
 using SilexGis.Domain.Auth;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Documents;
+using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
 namespace SilexGis.Infrastructure.Rendering;
@@ -34,6 +37,14 @@ public sealed record FlybyRenderView(FlybyRender Render, ProcessingJob? Job)
     };
 }
 
+/// <summary>
+/// What a flyby's film shows, recorded with its render so that whoever asks for the film later can
+/// be asked about it again: ids only.
+/// </summary>
+/// <param name="Features">The caves drawn and the entrances and features marked.</param>
+/// <param name="Documents">The documents of the photographs shown.</param>
+public sealed record FlybyRenderShows(IReadOnlyList<Guid> Features, IReadOnlyList<Guid> Documents);
+
 /// <summary>Why a render was not queued.</summary>
 public enum FlybyRenderRefusal
 {
@@ -53,6 +64,8 @@ public enum FlybyRenderRefusal
 public sealed class FlybyRenders(
     SilexGisDbContext db,
     IFileStore fileStore,
+    IAccessService access,
+    FeatureProtection protection,
     RenderNodeQueue queue,
     IOptions<RenderNodeOptions> options,
     TimeProvider clock)
@@ -131,12 +144,13 @@ public sealed class FlybyRenders(
                 : FlybyRenderRefusal.None;
 
     /// <summary>Stores a bundle and queues its render for a node.</summary>
+    /// <param name="shows">What the film will show, which is asked about again at every download of it.</param>
     /// <param name="scratchBytes">
     /// The scratch space the render is estimated to need on its node (<see cref="RenderScratch"/>);
     /// a node that says it has less is not given it.
     /// </param>
     public async Task<(FlybyRenderView? Render, FlybyRenderRefusal Refusal)> EnqueueAsync(
-        Guid requester, string name, byte[] bundle, string plan, string container, CancellationToken ct, long scratchBytes = 0)
+        Guid requester, string name, byte[] bundle, FlybyRenderShows shows, string plan, string container, CancellationToken ct, long scratchBytes = 0)
     {
         if (await RefusalAsync(requester, bundle.LongLength, ct) is not FlybyRenderRefusal.None and var early)
         {
@@ -172,6 +186,7 @@ public sealed class FlybyRenders(
                 plan,
                 container,
                 requestedBy = requester,
+                shows = new { features = shows.Features, documents = shows.Documents },
             }),
         };
 
@@ -277,12 +292,82 @@ public sealed class FlybyRenders(
         return await OneAsync(requester, id, ct);
     }
 
-    /// <summary>A result file of one of the account's finished renders; null when there is none of that name.</summary>
-    public async Task<FlybyRenderFile?> FileAsync(Guid requester, Guid id, string name, CancellationToken ct) =>
-        await db.FlybyRenderFiles.AsNoTracking()
+    /// <summary>
+    /// A result file of one of the account's finished renders; null when there is none of that
+    /// name, and when the account may not see now what the film shows.
+    /// </summary>
+    /// <remarks>
+    /// A film is kept for days, and access changes meanwhile. Making one asked whether the account
+    /// may read and place each cave and marker and read each photograph; downloading it asks the
+    /// same again, so a cave closed to them since is not still theirs to watch.
+    /// </remarks>
+    public async Task<FlybyRenderFile?> FileAsync(AccessContext ctx, Guid id, string name, CancellationToken ct)
+    {
+        var requester = ctx.UserId;
+        var found = await db.FlybyRenderFiles.AsNoTracking()
             .Where(f => f.RenderId == id && f.Name == name && f.Role != null)
             .Where(f => db.FlybyRenders.Any(r => r.Id == id && r.RequestedBy == requester))
+            .Select(f => new
+            {
+                File = f,
+                Payload = db.FlybyRenders.Where(r => r.Id == id)
+                    .SelectMany(r => db.ProcessingJobs.Where(j => j.Id == r.ProcessingJobId).Select(j => j.Payload))
+                    .FirstOrDefault(),
+            })
             .SingleOrDefaultAsync(ct);
+        return found is not null && await MaySeeAsync(ctx, ShowsOf(found.Payload), ct) ? found.File : null;
+    }
+
+    /// <summary>
+    /// Whether the account may see everything a film shows: may read and place each cave and
+    /// marker, and read each photograph. What was deleted since is asked about as it stood, since
+    /// deleting closes nothing to anybody who could see it.
+    /// </summary>
+    private async Task<bool> MaySeeAsync(AccessContext ctx, FlybyRenderShows? shows, CancellationToken ct)
+    {
+        if (ctx.IsFullAdmin)
+        {
+            return true;
+        }
+
+        if (shows is null)
+        {
+            // Nothing says what the film shows, so nothing can say that it may be shown.
+            return false;
+        }
+
+        var features = shows.Features.Distinct().ToList();
+        var past = db.Features.AsNoTracking().IgnoreQueryFilters();
+        if (await past.Where(f => features.Contains(f.Id)).VisibleTo(ctx, past, db.FeatureSetMembers).CountAsync(ct) != features.Count
+            || (await protection.ExactViewIdsAsync(ctx, features, ct)).Count != features.Count)
+        {
+            return false;
+        }
+
+        var ids = shows.Documents.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return true;
+        }
+
+        var documents = await db.Documents.AsNoTracking().IgnoreQueryFilters().Where(d => ids.Contains(d.Id)).ToListAsync(ct);
+        return (await DocumentAccessRules.ReadableAsync(db, access, ctx, documents, ct)).Count == ids.Count;
+    }
+
+    private static FlybyRenderShows? ShowsOf(string? payload)
+    {
+        if (payload is null)
+        {
+            return null;
+        }
+
+        using var parsed = JsonDocument.Parse(payload);
+        return parsed.RootElement.TryGetProperty("shows", out var shows)
+            ? new FlybyRenderShows(Ids(shows, "features"), Ids(shows, "documents"))
+            : null;
+
+        static List<Guid> Ids(JsonElement of, string name) => [.. of.GetProperty(name).EnumerateArray().Select(id => id.GetGuid())];
+    }
 
     // ---- the sweep ---------------------------------------------------------------------------
 

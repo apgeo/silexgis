@@ -133,8 +133,9 @@ Un fișier refuzat nu este încercat din nou de la sine: același fișier ar eș
 
 Exportul SQL acoperă tot proiectul, orice ar selecta configurația. Când depozitul are o singură țintă, se
 păstrează toate sesiunile. Când are mai multe și ținta publică și un model 3D, se păstrează doar sesiunile
-ridicărilor acelui model, iar panoul spune câte au fost lăsate deoparte. Fără model, panoul avertizează că lista
-poate include ridicări din afara acestei părți a depozitului.
+ridicărilor acelui model, iar panoul spune câte au fost lăsate deoparte. Când nu publică niciun model, sau
+încă nu a fost citit vreunul, se păstrează toate sesiunile, iar panoul spune lângă cifre că pot cuprinde și ridicări
+ale altor ținte.
 
 O linie centrală scrisă în afara oricărei ridicări cu nume ține de întregul proiect. Sesiunile ei se păstrează la
 fel ca celelalte, cu **Întregul proiect** în locul numelui ridicării.

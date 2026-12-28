@@ -12,6 +12,7 @@ using Shouldly;
 using SilexGis.Api.Features.Flybys;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
+using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Export;
 using SilexGis.Domain.Features;
@@ -1783,6 +1784,135 @@ public sealed class FlybyBlenderBundleApiTests : IAsyncLifetime, IDisposable, IC
         var key = await AuthHelper.CreateAccessKeyAsync(owner);
         using var device = AuthHelper.AccessKeyClient(factory, key);
         (await device.PostAsJsonAsync(RenderRoute, Asked(Cave(open, walls: true)))).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    /// <summary>
+    /// A film is kept for days, and its download asks again whether whoever ordered it may see
+    /// what it shows: the caves it drew, the places it marked and the photographs in it.
+    /// </summary>
+    [Fact]
+    public async Task A_film_is_not_handed_to_somebody_who_may_no_longer_see_what_it_shows()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var bystanderId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Viewer, $"fbb-bys-{suffix}@t.local");
+        var administratorId = await AuthHelper.CreateUserAsync(factory, GlobalRoles.Admin, $"fbb-adm-{suffix}@t.local");
+        using var bystander = await AuthHelper.BearerClientAsync(factory, $"fbb-bys-{suffix}@t.local");
+        using var administrator = await AuthHelper.BearerClientAsync(factory, $"fbb-adm-{suffix}@t.local");
+
+        var spot = Spot.Somewhere();
+        var cave = await CreateSurveyedCaveAsync(spot, heightM: 900);
+        var place = await CreateFeatureAsync(Point(spot.East(0.001)));
+        var (documentId, _) = await UploadPictureAsync("invented.png", PlainPicture(640, 480, MagickFormat.Png), "image/png");
+        await ShareDocumentAsync(documentId);
+        await LinkToStationAsync(await LinePlotOfAsync(cave), "A", documentId);
+        var asked = Request(
+            spot,
+            [Cave(cave, walls: true)],
+            markers: [MarkerLayer("features", "#722ed1", [Marker(place, 900)])],
+            photos: new { caves = new[] { cave }, shown = (object?)null });
+
+        // Everybody orders the same film for themselves.
+        var films = new Dictionary<HttpClient, string>();
+        foreach (var client in new[] { owner, reader, bystander, administrator })
+        {
+            var started = await client.PostAsJsonAsync(RenderRoute, new { bundle = asked, plan = "draft", container = "mp4" });
+            started.StatusCode.ShouldBe(HttpStatusCode.Created, await started.Content.ReadAsStringAsync());
+            var body = await started.Content.ReadFromJsonAsync<JsonElement>();
+            body.GetProperty("markers").GetInt32().ShouldBe(1);
+            body.GetProperty("photos").GetInt32().ShouldBe(1);
+            films[client] = await FinishAsync(body.GetProperty("render").GetProperty("id").GetGuid());
+        }
+
+        async Task ExpectAsync(HttpStatusCode theirs, string why)
+        {
+            var answer = await reader.GetAsync(films[reader]);
+            answer.StatusCode.ShouldBe(theirs, why);
+            if (theirs == HttpStatusCode.NotFound)
+            {
+                (await CodeAsync(answer)).ShouldBe(FlybyRenderEndpoints.NotFoundCode);
+            }
+
+            (await owner.GetAsync(films[owner])).StatusCode.ShouldBe(HttpStatusCode.OK, why);
+            (await administrator.GetAsync(films[administrator])).StatusCode.ShouldBe(HttpStatusCode.OK, why);
+        }
+
+        async Task ChangeAsync(Func<SilexGisDbContext, Task> change)
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await change(db);
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectAsync(HttpStatusCode.OK, "nothing changed");
+        (await bystander.GetAsync(films[bystander])).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await bystander.GetAsync(films[reader])).StatusCode.ShouldBe(HttpStatusCode.NotFound, "another account's film");
+        using (var anonymous = factory.CreateClient())
+        {
+            (await anonymous.GetAsync(films[reader])).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        // The cave, then the place marked, refused to one reader and to an administrator.
+        foreach (var refused in new[] { cave, place })
+        {
+            await ChangeAsync(db =>
+            {
+                db.AccessEntries.AddRange(new[] { readerId, administratorId }.Select(subject => new AccessEntry
+                {
+                    SubjectKind = AccessSubjectKind.User,
+                    SubjectId = subject,
+                    Effect = AccessEffect.Deny,
+                    Domain = AccessDomain.Features,
+                    Actions = AccessAction.Read,
+                    ScopeKind = AccessScopeKind.Object,
+                    ScopeFeatureId = refused,
+                }));
+                return Task.CompletedTask;
+            });
+            await ExpectAsync(HttpStatusCode.NotFound, "refused");
+            (await bystander.GetAsync(films[bystander])).StatusCode.ShouldBe(HttpStatusCode.OK, "not refused");
+            await ChangeAsync(db => db.AccessEntries.Where(e => e.ScopeFeatureId == refused && e.Effect == AccessEffect.Deny).ExecuteDeleteAsync());
+            await ExpectAsync(HttpStatusCode.OK, "the rule taken back");
+        }
+
+        // The photograph closed to everybody but its owner.
+        await ChangeAsync(db => db.Documents.Where(d => d.Id == documentId)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, Visibility.Private)));
+        await ExpectAsync(HttpStatusCode.NotFound, "the photograph closed");
+        await ChangeAsync(db => db.Documents.Where(d => d.Id == documentId)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Visibility, Visibility.Authenticated)));
+
+        // Deleting a place closes nothing to anybody who could see it.
+        await ChangeAsync(db => db.Features.Where(f => f.Id == place)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.DeletedAt, DateTimeOffset.UtcNow)));
+        await ExpectAsync(HttpStatusCode.OK, "the place deleted");
+
+        // The cave put under location protection: its readers stay, and may no longer place it.
+        await ChangeAsync(db => db.Features.Where(f => f.Id == cave)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.LocationProtected, true).SetProperty(f => f.IsProtectedEffective, true)));
+        await ExpectAsync(HttpStatusCode.NotFound, "the cave protected");
+    }
+
+    /// <summary>Gives a queued render a film, as a node's upload and completion leave it, and answers its address.</summary>
+    private async Task<string> FinishAsync(Guid renderId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        using var film = new MemoryStream(Encoding.UTF8.GetBytes("an invented film"));
+        var path = await scope.ServiceProvider.GetRequiredService<IFileStore>().SaveAsync(film, ".mp4", CancellationToken.None);
+        db.FlybyRenderFiles.Add(new FlybyRenderFile
+        {
+            RenderId = renderId,
+            Name = "film.mp4",
+            Attempt = 1,
+            Role = "movie",
+            Size = film.Length,
+            Sha256 = new string('0', 64),
+            StoragePath = path,
+            UploadedAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        return $"{RenderRoute}/{renderId}/files/film.mp4";
     }
 
     private async Task<int> RenderRecordsAsync()

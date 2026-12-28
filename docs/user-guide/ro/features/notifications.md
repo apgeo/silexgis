@@ -101,8 +101,8 @@ deschizi sau tot deodată.
   trimite la el; îl deschizi și citești conversația acolo.
 - Dacă o observație este ștearsă, linkul tot te duce la pagina potrivită. Dacă documentul dispare,
   rândul spune că subiectul nu mai este disponibil, în loc să te trimită la un link mort.
-- Dacă mai poți citi ceva se decide **personal pentru tine în momentul în care se scrie
-  mesajul**. Cine a pierdut accesul nu este anunțat de nimic.
+- Dacă mai poți citi ceva se decide **personal pentru tine când se scrie mesajul și încă o dată
+  când pleacă e-mailul sau SMS-ul**. Cine a pierdut accesul între timp nu mai primește nimic.
 - O **ciornă** nu anunță pe nimeni, fiindcă a-ți spune că o ciornă s-a schimbat ar însemna a-ți
   spune că există.
 - O scriere care **nu a schimbat nimic** nu trimite nimic.

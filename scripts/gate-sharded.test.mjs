@@ -10,6 +10,7 @@ import {
   modeComplaint,
   modeOf,
   parseArguments,
+  runAtMost,
   quietClasses,
   sharesFor,
   summaryLineOf,
@@ -85,7 +86,9 @@ test('some shards of a deal can be run without the rest, and only ones the deal 
   assert.deepEqual(parseArguments(['--count', '8', '--only', '2,5']).only, [2, 5]);
   // Whichever order the two are given in, the deal is what the numbers are checked against.
   assert.deepEqual(parseArguments(['--only', '7', '--count', '8']).only, [7]);
-  assert.throws(() => parseArguments(['--count', '8', '--only', '8']), /does not have/);
+  // The deal has more shards than run at once, and any of them can be named.
+  assert.deepEqual(parseArguments(['--count', '8', '--only', '31']).only, [31]);
+  assert.throws(() => parseArguments(['--count', '8', '--only', '32']), /does not have/);
   assert.throws(() => parseArguments(['--only', 'two']), /shard numbers/);
   assert.throws(() => parseArguments(['--only', '-1']), /shard numbers/);
   // The classes that run alone are asked for by name, beside any shard or without one.
@@ -182,8 +185,8 @@ test('why applications were built is added up too, by reason and by class', () =
 
 test('a run of some classes is dealt into no more shards than they are worth', () => {
   // The whole suite: as many as asked.
-  assert.equal(sharesFor(8, 262, { restricted: false, mode: 'precise' }), 8);
-  assert.equal(sharesFor(8, 262, { restricted: false, mode: 'fast' }), 8);
+  assert.equal(sharesFor(8, 262, { restricted: false, mode: 'precise' }), 32);
+  assert.equal(sharesFor(8, 262, { restricted: false, mode: 'fast' }), 32);
   // Some classes, precise: a class is minutes, so a process for every two.
   assert.equal(sharesFor(8, 3, { restricted: true, mode: 'precise' }), 2);
   assert.equal(sharesFor(8, 40, { restricted: true, mode: 'precise' }), 8);
@@ -339,4 +342,29 @@ if (process.argv[2] === 'ps') console.log('c0ffee');
     }
     rm(root, { recursive: true, force: true });
   }
+});
+
+test('no more shards run at once than asked for, the next starts when one ends, and all are answered for', async () => {
+  let running = 0;
+  let most = 0;
+  const started = [];
+  const results = await runAtMost(3, [0, 1, 2, 3, 4, 5, 6, 7], async (item) => {
+    started.push(item);
+    running += 1;
+    most = Math.max(most, running);
+    // The first is the slowest by far: the rest go past it.
+    await new Promise((wait) => setTimeout(wait, item === 0 ? 120 : 5));
+    running -= 1;
+    return item * 10;
+  });
+  assert.equal(most, 3);
+  assert.deepEqual(started, [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(results, [0, 10, 20, 30, 40, 50, 60, 70]);
+  assert.deepEqual(await runAtMost(4, [], () => assert.fail('nothing to start')), []);
+});
+
+test('starts are kept apart, those of the shards that follow included', async () => {
+  const at = [];
+  await runAtMost(2, [0, 1, 2, 3], async () => { at.push(Date.now()); }, { pauseMs: 30 });
+  for (let i = 1; i < at.length; i += 1) assert.ok(at[i] - at[i - 1] >= 25, `${at[i] - at[i - 1]} ms`);
 });

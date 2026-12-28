@@ -107,6 +107,7 @@ test('an administrator issues a build worker, sees its token once, trusts it wit
   await withdrawing.getByTestId('pipeline-worker-withdraw-confirm').click();
   await expect(page.getByTestId(`pipeline-worker-state-${name}`)).toContainText('Withdrawn');
   await expect(page.getByTestId(`pipeline-worker-edit-${name}`)).toHaveCount(0);
+  await expect(trust).toHaveText('Nothing: it was withdrawn.');
 
   // Thought of afterwards: what it built is stopped from being reused, once.
   await page.getByTestId(`pipeline-worker-stop-reuse-${name}`).click();

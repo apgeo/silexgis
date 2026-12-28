@@ -34,29 +34,11 @@ public static class AnotherWriterFirst
 
         var pending = request();
 
-        var waiting = 0L;
-        for (var attempt = 0; attempt < 300 && waiting == 0; attempt++)
-        {
-            waiting = await db.Database.SqlQueryRaw<long>(
-                "SELECT count(*) AS \"Value\" FROM pg_stat_activity "
-                + "WHERE datname = current_database() AND wait_event_type = 'Lock' "
-                + "AND pid <> pg_backend_pid()").SingleAsync();
-            if (waiting == 0)
-            {
-                await Task.Delay(50);
-            }
-        }
-
-        // A request parked behind the other writer is not always reported by the database as a
-        // lock wait (one that waits on the trip's row lock before its first write is not, in some
-        // hosts). A request that has not answered after the whole polling window while the other
-        // writer holds its row is parked behind it; one that has answered never waited, and
-        // nothing was raced.
-        if (waiting == 0)
-        {
-            pending.IsCompleted.ShouldBeFalse(
-                "the request answered without waiting for the other writer, so nothing was raced");
-        }
+        // Only a wait for this writer's own row counts. Any session of the database waiting for any
+        // lock used to do, and the application's background work takes locks as well: on a busy
+        // machine one of those was seen first, this writer committed before the request had read
+        // anything, and the request then met a finished write and rightly went through.
+        await LockWaits.UntilParkedAsync(db, 1, pending, behindThisSession: true);
 
         await transaction.CommitAsync();
         return await pending;

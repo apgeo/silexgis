@@ -95,7 +95,8 @@ public sealed class HostedRepositories(
 
     /// <summary>
     /// Makes the repository <paramref name="name"/> for the link <paramref name="projectId"/>, which
-    /// the caller writes next: the row and its first cave, the repository, its branch's rule.
+    /// the caller writes next, on this same context: the row and its first cave, the repository, its
+    /// branch's rule. The repository's number is saved by the caller's save, together with the link.
     /// Refused with <c>pipeline_project.repository_name_unavailable</c> for a name that is taken or
     /// that the server does not allow — one code for both, so the answer does not say which names
     /// exist — <c>pipeline_project.repository_limit</c> for a person who has made as many as one may,
@@ -148,11 +149,14 @@ public sealed class HostedRepositories(
                 : GitAccessCodes.ServerUnreachable);
         }
 
+        // Not saved here: the number reaches the row with the link, in the caller's save. Until then
+        // the row says it is still being made, and a reconciliation that runs in between — one is
+        // often queued a moment earlier, when the person made their git account — leaves it alone.
+        // It used to find a repository no link builds, and archive it under the first push.
         row.RemoteId = made.Id;
         try
         {
             await server.SetBranchRuleAsync(name, branch, [], ct);
-            await db.SaveChangesAsync(ct);
         }
         catch (GitServerException e)
         {

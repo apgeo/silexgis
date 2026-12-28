@@ -147,13 +147,13 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
   return (
     <Card
       title={
-        <Flex align="center" gap={8}>
+        <Flex align="center" gap={8} wrap>
           {t('pipelines.title')}
           <Tag color="purple">{t('pipelines.experimental')}</Tag>
         </Flex>
       }
       extra={
-        <Flex gap={4}>
+        <Flex gap={4} wrap>
           {/* Whoever follows the cave hears of its publications too. */}
           <CaveWatchButton caveId={caveId} size="small" testId="cave-repositories-watch" />
           {canLink && (
@@ -163,6 +163,7 @@ export default function CaveRepositoriesSection({ caveId, caveProtected = false 
           )}
         </Flex>
       }
+      className="card-head-wraps"
       style={{ marginTop: 16 }}
       id="repositories"
       data-testid="cave-repositories"

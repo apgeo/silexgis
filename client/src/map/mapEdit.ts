@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type Map from 'ol/Map';
+import type MapBrowserEvent from 'ol/MapBrowserEvent';
 import Feature, { type FeatureLike } from 'ol/Feature';
 import GeoJSON from 'ol/format/GeoJSON';
 import type Geometry from 'ol/geom/Geometry';
@@ -34,6 +35,24 @@ export interface EditState {
   /** Shape/type the draw tool is armed with (kept while mode is 'draw'). */
   drawShape?: DrawShape;
   drawTypeId?: number;
+}
+
+/**
+ * Modify for a finger: a tap that takes hold of a shape stays the tool's own and never becomes a
+ * click on the map.
+ *
+ * A mouse deletes a vertex with one Alt+click. A finger touches the vertex and then presses a
+ * button for it, and in between the map used to report the touch as a click: the shape was
+ * selected, and on a phone the details sheet rose over the very button — and over Save — before a
+ * hand could get there. A tap that takes hold of nothing still selects what is under it.
+ */
+class FingerModify extends Modify {
+  // Asked only for the end of a gesture that took hold of something. Preventing the event's default
+  // is what tells the map to make no click of it, as Draw does with `stopClick`.
+  override handleUpEvent(event: MapBrowserEvent): boolean {
+    event.preventDefault();
+    return super.handleUpEvent(event);
+  }
 }
 
 /**
@@ -480,7 +499,7 @@ export class MapEditController {
 
   private attachModify(): void {
     // A fingertip covers far more than the 10px OL grabs a vertex within by default.
-    const modify = new Modify({
+    const modify = new (coarsePointer() ? FingerModify : Modify)({
       source: this.source,
       pixelTolerance: coarsePointer() ? 16 : 10,
       filter: this.mayReshape,

@@ -29,8 +29,14 @@ public static class LockWaits
     /// <param name="count">How many sessions must be parked at once.</param>
     /// <param name="pending">The request(s) in flight; for several, pass <c>Task.WhenAny</c> of them.</param>
     /// <param name="what">Names what was expected to wait, for the failure message.</param>
+    /// <param name="behindThisSession">
+    /// Count only sessions waiting for something the session of <paramref name="db"/> itself holds.
+    /// The application's own background work takes locks too, and one of its sessions waiting for
+    /// another says nothing about the request under test. Not for a <paramref name="db"/> that only
+    /// watches a lock held elsewhere.
+    /// </param>
     public static async Task UntilParkedAsync(
-        SilexGisDbContext db, int count, Task pending, string what = "the request")
+        SilexGisDbContext db, int count, Task pending, string what = "the request", bool behindThisSession = false)
     {
         // Short of the request's own 30-second command timeout, so a request that sits on the lock
         // is reported as unseen by this wait rather than as a 500 from its own timeout.
@@ -54,7 +60,8 @@ public static class LockWaits
             waiting = await db.Database.SqlQueryRaw<long>(
                 "SELECT count(*) AS \"Value\" FROM pg_stat_activity "
                 + "WHERE datname = current_database() AND wait_event_type = 'Lock' "
-                + "AND pid <> pg_backend_pid()").SingleAsync();
+                + "AND pid <> pg_backend_pid() "
+                + "AND (NOT {0} OR pg_backend_pid() = ANY(pg_blocking_pids(pid)))", behindThisSession).SingleAsync();
             if (waiting >= count || DateTime.UtcNow >= deadline)
             {
                 break;

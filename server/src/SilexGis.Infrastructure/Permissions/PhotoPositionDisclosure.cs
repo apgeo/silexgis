@@ -13,14 +13,18 @@ namespace SilexGis.Infrastructure.Permissions;
 /// Batch evaluation of the photo-position rule. The decision itself lives in Domain
 /// (<see cref="PhotoPositionProtection.IsDisclosable"/>); this class resolves the fact the
 /// rule cannot fetch for itself — which features each photo inherits protection from — and
-/// asks <see cref="FeatureProtection"/> the exact-view question once for the whole batch.
+/// asks <see cref="FeatureProtection"/> once for the whole batch which of them the caller may
+/// place: the ones they see exactly, less the ones they may not read. A cave nothing protects is
+/// seen exactly by everybody the location rule is asked about, whether they may read the cave or
+/// not — so a picture that stays theirs to see, because it also hangs on a trip, would tell
+/// somebody kept from the cave where the cave is.
 /// </summary>
 /// <remarks>
 /// A fixed handful of reads serve any number of photos: the attachments, the locating links of
 /// whatever features those name, the member trips of whatever camps they name, the caves of
 /// every trip that turned up either way, the guarded features when any photo is filed under an
 /// object that names no place, one round per level of files filed under files, and the
-/// exact-view pass over the lot. Everything downstream of that is in
+/// exact-view and read passes over the lot. Everything downstream of that is in
 /// memory, so authorising a page of photos costs what authorising one does.
 /// </remarks>
 public sealed class PhotoPositionDisclosure(
@@ -110,6 +114,13 @@ public sealed class PhotoPositionDisclosure(
         var chains = await ProtectionChainsAsync(ids, ct);
         var exact = await protection.ExactViewIdsAsync(
             ctx, [.. chains.Values.SelectMany(c => c).Distinct()], ct);
+
+        // Placing a feature presupposes seeing it, as it does for whatever else is tied to one.
+        // One in the bin is decided by the exact-view rule alone, as everywhere in this rule.
+        if (ctx is not null && exact.Count > 0)
+        {
+            exact.ExceptWith(await protection.UnreadableIdsAsync(ctx, exact, ct));
+        }
 
         return
         [

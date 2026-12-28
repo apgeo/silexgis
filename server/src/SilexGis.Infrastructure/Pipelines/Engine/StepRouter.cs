@@ -130,6 +130,7 @@ public sealed class StepRouter(
             : field.Refusals.Any(IsAboutTheBuild) ? StepRoute.None(PipelineFailureSentences.WorkerNotTrusted, passing: false)
             : field.Refusals.Any(r => r is WorkerRefusal.SandboxNotAttested or WorkerRefusal.SandboxUnmet)
                 ? StepRoute.None(PipelineFailureSentences.RequirementRefused, passing: false)
+            : field.AnyIssued ? StepRoute.None(PipelineFailureSentences.NoWorkerLeft, passing: false)
             : StepRoute.None(PipelineFailureSentences.CapabilityMissing, passing: false);
     }
 
@@ -207,8 +208,9 @@ public sealed class StepRouter(
 
     /// <summary>What the workers are to one step.</summary>
     /// <param name="Able">Those that may have it, calling or not.</param>
-    /// <param name="Refusals">Why each other worker with the step's capability may not.</param>
-    private sealed record WorkerField(IReadOnlyList<AbleWorker> Able, IReadOnlyList<WorkerRefusal> Refusals)
+    /// <param name="Refusals">Why each other worker with the step's capability may not, but for those switched off or withdrawn.</param>
+    /// <param name="AnyIssued">A worker was issued for the step's capability, whatever became of it since.</param>
+    private sealed record WorkerField(IReadOnlyList<AbleWorker> Able, IReadOnlyList<WorkerRefusal> Refusals, bool AnyIssued)
     {
         /// <summary>Those that may have it and called of late, or are started when there is work.</summary>
         public IReadOnlyList<AbleWorker> Ready { get; } = [.. Able.Where(w => w.Ready)];
@@ -290,7 +292,7 @@ public sealed class StepRouter(
         var project = projectId is { } id ? await db.PipelineProjects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) : null;
         if (projectId is not null && project is null)
         {
-            return new WorkerField([], []);
+            return new WorkerField([], [], AnyIssued: false);
         }
 
         var registry = scope.ServiceProvider.GetRequiredService<WorkerRegistry>();
@@ -299,7 +301,8 @@ public sealed class StepRouter(
         var holding = await registry.HoldingAsync(ct);
         var able = new List<AbleWorker>();
         var refusals = new List<WorkerRefusal>();
-        foreach (var worker in (await registry.ListAsync(ct)).Where(w => w is { Enabled: true, RevokedAt: null } && w.Capabilities.Contains(step.Capability)))
+        var issued = (await registry.ListAsync(ct)).Where(w => w.Capabilities.Contains(step.Capability)).ToList();
+        foreach (var worker in issued.Where(w => w is { Enabled: true, RevokedAt: null }))
         {
             var account = await trust.OperatorAsync(worker, ct);
             var refusal = (project is null
@@ -320,7 +323,7 @@ public sealed class StepRouter(
                 holding.GetValueOrDefault(worker.Id) >= worker.MaxConcurrent));
         }
 
-        return new WorkerField(able, refusals);
+        return new WorkerField(able, refusals, issued.Count > 0);
     }
 
     private static bool WorkerFailed(string? previousFailureCode) =>

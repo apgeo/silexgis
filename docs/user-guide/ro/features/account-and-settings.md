@@ -60,7 +60,8 @@ schimbă doar felul în care ești listat.
 administrator."*
 
 **Exportă-ți datele** — o copie a profilului, adreselor, setărilor, filtrelor salvate și o listă
-a ce ai adăugat.
+a ce ai adăugat. Ce ai adăugat sau ai citit, dar nu mai ai voie să deschizi, apare doar cu felul și
+data, fără nume.
 Se pune la coadă, se pregătește în fundal, apoi se descarcă.
 
 **Flux de calendar** — se afișează doar când un administrator a pornit fluxurile. Creează adresa

@@ -16,8 +16,8 @@ namespace SilexGis.Domain.Access;
 /// that stopped at the feature tree left every one of them open to the person it was written for.
 /// </para>
 /// <para>
-/// What belongs to a cave is decided by the document's ties: every feature its current file is
-/// attached to, every other object it is attached to, and the cave a survey source, a survey
+/// What belongs to a cave is decided by the document's ties: every feature a file of any of its
+/// versions is attached to, every other object it is attached to, and the cave a survey source, a survey
 /// upload, a survey model, a map sheet or a pipeline slot names it for. A document is withheld for
 /// an action only when it has at least one tie and every tie is a feature that action is denied
 /// on through a cave deny. One tie anywhere else — a trip, a camp, a cave the caller may read —

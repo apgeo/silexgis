@@ -243,6 +243,24 @@ describe('a reading that waits for another one', () => {
     await waitFor(() => expect(readsOf(OPTIONS)).toBe(1));
   });
 
+  it('is not asked where what it waits for is whether the installation offers it at all', async () => {
+    get.mockImplementation(() => answers([]));
+    const { wrapper } = harness();
+    const page = renderHook(
+      ({ offered }: { offered: boolean }) => ({
+        projects: hooks.usePipelineProjects('gone', offered),
+        remove: hooks.useDeleteCave(),
+      }),
+      { wrapper, initialProps: { offered: false } },
+    );
+    await act(async () => {
+      await page.result.current.remove.mutateAsync('gone');
+    });
+    page.rerender({ offered: true });
+    await act(async () => {});
+    expect(readsOf(REPOSITORIES)).toBe(0);
+  });
+
   it('is asked once where the cave stays', async () => {
     const { page, letRepositoriesAnswer } = openCave();
     await letRepositoriesAnswer();

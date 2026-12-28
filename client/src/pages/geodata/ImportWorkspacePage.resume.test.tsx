@@ -146,6 +146,13 @@ const { default: ImportWorkspacePage } = await import('./ImportWorkspacePage.tsx
 
 afterEach(cleanup);
 
+/**
+ * How long a wait may take before it counts as one that will never end. Everything here is waited
+ * for by what it shows, so a wait is over the moment that is there; the bound costs nothing until
+ * something is really missing, and a tight one only reported a busy machine as a lost review.
+ */
+const PATIENCE = 30_000;
+
 describe('reopening a review within the same browser visit', () => {
   it('resumes from what was last saved and never saves the first-read copy back over it', async () => {
     // One cache for both visits, as the application has: leaving the page and coming back within
@@ -163,24 +170,24 @@ describe('reopening a review within the same browser visit', () => {
       );
 
     const first = show();
-    await screen.findByText('de la Izbuc');
+    await screen.findByText('de la Izbuc', undefined, { timeout: PATIENCE });
     // The page saves once it has applied the saved review; a choice made before that would be
     // replaced by what was saved, so the first save is the sign the review is in hand.
-    await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 3000 });
+    await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: PATIENCE });
     fireEvent.click(screen.getByText('It is this one'));
-    await waitFor(() => expect(puts.some((p) => '3' in p.decisions)).toBe(true), { timeout: 3000 });
+    await waitFor(() => expect(puts.some((p) => '3' in p.decisions)).toBe(true), { timeout: PATIENCE });
     first.unmount();
 
     const savesBefore = puts.length;
     show();
-    await screen.findByText('de la Izbuc');
+    await screen.findByText('de la Izbuc', undefined, { timeout: PATIENCE });
     // A reopened page applies the saved review afresh and saves once the autosave's pause is over,
     // so its own save is what is waited for: the save that would carry a first-read copy back.
-    await waitFor(() => expect(puts.length).toBeGreaterThan(savesBefore), { timeout: 3000 });
+    await waitFor(() => expect(puts.length).toBeGreaterThan(savesBefore), { timeout: PATIENCE });
 
     for (const sent of puts.slice(savesBefore)) {
       expect(sent.decisions).toHaveProperty('3');
     }
     expect(serverSession.decisions).toHaveProperty('3');
-  }, 10000);
+  }, 120_000);
 });

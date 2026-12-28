@@ -41,7 +41,8 @@
 // test, or a failing status it does not explain — whatever a second run of the cut-off ones said.
 //
 // Exit codes: 0 green; 1 anything red; 10 an --affected selection wider than the map; 11 a port the
-// run needs is already listening (or is not a usable port number), so nothing was started.
+// run needs is already listening, or belongs to another browser run that is still going, or is not
+// a usable port number, so nothing was started.
 //
 // Cross-platform: no shell-isms, paths joined rather than concatenated, and every child
 // process spawned with an argument array rather than a command line.
@@ -56,6 +57,7 @@ import { selectionFor } from './e2e-affected.mjs';
 import { forTheApi, leftoverApiPid, playwrightCommand, processStartTime } from './e2e-env.mjs';
 import { describeFast, fastRun, modeOf, suiteOf } from './e2e-mode.mjs';
 import { REFUSED_EXIT_CODE, portRefusal } from './e2e-ports.mjs';
+import { claim, clearTheWay, sameProcess, thisRun } from './e2e-runs.mjs';
 import {
   ATTEMPTS,
   canBeJudged,
@@ -79,8 +81,10 @@ const DEV_PORT = process.env.SILEXGIS_E2E_DEV_PORT ?? '5174';
 // fixed container name quietly undid that: a second run's `docker rm -f` removed the first
 // run's database out from under it, and the first died at "seeding failed" with nothing
 // pointing at the other run. Two checkouts compared side by side is exactly what this script
-// is for, so the isolation it advertises has to hold for the container too.
+// is for, so the isolation it advertises has to hold for the container too. What the container
+// says about its run, and why the name alone is not enough, is in e2e-runs.mjs.
 const DB_NAME = `silexgis-e2e-db-${DB_PORT}`;
+const PORTS = { db: DB_PORT, api: API_PORT, dev: DEV_PORT };
 
 const ADMIN_EMAIL = 'admin@dev.local';
 const ADMIN_PASSWORD = 'dev-admin-pass-1';
@@ -104,11 +108,15 @@ const PID_FILE = join(
  * when the pid still names that API. The file survives a reboot, after which its number belongs
  * to whatever process was given it, perhaps another checkout's test host; so the start time
  * recorded with the pid has to match too. Anything else is left alone, and the port check that
- * follows refuses the run if the port is taken.
+ * follows refuses the run if the port is taken. So is the API of a run that is still going, which
+ * is named in the same file: that one is not left behind, whatever port this run was given.
  */
 function killPreviousApi() {
   if (!existsSync(PID_FILE)) return;
-  const pid = leftoverApiPid(readFileSync(PID_FILE, 'utf8'));
+  const recorded = readFileSync(PID_FILE, 'utf8');
+  const [, , runner, runnerStart] = recorded.trim().split(/\s+/);
+  if (runner && sameProcess(Number(runner), runnerStart)) return;
+  const pid = leftoverApiPid(recorded);
   if (pid !== null) {
     try {
       process.kill(pid);
@@ -272,7 +280,7 @@ function teardown() {
   }
   if (keep) {
     console.log(`\nLeft standing (--keep): API :${API_PORT}, database :${DB_PORT} (${DB_NAME}).`);
-    console.log(`Remove it with: docker rm -f ${DB_NAME}`);
+    console.log(`Remove it with: docker rm -f -v ${DB_NAME}`);
     return;
   }
   step('Tearing the stack down');
@@ -282,9 +290,15 @@ function teardown() {
     try { process.kill(api.pid); } catch { /* already gone */ }
   }
   rmSync(PID_FILE, { force: true });
-  // `-v` because the PostGIS image keeps its cluster in an anonymous volume, which a plain `rm`
-  // leaves behind: about 130 MB a run, and 250 GB of them had piled up before this was noticed.
-  spawnSync('docker', ['rm', '-f', '-v', DB_NAME], { stdio: 'ignore' });
+  // By id, and only the one this run started: the name may be another run's by now. `-v` because
+  // the PostGIS image keeps its cluster in an anonymous volume, which a plain `rm` leaves behind.
+  if (databaseId) spawnSync('docker', ['rm', '-f', '-v', databaseId], { stdio: 'ignore' });
+}
+
+/** Ends the run before it has started anything of its own that is still standing. */
+function refuse(refusal) {
+  console.error(`e2e: ${refusal.message}`);
+  process.exit(REFUSED_EXIT_CODE);
 }
 
 /**
@@ -348,27 +362,23 @@ function judged(first, judgeable) {
 }
 
 let api;
+let databaseId;
 let exitCode = 1;
 try {
   if (!reuse) {
     killPreviousApi();
     // Whatever else is listening on a port this run needs is not ours to stop. Refusing is the only
     // honest option — running anyway would test whatever is there and call the result ours. The API
-    // and development-server ports are asked first, before anything is removed: a live run of
-    // another checkout on the same ports owns a database container of the same name, and removing
-    // that container before refusing would destroy the very run the refusal protects.
-    const refuse = (refusal) => {
-      console.error(`e2e: ${refusal.message}`);
-      process.exit(REFUSED_EXIT_CODE);
-    };
-    const ports = { db: DB_PORT, api: API_PORT, dev: DEV_PORT };
-    const early = await portRefusal(ports, undefined, ['api', 'dev']);
+    // and development-server ports are asked first, before Docker is asked anything.
+    const early = await portRefusal(PORTS, undefined, ['api', 'dev']);
     if (early) refuse(early);
-    // With those two free no live run of ours is behind the container of this port, so it is debris
-    // of an earlier --keep or a killed run, named after the port; it would otherwise hold the
-    // database port and make the check below refuse for something the run itself left.
-    spawnSync('docker', ['rm', '-f', '-v', DB_NAME], { stdio: 'ignore' });
-    const late = await portRefusal(ports, undefined, ['db']);
+    // Free ports do not mean that no run has taken them: one that is still building listens on none
+    // but its database's. A living run is refused here by what its container says; what an earlier
+    // --keep or a killed run left under this name is removed, as it would otherwise hold the port
+    // and make the check below refuse for something no run needs any more.
+    const blocked = clearTheWay(DB_NAME, PORTS);
+    if (blocked) refuse(blocked);
+    const late = await portRefusal(PORTS, undefined, ['db']);
     if (late) refuse(late);
   }
   if (!existsSync(join(clientDir, 'node_modules'))) {
@@ -383,8 +393,8 @@ try {
 
   if (!reuse) {
     step(`Database on :${DB_PORT}`);
-    if (run('docker', [
-      'run', '-d', '--name', DB_NAME,
+    const claimed = claim(DB_NAME, thisRun(PORTS, repoRoot), (labels) => run('docker', [
+      'run', '-d', '--name', DB_NAME, ...labels,
       // Loopback only: a published port bypasses the host firewall's input chain, so a bare
       // mapping would offer this well-known-password database to the whole tailnet.
       '-p', `127.0.0.1:${DB_PORT}:5432`,
@@ -392,7 +402,10 @@ try {
       '-e', 'POSTGRES_USER=silexgis',
       '-e', 'POSTGRES_PASSWORD=silexgis',
       'postgis/postgis:17-3.5',
-    ]) !== 0) throw new Error('could not start the database');
+    ]));
+    if (claimed.refusal) refuse(claimed.refusal);
+    if (!claimed.id) throw new Error('could not start the database');
+    databaseId = claimed.id;
 
     await waitFor('database', () =>
       spawnSync('docker', ['exec', DB_NAME, 'pg_isready', '-U', 'silexgis'],
@@ -423,7 +436,9 @@ try {
     mkdirSync(dirname(PID_FILE), { recursive: true });
     // Written before the wait, not after: a run killed while the API is still starting is exactly
     // the case that strands one, and a pid recorded only on success would miss it.
-    writeFileSync(PID_FILE, `${api.pid} ${processStartTime(api.pid) ?? ''}`.trim());
+    // With this run's own beside it, so that another run can tell a stranded API from one in use.
+    const recorded = [api.pid, process.pid].map((pid) => `${pid} ${processStartTime(pid) ?? '-'}`);
+    writeFileSync(PID_FILE, recorded.join(' '));
     await waitFor('API', async () => {
       try {
         const r = await fetch(`http://localhost:${API_PORT}/openapi/v1.json`);

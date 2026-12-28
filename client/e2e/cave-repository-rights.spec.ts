@@ -134,7 +134,13 @@ test('a repository link is built by somebody else only once its owner grants it 
     await expect(build).toBeVisible({ timeout: 30_000 });
     // Running it is not managing it: the grant gave no way to grant others.
     await expect(theirCard.getByTestId(`pipeline-access-${projectId}`)).toHaveCount(0);
+    const queued = theirs.page.waitForResponse(
+      (response) => response.request().method() === 'POST' && response.url().endsWith(`/api/v1/pipeline-projects/${projectId}/builds`),
+    );
     await build.click();
+    // The build is on the list before the list is opened, so a list without one is a build refused
+    // or lost and not one looked for too early.
+    expect((await queued).ok(), 'the build they were granted must be taken').toBeTruthy();
     await theirCard.getByRole('button', { name: /expand row/i }).first().click();
     const runs = theirCard.locator('[data-testid^="pipeline-runs-"]');
     await expect(runs.locator('[data-testid^="pipeline-run-status-"]').first()).toHaveText('Built', { timeout: 90_000 });

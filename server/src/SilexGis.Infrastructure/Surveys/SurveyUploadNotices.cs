@@ -28,7 +28,7 @@ public static class SurveyUploadNotices
     /// survey's title and the cave's name and nothing else: the run's own messages stay on the
     /// version's page, because the compiler's words over the caver's files can name stations and
     /// positions. Addressed to the cave, so whether the reader may still open it is decided when
-    /// they read it.
+    /// they read it, and again before a mail of it leaves.
     /// </summary>
     public static async Task QueueAsync(SilexGisDbContext db, SurveyUpload upload, bool succeeded, CancellationToken ct)
     {

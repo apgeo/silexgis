@@ -257,6 +257,50 @@ export async function pixelOnMap(page: Page, camera: MapCamera, lat: number, lon
   };
 }
 
+// Where the demonstration data puts the main entrance of Peștera Demo Mare.
+const DEMO_CAVE_ENTRANCE = { lat: 45.5312, lon: 25.4472 };
+// Far enough back that the server aggregates: it hands the map clusters below zoom eleven, in
+// cells some fifty kilometres across at this one, which holds every demonstration cave near here.
+const CLUSTERED_ZOOM = 7;
+
+/**
+ * Puts the map over the demonstration cave at a zoom where its entrances are one cluster, and
+ * answers where on the page that cluster is drawn.
+ *
+ * By address, so the camera is known exactly, and the cluster is then found from what the server
+ * said it drew. It used to be taken to be under the middle of the screen, which held only while the
+ * demonstration caves were alone out there: the day another spec left a cave eleven kilometres off,
+ * the cluster's centre moved and the middle of the screen was a different cave. Nor can the zoom be
+ * reached by pressing Zoom out so many times: a press that arrives while the map is still moving
+ * counts from wherever it has got to, so the same dozen presses end at one zoom on a quiet machine
+ * and several further out on a busy one.
+ */
+export async function overDemoCaveCluster(page: Page): Promise<{ x: number; y: number }> {
+  const camera = { ...DEMO_CAVE_ENTRANCE, zoom: CLUSTERED_ZOOM };
+  const answered = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/api/v1/map/cave-entrances' &&
+      url.searchParams.get('zoom') === String(CLUSTERED_ZOOM) &&
+      response.ok()
+    );
+  });
+  await gotoRoute(page, mapAddress(camera));
+  const drawn = (await (await answered).json()) as {
+    features: { properties: { cluster?: boolean }; geometry: { coordinates: [number, number] } }[];
+  };
+  const clusters = drawn.features
+    .filter((feature) => feature.properties.cluster === true)
+    .map((feature) => ({ lon: feature.geometry.coordinates[0], lat: feature.geometry.coordinates[1] }));
+  expect(clusters.length, 'the map should be handed clusters at this zoom').toBeGreaterThan(0);
+  // The cave's own cluster is the nearest one: a cluster stands at the middle of its members, and
+  // every member of this one is within a few pixels of the cave at this zoom.
+  const off = (place: { lon: number; lat: number }) =>
+    Math.hypot(place.lon - camera.lon, place.lat - camera.lat);
+  const cluster = clusters.reduce((nearest, place) => (off(place) < off(nearest) ? place : nearest));
+  return pixelOnMap(page, camera, cluster.lat, cluster.lon);
+}
+
 /** Taps the map at a viewport-relative point, the way a finger places a vertex. */
 export async function tapMap(page: Page, x: number, y: number) {
   const box = (await page.locator('.map-canvas').boundingBox())!;

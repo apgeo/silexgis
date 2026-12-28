@@ -267,6 +267,11 @@ public sealed class WorkerTasks(
 
         await transaction.CommitAsync(ct);
         logger.LogInformation("Build worker {Worker} took step {StepRunId}", caller.Worker.Name, task.StepRunId);
+
+        // Its first word of its own comes with its first sign of life, seconds from now. Until then the step
+        // would go on saying that it waits for a worker, though fetching is the first thing every worker does.
+        sinks.Report(new StepProgress(
+            task.AttemptId, null, StepProgressCodes.Words(StepProgressCodes.WorkerFetching), clock.GetUtcNow(), StepProgressCodes.WorkerFetching));
         return (caller, WorkerRefusal.None, new WorkerTaskOffer(
             task.Id, lease, options.Value.LeaseSeconds, options.Value.HeartbeatSeconds, task.Capability, task.StepType,
             request, InputsOf(task)));

@@ -54,7 +54,7 @@ public class GeofileReadCoverageTests
         ["server/src/SilexGis.Api/Features/Users/UserDeleteBlockers.cs"] =
             new(1, "counts an account's own layers before the account is removed; a count, to an administrator"),
         ["server/src/SilexGis.Infrastructure/Jobs/AccountDataExportHandler.cs"] =
-            new(1, "a person's own layers, in their own export"),
+            new(1, "a person's own layers, in their own export; each named only when the rule shows it to them"),
         ["server/src/SilexGis.Infrastructure/Documents/DocumentWriteService.cs"] =
             new(1, "whether a stored file is still a layer's before it is removed; yes or no, to the clean-up"),
         ["server/src/SilexGis.Infrastructure/Documents/DocumentDeletionService.cs"] =
@@ -117,8 +117,9 @@ public class GeofileReadCoverageTests
         }),
         (new Regex(@"\bNotificationTargetKind\s*\.\s*Geofile\b", RegexOptions.CultureInvariant), new Dictionary<string, string>
         {
-            ["server/src/SilexGis.Api/Features/Notifications/NotificationTargets.cs"] = "loads a notice's layers through the rule, for the reader",
-            ["server/src/SilexGis.Infrastructure/Jobs/ProcessingJobWorker.cs"] = "names a layer as a job notice's subject; the notice is read through NotificationTargets",
+            ["server/src/SilexGis.Infrastructure/Notifications/NotificationReadability.cs"] = "loads a notice's layers through the rule, for the reader",
+            ["server/src/SilexGis.Api/Features/Notifications/NotificationTargets.cs"] = "the page a notice about a layer leads to; reads no row",
+            ["server/src/SilexGis.Infrastructure/Jobs/ProcessingJobWorker.cs"] = "names a layer as a job notice's subject; the notice is read through NotificationReadability",
             ["server/src/SilexGis.Api/Features/Permissions/ObjectAccessEndpoints.cs"] = "names a layer as a rule notice's subject, after resolving it through the rule",
         }),
         (new Regex(@"\bAttachedEntityType\s*\.\s*Geofile\b", RegexOptions.CultureInvariant), new Dictionary<string, string>

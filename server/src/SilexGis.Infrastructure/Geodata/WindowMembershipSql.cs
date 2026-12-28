@@ -48,6 +48,17 @@ namespace SilexGis.Infrastructure.Geodata;
 public static class WindowMembershipSql
 {
     /// <summary>
+    /// The planner settings the protected members are read under.
+    /// </summary>
+    /// <remarks>
+    /// The statement probes the ancestors of every protected row in the window, for the visibility
+    /// cascade and again for the exact view, and is priced accordingly. Over a country-wide window
+    /// of a hundred thousand entrances it ran in 35 ms, and compiling it took 400 ms on top — paid
+    /// by every windowed route, on every request, by every reader who does not own the rows.
+    /// </remarks>
+    public static readonly IReadOnlyList<string> Settings = [PlannerSql.WithoutJit];
+
+    /// <summary>
     /// Ids of the location-protected, readable rows of <paramref name="kinds"/> that are inside the
     /// window by the rule above.
     /// </summary>
@@ -78,8 +89,7 @@ public static class WindowMembershipSql
         CancellationToken ct)
     {
         var (sql, parameters) = Build(audience, west, south, east, north, protectionGridMeters, kinds);
-        var ids = await db.Database.GetDbConnection().QueryAsync<Guid>(
-            new CommandDefinition(sql, parameters, cancellationToken: ct));
+        var ids = await PlannerSql.QueryAsync<Guid>(db.Database, sql, parameters, Settings, ct);
         return [.. ids];
     }
 

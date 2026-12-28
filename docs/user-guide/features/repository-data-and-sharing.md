@@ -131,8 +131,9 @@ or press **Read again**.
 
 The SQL export covers the whole project, whatever the configuration selects. When the repository has one
 target, every session is kept. When it has several and the target also publishes a 3D model, only the sessions
-of that model's surveys are kept, and the panel says how many were left out. Without a model, the panel warns
-that the list may include surveys outside this part of the repository.
+of that model's surveys are kept, and the panel says how many were left out. When it publishes no model, or none
+has been read yet, every session is kept, and the panel says beside the figures that they may count the surveys of
+other targets too.
 
 A centreline written outside every named survey belongs to the project as a whole. Its sessions are kept like
 the others, with **The whole project** in place of a survey's name.

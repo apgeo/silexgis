@@ -61,8 +61,9 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
     [InlineData("answered for by one who may not", PipelineFailureSentences.WorkerNotTrusted)]
     [InlineData("vouched for by nobody", PipelineFailureSentences.RequirementRefused)]
     [InlineData("short of what the step needs", PipelineFailureSentences.RequirementRefused)]
-    [InlineData("allowed less time than the step has", PipelineFailureSentences.CapabilityMissing)]
-    [InlineData("switched off", PipelineFailureSentences.CapabilityMissing)]
+    [InlineData("allowed less time than the step has", PipelineFailureSentences.NoWorkerLeft)]
+    [InlineData("switched off", PipelineFailureSentences.NoWorkerLeft)]
+    [InlineData("withdrawn", PipelineFailureSentences.NoWorkerLeft)]
     [InlineData("none", PipelineFailureSentences.CapabilityMissing)]
     public async Task A_step_goes_to_the_preferred_side_and_the_other_stands_in(string worker, string? without)
     {
@@ -101,6 +102,9 @@ public sealed class StepRouterWorkerTests(PostgresFixture postgres) : IAsyncLife
                 break;
             case "switched off":
                 await SetAsync(await WorkerAsync(), w => w.Enabled = false);
+                break;
+            case "withdrawn":
+                await SetAsync(await WorkerAsync(), w => w.RevokedAt = DateTimeOffset.UtcNow);
                 break;
         }
 

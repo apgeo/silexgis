@@ -92,6 +92,12 @@ public static class PipelineFailureSentences
     /// </summary>
     public const string WorkerNotTrusted = "pipeline.worker_not_trusted";
 
+    /// <summary>
+    /// Build workers were issued for the step and none may take it now: they were withdrawn or
+    /// switched off, or are not set up for it. Like <see cref="WorkerNotTrusted"/> it names none.
+    /// </summary>
+    public const string NoWorkerLeft = "pipeline.no_worker_left";
+
     /// <summary>The build worker would not, or could not, run the step; why is in the step's log.</summary>
     public const string WorkerRefused = "pipeline.worker_refused";
 
@@ -192,6 +198,7 @@ public static class PipelineFailureSentences
         [WorkerUnavailable] = "No worker took the step in time.",
         [WorkerLost] = "The worker that ran the step stopped answering.",
         [WorkerNotTrusted] = "No worker of this installation may receive this repository; an administrator can change that, or the build can run on this server's own compiler.",
+        [NoWorkerLeft] = "The build workers that could run this step were withdrawn or switched off, or may not take it as they are set up now. An administrator can see why on the build workers' page; build again after that.",
         [WorkerRefused] = "The worker could not run the step.",
     };
 

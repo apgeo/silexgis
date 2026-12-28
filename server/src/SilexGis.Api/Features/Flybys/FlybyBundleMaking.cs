@@ -7,6 +7,7 @@ using SilexGis.Domain.Access;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Rendering;
 
 namespace SilexGis.Api.Features.Flybys;
 
@@ -56,7 +57,8 @@ public sealed record FlybyBundleMade(
     int Photos,
     int UndatedLegs,
     int CavesOnSurveyDate,
-    int UndatedCaves)
+    int UndatedCaves,
+    FlybyRenderShows Shows)
 {
     /// <summary>For a render node: the caves under location protection left out.</summary>
     public int ProtectedLeftOut { get; init; }

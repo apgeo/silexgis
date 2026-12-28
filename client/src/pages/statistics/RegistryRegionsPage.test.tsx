@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiError } from '../../api/client.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
+import { lateRouter } from '../../testLateRouter.ts';
 import en from '../../i18n/locales/en.json';
 
 import type { RegistryRegionBreakdown } from '../../api/hooks.ts';
@@ -193,5 +194,34 @@ describe('a failed read of the registry figures', () => {
 
     expect(await screen.findByText('Invented reason.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: i18n.t('common.retry') })).toBeNull();
+  });
+});
+
+describe('RegistryRegionsPage while the router is late', () => {
+  it('keeps the region asked for, and the words typed since, when another control is turned', () => {
+    regionsSpy.mockReturnValue({ data: breakdown(), isError: false, error: null });
+    const { LateRouter, written, arrive } = lateRouter('/statistics/regions');
+    render(
+      <App>
+        <LateRouter>
+          <RegistryRegionsPage />
+        </LateRouter>
+      </App>,
+    );
+    const region = () => screen.getByTestId('registry-regions-region');
+
+    fireEvent.change(region(), { target: { value: 'Apuseni' } });
+    fireEvent.keyDown(region(), { key: 'Enter', code: 'Enter', keyCode: 13 });
+    expect(written).toEqual(['/statistics/regions?region=Apuseni']);
+
+    fireEvent.mouseDown(within(screen.getByTestId('registry-regions-rock-type')).getByRole('combobox'));
+    fireEvent.click(screen.getByTitle('Limestone'));
+
+    expect(new URLSearchParams(written.at(-1)!.split('?')[1]).get('region')).toBe('Apuseni');
+    expect(written.at(-1)).toContain('rockTypeId=2');
+
+    fireEvent.change(region(), { target: { value: 'Apuseni, north' } });
+    arrive();
+    expect(region()).toHaveValue('Apuseni, north');
   });
 });

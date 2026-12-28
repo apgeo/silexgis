@@ -168,6 +168,90 @@ public sealed class CaveDenyDocumentReachTests : IAsyncLifetime, IDisposable, IC
         (await AttachmentFilesAsync(bystander, cave)).ShouldContain(onBoth.FileId);
     }
 
+    /// <summary>
+    /// An attachment written on an earlier version's file, which a new version moves away from and
+    /// only somebody naming that file puts back, says what the document is of like any other: of
+    /// the cave alone it withholds the document, and beside a tie elsewhere the document stays.
+    /// </summary>
+    [Fact]
+    public async Task An_attachment_of_an_earlier_version_is_a_tie_like_any_other()
+    {
+        var trip = await TripAsync("Invented trip elsewhere", otherCave);
+        var (ofTheCave, caveFile) = await SupersededAsync("old-cave.txt");
+        var (ofBoth, bothFile) = await SupersededAsync("old-both.txt");
+        var (elsewhere, elsewhereFile) = await SupersededAsync("old-elsewhere.txt");
+        var (currentOfTheCave, tripFile) = await SupersededAsync("old-trip.txt");
+        await HangAsync(caveFile, "feature", entrance);
+        await HangAsync(bothFile, "feature", cave);
+        await HangAsync(bothFile, "feature", otherCave);
+        await HangAsync(elsewhereFile, "tripLog", trip);
+        await HangAsync(tripFile, "tripLog", trip);
+        await HangAsync(currentOfTheCave.FileId, "feature", cave);
+
+        await ExpectWithheldAsync(ofTheCave);
+        await ExpectShownAsync(ofBoth, elsewhere, currentOfTheCave);
+    }
+
+    /// <summary>
+    /// A report of a trip filed on it by an earlier version's file is an account of the same trip,
+    /// and is withheld by the cave the trip names as one filed by its current file is.
+    /// </summary>
+    [Fact]
+    public async Task A_report_filed_by_an_earlier_version_is_withheld_by_the_cave_its_trip_names()
+    {
+        var (into, intoFile) = await SupersededAsync("old-report.txt");
+        var (past, pastFile) = await SupersededAsync("old-other-report.txt");
+        await HangAsync(intoFile, "tripLog", await TripAsync("Invented trip into it", cave), "report");
+        await HangAsync(pastFile, "tripLog", await TripAsync("Invented trip past it", otherCave), "report");
+
+        await ExpectWithheldAsync(into);
+        await ExpectShownAsync(past);
+    }
+
+    /// <summary>
+    /// No route attaches a document to a file. A row that did would name nothing the document is
+    /// of, so it is no tie elsewhere that keeps the cave's document open.
+    /// </summary>
+    [Fact]
+    public async Task An_attachment_on_a_file_is_no_tie_elsewhere()
+    {
+        var ofTheCave = await AttachedDocumentAsync("on-a-file.txt", cave);
+        var untied = await StoredDocumentAsync("untied");
+        var other = await StoredDocumentAsync("other");
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            db.Attachments.AddRange(
+                Hung(ofTheCave, AttachedEntityType.StoredFile, other.FileId),
+                Hung(untied, AttachedEntityType.StoredFile, other.FileId));
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectWithheldAsync(ofTheCave);
+        await ExpectShownAsync(untied, other);
+    }
+
+    /// <summary>A document with a second version, and the file of its first.</summary>
+    private async Task<(Stored Document, Guid EarlierFile)> SupersededAsync(string fileName)
+    {
+        var first = await UploadAsync(fileName, Encoding.UTF8.GetBytes($"invented {fileName} {Guid.NewGuid():N}"), "text/plain");
+        var bytes = new ByteArrayContent(Encoding.UTF8.GetBytes($"invented again {fileName} {Guid.NewGuid():N}"));
+        bytes.Headers.ContentType = new("text/plain");
+        using var form = new MultipartFormDataContent { { bytes, "file", fileName } };
+        var again = await owner.PostAsync($"/api/v1/files/{first}/versions", form);
+        again.IsSuccessStatusCode.ShouldBeTrue(await again.Content.ReadAsStringAsync());
+        var stored = await OpenToEveryAccountAsync(first);
+        var current = await CurrentFileAsync(stored.DocumentId);
+        current.ShouldNotBe(first);
+        return (stored with { FileId = current }, first);
+    }
+
+    private async Task HangAsync(Guid file, string entityType, Guid entityId, string role = "document") =>
+        await CreatedIdAsync(await owner.PostAsJsonAsync("/api/v1/attachments/", new
+        {
+            fileId = file, entityType, entityId, role, sortOrder = 0,
+        }));
+
     [Fact]
     public async Task A_rule_written_on_the_document_itself_still_decides_the_document()
     {

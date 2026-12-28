@@ -154,6 +154,29 @@ public sealed class PipelineWorkerWaitTests(PostgresFixture postgres) : IAsyncLi
         own.Calls.ShouldBe(0, "it was stopped where it stood");
     }
 
+    [Fact]
+    public async Task A_step_says_that_it_was_taken_before_the_worker_says_anything_and_that_it_waits_once_it_is_put_back()
+    {
+        using var worker = await ReadyWorkerAsync();
+        own.IsAvailable = false;
+        var runId = await world.BuildAsync(await LinkAsync());
+        var building = Start(runId);
+        var offered = await OfferedAsync(runId);
+        await UntilAsync(async () => (await ReadAsync(runId)).Compile.ProgressCode == StepProgressCodes.WorkerWaiting);
+
+        // The worker has it and has said nothing of it yet: no sign of life, no download.
+        await worker.ClaimAsync();
+        await UntilAsync(async () => (await ReadAsync(runId)).Compile.ProgressCode == StepProgressCodes.WorkerFetching);
+
+        // It never does, so the step is anybody's again.
+        await world.DbAsync(db => db.PipelineWorkerTasks.Where(t => t.Id == offered.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.LeaseExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        await UntilAsync(async () => (await ReadAsync(runId)).Compile.ProgressCode == StepProgressCodes.WorkerWaiting);
+        await worker.BuildAsync(await worker.ClaimAsync());
+        (await building).ShouldNotBeNull();
+        (await ReadAsync(runId)).Run.Status.ShouldBe(PipelineStatus.Succeeded);
+    }
+
     /// <summary>A machine that is started when there is work needs the step to stay on offer while it starts.</summary>
     [Fact]
     public async Task A_step_waits_longer_for_a_worker_that_is_started_on_demand()

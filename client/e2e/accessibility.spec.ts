@@ -763,14 +763,20 @@ async function sweptFindings(page: Page, where: string, rules: string[] = SWEPT_
 }
 
 /**
- * The first id a signed-in list route answers, asked over the API with the page's own session, so a
- * detail screen out of the seeded data is opened without depending on a list's ordering or paging.
+ * The id of a demonstration trip or camp, found by its name over the API with the page's own session.
+ *
+ * By name, because the newest record of a list is not always a seeded one: the specs running beside
+ * this file write trips and camps of their own and remove them again, and one taken from the top of
+ * the list could be gone before its page had opened.
  */
-async function firstSeededId(page: Page, path: string, what: string): Promise<string> {
+async function seededId(page: Page, list: string, name: string): Promise<string> {
+  const path = `${list}?search=${encodeURIComponent(name)}&pageSize=1`;
   const body = (await apiJson(page, await bearerToken(page), 'GET', path)) as { items: { id: string }[] };
-  expect(body.items.length, `the seeded data holds no ${what} to open`).toBeGreaterThan(0);
+  expect(body.items.length, `the seeded data holds no "${name}" to open`).toBeGreaterThan(0);
   return body.items[0].id;
 }
+const seededTrip = (page: Page) => seededId(page, '/api/v1/trip-logs', 'Demo: camp exploration push');
+const seededCamp = (page: Page) => seededId(page, '/api/v1/expeditions', 'Demo: spring camp');
 
 test.describe('the screens the accessibility sweep found broken', () => {
   test('signed-in screens, at desktop width', async ({ page }) => {
@@ -860,13 +866,13 @@ test.describe('the screens the accessibility sweep found broken', () => {
 
     // A camp's and a trip's own pages, whose tab bars overflow on a phone. A camp has more sections
     // than a phone's width holds, so there they are offered in a picker rather than a tab strip.
-    const camp = await firstSeededId(page, '/api/v1/expeditions?pageSize=1', 'camp');
+    const camp = await seededCamp(page);
     await gotoRoute(page, `/expeditions/${camp}`);
     await expect(page.getByTestId('expedition-tab-picker')).toBeVisible({ timeout: 30_000 });
     await settled(page);
     findings.push(...(await sweptFindings(page, '/expeditions/:id at 390 px')));
 
-    const trip = await firstSeededId(page, '/api/v1/trip-logs?pageSize=1', 'trip');
+    const trip = await seededTrip(page);
     await gotoRoute(page, `/trip-logs/${trip}`);
     await expect(page.getByRole('tablist').first()).toBeVisible({ timeout: 30_000 });
     await settled(page);
@@ -880,7 +886,7 @@ test.describe('the screens the accessibility sweep found broken', () => {
     test.setTimeout(180_000);
     await login(page);
     const findings: string[] = [];
-    const trip = await firstSeededId(page, '/api/v1/trip-logs?pageSize=1', 'trip');
+    const trip = await seededTrip(page);
     await gotoRoute(page, `/trip-logs/${trip}/report`);
     // The sections themselves, not a heading of the level they should have: a wrong level has to
     // be read by the scan, not time out the wait.
@@ -888,7 +894,7 @@ test.describe('the screens the accessibility sweep found broken', () => {
     await settled(page);
     findings.push(...(await sweptFindings(page, '/trip-logs/:id/report', ['heading-order'])));
 
-    const camp = await firstSeededId(page, '/api/v1/expeditions?pageSize=1', 'camp');
+    const camp = await seededCamp(page);
     await gotoRoute(page, `/expeditions/${camp}/report`);
     await expect(page.getByTestId('expedition-report').locator('section').first()).toBeVisible({ timeout: 30_000 });
     await settled(page);

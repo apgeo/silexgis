@@ -12,6 +12,16 @@
 // server of its own. Eight of them ran 2,614 tests in fifty-four minutes on a machine where the
 // single process had been taking a day beside other work.
 //
+// The whole suite is dealt into more shards than run at once: --count says how many processes run
+// side by side, and the deal has four times as many, the next one starting when one ends. The suite
+// outgrew one deal of eight: on a busy machine its slowest shard took over two hours and a half
+// while the quickest had been done for an hour and a half, and a process that old is taken for a
+// stalled one — a watchdog that ends long-running processes with nothing written to disk for two
+// minutes ended a healthy shard five times in three days, by SIGTERM and then SIGKILL, and what it
+// had not run yet had no result. Shorter processes stay well under such a limit, lose less when one
+// does die, and leave no processor idle behind the slowest. The price is a database server started
+// per shard, a quarter of a minute each.
+//
 // One kind of class is kept out of the deal: a member of the suite's serial collection asserts
 // that something stays responsive, which measures the machine as much as the code, and the suite
 // runs such a class with nothing beside it in its process. Beside seven other processes that
@@ -41,8 +51,8 @@
 // checked afterwards against what the processes say they did: how many applications they built,
 // and how many times a test was handed one already running.
 //
-// --only runs just those shards of the deal (and `quiet`, the classes that run alone), for the
-// one that died of something other than its tests. The classes are read from beside the project
+// --only runs just those shards of the deal (and `quiet`, the classes that run alone), by the
+// numbers in the names of their results and with the same --count, for the one that died of something other than its tests. The classes are read from beside the project
 // that is run, so a project in another checkout is dealt by that checkout's classes.
 //
 // Each run writes `shard-<n>.trx` and `shard-<n>.log` (`quiet.trx`, `quiet.log`) into the results
@@ -97,17 +107,20 @@ export function threadsFor(count, cores = availableParallelism()) {
   return Math.min(8, Math.max(2, Math.floor(cores / count)));
 }
 
+/** How many shards of the whole suite are dealt for each process that runs side by side. */
+export const ShardsPerProcess = 4;
+
 /**
- * How many shards a run of some classes is dealt into: `count` at most, and no more than the
- * classes are worth.
+ * How many shards a run is dealt into: of the whole suite, `ShardsPerProcess` for each of the
+ * `count` that run at once; of some classes, `count` at most and no more than they are worth.
  *
  * Every shard starts a database server and builds the schema into it before its first test —
  * a quarter of a minute nobody gets back. In precise mode a class is minutes of application
  * building, so a process for every two classes still pays; in fast mode a class is seconds, and
- * it takes half a dozen to be worth a server. The whole suite is dealt as asked.
+ * it takes half a dozen to be worth a server.
  */
 export function sharesFor(count, classes, { restricted, mode }) {
-  if (!restricted) return count;
+  if (!restricted) return count * ShardsPerProcess;
   return Math.max(1, Math.min(count, Math.ceil(classes / (mode === 'fast' ? 6 : 2))));
 }
 
@@ -155,8 +168,9 @@ export function parseArguments(argv) {
       options[name.slice(2)] = value;
     }
   }
-  if (options.only?.some((n) => n !== 'quiet' && n >= options.count)) {
-    throw new Error(`--only names a shard the deal does not have: there are ${options.count}, numbered from 0`);
+  const most = options.count * ShardsPerProcess;
+  if (options.only?.some((n) => n !== 'quiet' && n >= most)) {
+    throw new Error(`--only names a shard the deal does not have: there are ${most}, numbered from 0`);
   }
   if (options.classes && options.affected) {
     throw new Error('--classes names the classes and --affected has them worked out; say one of them');
@@ -390,6 +404,28 @@ async function stopEverything(signal, runId) {
   process.exit(128 + (constants.signals[signal] ?? 15));
 }
 
+/**
+ * Runs `start(item)` for every item, at most `atOnce` of them at a time, and resolves with their
+ * results in the order of the items. `pauseMs` passes between one start and the next.
+ */
+export async function runAtMost(atOnce, items, start, { pauseMs = 0 } = {}) {
+  const results = [];
+  let next = 0;
+  let turn = Promise.resolve();
+  const worker = async () => {
+    while (next < items.length) {
+      const at = next;
+      next += 1;
+      const mine = turn;
+      turn = mine.then(() => new Promise((wait) => setTimeout(wait, pauseMs)));
+      await mine;
+      results[at] = await start(items[at]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, worker));
+  return results;
+}
+
 /** One `dotnet test` over `classes`, its output kept in `<name>.log`; resolves when it ends. */
 function run({ name, classes, project, results, threads, startedAt, mode, runId }) {
   const log = join(results, `${name}.log`);
@@ -481,12 +517,14 @@ async function main() {
     throw new Error(`--only names a shard this deal does not have: these classes make ${count}, numbered from 0`);
   }
   const shards = Array.from({ length: count }, (_, index) => index).filter(wanted);
-  const threads = options.threads ?? threadsFor(Math.max(1, shards.length));
+  const atOnce = Math.max(1, Math.min(options.count, shards.length));
+  const threads = options.threads ?? threadsFor(atOnce);
   mkdirSync(results, { recursive: true });
 
   console.log(
     `${dealt.length} classes in ${count} shards`
       + (options.only ? `, of which only ${options.only.join(', ')} run` : '')
+      + (atOnce < shards.length ? `, ${atOnce} at a time` : '')
       + `; ${threads} test threads each; ${quiet.length} more run alone afterwards`
       + `; results in ${results}`,
   );
@@ -499,18 +537,17 @@ async function main() {
     process.on(signal, () => void stopEverything(signal, runId));
   }
 
-  const running = [];
-  for (const index of shards) {
-    const classes = shard(dealt, index, count);
-    if (classes.length === 0) continue;
-    if (stopping) break;
-    running.push(run({ name: `shard-${index}`, classes, project, results, threads, startedAt, mode, runId }));
-    // A moment between starts: each shard asks the container runtime for a database server of its
-    // own as its first act, and eight such requests in one instant is the one place the shards
-    // would otherwise contend before any test has run.
-    await new Promise((wait) => setTimeout(wait, 3000));
-  }
-  const ended = await Promise.all(running);
+  const dealtOut = shards
+    .map((index) => ({ name: `shard-${index}`, classes: shard(dealt, index, count) }))
+    .filter(({ classes }) => classes.length > 0);
+  // A moment between starts: each shard asks the container runtime for a database server of its
+  // own as its first act, and eight such requests in one instant is the one place the shards would
+  // otherwise contend before any test has run. Once a stop is under way, `run` starts nothing.
+  const ended = await runAtMost(
+    atOnce,
+    dealtOut,
+    ({ name, classes }) => run({ name, classes, project, results, threads, startedAt, mode, runId }),
+    { pauseMs: 3000 });
   // A stop in progress ends the process itself once its clean-up is done; carrying on from here
   // would print a verdict and exit before the containers were removed.
   const halt = () => (stopping ? new Promise(() => {}) : null);
@@ -563,7 +600,7 @@ async function main() {
       console.log(`${name}: the runner printed no summary (exit ${exitCode}); see ${log}`);
     }
     if (diedEarly(output)) {
-      console.log(`${name}: its test process died before it had ended, so tests dealt to it may have no result: compare ${name}.trx with \`dotnet test --list-tests\``);
+      console.log(`${name}: its test process died before it had ended, so tests dealt to it may have no result: compare ${name}.trx with \`dotnet test --list-tests\`. Exit code 137 is a kill from outside: the system journal of that minute says whose (short of memory, or a watchdog for processes it takes for stalled)`);
     }
     if (exitCode !== 0 || !summary) failed = true;
   }

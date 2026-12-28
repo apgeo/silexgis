@@ -403,7 +403,7 @@ public class TripSoftDeleteGuardTests
     /// directories: the assembly runs from a build output directory whose depth is not this
     /// test's business.
     /// </summary>
-    private static string WorkingTree()
+    internal static string WorkingTree()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null

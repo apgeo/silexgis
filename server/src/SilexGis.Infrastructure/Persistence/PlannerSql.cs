@@ -113,6 +113,24 @@ public static class PlannerSql
     public static string Prefixed(string sql, params IReadOnlyList<string> settings) =>
         string.Join(";\n", [.. settings, sql]);
 
+    /// <summary>
+    /// Runs <paramref name="sql"/> on the context's connection under <paramref name="settings"/> and
+    /// reads its rows; inside a transaction the caller has opened it is sent bare.
+    /// </summary>
+    /// <remarks>
+    /// For a statement that is asked for from many places, some of them inside a transaction: there
+    /// a setting would last until that transaction ended and reach whatever else it goes on to do,
+    /// so it is left out. The settings never change which rows come back, only how they are found.
+    /// </remarks>
+    public static Task<IReadOnlyList<T>> QueryAsync<T>(
+        DatabaseFacade database,
+        string sql,
+        object? parameters,
+        IReadOnlyList<string> settings,
+        CancellationToken ct) =>
+        QueryAsync<T>(
+            database.GetDbConnection(), sql, parameters, database.CurrentTransaction is null ? settings : [], ct);
+
     /// <summary>Runs <paramref name="sql"/> under <paramref name="settings"/> and reads its rows.</summary>
     public static async Task<IReadOnlyList<T>> QueryAsync<T>(
         DbConnection connection,

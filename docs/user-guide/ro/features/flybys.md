@@ -571,7 +571,9 @@ pachetului doar cât timp un nod s-a anunțat în ultimele minute; fără niciun
   ajuns.
 - Când e gata, **Descarcă filmul** — și jurnalul Blender alături. Filmul este doar al tău și se
   păstrează pe server două săptămâni (panoul spune până când), apoi se șterge, și rămâne în panou
-  și când niciun nod nu se anunță. Primești și o notificare când o randare se încheie sau eșuează.
+  și când niciun nod nu se anunță. Dacă între timp nu mai ai voie să vezi o peșteră, un loc sau o
+  fotografie din film, filmul nu mai poate fi descărcat. Primești și o notificare când o randare se
+  încheie sau eșuează.
 - O singură randare a ta rulează odată. O randare care eșuează din cauza nodului (nu mai răspunde,
   i s-a umplut discul, Blender s-a oprit) este reîncercată de câteva ori, pe acel nod sau pe altul;
   una care eșuează din cauza scenei nu, iar panoul spune de ce — și ce a spus nodul, arătat ca

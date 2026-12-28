@@ -66,6 +66,7 @@ function queue(over: Partial<PipelineQueue> = {}): PipelineQueue {
       { lane: 'pipeline', queued: 3, running: 1, oldestQueuedSeconds: 600, failedLastDay: 2 },
     ],
     stepWorkers: 2,
+    stepsElsewhere: null,
     runningSteps: [
       { jobId: 91, attempt: 1, stepType: 'therion.compile@3', startedAt: '2026-12-18T10:00:00Z', progressCode: 'compile.waiting', progressFraction: 0.25 },
     ],
@@ -214,6 +215,8 @@ describe('the builds and queue page', () => {
     const lanes = screen.getByTestId('pipeline-queue-lanes');
     expect(within(lanes).getByText('Repository builds')).toBeTruthy();
     expect(within(lanes).getByText('10 min')).toBeTruthy();
+    expect(lanes).toHaveTextContent('Build steps this server runs at once: 2');
+    expect(within(lanes).queryByTestId('pipeline-queue-steps-elsewhere')).toBeNull();
     const running = screen.getByTestId('pipeline-queue-running-steps');
     expect(within(running).getByText('Compile with Therion')).toBeTruthy();
     expect(within(running).getByText('Waiting for a free compiler. · 25 %')).toBeTruthy();
@@ -238,6 +241,7 @@ describe('the builds and queue page', () => {
     cleanup();
 
     state.queue = queue({
+      stepsElsewhere: 16,
       workers: [
         { name: 'invented-workstation', online: true, onDemand: false, holding: 1, maxConcurrent: 2 },
         { name: 'invented-ci', online: false, onDemand: true, holding: 0, maxConcurrent: 1 },
@@ -253,6 +257,9 @@ describe('the builds and queue page', () => {
     expect(row('invented-ci')).toHaveTextContent('Started on demand0 / 1');
     expect(row('invented-laptop')).toHaveTextContent('Not calling0 / 1');
     expect(within(screen.getByTestId('pipeline-queue-runners')).queryByText(/invented/)).toBeNull();
+    expect(screen.getByTestId('pipeline-queue-steps-elsewhere').textContent).toBe(
+      'Besides those, steps that may wait for build workers or run on them at once: 16',
+    );
     expect(screen.getByTestId('pipeline-queue-running-steps')).toHaveTextContent('Waiting for a worker.');
   });
 

@@ -68,6 +68,13 @@ export default function PipelineDataPanel({
               <Typography.Text type={target.exportStatus === 'failed' ? 'danger' : 'secondary'} data-testid={`pipeline-data-state-${target.targetId}`}>
                 {StateLine(target, t)}
               </Typography.Text>
+              {target.exportStatus === 'ready' && target.mayIncludeOtherSurveys && (
+                <div>
+                  <Typography.Text type="secondary" data-testid={`pipeline-data-may-include-others-${target.targetId}`}>
+                    {t('pipelineData.panel.mayIncludeOthers', { target: target.targetId })}
+                  </Typography.Text>
+                </div>
+              )}
               {target.leftOut > 0 && (
                 <div>
                   <Typography.Text type="secondary" data-testid={`pipeline-data-left-out-${target.targetId}`}>

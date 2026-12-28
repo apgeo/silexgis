@@ -10,6 +10,7 @@ import { emptyDocument, withWhere } from '../../filters/document.ts';
 import type { FilterDocument, FilterNode } from '../../filters/types.ts';
 import { encodeFilter } from '../../filters/url.ts';
 import { expectEveryFieldNamed } from '../../testFieldNames.ts';
+import { lateRouter } from '../../testLateRouter.ts';
 
 const { photosSpy, editorSpy, savedFilters, extentCutShort, photosFailure, photoItems } = vi.hoisted(() => ({
   photosFailure: { current: undefined as unknown },
@@ -88,13 +89,17 @@ vi.mock('../../components/filters/FilterEditor.tsx', () => ({
   default: (props: { world: string; document: FilterDocument; onApply: (document: FilterDocument) => void }) => {
     editorSpy(props);
     return (
-      <button
-        type="button"
-        data-testid="stub-apply"
-        onClick={() => props.onApply(withWhere(props.document, props.world, TAKEN_SINCE))}
-      >
-        apply
-      </button>
+      <>
+        {/* What somebody has started in it and not applied. */}
+        <input data-testid="stub-draft" />
+        <button
+          type="button"
+          data-testid="stub-apply"
+          onClick={() => props.onApply(withWhere(props.document, props.world, TAKEN_SINCE))}
+        >
+          apply
+        </button>
+      </>
     );
   },
 }));
@@ -118,6 +123,25 @@ function show(entry = '/gallery') {
       </MemoryRouter>
     </AntApp>,
   );
+}
+
+/** The gallery under a router that hands it an address only when told to. */
+function showUnderLateRouter() {
+  const { LateRouter, written, arrive } = lateRouter('/gallery');
+  render(
+    <AntApp>
+      <LateRouter>
+        <GalleryPage />
+      </LateRouter>
+    </AntApp>,
+  );
+  return { written, arrive };
+}
+
+function search(text: string) {
+  const box = screen.getByTestId('gallery-search').querySelector('input') ?? screen.getByTestId('gallery-search');
+  fireEvent.change(box, { target: { value: text } });
+  fireEvent.keyDown(box, { key: 'Enter', code: 'Enter', keyCode: 13 });
 }
 
 function address() {
@@ -240,9 +264,7 @@ describe('the gallery filter', () => {
   it('writes the search box into the document, not beside it, keeping the other conditions', () => {
     show(`/gallery?filter=${galleryToken(TITLED)}`);
 
-    const box = screen.getByTestId('gallery-search').querySelector('input') ?? screen.getByTestId('gallery-search');
-    fireEvent.change(box, { target: { value: 'cascade' } });
-    fireEvent.keyDown(box, { key: 'Enter', code: 'Enter', keyCode: 13 });
+    search('cascade');
 
     const where = galleryWhere({ search: 'cascade' }, [TITLED]);
     expect(readGalleryFilter(address()).where).toEqual(where);
@@ -251,6 +273,20 @@ describe('the gallery filter', () => {
     expect(asked.filter).toBe(galleryToken(where));
     expect(asked).not.toHaveProperty('search');
     expect(asked).not.toHaveProperty('tagId');
+  });
+
+  it('keeps what was started in the condition editor when a search made just before reaches the page', () => {
+    const { written, arrive } = showUnderLateRouter();
+    search('cascade');
+    expect(written).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('gallery-advanced'));
+    fireEvent.change(screen.getByTestId('stub-draft'), { target: { value: 'a row being written' } });
+    arrive();
+    expect(screen.getByTestId('stub-draft')).toHaveValue('a row being written');
+    // Opened over the search, not over the gallery from before it.
+    const opened = editorSpy.mock.lastCall?.[0] as { document: FilterDocument };
+    expect(opened.document).toEqual(galleryDocument(galleryWhere({ search: 'cascade' }, [])));
   });
 
   it('shows the tag and the dates a link or a saved view carries in the controls', () => {

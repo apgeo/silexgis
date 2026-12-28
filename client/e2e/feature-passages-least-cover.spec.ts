@@ -139,6 +139,9 @@ async function markAtCentre(map: Locator): Promise<boolean> {
 }
 
 test('the cave listed under a doline shows its least rock cover on the map', async ({ page }) => {
+  // Seven pages one after another, each with a wait of its own. The limit on the whole walk only
+  // ends a hang; it must not be reached before those waits have had their say.
+  test.setTimeout(300_000);
   const caveName = `E2E Least Cover Cave ${Date.now()}`;
   await login(page);
   const caveId = await createCave(page, caveName);

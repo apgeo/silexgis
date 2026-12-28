@@ -8,7 +8,8 @@
 // before the rest is awaited in the background. Selection fails closed: any server path the
 // map does not claim, and any touched area mapped to no owning classes, selects the full
 // suite. Changes to the access or location-protection rules add every class that asserts a
-// denial or an obfuscated position, whichever feature those classes nominally belong to.
+// denial or an obfuscated position, whichever feature those classes nominally belong to. Every
+// selection also runs the map's guards, the cheap classes that look at the whole API at once.
 //
 // Usage, from the repository root:
 //   node scripts/gate-affected.mjs [--base <ref>] [--json | --list | --filter] [--map <file>]
@@ -62,9 +63,6 @@ export function classify(changedPaths, map) {
     const p = raw.replaceAll('\\', '/');
 
     if (map.crossCutting.triggers.some((t) => p.startsWith(t))) crossCut = true;
-    if ((map.routeTableWalks?.triggers ?? []).some((t) => p.startsWith(t))) {
-      for (const c of map.routeTableWalks.classes) classes.add(c);
-    }
 
     if ((map.outside ?? []).some((t) => p.startsWith(t))) continue;
 
@@ -120,6 +118,9 @@ export function classify(changedPaths, map) {
     for (const c of map.crossCutting.permissionClasses) classes.add(c);
     for (const c of map.crossCutting.locationClasses) classes.add(c);
   }
+
+  // Last, and only beside something: a change that selects no class is still no run.
+  if (classes.size > 0) for (const c of map.guards ?? []) classes.add(c);
 
   const list = [...classes].sort();
   const mode = full ? 'full' : list.length ? 'targeted' : 'none';

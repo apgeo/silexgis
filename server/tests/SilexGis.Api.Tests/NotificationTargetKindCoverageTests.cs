@@ -6,6 +6,7 @@ using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Notifications;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
 
@@ -56,8 +57,8 @@ public sealed class NotificationTargetKindCoverageTests(PostgresFixture postgres
 
         foreach (var kind in Every.Except(OwnWalk))
         {
-            (await NotificationTargets.LoadAsync(db, protection, reader, kind, [Guid.NewGuid()], CancellationToken.None))
-                .ShouldNotBeNull($"{kind} has no readability arm in NotificationTargets.LoadAsync");
+            (await NotificationReadability.LoadAsync(db, protection, reader, kind, [Guid.NewGuid()], CancellationToken.None))
+                .ShouldNotBeNull($"{kind} has no readability arm in NotificationReadability.LoadAsync");
         }
     }
 
@@ -87,7 +88,7 @@ public sealed class NotificationTargetKindCoverageTests(PostgresFixture postgres
             new NotificationTarget(NotificationTargetKind.Document, document.Id),
         };
 
-        var readable = await NotificationTargets.ReadableAsync(db, access, protection, admin, asked, CancellationToken.None);
+        var readable = await NotificationReadability.ReadableAsync(db, access, protection, admin, asked, CancellationToken.None);
         readable.ShouldBe(asked, ignoreOrder: true);
 
         // The positive case above is what gives the absence below its meaning: the same walks
@@ -97,6 +98,6 @@ public sealed class NotificationTargetKindCoverageTests(PostgresFixture postgres
             new NotificationTarget(NotificationTargetKind.CavingGroup, Guid.NewGuid()),
             new NotificationTarget(NotificationTargetKind.Document, Guid.NewGuid()),
         };
-        (await NotificationTargets.ReadableAsync(db, access, protection, admin, absent, CancellationToken.None)).ShouldBeEmpty();
+        (await NotificationReadability.ReadableAsync(db, access, protection, admin, absent, CancellationToken.None)).ShouldBeEmpty();
     }
 }
