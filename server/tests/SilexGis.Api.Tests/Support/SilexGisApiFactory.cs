@@ -408,6 +408,8 @@ public sealed class SilexGisApiFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton(Messages);
+            // By a factory rather than as an instance, so that the application disposes it.
+            services.AddSingleton<IStartupFilter>(_ => new EndlessLimiterStop());
             services.AddScoped<CapturingEmailSender>();
             services.AddScoped<IEmailSender>(sp => sp.GetRequiredService<CapturingEmailSender>());
             services.AddScoped<IEmailDelivery>(sp => sp.GetRequiredService<CapturingEmailSender>());
