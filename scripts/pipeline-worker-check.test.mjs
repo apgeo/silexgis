@@ -49,7 +49,7 @@ describe('the command line', () => {
   it('takes its options', () => {
     const options = parseArgs(['--no-build', '--keep', '--image', 'x:y', '--prefix', 'mine', '--only', '2,5', '--with', '/tmp/more.yml']);
     assert.deepEqual(options, {
-      part: 'a', build: false, keep: true, image: 'x:y', appImage: 'silexgis-pipeline-worker-check-app:local', prefix: 'mine', with: '/tmp/more.yml', only: [2, 5],
+      part: 'a', build: false, keep: true, image: 'x:y', appImage: 'silexgis-pipeline-worker-check-app:local', prefix: 'mine', with: resolve('/tmp/more.yml'), only: [2, 5],
     });
     const other = parseArgs(['--part', 'b', '--app-image', 'y:z', '--only', '11']);
     assert.deepEqual([other.part, other.appImage, other.only], ['b', 'y:z', [11]]);
