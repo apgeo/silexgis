@@ -2441,6 +2441,25 @@ public sealed class ResLinkApiTests : IAsyncLifetime, IDisposable, IClassFixture
     }
 
     /// <summary>
+    /// The directory refuses to be built while a kind a link can point at has nobody to resolve it,
+    /// and names the kind; the application builds it while starting, so the omission is met there.
+    /// </summary>
+    [Fact]
+    public void The_target_directory_cannot_be_built_without_a_resolver_for_every_linkable_kind()
+    {
+        using var scope = factory.Services.CreateScope();
+        var resolvers = scope.ServiceProvider.GetServices<IResLinkTargetResolver>().ToList();
+        _ = new ResLinkTargetDirectory(resolvers);
+
+        foreach (var type in Enum.GetValues<AttachedEntityType>().Where(ResLinkRules.IsLinkableType))
+        {
+            Should.Throw<InvalidOperationException>(
+                    () => new ResLinkTargetDirectory(resolvers.Where(r => r.TargetType != type)))
+                .Message.ShouldContain(type.ToString());
+        }
+    }
+
+    /// <summary>
     /// Every target type a role can name resolves through a registered resolver. The
     /// directory throws when asked for a linkable type nobody registered — a failed
     /// request rather than a refused one — so the coverage is asserted directly against
