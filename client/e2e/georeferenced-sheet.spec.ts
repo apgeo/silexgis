@@ -133,7 +133,9 @@ test('a PDF sheet is placed by its corners; a geospatial PDF places itself', asy
   await expect(editor).toBeHidden({ timeout: 15_000 });
   await expect(page.locator('.ol-viewport')).toBeVisible({ timeout: 15_000 });
   const sheetLayer = page.getByRole('checkbox', { name: SHEET }).first();
-  await expect(sheetLayer).toBeChecked();
+  // Not ticked at once: the layer stays hidden until the map has read from the file which coordinate
+  // system it is in, which is a request or two more after the map itself has come up.
+  await expect(sheetLayer).toBeChecked({ timeout: 30_000 });
 
   // And it is drawn there. The published file has an alpha band (the outside of the sheet is
   // see-through), which a reader asking for red, green and blue only gets three bands of while the
