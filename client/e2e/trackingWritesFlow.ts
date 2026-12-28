@@ -786,6 +786,9 @@ export async function correctImportAndReportByPlace(page: Page) {
   await zone.click();
   await zone.fill('Tokyo');
   await page.locator(`.ant-select-item-option[title$="${ZONED.zone}"]`).click();
+  // Seen to be chosen before the sheet is read: a click that lands while the list is being narrowed
+  // closes it with nothing chosen, and the sheet is then read on no zone's clocks.
+  await expect(importing.getByTestId('trip-tracking-csv-zone')).toContainText(ZONED.zone);
 
   await importing.getByTestId('trip-tracking-csv-preview').click();
   await expect(rows).toBeVisible({ timeout: 15_000 });
