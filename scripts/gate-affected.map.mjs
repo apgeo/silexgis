@@ -703,7 +703,7 @@ export const groups = {
   // The administrators' test-data generator: its switch, its runs and their removal, and the
   // guards that hold it to the schema and to the job and option registries it joins.
   testData: [
-    'TestDataGeneratorTests', 'OptionsDocumentationTests', 'JobFailureRecordingTests', 'EnumBindingTests',
+    'TestDataGeneratorTests', 'TestDataExistingContentTests', 'OptionsDocumentationTests', 'JobFailureRecordingTests', 'EnumBindingTests',
     'TestDataPeopleTests', 'TestDataUndergroundTests', 'TestDataActivityTests', 'TestDataDocumentsTests', 'TestDataGeodataTests', 'TestDataLanguageAndTerrainTests', 'TestDataHotspotsTests',
     // A removal asks the scans among its rows to stop first.
     'ScanLaneTests',

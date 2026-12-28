@@ -164,8 +164,10 @@ the same data), listed row by row, and removable from the same page; removal nev
 run did not create, and keeps a generated area that somebody has since put a cave of their own in.
 
 Every generated object carries the tag `testgenerated`, and every generated description ends with a
-line saying it is test data. When the database already holds caves, trips or documents that no run
-created, the page asks for a confirmation before generating beside them.
+line saying it is test data. When the database already holds content that no run
+created — caves and other places, trips, camps and events, cavers and clubs, documents, maps, surveys,
+links, saved views, templates — the page names how much of each and asks for a confirmation before
+generating beside it. Accounts, settings and vocabularies (types, tags) are not counted.
 
 The same is available from the command line, for the bootstrap administrator:
 

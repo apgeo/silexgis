@@ -7,7 +7,8 @@ import { asPerson } from './arrange.ts';
 import { gotoRoute, login } from './helpers.ts';
 
 interface Overview {
-  existing: { caves: number; trips: number; documents: number };
+  /** How much there is of each kind of content, by the kind's name. */
+  existing: Record<string, number>;
   runs: { id: string }[];
 }
 
@@ -22,7 +23,7 @@ test.describe('the test-data generator page', () => {
     await login(page);
     const before = await asPerson<Overview>(page, 'GET', '/api/v1/admin/test-data');
     test.skip(
-      before.existing.caves + before.existing.trips + before.existing.documents === 0,
+      Object.values(before.existing).every((count) => count === 0),
       'an empty installation would start a run here rather than ask, and the run would fill the shared database',
     );
 
@@ -61,7 +62,7 @@ test.describe('the test-data generator page', () => {
     await expect(dialog).toBeVisible();
     // The counts are the installation's at the moment of asking; other specs share the database, so
     // only the sentence is checked, not the numbers read before.
-    await expect(dialog).toContainText(/already holds [\d,]+ caves, [\d,]+ trips and [\d,]+ documents/);
+    await expect(dialog).toContainText(/already holds content that no test-data run created: caves: [\d,]+.*trips: [\d,]+.*documents[^:]*: [\d,]+/);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
 

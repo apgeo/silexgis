@@ -11785,7 +11785,7 @@ export interface paths {
         put?: never;
         /**
          * Queues a run that generates invented test data from a profile.
-         * @description Refused with testdata.existing_data_confirm_required (and the counts) when the database holds caves, trips or documents no run created, until confirmAlongsideExistingData is true; with testdata.run_in_progress while another run or removal is going; with testdata.profile_invalid and the problems for a profile that cannot run.
+         * @description Refused with testdata.existing_data_confirm_required (and the counts) when the database holds content no run created, of any kind, until confirmAlongsideExistingData is true; with testdata.run_in_progress while another run or removal is going; with testdata.profile_invalid and the problems for a profile that cannot run.
          */
         post: operations["testDataStart"];
         delete?: never;
@@ -23309,9 +23309,21 @@ export interface components {
             caves: number;
             /** Format: int32 */
             trips: number;
+            places: number;
+            /** Format: int32 */
             /** Format: int32 */
             documents: number;
+            gatherings: number;
+            /** Format: int32 */
+            people: number;
+            /** Format: int32 */
         };
+            /** Format: int32 */
+            maps: number;
+            /** Format: int32 */
+            surveys: number;
+            /** Format: int32 */
+            other: number;
         TestDataGeodataProfile: {
             /** Format: int32 */
             geofiles?: number;
