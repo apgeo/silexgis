@@ -7,9 +7,11 @@ using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Trips;
 
 namespace SilexGis.Api.Features.Expeditions;
 
@@ -30,13 +32,13 @@ public sealed record ExpeditionMapDto(string Type, IReadOnlyList<GeoFeature> Fea
 /// <list type="bullet">
 /// <item>the camp's working area — the shape somebody drew on the plan. It is the camp's own
 /// property, governed by the camp's own visibility, and it is no more a position than a permit
-/// boundary is;</item>
+/// boundary is. Where it is a single point it is a position after all, and it is drawn on the
+/// protection grid for a reader who may not be told where the places its trips name are;</item>
 /// <item>the member trips' sketches, out of the trips <em>this caller</em> may read, so two people
-/// looking at the same camp see different sketches and both are right. A sketch is served exactly
-/// wherever its trip is readable — that is the trip's own long-standing bargain, and the page says
-/// so in words;</item>
-/// <item>the entrances of the caves those trips name — the only coordinates here that anybody is
-/// protected from.</item>
+/// looking at the same camp see different sketches and both are right. A line and an area are served
+/// exactly wherever their trip is readable; a point follows the rule a cave's own point follows, as
+/// it does on the trip's page;</item>
+/// <item>the entrances of the caves those trips name.</item>
 /// </list>
 ///
 /// An entrance whose exact position the caller may not see is left off entirely rather than drawn
@@ -65,6 +67,7 @@ public static class ExpeditionMapEndpoints
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         IOptions<ExpeditionMapOptions> options,
         CancellationToken ct)
     {
@@ -84,15 +87,8 @@ public static class ExpeditionMapEndpoints
         }
 
         var features = new List<GeoFeature>();
-        if (camp.Geom is not null)
-        {
-            features.Add(GeoFeature.Of(camp.Geom, new Dictionary<string, object?>
-            {
-                ["kind"] = "area",
-                ["id"] = camp.Id,
-                ["name"] = camp.Name,
-            }));
-        }
+        var campPoints = await points.ForCampsAsync(ctx, [DrawnRecord.Of(camp)], ct);
+        AddDrawn(features, campPoints.Shown(camp.Id, camp.Geom), "area", camp.Id, camp.Name);
 
         // The member trips out of the trips this caller may read. The camp's readability has
         // already been decided above, so this narrowing discloses nothing about the camp — it is
@@ -104,7 +100,7 @@ public static class ExpeditionMapEndpoints
         var trips = await db.TripLogs.AsNoTracking()
             .VisibleTo(ctx, AccessDomain.TripLogs)
             .Where(x => memberTripIds.Contains(x.Id))
-            .Select(x => new { x.Id, x.Title, x.Geom })
+            .Select(x => new { x.Id, x.Title, x.OwnerUserId, x.Geom })
             .OrderBy(x => x.Id)
             .ToListAsync(ct);
 
@@ -112,20 +108,40 @@ public static class ExpeditionMapEndpoints
         // this map deliberately rather than by omission: this map answers where the camp's work
         // happened, and a car park at the foot of the hill is not where the work happened. It
         // would also crowd the one thing the map is for. A reader who wants it reads the trip.
-        foreach (var trip in trips.Where(x => x.Geom is not null))
+        var tripPoints = await points.ForTripsAsync(
+            ctx,
+            [.. trips.Select(x => new DrawnRecord(x.Id, x.OwnerUserId, DrawnPointProtection.HoldsPoint(x.Geom)))],
+            ct);
+        foreach (var trip in trips)
         {
-            features.Add(GeoFeature.Of(trip.Geom!, new Dictionary<string, object?>
-            {
-                ["kind"] = "trip",
-                ["id"] = trip.Id,
-                ["name"] = trip.Title,
-            }));
+            AddDrawn(features, tripPoints.Shown(trip.Id, trip.Geom), "trip", trip.Id, trip.Title);
         }
 
         var (entrances, truncated) = await EntrancePointsAsync(
             db, protection, ctx, [.. trips.Select(x => x.Id)], options.Value.MaxPoints, ct);
         features.AddRange(entrances);
         return TypedResults.Ok(new ExpeditionMapDto("FeatureCollection", features, truncated));
+    }
+
+    /// <summary>
+    /// One shape somebody drew, as this caller is shown it: marked where its point stands on the
+    /// protection grid instead of where it was drawn, and nothing where there is no shape.
+    /// </summary>
+    private static void AddDrawn(
+        List<GeoFeature> features, (Geometry? Shape, bool Approximate) drawn, string kind, Guid id, string? name)
+    {
+        if (drawn.Shape is null)
+        {
+            return;
+        }
+
+        var properties = new Dictionary<string, object?> { ["kind"] = kind, ["id"] = id, ["name"] = name };
+        if (drawn.Approximate)
+        {
+            properties["approximate"] = true;
+        }
+
+        features.Add(GeoFeature.Of(drawn.Shape, properties));
     }
 
     /// <summary>

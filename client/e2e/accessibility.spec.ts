@@ -527,13 +527,66 @@ test('turning higher contrast on draws a field outline in the readable grey', as
   expect(await outline()).toBe('rgb(140, 140, 140)');
 });
 
+/** The words the ordinary look promises to draw dark enough to read, by the classes that draw them. */
+const WORDS_THAT_SAY_SOMETHING = [
+  '.ant-select-placeholder',
+  '.ant-tag',
+  '.ant-typography-secondary',
+  '.ant-statistic-title',
+  '.ant-descriptions-item-label',
+  '.ant-empty-description',
+  '.ant-table-placeholder',
+  '.ant-btn-color-dangerous:not(.ant-btn-variant-solid)',
+];
+
 /**
- * The one rule the scan leaves out, everywhere: colour contrast. The screens are drawn in the
- * component library's own colours, several of which read below the 4.5:1 (text) and 3:1 (field
- * outline) the rule asks for — the owner chose on 2026-10-18 to keep that look for now and to
- * postpone the contrast changes, which are kept aside to come back as an optional higher-contrast
- * appearance. Every other rule is still scanned on every screen in both themes; the keyboard focus
- * ring, the one colour kept from that work, is held at 3:1 by the theme's unit tests instead.
+ * The theme's unit tests hold the colours; this holds that they reach the page, in the ordinary look
+ * nobody has to switch on. Links and the brand colour used as text are not among them: in the
+ * ordinary look they are the component library's own, and only the higher-contrast one changes them.
+ */
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`words that say something, ${scheme} theme`, () => {
+    test.use({ colorScheme: scheme });
+    test('are drawn dark enough to read', async ({ page }) => {
+      await login(page);
+      const findings: string[] = [];
+      for (const [route, drawn] of [
+        ['/trip-logs', ['.ant-select-placeholder', '.ant-tag', '.ant-typography-secondary']],
+        ['/admin/notification-health', ['.ant-statistic-title', '.ant-descriptions-item-label']],
+      ] as const) {
+        await gotoRoute(page, route);
+        for (const selector of drawn) {
+          await expect(page.locator(selector).first()).toBeVisible({ timeout: 30_000 });
+        }
+        await settled(page);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+        await expect(page.locator('html')).toHaveAttribute('data-contrast', 'standard');
+        const scan = new AxeBuilder({ page }).withRules(['color-contrast']);
+        for (const selector of WORDS_THAT_SAY_SOMETHING) {
+          scan.include(selector);
+        }
+        const results = await scan.analyze();
+        expect(results.passes.flatMap((rule) => rule.nodes).length, `text was measured on ${route}`).toBeGreaterThan(0);
+        findings.push(
+          ...results.violations
+            .flatMap((violation) => violation.nodes)
+            // A link inside one of them keeps the link colour.
+            .filter((node) => !/^<a[\s>]/i.test(node.html))
+            .map((node) => `${route}: ${node.target.map(String).join(' ')}${shapeOf(node)}`),
+        );
+      }
+      expect(findings).toEqual([]);
+    });
+  });
+}
+
+/**
+ * The one rule the scan leaves out, everywhere: colour contrast. In the ordinary look links, the
+ * brand colour used as text and the outline of a field are the component library's own colours, and
+ * read below the 4.5:1 (text) and 3:1 (outline) the rule asks for; the higher-contrast appearance
+ * is there for whoever needs them darker. The words that say something are held on their own just
+ * above, and every pair of both looks by the theme's unit tests. Every other rule is still scanned
+ * on every screen in both themes.
  */
 const POSTPONED_RULES = ['color-contrast'];
 

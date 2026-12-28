@@ -7,6 +7,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
@@ -64,9 +65,11 @@ public static class TripMapEndpoints
     /// a map with nothing on it.
     ///
     /// <para>
-    /// The first two links are the trip's own statements and are served exactly to exactly the
-    /// readers of the trip, which is a decision taken elsewhere and pinned by its own test. The
-    /// third is not the trip's to give away: it is a cave's position, so it passes the two gates
+    /// The first two links are the trip's own statements. A line and an area are served as drawn to
+    /// every reader of the trip. A point follows the rule a cave's own point follows: a reader who
+    /// may not be told where the places the trip names are is shown it on the protection grid,
+    /// marked approximate, and the window is answered by where it is shown and never by where it
+    /// is stored. The third is not the trip's to give away: it is a cave's position, so it passes the two gates
     /// that govern a cave named on a trip, in that order — may this caller read the cave at all,
     /// and may this caller place it exactly — and then the same placement question is asked again
     /// of the entrance whose coordinate is actually being handed over. A cave that fails any of
@@ -104,6 +107,7 @@ public static class TripMapEndpoints
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         IOptions<MapOptions> mapOptions,
         CancellationToken ct)
     {
@@ -136,14 +140,13 @@ public static class TripMapEndpoints
             return TypedResults.Ok(new TripLogFeatureCollection("FeatureCollection", [], false, 0));
         }
 
-        var polygon = box.ToPolygon();
         var cap = mapOptions.Value.MaxPoints;
 
         // Every narrowing is composed into the visibility-filtered query rather than applied to
         // its results, so the counts below are counts of what this caller may read.
         var window = listing.Narrowed();
 
-        var found = await InWindowAsync(db, protection, ctx, window, polygon, cap, ct);
+        var found = await InWindowAsync(db, protection, points, ctx, window, box, cap, ct);
         return TypedResults.Ok(new TripLogFeatureCollection(
             "FeatureCollection", [.. found.Trips.SelectMany(ShapesOf)], found.Truncated, found.Unlocated));
     }
@@ -160,9 +163,10 @@ public static class TripMapEndpoints
     /// cell keeps every shape it has.
     /// </para>
     /// <para>
-    /// <b>A group is made of positions this caller was already going to be shown exactly.</b> The
-    /// grouping happens after the audience walk and after both gates on a cave's position, over the
-    /// very features the ungrouped answer would hold, so its number and its place say nothing that
+    /// <b>A group is made of positions as this caller is shown them.</b> The grouping happens after
+    /// the audience walk, after a drawn point has been put on the grid for a reader who is shown it
+    /// there, and after both gates on a cave's position, over the very features the ungrouped answer
+    /// would hold, so its number and its place say nothing that
     /// zooming in does not. A trip whose cave the caller may not place is in none of them: counted
     /// into a cell, it would place that cave to within one.
     /// </para>
@@ -181,6 +185,7 @@ public static class TripMapEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         IOptions<MapOptions> mapOptions,
         CancellationToken ct)
     {
@@ -224,7 +229,7 @@ public static class TripMapEndpoints
             .AsNoTracking();
 
         var found = await InWindowAsync(
-            db, protection, ctx, trips, box.ToPolygon(), mapOptions.Value.MaxPoints, ct);
+            db, protection, points, ctx, trips, box, mapOptions.Value.MaxPoints, ct);
         var effectiveZoom = Math.Clamp(zoom ?? MapOptions.HighestZoom, 0, MapOptions.HighestZoom);
         var features = effectiveZoom < mapOptions.Value.ClusterMaxZoom
             ? Grouped(found.Trips, MapSql.ClusterCellDegrees(effectiveZoom))
@@ -280,7 +285,7 @@ public static class TripMapEndpoints
         Guid Id,
         string Title,
         DateOnly TripDate,
-        IReadOnlyList<(Geometry Geom, string Kind)> Shapes,
+        IReadOnlyList<(Geometry Geom, string Kind, bool Approximate)> Shapes,
         DerivedTripPoint? Cave);
 
     /// <summary>The trips of one window, and what the answer has to say about the rest.</summary>
@@ -288,7 +293,7 @@ public static class TripMapEndpoints
 
     private static IEnumerable<GeoFeature> ShapesOf(TripOnMap trip)
     {
-        foreach (var (geom, kind) in trip.Shapes)
+        foreach (var (geom, kind, approximate) in trip.Shapes)
         {
             var props = new Dictionary<string, object?>
             {
@@ -303,6 +308,13 @@ public static class TripMapEndpoints
                 props["caveName"] = cave.CaveName;
             }
 
+            // Said only where it is true, as the cave layer says it: a point on the grid looks
+            // exactly like a point.
+            if (approximate)
+            {
+                props["approximate"] = true;
+            }
+
             yield return GeoFeature.Of(geom, props);
         }
     }
@@ -314,23 +326,40 @@ public static class TripMapEndpoints
     private static async Task<TripsInWindow> InWindowAsync(
         SilexGisDbContext db,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         AccessContext ctx,
         IQueryable<TripLog> window,
-        Polygon polygon,
+        Bbox box,
         int cap,
         CancellationToken ct)
     {
+        var polygon = box.ToPolygon();
+        var search = box.ToSearchPolygon(points.GridMeters);
+
         // Either position puts the trip in the window. A trip that states only where its party
         // meets is a trip somebody looking at a map wants to find — that is what the meeting
         // point is a column for — and a filter that asked about the sketch alone would leave
         // every such trip off the map with nothing to say it had been left off.
+        //
+        // The database is asked about the grid cells the window touches and not about the window:
+        // it knows the stored position, and a reader shown a point on the grid must not learn from
+        // which windows find it where in its cell it is.
         var stated = await window
-            .Where(x => (x.Geom != null && x.Geom.Intersects(polygon))
-                || (x.MeetingGeom != null && x.MeetingGeom.Intersects(polygon)))
+            .Where(x => (x.Geom != null && x.Geom.Intersects(search))
+                || (x.MeetingGeom != null && x.MeetingGeom.Intersects(search)))
             .OrderBy(x => x.Id)
             .Take(cap)
-            .Select(x => new { x.Id, x.Title, x.TripDate, x.Geom, x.MeetingGeom })
+            .Select(x => new { x.Id, x.Title, x.TripDate, x.OwnerUserId, x.Geom, x.MeetingGeom })
             .ToListAsync(ct);
+        var drawn = await points.ForTripsAsync(
+            ctx,
+            [
+                .. stated.Select(x => new DrawnRecord(
+                    x.Id,
+                    x.OwnerUserId,
+                    DrawnPointProtection.HoldsPoint(x.Geom) || DrawnPointProtection.HoldsPoint(x.MeetingGeom))),
+            ],
+            ct);
 
         // The trips with nothing of their own, over the whole window and deliberately not over
         // the viewport: a trip that turns out to have no position anywhere is in no viewport, so
@@ -345,8 +374,7 @@ public static class TripMapEndpoints
         // One feature per shape the trip states, each saying which it is, rather than one feature
         // carrying whichever happened to be there. The two mean different things — where the trip
         // went against where it starts — and a map that drew them as the same thing would put a
-        // car park where the reader read a cave. Both are served exactly, to exactly the readers
-        // of the trip, which the visibility filter above has already decided.
+        // car park where the reader read a cave.
         //
         // Each shape is measured against the window in its own right, because the row was matched
         // if either shape fell inside it: a trip that meets at a car park in this window and works
@@ -356,19 +384,17 @@ public static class TripMapEndpoints
         var trips = new List<TripOnMap>(stated.Count);
         foreach (var x in stated)
         {
-            var shapes = new List<(Geometry Geom, string Kind)>(2);
-            if (x.Geom is not null && x.Geom.Intersects(polygon))
+            var shapes = new List<(Geometry Geom, string Kind, bool Approximate)>(2);
+            foreach (var (stored, kind) in new[] { (x.Geom, "sketch"), (x.MeetingGeom, "meeting") })
             {
-                shapes.Add((x.Geom, "sketch"));
+                var (shown, approximate) = drawn.Shown(x.Id, stored);
+                if (shown is not null && shown.Intersects(polygon))
+                {
+                    shapes.Add((shown, kind, approximate));
+                }
             }
 
-            if (x.MeetingGeom is not null && x.MeetingGeom.Intersects(polygon))
-            {
-                shapes.Add((x.MeetingGeom, "meeting"));
-            }
-
-            // The database and this process each decide whether a shape touches the window, and a
-            // shape lying exactly on its edge is where the two could differ.
+            // The search looked wider than the window, so a trip it found may show nothing here.
             if (shapes.Count > 0)
             {
                 trips.Add(new TripOnMap(x.Id, x.Title, x.TripDate, shapes, null));
@@ -390,7 +416,7 @@ public static class TripMapEndpoints
                 continue; // located, just not here — the window's business, not this viewport's
             }
 
-            trips.Add(new TripOnMap(trip.Id, trip.Title, trip.TripDate, [(point.Geom, "cave")], point));
+            trips.Add(new TripOnMap(trip.Id, trip.Title, trip.TripDate, [(point.Geom, "cave", false)], point));
         }
 
         // Truncation is a count of trips and never of features: the cap is applied to rows, and

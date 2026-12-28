@@ -98,6 +98,7 @@ public static partial class TripLogEndpoints
         SilexGisDbContext db,
         IAccessService access,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         AccessContext ctx,
         UserContext user,
         IReadOnlyList<TripLog> trips,
@@ -211,11 +212,17 @@ public static partial class TripLogEndpoints
         // rule about who may see the plan.
         var readiness = await TripChecklistReads.ReadinessForAsync(db, ctx, trips, ct);
 
+        // Where this caller is shown the points somebody drew on these trips: as drawn, or on the
+        // protection grid. Lines and areas are as drawn for everybody who may read the trip.
+        var drawn = await points.ForTripsAsync(ctx, [.. trips.Select(DrawnRecord.Of)], ct);
+
         return [.. trips.Select(MapOne)];
 
         TripLogDto MapOne(TripLog trip)
         {
             var words = told[trip.Id];
+            var (sketch, sketchApproximate) = drawn.Shown(trip.Id, trip.Geom);
+            var (meeting, meetingApproximate) = drawn.Shown(trip.Id, trip.MeetingGeom);
             var named = caveLinks.Where(x => x.TripId == trip.Id).Select(x => x.FeatureId).ToList();
             return new TripLogDto(
                 trip.Id,
@@ -230,7 +237,7 @@ public static partial class TripLogEndpoints
                 trip.WeatherConditions,
                 trip.LocationText,
                 trip.OrganizingCavingGroupId,
-                trip.Geom is null ? null : GeoJsonGeometry.From(trip.Geom),
+                sketch is null ? null : GeoJsonGeometry.From(sketch),
                 [.. named.Where(disclosableCaves.Contains)],
                 // Everyone but the proposers, whatever job they did, so a role added to the
                 // vocabulary after this was written shows up as somebody who was there rather
@@ -263,12 +270,14 @@ public static partial class TripLogEndpoints
                 trip.CalloutState,
                 IsWatched(trip) ? lastSwept : null,
                 onTheTrip.Contains(trip.Id),
-                trip.MeetingGeom is null ? null : GeoJsonGeometry.From(trip.MeetingGeom),
+                meeting is null ? null : GeoJsonGeometry.From(meeting),
                 readiness.TryGetValue(trip.Id, out var settled)
                     ? new TripChecklistReadinessDto(
                         settled.ChecklistId, settled.Readiness.Ticked, settled.Readiness.Total)
                     : null,
-                attentions.GetValueOrDefault(trip.Id));
+                attentions.GetValueOrDefault(trip.Id),
+                sketchApproximate,
+                meetingApproximate);
         }
     }
 }

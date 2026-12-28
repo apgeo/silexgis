@@ -54,9 +54,10 @@ Typically:
 You can draw **where the party gathers** — a point, or the walk in to it — on the same kind
 of map as the trip's own sketch.
 
-> ⚠ **Read the warning beside it.** A meeting point is shown **exactly as placed** to
-> everybody who may read the trip. It is never approximated. A meeting point dropped by a
-> guarded entrance places that entrance for everybody invited.
+> ⚠ **Read the note beside it.** A meeting point is shown exactly to readers who may see exactly
+> where the trip's caves are, and **moved to a coarse grid** for everybody else, people you invite
+> included. Name the caves the trip goes to, and write the meeting place in words as well if
+> everybody has to find it. A way in drawn as a **line** is shown exactly as drawn.
 
 ### The checklist
 
@@ -179,8 +180,9 @@ for the whole club.
 
 A point, a line or an area for where the trip happened.
 
-> ⚠ Like the meeting point, a trip sketch is shown **exactly as drawn** to everyone who may
-> read the trip, whatever protection the caves it names carry.
+> ⚠ A **line** or an **area** is shown **exactly as drawn** to everyone who may read the trip,
+> whatever protection the caves it names carry. A **point** follows the caves, like the meeting
+> point.
 
 ## Stage 6 — Publish
 

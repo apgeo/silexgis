@@ -29,11 +29,12 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         TripLogWriteService writes,
         CancellationToken ct) =>
         CreateCoreAsync(
             TripCreationIntent.Report, request, http, db, access, accessAccessor, userAccessor,
-            protection, writes, ct);
+            protection, points, writes, ct);
 
     /// <summary>Creates a trip that has not happened yet.</summary>
     private static Task<Results<Created<TripLogDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreatePlanAsync(
@@ -44,11 +45,12 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         TripLogWriteService writes,
         CancellationToken ct) =>
         CreateCoreAsync(
             TripCreationIntent.Plan, request, http, db, access, accessAccessor, userAccessor,
-            protection, writes, ct);
+            protection, points, writes, ct);
 
     /// <summary>
     /// Creating a trip, whichever door it came through. The two doors differ in one thing and it
@@ -65,6 +67,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         TripLogWriteService writes,
         CancellationToken ct)
     {
@@ -87,7 +90,7 @@ public static partial class TripLogEndpoints
 
         await db.SaveChangesAsync(ct);
 
-        var items = await MapWithChildrenAsync(db, access, protection, ctx, user, [trip], ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx, user, [trip], ct);
         // The version the new row has, so the first edit needs no read in between; the Location
         // header already says which resource the tag belongs to.
         await Concurrency.EmitETagAsync(http, db, VersionedTable.TripLogs, trip.Id, ct);
@@ -139,6 +142,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         TripLogWriteService writes,
         CancellationToken ct)
     {
@@ -215,7 +219,7 @@ public static partial class TripLogEndpoints
         // The version this write produced: what the next write must carry, handed over here so
         // that a second save a moment later is not refused against a version only a read knew.
         await hold.AnswerAsync(ct);
-        var items = await MapWithChildrenAsync(db, access, protection, ctx, user, [trip], ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx, user, [trip], ct);
         return TypedResults.Ok(items[0]);
     }
 

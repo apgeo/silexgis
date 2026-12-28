@@ -14,6 +14,7 @@ using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Trips;
 using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Workers;
 using SilexGis.Infrastructure.Surveys;
@@ -88,6 +89,7 @@ public static class HistoryEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         IAppSettingsService settings,
         string? entityType,
         Guid? entityId,
@@ -208,6 +210,12 @@ public static class HistoryEndpoints
             db, ctx, parsed.Select(x => (x.Row.EntityType, x.Changes)), ct);
         var peopleHidden = !CaverDirectory.MayReadPeople(ctx);
 
+        // The points somebody drew on a trip or a camp are quoted here to whoever is shown them
+        // exactly on its page, and to nobody else. Asked of the record as though it holds one:
+        // the shape standing now may be a line drawn over the point an earlier change recorded.
+        var drawnPointsHidden = entityId is not { } subject
+            || await DrawnPointsHiddenAsync(db, points, ctx, entityType, subject, ct);
+
         // The answers a trip's or an event's own list would show this caller now, which is what its
         // timeline may repeat to somebody who does not run it.
         List<TripInvitation> invitations = mayWriteSubject || !parsed.Any(x => x.Row.EntityType == nameof(TripInvitation))
@@ -232,7 +240,7 @@ public static class HistoryEndpoints
             var (changes, redacted) = HistoryProtection.Redact(
                 r.Row.EntityType!, r.Changes, governingHidden, hidden.Contains,
                 unreadable.Contains, associationHidden, mayWriteSubject, peopleHidden,
-                id => !readableMembers.Contains(id), onTheList);
+                id => !readableMembers.Contains(id), onTheList, drawnPointsHidden);
 
             // People answer for themselves, so whoever wrote a change of an invitation is usually
             // the person it is about: where the invitation is withheld, so is the writer.
@@ -252,6 +260,39 @@ public static class HistoryEndpoints
         }).ToList();
 
         return TypedResults.Ok(new PagedResult<HistoryEventDto>(items, p, size, total));
+    }
+
+    /// <summary>
+    /// Whether the points drawn on the trip or camp a timeline is about are kept from the caller.
+    /// </summary>
+    private static async Task<bool> DrawnPointsHiddenAsync(
+        SilexGisDbContext db,
+        DrawnPointDisclosure points,
+        AccessContext ctx,
+        string? entityType,
+        Guid entityId,
+        CancellationToken ct)
+    {
+        if (!RouteEnums.TryParse<AttachedEntityType>(entityType, out var type))
+        {
+            return true;
+        }
+
+        switch (type)
+        {
+            case AttachedEntityType.TripLog:
+                var tripOwner = await db.TripLogs.AsNoTracking()
+                    .Where(x => x.Id == entityId).Select(x => x.OwnerUserId).FirstOrDefaultAsync(ct);
+                return (await points.ForTripsAsync(ctx, [new DrawnRecord(entityId, tripOwner, HoldsPoint: true)], ct))
+                    .AreCoarse(entityId);
+            case AttachedEntityType.Expedition:
+                var campOwner = await db.Expeditions.AsNoTracking()
+                    .Where(x => x.Id == entityId).Select(x => x.OwnerUserId).FirstOrDefaultAsync(ct);
+                return (await points.ForCampsAsync(ctx, [new DrawnRecord(entityId, campOwner, HoldsPoint: true)], ct))
+                    .AreCoarse(entityId);
+            default:
+                return true;
+        }
     }
 
     /// <summary>

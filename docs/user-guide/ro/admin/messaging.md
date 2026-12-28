@@ -73,6 +73,12 @@ este pornită anume**, o persoană nu le poate trimite în șir, iar cheltuiala 
 
 Stabilește plafonul având asta în minte și spune-i cui scrie anunțuri.
 
+**Alarmele despre o echipă întârziată nu intră sub această gardă.** De îndată ce este configurată o
+poartă SMS, ele se trimit prin mesaj text membrilor care și-au confirmat numărul și au ales mesajele
+text pentru ele — și cu comutatorul oprit, și într-o zi al cărei plafon s-a consumat. Fiecare costă
+bani, niciuna nu se scade din plafonul anunțurilor, iar pagina de trimitere arată separat cât au
+costat astăzi.
+
 ## Politica de autentificare
 
 Ce cere autentificarea — inclusiv ce metode de autentificare în doi pași oferă această instalare.
@@ -394,7 +400,7 @@ Cine este împuternicit poate scrie un rând unui grup de speologie. Vezi
 | Nimeni nu primește nimic | Este e-mailul *Activat*? Spune pagina *„scrise în jurnalul serverului"*? |
 | Unii primesc, alții nu | [Grila lor de notificări](../features/notifications.md) — un membru poate să fi oprit acel fel |
 | Mesajele se adună și nu pleacă niciodată | Cifra **cel mai vechi în așteptare** de pe pagina de trimitere și ce a spus capătul celălalt |
-| Mesajele text se opresc la mijlocul zilei | **Plafonul zilnic** — și amintește-ți că numără segmente |
+| Anunțurile nu mai pleacă prin mesaje text de la mijlocul zilei | **Plafonul zilnic** — și amintește-ți că numără segmente |
 | Cineva spune că un mesaj a numit o peșteră | Nu se poate. Mesajele nu numesc niciodată peșteri. Verifică dacă nu se referă la *pagina* la care a dus linkul |
 
 ---

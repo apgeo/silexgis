@@ -39,6 +39,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ISpreadsheetWriter sheets,
         IOptions<TripListOptions> listOptions,
         SurfaceFilters surfaceFilters,
@@ -94,7 +95,7 @@ public static partial class TripLogEndpoints
             rows = [.. rows.Take(limit)];
         }
 
-        var items = await MapWithChildrenAsync(db, access, protection, ctx, user, rows, ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx, user, rows, ct);
         var bytes = sheets.Write(
             TripLogExportWorkbook.SheetName,
             TripLogExportWorkbook.Rows(items, truncated, limit));
@@ -281,6 +282,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         int? page,
         int? pageSize,
         DateOnly? from,
@@ -366,7 +368,7 @@ public static partial class TripLogEndpoints
         var rows = await query.OrderBy(x => x.TripDate).ThenBy(x => x.Id)
             .Skip(Paging.Offset(p, size)).Take(size).ToListAsync(ct);
 
-        var items = await MapWithChildrenAsync(db, access, protection, ctx, user, rows, ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx, user, rows, ct);
         return TypedResults.Ok(new PagedResult<TripLogDto>(items, p, size, total));
     }
 
@@ -378,6 +380,7 @@ public static partial class TripLogEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -388,7 +391,7 @@ public static partial class TripLogEndpoints
             return ApiProblems.NotFound("trip_log.not_found");
         }
 
-        var items = await MapWithChildrenAsync(db, access, protection, ctx!, user!, [trip], ct);
+        var items = await MapWithChildrenAsync(db, access, protection, points, ctx!, user!, [trip], ct);
         await Concurrency.EmitETagAsync(http, db, VersionedTable.TripLogs, trip.Id, ct);
         return TypedResults.Ok(items[0]);
     }

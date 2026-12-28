@@ -256,7 +256,7 @@ function CalendarRecordTable({
       <Divider plain titlePlacement="start" style={{ margin: 0, borderColor: token.colorPrimary }}>
         <Typography.Text
           strong
-          style={{ color: token.colorPrimary }}
+          style={{ color: token.colorPrimaryText }}
           data-testid="calendar-today-line"
         >
           {t('calendar.todayLine', { date: parseTripDay(today).toLocaleDateString(language) })}
@@ -405,6 +405,7 @@ function CalendarRecordTable({
     t,
     toggle,
     token.colorPrimary,
+    token.colorPrimaryText,
     token.colorFillQuaternary,
     token.paddingXXS,
   ]);

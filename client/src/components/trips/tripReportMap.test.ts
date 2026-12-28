@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
-import type { MapLayerInfo, TripLogInfo } from '../../api/hooks.ts';
+import type { MapLayerInfo } from '../../api/hooks.ts';
 import { documentBasemap, tripReportMapContent, type CaveAsRead } from './tripReportMap.ts';
 
 const OPEN = '11111111-1111-1111-1111-111111111111';
@@ -12,11 +12,10 @@ const UNANSWERED = '55555555-5555-5555-5555-555555555555';
 const sketch = { type: 'LineString', coordinates: [[25.4, 45.5], [25.41, 45.51]] };
 const meeting = { type: 'Point', coordinates: [25.38, 45.47] };
 
-function trip(overrides: Partial<Pick<TripLogInfo, 'geom' | 'meetingGeom' | 'caveIds'>> = {}) {
-  return { geom: null, meetingGeom: null, caveIds: [], ...overrides } as Pick<
-    TripLogInfo,
-    'geom' | 'meetingGeom' | 'caveIds'
-  >;
+type TripAsRead = Parameters<typeof tripReportMapContent>[0];
+
+function trip(overrides: Partial<TripAsRead> = {}): TripAsRead {
+  return { geom: null, geomApproximate: false, meetingGeom: null, meetingGeomApproximate: false, caveIds: [], ...overrides };
 }
 
 function cave(overrides: Partial<CaveAsRead>): CaveAsRead {
@@ -43,6 +42,15 @@ describe('what a write-up’s map shows', () => {
     // picture rounds, shifts or rebuilds a position.
     expect(content?.shapes[0].geometry).toBe(sketch);
     expect(content?.shapes[1].geometry).toBe(meeting);
+  });
+
+  it('leaves out a point of the trip’s own that this reader is only shown approximately', () => {
+    const content = tripReportMapContent(
+      trip({ geom: sketch as never, meetingGeom: meeting as never, meetingGeomApproximate: true }),
+      new Map(),
+    );
+
+    expect(content?.shapes).toEqual([{ kind: 'sketch', geometry: sketch }]);
   });
 
   it('draws a cave the trip names where that cave’s own answer says it is, under its name', () => {

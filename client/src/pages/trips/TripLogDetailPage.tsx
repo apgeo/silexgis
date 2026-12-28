@@ -594,10 +594,9 @@ export default function TripLogDetailPage() {
                   >
                     {/* Where the party gathers, read-only here for the same reason the sketch is:
                         editing goes through the trip form. It carries the meeting point's own
-                        warning rather than the sketch's — this position is told exactly to
-                        everybody who may read the trip, which is wider than the set of people the
-                        trip will name its caves to, and this card is the only place a reader who
-                        cannot edit the trip is told so. */}
+                        note rather than the sketch's, and says when the point it draws is not the
+                        exact one: this card is the only place a reader who cannot edit the trip
+                        meets either. */}
                     <TripGeometryField
                       value={trip.meetingGeom}
                       readOnly
@@ -606,6 +605,7 @@ export default function TripLogDetailPage() {
                       testId="trip-meeting-geometry"
                       warningTitle={t('trips.meetingGeometryWarning')}
                       warningDetail={t('trips.meetingGeometryWarningDetail')}
+                      approximate={trip.meetingGeomApproximate}
                     />
                   </Card>
                 )}
@@ -624,6 +624,7 @@ export default function TripLogDetailPage() {
                       readOnly
                       active={activeTab === 'report'}
                       height={280}
+                      approximate={trip.geomApproximate}
                     />
                   </Card>
                 )}

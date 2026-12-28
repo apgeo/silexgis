@@ -297,10 +297,18 @@ export default function ExpeditionReportPage() {
         {camp.geom && (
           <Part title={t('expeditions.workingArea')}>
             <div className="trip-report-map">
-              <TripGeometryField value={camp.geom} readOnly height={280} testId="expedition-working-area" />
+              <TripGeometryField
+                value={camp.geom}
+                readOnly
+                height={280}
+                testId="expedition-working-area"
+                warningTitle={t('expeditions.workingAreaWarning')}
+                warningDetail={t('expeditions.workingAreaWarningDetail')}
+                approximate={camp.geomApproximate}
+              />
             </div>
-            {/* What the printer gets in its place. The working area is exact for everyone who
-                may read the camp, so writing its position down states nothing the map did not. */}
+            {/* What the printer gets in its place. The position written down is the one the
+                map above draws, approximate where that one is. */}
             {area && (
               <div className="trip-report-map-fallback" data-testid="expedition-report-area">
                 <Typography.Text>
@@ -321,7 +329,7 @@ export default function ExpeditionReportPage() {
               </div>
             )}
             <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-              {t('expeditions.workingAreaWarning')}
+              {t(camp.geomApproximate ? 'trips.pointApproximateDetail' : 'expeditions.workingAreaWarning')}
             </Typography.Paragraph>
           </Part>
         )}

@@ -92,7 +92,7 @@ describe('TestDataPage', () => {
       enabled: true,
       maxCaves: 20000,
       profiles: { small: profile, default: { ...profile, caves: { ...profile.caves, count: 500 } }, large: profile },
-      existing: { caves: 0, trips: 0, documents: 0 },
+      existing: { caves: 0, places: 0, trips: 0, gatherings: 0, people: 0, documents: 0, maps: 0, surveys: 0, other: 0 },
       runs: [run()],
       tables: [{ table: 'caves', role: 'generated', part: 'geography', note: 'every register field' }],
     };
@@ -135,7 +135,7 @@ describe('TestDataPage', () => {
 
   it('starts the chosen profile as edited, and asks before generating beside existing data', async () => {
     start
-      .mockRejectedValueOnce(new ApiError(409, 'testdata.existing_data_confirm_required', undefined, { existing: { caves: 3, trips: 1, documents: 0 } }))
+      .mockRejectedValueOnce(new ApiError(409, 'testdata.existing_data_confirm_required', undefined, { existing: { caves: 3, trips: 1, documents: 0, people: 12 } }))
       .mockResolvedValueOnce(run({ id: 'r2', status: 'queued' }));
     show();
 
@@ -148,7 +148,7 @@ describe('TestDataPage', () => {
     expect(start.mock.calls[0][0]).toMatchObject({ profile: { caves: { count: 7 } }, confirmAlongsideExistingData: false });
 
     // The refusal is a question, naming how much is already there.
-    expect(await screen.findByText(/already holds 3 caves, 1 trips and 0 documents/)).toBeTruthy();
+    expect(await screen.findByText(/content that no test-data run created: caves: 3; trips: 1; cavers and clubs: 12\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Generate anyway' }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
     expect(start.mock.calls[1][0]).toMatchObject({ confirmAlongsideExistingData: true });

@@ -66,6 +66,7 @@ beforeEach(async () => {
               oldestPendingAgeSeconds: null,
               paidMessagesToday: 0,
               dailyPaidMessageCap: 0,
+              paidAlarmMessagesToday: 0,
             },
             response: { status: 200 },
           }
@@ -117,7 +118,7 @@ describe('the health figures', () => {
       Promise.resolve(
         path.endsWith('/health')
           ? {
-              data: { counts: [], oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0 },
+              data: { counts: [], oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0, paidAlarmMessagesToday: 0 },
               response: { status: 200 },
             }
           : { data: { items: [], page: 1, pageSize: 25, totalItems: 0 }, response: { status: 200 } },
@@ -136,13 +137,35 @@ describe('messages that reached only the server log', () => {
       Promise.resolve(
         path.endsWith('/health')
           ? {
-              data: { counts, oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0 },
+              data: { counts, oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0, paidAlarmMessagesToday: 0 },
               response: { status: 200 },
             }
           : { data: { items, page: 1, pageSize: 25, totalItems: items.length }, response: { status: 200 } },
       ),
     );
   }
+
+  /**
+   * An installation that never agreed to pay for announcements still pays for the text of an
+   * overdue party, and this is where it finds out: beside the announcements' figure, not inside it.
+   */
+  it('shows what the overdue alarms cost apart from what the announcements did', async () => {
+    get.mockReset().mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith('/health')
+          ? {
+              data: { counts: [], oldestPendingAgeSeconds: null, paidMessagesToday: 2, dailyPaidMessageCap: 5, paidAlarmMessagesToday: 17 },
+              response: { status: 200 },
+            }
+          : { data: { items: [], page: 1, pageSize: 25, totalItems: 0 }, response: { status: 200 } },
+      ),
+    );
+    show();
+
+    const alarms = (await screen.findByText('Charged message segments today, overdue alarms')).closest('.ant-statistic');
+    await waitFor(() => expect(alarms?.textContent).toContain('17'));
+    expect(alarms?.textContent).not.toContain('19');
+  });
 
   it('says in words that nobody received them and points to the messaging settings', async () => {
     answer(
@@ -182,7 +205,7 @@ describe('the filter row', () => {
       Promise.resolve(
         path.endsWith('/health')
           ? {
-              data: { counts: [], oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0 },
+              data: { counts: [], oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0, paidAlarmMessagesToday: 0 },
               response: { status: 200 },
             }
           : { data: { items: [], page: 1, pageSize: 25, totalItems: 0 }, response: { status: 200 } },
@@ -200,7 +223,7 @@ describe('the filter row', () => {
       Promise.resolve(
         path.endsWith('/health')
           ? {
-              data: { counts: [], oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0 },
+              data: { counts: [], oldestPendingAgeSeconds: null, paidMessagesToday: 0, dailyPaidMessageCap: 0, paidAlarmMessagesToday: 0 },
               response: { status: 200 },
             }
           : { data: { items: [], page: 1, pageSize: 25, totalItems: 0 }, response: { status: 200 } },

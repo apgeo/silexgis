@@ -324,7 +324,8 @@ public sealed record AnnouncementSettings
     /// an installation opts into spending money rather than inheriting it.</b> While it is off the
     /// paid channels are not merely hidden: they are masked out of what the category can use at
     /// all, so no preference for one can be stored, none can be resolved, and no outbound copy on
-    /// one can be created.
+    /// one can be created. It does not speak for the overdue-party alarm, which neither waits for
+    /// this answer nor counts against the ceiling below.
     /// </summary>
     public bool PaidChannelsEnabled { get; init; }
 

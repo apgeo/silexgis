@@ -46,20 +46,28 @@ public sealed record NotificationDeliveryCountDto(
 /// outbound copies moments after the request that accepts it rather than inside it: money
 /// committed is money spent. It belongs here rather than on a page of its own — this is already
 /// where an operator comes to ask what is leaving the installation, and what it is costing is the
-/// same question. Zero on an installation that has not agreed to pay for messages, because there
-/// is then no charged copy of anything to count rather than a charged copy that was suppressed.
+/// same question. Zero on an installation that has not agreed to pay for announcements, because
+/// there is then no charged copy of one to count rather than a charged copy that was suppressed.
+/// Alarms about an overdue party are not in it: see <paramref name="PaidAlarmMessagesToday"/>.
 /// </param>
 /// <param name="DailyPaidMessageCap">
 /// What the amount above is refused past, in the same pieces. Shown beside it so the number means
 /// something: an amount with no ceiling next to it cannot tell an operator whether the next
 /// announcement will go.
 /// </param>
+/// <param name="PaidAlarmMessagesToday">
+/// What today's overdue-party alarms have cost on the channels that charge, in the same pieces.
+/// Apart from the amount above because nothing limits it: an alarm goes out wherever a gateway is
+/// configured, whether or not announcements may cost money and whatever the ceiling says, and it
+/// uses up none of theirs. It is here so that a cost nobody has to agree to is at least seen.
+/// </param>
 public sealed record NotificationHealthDto(
     IReadOnlyList<NotificationDeliveryCountDto> Counts,
     DateTimeOffset? OldestPendingCreatedAt,
     long? OldestPendingAgeSeconds,
     int PaidMessagesToday,
-    int DailyPaidMessageCap);
+    int DailyPaidMessageCap,
+    int PaidAlarmMessagesToday);
 
 /// <summary>
 /// One delivery, as the operator diagnosing it needs to see it.
@@ -213,7 +221,8 @@ public static class NotificationHealthEndpoints
             oldestPending,
             age,
             paidToday,
-            announcements.EffectiveDailyPaidMessageCap));
+            announcements.EffectiveDailyPaidMessageCap,
+            await PaidMessageBudget.AlarmsTodayAsync(db, channels, clock, ct)));
     }
 
     private static async Task<Results<Ok<PagedResult<NotificationDeliveryDto>>, UnauthorizedHttpResult, ProblemHttpResult>> ListAsync(

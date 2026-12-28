@@ -6,12 +6,14 @@ using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Expeditions;
 using SilexGis.Domain.Permissions;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Trips;
 
 namespace SilexGis.Api.Features.Expeditions;
 
@@ -92,6 +94,7 @@ public static class ExpeditionEndpoints
         DateOnly? to,
         string? search,
         string? state,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -154,7 +157,8 @@ public static class ExpeditionEndpoints
             .OrderByDescending(x => x.StartDate).ThenByDescending(x => x.Id)
             .Skip(Paging.Offset(p, size)).Take(size).ToListAsync(ct);
 
-        return TypedResults.Ok(new PagedResult<ExpeditionDto>([.. rows.Select(Map)], p, size, total));
+        var drawn = await points.ForCampsAsync(ctx, [.. rows.Select(DrawnRecord.Of)], ct);
+        return TypedResults.Ok(new PagedResult<ExpeditionDto>([.. rows.Select(x => Map(x, drawn))], p, size, total));
     }
 
     private static async Task<Results<Ok<ExpeditionDto>, ProblemHttpResult>> GetAsync(
@@ -163,6 +167,7 @@ public static class ExpeditionEndpoints
         SilexGisDbContext db,
         IAccessService access,
         IAccessContextAccessor accessAccessor,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -173,7 +178,7 @@ public static class ExpeditionEndpoints
         }
 
         await Concurrency.EmitETagAsync(http, db, VersionedTable.Expeditions, expedition.Id, ct);
-        return TypedResults.Ok(Map(expedition));
+        return TypedResults.Ok(Map(expedition, await points.ForCampsAsync(ctx, [DrawnRecord.Of(expedition)], ct)));
     }
 
     private static async Task<Results<Created<ExpeditionDto>, UnauthorizedHttpResult, ProblemHttpResult>> CreateAsync(
@@ -181,6 +186,7 @@ public static class ExpeditionEndpoints
         SilexGisDbContext db,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -201,11 +207,13 @@ public static class ExpeditionEndpoints
         }
 
         var expedition = new Expedition { Name = request.Name, OwnerUserId = user.UserId };
-        Apply(expedition, request);
+        Apply(expedition, request, points.GridMeters);
         db.Expeditions.Add(expedition);
         await db.SaveChangesAsync(ct);
 
-        return TypedResults.Created($"/api/v1/expeditions/{expedition.Id}", Map(expedition));
+        return TypedResults.Created(
+            $"/api/v1/expeditions/{expedition.Id}",
+            Map(expedition, await points.ForCampsAsync(ctx, [DrawnRecord.Of(expedition)], ct)));
     }
 
     private static async Task<Results<Ok<ExpeditionDto>, ProblemHttpResult>> UpdateAsync(
@@ -216,6 +224,7 @@ public static class ExpeditionEndpoints
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -242,7 +251,7 @@ public static class ExpeditionEndpoints
             return problem;
         }
 
-        Apply(expedition, request);
+        Apply(expedition, request, points.GridMeters);
 
         // Asked before the notice is queued, because queueing it is itself a change to the
         // context and would answer the question for it: a request that carries back exactly what
@@ -256,7 +265,7 @@ public static class ExpeditionEndpoints
 
         await db.SaveChangesAsync(ct);
         await hold.AnswerAsync(ct);
-        return TypedResults.Ok(Map(expedition));
+        return TypedResults.Ok(Map(expedition, await points.ForCampsAsync(ctx, [DrawnRecord.Of(expedition)], ct)));
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(
@@ -364,6 +373,7 @@ public static class ExpeditionEndpoints
         IAccessService access,
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
+        DrawnPointDisclosure points,
         CancellationToken ct)
     {
         var ctx = await accessAccessor.GetAsync(ct);
@@ -429,7 +439,7 @@ public static class ExpeditionEndpoints
         // Posted beside the expedition: the answer says whose version it carries, so it is filed
         // where the expedition's next write looks for it.
         await hold.AnswerAsync(ct, $"/api/v1/expeditions/{expedition.Id}");
-        return TypedResults.Ok(Map(expedition));
+        return TypedResults.Ok(Map(expedition, await points.ForCampsAsync(ctx, [DrawnRecord.Of(expedition)], ct)));
     }
 
     /// <summary>
@@ -809,7 +819,7 @@ public static class ExpeditionEndpoints
         return null;
     }
 
-    private static void Apply(Expedition expedition, ExpeditionWriteRequest request)
+    private static void Apply(Expedition expedition, ExpeditionWriteRequest request, double gridMeters)
     {
         expedition.Name = request.Name;
         expedition.Description = request.Description;
@@ -817,7 +827,12 @@ public static class ExpeditionEndpoints
         expedition.PublicNote = string.IsNullOrWhiteSpace(request.PublicNote) ? null : request.PublicNote.Trim();
         expedition.StartDate = request.StartDate;
         expedition.EndDate = DayRange.EndForStorage(request.StartDate, request.EndDate);
-        expedition.Geom = request.Geom?.ToGeometryOrNull();
+
+        // An editor who may not be told where a protected place is was shown a drawn point on the
+        // protection grid. What comes back unmoved stays the position that was drawn.
+        expedition.Geom = DrawnPointProtection.KeepExact(
+            expedition.Geom, request.Geom?.ToGeometryOrNull(), gridMeters);
+
         expedition.CavingGroupId = request.CavingGroupId;
         expedition.Visibility = request.Visibility;
     }
@@ -826,21 +841,28 @@ public static class ExpeditionEndpoints
     /// The camp as every reading of it gives it. Shared with the camp's own write-up, which states
     /// only what a reading already produced rather than going to the row a second time.
     /// </summary>
-    internal static ExpeditionDto Map(Expedition expedition) => new()
+    /// <param name="expedition">The camp.</param>
+    /// <param name="drawn">Whether the point it may have drawn is shown to this reader exactly.</param>
+    internal static ExpeditionDto Map(Expedition expedition, DrawnPoints drawn)
     {
-        Id = expedition.Id,
-        Name = expedition.Name,
-        Description = expedition.Description,
-        PublicNote = expedition.PublicNote,
-        StartDate = expedition.StartDate,
-        EndDate = expedition.EndDate,
-        Geom = expedition.Geom is null ? null : GeoJsonGeometry.From(expedition.Geom),
-        OwnerUserId = expedition.OwnerUserId,
-        CavingGroupId = expedition.CavingGroupId,
-        Visibility = expedition.Visibility,
-        State = expedition.State,
-        PublishedAt = expedition.PublishedAt,
-        CreatedAt = expedition.CreatedAt,
-        UpdatedAt = expedition.UpdatedAt,
-    };
+        var (area, approximate) = drawn.Shown(expedition.Id, expedition.Geom);
+        return new ExpeditionDto
+        {
+            Id = expedition.Id,
+            Name = expedition.Name,
+            Description = expedition.Description,
+            PublicNote = expedition.PublicNote,
+            StartDate = expedition.StartDate,
+            EndDate = expedition.EndDate,
+            Geom = area is null ? null : GeoJsonGeometry.From(area),
+            GeomApproximate = approximate,
+            OwnerUserId = expedition.OwnerUserId,
+            CavingGroupId = expedition.CavingGroupId,
+            Visibility = expedition.Visibility,
+            State = expedition.State,
+            PublishedAt = expedition.PublishedAt,
+            CreatedAt = expedition.CreatedAt,
+            UpdatedAt = expedition.UpdatedAt,
+        };
+    }
 }

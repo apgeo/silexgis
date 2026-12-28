@@ -374,17 +374,17 @@ internal static class TripReportDocument
     /// The trip's own sketch, written down rather than drawn.
     /// </summary>
     /// <remarks>
-    /// Nothing here draws a map, and this states no position the screen withheld: a trip's own
-    /// geometry is exact for everybody who may read the trip, unlike a cave's, which is why it
-    /// may be written out as it stands. The caves it names are still only the ones this reader
-    /// may place, and none of their coordinates is ever resolved. What the shape discloses
-    /// travels with the shape rather than beside it, so no layout can print the position and
-    /// leave the warning out.
+    /// Nothing here draws a map, and this states no position the screen withheld: the shape is the
+    /// one the trip's own answer carries, so a point this reader may only be shown approximately
+    /// arrived approximate and is printed saying so. The caves the trip names are still only the
+    /// ones this reader may place, and none of their coordinates is ever resolved. What the shape
+    /// discloses travels with the shape rather than beside it, so no layout can print the position
+    /// and leave the sentence out.
     /// </remarks>
     private static string? Sketch(TripLogDto trip, WriteUpWording wording)
     {
         return trip.Geom?.ToGeometryOrNull() is { IsEmpty: false } shape
-            ? wording.Position(shape, wording.SketchWarning)
+            ? wording.Position(shape, trip.GeomApproximate ? wording.ApproximateWarning : wording.SketchWarning)
             : null;
     }
 
@@ -392,16 +392,15 @@ internal static class TripReportDocument
     /// Where the party gathers, written down rather than drawn.
     /// </summary>
     /// <remarks>
-    /// Read out of the same reading the sketch above is, and carrying the same warning welded to
-    /// the same value, because it is the same bargain: a meeting point is exact for everybody who
-    /// may read the trip. It is the one that is worth saying twice — a meeting point stands where
-    /// people actually park, which can be a few hundred metres from an entrance the reader of
-    /// this very document was not told the trip names.
+    /// Read out of the same reading the sketch above is, with its sentence welded to the same value.
+    /// A meeting point stands where people actually park, which can be a few hundred metres from an
+    /// entrance the reader of this very document was not told the trip names, so it is coarse here
+    /// for exactly the readers it is coarse for on the screen.
     /// </remarks>
     private static string? Meeting(TripLogDto trip, WriteUpWording wording)
     {
         return trip.MeetingGeom?.ToGeometryOrNull() is { IsEmpty: false } shape
-            ? wording.Position(shape, wording.MeetingWarning)
+            ? wording.Position(shape, trip.MeetingGeomApproximate ? wording.ApproximateWarning : wording.MeetingWarning)
             : null;
     }
 

@@ -209,6 +209,10 @@ public class TripSoftDeleteGuardTests
                 (1, "a rule on a deleted trip is still judged against that trip's owner and audience"),
             ["server/src/SilexGis.Infrastructure/Trips/TripLogWriteService.cs"] =
                 (1, "removing a trip for good removes its place in a camp"),
+            ["server/src/SilexGis.Infrastructure/Trips/DrawnPointDisclosure.cs"] =
+                (1, "which places a camp's trips name, deciding who is shown a point marking the camp exactly: "
+                    + "the camp worked where a deleted trip went all the same, and deleting it must not "
+                    + "hand the position over"),
             ["server/src/SilexGis.Infrastructure/Trips/TripTypeWriteService.cs"] =
                 (1, "a purpose a deleted trip names is still in use"),
             ["server/src/SilexGis.Infrastructure/Permissions/CaveDeniedDocuments.cs"] =
@@ -222,9 +226,6 @@ public class TripSoftDeleteGuardTests
                     + "the decision being looked at again. Its one statement reads past the filter because a "
                     + "deleted trip can be put back with the file still on it, and a report since taken off "
                     + "the log, which the same filter hides, may be in a file made before it was"),
-            ["server/src/SilexGis.Infrastructure/TestData/TestDataService.cs"] =
-                (1, "counting the trips no test-data run created, before a run beside them is confirmed: a "
-                    + "deleted trip is still somebody's data the database holds"),
             ["server/src/SilexGis.Infrastructure/TestData/TestDataActivityRemoval.cs"] =
                 (1, "removing a test-data run's trips: a generated trip somebody has since deleted is still the run's to take back"),
             ["server/src/SilexGis.Infrastructure/Jobs/TripPurgeHandler.cs"] =

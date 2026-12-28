@@ -90,9 +90,9 @@ public static class TestDataCommand
                 return 3;
             case TestDataStartOutcome.ExistingDataNeedsConfirmation:
                 logger.LogError(
-                    "The database holds {Caves} caves, {Trips} trips and {Documents} documents no run created; "
-                    + "add --alongside-existing-data to generate beside them",
-                    result.Existing.Caves, result.Existing.Trips, result.Existing.Documents);
+                    "The database holds content no run created ({Existing}); "
+                    + "add --alongside-existing-data to generate beside it",
+                    result.Existing.Describe());
                 return 3;
         }
 

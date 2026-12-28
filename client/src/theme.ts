@@ -25,12 +25,12 @@ export const themeConfig: ThemeConfig = {
 };
 
 /**
- * The keyboard focus ring in the dark theme. Everything else in both themes is antd's own
- * derivation from the brand colour; this one value is replaced because the dark algorithm darkens
- * the brand teal to nearly the page colour, and the ring antd draws from it (on every button,
- * tab, checkbox and link it focuses, and the rings this application draws itself) stood out from
- * the dark page at 1.2:1, i.e. was not there. It is seen only while moving through the screen with
- * the keyboard.
+ * The keyboard focus ring in the dark theme. Besides the readable text below, everything in both
+ * themes is antd's own derivation from the brand colour; this value is replaced because the dark
+ * algorithm darkens the brand teal to nearly the page colour, and the ring antd draws from it (on
+ * every button, tab, checkbox and link it focuses, and the rings this application draws itself)
+ * stood out from the dark page at 1.2:1, i.e. was not there. It is seen only while moving through
+ * the screen with the keyboard.
  *
  * antd also fills a slider's track, handle and passed mark dots from this token, so those are given
  * back the colour the dark algorithm derives for them, and the slider looks as it always did. Two
@@ -41,36 +41,34 @@ export const themeConfig: ThemeConfig = {
 const DARK_FOCUS_RING = '#3fa8a8';
 const DARK_DERIVED_PRIMARY_BORDER = '#142b2b';
 
-const darkFocusRing: ThemeConfig = {
-  token: { colorPrimaryBorder: DARK_FOCUS_RING },
-  components: {
-    Slider: {
-      trackBg: DARK_DERIVED_PRIMARY_BORDER,
-      handleColor: DARK_DERIVED_PRIMARY_BORDER,
-      dotActiveBorderColor: DARK_DERIVED_PRIMARY_BORDER,
-    },
-  },
-};
+/**
+ * Words that say something are read at 4.5:1 or better in the ordinary look too, light and dark:
+ * the hint inside an empty field, an empty list saying so, the label beside a value, the title over
+ * a figure, a line of secondary text, the name on a coloured tag, a red button that is only words.
+ * antd draws all of them in the greys and mid-tones it also uses for decoration, at 1.8:1 to 3.4:1.
+ *
+ * Only what is text is replaced. `colorTextTertiary` and `colorTextDisabled` themselves stay antd's,
+ * because icons, separators and controls that cannot be used are drawn from them, and those are
+ * meant to stand back; so the tokens antd derives from them for text are set instead, and a
+ * component that reads the decorative one for a label or a message is given its own.
+ */
+const LIGHT_QUIET_TEXT = 'rgba(0, 0, 0, 0.56)';
+const DARK_QUIET_TEXT = 'rgba(255, 255, 255, 0.5)';
+
+/** Red as text, with its hover and pressed shades: the stylesheet gives these to a red button that is not filled. */
+const lightErrorText = {
+  colorErrorText: '#cf1322',
+  colorErrorTextHover: '#a8071a',
+  colorErrorTextActive: '#820014',
+} as const;
+
+const darkErrorText = {
+  colorErrorText: '#ff7875',
+  colorErrorTextHover: '#ffa39e',
+  colorErrorTextActive: '#f06a68',
+} as const;
 
 /**
- * The optional "Higher contrast" appearance: token overrides that bring text and controls up to
- * readable contrast — 4.5:1 for text, 3:1 for the outline of a control and for the focus ring —
- * against the page and against the raised surfaces (dialogs, menus) it sits on. Off by default;
- * the person turns it on in the accessibility settings, and it travels with the account.
- *
- * antd's own defaults miss these in several places, and two of the misses come from the brand
- * colour rather than from antd: the palette generated from a teal this dark has a grey-green as
- * its lightest step, which antd puts behind the selected row of every menu, list and picker — so
- * the selected page in the navigation reads at 2.7:1 — and the dark algorithm darkens the brand
- * colour further. The seed stays the brand colour in both modes; only derived values are
- * replaced, and where a value is itself a seed (link, error) it is chosen so that what the
- * algorithm makes of it lands where it must.
- *
- * Each mode has its own set because the two fail in different places: the darker amber that
- * rescues warning text on the light page is exactly the one that fails on the dark page.
- * `theme.test.ts` recomputes every ratio from the tokens antd derives, so a change here that
- * drops a pair below its threshold fails there rather than on somebody's screen.
- *
  * A coloured tag writes its words in the seventh step of its colour's palette on the first step;
  * for the warm and green palettes that is under 4.5:1 on the light theme (green 3.4, gold 2.8,
  * yellow 2.1), and for two cool ones on the dark theme. The words take the first darker (light
@@ -88,6 +86,7 @@ const lightTagText = {
   cyan7: '#006d75',
   colorSuccess: '#237804',
   colorWarning: '#874d00',
+  colorError: '#cf1322',
   colorInfo: '#0958d9',
 } satisfies NonNullable<ThemeConfig['components']>['Tag'];
 
@@ -98,13 +97,66 @@ const darkTagText = {
   colorInfo: '#69b1ff',
 } satisfies NonNullable<ThemeConfig['components']>['Tag'];
 
+/** What the ordinary look and the higher-contrast one both set, for one theme. */
+function quietText(
+  colour: string,
+  errorText: typeof lightErrorText | typeof darkErrorText,
+  tag: NonNullable<ThemeConfig['components']>['Tag'],
+): { token: NonNullable<ThemeConfig['token']>; components: NonNullable<ThemeConfig['components']> } {
+  return {
+    token: { colorTextDescription: colour, colorTextPlaceholder: colour, ...errorText },
+    components: {
+      Descriptions: { labelColor: colour },
+      // An empty table says so in the disabled grey; it is a message, not a disabled control.
+      Table: { colorTextDisabled: colour },
+      Tag: tag,
+    },
+  };
+}
+
+const lightQuiet = quietText(LIGHT_QUIET_TEXT, lightErrorText, lightTagText);
+const darkQuiet = quietText(DARK_QUIET_TEXT, darkErrorText, darkTagText);
+
+/** The ordinary dark look: its readable text, and the keyboard focus ring. */
+const darkStandard: ThemeConfig = {
+  token: { ...darkQuiet.token, colorPrimaryBorder: DARK_FOCUS_RING },
+  components: {
+    ...darkQuiet.components,
+    Slider: {
+      trackBg: DARK_DERIVED_PRIMARY_BORDER,
+      handleColor: DARK_DERIVED_PRIMARY_BORDER,
+      dotActiveBorderColor: DARK_DERIVED_PRIMARY_BORDER,
+    },
+  },
+};
+
+/**
+ * The optional "Higher contrast" appearance: on top of the readable text above, token overrides
+ * that bring the rest of the text and the controls up to readable contrast — 4.5:1 for text, 3:1
+ * for the outline of a control and for the focus ring — against the page and against the raised
+ * surfaces (dialogs, menus) it sits on. Off by default; the person turns it on in the accessibility
+ * settings, and it travels with the account.
+ *
+ * antd's own defaults miss these in several places, and two of the misses come from the brand
+ * colour rather than from antd: the palette generated from a teal this dark has a grey-green as
+ * its lightest step, which antd puts behind the selected row of every menu, list and picker — so
+ * the selected page in the navigation reads at 2.7:1 — and the dark algorithm darkens the brand
+ * colour further. The seed stays the brand colour in both modes; only derived values are
+ * replaced, and where a value is itself a seed (link, error) it is chosen so that what the
+ * algorithm makes of it lands where it must.
+ *
+ * Each mode has its own set because the two fail in different places: the darker amber that
+ * rescues warning text on the light page is exactly the one that fails on the dark page.
+ * `theme.test.ts` recomputes every ratio from the tokens antd derives, so a change here that
+ * drops a pair below its threshold fails there rather than on somebody's screen.
+ */
 const lightContrast: ThemeConfig = {
   token: {
+    ...lightQuiet.token,
     colorPrimaryBg: '#e3efee',
     colorPrimaryBgHover: '#cde3e1',
     colorLink: '#0958d9',
-    colorTextTertiary: 'rgba(0, 0, 0, 0.56)',
-    colorTextPlaceholder: 'rgba(0, 0, 0, 0.54)',
+    colorTextTertiary: LIGHT_QUIET_TEXT,
     colorError: '#d32f2f',
     colorWarningText: '#874d00',
     colorSuccessText: '#237804',
@@ -112,11 +164,7 @@ const lightContrast: ThemeConfig = {
     // The outline is all that marks out an empty field or a default button.
     colorBorder: '#8c8c8c',
   },
-  components: {
-    Tag: lightTagText,
-    // An empty table says so in the disabled grey (1.8:1); it is a message, not a disabled control.
-    Table: { colorTextDisabled: 'rgba(0, 0, 0, 0.56)' },
-  },
+  components: lightQuiet.components,
 };
 
 /**
@@ -134,23 +182,19 @@ export const DARK_PRIMARY_TEXT = { base: '#5cbdbd', hover: '#7fd0d0', active: '#
 
 const darkContrast: ThemeConfig = {
   token: {
+    ...darkQuiet.token,
     colorPrimaryBorder: '#3fa8a8',
     colorPrimaryText: DARK_PRIMARY_TEXT.base,
     colorPrimaryTextHover: DARK_PRIMARY_TEXT.hover,
     colorPrimaryTextActive: DARK_PRIMARY_TEXT.active,
     colorLink: '#69b1ff',
-    colorTextTertiary: 'rgba(255, 255, 255, 0.5)',
-    colorTextPlaceholder: 'rgba(255, 255, 255, 0.5)',
+    colorTextTertiary: DARK_QUIET_TEXT,
     colorError: '#f04040',
-    // As text — a danger button that is not filled, under the pointer and pressed too (the
-    // stylesheet points those at these): the derived shades read at 3.8:1 and 2.7:1 on the page.
-    colorErrorText: '#ff7875',
-    colorErrorTextHover: '#ffa39e',
-    colorErrorTextActive: '#e86060',
     colorInfoText: '#69b1ff',
     colorBorder: '#6b6b6b',
   },
   components: {
+    ...darkQuiet.components,
     // The places antd draws the brand colour as text rather than as a fill. Where a component
     // has a token for that text it is set; where it reads the brand colour itself (a checked
     // radio button, the steps' icons, the active page's border) the brand colour is replaced for
@@ -183,8 +227,6 @@ const darkContrast: ThemeConfig = {
     // A default button's text turns brand-coloured under the pointer. The outlined and text-only
     // primary buttons cannot be reached from here — one token feeds both their text and the
     // solid primary button's fill — and are re-pointed in the stylesheet instead.
-    Tag: darkTagText,
-    Table: { colorTextDisabled: 'rgba(255, 255, 255, 0.5)' },
     Button: {
       defaultHoverColor: DARK_PRIMARY_TEXT.hover,
       defaultHoverBorderColor: DARK_PRIMARY_TEXT.hover,
@@ -271,14 +313,14 @@ export function resolveDark(preference: Appearance['theme']): boolean {
  * rather than after a round trip.
  *
  * The knobs are antd's own — the light/dark algorithms, the compact algorithm and the motion
- * token that turns component animation off — plus the token sets of the higher-contrast
- * appearance, which replace the standard look's single dark focus-ring override when chosen.
+ * token that turns component animation off — plus one set of overrides: the standard look's, which
+ * is its readable text and the dark focus ring, or the higher-contrast appearance's.
  */
 export function buildThemeConfig(appearance: Appearance): ThemeConfig {
   const dark = resolveDark(appearance.theme);
   const overrides: ThemeConfig = appearance.highContrast
     ? (dark ? darkContrast : lightContrast)
-    : (dark ? darkFocusRing : {});
+    : (dark ? darkStandard : lightQuiet);
   return {
     ...themeConfig,
     algorithm: [

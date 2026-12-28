@@ -29,7 +29,7 @@
 }
 
 .quick-filter-chips-empty:focus-visible {
-  outline: 2px solid var(--ant-color-primary, currentColor);
+  outline: 2px solid var(--ant-color-primary-border, currentColor);
   outline-offset: 2px;
 }
 

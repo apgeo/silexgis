@@ -63,8 +63,9 @@ The numbers are the `hotspots` section of the profile (`busyCaverTrips`, `busyTa
    (5,000) — and a language, and change the few fields shown, or the whole profile as text below
    them.
 2. To sign in as the generated accounts later, give them a password; it is kept only as a hash.
-3. Press **Generate**. If the installation already holds caves, trips or documents that no run made,
-   you are asked first: the generated data will sit beside them.
+3. Press **Generate**. If the installation already holds anything that no run made — a cave, a trip,
+   a club, a caver on the list, an event, a document, a map, a survey, a saved view — you are told how
+   much of each and asked first: the generated data will sit beside it.
 
 The run's row shows its progress and what it is doing now. Opened, it lists its notes — what it left
 out and why, for instance no terrain where the installation cannot build any — and, table by table,

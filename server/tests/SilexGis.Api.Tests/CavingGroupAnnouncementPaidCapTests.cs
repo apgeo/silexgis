@@ -368,32 +368,63 @@ public sealed class CavingGroupAnnouncementPaidCapTests : IAsyncLifetime, IDispo
     }
 
     [Fact]
-    public async Task An_overdue_party_nobody_has_been_told_about_yet_is_headroom_the_announcement_cannot_have()
+    public async Task Overdue_alarms_use_up_none_of_what_announcements_may_spend()
     {
         await StartAsync();
         await SpendAsync(0);
         await SetCeilingAsync(2);
 
-        // The overdue alarm is the second message here worth putting on a charging channel, and
-        // the day's spending is estimated from which categories could ever put one there rather
-        // than from a list somebody keeps — so the alarm counts against the same day's ceiling.
-        // Written down deliberately, because it is a coupling between two things that never
-        // mention each other: an automatic sweep raising an alarm about a party nobody has heard
-        // from, and a person being told the line they wrote to their club will not go out.
+        // Both halves of the day's figure: an alarm still waiting to be handed out, and one that
+        // already was and already cost more than the whole ceiling. Neither is an announcement,
+        // so neither is a reason to refuse one.
         await WaitingToBeRoutedAsync(NotificationCategory.TripCallout, count: 2);
+        await SpentOnAlarmsAsync(segments: 5);
 
-        var refused = await AnnounceAsync("The meet is on.");
+        using var admin = await OperatorClientAsync();
+        var health = await admin.GetFromJsonAsync<JsonElement>("/api/v1/admin/notifications/health");
+        health.GetProperty("paidMessagesToday").GetInt32().ShouldBe(0);
 
+        // Left out of the ceiling and not out of sight: what alarms cost has a figure of its own.
+        health.GetProperty("paidAlarmMessagesToday").GetInt32().ShouldBe(5);
+
+        (await AnnounceAsync("The meet is on.")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // And the half that says the ceiling is still there: the same amount spent on
+        // announcements does refuse the next one.
+        await SpendAsync(2);
+        using var other = await SecondSenderAsync();
+        var refused = await AnnounceAsAsync(other, "And so is the other one.");
         refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await refused.Content.ReadAsStringAsync());
         (await refused.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("code").GetString().ShouldBe("caving_group.announcement_paid_cap_reached");
+    }
 
-        // And the half that says the refusal was arithmetic about a shared ceiling rather than
-        // the fixture being unable to announce at all. The direction that must never hold is the
-        // other one — the ceiling is a brake on what a person composes and aims at a roster, and
-        // no count of announcements withholds an alarm about a party that is still out.
-        await SetCeilingAsync(20);
-        (await AnnounceAsync("The meet is on.")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    /// <summary>One alarm that left today on the charging channel, at that many pieces.</summary>
+    private async Task SpentOnAlarmsAsync(int segments)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        var alarm = new Notification
+        {
+            RecipientUserId = memberId,
+            Category = NotificationCategory.TripCallout,
+            TemplateKey = MessageTemplateCatalog.NotifyTripCalloutOverdue,
+            RoutedAt = DateTimeOffset.UtcNow,
+        };
+        db.Notifications.Add(alarm);
+        await db.SaveChangesAsync();
+        db.NotificationDeliveries.Add(new NotificationDelivery
+        {
+            NotificationId = alarm.Id,
+            RecipientUserId = memberId,
+            // The value the charging channel of these tests writes its rows under.
+            Channel = NotificationChannel.Email,
+            Status = NotificationDeliveryStatus.Sent,
+            CreatedAt = DateTimeOffset.UtcNow,
+            NotBefore = DateTimeOffset.UtcNow,
+            Segments = segments,
+        });
+        await db.SaveChangesAsync();
     }
 
     /// <summary>
