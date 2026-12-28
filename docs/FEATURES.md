@@ -918,9 +918,10 @@ feature and walkthroughs of whole jobs.
 - **Usable from the keyboard, in light or dark** — a skip link and named landmarks on every page, a
   map that takes focus and pans and zooms from the keyboard, the list of shortcuts behind **?**,
   list rows that open with Enter, and a picture's regions drawn and picked with the arrow keys. A
-  light theme, a dark one, or whichever the system uses, with a keyboard focus ring that stays
-  visible on both, and an optional **higher contrast** — darker text, visible field outlines and a
-  stronger focus ring — in either.
+  light theme, a dark one, or whichever the system uses, with hints, labels, empty-list messages and
+  coloured tags drawn dark enough to read and a keyboard focus ring that stays visible on both, and
+  an optional **higher contrast** — darker links and text, visible field outlines and a stronger
+  focus ring — in either.
 - **Looking after itself, and saying so** — background work that failed for a passing reason, a
   database restart or a timeout, is tried again by itself; a long import says how far it has got;
   and sweeps and backfills wait behind work somebody is waiting for. An error a signed-in person's
