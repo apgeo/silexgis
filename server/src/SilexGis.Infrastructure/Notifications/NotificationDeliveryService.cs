@@ -694,7 +694,7 @@ public sealed class NotificationDeliveryService(
     /// The channels that charge per message and that this installation has agreed to pay for.
     /// Read on every pass rather than held: it is an administrator's answer, it is cached for
     /// half a minute where it is stored, and a switch turned off has to start refusing without a
-    /// restart.
+    /// restart. The matrix leaves the overdue-party alarm out of this answer.
     /// </summary>
     private async ValueTask<NotificationChannelKind> PaidChannelsAllowedAsync(CancellationToken ct) =>
         (await settings.GetAnnouncementsAsync(ct)).PaidChannelsAllowed;

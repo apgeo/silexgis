@@ -139,6 +139,11 @@ presupune că cineva urmărește ceasul, iar e-mailul este un ghiont util.
 Notificarea de apel de urgență **nu poate fi oprită** și **nu este niciodată reținută pentru un
 rezumat zilnic** — *„o echipă întârziată nu este vestea nimănui dimineața."*
 
+Îți poate ajunge și ca **mesaj text**, dacă instalarea are o poartă SMS: confirmă-ți numărul, apoi
+pornește mesajele text pentru *O tură la care particip a întârziat* în
+[setările de notificări](notifications.md). Este oprit până atunci. Alarma pleacă prin mesaj text
+chiar și acolo unde clubul nu a acceptat să plătească pentru anunțuri.
+
 ---
 
 Înrudite: [Ture](trips.md) · [Notificări](notifications.md)

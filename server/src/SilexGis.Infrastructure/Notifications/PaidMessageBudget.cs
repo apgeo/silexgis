@@ -15,6 +15,13 @@ namespace SilexGis.Infrastructure.Notifications;
 /// </summary>
 /// <remarks>
 /// <para>
+/// Two amounts that never meet. The day's ceiling is a brake on what a person composes and aims at
+/// a roster, so everything measured against it leaves out the category exempt from it
+/// (<see cref="NotificationCategories.IsExemptFromPaidSwitch"/>): an alarm about a party that is
+/// still out neither uses up an announcement's allowance nor waits for one. What alarms cost is
+/// answered separately, so that an operator sees it although nothing limits it.
+/// </para>
+/// <para>
 /// One home for the question because two places ask it and must agree: the send that refuses to
 /// go past the day's ceiling, and the operator's view of how much of that ceiling is gone. A view
 /// counting differently from the guard is worse than no view — it would read as headroom on the
@@ -134,7 +141,7 @@ public static class PaidMessageBudget
         // same amount the row will be given when it is routed, so the number does not step up or
         // down as the rows appear.
         var waiting = await db.Notifications
-            .Where(n => n.RoutedAt == null && n.CreatedAt >= since && PaidCategories.Contains(n.Category))
+            .Where(n => n.RoutedAt == null && n.CreatedAt >= since && CountedCategories.Contains(n.Category))
             .SumAsync(
                 n => (int?)(n.SegmentsPerCopy > TextMessageSegments.Unrendered
                     ? n.SegmentsPerCopy
@@ -158,11 +165,39 @@ public static class PaidMessageBudget
 
     /// <summary>
     /// What today's charged messages on those channels have cost — the ledger of rows, pending
-    /// ones included, and the half of the day's cost that already exists.
+    /// ones included, and the half of the day's cost that already exists. Alarms are left out: a
+    /// row is counted unless its category is exempt, so a row in a category nobody thought about
+    /// counts rather than escaping.
     /// </summary>
-    public static async Task<int> SpentTodayAsync(
+    public static Task<int> SpentTodayAsync(
         SilexGisDbContext db,
         IReadOnlyList<NotificationChannel> paidChannels,
+        TimeProvider clock,
+        CancellationToken ct) =>
+        LedgerAsync(db, paidChannels, exempt: false, clock, ct);
+
+    /// <summary>
+    /// What today's overdue-party alarms have cost on the channels here that charge — an amount
+    /// nothing refuses against, reported so that it is not a surprise on the bill.
+    /// </summary>
+    /// <remarks>
+    /// Read over every charging channel that is wired, whatever the switch about announcements
+    /// says, because the alarm does not ask that switch. Only copies that exist are counted. An
+    /// alarm waiting to be routed has no known cost: most accounts have not asked to be texted
+    /// about it, so assuming the worst — right for a figure something is refused against — would
+    /// show spending that never happens.
+    /// </remarks>
+    public static Task<int> AlarmsTodayAsync(
+        SilexGisDbContext db,
+        NotificationChannels channels,
+        TimeProvider clock,
+        CancellationToken ct) =>
+        LedgerAsync(db, channels.PaidFor(NotificationChannelKinds.Paid), exempt: true, clock, ct);
+
+    private static async Task<int> LedgerAsync(
+        SilexGisDbContext db,
+        IReadOnlyList<NotificationChannel> paidChannels,
+        bool exempt,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -177,7 +212,9 @@ public static class PaidMessageBudget
         // Nullable because a day with no rows in it sums to nothing rather than to zero, and this
         // is asked on an idle installation far more often than on a busy one.
         return await db.NotificationDeliveries
-            .Where(d => paidChannels.Contains(d.Channel) && d.CreatedAt >= since)
+            .Where(d => paidChannels.Contains(d.Channel) && d.CreatedAt >= since
+                && db.Notifications.Any(n => n.Id == d.NotificationId
+                    && ExemptCategories.Contains(n.Category) == exempt))
             .SumAsync(d => (int?)d.Segments, ct) ?? 0;
     }
 
@@ -228,15 +265,20 @@ public static class PaidMessageBudget
     }
 
     /// <summary>
-    /// The categories that could ever put a message on a charging channel, read from the same
-    /// ceilings the routing does rather than named here, so a category given one later is counted
-    /// without this remembering to be edited.
+    /// The categories that could put a message on a charging channel at the ceiling's expense, read
+    /// from the same ceilings the routing does rather than named here, so a category given one later
+    /// is counted without this remembering to be edited. The exempt category is not among them.
     /// </summary>
-    private static readonly NotificationCategory[] PaidCategories =
+    private static readonly NotificationCategory[] CountedCategories =
         [.. NotificationCategories.All
             .Where(category =>
                 (NotificationCategories.Ceiling(category) & NotificationChannelKinds.Paid)
-                != NotificationChannelKind.None)];
+                    != NotificationChannelKind.None
+                && !NotificationCategories.IsExemptFromPaidSwitch(category))];
+
+    /// <summary>The categories whose messages the ceiling neither counts nor refuses.</summary>
+    private static readonly NotificationCategory[] ExemptCategories =
+        [.. NotificationCategories.All.Where(NotificationCategories.IsExemptFromPaidSwitch)];
 
     /// <summary>
     /// The start of the day the ceiling is counted over. UTC rather than anybody's local one,

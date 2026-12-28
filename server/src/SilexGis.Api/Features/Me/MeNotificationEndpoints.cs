@@ -278,15 +278,19 @@ public static class MeNotificationEndpoints
 
         // A channel that costs money is listed only once this installation has said it will pay
         // for it. Listing it and marking it unavailable would be a switch somebody could set and
-        // nothing would ever read.
+        // nothing would ever read. The overdue-party alarm does not wait for that answer, so its
+        // paid cell is listed as soon as there is a gateway instead — and not before, or every
+        // installation without one would show everybody a channel it never meant to have. Leaving
+        // the cell out loses nothing: a stored choice the save does not mention stays as it is.
         var paidChannelsAllowed = (await settings.GetAnnouncementsAsync(ct)).PaidChannelsAllowed;
+        var listed = NotificationChannelKinds.Everything
+            & ~(NotificationChannelKinds.Paid & ~(paidChannelsAllowed | configured));
 
         var categories = new List<NotificationCategoryDto>();
         foreach (var category in NotificationCategories.All)
         {
             var cells = NotificationChannelKinds
-                .Split(NotificationMatrix.Usable(
-                    category, NotificationChannelKinds.Everything, paidChannelsAllowed))
+                .Split(NotificationMatrix.Usable(category, listed, paidChannelsAllowed))
                 .Select(channel => new NotificationChannelDto(
                     channel,
                     Cell(category, channel),

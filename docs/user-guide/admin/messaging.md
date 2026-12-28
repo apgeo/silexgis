@@ -71,6 +71,11 @@ administrator sets and can see on the delivery page.
 
 Set the ceiling with that in mind, and tell whoever writes announcements.
 
+**Alarms about an overdue party are outside this guard.** Once a gateway is configured they are
+texted to the members who confirmed a number and chose text messages for them — with the switch
+off, and on a day whose ceiling is used up. Each one costs money, none of them counts against the
+announcements' ceiling, and the delivery page shows what they cost today on a line of its own.
+
 ## Sign-in policy
 
 What signing in requires — including which two-factor methods this installation offers.
@@ -356,7 +361,7 @@ Whoever is entrusted with it can write one line to a caving group. See
 | Nobody is getting anything | Is email *Enabled*? Does the page say *"written to the server log"*? |
 | Some people get it, some do not | Their own [notification grid](../features/notifications.md) — a member may have switched that kind off |
 | Messages queue and never leave | The **oldest waiting** figure on Message delivery, and what the far end said |
-| Texts stop partway through a day | The **daily ceiling** — and remember it counts segments |
+| Announcements stop being texted partway through a day | The **daily ceiling** — and remember it counts segments |
 | Somebody says a message named a cave | It cannot have. Messages never name caves. Check whether they mean the *page* they followed the link to |
 
 ---

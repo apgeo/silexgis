@@ -567,7 +567,9 @@ feature and walkthroughs of whole jobs.
   one person cannot send them in a stream, and a day's spending has a ceiling an administrator sets and
   can see on the delivery page. That ceiling counts the pieces a carrier splits a text message into
   rather than messages: one diacritic makes the same wording cost two of them, so a ceiling means half
-  as many messages to members who read Romanian as to members who read English.
+  as many messages to members who read Romanian as to members who read English. An alarm about an
+  overdue party is not an announcement: where a text gateway is set up it is texted to the members who
+  asked for that, whatever the switch and the ceiling say, and the delivery page shows its cost apart.
 - **A trip can say when its party is due back, and be told the party is out** — a plan records when
   the party expects to be out and the hour to raise the alarm if nobody has said so. A pass runs on
   a schedule; when that hour goes by with nothing said, everyone the trip concerns who may read it
