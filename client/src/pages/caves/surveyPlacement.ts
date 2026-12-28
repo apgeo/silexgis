@@ -51,7 +51,10 @@ export function useExactCaveOrigin(caveId: string): {
     ? undefined
     : exactOrigin
       ? undefined
-      : summary.permissions.canViewExactLocation !== true || entrance?.approximateLocation === true
+      : // Whether there is an entrance at all comes first: an account shown blurred positions is
+        // told the same as anybody else when there is none to blur.
+        entrance?.geom &&
+          (summary.permissions.canViewExactLocation !== true || entrance.approximateLocation === true)
         ? 'obfuscated'
         : 'noEntrance';
   return { exactOrigin, originProblem };
