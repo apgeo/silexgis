@@ -25,6 +25,9 @@ Feluri de a ajunge la tine: **În aplicație · E-mail · SMS.**
 > Un rezumat zilnic pentru ceva despre care **nu** ești anunțat prin poștă nu este ceva ce
 > poți cere din greșeală — grila nu te lasă.
 
+Un rezumat zilnic înșiră **cel mult cincizeci de noutăți**. Când au fost mai multe, ultimul rând
+spune câte și duce la [cutia ta poștală](#cutia-poștală), care le are pe toate.
+
 ## Despre ce poți fi anunțat
 
 | Eveniment | |

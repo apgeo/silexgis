@@ -25,6 +25,9 @@ Ways of reaching you: **In the app · Email · Text message.**
 > A daily summary of something you are **not** told about by mail is not a thing you can
 > accidentally ask for — the grid will not let you.
 
+A daily summary lists **fifty things at most**. When there were more, its last line says how many
+and leads to your [inbox](#the-inbox), which holds all of them.
+
 ## What you can be told about
 
 | Event | |

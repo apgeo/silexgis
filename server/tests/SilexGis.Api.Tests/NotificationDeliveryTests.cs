@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
+using SilexGis.Api.Common;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain;
 using SilexGis.Domain.Entities;
@@ -304,6 +305,118 @@ public sealed class NotificationDeliveryTests : IAsyncLifetime, IDisposable, ICl
         digest.Body.ShouldContain($"Notif caving group {suffix}");
         digest.Body.ShouldContain($"Notif caving group {suffix} second");
         (await DeliveriesAsync()).ShouldAllBe(d => d.Status == NotificationDeliveryStatus.Sent);
+    }
+
+    [Theory]
+    [InlineData("en", 53, "and 3 more")]
+    [InlineData("ro", 51, "și încă o noutate")]
+    [InlineData("ro", 55, "și încă 5 noutăți")]
+    [InlineData("ro", 70, "și încă 20 de noutăți")]
+    public async Task A_summary_with_more_than_it_lists_says_how_many_more_there_are(
+        string language, int events, string remainder)
+    {
+        await SetMailAsync("daily");
+        await SpeakAsync(language);
+        await QueueLinkedNotificationsAsync(events);
+        await DrainAsync();
+        factory.Messages.Clear();
+
+        await MakeDigestDueAsync();
+        await RunDigestAsync();
+
+        var body = MineSent().ShouldHaveSingleItem().Body;
+        body.Split('\n').Count(line => line.StartsWith("- ", StringComparison.Ordinal)).ShouldBe(50);
+        body.ShouldContain(remainder);
+        body.ShouldContain("/notifications", Case.Sensitive, "and where the rest can be read");
+        (await DeliveriesAsync()).ShouldAllBe(d => d.Status == NotificationDeliveryStatus.Sent);
+    }
+
+    [Fact]
+    public async Task A_summary_that_lists_everything_speaks_of_nothing_more()
+    {
+        await SetMailAsync("daily");
+        await SpeakAsync("en");
+        await QueueLinkedNotificationsAsync(50);
+        await DrainAsync();
+        factory.Messages.Clear();
+
+        await MakeDigestDueAsync();
+        await RunDigestAsync();
+
+        var body = MineSent().ShouldHaveSingleItem().Body;
+        body.Split('\n').Count(line => line.StartsWith("- ", StringComparison.Ordinal)).ShouldBe(50);
+        body.ShouldNotContain(" more");
+    }
+
+    /// <summary>
+    /// A summary carries one opt-out link, its own. Signing one for every event in it is work, and
+    /// a live credential, for a link nobody is shown.
+    /// </summary>
+    [Fact]
+    public async Task A_summary_signs_one_opt_out_link_however_many_events_it_lists()
+    {
+        await SetMailAsync("daily");
+        await QueueLinkedNotificationsAsync(4);
+        await DrainAsync();
+        await MakeDigestDueAsync();
+
+        CountingUnsubscribeTokens? tokens = null;
+        await using var counted = new SilexGisApiFactory(
+            connectionString,
+            new Dictionary<string, string?> { ["Auth:RateLimitPerMinute"] = "500" },
+            services =>
+            {
+                services.AddSingleton<TimeProvider>(clock);
+                services.AddSingleton<IUnsubscribeTokens>(sp => tokens = new CountingUnsubscribeTokens(
+                    ActivatorUtilities.CreateInstance<UnsubscribeTokenService>(sp)));
+            });
+        await using var scope = counted.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<NotificationDeliveryService>()
+            .RunDigestAsync(CancellationToken.None);
+
+        counted.Messages.LastTo(RecipientEmail).Body.ShouldContain("/unsubscribe?token=");
+        tokens.ShouldNotBeNull();
+        tokens.ForDigests.ShouldBe(1);
+        tokens.ForCategories.ShouldBe(0);
+    }
+
+    /// <summary>The real tokens, counted.</summary>
+    private sealed class CountingUnsubscribeTokens(IUnsubscribeTokens inner) : IUnsubscribeTokens
+    {
+        public int ForCategories { get; private set; }
+
+        public int ForDigests { get; private set; }
+
+        public string CreateForCategory(Guid userId, NotificationCategory category)
+        {
+            ForCategories++;
+            return inner.CreateForCategory(userId, category);
+        }
+
+        public string CreateForDigest(Guid userId)
+        {
+            ForDigests++;
+            return inner.CreateForDigest(userId);
+        }
+
+        public bool TryRead(string token, out UnsubscribeSubject subject) => inner.TryRead(token, out subject);
+    }
+
+    /// <summary>Sets the language the recipient is written to in.</summary>
+    private async Task SpeakAsync(string language)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+        await db.Users.Where(u => u.Id == recipientId)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.Locale, language));
+    }
+
+    private async Task QueueLinkedNotificationsAsync(int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            await QueueLinkedNotificationAsync($"/features/{Guid.NewGuid()}");
+        }
     }
 
     [Fact]
