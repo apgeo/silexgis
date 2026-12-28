@@ -247,8 +247,8 @@ poziție**. Așadar:
 
 - Cardul scanării, cifrele ei, scanarea de sine stătătoare și descărcarea norului procesat urmează
   **regulile obișnuite pentru fișierele topografice ale peșterii**.
-- **Unde se află scanarea** — plasarea ei, scanarea în scena 3D, traiectoria și linia centrală — cere dreptul de a
-  vedea **locația exactă** a peșterii, ca orice altă cale care ar dezvălui poziția unei peșteri
+- **Unde se află scanarea** — plasarea ei, scanarea în scena 3D, traiectoria și linia centrală —
+  și **imaginile ei în plan și în profil**, care arată la scară forma galeriei, cer dreptul de a vedea **locația exactă** a peșterii, ca orice altă cale care ar dezvălui poziția unei peșteri
   protejate.
 - Un **original care poartă el însuși coordonate reale** — un nor al cărui antet numește un sistem
   de coordonate sau o înregistrare cu jurnal de satelit — cere dreptul de locație exactă și pentru

@@ -417,6 +417,7 @@ public sealed class SurveyUploadMandeyeWorkerTests : IAsyncLifetime, IDisposable
         granted.GetProperty("pointCloud").GetProperty("hasCentreline").GetBoolean().ShouldBeTrue();
         (await reader.GetAsync($"/api/v1/files/{planFile}")).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await reader.GetAsync($"/api/v1/files/{profileFile}")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        granted.GetProperty("pointCloud").GetProperty("pictures").GetProperty("planUrl").GetString().ShouldNotBeNullOrEmpty();
 
         // Without it: the track, the session, the georeferenced export and the recording are
         // withheld whoever learns their ids; the tiles, in their own frame, stay readable.
@@ -435,13 +436,11 @@ public sealed class SurveyUploadMandeyeWorkerTests : IAsyncLifetime, IDisposable
         withheld.GetProperty("pointCloud").GetProperty("min").ValueKind.ShouldBe(JsonValueKind.Null);
         withheld.GetProperty("pointCloud").GetProperty("originShift").ValueKind.ShouldBe(JsonValueKind.Null);
         withheld.GetProperty("pointCloud").GetProperty("hasCentreline").GetBoolean().ShouldBeFalse();
-        // The plan and profile pictures are drawn in the scan's own frame, heights above its
-        // lowest point, and carry no coordinate: like the tiles, they stay readable.
-        (await reader.GetAsync($"/api/v1/files/{planFile}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await reader.GetAsync($"/api/v1/files/{profileFile}")).StatusCode.ShouldBe(HttpStatusCode.OK);
-        var pictures = withheld.GetProperty("pointCloud").GetProperty("pictures");
-        (await reader.GetAsync(pictures.GetProperty("planUrl").GetString())).StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await reader.GetAsync(pictures.GetProperty("profileUrl").GetString())).StatusCode.ShouldBe(HttpStatusCode.OK);
+        // The plan and profile pictures are the passage's shape to scale: neither their files nor
+        // the upload's own answer gives them.
+        (await reader.GetAsync($"/api/v1/files/{planFile}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await reader.GetAsync($"/api/v1/files/{profileFile}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        withheld.GetProperty("pointCloud").GetProperty("pictures").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]
@@ -515,7 +514,7 @@ public sealed class SurveyUploadMandeyeWorkerTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
-    public async Task The_plan_and_profile_pictures_are_drawn_from_the_export_and_its_centreline_and_shown_to_every_reader()
+    public async Task The_plan_and_profile_pictures_are_drawn_from_the_export_and_its_centreline_and_shown_on_the_upload()
     {
         worker.Answer = Hdmapping(exportPoints: 7, trajectoryText: WalkTrajectory());
         var caveId = await CreateCaveAsync(locationProtected: false);

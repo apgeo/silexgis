@@ -273,8 +273,8 @@ public sealed record SurveyUploadPointCloudCrsDto(int? HorizontalEpsg, int? Vert
 /// </param>
 /// <param name="Pictures">
 /// The plan and profile pictures the run drew, with signed addresses good for a session. They are
-/// drawn in the scan's own frame and carry no coordinate, like the tiles, so they go to everybody
-/// who may read the upload; null until a run has drawn them.
+/// drawn in the scan's own frame and carry no coordinate, but to scale they are the passage's shape,
+/// so they take the cave's exact location; null without it, and until a run has drawn them.
 /// </param>
 public sealed record SurveyUploadPointCloudDto(
     Guid ModelId,

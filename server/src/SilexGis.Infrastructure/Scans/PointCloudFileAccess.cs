@@ -15,9 +15,9 @@ namespace SilexGis.Infrastructure.Scans;
 /// thinned copy made from it, which keeps the coordinates and the header's records; so is every
 /// file of a raw recording that heard GNSS, and the cloud exported from it. Such a file is handed
 /// out only to a caller who may see the cave's exact location, and so, always, are the scanner's
-/// trajectory, the HDMapping session that holds it and the centreline drawn from it. The tiles are not
-/// covered: they are written in the cloud's own frame, and the shift that would place them is
-/// withheld on its own.
+/// trajectory, the HDMapping session that holds it, the centreline drawn from it, and the plan and
+/// profile pictures, which are the passage's measured shape. The tiles are not covered: they are
+/// written in the cloud's own frame, and the shift that would place them is withheld on its own.
 /// </summary>
 /// <remarks>
 /// Asked at the point where a file's bytes are decided, for whichever route names the file: the
@@ -48,21 +48,24 @@ public static class PointCloudFileAccess
             select new { artefact.SurveyUploadId, artefact.FileId, artefact.Kind })
             .ToListAsync(ct);
         // The scanner's path, the HDMapping session that holds it, and the centreline drawn from
-        // it are where the scanner went: a position whatever frame they are written in.
-        var track = artefacts.FirstOrDefault(a =>
+        // it are where the scanner went: a position whatever frame they are written in. The plan and
+        // profile pictures carry no coordinate, but a drawing to scale is the passage's shape, and the
+        // cave's other measured shapes are withheld without the exact location too.
+        var shape = artefacts.FirstOrDefault(a =>
             a.FileId == subject.File.Id
-            && a.Kind is ScanArtifactKind.Trajectory or ScanArtifactKind.HdmSession or ScanArtifactKind.Centreline);
+            && a.Kind is ScanArtifactKind.Trajectory or ScanArtifactKind.HdmSession or ScanArtifactKind.Centreline
+                or ScanArtifactKind.PlanImage or ScanArtifactKind.ProfileImage);
         var clouds = artefacts
             .Where(a => a.Kind is ScanArtifactKind.PointCloudLaz or ScanArtifactKind.PointCloudLazDisplay or ScanArtifactKind.RawRecording)
             .ToList();
-        if (track is not null)
+        if (shape is not null)
         {
-            var trackCave = await db.SurveyUploads.AsNoTracking()
-                .Where(u => u.Id == track.SurveyUploadId)
+            var shapeCave = await db.SurveyUploads.AsNoTracking()
+                .Where(u => u.Id == shape.SurveyUploadId)
                 .Select(u => (Guid?)u.CaveFeatureId)
                 .FirstOrDefaultAsync(ct);
-            return trackCave is null
-                || !(await new FeatureProtection(db, access).ExactViewIdsAsync(ctx, [trackCave.Value], ct)).Contains(trackCave.Value);
+            return shapeCave is null
+                || !(await new FeatureProtection(db, access).ExactViewIdsAsync(ctx, [shapeCave.Value], ct)).Contains(shapeCave.Value);
         }
 
         if (artefacts.Count == 0)

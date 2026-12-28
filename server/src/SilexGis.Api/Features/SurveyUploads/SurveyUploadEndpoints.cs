@@ -978,9 +978,9 @@ public static partial class SurveyUploadEndpoints
             && await db.ScanArtifacts.AsNoTracking()
                 .AnyAsync(a => a.SurveyUploadId == upload.Id && a.Kind == ScanArtifactKind.Centreline, ct);
 
-        // The pictures carry no coordinate — they are drawn in the scan's own frame, heights above
-        // its lowest point — so, like the tiles, they go to everybody who may read the upload.
-        var pictures = cloud?.Facts.Pictures is { } drawn
+        // The pictures carry no coordinate, but a plan and a profile to scale are the passage's shape:
+        // like the cave's other measured shapes, they take the exact location.
+        var pictures = exact && cloud?.Facts.Pictures is { } drawn
             ? await PicturesDtoAsync(db, tokens, upload.Id, drawn, ct)
             : null;
 

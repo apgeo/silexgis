@@ -230,8 +230,8 @@ the scan's own metres and carry no position**. So:
 - The scan card, its figures, the scan on its own, and the download of the processed cloud follow
   the **ordinary rules for the cave's survey files**.
 - **Where the scan is** — its placement, the scan in the 3D scene, the trajectory and the
-  centreline — needs the right
-  to see the cave's **exact location**, like every other path that would give a protected cave's
+  centreline — and its **plan and profile pictures**, which show the passage's shape to scale, need
+  the right to see the cave's **exact location**, like every other path that would give a protected cave's
   position away.
 - An **original that itself carries real coordinates** — a cloud whose header names a coordinate
   system, or a recording with a satellite log — needs the exact-location right to download as well.

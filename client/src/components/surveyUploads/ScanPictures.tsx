@@ -12,8 +12,8 @@ const SCAN_PICTURE_RAMP = ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'
 
 /**
  * A scan's top view and extended profile, as the run drew them, with a legend that says what the
- * colours are and how fine a pixel is. Drawn in the scan's own frame — heights above its lowest
- * point, no coordinate — so they are shown to whoever may read the card, like the tiles.
+ * colours are and how fine a pixel is. To scale they are the passage's shape, so the server sends
+ * them only to a reader who may see the cave's exact location.
  */
 export default function ScanPictures({ pictures }: { pictures: SurveyUploadPointCloudPictures }) {
   const { t, i18n } = useTranslation();
