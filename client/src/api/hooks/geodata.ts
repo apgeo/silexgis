@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, lastReadETag } from '../client.ts';
 import { uploadWithProgress, type UploadProgress } from '../uploadWithProgress.ts';
 import type { components } from '../schema';
-import { refreshAfterWrite, retryUnlessRefused, unwrap, unwrapVoid } from './shared.ts';
+import { retryUnlessRefused, unwrap, unwrapVoid } from './shared.ts';
 import type { EntranceFeatureCollection, GeofileListParams, RasterMapListParams } from './types.ts';
 import { queryKeys } from './queryKeys.ts';
 import type { GeofileSourceOptions } from './imports.ts';
@@ -30,7 +30,7 @@ export function useGeofiles(params: GeofileListParams, pollWhileImporting = fals
 
 function useInvalidateGeofiles() {
   const queryClient = useQueryClient();
-  return () => void refreshAfterWrite(queryClient, ['geofiles']);
+  return () => void queryClient.invalidateQueries({ queryKey: ['geofiles'] });
 }
 
 /** A file to send, and who to tell how much of it has gone up. */
@@ -136,7 +136,7 @@ export function useRasterMaps(params: RasterMapListParams, pollWhileProcessing =
 
 function useInvalidateRasterMaps() {
   const queryClient = useQueryClient();
-  return () => void refreshAfterWrite(queryClient, ['raster-maps']);
+  return () => void queryClient.invalidateQueries({ queryKey: ['raster-maps'] });
 }
 
 export function useUploadRasterMap() {
