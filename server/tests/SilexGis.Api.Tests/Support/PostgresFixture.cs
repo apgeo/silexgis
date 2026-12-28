@@ -179,8 +179,7 @@ public sealed class PostgresFixture : IAsyncLifetime
                 builder = builder.WithLabel("silexgis.test-run", runLabel);
             }
 
-            var container = builder.Build();
-            await container.StartAsync();
+            var container = await ContainerStart.StartedAsync(builder.Build);
             liveContainer = container;
             var maintenance = container.GetConnectionString();
             await WaitUntilAcceptingConnectionsAsync(maintenance);

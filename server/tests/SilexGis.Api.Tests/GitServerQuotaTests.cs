@@ -49,7 +49,8 @@ public sealed class GitServerQuotaTests(GitServerContainerFixture git)
         var bulk = Path.Combine(source.Path, "bulk.bin");
         await File.WriteAllBytesAsync(bulk, System.Security.Cryptography.RandomNumberGenerator.GetBytes(300_000), Ct);
         source.Commit(("cave.th", "survey bulk\nendsurvey\n"));
-        scene.Push(source, scene.WriterWriteToken, "HEAD:refs/heads/work-bulk").ExitCode.ShouldBe(0, "the push that crosses the quota is taken");
+        var crossing = scene.Push(source, scene.WriterWriteToken, "HEAD:refs/heads/work-bulk");
+        crossing.ExitCode.ShouldBe(0, "the push that crosses the quota is taken; git said: " + crossing.Said);
 
         // The server sizes a repository after a push, in the background.
         var over = false;
