@@ -404,7 +404,7 @@ export const groups = {
   // and, for the lost-update tests, the race they mean to be in.
   about: [
     'ApiSmokeTests', 'ResponseCompressionTests', 'TestClassDisposalTests', 'TestModeTests',
-    'AnotherWriterFirstTests',
+    'TestApplicationIsLetGoTests', 'AnotherWriterFirstTests',
   ],
   // How a database the old migration chain built is moved onto the baseline; a change to
   // persistence or the migrations selects the whole suite anyway, so this group only names it.
