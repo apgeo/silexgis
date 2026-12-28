@@ -31,7 +31,7 @@ A property of the record, set by whoever made it:
 | **Private** | Only the owner and anybody explicitly granted |
 | **Caving group** | Members of the group it is bound to |
 | **Authenticated users** | Anybody with an account here |
-| **Public** | Anybody, including visitors with no account |
+| **Public** | Anybody with an account here, exactly as above. The one difference: a cave or surface feature may then also be drawn on a [map view shared by link](../features/saved-views-and-windows.md). Public does not open anything to visitors by itself |
 
 ### 3. Rules
 

@@ -45,7 +45,7 @@ Oamenii le confundă constant. Nu sunt același lucru și se compun.
 | Privată | Doar tu (și cine a primit acces explicit) |
 | Grup de speologie | Membrii grupului de care este legată |
 | Utilizatori autentificați | Oricine are cont pe această instalare |
-| Publică | Oricine, inclusiv vizitatori fără cont |
+| Publică | Oricine are cont aici, exact ca mai sus. Singura diferență: o peșteră sau un obiect de suprafață poate apărea atunci și pe o [vedere de hartă partajată prin link](features/saved-views-and-windows.md). Publică nu deschide nimic, de una singură, vizitatorilor |
 
 **Permisiunile** sunt reguli — *permite* sau *refuză*, pe acțiune, pe fel de lucru, la un
 domeniu ales. Trăiesc în **grupuri de permisiuni** din care faci parte, sau direct pe un

@@ -2393,7 +2393,7 @@
       "private": "you and anybody you have named",
       "cavingGroup": "your caving group",
       "authenticated": "everybody with an account here",
-      "public": "anybody at all, including visitors without an account"
+      "public": "everybody with an account here"
     },
     "publishSuccess": "Published. The people named on this trip have been notified.",
     "publishedAt": "Published on",
@@ -7408,7 +7408,7 @@
         "private": "Only you will be able to see this point.",
         "cavingGroup": "Members of your caving club will see this point — this works when you belong to exactly one club; otherwise only you will see it until you name a club by editing the point.",
         "authenticated": "Everyone signed in will be able to see this point.",
-        "public": "Anyone will be able to see this point, including visitors who are not signed in."
+        "public": "Everyone signed in will be able to see this point. A map view shared by link can also show it to people without an account."
       }
     },
     "problems": {

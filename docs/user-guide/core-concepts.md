@@ -45,7 +45,7 @@ People conflate these constantly. They are not the same and they compose.
 | Private | Only you (and anybody explicitly granted) |
 | Caving group | Members of the group it is bound to |
 | Authenticated users | Anybody with an account on this installation |
-| Public | Anybody, including visitors with no account |
+| Public | Anybody with an account here, exactly as above. The one difference: a cave or surface feature may then also be drawn on a [map view shared by link](features/saved-views-and-windows.md). Public does not open anything to visitors by itself |
 
 **Permissions** are rules — *allow* or *deny*, per action, per kind of thing, at a chosen
 scope. They live in **permission groups** you are a member of, or directly on one object.

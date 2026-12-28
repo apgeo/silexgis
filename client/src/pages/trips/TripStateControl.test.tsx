@@ -240,7 +240,7 @@ describe('TripStateControl', () => {
     fireEvent.click(publishButton()!);
 
     expect(
-      await screen.findByText(/anybody at all, including visitors without an account/),
+      await screen.findByText(/readable by everybody with an account here/),
     ).toBeInTheDocument();
   });
 

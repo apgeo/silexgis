@@ -31,7 +31,7 @@ O proprietate a înregistrării, stabilită de cine a creat-o:
 | **Privată** | Doar proprietarul și cine a primit acces explicit |
 | **Grup de speologie** | Membrii grupului de care este legată |
 | **Utilizatori autentificați** | Oricine are cont aici |
-| **Publică** | Oricine, inclusiv vizitatori fără cont |
+| **Publică** | Oricine are cont aici, exact ca mai sus. Singura diferență: o peșteră sau un obiect de suprafață poate apărea atunci și pe o [vedere de hartă partajată prin link](../features/saved-views-and-windows.md). Publică nu deschide nimic, de una singură, vizitatorilor |
 
 ### 3. Regulile
 

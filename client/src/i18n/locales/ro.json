@@ -2393,7 +2393,7 @@
       "private": "tu și persoanele pe care le-ai numit",
       "cavingGroup": "clubul tău speologic",
       "authenticated": "toți cei care au cont aici",
-      "public": "oricine, inclusiv vizitatorii fără cont"
+      "public": "toți cei care au cont aici"
     },
     "publishSuccess": "Publicat. Persoanele menționate în această tură au fost anunțate.",
     "publishedAt": "Publicat la",
@@ -7408,7 +7408,7 @@
         "private": "Doar tu vei putea vedea acest punct.",
         "cavingGroup": "Membrii clubului tău speologic vor vedea acest punct — asta funcționează dacă faci parte din exact un club; altfel doar tu îl vei vedea până când numești un club editând punctul.",
         "authenticated": "Toți utilizatorii autentificați vor putea vedea acest punct.",
-        "public": "Oricine va putea vedea acest punct, inclusiv vizitatorii neautentificați."
+        "public": "Toți utilizatorii autentificați vor putea vedea acest punct. O vedere de hartă partajată prin link îl poate arăta și unor persoane fără cont."
       }
     },
     "problems": {

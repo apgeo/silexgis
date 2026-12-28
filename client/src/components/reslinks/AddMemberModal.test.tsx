@@ -249,7 +249,7 @@ describe('AddMemberModal', () => {
 
     fireEvent.mouseDown(screen.getByLabelText('Who can see it'));
     fireEvent.click(screen.getAllByText('Public').at(-1)!);
-    expect(screen.getByText(/including visitors who are not signed in/)).toBeInTheDocument();
+    expect(screen.getByText(/A map view shared by link can also show it/)).toBeInTheDocument();
 
     fireEvent.mouseDown(screen.getByLabelText('Who can see it'));
     fireEvent.click(screen.getAllByText('Private').at(-1)!);
