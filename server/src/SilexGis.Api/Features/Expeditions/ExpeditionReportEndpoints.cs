@@ -94,6 +94,7 @@ internal static class ExpeditionReportEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         WriteUpPdfConverter pdf,
@@ -103,7 +104,7 @@ internal static class ExpeditionReportEndpoints
         ArgumentNullException.ThrowIfNull(pdf);
         var ctx = await accessAccessor.GetAsync(ct);
         var built = await BuildAsync(
-            id, templateId, db, access, ctx, ctx, userAccessor, protection, thumbnails, writer,
+            id, templateId, db, access, ctx, ctx, userAccessor, protection, points, thumbnails, writer,
             () => ReportDownloads.RefusalBeforeBuilding(format, pdf),
             request.Headers.AcceptLanguage.ToString(), ct);
         if (built.Problem is { } problem)
@@ -140,6 +141,7 @@ internal static class ExpeditionReportEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         ContentIntake intake,
@@ -180,7 +182,7 @@ internal static class ExpeditionReportEndpoints
 
         var everyReader = await AccessContextResolver.ResolveForAnyAccountAsync(db, ct);
         var built = await BuildAsync(
-            id, templateId, db, access, ctx, everyReader, userAccessor, protection, thumbnails, writer,
+            id, templateId, db, access, ctx, everyReader, userAccessor, protection, points, thumbnails, writer,
             null, request.Headers.AcceptLanguage.ToString(), ct);
         if (built.Problem is { } problem)
         {
@@ -287,6 +289,7 @@ internal static class ExpeditionReportEndpoints
         AccessContext? reading,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         ThumbnailService thumbnails,
         IDocumentWriter writer,
         Func<ProblemHttpResult?>? formatRefusal,
@@ -332,7 +335,7 @@ internal static class ExpeditionReportEndpoints
 
         var trips = await TripsAsync(id, db, access, reading, protection, ct);
         var content = new ExpeditionReportContent(
-            ExpeditionEndpoints.Map(camp),
+            ExpeditionEndpoints.Map(camp, await points.ForCampsAsync(reading, [DrawnRecord.Of(camp)], ct)),
             camp.CavingGroupId is { } groupId
                 ? await db.CavingGroups.AsNoTracking()
                     .Where(x => x.Id == groupId).Select(x => x.Name).FirstOrDefaultAsync(ct)

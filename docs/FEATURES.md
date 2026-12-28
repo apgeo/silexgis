@@ -309,9 +309,10 @@ feature and walkthroughs of whole jobs.
   what the reader may place; a cave whose position is protected is refused whole.
 - **Trips** — a trip is logged over the days it actually ran, with who was there, what came of it
   and how long was spent underground, and it can be sketched on a map: a point, a line or an area
-  for where it happened. That sketch is shown exactly to everyone who may read the trip, including
-  on the trip map, so the editor says so beside it — a sketch dropped on a protected entrance
-  discloses that entrance, whatever protection the caves the trip names carry. A trip starts as a
+  for where it happened. A line or an area is shown exactly to everyone who may read the trip,
+  including on the trip map, and the editor says so beside it. A point follows the caves: it is
+  exact for readers who may see exactly where every place the trip names is, and moved to a coarse
+  grid, marked approximate, for everybody else. A trip starts as a
   **draft**: you can write it up over several sittings without anybody being told, and publishing it
   is what announces it to the people who were there — and only to those of them who may actually
   open it. A draft is not a hidden trip, though: whoever the trip's visibility admits can read it
@@ -336,8 +337,8 @@ feature and walkthroughs of whole jobs.
   they leave from, what gear and rigging to bring, whether a permit is needed and whether it has been
   obtained, what the forecast says, and where the group is doing its talking. A plan can also carry
   **where the party gathers** — a point, or the walk in to it — drawn on the same kind of map as the
-  trip's own sketch and shown, like it, to everybody who may read the trip, which the form says out
-  loud: a meeting point near a guarded entrance places that entrance for everybody invited. Beside them a trip records the figures worth counting — how deep, how far surveyed,
+  trip's own sketch and shown by the same rule, which the form says out loud: a meeting point near a
+  guarded entrance is not handed to somebody who may not place that entrance. Beside them a trip records the figures worth counting — how deep, how far surveyed,
   how many stations, how much rope — in metres, once, shown in your own language's numbers. It also
   records **whether anything went wrong**, which anyone who may read the trip can see and search for,
   while the account of *what* went wrong is shown only to the people who may correct the trip: a

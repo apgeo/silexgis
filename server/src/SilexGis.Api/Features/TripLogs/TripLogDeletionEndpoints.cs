@@ -182,6 +182,7 @@ internal static class TripLogDeletionEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         IOptions<TripRetentionOptions> retention,
         TimeProvider clock,
         CancellationToken ct)
@@ -229,7 +230,7 @@ internal static class TripLogDeletionEndpoints
             return ApiProblems.NotFound("trip_log.not_found");
         }
 
-        var items = await TripLogEndpoints.MapWithChildrenAsync(db, access, protection, ctx, user, [trip], ct);
+        var items = await TripLogEndpoints.MapWithChildrenAsync(db, access, protection, points, ctx, user, [trip], ct);
         // The version the restore produced, filed against the trip's own path: the page it
         // opens on next edits that version.
         await Concurrency.EmitETagAsync(

@@ -435,10 +435,10 @@ export default function TripReportPage() {
         {trip.geom && (
           <Part title={t('trips.geometry')}>
             <div className="trip-report-map">
-              <TripGeometryField value={trip.geom} readOnly height={280} />
+              <TripGeometryField value={trip.geom} readOnly height={280} approximate={trip.geomApproximate} />
             </div>
-            {/* What the printer gets in its place. A trip's own sketch is exact for everyone who
-                may read the trip, so writing its position down states nothing the map did not. */}
+            {/* What the printer gets in its place. The position written down is the one the
+                map above draws, approximate where that one is. */}
             {sketch && (
               <div className="trip-report-map-fallback" data-testid="trip-report-sketch">
                 <Typography.Text>
@@ -461,7 +461,7 @@ export default function TripReportPage() {
               </div>
             )}
             <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-              {t('trips.geometryWarning')}
+              {t(trip.geomApproximate ? 'trips.pointApproximateDetail' : 'trips.geometryWarning')}
             </Typography.Paragraph>
           </Part>
         )}
@@ -482,6 +482,7 @@ export default function TripReportPage() {
                 testId="trip-meeting-geometry"
                 warningTitle={t('trips.meetingGeometryWarning')}
                 warningDetail={t('trips.meetingGeometryWarningDetail')}
+                approximate={trip.meetingGeomApproximate}
               />
             </div>
             {/* What the printer gets in its place, for the same reason the sketch has one: paper
@@ -508,7 +509,7 @@ export default function TripReportPage() {
               </div>
             )}
             <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-              {t('trips.meetingGeometryWarning')}
+              {t(trip.meetingGeomApproximate ? 'trips.pointApproximateDetail' : 'trips.meetingGeometryWarning')}
             </Typography.Paragraph>
           </Part>
         )}

@@ -11,6 +11,7 @@ using SilexGis.Infrastructure.Geodata;
 using SilexGis.Infrastructure.Import;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.Persistence;
+using SilexGis.Infrastructure.Trips;
 
 namespace SilexGis.Api.Features.TripLogs;
 
@@ -74,6 +75,7 @@ public static class TripTrackEndpoints
         IAccessContextAccessor accessAccessor,
         IUserContextAccessor userAccessor,
         FeatureProtection protection,
+        DrawnPointDisclosure points,
         IVectorIO vectorIO,
         IOptions<ImportLimitOptions> limits,
         CancellationToken ct)
@@ -136,7 +138,7 @@ public static class TripTrackEndpoints
         await TripPlanNotifier.ChangedAsync(db, access, user, trip, [], ct);
         await db.SaveChangesAsync(ct);
 
-        var items = await TripLogEndpoints.MapWithChildrenAsync(db, access, protection, ctx, user, [trip], ct);
+        var items = await TripLogEndpoints.MapWithChildrenAsync(db, access, protection, points, ctx, user, [trip], ct);
         // The version this write produced, filed under the trip's own path. A page that reads a
         // track onto the trip and then saves the trip is saving over this version, and without
         // it that save would be refused until the trip had been read again.

@@ -159,10 +159,9 @@ public sealed record TripLogDto(
     bool CanStandDownCallout,
     // Where the party gathers, and the way in to it where a club drew one. Appended, like
     // everything before it. Told to every reader of the trip and to nobody else — the same
-    // audience the sketch above has, and deliberately not a wider one: this is the position a
-    // plan exists to state, so a reader who is not told the trip's caves is still told where to
-    // be. What that costs is written on the column itself and said in words on the surface that
-    // draws it.
+    // audience the sketch above has, and deliberately not a wider one. A point in it follows the
+    // rule the sketch's does: a reader who may not be told where the trip's caves are is told
+    // roughly where to be, on the protection grid, and the flag at the end of this record says so.
     GeoJsonGeometry? MeetingGeom,
     // How much of the list this trip's purpose names has been settled. Appended, like everything
     // before it. Null on a trip whose purpose names no list and on one whose list this caller may
@@ -176,7 +175,14 @@ public sealed record TripLogDto(
     // recording that had something to look at, and kept after it is cleared so the reasons stay
     // readable. Told to every reader of the trip: it carries codes and counts and never a station
     // or a place, so it places nothing.
-    TripAttentionDto? Attention);
+    TripAttentionDto? Attention,
+    // Whether the sketch, and the meeting point, are shown to this caller on the protection grid
+    // rather than where they were drawn. Only points are ever moved: a line and an area are as
+    // drawn. Said beside the shape because a coarse point looks exactly like a point, and because a
+    // form that opens on one has to say that saving will not move the position that is stored.
+    // Appended, like everything before it.
+    bool GeomApproximate,
+    bool MeetingGeomApproximate);
 
 /// <summary>
 /// Why a trip made from a phone recording needs somebody to look at it, and whether somebody has

@@ -333,8 +333,8 @@ public static partial class ResLinkEndpoints
     /// The members that show this caller exact coordinates — the sibling fact the
     /// membership-disclosure mapping asks for. Five ways a member does: it names a
     /// feature with a drawn geometry the caller may both read and place exactly; it
-    /// names a trip the caller may read that carries a sketch of its own, which is
-    /// served exactly to every reader of the trip; a file of its document carries a
+    /// names a trip the caller may read that carries a shape of its own, counted whether or
+    /// not this caller is shown it exactly; a file of its document carries a
     /// capture point of its own that the photo-position rule discloses to this caller
     /// and that the caller can actually fetch — any currently served file, or a
     /// superseded one for callers the document's own rules let into version history; it
@@ -376,9 +376,10 @@ public static partial class ResLinkEndpoints
             }
         }
 
-        // Trip members carrying a position of their own. A trip's geometry is served exactly
-        // to everyone who may read the trip — it is never snapped or omitted the way a
-        // protected feature's is — so a readable positioned trip standing in a link puts
+        // Trip members carrying a position of their own. A line or an area on a trip is served
+        // exactly to everyone who may read it, and a point is coarse only for some of them. The
+        // finer question is not asked here: counting every positioned trip withholds a name in a
+        // case or two more than it must and never fewer. So a readable positioned trip in a link puts
         // coordinates in front of the caller just as a placeable feature member does. A
         // resolved display is the proof the caller may read the trip; only the geometry is
         // left to ask about, and it is asked in one batched query.

@@ -264,18 +264,24 @@ ture*, *Importă o înregistrare*) **nu** se deschid prin dreptul unui grup: cer
 
 Un punct, sau drumul de acces, desenat pe același fel de hartă ca schița turei.
 
-> ⚠ **Poziție exactă — locul unde se adună echipa nu este niciodată aproximat.** Toți cei care pot
-> citi tura îl văd exact cum a fost plasat. Un punct de întâlnire lângă o intrare păzită
-> localizează acea intrare pentru toți cei invitați.
+> ⚠ **Un punct este exact doar pentru unii cititori.** Cel care a înregistrat tura și cititorii
+> care pot vedea exact unde este fiecare loc pe care îl numește tura îl văd așa cum a fost pus.
+> Toți ceilalți, inclusiv cei invitați, îl văd mutat pe o grilă grosieră și marcat **aproximativ**.
+> O tură care nu numește nicio peșteră este tratată la fel oriunde există peșteri protejate, așa că
+> numește peșterile la care merge și scrie și în cuvinte unde vă întâlniți. O cale de acces
+> desenată ca **linie** este arătată exact cum a fost desenată.
 
 ### Schița turei
 
 Un punct, o linie sau o zonă pentru locul unde s-a desfășurat tura. Alege o formă, apoi
 desenează; o formă nouă o înlocuiește pe cea dinainte.
 
-> ⚠ Același avertisment. **Schița unei ture nu este niciodată aproximată** — este arătată exact
-> cum a fost desenată tuturor celor care pot citi tura, *indiferent ce protecție poartă peșterile
-> pe care tura le numește*.
+> ⚠ **O linie sau o zonă nu este niciodată aproximată** — este arătată exact cum a fost desenată
+> tuturor celor care pot citi tura, *indiferent ce protecție poartă peșterile pe care tura le
+> numește*. Un **punct** urmează aceeași regulă ca punctul de întâlnire de mai sus.
+
+Dacă poți edita o tură al cărei punct îl vezi aproximativ, salvarea formularului lasă poziția
+exactă așa cum este. Dacă desenezi altă formă, o înlocuiești.
 
 **Importă traseul (GPX)**, de pe pagina turei, înlocuiește schița cu traseul înregistrat de un
 GPS — toate traseele din fișier unite într-o singură linie. Nimic altceva din fișier nu este păstrat.

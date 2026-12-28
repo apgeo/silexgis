@@ -734,6 +734,16 @@ export default function LayerPanel({
               data-testid="map-trips-unlocated"
             />
           )}
+          {/* A mark on the protection grid looks like any other mark, so it is said in words. */}
+          {tripLoad.approximateCount > 0 && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ margin: '8px 0' }}
+              title={t('map.tripsApproximate', { count: tripLoad.approximateCount })}
+              data-testid="map-trips-approximate"
+            />
+          )}
           {carriedTripFilters > 0 && (
             <Alert
               type="info"

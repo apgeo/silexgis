@@ -7,7 +7,7 @@ import {
   EnvironmentOutlined,
   LineOutlined,
 } from '@ant-design/icons';
-import { Flex, Popover, Typography, theme } from 'antd';
+import { Alert, Flex, Popover, Typography, theme } from 'antd';
 import Button from '../Button.tsx';
 import Feature from 'ol/Feature';
 import type Map from 'ol/Map';
@@ -63,6 +63,12 @@ interface Props {
    */
   warningTitle?: string;
   warningDetail?: string;
+  /**
+   * Whether the shape the host holds came from the server moved to the coarse grid. Said in words
+   * beside the map, because the mark itself looks like any other; it stops being said once the
+   * reader draws a shape of their own, which is exact.
+   */
+  approximate?: boolean;
 }
 
 /**
@@ -85,6 +91,7 @@ export default function TripGeometryField({
   testId = 'trip-geometry',
   warningTitle,
   warningDetail,
+  approximate = false,
 }: Props) {
   const { t } = useTranslation();
   const { token } = theme.useToken();
@@ -102,11 +109,13 @@ export default function TripGeometryField({
 
   const [shape, setShape] = useState<TripShape | null>(null);
   const [hasShape, setHasShape] = useState(value != null);
+  const [redrawn, setRedrawn] = useState(false);
 
   const publish = (geometry: Geometry | null) => {
     const next = geometry ? writeTripGeometry(geometry) : null;
     emitted.current = next;
     setHasShape(next != null);
+    setRedrawn(true);
     emit.current?.(next);
   };
 
@@ -176,6 +185,7 @@ export default function TripGeometryField({
     if (value !== emitted.current) {
       emitted.current = value ?? null;
       setHasShape(value != null);
+      setRedrawn(false);
       drawValue(value);
     }
   }, [value, drawValue]);
@@ -275,6 +285,19 @@ export default function TripGeometryField({
         )}
         {warning}
       </Flex>
+      {approximate && hasShape && !redrawn && (
+        <Alert
+          type="info"
+          showIcon
+          data-testid={`${testId}-approximate`}
+          title={t('trips.pointApproximate')}
+          description={
+            readOnly
+              ? t('trips.pointApproximateDetail')
+              : `${t('trips.pointApproximateDetail')} ${t('trips.pointApproximateEdit')}`
+          }
+        />
+      )}
       <div ref={targetRef} style={{ height, width: '100%' }} data-testid={`${testId}-map`} />
       {!readOnly && (
         <Typography.Text type="secondary">

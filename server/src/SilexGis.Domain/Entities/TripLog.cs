@@ -216,6 +216,11 @@ public class TripLog : IProtectedEntity, ITimestamped, IAuditable
     /// </remarks>
     public DateTimeOffset? PlanReminderSentAt { get; set; }
 
+    /// <summary>
+    /// Where the trip happened, as somebody drew it. A line or an area is shown as drawn to
+    /// everybody who may read the trip; a point follows the protection of the places the trip
+    /// names, by <see cref="Geo.DrawnPointProtection"/>.
+    /// </summary>
     public Geometry? Geom { get; set; }
 
     /// <summary>
@@ -232,11 +237,11 @@ public class TripLog : IProtectedEntity, ITimestamped, IAuditable
     /// about which of two to believe.
     /// </para>
     /// <para>
-    /// It is served exactly to everybody who may read the trip, which is the same bargain the
-    /// trip's own sketch has always carried, and it inherits that bargain's cost: a meeting point
-    /// drawn two hundred metres from a guarded entrance places that entrance for every reader of
-    /// the trip, including one the trip is at that moment refusing to tell which caves it names.
-    /// Nothing here narrows it, and no surface may hand it to somebody the trip itself would not.
+    /// A meeting point drawn two hundred metres from a guarded entrance places that entrance, so a
+    /// point here is shown exactly only to a reader who may place what the trip is about, and
+    /// moved to the protection grid for everybody else — the same rule, from the same place, as
+    /// the trip's own sketch (<see cref="Geo.DrawnPointProtection"/>). A way in drawn as a line is
+    /// shown as drawn. No surface may read this column out without asking that rule.
     /// </para>
     /// </remarks>
     public Geometry? MeetingGeom { get; set; }

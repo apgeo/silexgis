@@ -62,23 +62,23 @@ function isPosition(value: unknown): value is [number, number] {
  *    The list is where the server took out every cave this reader may not open or may not place.
  *  - A cave whose answer carries no position draws nothing. That is a position withheld, and a
  *    picture is not where it comes back.
- *  - A cave whose position arrived approximate draws nothing either. Such a position is a point
- *    snapped to a grid kilometres wide; drawn beside the trip's own exact sketch it would be a
- *    precise-looking mark in the wrong place, and the sketch beside it would say where the cave
- *    really is. The server keeps such a cave off the trip's list for that reason, so this is the
- *    same rule held a second time, on the side that draws.
+ *  - A cave whose position arrived approximate draws nothing either, and neither does a point of
+ *    the trip's own that did. Such a position is snapped to a grid kilometres wide: in a picture
+ *    with no words beside it, it would be a precise-looking mark in the wrong place. The server
+ *    keeps such a cave off the trip's list, so for a cave this is the same rule held a second
+ *    time, on the side that draws.
  */
 export function tripReportMapContent(
-  trip: Pick<TripLogInfo, 'geom' | 'meetingGeom' | 'caveIds'>,
+  trip: Pick<TripLogInfo, 'geom' | 'geomApproximate' | 'meetingGeom' | 'meetingGeomApproximate' | 'caveIds'>,
   caves: ReadonlyMap<string, CaveAsRead | undefined>,
 ): TripReportMapContent | null {
   const shapes: ReportMapShape[] = [];
 
   // A shape with no positions in it is no shape, and is left out the way the page leaves it out.
-  if (trip.geom && tripGeometrySummary(trip.geom)) {
+  if (trip.geom && !trip.geomApproximate && tripGeometrySummary(trip.geom)) {
     shapes.push({ kind: 'sketch', geometry: trip.geom });
   }
-  if (trip.meetingGeom && tripGeometrySummary(trip.meetingGeom)) {
+  if (trip.meetingGeom && !trip.meetingGeomApproximate && tripGeometrySummary(trip.meetingGeom)) {
     shapes.push({ kind: 'meeting', geometry: trip.meetingGeom });
   }
 

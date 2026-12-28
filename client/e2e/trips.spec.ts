@@ -239,11 +239,11 @@ test('a trip spans several days, carries a shape of its own, and says the shape 
   const sketchMap = page.getByTestId('trip-geometry-map');
   await expect(sketchMap.locator('canvas')).toBeVisible({ timeout: 30_000 });
 
-  // A reader who meets the shape is told what it is: exact for everyone who may read the trip,
-  // whatever the caves it names are protected by.
+  // A reader who meets the shape is told what is shown to whom: a line or an area as drawn, a
+  // point exactly only to readers who may see where the caves are.
   await page.getByTestId('trip-geometry-warning').click();
-  await expect(page.getByText(/never approximated/)).toBeVisible();
-  await expect(page.getByText(/discloses that entrance/)).toBeVisible();
+  await expect(page.getByText('A line or an area is shown exactly as drawn.')).toBeVisible();
+  await expect(page.getByText(/A point is shown exactly only to readers/)).toBeVisible();
 
   await pressMore(page, 'trip-more', 'trip-delete');
   await confirmDelete(page);

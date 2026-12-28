@@ -178,6 +178,13 @@ public static class HistoryProtection
     /// this caller now, or null when that list would not show it. Left out, the row is withheld from
     /// everybody but whoever may change the trip or event. Ignored for every other entity type.
     /// </param>
+    /// <param name="drawnPointsHidden">
+    /// For a trip's or a camp's own row: whether this caller is shown the points somebody drew on it
+    /// on the protection grid instead of where they are, as <see cref="DrawnPointProtection"/>
+    /// decides it. A change of a shape that was or became a point is then named and not quoted; a
+    /// line or an area is quoted, as it is served. Left out, the points are withheld. Ignored for
+    /// every other entity type.
+    /// </param>
     public static RedactionResult Redact(
         string entityType,
         JsonObject? changes,
@@ -187,7 +194,8 @@ public static class HistoryProtection
         bool mayWriteSubject,
         bool peopleHidden,
         Func<Guid, bool> memberHidden,
-        TripInvitation? invitationOnTheList = null)
+        TripInvitation? invitationOnTheList = null,
+        bool drawnPointsHidden = true)
     {
         if (changes is null)
         {
@@ -274,6 +282,19 @@ public static class HistoryProtection
             {
                 RemoveNamed(changes, TripDisclosure.WriterOnly, redacted);
             }
+
+            if (drawnPointsHidden)
+            {
+                RemoveDrawnPoints(changes, nameof(TripLog.Geom), redacted);
+                RemoveDrawnPoints(changes, nameof(TripLog.MeetingGeom), redacted);
+            }
+        }
+        else if (entityType == nameof(Expedition))
+        {
+            if (drawnPointsHidden)
+            {
+                RemoveDrawnPoints(changes, nameof(Expedition.Geom), redacted);
+            }
         }
         else if (entityType == nameof(ExpeditionTrip))
         {
@@ -353,6 +374,37 @@ public static class HistoryProtection
                 redacted.Add(name);
             }
         }
+    }
+
+    // The shapes recorded in full whoever reads them. Anything else — a point, several, a kind
+    // nobody thought of here — counts as holding a point.
+    private static readonly string[] ExtendedShapes = ["LINESTRING", "MULTILINESTRING", "POLYGON", "MULTIPOLYGON"];
+
+    // Removes a drawn shape when it was a point on either side of the change. Both sides go
+    // together: the side left over would say which way the position moved.
+    private static void RemoveDrawnPoints(JsonObject changes, string property, List<string> redacted)
+    {
+        if (changes[property] is JsonObject pair
+            && (MayHoldPoint(pair["old"]) || MayHoldPoint(pair["new"]))
+            && changes.Remove(property))
+        {
+            redacted.Add(property);
+        }
+    }
+
+    private static bool MayHoldPoint(JsonNode? side)
+    {
+        // Nothing, or the summary a long shape is recorded as, which holds no position.
+        if (side is null or JsonObject)
+        {
+            return false;
+        }
+
+        // Well-known text, with or without its reference system in front of it.
+        var text = side is JsonValue value && value.TryGetValue<string>(out var written) ? written : string.Empty;
+        var shape = text[(text.IndexOf(';', StringComparison.Ordinal) + 1)..].TrimStart();
+        var kind = new string([.. shape.TakeWhile(char.IsLetter)]);
+        return !ExtendedShapes.Contains(kind, StringComparer.OrdinalIgnoreCase);
     }
 
     // Removes an id-bearing property when either the old or new referenced feature must be

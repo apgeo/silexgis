@@ -117,6 +117,18 @@ public sealed class FeatureProtection(
     }
 
     /// <summary>
+    /// Every guarded feature of the installation, deleted ones included because a deletion can be
+    /// taken back: what stands for the place of something that names none. A position somebody
+    /// recorded without saying what it is of could be of any of these, so it is exact only for a
+    /// reader who may place them all.
+    /// </summary>
+    public async Task<List<Guid>> GuardedFeatureIdsAsync(CancellationToken ct = default) =>
+        await db.Features.AsNoTracking().IgnoreQueryFilters()
+            .Where(f => f.LocationProtected || f.IsProtectedEffective)
+            .Select(f => f.Id)
+            .ToListAsync(ct);
+
+    /// <summary>
     /// Of the given features, the ones with no protection root anywhere above them — self
     /// included — resolved from the rows' own <c>location_protected</c> and their ancestor
     /// arrays, deliberately WITHOUT consulting the derived <c>is_protected_effective</c>

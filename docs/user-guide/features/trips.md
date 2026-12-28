@@ -261,17 +261,23 @@ in general.
 
 A point, or the walk in to it, drawn on the same kind of map as the trip's sketch.
 
-> ⚠ **Exact position — where the party gathers is never approximated.** Everyone who may read
-> the trip sees it exactly as placed. A meeting point near a guarded entrance places that
-> entrance for everybody invited.
+> ⚠ **A point is exact only for some readers.** Whoever recorded the trip, and readers who may see
+> exactly where every place the trip names is, see it as placed. Everybody else, people invited
+> included, sees it moved to a coarse grid and marked **approximate**. A trip that names no cave
+> is treated the same way wherever there are protected caves, so name the caves it goes to, and
+> say in words where to meet. A way in drawn as a **line** is shown exactly as drawn.
 
 ### The trip sketch
 
 A point, a line or an area for where the trip happened. Pick a shape, then draw; a new shape
 replaces the one before it.
 
-> ⚠ Same warning. **A trip's sketch is never approximated** — it is shown exactly as drawn to
-> everyone who may read the trip, *whatever protection the caves the trip names carry*.
+> ⚠ **A line or an area is never approximated** — it is shown exactly as drawn to everyone who
+> may read the trip, *whatever protection the caves the trip names carry*. A **point** follows the
+> same rule as the meeting point above.
+
+If you may edit a trip whose point you see approximately, saving the form leaves the exact
+position as it is. Drawing another shape replaces it.
 
 **Import track (GPX)**, on the trip's page, replaces the sketch with the track a GPS unit
 recorded — every track in the file joined into one line. Nothing else of the file is kept.

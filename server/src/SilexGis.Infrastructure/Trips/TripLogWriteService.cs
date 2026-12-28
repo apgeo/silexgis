@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
+using SilexGis.Domain.Geo;
 using SilexGis.Domain.Trips;
 using SilexGis.Infrastructure.Documents;
 using SilexGis.Infrastructure.Permissions;
@@ -38,6 +39,7 @@ public sealed class TripLogWriteService(
     TripSectionWriter sections,
     ITripRosterAnnouncer announcer,
     DocumentWriteService documents,
+    LocationProtectionGrid grid,
     TimeProvider clock)
 {
     /// <summary>
@@ -362,7 +364,7 @@ public sealed class TripLogWriteService(
             ? Task.CompletedTask
             : announcer.AnnounceAsync(trip, added, ct);
 
-    private static void Apply(TripLog trip, TripWriteInput input)
+    private void Apply(TripLog trip, TripWriteInput input)
     {
         trip.Title = input.Title;
         trip.TripTypeId = input.TripTypeId;
@@ -391,8 +393,13 @@ public sealed class TripLogWriteService(
         // edit would leave whoever runs the trip unable to say how many places there really are.
         trip.MaxParticipants = input.MaxParticipants;
         trip.OrganizingCavingGroupId = input.OrganizingCavingGroupId;
-        trip.Geom = input.Geom;
-        trip.MeetingGeom = input.MeetingGeom;
+
+        // A writer who may not be told where a protected place is was shown the trip's points on
+        // the protection grid, and the form sends back all it was shown. What comes back unmoved
+        // stays the position that was drawn.
+        trip.Geom = DrawnPointProtection.KeepExact(trip.Geom, input.Geom, grid.Meters);
+        trip.MeetingGeom = DrawnPointProtection.KeepExact(trip.MeetingGeom, input.MeetingGeom, grid.Meters);
+
         // An audience the request does not name is left exactly as it stands. The only place a
         // trip's audience is decided for it is the moment it is created, and it is decided there
         // before this runs — so a null arriving here can only mean "not editing who may read it",

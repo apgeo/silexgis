@@ -154,18 +154,14 @@ public sealed class TripMeetingPointTests : IAsyncLifetime, IDisposable, IClassF
     /// the filter would hand the position to everybody with a browser.
     /// </para>
     /// <para>
-    /// The other half is asserted in the same case and is deliberately the uncomfortable one: a
-    /// caller who <em>may</em> read the trip but may not open the cave it names is still told the
-    /// meeting point, exactly as they are told the trip's own sketch. That is what a plan is for
-    /// — the people asked on a trip have to know where to be — and it is a known cost rather than
-    /// an oversight: a meeting point two hundred metres from a guarded entrance places that
-    /// entrance for a reader the very same response is refusing to tell which caves are named.
-    /// Pinned here so that narrowing it later is a decision somebody takes rather than a test
-    /// that quietly starts failing.
+    /// The other half is asserted in the same case: a caller who <em>may</em> read the trip but may
+    /// not open the cave it names is told that the party meets, and roughly where, and not the
+    /// point. A meeting point two hundred metres from an entrance places that entrance, and the
+    /// very same response is refusing to tell this caller which caves are named.
     /// </para>
     /// </remarks>
     [Fact]
-    public async Task A_meeting_point_reaches_every_reader_of_the_trip_and_no_door_beyond_them()
+    public async Task A_meeting_point_reaches_nobody_beyond_the_trip_and_is_exact_only_where_its_caves_are()
     {
         var meeting = new { type = "Point", coordinates = new[] { 25.71357, 45.61357 } };
         var hiddenCaveId = await CreateCaveAsync(visibility: "private");
@@ -206,14 +202,14 @@ public sealed class TripMeetingPointTests : IAsyncLifetime, IDisposable, IClassF
         // car park where the reader read a cave.
         MeetingFeatures(ownerMap, hiddenTripId).Count.ShouldBe(1);
 
-        // The readable trip, to the same outsider: they are told the meeting point and are still
-        // not told which caves the trip names. Both assertions belong to one case — the second
-        // is what makes the first a cost rather than a coincidence.
+        // The readable trip, to the same outsider: they are not told which caves the trip names,
+        // and the meeting point they are shown says it is not the exact one.
         var readable = await ReadJsonAsync(await outsider.GetAsync($"/api/v1/trip-logs/{openTripId}"));
         readable.GetProperty("caveIds").GetArrayLength().ShouldBe(0);
         readable.GetProperty("cavesWithheld").GetInt32().ShouldBe(1);
-        readable.GetProperty("meetingGeom").GetProperty("coordinates")[0]
-            .GetDouble().ShouldBe(25.71357, 1e-9);
+        readable.GetProperty("meetingGeomApproximate").GetBoolean().ShouldBeTrue();
+        Math.Abs(readable.GetProperty("meetingGeom").GetProperty("coordinates")[0].GetDouble() - 25.71357)
+            .ShouldBeGreaterThan(1e-4);
         MeetingFeatures(
             await ReadJsonAsync(await outsider.GetAsync($"/api/v1/map/trip-logs?bbox={WorldBbox}")),
             openTripId).Count.ShouldBe(1);

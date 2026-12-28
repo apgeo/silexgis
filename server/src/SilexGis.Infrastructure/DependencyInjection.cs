@@ -268,6 +268,7 @@ public static class DependencyInjection
         services.AddScoped<Permissions.FeatureProtection>();
         services.AddScoped<Permissions.AssociationDisclosure>();
         services.AddScoped<Permissions.PhotoPositionDisclosure>();
+        services.AddScoped<Trips.DrawnPointDisclosure>();
         services.AddScoped<Permissions.PlacePointDisclosure>();
         services.AddScoped<Permissions.PlaceStationDisclosure>();
         services.AddScoped<RasterMaps.PlacePointStore>();

@@ -14539,6 +14539,7 @@ export interface components {
             /** Format: date */
             endDate?: null | string;
             geom?: null | components["schemas"]["GeoJsonGeometry"];
+            geomApproximate?: boolean;
             /** Format: uuid */
             ownerUserId: string;
             /** Format: uuid */
@@ -17302,9 +17303,9 @@ export interface components {
             paidMessagesToday: number;
             /** Format: int32 */
             dailyPaidMessageCap: number;
-        };
             /** Format: int32 */
             paidAlarmMessagesToday: number;
+        };
         NotificationPreferencesDto: {
             configuredChannels: components["schemas"]["NotificationChannelKind"][];
             categories: components["schemas"]["NotificationCategoryDto"][];
@@ -23308,22 +23309,22 @@ export interface components {
             /** Format: int32 */
             caves: number;
             /** Format: int32 */
-            trips: number;
             places: number;
             /** Format: int32 */
+            trips: number;
             /** Format: int32 */
-            documents: number;
             gatherings: number;
             /** Format: int32 */
             people: number;
             /** Format: int32 */
-        };
+            documents: number;
             /** Format: int32 */
             maps: number;
             /** Format: int32 */
             surveys: number;
             /** Format: int32 */
             other: number;
+        };
         TestDataGeodataProfile: {
             /** Format: int32 */
             geofiles?: number;
@@ -24355,6 +24356,8 @@ export interface components {
             meetingGeom: null | components["schemas"]["GeoJsonGeometry"];
             checklistReadiness: null | components["schemas"]["TripChecklistReadinessDto"];
             attention: null | components["schemas"]["TripAttentionDto"];
+            geomApproximate: boolean;
+            meetingGeomApproximate: boolean;
         };
         TripLogFeatureCollection: {
             type: string;
