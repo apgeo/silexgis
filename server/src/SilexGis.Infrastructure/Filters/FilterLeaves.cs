@@ -54,13 +54,13 @@ internal static class FilterLeaves
     {
         var parameter = selector.Parameters[0];
         var column = selector.Body;
-        var empty = Expression.Constant(string.Empty);
         var nothing = Expression.Constant(null, typeof(string));
 
         if (condition.Op is FilterOp.IsEmpty or FilterOp.IsNotEmpty)
         {
-            var blank = Expression.OrElse(
-                Expression.Equal(column, nothing), Expression.Equal(column, empty));
+            // Only spaces is nothing written, exactly as an empty text is.
+            Expression<Func<string?, bool>> isBlank = value => string.IsNullOrWhiteSpace(value);
+            var blank = Substitution.Apply(isBlank.Body, isBlank.Parameters[0], column);
             return Expression.Lambda<Func<T, bool>>(
                 condition.Op == FilterOp.IsEmpty ? blank : Expression.Not(blank), parameter);
         }

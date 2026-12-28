@@ -104,6 +104,46 @@ public sealed class CaveRegistryFilterTests : IAsyncLifetime, IDisposable, IClas
             .ShouldBe([Name("at-the-minimum"), Name("match")]);
     }
 
+    /// <summary>
+    /// Older rows hold "no region" as nothing, as an empty text or as spaces. The condition and the
+    /// sort read all three the same way.
+    /// </summary>
+    [Fact]
+    public async Task A_cave_without_a_region_is_found_and_sorted_as_one_however_the_row_says_it()
+    {
+        foreach (var (what, region) in new[] { ("alba", "Alba"), ("empty", ""), ("spaces", "  "), ("nothing", null), ("vrancea", "Vrancea") })
+        {
+            await CreateCaveAsync(Name(what), "Bihor", 10, tagged: false);
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            var name = Name(what);
+            (await db.Caves.Where(c => db.Features.Any(f => f.Id == c.Id && f.Name == name))
+                .ExecuteUpdateAsync(set => set.SetProperty(c => c.Region, region))).ShouldBe(1);
+        }
+
+        string TokenOf(FilterOp op) => Token(new FilterDocument
+        {
+            Scope =
+            [
+                new WorldScope("feature", new AllOfNode(
+                [
+                    new ConditionNode(FeatureFilterFields.Region, op, []),
+                    new ConditionNode(FeatureFilterFields.Name, FilterOp.Contains, [new TextValue(tag)]),
+                ])),
+            ],
+        });
+        Names(await ListAsync(reader, TokenOf(FilterOp.IsEmpty)))
+            .ShouldBe([Name("empty"), Name("spaces"), Name("nothing")], ignoreOrder: true);
+        Names(await ListAsync(reader, TokenOf(FilterOp.IsNotEmpty)))
+            .ShouldBe([Name("alba"), Name("vrancea")], ignoreOrder: true);
+
+        var up = Names(await ListAsync(reader, null, $"&search={tag}&sort=region&pageSize=100"));
+        up.Count.ShouldBe(5);
+        up[..2].ShouldBe([Name("alba"), Name("vrancea")]);
+        var down = Names(await ListAsync(reader, null, $"&search={tag}&sort=-region&pageSize=100"));
+        down[3..].ShouldBe([Name("vrancea"), Name("alba")]);
+    }
+
     [Fact]
     public async Task A_link_that_cannot_be_read_is_refused_rather_than_answered_with_everything()
     {

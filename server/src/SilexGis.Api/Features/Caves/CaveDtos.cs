@@ -251,7 +251,9 @@ internal static class CaveMapping
         c.IdentificationCode = r.IdentificationCode;
         c.CaveTypeId = r.CaveTypeId;
         c.Website = r.Website;
-        c.Region = r.Region;
+        // A form whose field was cleared sends an empty text. Stored as it came it would be a second
+        // spelling of "no region", beside the null every cave that never had one holds.
+        c.Region = string.IsNullOrWhiteSpace(r.Region) ? null : r.Region.Trim();
         c.HydrographicBasin = r.HydrographicBasin;
         c.Valley = r.Valley;
         c.TributaryRiver = r.TributaryRiver;

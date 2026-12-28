@@ -874,8 +874,9 @@ public static class CaveEndpoints
             "-surveyedLength" => query.OrderByDescending(f => f.Cave!.SurveyedLength).ThenByDescending(f => f.Id),
             "depth" => query.OrderBy(f => f.Cave!.Depth).ThenBy(f => f.Id),
             "-depth" => query.OrderByDescending(f => f.Cave!.Depth).ThenByDescending(f => f.Id),
-            "region" => query.OrderBy(f => f.Cave!.Region).ThenBy(f => f.Id),
-            "-region" => query.OrderByDescending(f => f.Cave!.Region).ThenByDescending(f => f.Id),
+            // A blank region sorts with the caves that record none, so they stand together at one end.
+            "region" => query.OrderBy(f => string.IsNullOrWhiteSpace(f.Cave!.Region) ? null : f.Cave.Region).ThenBy(f => f.Id),
+            "-region" => query.OrderByDescending(f => string.IsNullOrWhiteSpace(f.Cave!.Region) ? null : f.Cave.Region).ThenByDescending(f => f.Id),
             "updatedAt" => query.OrderBy(f => f.UpdatedAt).ThenBy(f => f.Id),
             "-updatedAt" or null or "" => query.OrderByDescending(f => f.UpdatedAt).ThenByDescending(f => f.Id),
             _ => query.OrderByDescending(f => f.UpdatedAt).ThenByDescending(f => f.Id),
