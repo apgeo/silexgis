@@ -474,6 +474,8 @@ public sealed class PhotoLibrarySuspensionTests
 
         public ValueTask<SecuritySettings> GetSecurityAsync(CancellationToken ct = default) => throw NotAsked();
 
+        public ValueTask<NewAccountSettings> GetNewAccountsAsync(CancellationToken ct = default) => throw NotAsked();
+
         public ValueTask<ProtectionSettings> GetProtectionAsync(CancellationToken ct = default) => throw NotAsked();
 
         public ValueTask<ImportSettings> GetImportAsync(CancellationToken ct = default) => throw NotAsked();

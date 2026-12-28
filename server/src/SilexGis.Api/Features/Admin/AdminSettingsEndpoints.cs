@@ -53,6 +53,10 @@ public static class AdminSettingsEndpoints
         admin.MapPut("/security", SaveSecurityAsync)
             .WithValidation<SecuritySettingsDto>()
             .WithSummary("Saves the sign-in policy: address confirmation and which second factors are allowed.");
+        admin.MapPut("/new-accounts", SaveNewAccountsAsync)
+            .WithValidation<NewAccountSettingsDto>()
+            .WithSummary("Saves the permission groups every new account joins, bounded by what the caller could "
+                + "hand to one account directly. Full Administrators is refused to everybody.");
         admin.MapPut("/protection", SaveProtectionAsync)
             .WithValidation<ProtectionSettingsDto>()
             .WithSummary("Saves what the installation discloses about a protected feature's associations.");
@@ -304,6 +308,51 @@ public static class AdminSettingsEndpoints
 
         return TypedResults.Ok(await AnswerSavedAsync(
             http, transaction, settings, AppSettingSections.Security, emailDelivery, smsDelivery, testData.Value, ct));
+    }
+
+    private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveNewAccountsAsync(
+        NewAccountSettingsDto request,
+        HttpContext http,
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IDefaultMembershipBound bound,
+        IAppSettingsService settings,
+        IEmailDelivery emailDelivery,
+        ISmsDelivery smsDelivery,
+        IOptions<TestDataOptions> testData,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!AccessEvaluator.Decide(ctx, AccessDomain.Settings, AccessAction.Write, null).Allowed)
+        {
+            return ApiProblems.Forbidden("access.forbidden");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await HoldSectionAsync(http, db, settings, AppSettingSections.NewAccounts, testData.Value, ct) is { } stale)
+        {
+            return stale;
+        }
+
+        // Judged against the list as it stands under the lock, so that what counts as added is what
+        // this save really adds.
+        var requested = NewAccountSettings.Joining(request.DefaultPermissionGroups);
+        var current = await settings.GetNewAccountsAsync(ct);
+        if (await bound.RefuseAsync(ctx, current.GroupSlugs(), requested.GroupSlugs(), ct) is { } refused)
+        {
+            return refused;
+        }
+
+        await settings.SaveAsync(
+            AppSettingSections.NewAccounts, NewAccountSettings.Joining(requested.GroupSlugs()), ct);
+
+        return TypedResults.Ok(await AnswerSavedAsync(
+            http, transaction, settings, AppSettingSections.NewAccounts, emailDelivery, smsDelivery, testData.Value, ct));
     }
 
     private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveSyncAsync(
@@ -1115,6 +1164,8 @@ public static class AdminSettingsEndpoints
                 new SurveyUploadSettingsDto((await settings.GetSurveyUploadsAsync(ct)).FirstModelOfCreatedCave),
             AppSettingSections.TestData => new TestDataSettingsDto((await settings.GetTestDataAsync(ct)).Enabled, testData.Allowed),
             AppSettingSections.KarstAnalyses => new KarstAnalysisSettingsDto((await settings.GetKarstAnalysesAsync(ct)).RunBy),
+            AppSettingSections.NewAccounts =>
+                new NewAccountSettingsDto((await settings.GetNewAccountsAsync(ct)).GroupSlugs()),
             AppSettingSections.MapSymbols => MapSymbolsShown(await settings.GetMapSymbolsAsync(ct)),
             AppSettingSections.ActivityLog => ActivityLogShown(await settings.GetActivityLogAsync(ct)),
             AppSettingSections.RepositoryBuilds =>
@@ -1152,6 +1203,7 @@ public static class AdminSettingsEndpoints
         var repositoryBuilds = await Read<RepositoryBuildSettingsDto>(AppSettingSections.RepositoryBuilds);
         var repositoryBuildLimits = await Read<RepositoryBuildLimitsDto>(AppSettingSections.RepositoryBuildLimits);
         var karstAnalyses = await Read<KarstAnalysisSettingsDto>(AppSettingSections.KarstAnalyses);
+        var newAccounts = await Read<NewAccountSettingsDto>(AppSettingSections.NewAccounts);
 
         return new AdminSettingsDto(
             mail.Shown,
@@ -1171,6 +1223,7 @@ public static class AdminSettingsEndpoints
             repositoryBuilds.Shown,
             repositoryBuildLimits.Shown,
             karstAnalyses.Shown,
+            newAccounts.Shown,
             await emailDelivery.IsConfiguredAsync(ct),
             await smsDelivery.IsConfiguredAsync(ct),
             notices ?? [],
@@ -1191,7 +1244,8 @@ public static class AdminSettingsEndpoints
                 activityLog.Version,
                 repositoryBuilds.Version,
                 repositoryBuildLimits.Version,
-                karstAnalyses.Version));
+                karstAnalyses.Version,
+                newAccounts.Version));
     }
 
     // The values as stored, not as held in range: the page shows what was saved or configured, and

@@ -3310,9 +3310,13 @@ per-object *Permissions* tab for one-off grants. The first start seeds a working
 
 A fresh account is a member of *All Users* only: it can sign in, browse what visibility
 settings and share links admit, keep its own saved views and content, and take part in trips —
-but it cannot create shared content until somebody adds it to a group that allows that (or
-`SILEXGIS__Auth__DefaultPermissionGroups` names groups every new account should join, e.g.
-`editors`). Every group, including the seeded ones except Full Administrators and All Users,
+but it cannot create shared content until somebody adds it to a group that allows that, or until
+the installation names groups every new account joins: under **Administration → Installation
+settings → Sign-in policy → New accounts**, or with `SILEXGIS__Auth__DefaultPermissionGroups`
+(e.g. `editors`), which holds until that page is saved for the first time. The page refuses Full
+Administrators, and refuses a group whose rights the person saving does not hold; the variable is
+yours and is taken as written, so the log warns at every start if it names Full Administrators.
+Every group, including the seeded ones except Full Administrators and All Users,
 is editable — rename them, change their rules, or add your own.
 
 **Terrain is a right of its own.** On a freshly seeded installation the *Administrators* group
@@ -3929,7 +3933,7 @@ the reasoning beside each one.
 | `SILEXGIS__About__InstanceName` | `SilexGIS` | name used in the messages this installation sends and in the header of photo pages seen without an account |
 | `SILEXGIS__About__SourceUrl` | `https://github.com/apgeo/silexgis` | where the source code of what this installation runs can be had; the **About** page links to it. An installation running a modified copy must point this at its own source — that is what section 13 of the licence asks of whoever offers a modified version over a network |
 | `SILEXGIS__Interface__PanelDefaults` | `{}` | the arrangement of panels a person starts from until they choose their own, as the browser client's own preferences document (JSON). A default, never a policy: it fills in what somebody has not chosen and never overrides what they have. `{}` means the built-in arrangement; the document's keys belong to the client and change with it, so copy one the client wrote rather than composing it by hand. What is saved through the application replaces this |
-| `SILEXGIS__Auth__DefaultPermissionGroups` | *(empty)* | comma-separated permission-group slugs (e.g. `editors`) every new account joins at registration or first external sign-in |
+| `SILEXGIS__Auth__DefaultPermissionGroups` | *(empty)* | comma-separated permission-group slugs (e.g. `editors`) every new account joins: at registration, at a first external sign-in, or when an administrator makes it. One list for every external provider. What is saved on the installation settings page replaces it, an empty list included |
 | `SILEXGIS__Map__CenterlineDetailZoom` | `18` | zoom at which cave centerlines switch from passage outlines to full survey detail |
 | `SILEXGIS__Map__CenterlineMaxPaths` | `25000` | line budget per centerline request; over it, outlines are served instead |
 | `SILEXGIS__Map__CenterlineMaxPathsLimit` | `100000` | the most a member may raise that line budget to for the browser they are using, under **Settings › Advanced** or in the map's layer list; a request for more is answered as this many. Set it equal to the default to let nobody raise it; a default set above it is held to it |

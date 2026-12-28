@@ -75,7 +75,7 @@ it:
 
 The account is made exactly as registering would make it: the same rule that an address can
 hold only one account (*"An account with this address already exists."*), an entry on the
-caver roster, and the installation's default permission groups. Inviting works **whether or not
+caver roster, and the installation's [default permission groups](messaging.md#new-accounts). Inviting works **whether or not
 open registration is switched on** — on an installation with registration closed, it is the
 only way in.
 

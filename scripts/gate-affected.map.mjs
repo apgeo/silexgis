@@ -144,6 +144,8 @@ export const groups = {
     // The permission-group surface as a whole, a roster write bounded by the rulesets a caving
     // group is a trustee of, and the duplicate writes answered with a code when they race.
     'PermissionGroupCrudTests', 'RosterTrusteeRightsBoundTests', 'UniqueViolationRaceTests',
+    // Which permission groups a new account joins, bounded by what the person saving holds.
+    'NewAccountSettingsTests',
     // The shipped groups are given once: one an operator deleted stays deleted.
     'PermissionGroupSeedOnceTests',
   ],
@@ -353,10 +355,10 @@ export const groups = {
     'TokenStorePruneTests',
     // Signing out cancels that sign-in's renewal key at the revocation endpoint.
     'SignOutRevocationTests',
-    // A personal access key is a second kind of bearer value, kept to the routes that declare it.
-    'AccessKeyTests', 'AccessKeySurfaceTests',
     // A sign-in ended in any way is refused on its next request.
     'EndedSignInTests',
+    // A personal access key is a second kind of bearer value, kept to the routes that declare it.
+    'AccessKeyTests', 'AccessKeySurfaceTests',
   ],
   resLinks: [
     // A link naming a cave is not changed by a person the cave is denied to.
@@ -1066,9 +1068,9 @@ export const crossCutting = {
     'HostedRepositoryGenerationTests', 'HypsometryTests', 'ImmichPhotoLibraryTests',
     'KarstAnalysisTests', 'KarstReferenceCheckTests', 'MaintenanceSweepTests',
     'MapBackgroundDocumentChoiceTests', 'MapLayerKindTests', 'MapPassageDepthTests',
-    'MapSymbolSettingsTests', 'MapViewTests', 'NotificationHealthTests',
-    'PermissionGroupCrudTests', 'PhotoGalleryTests', 'PhotoImportTests',
-    'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
+    'MapSymbolSettingsTests', 'MapViewTests', 'NewAccountSettingsTests',
+    'NotificationHealthTests', 'PermissionGroupCrudTests', 'PhotoGalleryTests',
+    'PhotoImportTests', 'PhotoLibraryAlbumEndpointTests', 'PhotoLibraryBrowseEndpointTests',
     'PhotoLibraryEndpointTests', 'PhotoLibrarySearchEndpointTests', 'PhotoLibraryTests',
     'PipelineAdminRouteTests', 'PipelineArtefactRouteTests', 'PipelineAutoPublishTests',
     'PipelineDataPublishTests', 'PipelineDataRightsTests', 'PipelineKeptBuildTests',

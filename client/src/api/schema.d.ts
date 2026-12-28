@@ -9559,6 +9559,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/new-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves the permission groups every new account joins, bounded by what the caller could hand to one account directly. Full Administrators is refused to everybody. */
+        put: operations["adminSettingsSaveNewAccounts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/protection": {
         parameters: {
             query?: never;
@@ -12113,6 +12130,7 @@ export interface components {
             repositoryBuilds: components["schemas"]["RepositoryBuildSettingsDto"];
             repositoryBuildLimits: components["schemas"]["RepositoryBuildLimitsDto"];
             karstAnalyses: components["schemas"]["KarstAnalysisSettingsDto"];
+            newAccounts: components["schemas"]["NewAccountSettingsDto"];
             mailConfigured: boolean;
             smsConfigured: boolean;
             notices: string[];
@@ -12136,6 +12154,7 @@ export interface components {
             repositoryBuilds: string;
             repositoryBuildLimits: string;
             karstAnalyses: string;
+            newAccounts: string;
         };
         AdminUserCavingGroupRefDto: {
             /** Format: uuid */
@@ -17218,6 +17237,9 @@ export interface components {
             kind: string;
             key: string;
             state: string;
+        };
+        NewAccountSettingsDto: {
+            defaultPermissionGroups: string[];
         };
         /** @enum {unknown} */
         NotificationCategory: "cavingGroupMembership" | "permissionGranted" | "tripParticipation" | "jobCompleted" | "securityAlerts" | "tripPlanning" | "tripCallout" | "commentReply" | "commentOnMine" | "groupAnnouncement" | "tripPublished" | "tripNeedsAttention" | "uploadAwaitingReview" | "uploadReviewed" | "expeditionUpdate" | "storageAlert" | "mapUpdated";
@@ -52142,6 +52164,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SecuritySettingsDto"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSettingsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    adminSettingsSaveNewAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAccountSettingsDto"];
             };
         };
         responses: {

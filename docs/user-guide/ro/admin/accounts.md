@@ -75,8 +75,8 @@ deschide:
 > singur parola; tu nu o afli.*
 
 Contul se face exact ca la o înregistrare: aceeași regulă că o adresă poate avea un singur cont
-(*„Există deja un cont cu această adresă."*), o înregistrare în lista de speologi și grupurile
-de permisiuni implicite ale instalării. Invitarea funcționează **fie că înregistrarea liberă este
+(*„Există deja un cont cu această adresă."*), o înregistrare în lista de speologi și [grupurile
+de permisiuni implicite](messaging.md#conturi-noi) ale instalării. Invitarea funcționează **fie că înregistrarea liberă este
 pornită, fie că nu** — într-o instalare cu înregistrarea închisă, este singura cale de intrare.
 
 **Linkul** se poate folosi o singură dată și ține **24 de ore**. Orice schimbare a datelor de

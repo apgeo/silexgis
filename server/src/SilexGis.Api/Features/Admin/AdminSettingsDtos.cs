@@ -78,6 +78,14 @@ public sealed record SecuritySettingsDto(
     int TwoFactorResendIntervalSeconds);
 
 /// <summary>
+/// What an account is given when it is made: the short names of the permission groups it joins,
+/// besides All Users, which every account is in. Names rather than ids, because the deployment's
+/// own configuration writes the same list and an id means nothing in a compose file.
+/// </summary>
+[EveryValueRequired]
+public sealed record NewAccountSettingsDto(IReadOnlyList<string> DefaultPermissionGroups);
+
+/// <summary>
 /// What the installation gives away about a protected position's surroundings, whether it
 /// lets an account subscribe to its own calendar from outside, whether photo files keep the
 /// location data written into them when they are handed to a reader who may have it, whether such
@@ -117,6 +125,7 @@ public sealed record AdminSettingsDto(
     RepositoryBuildSettingsDto RepositoryBuilds,
     RepositoryBuildLimitsDto RepositoryBuildLimits,
     KarstAnalysisSettingsDto KarstAnalyses,
+    NewAccountSettingsDto NewAccounts,
     bool MailConfigured,
     bool SmsConfigured,
     IReadOnlyList<string> Notices,
@@ -146,7 +155,8 @@ public sealed record AdminSettingsVersionsDto(
     string ActivityLog,
     string RepositoryBuilds,
     string RepositoryBuildLimits,
-    string KarstAnalyses);
+    string KarstAnalyses,
+    string NewAccounts);
 
 /// <summary>
 /// What the installation has decided about surveys sent from a field device: whether a cave an
@@ -472,6 +482,26 @@ public sealed class SecuritySettingsDtoValidator : AbstractValidator<SecuritySet
     {
         RuleFor(x => x.TwoFactorCodeLifetimeMinutes).InclusiveBetween(1, 60);
         RuleFor(x => x.TwoFactorResendIntervalSeconds).InclusiveBetween(0, 600);
+    }
+}
+
+public sealed class NewAccountSettingsDtoValidator : AbstractValidator<NewAccountSettingsDto>
+{
+    public const int MaxGroups = 50;
+
+    public NewAccountSettingsDtoValidator()
+    {
+        RuleFor(x => x.DefaultPermissionGroups)
+            .NotNull()
+            .Must(slugs => slugs is null || slugs.Count <= MaxGroups)
+            .WithMessage("At most fifty permission groups.");
+        // The list is kept as one comma-separated line, so a comma inside a name would read back
+        // as two names. No group's short name can hold one.
+        RuleForEach(x => x.DefaultPermissionGroups)
+            .NotEmpty()
+            .MaximumLength(100)
+            .Must(slug => slug is null || !slug.Contains(','))
+            .WithMessage("A permission group's short name holds no comma.");
     }
 }
 

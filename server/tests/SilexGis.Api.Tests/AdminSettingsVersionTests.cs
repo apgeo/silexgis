@@ -35,6 +35,7 @@ public sealed class AdminSettingsVersionTests : IAsyncLifetime, IDisposable, ICl
         { "mail", "mail" },
         { "sms", "sms" },
         { "security", "security" },
+        { "newAccounts", "new-accounts" },
         { "protection", "protection" },
         { "import", "import" },
         { "interface", "interface" },

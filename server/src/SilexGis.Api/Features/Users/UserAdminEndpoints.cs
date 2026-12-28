@@ -4,7 +4,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using SilexGis.Api.Auth;
 using SilexGis.Api.Common;
@@ -13,6 +12,7 @@ using SilexGis.Domain.Auth;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Messaging;
 using SilexGis.Domain.Profiles;
+using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Identity;
 using SilexGis.Infrastructure.Permissions;
 using SilexGis.Infrastructure.GitServer;
@@ -272,7 +272,7 @@ public static class UserAdminEndpoints
         AdminUserCreateRequest request,
         SilexGisDbContext db,
         UserManager<SilexGisUser> userManager,
-        IOptions<AuthOptions> options,
+        IAppSettingsService settings,
         IMessageDispatcher dispatcher,
         IConfiguration configuration,
         IAccessContextAccessor accessAccessor,
@@ -315,7 +315,7 @@ public static class UserAdminEndpoints
         }
 
         await PermissionGroupSeeder.EnsureMembershipsAsync(
-            db, user.Id, options.Value.DefaultPermissionGroupSlugs, ct);
+            db, user.Id, (await settings.GetNewAccountsAsync(ct)).GroupSlugs(), ct);
         CaverDirectory.CreateForNewAccount(db, user.Id, user.DisplayName, user.UserName, user.Email);
         AccountHistory.Stage(db, ctx.UserId, user.Id, AuditActions.AccountCreated, ("Email", null, user.Email));
         await db.SaveChangesAsync(ct);
