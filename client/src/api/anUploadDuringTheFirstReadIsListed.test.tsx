@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { AppQueryClient } from './appQueryClient.ts';
 
 // The transport is stubbed: what is under test is whether the list is asked for again after an
 // upload, not what either answer holds.
@@ -37,7 +38,7 @@ const page = (names: string[]) => ({
  */
 describe('an upload made during the first read of the list', () => {
   it('reads the list again once the upload is answered', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = new AppQueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
