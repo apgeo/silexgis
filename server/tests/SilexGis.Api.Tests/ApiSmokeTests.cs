@@ -493,6 +493,27 @@ public sealed class ApiSmokeTests : IDisposable, IClassFixture<PostgresFixture>
         problem.GetProperty("code").GetString().ShouldBe("auth.unauthenticated");
     }
 
+    /// <summary>
+    /// What a file, a tag or a rule may be hung on is a list of words the client keeps a copy of,
+    /// and it is held to this one by its type check. A word the server takes and this document
+    /// does not list would leave that check with nothing to notice.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/v1/attachments", new[]
+        { "feature", "tripLog", "cavingGroup", "geofile", "georeferencedMap", "mapView", "expedition", "event" })]
+    [InlineData("/api/v1/taggings", new[]
+        { "feature", "tripLog", "cavingGroup", "geofile", "georeferencedMap", "mapView", "storedFile", "expedition", "event" })]
+    [InlineData("/api/v1/objects/{entityType}/{id}/access", new[]
+        { "feature", "tripLog", "geofile", "georeferencedMap", "mapView", "expedition", "event", "checklist", "pipelineProject" })]
+    public async Task OpenApi_document_lists_the_words_an_entity_type_may_be(string route, string[] words)
+    {
+        var parameter = (await DocumentAsync()).GetProperty("paths").GetProperty(route).GetProperty("get")
+            .GetProperty("parameters").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "entityType");
+
+        parameter.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(word => word.GetString())
+            .ShouldBe(words, ignoreOrder: true);
+    }
+
     private async Task<JsonElement> DocumentAsync()
     {
         var response = await factory.CreateClient().GetAsync("/openapi/v1.json");

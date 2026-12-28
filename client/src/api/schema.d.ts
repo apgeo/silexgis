@@ -41911,7 +41911,7 @@ export interface operations {
     attachmentList: {
         parameters: {
             query: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "cavingGroup" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event";
                 entityId: string;
             };
             header?: never;
@@ -49072,7 +49072,7 @@ export interface operations {
     tagListTaggings: {
         parameters: {
             query: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "cavingGroup" | "geofile" | "georeferencedMap" | "mapView" | "storedFile" | "expedition" | "event";
                 entityId: string;
             };
             header?: never;
@@ -49351,7 +49351,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event" | "checklist" | "pipelineProject";
                 id: string;
             };
             cookie?: never;
@@ -49383,7 +49383,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event" | "checklist" | "pipelineProject";
                 id: string;
             };
             cookie?: never;
@@ -49430,7 +49430,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                entityType: string;
+                entityType: "feature" | "tripLog" | "geofile" | "georeferencedMap" | "mapView" | "expedition" | "event" | "checklist" | "pipelineProject";
                 id: string;
             };
             cookie?: never;

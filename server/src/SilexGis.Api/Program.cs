@@ -229,6 +229,7 @@ try
         options.AddDocumentTransformer<SilexGis.Api.Common.BearerSecurityDocumentTransformer>();
         options.AddOperationTransformer<SilexGis.Api.Common.AnonymousRouteSecurityOperationTransformer>();
         options.AddOperationTransformer<SilexGis.Api.Common.OperationNameTransformer>();
+        options.AddOperationTransformer<SilexGis.Api.Common.ParameterWordsTransformer>();
         options.AddSchemaTransformer<SilexGis.Api.Common.ProblemSchemaTransformer>();
         options.AddSchemaTransformer<SilexGis.Api.Common.ValidatorPresenceSchemaTransformer>();
         options.AddDocumentTransformer<SilexGis.Api.Common.EnumSchemaTransformer>();
