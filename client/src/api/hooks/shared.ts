@@ -50,6 +50,18 @@ export function retryUnlessRefused(failureCount: number, error: unknown): boolea
 }
 
 /** unwrap for endpoints with no response body (DELETE / 204). */
+/**
+ * Reads the lists under a key again after a write, including one whose first read is still on its
+ * way. Invalidating alone does not do that: a query that has no answer yet keeps the request
+ * already running instead of starting another, and that request may have been answered by the
+ * server before the write landed — so a file dropped while its tab was still loading never
+ * appeared in the list, nor did a build started while the builds were. Cancelling first makes the next read start after the write.
+ */
+export async function refreshAfterWrite(queryClient: QueryClient, queryKey: readonly unknown[]): Promise<void> {
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
+}
+
 export async function unwrapVoid(
   call: Promise<{ error?: unknown; response: Response }>,
 ): Promise<void> {

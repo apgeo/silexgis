@@ -1538,6 +1538,11 @@ describe('closing the dialog while an export runs', () => {
   });
 
   it('asks on Escape, and keeping going loses nothing of the export', async () => {
+    // Laid out, as a browser would have it. The dialogs hand focus to the first control of the top
+    // one that takes up any room, and in a document without layout none does: when the
+    // confirmation's button is focused before the confirmation has taken focus over from the dialog
+    // under it, that dialog takes it back, and the confirmation then finds no control to give it to.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 10, height: 10 }));
     const { onClose, run } = await exporting();
 
     escape(screen.getByTestId('movie-cancel'));
