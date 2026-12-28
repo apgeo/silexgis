@@ -18,7 +18,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -207,6 +207,24 @@ describe('backup.sh', { skip: SKIP_ON_WINDOWS }, () => {
       assert.ok(maps.includes('builds/cave-potential/0123456789abcdef0123456789abcdef/favourability.tif'), maps.join('\n'));
       assert.ok(maps.every((name) => name.startsWith('builds/cave-potential')));
       assert.ok(tarList(join(box.out, 'terrain-uploads.tar.gz')).every((name) => name.startsWith('builds/uploads')));
+    } finally {
+      rmSync(box.root, { recursive: true, force: true });
+    }
+  });
+
+  it('names the settings file to keep separately, and puts neither it nor its contents in the backup', () => {
+    const box = sandbox();
+    try {
+      writeFileSync(join(box.root, '.env'), 'SILEXGIS_DB_PASSWORD=invented-password\n');
+      const result = backup(box);
+      assert.equal(result.status, 0, result.stderr);
+      const said = result.stdout.replace(/\s+/g, ' ');
+      assert.ok(said.includes(join(realpathSync(box.root), '.env')), result.stdout);
+      assert.match(said, /Keep a copy of the settings file yourself/);
+      assert.match(said, /NOT in this backup/);
+      assert.doesNotMatch(result.stdout + result.stderr, /invented-password/);
+      assert.ok(!leftovers(box).some((name) => name.includes('env')), leftovers(box).join(', '));
+      assert.ok(!tarList(join(box.out, 'files.tar.gz')).some((name) => name.includes('.env')));
     } finally {
       rmSync(box.root, { recursive: true, force: true });
     }

@@ -170,6 +170,14 @@ rmdir "$STAGE" || fail "unexpected files left in $STAGE"
 complete=1
 
 echo "==> Done: $OUT_ABS"
+# Said, never copied: the file holds passwords in the clear, and a backup is the copy most likely to
+# travel. Whoever restores on another machine finds out there that it was needed.
+echo "==> Keep a copy of the settings file yourself, somewhere safe and off this machine:"
+echo "      $(pwd)/.env"
+echo "    It is NOT in this backup, because it holds passwords in the clear -- the database's among"
+echo "    them. It also says which parts of the installation run (COMPOSE_FILE) and how. Copy it again"
+echo "    whenever it changes, and any compose file of your own with it. See 'Restoring on a new"
+echo "    machine' in docs/INSTALL.md."
 echo "    (data-protection keys and token certificates are NOT backed up; losing them invalidates"
 echo "     outstanding file links and sessions, and makes repository access tokens, webhook signing"
 echo "     secrets and the shown addresses of public shares unreadable until they are set again;"

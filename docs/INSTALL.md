@@ -2569,6 +2569,13 @@ sh scripts/restore.sh ./backups/<timestamp>
 docker compose up -d
 ```
 
+**The settings file `deploy/.env` is not in a backup, and you have to keep a copy of it yourself.**
+It holds passwords in the clear — the database's, and those of the mail server, the text-message
+gateway and the git server where you set them — so the script never copies it: a backup is the copy
+most likely to end up somewhere you do not control. Every backup ends by naming the file. Keep the copy
+where you keep other passwords, off this machine, and renew it whenever you change the file. If you
+wrote a compose file of your own, keep that beside it.
+
 A backup without `terrain-uploads.tar.gz` or without `cave-potential.tar.gz` — one made before it
 existed, or by an installation that never uploaded a raster or computed a cave-potential map —
 restores as before and leaves that folder of the terrain volume as it is.
@@ -2580,6 +2587,44 @@ without that file is refused while the git server is in `COMPOSE_FILE`, because 
 than the git server's volume can open repositories to people who may not place their caves; that
 section says when `SILEXGIS_RESTORE_KEEP_GIT=1` leaves the volume as it is, and when to run
 `scripts/git-server-init.sh` again after a restore.
+
+### Restoring on a new machine
+
+When the old machine is gone, you need two things: the backup folder, and your copy of `.env`.
+
+1. Install Docker and fetch SilexGIS as for a new installation, **the same version or a newer one**
+   than the backup was made with.
+2. Put your copy of `.env` in `deploy/`, and any compose file of your own beside it. Check the settings
+   that name the old machine: the public address, the ports, and folders such as
+   `SILEXGIS_TERRAIN_DIR`.
+3. Start the stack once and let it come up, so that it creates its database and its volumes. Then
+   restore into it:
+
+   ```bash
+   cd deploy
+   docker compose up -d
+   docker compose stop api
+   sh scripts/restore.sh /path/to/backup/<timestamp>
+   docker compose up -d
+   ```
+
+4. Sign in with an account of the old installation: the accounts and their passwords are in the
+   backup. The first administrator named in `.env` is not created again beside them.
+
+**Without a copy of `.env`** the data can still be restored, but the settings are lost. Write a new
+`.env` from `.env.example`, with a new database password — a backup does not hold the old one and does
+not need it, because the new database takes the password it is first started with — and then set again
+everything you had set in it: which parts run (`COMPOSE_FILE`), the public address, mail and text
+messages, limits, workers and photo libraries. What was saved on the administration pages is in the
+database and comes back with it. With the installation's own git server, run
+`sh scripts/git-server-init.sh` after the restore, because the restored server still holds the old
+password.
+
+**If only `.env` is lost and the machine is not**, do not put a new database password in: the existing
+database keeps the one it was first started with, and the application could no longer sign in to it. The
+old password can be read from the running container before anything is recreated —
+`docker compose exec db printenv POSTGRES_PASSWORD` — or a new one set in the database first, with
+`docker compose exec db psql -U silexgis -c '\password silexgis'`, and then in `.env`.
 
 ### Copying an installation's data to another installation
 
@@ -3604,7 +3649,11 @@ uploads directory) and, when rasters were uploaded through the terrain page,
 `terrain-uploads.tar.gz` (the terrain directory's `builds/uploads` folder, the same member path as on
 the Docker path, so either path restores the other's) and, when any cave-potential map was computed,
 `cave-potential.tar.gz` (`builds/cave-potential`, likewise). The keys and the rest of the terrain are left
-out for the reasons given under [Backups](#backups). The installer's nightly timer runs this command; see it with
+out for the reasons given under [Backups](#backups). So is the settings file (`/etc/silexgis/silexgis.env`
+on Linux), which holds passwords in the clear: every backup ends by naming it, and you keep a copy of it
+yourself. To restore on a new machine, install there first, set again in the new settings file what you
+had set in the old one — but keep the new file's database connection, which belongs to the new machine's
+database — and then restore. The installer's nightly timer runs this command; see it with
 `systemctl list-timers silexgis-backup.timer`.
 
 ```bash

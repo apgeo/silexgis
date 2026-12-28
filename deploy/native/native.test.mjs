@@ -21,7 +21,7 @@ import { spawnSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { after, before, describe, it, mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { answers, judgeApiProxy, judgeDiscovery, judgeHealth, judgeScriptType, judgeWebApp, moduleScripts } from './check.mjs';
@@ -845,7 +845,7 @@ describe('a backup that fails part way', { skip: process.platform === 'win32' &&
     const terrainDir = path.join(root, 'terrain');
     fs.mkdirSync(filesDir, { recursive: true });
     fs.writeFileSync(path.join(filesDir, 'invented.txt'), 'invented upload\n');
-    return { root, backupDir: path.join(root, 'backups'), layout: { filesDir, terrainDir }, db: {} };
+    return { root, backupDir: path.join(root, 'backups'), layout: { filesDir, terrainDir, envFile: path.join(root, 'silexgis.env') }, db: {} };
   }
 
   it('leaves nothing the rotation would count as a backup', async () => {
@@ -869,7 +869,18 @@ describe('a backup that fails part way', { skip: process.platform === 'win32' &&
       seenDuringDump = fs.readdirSync(backupDir);
       fs.writeFileSync(file, gzipSync('-- invented dump\n'));
     };
-    await runBackup({ layout, db }, outDir, { dump });
+    fs.writeFileSync(layout.envFile, 'SILEXGIS__Db__ConnectionString=Password=invented-password\n');
+    const said = [];
+    const log = mock.method(console, 'log', (...parts) => said.push(parts.join(' ')));
+    try {
+      await runBackup({ layout, db }, outDir, { dump });
+    } finally {
+      log.mock.restore();
+    }
+    // The settings file is named, for whoever keeps the backup to keep a copy of, and never copied.
+    assert.ok(said.some((line) => line.includes(layout.envFile)), said.join('\n'));
+    assert.ok(!said.join('\n').includes('invented-password'));
+    assert.deepEqual(fs.readdirSync(outDir).sort(), ['db.sql.gz', 'files.tar.gz']);
     assert.deepEqual(seenDuringDump, ['20261117T031500Z.incomplete']);
     assert.deepEqual(fs.readdirSync(backupDir), ['20261117T031500Z']);
     assert.ok(fs.existsSync(path.join(outDir, 'db.sql.gz')));
