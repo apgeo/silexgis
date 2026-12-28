@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using NPOI;
 using NPOI.HSSF.Extractor;
 using NPOI.POIFS.FileSystem;
 using SilexGis.Domain.Documents;
@@ -107,7 +108,15 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
         if (WorkbookStreams.Any(entries.Contains))
         {
             ct.ThrowIfCancellationRequested();
-            return this.ReadWorkbook(compound);
+            try
+            {
+                return this.ReadWorkbook(compound);
+            }
+            catch (OldFileFormatException e)
+            {
+                // Excel 5 and 95 keep their cells in an older layout the reader does not know.
+                throw Unreadable(e);
+            }
         }
 
         if (entries.Contains(WordStream))
@@ -115,14 +124,28 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
             RefuseUnreadableWordDocument(compound);
             RefuseOversizedWordText(compound);
             ct.ThrowIfCancellationRequested();
-            return await this.ReadConvertedAsync(source.Stream, ConvertWord, ct);
+            try
+            {
+                return await this.ReadConvertedAsync(source.Stream, ConvertWord, ct);
+            }
+            catch (Exception e) when (MayBeTheConvertersFault(e) && HoldsItsTextWhole(compound))
+            {
+                throw Unreadable(e);
+            }
         }
 
         if (entries.Contains(PresentationStream))
         {
             RefuseEncryptedPresentation(compound, entries);
             ct.ThrowIfCancellationRequested();
-            return await this.ReadConvertedAsync(source.Stream, ConvertPresentation, ct);
+            try
+            {
+                return await this.ReadConvertedAsync(source.Stream, ConvertPresentation, ct);
+            }
+            catch (Exception e) when (MayBeTheConvertersFault(e) && HoldsItsRecordsWhole(compound))
+            {
+                throw Unreadable(e);
+            }
         }
 
         throw new NotSupportedException(
@@ -238,6 +261,81 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
             + "not implement. Nothing is wrong with the file.", cause);
 
     /// <summary>
+    /// Whether a conversion that fell over may have done so because of what the converter lacks.
+    /// <para>
+    /// It says "not implemented" plainly for some variants, and those never get this far. For the
+    /// rest it simply trips — over an index, a missing key, a cast — with the same exceptions
+    /// damaged bytes give, so the exception alone settles nothing and the file is asked next: one
+    /// whose own tables lead to all of its text is sound, and the gap is on this side. What is
+    /// ruled out here has an answer of its own already, or, for a fault in reading the bytes and
+    /// for memory, may come out differently on another attempt.
+    /// </para>
+    /// </summary>
+    private static bool MayBeTheConvertersFault(Exception e) =>
+        e is not (NotSupportedException or OperationCanceledException or ContentTooLargeException
+            or ProtectedContentException or IOException or OutOfMemoryException);
+
+    /// <summary>
+    /// Whether a word-processor document's piece table is there, lists some text, and points
+    /// every run of it at bytes the document really holds. A file cut short, or one whose header
+    /// leads nowhere, fails this and stays a damaged file.
+    /// </summary>
+    private static bool HoldsItsTextWhole(POIFSFileSystem compound)
+    {
+        using var body = compound.Root.CreateDocumentInputStream(WordStream);
+        return RunsLieWithin(ReadPieceTable(compound), body.Length);
+    }
+
+    /// <summary>
+    /// Whether every run a piece table lists lies within a body of <paramref name="bodyLength"/>
+    /// bytes, and there is at least one. Each run's descriptor is eight bytes, the middle four
+    /// saying where it starts: a set bit thirty means one byte a character at half that offset,
+    /// a clear one two bytes a character at the offset itself.
+    /// </summary>
+    internal static bool RunsLieWithin(ReadOnlySpan<byte> clx, long bodyLength)
+    {
+        const uint oneByteFlag = 0x4000_0000;
+
+        var plc = PieceTable(clx);
+        var pieces = plc.IsEmpty ? 0 : (plc.Length - 4) / 12;
+        for (var k = 0; k < pieces; k++)
+        {
+            var characters = (long)BitConverter.ToInt32(plc[((k + 1) * 4)..]) - BitConverter.ToInt32(plc[(k * 4)..]);
+            var at = BitConverter.ToUInt32(plc[(((pieces + 1) * 4) + (k * 8) + 2)..]);
+            var (start, width) = (at & oneByteFlag) != 0 ? ((at & ~oneByteFlag) / 2, 1) : (at, 2);
+            if (characters <= 0 || start + (characters * width) > bodyLength)
+            {
+                return false;
+            }
+        }
+
+        return pieces > 0;
+    }
+
+    /// <summary>
+    /// Whether a presentation's body is records from end to end: each opens with eight bytes, the
+    /// last four of them its length, and the last one has to finish exactly where the body does.
+    /// </summary>
+    private static bool HoldsItsRecordsWhole(POIFSFileSystem compound)
+    {
+        using var body = compound.Root.CreateDocumentInputStream(PresentationStream);
+        Span<byte> header = stackalloc byte[8];
+        long at = 0;
+        while (at + header.Length <= body.Length)
+        {
+            body.ReadExactly(header);
+            var length = BitConverter.ToUInt32(header[4..]);
+            at += header.Length + length;
+            if (at > body.Length || body.Skip(length) != length)
+            {
+                return false;
+            }
+        }
+
+        return at > 0 && at == body.Length;
+    }
+
+    /// <summary>
     /// Reads the two things the head of a word-processor document says about itself that decide
     /// whether it is worth converting at all, and refuses it if either says no.
     /// <para>
@@ -317,30 +415,17 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
     /// <exception cref="ContentTooLargeException">The document declares too much text.</exception>
     private static void RefuseOversizedWordText(POIFSFileSystem compound)
     {
-        const int baseLength = 32;
-        const int flagsOffset = 10;
-        const ushort secondTableFlag = 0x0200;
         const int characterCountsOffset = 12;
         const int characterCounts = 8;
-        const int clxPair = 33;
 
-        var header = ReadPrefix(compound, WordStream, 1024);
-        if (header.Length < baseLength + 2)
-        {
-            return;
-        }
-
-        var position = baseLength;
-        var shorts = BitConverter.ToUInt16(header, position);
-        position += 2 + (shorts * 2);
-        if (position + 2 > header.Length)
+        var header = ReadPrefix(compound, WordStream, WordHeaderBytes);
+        if (LongsAt(header) is not { } position)
         {
             return;
         }
 
         var longs = BitConverter.ToUInt16(header, position);
         var longsStart = position + 2;
-        position = longsStart + (longs * 4);
         if (longs >= (characterCountsOffset / 4) + characterCounts
             && longsStart + characterCountsOffset + (characterCounts * 4) <= header.Length)
         {
@@ -353,39 +438,7 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
             RefuseIfPast(declared);
         }
 
-        if (position + 2 > header.Length)
-        {
-            return;
-        }
-
-        var pairs = BitConverter.ToUInt16(header, position);
-        var pairsStart = position + 2;
-        var clxAt = pairsStart + (clxPair * 8);
-        if (pairs <= clxPair || clxAt + 8 > header.Length)
-        {
-            return;
-        }
-
-        var clxOffset = BitConverter.ToUInt32(header, clxAt);
-        var clxLength = BitConverter.ToUInt32(header, clxAt + 4);
-        if (clxLength == 0)
-        {
-            return;
-        }
-
-        if (clxLength > ExtractionStreams.MaxBytes)
-        {
-            throw new ContentTooLargeException("The document's piece table is larger than a document's can be.");
-        }
-
-        var tableStream = (BitConverter.ToUInt16(header, flagsOffset) & secondTableFlag) != 0 ? "1Table" : "0Table";
-        if (!compound.Root.HasEntry(tableStream))
-        {
-            return;
-        }
-
-        var clx = ReadRange(compound, tableStream, clxOffset, (int)clxLength);
-        RefuseIfPast(PieceCharacters(clx));
+        RefuseIfPast(PieceCharacters(ReadPieceTable(compound)));
 
         static void RefuseIfPast(long characters)
         {
@@ -397,12 +450,100 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
         }
     }
 
+    /// <summary>More of a word-processor document's header than any version of it fills.</summary>
+    private const int WordHeaderBytes = 1024;
+
+    /// <summary>
+    /// Where the header's second array, the one of thirty-two bit values, begins with its count,
+    /// or nothing when the header is too short to say.
+    /// </summary>
+    private static int? LongsAt(byte[] header)
+    {
+        const int baseLength = 32;
+
+        if (header.Length < baseLength + 2)
+        {
+            return null;
+        }
+
+        var position = baseLength + 2 + (BitConverter.ToUInt16(header, baseLength) * 2);
+        return position + 2 > header.Length ? null : position;
+    }
+
+    /// <summary>
+    /// The part of a word-processor document that says where its text lies, or nothing when the
+    /// header does not lead to it.
+    /// </summary>
+    /// <exception cref="ContentTooLargeException">It is larger than a document's can be.</exception>
+    private static byte[] ReadPieceTable(POIFSFileSystem compound)
+    {
+        const int flagsOffset = 10;
+        const ushort secondTableFlag = 0x0200;
+        const int clxPair = 33;
+
+        var header = ReadPrefix(compound, WordStream, WordHeaderBytes);
+        if (LongsAt(header) is not { } longsAt)
+        {
+            return [];
+        }
+
+        var position = longsAt + 2 + (BitConverter.ToUInt16(header, longsAt) * 4);
+        if (position + 2 > header.Length)
+        {
+            return [];
+        }
+
+        var pairs = BitConverter.ToUInt16(header, position);
+        var clxAt = position + 2 + (clxPair * 8);
+        if (pairs <= clxPair || clxAt + 8 > header.Length)
+        {
+            return [];
+        }
+
+        var clxOffset = BitConverter.ToUInt32(header, clxAt);
+        var clxLength = BitConverter.ToUInt32(header, clxAt + 4);
+        if (clxLength == 0)
+        {
+            return [];
+        }
+
+        if (clxLength > ExtractionStreams.MaxBytes)
+        {
+            throw new ContentTooLargeException("The document's piece table is larger than a document's can be.");
+        }
+
+        var tableStream = (BitConverter.ToUInt16(header, flagsOffset) & secondTableFlag) != 0 ? "1Table" : "0Table";
+        return compound.Root.HasEntry(tableStream)
+            ? ReadRange(compound, tableStream, clxOffset, (int)clxLength)
+            : [];
+    }
+
     /// <summary>
     /// The total length of every run the piece table lists, counted as the converter counts them:
     /// each run's own span, however many runs share the same bytes. Formatting records ahead of
     /// the table are stepped over; anything unrecognised ends the count with what it has.
     /// </summary>
     internal static long PieceCharacters(ReadOnlySpan<byte> clx)
+    {
+        var plc = PieceTable(clx);
+        var pieces = plc.IsEmpty ? 0 : (plc.Length - 4) / 12;
+        long total = 0;
+        for (var k = 0; k < pieces; k++)
+        {
+            var start = BitConverter.ToInt32(plc[(k * 4)..]);
+            var end = BitConverter.ToInt32(plc[((k + 1) * 4)..]);
+            total += Math.Max(0L, (long)end - start);
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// The table itself, past the formatting records that may stand ahead of it: one more
+    /// character position than there are runs, then a descriptor for each run. Empty when
+    /// anything unrecognised comes first or it runs past its own end.
+    /// </summary>
+    private static ReadOnlySpan<byte> PieceTable(ReadOnlySpan<byte> clx)
     {
         const byte formatting = 0x01;
         const byte pieceTable = 0x02;
@@ -418,29 +559,15 @@ public sealed class LegacyOfficeTextExtractor : ITextExtractor
 
             if (clx[i] != pieceTable || i + 5 > clx.Length)
             {
-                return 0;
+                return default;
             }
 
             var length = BitConverter.ToInt32(clx[(i + 1)..]);
             var plc = clx[(i + 5)..];
-            if (length < 4 || length > plc.Length)
-            {
-                return 0;
-            }
-
-            var pieces = (length - 4) / 12;
-            long total = 0;
-            for (var k = 0; k < pieces; k++)
-            {
-                var start = BitConverter.ToInt32(plc[(k * 4)..]);
-                var end = BitConverter.ToInt32(plc[((k + 1) * 4)..]);
-                total += Math.Max(0L, (long)end - start);
-            }
-
-            return total;
+            return length < 4 || length > plc.Length ? default : plc[..length];
         }
 
-        return 0;
+        return default;
     }
 
     /// <summary>Up to <paramref name="count"/> bytes from the start of a stream at the compound file's root.</summary>
