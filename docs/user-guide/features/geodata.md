@@ -133,6 +133,10 @@ geodata files export as:
 
 **GeoJSON · GPX · KML · CSV · zipped shapefile**
 
+Where a place has a **height**, the export carries it, and importing the file again keeps it. In CSV
+it is part of the written geometry. A shapefile holds heights for a whole layer or not at all, so it
+carries them only when every place in the export has one.
+
 An export from the cave registry or the feature list holds **everything the list's filter finds**,
 not only the page on screen — see [Search and filters](search-and-filters.md#filtering-on-list-pages).
 Caves can also be exported for interchange as

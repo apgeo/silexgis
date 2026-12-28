@@ -186,7 +186,7 @@ export const groups = {
   geoFeatures: [
     'GraphDisclosureTests', 'GraphParityTests',
     'ClosestApproachTests', 'FeatureFilterCompilerTests', 'FeatureHierarchyTests',
-    'FeatureIntegrityTests', 'FeatureLinkTests', 'FeatureTests', 'GeoJsonGeometryTests',
+    'FeatureIntegrityTests', 'FeatureLinkTests', 'FeatureTests', 'GeoJsonGeometryTests', 'StoredHeightsTests',
     'MapWindowMembershipTests', 'PolygonMorphometryTests', 'StructureComparisonTests',
     'FeatureListFilterTests',
     // Structural readings: strike entry stored as dip direction, and the map's orientation tick.
@@ -231,7 +231,7 @@ export const groups = {
     // Bytes a phone stages through the same transfer routes, the sweep and the quota over them.
     'SyncStagedUploadTests',
   ],
-  geofiles: ['GeofileTests', 'JobFailureRecordingTests', 'PagedListOrderTests', 'UploadedGeodataDriverTests', 'UploadedGeodataCeilingTests', 'ImportedCoordinatesTests',
+  geofiles: ['StoredHeightsTests', 'GeofileTests', 'JobFailureRecordingTests', 'PagedListOrderTests', 'UploadedGeodataDriverTests', 'UploadedGeodataCeilingTests', 'ImportedCoordinatesTests',
     // The map's layer lists narrowed to what can be drawn, walked past a hundred.
     'ReadyLayerListTests',
     // A layer tied to a protected cave withheld on every path that reads a layer; a layer's file
@@ -1181,14 +1181,14 @@ export const crossCutting = {
     'ResLinkProtectionFloorTests', 'ResLinkTargetPictureTests', 'SearchEndpointTests',
     'SharedViewDataTests', 'SpeleoLocDevSeedTests', 'SpeleolocTripImportTests',
     'SpeologieCatalogueTests', 'StagedImportTests', 'StepRouterWorkerTests',
-    'StorageAlertTests', 'StorageReportTests', 'StorageRoomTests', 'StructuralMeasurementTests',
-    'StructuralStereonetTests', 'StructureComparisonTests', 'SurveyCompilationTests',
-    'SurveyGraphTests', 'SurveyModelPlacementTests', 'SurveyModelReadingTests',
-    'SurveyModelTests', 'SurveyModelTileTests', 'SurveyModelTrackedTripCountsTests',
-    'SurveyModelTrackedTripReplayTests', 'SurveyModelTrackedTripsTests',
-    'SurveySegmentSubstrateTests', 'SurveySourceTests', 'SurveyUploadDocumentReachTests',
-    'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',
-    'SurveyUploadMandeyeWorkerTests', 'SurveyUploadPipelineTests',
+    'StorageAlertTests', 'StorageReportTests', 'StorageRoomTests', 'StoredHeightsTests',
+    'StructuralMeasurementTests', 'StructuralStereonetTests', 'StructureComparisonTests',
+    'SurveyCompilationTests', 'SurveyGraphTests', 'SurveyModelPlacementTests',
+    'SurveyModelReadingTests', 'SurveyModelTests', 'SurveyModelTileTests',
+    'SurveyModelTrackedTripCountsTests', 'SurveyModelTrackedTripReplayTests',
+    'SurveyModelTrackedTripsTests', 'SurveySegmentSubstrateTests', 'SurveySourceTests',
+    'SurveyUploadDocumentReachTests', 'SurveyUploadExternalStepTests',
+    'SurveyUploadMandeyeTests', 'SurveyUploadMandeyeWorkerTests', 'SurveyUploadPipelineTests',
     'SurveyUploadPointCloudTests', 'SurveyUploadPointCloudWorkerTests',
     'SurveyUploadPublicLinkTests', 'SurveyUploadRouteTests', 'SurveyUploadSchemaTests',
     'SurveyUploadSurfaceTests', 'SurveyUploadViewerTests', 'SurveyWallsTests',
