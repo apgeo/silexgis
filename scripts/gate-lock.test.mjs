@@ -449,6 +449,9 @@ describe('the whole API suite is a deliberate act', () => {
       true,
     );
     assert.equal(isUnfilteredApiSuite(['dotnet', 'test', 'tests/SilexGis.Api.Tests', '--filter', 'FullyQualifiedName~X']), false);
+    // An empty filter is what a change that selects every class prints, and it narrows nothing.
+    assert.equal(isUnfilteredApiSuite(['dotnet', 'test', 'tests/SilexGis.Api.Tests', '--filter', '']), true);
+    assert.equal(isUnfilteredApiSuite(['dotnet', 'test', 'tests/SilexGis.Api.Tests', '--filter=']), true);
     assert.equal(isUnfilteredApiSuite(['dotnet', 'test', 'tests/SilexGis.Api.Tests', '--list-tests']), false);
     assert.equal(isUnfilteredApiSuite(['dotnet', 'test', 'tests/SilexGis.Domain.Tests']), false);
     assert.equal(isUnfilteredApiSuite(['dotnet', 'build', 'tests/SilexGis.Api.Tests']), false);

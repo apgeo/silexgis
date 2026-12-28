@@ -14,13 +14,14 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, after } from 'node:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 import {
   changedFiles,
   classify,
+  commandFor,
   deriveCrossCutting,
   filterExpression,
   groupsOf,
@@ -291,5 +292,43 @@ describe('the changed-file listing', () => {
     const files = changedFiles('HEAD', join(scratch, 'server'));
     assert.ok(files.includes('server/src/Peșteră.cs'), files.join(', '));
     assert.ok(files.every((f) => f.startsWith('server/src/')), files.join(', '));
+  });
+});
+
+describe('a change that selects everything', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'gate-affected-full-'));
+  after(() => rmSync(scratch, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: scratch, encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'user.name', 'test');
+  writeFileSync(join(scratch, 'README.md'), 'x\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'base');
+  mkdirSync(join(scratch, 'server', 'src', 'SilexGis.Api'), { recursive: true });
+  writeFileSync(join(scratch, 'server', 'src', 'SilexGis.Api', 'Program.cs'), '// changed\n');
+
+  const ask = (...args) => spawnSync(
+    process.execPath, [join(repoRoot, 'scripts', 'gate-affected.mjs'), '--base', 'HEAD', ...args],
+    { cwd: scratch, encoding: 'utf8' });
+
+  it('never answers with an empty list and no word about it', () => {
+    for (const form of ['--list', '--filter']) {
+      const r = ask(form);
+      assert.equal(r.status, 10, form);
+      assert.equal(r.stdout.trim(), '', `${form} keeps its output for what it lists`);
+      assert.match(r.stderr, /every integration class/, form);
+      assert.match(r.stderr, /gate-lock\.mjs run --full .*gate-sharded\.mjs/, form);
+    }
+  });
+
+  it('names a command that runs the suite in every other form', () => {
+    const json = JSON.parse(ask('--json').stdout);
+    assert.equal(json.mode, 'full');
+    assert.equal(json.run, commandFor('full'));
+    assert.ok(ask().stdout.includes(commandFor('full')));
+    assert.equal(commandFor('none'), null);
+    // The runner is asked for every class: narrowed by the change, it would refuse and run none.
+    assert.ok(!commandFor('full').includes('--affected'));
   });
 });
