@@ -106,7 +106,9 @@ acolo. **Nu anunță pe nimeni** — toți cei pe care îi înscrie au cerut să
 
 Când cineva invitat pe o tură nu poate citi o peșteră despre care este tura, **proprietarul
 peșterii și administratorii deplini** primesc un mesaj, indiferent dacă peștera era deja pe tură
-sau a fost adăugată ulterior.
+sau a fost adăugată ulterior — din formularul turei sau legând-o de tură din pagina peșterii, a unui
+document sau de oriunde se poate face o legătură. Despre fiecare peșteră se anunță o singură dată,
+oricum ar fi legată.
 
 **Acel mesaj este calea rapidă de a-i da acces.** Deschiderea lui — rândul din
 [notificările](notifications.md#cutia-poștală) tale, sau linkul din e-mail — te duce

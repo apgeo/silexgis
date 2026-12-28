@@ -106,7 +106,8 @@ were asked. It is refused before the trip has happened.
 
 When somebody asked onto a trip cannot read a cave the trip is about, the **cave's owner and
 the full administrators** get a message, whether the cave was already on the trip or added
-afterwards.
+afterwards — on the trip's own form or by linking the two from the cave, a document or anywhere
+else a link can be made. Each cave is told about once, however it is linked.
 
 **That message is the quick way to let them in.** Opening it — the line in your
 [notifications](notifications.md#the-inbox), or the link in the mail — takes you to the cave's

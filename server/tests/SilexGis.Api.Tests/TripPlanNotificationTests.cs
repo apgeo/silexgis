@@ -366,6 +366,117 @@ public sealed class TripPlanNotificationTests : IAsyncLifetime, IDisposable, ICl
     }
 
     /// <summary>
+    /// A cave reaches a trip through the general link routes as well as through the trip's own
+    /// form, and whoever can open it to the people asked is told either way — once for one naming.
+    /// </summary>
+    [Theory]
+    [InlineData("new link")]
+    [InlineData("cave added to a link")]
+    [InlineData("trip added to a link")]
+    [InlineData("link given a trip's meaning")]
+    public async Task A_cave_linked_to_a_trip_by_the_general_routes_tells_somebody_who_can_grant(string route)
+    {
+        var caveName = $"Peștera Legată {Guid.NewGuid():N}"[..34];
+        var caveId = await CreateCaveAsync(caveName, keeper);
+        await GrantCaveReadAsync(caveId, organiserId);
+        var trip = await CreatePlanAsync("A plan given its cave as a link");
+        await ProposeAsync(trip);
+        (await InviteAsync(organiser, trip, mateCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var visited = await RelationIdAsync("trip-visited");
+        switch (route)
+        {
+            case "new link":
+                await LinkAsync(visited, TripMember(trip), CaveMember(caveId));
+                break;
+            case "cave added to a link":
+                await AddMemberAsync(await LinkAsync(visited, SoleMember("tripLog", trip)), CaveMember(caveId));
+                break;
+            case "trip added to a link":
+                await AddMemberAsync(await LinkAsync(visited, SoleMember("feature", caveId)), TripMember(trip));
+                break;
+            default:
+                var related = await LinkAsync(
+                    await RelationIdAsync("related-to"), SoleMember("tripLog", trip), CaveMember(caveId));
+                (await CaveNoticesForAsync(keeperId, caveId)).ShouldBeEmpty(
+                    "a link that names no doing of the trip's puts no cave on the trip");
+                var main = related.GetProperty("members").EnumerateArray()
+                    .Single(m => m.GetProperty("targetType").GetString() != "feature").GetProperty("id").GetGuid();
+                var changed = await organiser.PatchAsJsonAsync(
+                    $"/api/v1/reslinks/{related.GetProperty("id").GetGuid()}",
+                    new { relationTypeId = visited, mainMemberId = main });
+                changed.StatusCode.ShouldBe(HttpStatusCode.OK, await changed.Content.ReadAsStringAsync());
+                break;
+        }
+
+        var told = (await CaveNoticesForAsync(keeperId, caveId)).ShouldHaveSingleItem();
+        told.Placeholders.ShouldContain(caveName);
+        LinkOf(told).ShouldBe($"/caves/{caveId}?permissions=1&grantTo={mateId}");
+        (await CaveNoticesForAsync(mateId, caveId)).ShouldBeEmpty(
+            "the person who cannot open the cave is never told its name");
+
+        // The same cave named on the same trip again, in another role and then on the trip's own
+        // form, is not a new pairing.
+        await LinkAsync(await RelationIdAsync("trip-surveyed"), TripMember(trip), CaveMember(caveId));
+        await EditAsync(trip, "A plan given its cave as a link, saved", caveId);
+        (await CaveNoticesForAsync(keeperId, caveId)).Count.ShouldBe(1);
+    }
+
+    /// <summary>
+    /// Changing anything else about a link already naming a trip's cave names nothing new.
+    /// </summary>
+    [Fact]
+    public async Task A_link_reworded_after_it_named_the_cave_says_nothing_twice()
+    {
+        var caveId = await CreateCaveAsync($"Peștera Rescrisă {Guid.NewGuid():N}"[..34], keeper);
+        await GrantCaveReadAsync(caveId, organiserId);
+        var trip = await CreatePlanAsync("A plan whose link is reworded");
+        await ProposeAsync(trip);
+        (await InviteAsync(organiser, trip, mateCaver)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        var visited = await RelationIdAsync("trip-visited");
+        var link = (await LinkAsync(visited, TripMember(trip), CaveMember(caveId))).GetProperty("id").GetGuid();
+
+        (await organiser.PatchAsJsonAsync($"/api/v1/reslinks/{link}", new { description = "Again.", relationTypeId = visited }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await organiser.PatchAsJsonAsync(
+                $"/api/v1/reslinks/{link}",
+                new { description = "Again.", relationTypeId = await RelationIdAsync("trip-surveyed") }))
+            .StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        (await CaveNoticesForAsync(keeperId, caveId)).Count.ShouldBe(1);
+    }
+
+    private async Task<long> RelationIdAsync(string code)
+    {
+        using var scope = factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<SilexGisDbContext>()
+            .ResLinkRelationTypes.Where(r => r.Code == code).Select(r => r.Id).SingleAsync();
+    }
+
+    private static object TripMember(Guid tripId) =>
+        new { targetType = "tripLog", targetId = tripId, isMain = true, anchorKind = "whole", sortOrder = 0 };
+
+    private static object CaveMember(Guid caveId) => SoleMember("feature", caveId, 1);
+
+    private static object SoleMember(string targetType, Guid targetId, int sortOrder = 0) =>
+        new { targetType, targetId, isMain = false, anchorKind = "whole", sortOrder };
+
+    private async Task<JsonElement> LinkAsync(long relationTypeId, params object[] members)
+    {
+        var response = await organiser.PostAsJsonAsync("/api/v1/reslinks", new { relationTypeId, members });
+        var payload = await response.Content.ReadAsStringAsync();
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, payload);
+        return JsonDocument.Parse(payload).RootElement;
+    }
+
+    private async Task AddMemberAsync(JsonElement link, object member)
+    {
+        var response = await organiser.PostAsJsonAsync(
+            $"/api/v1/reslinks/{link.GetProperty("id").GetGuid()}/members", member);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
     /// Calling a trip off tells the people expecting to go on it, while entering the cancelled
     /// state still announces nothing by itself — the two are different questions and the codebase
     /// keeps them apart. The notice is the cancel path's own, sent deliberately.
