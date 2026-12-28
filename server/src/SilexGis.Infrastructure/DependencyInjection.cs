@@ -317,6 +317,9 @@ public static class DependencyInjection
         // No proxy either: the internal-address check runs on the connection the handler opens,
         // and through a proxy that is the proxy's address rather than the gateway's — so a public
         // proxy would carry a request to a private address straight past it.
+        // No logging of the client's own either: many gateways take their key, the number and the
+        // text in the address, and the standard "sending request to <address>" line would put all
+        // three in the log.
         services.AddHttpClient(Sms.HttpSmsSender.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler
             {
@@ -325,7 +328,8 @@ public static class DependencyInjection
                 ConnectCallback = sp.GetRequiredService<IOptions<Sms.SmsGatewayOptions>>().Value.AllowInternalAddresses
                     ? null
                     : Net.PublicAddressConnector.ConnectAsync,
-            });
+            })
+            .RemoveAllLoggers();
 
         services.AddScoped<IAppSettingsService, AppSettingsService>();
         services.AddScoped<MessageTemplateStore>();
@@ -548,7 +552,9 @@ public static class DependencyInjection
         services.AddSingleton<Basemap.BasemapStore>();
         services.AddSingleton<Basemap.BasemapCancellation>();
         services.AddSingleton<Basemap.IBasemapExtractor, Basemap.PmtilesCliExtractor>();
-        services.AddHttpClient(Basemap.ProtomapsBuildList.HttpClientName);
+        // The list's address is whatever the operator names, a mirror whose address carries its own
+        // key included, so the client does not write it to the log.
+        services.AddHttpClient(Basemap.ProtomapsBuildList.HttpClientName).RemoveAllLoggers();
         services.AddSingleton<Basemap.IBasemapBuilds, Basemap.ProtomapsBuildList>();
         services.AddScoped<IProcessingJobHandler, BasemapExtractHandler>();
         services.AddHostedService<Basemap.BasemapFirstDownload>();
