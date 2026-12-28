@@ -9,6 +9,7 @@ using SilexGis.Api.Common;
 using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Messaging;
+using SilexGis.Domain.Permissions;
 using SilexGis.Domain.Settings;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Net;
@@ -44,6 +45,8 @@ public static class AdminSettingsEndpoints
 
         admin.MapGet("/", GetAsync)
             .WithSummary("Mail, SMS, sign-in policy and protection disclosure, with secrets redacted.");
+        admin.MapGet("/sample-passwords", SamplePasswordsAsync)
+            .WithSummary("Where a password published in the sample settings file is still in use. Full administrators only.");
         admin.MapPut("/mail", SaveMailAsync)
             .WithValidation<MailSettingsWriteRequest>()
             .WithSummary("Saves the mail server settings.");
@@ -144,6 +147,37 @@ public static class AdminSettingsEndpoints
         }
 
         return TypedResults.Ok(await SnapshotAsync(settings, emailDelivery, smsDelivery, testData.Value, ct));
+    }
+
+    /// <summary>
+    /// A route of its own, and for full administrators alone, though the rest of this page opens to
+    /// anybody who may read the settings: "an administrator still has the published password" is
+    /// all it takes to sign in as that administrator, so it is told only to somebody who has
+    /// nothing to gain from it.
+    /// </summary>
+    private static async Task<Results<Ok<SamplePasswordsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SamplePasswordsAsync(
+        SilexGisDbContext db,
+        IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
+        SamplePasswordCheck check,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        if (ctx is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!ctx.IsFullAdmin)
+        {
+            return ApiProblems.Forbidden("access.forbidden");
+        }
+
+        var found = await check.FindAsync(ct);
+        var names = await ProfileDirectory.ResolveLabelsAsync(
+            db, await userAccessor.GetAsync(ct), found.Administrators, ct);
+        return TypedResults.Ok(new SamplePasswordsDto(
+            found.Database, [.. names.Values.Order(StringComparer.CurrentCultureIgnoreCase)]));
     }
 
     private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveMailAsync(

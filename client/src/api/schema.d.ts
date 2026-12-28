@@ -9508,6 +9508,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/sample-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where a password published in the sample settings file is still in use. Full administrators only. */
+        get: operations["adminSettingsSamplePasswords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/mail": {
         parameters: {
             query?: never;
@@ -20370,6 +20387,10 @@ export interface components {
             ruleName: string;
             /** Format: int32 */
             count: number;
+        };
+        SamplePasswordsDto: {
+            database: boolean;
+            administrators: string[];
         };
         SaveCaveLevelBandsRequest: {
             bands: components["schemas"]["SavedElevationBand"][];
@@ -52057,6 +52078,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSettingsDto"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    adminSettingsSamplePasswords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamplePasswordsDto"];
                 };
             };
             /** @description Unauthorized */

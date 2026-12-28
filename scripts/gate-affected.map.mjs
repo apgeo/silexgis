@@ -432,6 +432,8 @@ export const groups = {
     'RealDataGuardTests', 'TestLoginBootstrapContentGuardTests', 'DemoAlongsideRealDataTests',
     // A settings section is saved whole, held to the version its form was filled from.
     'AdminSettingsVersionTests',
+    // A password published in the sample settings file is reported where it is still in use.
+    'SamplePasswordTests',
     // Which map backgrounds a document may copy is an administrator's setting, kept across
     // restarts beside the shipped catalogue's answer.
     'MapBackgroundDocumentChoiceTests',
@@ -1085,11 +1087,11 @@ export const crossCutting = {
     'ProcessingProfileTests', 'ProcessingProfileTransferTests', 'ProcessingProfileUseTests',
     'PublicTripMomentPicturesTests', 'PublishedLinkWithdrawalTests', 'PublishedLinksAdminTests',
     'RenderNodeApiTests', 'ReportTemplateTests', 'ResLinkApiTests',
-    'RosterFullAdministratorsGuardTests', 'RosterTrusteeRightsBoundTests', 'SavedFilterTests',
-    'ScanRunStopTests', 'SpeleolocTripImportTests', 'SpeologieCatalogueTests',
-    'StagedImportTests', 'StorageReportTests', 'SurveyModelPlacementTests',
-    'SurveyModelReadingTests', 'SurveyModelTests', 'SurveySourceTests',
-    'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',
+    'RosterFullAdministratorsGuardTests', 'RosterTrusteeRightsBoundTests',
+    'SamplePasswordTests', 'SavedFilterTests', 'ScanRunStopTests', 'SpeleolocTripImportTests',
+    'SpeologieCatalogueTests', 'StagedImportTests', 'StorageReportTests',
+    'SurveyModelPlacementTests', 'SurveyModelReadingTests', 'SurveyModelTests',
+    'SurveySourceTests', 'SurveyUploadExternalStepTests', 'SurveyUploadMandeyeTests',
     'SurveyUploadMandeyeWorkerTests', 'SurveyUploadPipelineTests',
     'SurveyUploadPointCloudTests', 'SurveyUploadPreferenceTests', 'SurveyUploadPublicLinkTests',
     'SurveyUploadRouteTests', 'SurveyUploadSurfaceTests', 'SurveyUploadViewerTests',

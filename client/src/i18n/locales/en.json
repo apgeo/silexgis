@@ -6063,6 +6063,11 @@
         "deleteBlockedTiedGeodata": "Geodata files and georeferenced maps drawn of a cave whose location is protected are listed only to those who may place the cave, and to full administrators."
       }
     },
+    "samplePasswords": {
+      "title": "This installation still uses a password anybody can read",
+      "administrators": "These full administrators still sign in with the password published in the sample settings file: {{names}}. Anybody who can open this site can sign in as them. Each has to change it now, in their own Settings.",
+      "database": "The database still uses the password published in the sample settings file. Change it: the installation guide says how."
+    },
     "settingsProblems": {
       "defaultGroupUnknown": "One of the groups does not exist any more. Take it off the list and save again.",
       "defaultGroupImplicit": "Every account is in All Users already. Take it off the list and save again.",

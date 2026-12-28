@@ -72,6 +72,26 @@ The first start creates the database schema, seeds taxonomies, default map layer
 built-in permission groups, and creates the admin account as a member of **Full
 Administrators**. Sign in at `SILEXGIS_PUBLIC_URL` with the admin credentials.
 
+**Do not keep the passwords `.env.example` ships with.** They are published, so anybody can read
+them. An installation that kept one still starts, and says so: a line beginning `INSECURE:` in the
+log at every start, and a red notice to full administrators at the top of **Administration →
+Installation settings**. It checks the database password and the passwords of the full
+administrators' accounts. It cannot check pgAdmin or the photo libraries, whose passwords it never
+learns. To change one on an installation that already runs:
+
+- **An administrator's password**: sign in as that account and change it in its settings. Editing
+  `SILEXGIS_ADMIN_PASSWORD` changes nothing once the account exists.
+- **The database password**: editing `SILEXGIS_DB_PASSWORD` alone locks the application out, because
+  the database read it only when it was first created. Change it in the database first, then in
+  `.env`, then recreate the services, from the `deploy` directory:
+
+  ```bash
+  openssl rand -hex 24                                          # a new password: letters and digits only
+  docker compose exec db psql -U silexgis -d silexgis -c '\password silexgis'   # asks for it twice
+  nano .env                                                     # SILEXGIS_DB_PASSWORD=<the same>
+  docker compose up -d
+  ```
+
 The built-in groups are given to an installation once. Administrators, Caving Group Managers,
 Editors and Reviewers can be deleted, and a deleted one stays deleted through restarts and
 updates; Full Administrators and All Users cannot be deleted and are always present.

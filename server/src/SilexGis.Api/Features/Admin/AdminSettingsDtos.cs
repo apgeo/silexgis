@@ -132,6 +132,12 @@ public sealed record AdminSettingsDto(
     AdminSettingsVersionsDto Versions);
 
 /// <summary>
+/// Where the installation still uses a password published in the sample settings file: on its
+/// database, and on which full administrators' accounts, by name. Never which password it is.
+/// </summary>
+public sealed record SamplePasswordsDto(bool Database, IReadOnlyList<string> Administrators);
+
+/// <summary>
 /// The version of each section as this read shows it. A section is saved whole, so its save names
 /// the version the form was filled from as <c>If-Match</c>, and a save made from a section
 /// somebody else has saved over since is refused rather than putting their values back. Each is a

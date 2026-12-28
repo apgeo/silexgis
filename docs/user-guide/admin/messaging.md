@@ -106,6 +106,14 @@ settings:
 
 A group on the list cannot be deleted; take it off first.
 
+## The sample password warning
+
+A red notice at the top of this page says that the installation still uses a password from the
+sample settings file, which anybody can read. Only full administrators see it. It names the
+administrators who still sign in with that password: each has to change it in their own
+[settings](../features/account-and-settings.md). If it names the database, whoever runs the
+server changes that password, as the installation guide describes. The notice goes away by itself.
+
 ## Location protection
 
 Two switches, both described in full under [Location protection](location-protection.md):

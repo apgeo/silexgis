@@ -373,6 +373,8 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     // The roster and caving-group writes ask whether filling a trustee caving group hands an
     // account more than the caller holds; the permission area answers with its own rule judgement.
     builder.Services.AddScoped<ITrusteeRightsBound, SilexGis.Api.Features.Permissions.TrusteeRightsBound>();
+    // Whether a password published in the sample settings file is still in use.
+    builder.Services.AddScoped<SamplePasswordCheck>();
     // The settings page names the groups every new account joins; whether its caller could hand
     // those groups to an account directly is the permission area's judgement.
     builder.Services.AddScoped<IDefaultMembershipBound, SilexGis.Api.Features.Permissions.DefaultMembershipBound>();
@@ -1067,6 +1069,20 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
                     SpeleoLocDevSeeder.GroupName,
                     SpeleoLocDevSeeder.MemberEmail);
                 return;
+        }
+    }
+
+    // An installation that kept a password from the sample settings file is told so at every start,
+    // and starts all the same: refusing to would take a working installation down over an update.
+    using (var scope = app.Services.CreateScope())
+    {
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<SamplePasswordCheck>().WarnAsync(Log.Logger);
+        }
+        catch (Exception e)
+        {
+            Log.Warning(e, "Whether a sample password is still in use could not be checked");
         }
     }
 

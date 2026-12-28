@@ -6063,6 +6063,11 @@
         "deleteBlockedTiedGeodata": "Fișierele de geodate și hărțile georeferențiate desenate după o peșteră cu localizarea protejată apar doar celor care pot vedea unde e peștera și administratorilor deplini."
       }
     },
+    "samplePasswords": {
+      "title": "Această instalare folosește încă o parolă pe care o poate citi oricine",
+      "administrators": "Acești administratori deplini se autentifică încă cu parola publicată în fișierul de setări model: {{names}}. Oricine poate deschide acest site se poate autentifica în locul lor. Fiecare trebuie să și-o schimbe acum, din Setări.",
+      "database": "Baza de date folosește încă parola publicată în fișierul de setări model. Schimb-o: ghidul de instalare spune cum."
+    },
     "settingsProblems": {
       "defaultGroupUnknown": "Unul dintre grupuri nu mai există. Scoate-l din listă și salvează din nou.",
       "defaultGroupImplicit": "Orice cont este deja în Toți utilizatorii. Scoate grupul din listă și salvează din nou.",

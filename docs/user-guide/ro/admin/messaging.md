@@ -110,6 +110,15 @@ dreptul de a schimba setările:
 
 Un grup din listă nu poate fi șters; scoate-l întâi din listă.
 
+## Avertismentul despre parola model
+
+O notificare roșie în partea de sus a acestei pagini spune că instalarea folosește încă o parolă
+din fișierul de setări model, pe care o poate citi oricine. O văd doar administratorii deplini. Îi
+numește pe administratorii care se autentifică încă cu acea parolă: fiecare trebuie să și-o schimbe
+din [setările](../features/account-and-settings.md) proprii. Dacă numește baza de date, parola aceea
+o schimbă cel care administrează serverul, așa cum descrie ghidul de instalare. Notificarea dispare
+singură.
+
 ## Protecția locațiilor
 
 Două comutatoare, descrise amândouă integral la [Protecția locațiilor](location-protection.md):

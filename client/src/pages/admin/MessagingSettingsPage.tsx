@@ -52,6 +52,7 @@ import MailForm from './MailForm.tsx';
 import SmsForm from './SmsForm.tsx';
 import PolicyForm from './PolicyForm.tsx';
 import NewAccountsForm from './NewAccountsForm.tsx';
+import SamplePasswordsWarning from './SamplePasswordsWarning.tsx';
 import ProtectionForm from './ProtectionForm.tsx';
 import ImportForm from './ImportForm.tsx';
 import NotificationsForm from './NotificationsForm.tsx';
@@ -95,6 +96,8 @@ export default function MessagingSettingsPage() {
       <Typography.Paragraph type="secondary" style={{ margin: 0 }} data-testid="installation-settings-intro">
         {t('admin.messaging.intro')}
       </Typography.Paragraph>
+
+      <SamplePasswordsWarning />
 
       <ReadFailedAlert
         isError={isError}
