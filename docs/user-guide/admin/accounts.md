@@ -113,8 +113,10 @@ else's account, not an invitation.
 ## Locking and unlocking
 
 **Lock** acts at once, with no confirmation: *"… is locked out."* A locked account cannot sign
-in until somebody unlocks it. **Unlock** lets it back in (*"… can sign in again."*) and clears
-the count of wrong passwords, so the next mistyped one does not lock it straight out again.
+in until somebody unlocks it, and wherever it is signed in already — a browser, a phone — it is
+refused from its next request. **Unlock** lets it back in (*"… can sign in again."*) and clears
+the count of wrong passwords, so the next mistyped one does not lock it straight out again. A phone
+goes on where it was once unlocked; an open browser page may ask to sign in again.
 
 A lock does not remove anything: the account, its roster entry and everything it added stay as
 they were.

@@ -113,9 +113,11 @@ altcuiva, nu o invitație.
 ## Blocarea și deblocarea
 
 **Blochează** acționează imediat, fără confirmare: *„Contul … este blocat."* Un cont blocat nu se
-poate autentifica până nu îl deblochează cineva. **Deblochează** îl lasă din nou să intre
+poate autentifica până nu îl deblochează cineva, iar acolo unde este deja autentificat — într-un
+browser, pe un telefon — este refuzat de la următoarea cerere. **Deblochează** îl lasă din nou să intre
 (*„… se poate autentifica din nou."*) și șterge numărătoarea parolelor greșite, ca următoarea
-parolă tastată greșit să nu-l blocheze din nou pe loc.
+parolă tastată greșit să nu-l blocheze din nou pe loc. După deblocare, un telefon continuă de unde
+rămăsese; o pagină deschisă în browser poate cere din nou autentificarea.
 
 Blocarea nu elimină nimic: contul, înregistrarea din listă și tot ce a adăugat rămân cum erau.
 

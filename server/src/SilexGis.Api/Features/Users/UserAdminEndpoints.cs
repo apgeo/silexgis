@@ -488,7 +488,9 @@ public static class UserAdminEndpoints
     /// Locking is written as a lockout far in the future rather than as a flag of its own, because
     /// that is the state every other part of the application already reads: the sign-in path, the
     /// token exchange and the live-administrator query all ask about <c>LockoutEnd</c>, and a
-    /// second way of saying the same thing is a second way for them to disagree.
+    /// second way of saying the same thing is a second way for them to disagree. What none of them
+    /// is asked about is an access token already handed out, so locking stops those by revoking
+    /// them, in the same transaction.
     /// </remarks>
     private static async Task<Results<Ok<AdminUserDto>, UnauthorizedHttpResult, ProblemHttpResult>> UpdateAsync(
         Guid id,
@@ -496,6 +498,7 @@ public static class UserAdminEndpoints
         SilexGisDbContext db,
         UserManager<SilexGisUser> userManager,
         FullAdminGuard fullAdminGuard,
+        IOpenIddictTokenManager issuedTokens,
         IAccessContextAccessor accessAccessor,
         GitServerSyncQueue gitServerSync,
         CancellationToken ct)
@@ -565,6 +568,11 @@ public static class UserAdminEndpoints
             return ApiProblems.Conflict(
                 FullAdminGuard.LastFullAdminCode,
                 "Locking this account would leave no signed-in-capable Full Administrator.");
+        }
+
+        if (request.Locked)
+        {
+            await SessionRevocation.SuspendSessionsAsync(issuedTokens, user.Id, ct);
         }
 
         await transaction.CommitAsync(ct);
@@ -678,6 +686,8 @@ public static class UserAdminEndpoints
         Guid id,
         SilexGisDbContext db,
         FullAdminGuard fullAdminGuard,
+        IOpenIddictTokenManager issuedTokens,
+        IOpenIddictAuthorizationManager grants,
         IAccessContextAccessor accessAccessor,
         FlybyRenders renders,
         GitServerSyncQueue gitServerSync,
@@ -774,6 +784,11 @@ public static class UserAdminEndpoints
                 FullAdminGuard.LastFullAdminCode,
                 "Deleting this account would leave no signed-in-capable Full Administrator.");
         }
+
+        // The sign-in server's rows name the account by text, not by a key, so they do not go with
+        // it. Its access keys do.
+        await SessionRevocation.EndAllSessionsAsync(
+            issuedTokens, grants, db, DateTimeOffset.UtcNow, user.Id, revokeAccessKeys: false, ct);
 
         await transaction.CommitAsync(ct);
         await renders.DeleteStoredPathsAsync(renderFiles);

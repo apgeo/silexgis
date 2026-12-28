@@ -355,6 +355,8 @@ export const groups = {
     'SignOutRevocationTests',
     // A personal access key is a second kind of bearer value, kept to the routes that declare it.
     'AccessKeyTests', 'AccessKeySurfaceTests',
+    // A sign-in ended in any way is refused on its next request.
+    'EndedSignInTests',
   ],
   resLinks: [
     // A link naming a cave is not changed by a person the cave is denied to.
