@@ -144,6 +144,15 @@ does not reach a cave's documents; only a deny on the cave itself does, and only
 object only*: with *This object and everything inside* it covers the entrances and places but not the
 documents.
 
+**A deny that reaches a cave without naming it** — written on a feature set, on a caving group's
+content or on a kind of feature — does not decide what is inside the cave, but the cave no longer
+opens anything to that person: an entrance they could see only because the cave was open to them is
+closed together with it. The same holds for a deny on an area alone, for the caves they could see only
+because the area was open. What they may see for a reason of
+its own stays open: an entrance with its own audience, one a rule names, or everything, for somebody
+whose role lets them read every feature. To close a cave and all its parts for such a person, write the
+deny on the cave itself.
+
 **Check what it costs before saving.** A permission group containing a deny will not let you
 save it without opening the preview first — see below.
 

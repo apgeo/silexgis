@@ -365,6 +365,170 @@ public class AccessEvaluatorTests
         Decide(Context(), Cave(unnamedInsidePublic)).Allowed.ShouldBeFalse();
     }
 
+    // ---------- a denied ancestor lends no audience ----------
+
+    private static readonly Guid RegionId = Guid.CreateVersion7();
+    private static readonly Guid CaveId = Guid.CreateVersion7();
+    private const long CaveTypeId = 7;
+
+    /// <summary>One ancestor of a private entrance, with the facts a rule about it is matched against.</summary>
+    private static VisibilityFact Above(
+        Guid id, Visibility visibility, Guid[] ancestors, FeatureKind kind = FeatureKind.Generic,
+        Guid? owner = null, Guid? cavingGroupId = null, long? typeId = null, Guid[]? setIds = null) =>
+        new(visibility, cavingGroupId, id, ancestors, new AccessTargetFacts
+        {
+            ObjectId = id,
+            OwnerUserId = owner ?? OtherId,
+            CavingGroupId = cavingGroupId,
+            AncestorIds = ancestors,
+            FeatureKind = kind,
+            FeatureTypeId = typeId,
+            FeatureSetIds = setIds ?? [],
+        });
+
+    /// <summary>An entrance in a cave everybody signed in may read: private itself unless said otherwise.</summary>
+    private static AccessTargetFacts EntranceOf(
+        VisibilityFact cave, VisibilityFact? region = null, Guid? owner = null, Visibility own = Visibility.Private)
+    {
+        Guid[] ancestors = [RowId, cave.Id, .. region is { } r ? new[] { r.Id } : []];
+        return new AccessTargetFacts
+        {
+            ObjectId = RowId,
+            OwnerUserId = owner ?? OtherId,
+            AncestorIds = ancestors,
+            FeatureKind = FeatureKind.CaveEntrance,
+            VisibilityChain =
+            [
+                new VisibilityFact(own, null, RowId, ancestors),
+                cave,
+                .. region is { } above ? new[] { above } : [],
+            ],
+        };
+    }
+
+    private static VisibilityFact OpenCave(Guid? owner = null) => Above(
+        CaveId, Visibility.Authenticated, [CaveId], FeatureKind.Cave, owner, GroupId, CaveTypeId, [SetId]);
+
+    /// <summary>A deny of Read that names the cave by every scope that can name it and not its entrance.</summary>
+    public static TheoryData<AccessScopeKind, bool, bool> DeniesOfTheCaveAlone => new()
+    {
+        { AccessScopeKind.Object, false, false },
+        { AccessScopeKind.FeatureSet, false, false },
+        { AccessScopeKind.CavingGroup, false, false },
+        { AccessScopeKind.All, true, false },
+        { AccessScopeKind.All, false, true },
+        { AccessScopeKind.Own, false, false },
+        { AccessScopeKind.Own, true, false },
+        { AccessScopeKind.Own, false, true },
+    };
+
+    private static AccessEntrySnapshot DenyTheCave(AccessScopeKind scope, bool byKind, bool byType, AccessAction action) =>
+        Entry(AccessEffect.Deny, action, scope,
+            scopeFeatureId: scope == AccessScopeKind.Object ? CaveId : null,
+            scopeId: scope switch
+            {
+                AccessScopeKind.FeatureSet => SetId,
+                AccessScopeKind.CavingGroup => GroupId,
+                _ => null,
+            },
+            kind: byKind ? FeatureKind.Cave : null,
+            typeId: byType ? CaveTypeId : null);
+
+    /// <summary>
+    /// What is inside a row denied to the caller is not read through that row's audience, whichever
+    /// scope the deny was written at.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(DeniesOfTheCaveAlone))]
+    public void A_row_denied_to_the_caller_lends_no_audience_to_what_is_inside_it(
+        AccessScopeKind scope, bool byKind, bool byType)
+    {
+        var entrance = EntranceOf(OpenCave(owner: scope == AccessScopeKind.Own ? CallerId : null));
+        Decide(Context(), entrance).Allowed.ShouldBeTrue("the cave's audience, with no rule about the cave");
+
+        var ctx = Context(DenyTheCave(scope, byKind, byType, AccessAction.Read));
+        Decide(ctx, entrance).Allowed.ShouldBeFalse();
+        Decide(ctx, entrance).Source.ShouldBe(AccessDecisionSource.DefaultDeny);
+
+        // A deny of something else says nothing about reading, and nobody else's rule is his.
+        Decide(Context(DenyTheCave(scope, byKind, byType, AccessAction.Write)), entrance).Allowed.ShouldBeTrue();
+        ctx.For(AccessDomain.Features, AccessAction.Read).CanDenyARowAndNotWhatIsUnderIt.ShouldBeTrue("the filters ask too");
+    }
+
+    /// <summary>Everything the caller holds on the entrance itself is asked before the cave's audience is.</summary>
+    [Fact]
+    public void What_the_caller_holds_on_the_row_itself_outlives_the_deny_above_it()
+    {
+        var deny = DenyTheCave(AccessScopeKind.FeatureSet, false, false, AccessAction.Read);
+
+        Decide(Context(deny), EntranceOf(OpenCave(), owner: CallerId)).Source.ShouldBe(AccessDecisionSource.Ownership);
+        Decide(Context(deny), EntranceOf(OpenCave(), own: Visibility.Authenticated)).Source
+            .ShouldBe(AccessDecisionSource.Visibility);
+        Decide(Context(deny, Entry(AccessEffect.Allow, AccessAction.Read, AccessScopeKind.Object, scopeFeatureId: RowId)),
+            EntranceOf(OpenCave())).Level.ShouldBe(AccessLevel.Object);
+        Decide(Context(deny, Entry(AccessEffect.Allow, AccessAction.Read, AccessScopeKind.All)),
+            EntranceOf(OpenCave())).Level.ShouldBe(AccessLevel.Global);
+        Decide(new AccessContext(CallerId, true, [], [deny]), EntranceOf(OpenCave())).Allowed.ShouldBeTrue();
+    }
+
+    /// <summary>Whether the cave is denied is the ordinary walk about the cave: a rule nearer it wins.</summary>
+    [Fact]
+    public void A_more_specific_allow_on_the_denied_row_makes_it_lend_its_audience_again()
+    {
+        var denySet = DenyTheCave(AccessScopeKind.FeatureSet, false, false, AccessAction.Read);
+        var allowCave = Entry(AccessEffect.Allow, AccessAction.Read, AccessScopeKind.Object, scopeFeatureId: CaveId);
+
+        Decide(Context(denySet), EntranceOf(OpenCave())).Allowed.ShouldBeFalse();
+        Decide(Context(denySet, allowCave), EntranceOf(OpenCave())).Allowed.ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// The cascade does not pass through a denied row: an open region above a denied cave does not
+    /// admit to the cave's entrance, while a region denied beside or above an open cave takes
+    /// nothing from the cave's own audience.
+    /// </summary>
+    [Fact]
+    public void A_denied_row_stops_only_the_ancestors_it_lies_inside()
+    {
+        var region = Above(RegionId, Visibility.Authenticated, [RegionId]);
+        var privateCave = Above(CaveId, Visibility.Private, [CaveId, RegionId], FeatureKind.Cave, setIds: [SetId]);
+        var openCave = Above(CaveId, Visibility.Authenticated, [CaveId, RegionId], FeatureKind.Cave, setIds: [SetId]);
+        var caveBeside = Above(CaveId, Visibility.Private, [CaveId], FeatureKind.Cave, setIds: [SetId]);
+        var denyCave = DenyTheCave(AccessScopeKind.FeatureSet, false, false, AccessAction.Read);
+        var denyRegion = Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.Object, scopeFeatureId: RegionId);
+
+        Decide(Context(), EntranceOf(privateCave, region)).Allowed.ShouldBeTrue("read through the region");
+        Decide(Context(denyCave), EntranceOf(privateCave, region)).Allowed.ShouldBeFalse();
+        Decide(Context(denyRegion), EntranceOf(privateCave, region)).Allowed.ShouldBeFalse();
+
+        Decide(Context(denyRegion), EntranceOf(openCave, region)).Allowed.ShouldBeTrue("the cave lends its own");
+        Decide(Context(denyCave), EntranceOf(caveBeside, region)).Allowed
+            .ShouldBeTrue("the entrance is also filed in the region itself, not only through the cave");
+    }
+
+    /// <summary>
+    /// A deny that reaches what lies beneath has already refused it, so the filters are not made to
+    /// ask about ancestors for the denies written most: one on a cave, on a subtree, on everything.
+    /// </summary>
+    [Fact]
+    public void The_filters_ask_about_ancestors_only_for_a_deny_that_leaves_them_something_to_decide()
+    {
+        var onCave = Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.Object, scopeFeatureId: CaveId)
+            with { ScopeFeatureIsCave = true };
+        AccessEntrySnapshot[] reaching =
+        [
+            onCave,
+            Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.Subtree, scopeFeatureId: AreaId),
+            Entry(AccessEffect.Deny, AccessAction.Read, AccessScopeKind.All),
+            Entry(AccessEffect.Allow, AccessAction.Read, AccessScopeKind.FeatureSet, scopeId: SetId),
+        ];
+        foreach (var entry in reaching)
+        {
+            Context(entry).For(AccessDomain.Features, AccessAction.Read)
+                .CanDenyARowAndNotWhatIsUnderIt.ShouldBeFalse($"{entry.Effect} {entry.ScopeKind}");
+        }
+    }
+
     [Fact]
     public void Default_is_deny()
     {

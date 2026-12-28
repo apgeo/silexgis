@@ -236,12 +236,7 @@ public static class AccessEntryMapping
             // step after the guard deciding whether they may administer the cave at all had
             // admitted them on exactly that reading.
             var ancestorsAbove = feature.AncestorIds.Where(id => id != feature.Id).ToArray();
-            List<VisibilityFact> ancestorAudience = ancestorsAbove.Length == 0
-                ? []
-                : await db.Features.AsNoTracking()
-                    .Where(a => ancestorsAbove.Contains(a.Id))
-                    .Select(a => new VisibilityFact(a.Visibility, a.CavingGroupId, a.Id, a.AncestorIds))
-                    .ToListAsync(ct);
+            var ancestorAudience = await FeatureAncestry.LinksAsync(db, ancestorsAbove, ct);
 
             return new AccessTargetFacts
             {
@@ -255,7 +250,7 @@ public static class AccessEntryMapping
                 VisibilityChain =
                 [
                     new VisibilityFact(feature.Visibility, feature.CavingGroupId, feature.Id, feature.AncestorIds),
-                    .. ancestorAudience,
+                    .. ancestorAudience.Values,
                 ],
             };
         }

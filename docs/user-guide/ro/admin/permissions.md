@@ -150,6 +150,15 @@ un set de obiecte nu ajunge la documentele unei peșteri; doar un refuz pe peșt
 cuprinsul *Doar acest obiect*: cu *Acest obiect și tot ce conține* acoperă intrările și locurile, dar
 nu documentele.
 
+**Un refuz care ajunge la o peșteră fără să o numească** — scris pe un set de obiecte, pe conținutul
+unui grup de speologie sau pe un fel de obiecte — nu decide ce este în peșteră, dar peștera nu mai
+deschide nimic acelei persoane: o intrare pe care o vedea doar pentru că peștera îi era deschisă se
+închide odată cu ea. La fel se întâmplă cu un refuz numai pe o zonă, pentru peșterile pe care le vedea
+doar pentru că zona era deschisă. Ce poate vedea dintr-un motiv propriu
+rămâne deschis: o intrare cu publicul ei, una numită de o regulă, sau toate, pentru cine are un rol
+care îi permite să citească orice obiect. Ca să închizi peștera cu tot ce ține de ea unei astfel de
+persoane, scrie refuzul chiar pe peșteră.
+
 **Verifică ce costă înainte să salvezi.** Un grup de permisiuni care conține un refuz nu te lasă
 să-l salvezi fără să deschizi întâi previzualizarea — vezi mai jos.
 

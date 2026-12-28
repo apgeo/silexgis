@@ -88,6 +88,20 @@ public sealed record AccessFilterSet
         || DenyAllTypeIds.Length > 0 || DenyOwnTypeIds.Length > 0
         || DenyCavingGroupIds.Length > 0;
 
+    /// <summary>
+    /// Whether a deny of this slice can refuse a row and leave a row under it undecided: the denies
+    /// that name rows one by one or by a trait of their own — a feature that is not a cave, a set, a
+    /// club, a kind, a type, an owner. A deny on a subtree, on a cave or on everything also refuses
+    /// what lies beneath, so it leaves nothing there to decide. Only where this is true do the
+    /// filters ask whether an ancestor lending its audience is itself denied to the caller.
+    /// </summary>
+    public bool CanDenyARowAndNotWhatIsUnderIt =>
+        DenyOwn
+        || DenySetIds.Length > 0 || DenyCavingGroupIds.Length > 0
+        || DenyAllKinds.Length > 0 || DenyOwnKinds.Length > 0
+        || DenyAllTypeIds.Length > 0 || DenyOwnTypeIds.Length > 0
+        || DenyObjectIds.Except(DenySubtreeRoots).Any();
+
     /// <summary>True when no entry contributes to this slice — the filters can skip
     /// every entry arm and fall straight through to the built-ins.</summary>
     public bool IsEmpty =>
