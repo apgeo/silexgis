@@ -68,7 +68,7 @@ A **user** or a **caving group**. (Inside a permission group, the members are th
 ### Domains
 
 Features · Trip logs · Geodata files · Georeferenced maps · Saved map views · File store ·
-Documents · Expeditions · Map layers · Tags · Hierarchies · Taxonomies · Cavers ·
+Documents · Expeditions · Map layers · Tags · Taxonomies · Cavers ·
 Caving groups · User accounts · Permission groups · Feature sets · Installation settings ·
 Message texts · Audit log · Jobs · Terrain · Checklists · Calendar events
 

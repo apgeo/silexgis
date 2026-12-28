@@ -69,7 +69,7 @@ subiectul.)
 ### Domenii
 
 Obiecte · Jurnale de tură · Fișiere geodate · Hărți georeferențiate · Vederi de hartă salvate
-· Depozitul de fișiere · Documente · Expediții · Straturi de hartă · Etichete · Ierarhii ·
+· Depozitul de fișiere · Documente · Expediții · Straturi de hartă · Etichete ·
 Taxonomii · Speologi · Grupuri de speologie · Conturi de utilizator · Grupuri de permisiuni ·
 Seturi de obiecte · Setările instalării · Texte mesaje · Istoricul de audit · Sarcini · Relief ·
 Liste de verificare · Evenimente din calendar

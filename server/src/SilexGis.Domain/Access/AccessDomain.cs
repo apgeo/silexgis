@@ -32,9 +32,8 @@ public enum AccessDomain : short
 
     Tags = 7,
 
-    /// <summary>The parallel-hierarchy list — organizational only; no per-hierarchy
-    /// content semantics ride on it.</summary>
-    Hierarchies = 8,
+    // 8 governed named parallel hierarchies, which nothing ever wrote; the tables are gone and so
+    // are the rules that named it. The number is spent and is never to be given to anything else.
 
     Taxonomies = 9,
 
