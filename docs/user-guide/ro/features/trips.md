@@ -141,6 +141,10 @@ doi oameni cu același nume să poată fi deosebiți. Alege unul sau lasă numel
 nume sub care cineva este deja înregistrat înseamnă acea persoană, iar unul nou este adăugat în
 evidență.
 
+Dacă **mai mulți oameni din listă au exact numele scris**, formularul o spune sub câmp. Lăsat așa cum
+e scris, numele îl înseamnă pe cel aflat de cel mai mult timp în listă; alege din listă ca să spui la
+cine te referi. Același mesaj apare și pe lista unei tabere.
+
 Cine a făcut două treburi este **înregistrat făcându-le pe amândouă**, nu pus să aleagă.
 
 Fiecare persoană poate purta **orele proprii** (lăsate goale, se aplică orele turei) și **o notă

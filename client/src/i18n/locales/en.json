@@ -3932,7 +3932,8 @@
     },
     "picker": {
       "picked": "From the list of cavers.",
-      "typed": "Not chosen from the list, so it is saved as a name: it means whoever the list of cavers already holds under exactly this name, and adds them if nobody is."
+      "typed": "Not chosen from the list, so it is saved as a name: it means whoever the list of cavers already holds under exactly this name, and adds them if nobody is.",
+      "shared": "Several cavers on the list have exactly this name. Left as typed, it means the one who has been on the list longest; choose from the list to say which one you mean."
     }
   },
   "recordings": {

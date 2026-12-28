@@ -140,6 +140,10 @@ Start typing a name and the club's directory is offered, with each person's club
 people of one name can be told apart. Choose one, or leave the name as you typed it: a name somebody is
 already recorded under means that person, and a new one is added to the directory.
 
+If **several people on the list have exactly the name you typed**, the form says so under the field.
+Left as typed, the name means the one who has been on the list longest; choose from the list to say
+which one you mean. The same hint appears on a camp's roster.
+
 Somebody who did two jobs is **recorded doing both** rather than made to choose.
 
 Each person can carry **their own entry and exit times** (left blank, the trip's own apply)

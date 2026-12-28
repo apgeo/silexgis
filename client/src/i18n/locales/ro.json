@@ -3932,7 +3932,8 @@
     },
     "picker": {
       "picked": "Din lista de speologi.",
-      "typed": "Nu a fost ales din listă, așa că se salvează ca nume: înseamnă persoana pe care lista de speologi o are deja exact sub acest nume, iar dacă nu este nimeni, o adaugă."
+      "typed": "Nu a fost ales din listă, așa că se salvează ca nume: înseamnă persoana pe care lista de speologi o are deja exact sub acest nume, iar dacă nu este nimeni, o adaugă.",
+      "shared": "Mai mulți speologi din listă au exact acest nume. Lăsat așa cum e scris, înseamnă cel aflat de cel mai mult timp în listă; alege din listă ca să spui la cine te referi."
     }
   },
   "recordings": {
