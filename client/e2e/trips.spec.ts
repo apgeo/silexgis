@@ -67,7 +67,11 @@ async function saveSection(page: Page, testId: string) {
     (response) =>
       response.request().method() === 'PUT' && /\/api\/v1\/trip-logs\//.test(response.url()),
   );
-  await page.getByTestId(testId).click();
+  // The sections' save buttons share one state, and a button that is saving takes no click: the
+  // answer to the last write can be here a moment before the page has drawn that it is over.
+  const save = page.getByTestId(testId);
+  await expect(save).not.toHaveClass(/ant-btn-loading/);
+  await save.click();
   expect((await written).status()).toBe(200);
 }
 
