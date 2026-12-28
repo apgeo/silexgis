@@ -45,22 +45,28 @@ export default function MakePublicLinkDialog({
   const { t } = useTranslation();
   const { message } = App.useApp();
   const mint = useMintSurveyUploadPublicLink();
-  const [audience, setAudience] = useState<SurveyUploadLinkAudience>(initialAudience);
+  // Nothing until the person chooses: the default comes from preferences that may arrive after the
+  // dialog has opened, and it must never take the place of a choice already made.
+  const [chosen, setChosen] = useState<SurveyUploadLinkAudience | null>(null);
+  const audience = chosen ?? initialAudience;
   const [acknowledged, setAcknowledged] = useState(false);
   const [refusedProtected, setRefusedProtected] = useState(false);
   const asksAcknowledgement = caveProtected || refusedProtected;
 
-  const reset = () => {
-    setAudience(initialAudience);
+  // Emptied on the way out and not on the way in: the dialog says it has opened only once its
+  // opening motion ends, and whatever was chosen before that would be undone unseen.
+  const close = () => {
+    setChosen(null);
     setAcknowledged(false);
     setRefusedProtected(false);
+    onClose();
   };
 
   const make = async () => {
     try {
       await mint.mutateAsync({ id: uploadId, audience, allowProtected: asksAcknowledgement ? acknowledged : false });
       message.success(t('surveyUploads.link.made'));
-      onClose();
+      close();
     } catch (error) {
       if (error instanceof ApiError && error.code === PROTECTED_REFUSAL && !asksAcknowledgement) {
         setRefusedProtected(true);
@@ -74,10 +80,10 @@ export default function MakePublicLinkDialog({
     <Modal
       open={open}
       title={t('surveyUploads.link.dialogTitle')}
-      onCancel={onClose}
+      onCancel={close}
       footer={
         <Flex justify="flex-end" gap={8}>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button onClick={close}>{t('common.cancel')}</Button>
           <Button
             type="primary"
             loading={mint.isPending}
@@ -89,11 +95,6 @@ export default function MakePublicLinkDialog({
           </Button>
         </Flex>
       }
-      afterOpenChange={(visible) => {
-        if (visible) {
-          reset();
-        }
-      }}
       destroyOnHidden
     >
       <Flex vertical gap={12} data-testid="survey-upload-link-dialog">
@@ -101,7 +102,7 @@ export default function MakePublicLinkDialog({
         <Typography.Text>{t('surveyUploads.link.audienceLabel')}</Typography.Text>
         <Radio.Group
           value={audience}
-          onChange={(e) => setAudience(e.target.value as SurveyUploadLinkAudience)}
+          onChange={(e) => setChosen(e.target.value as SurveyUploadLinkAudience)}
           data-testid="survey-upload-link-audience"
         >
           <Flex vertical gap={4}>
