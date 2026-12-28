@@ -249,8 +249,9 @@ ls -lh /var/backups/silexgis
 Four things are deliberately *not* in a backup: two are recoverable without one, one is another product's to back up, and the last is yours to keep:
 
 - **Data-protection keys and token certificates.** Losing them invalidates outstanding file
-  links and signs everyone out (new certificates are made at the next start). It does not touch
-  stored data.
+  links and signs everyone out (new certificates are made at the next start). The mail password and
+  the SMS gateway's credentials saved on the settings page are encrypted with these keys, so after a
+  restore onto another machine they have to be entered again there. No other stored data is touched.
 - **Baked terrain.** Derived data whose recipe is in the database. Rebuild it. The exception, a
   raster **uploaded through the browser**, has exactly one copy under the build root, so it is the
   one part of the terrain volume that *is* in the backup (`terrain-uploads.tar.gz`), together with

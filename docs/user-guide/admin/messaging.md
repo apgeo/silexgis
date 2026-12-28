@@ -11,8 +11,13 @@
 requires, and a handful of other installation-wide answers. **Administration → Message
 delivery** shows whether any of it is actually working.
 
-> These can also be set from the deployment's environment, and the page says so. Setting them
-> here is the route that does not need a restart.
+> These can also be set from the deployment's environment. Setting them here is the route that
+> does not need a restart.
+
+**Each section says above its form which of the two is in force.** *From the deployment* means the
+values come from the environment or are the defaults; **saving stores all of them here**, not only
+the one you changed. *Saved here* means the environment is not used for that section at all, and
+changing a value there has no effect.
 
 The page has these tabs:
 
@@ -54,10 +59,23 @@ Status is stated plainly: **"Email is configured"**, or:
 codes go to the server log. That is a legitimate way to run a small installation — as long as
 whoever needs a link can read the log.
 
+### When a saved password has to be entered again
+
+Passwords and keys saved on this page are kept encrypted and are never shown again. After a
+restore onto another machine they can no longer be read, because the keys that open them are not
+part of a backup. The page then says *"Saved, but no longer readable"* and names the field. Nothing
+is sent that way until you enter it again; everything else works as before.
+
 ## Text messages
 
 Any SMS gateway that speaks HTTP. Same shape: configured, or *"Texts are written to the
 server log instead of being sent."*
+
+**Put the gateway's key in a header if the gateway allows it** — *Authorization header*, or *Extra
+headers*, one `Name: value` on a line. Those are never shown again: the page lists only the names of
+the extra headers it holds, and leaving the field blank keeps them. The **address** and the
+**request body** stay visible to everybody who may open this page. Changing the address to another
+server removes both kinds of header, and the page asks for them again.
 
 ### The money guard
 

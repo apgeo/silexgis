@@ -902,7 +902,8 @@ feature and walkthroughs of whole jobs.
   imports (deleted ones included) is refused, and the page names each kind with its count. Nothing
   is reassigned behind your back; lock the account to shut somebody out instead.
 - **Email and SMS that an operator controls** — any SMTP server, any SMS gateway that speaks
-  HTTP, and the wording of every message editable per language from the admin pages. Configure
+  HTTP, and the wording of every message editable per language from the admin pages. Passwords and
+  gateway keys entered there are kept encrypted and never shown again. Configure
   nothing and the app still runs, but nothing is delivered: the log records only the recipient and
   which message it was, never a link or a code, and an invitation link is shown to the administrator.
 - **You can see whether the mail is actually going out** — a page for whoever runs the installation

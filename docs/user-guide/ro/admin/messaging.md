@@ -11,8 +11,14 @@
 autentificarea și alte câteva răspunsuri valabile pentru toată instalarea. **Administrare →
 Trimiterea mesajelor** arată dacă ceva din toate acestea chiar funcționează.
 
-> Acestea pot fi stabilite și din mediul de instalare, iar pagina o spune. Stabilirea lor aici
-> este calea care nu are nevoie de repornire.
+> Acestea pot fi stabilite și din mediul de instalare. Stabilirea lor aici este calea care nu are
+> nevoie de repornire.
+
+**Fiecare secțiune spune deasupra formularului care dintre cele două este în vigoare.** *Din
+configurația de instalare* înseamnă că valorile vin din mediul de instalare sau sunt cele implicite;
+**la salvare se păstrează aici toate**, nu doar cea pe care ai schimbat-o. *Salvat aici* înseamnă că
+mediul de instalare nu mai este folosit deloc pentru acea secțiune, iar o schimbare făcută acolo nu
+are efect.
 
 Pagina are aceste file:
 
@@ -55,10 +61,24 @@ Starea este declarată limpede: **„E-mailul este configurat"**, sau:
 de confirmare și codurile ajung în jurnalul serverului. Acesta este un mod legitim de a rula o
 instalare mică — atâta timp cât cine are nevoie de un link poate citi jurnalul.
 
+### Când o parolă salvată trebuie introdusă din nou
+
+Parolele și cheile salvate pe această pagină sunt păstrate criptat și nu mai sunt arătate niciodată.
+După o restaurare pe alt calculator nu mai pot fi citite, pentru că cheile care le deschid nu fac
+parte din copia de siguranță. Pagina spune atunci *„Salvat, dar nu mai poate fi citit"* și numește
+câmpul. Nu se trimite nimic pe acea cale până când nu îl introduci din nou; restul funcționează ca
+înainte.
+
 ## Mesaje text
 
 Orice poartă SMS care vorbește HTTP. Aceeași formă: configurată, sau *„Mesajele text sunt scrise
 în jurnalul serverului în loc să fie trimise."*
+
+**Pune cheia porții într-un antet, dacă poarta permite** — *Antet Authorization* sau *Antete
+suplimentare*, câte un `Nume: valoare` pe rând. Acestea nu mai sunt arătate niciodată: pagina
+înșiră doar numele antetelor suplimentare pe care le are, iar câmpul lăsat gol le păstrează.
+**Adresa** și **corpul cererii** rămân vizibile oricui poate deschide această pagină. Schimbarea
+adresei către alt server șterge ambele feluri de antete, iar pagina le cere din nou.
 
 ### Garda de cheltuială
 

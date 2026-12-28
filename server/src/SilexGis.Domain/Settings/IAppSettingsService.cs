@@ -65,7 +65,44 @@ public interface IAppSettingsService
     /// </summary>
     void Forget(string section);
 
-    /// <summary>Replaces a section and drops the cached copy across the process.</summary>
-    Task SaveAsync<T>(string section, T value, CancellationToken ct = default)
+    /// <summary>
+    /// Replaces a section, its secrets encrypted, and drops the cached copy across the process.
+    /// </summary>
+    /// <param name="section">One of <see cref="AppSettingSections"/>.</param>
+    /// <param name="value">The section as it should be from now on.</param>
+    /// <param name="ct">Cancels the save.</param>
+    /// <param name="keepUnreadable">
+    /// Members, by their stored name, whose stored value is to be left alone if it is one this
+    /// installation can no longer read. What is unreadable reads as absent, so a save that merely
+    /// was not told a new value would otherwise throw away one that a restored key still opens.
+    /// </param>
+    Task SaveAsync<T>(
+        string section, T value, CancellationToken ct = default, IReadOnlyCollection<string>? keepUnreadable = null)
         where T : class;
+
+    /// <summary>Where a section's values come from, and which of its stored secrets cannot be read.</summary>
+    ValueTask<SettingsSectionState> GetStateAsync(string section, CancellationToken ct = default);
+}
+
+/// <summary>What stands behind the values of one settings section.</summary>
+/// <param name="SavedHere">
+/// A stored row is in force, and the deployment's configuration for the section is not used at all.
+/// False means the configuration, or the shipped defaults, are what the section resolves to.
+/// </param>
+/// <param name="UnreadableSecrets">
+/// The members, by their stored name, whose encrypted value does not open with the keys this
+/// installation holds: the database was restored somewhere else, or the keys were lost. Each reads
+/// as absent until it is entered again.
+/// </param>
+public sealed record SettingsSectionState(bool SavedHere, IReadOnlyList<string> UnreadableSecrets)
+{
+    /// <summary>
+    /// Why nothing may be sent while a stored secret cannot be read, or null when all can. Said
+    /// instead of trying: a server asked with half its credentials answers something misleading,
+    /// and may shut the account out.
+    /// </summary>
+    public string? Obstacle => UnreadableSecrets.Count == 0
+        ? null
+        : "A saved secret can no longer be read, because this installation does not hold the keys it was "
+            + $"encrypted with. It has to be entered again on the settings page ({string.Join(", ", UnreadableSecrets)}).";
 }

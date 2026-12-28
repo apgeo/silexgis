@@ -331,6 +331,8 @@ public static class DependencyInjection
             })
             .RemoveAllLoggers();
 
+        services.AddSingleton<SettingsSecrets>();
+        services.AddScoped<SettingsSecretsUpgrade>();
         services.AddScoped<IAppSettingsService, AppSettingsService>();
         services.AddScoped<MessageTemplateStore>();
 

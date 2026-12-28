@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { type ComponentType } from 'react';
 import {
   AimOutlined,
   AppstoreOutlined,
@@ -58,11 +59,13 @@ import ImportForm from './ImportForm.tsx';
 import NotificationsForm from './NotificationsForm.tsx';
 import AnnouncementsForm from './AnnouncementsForm.tsx';
 import PhotoLibrariesForm from './PhotoLibrariesForm.tsx';
+import { SectionSource, type SectionProps } from './settingsSection.tsx';
 
 /**
  * Mail, SMS and sign-in policy for the whole installation.
  *
- * The same values can come from the deployment's environment; anything saved here replaces them.
+ * The same values can come from the deployment's environment; a section saved here replaces them
+ * whole, and each section says which of the two is in force.
  * Secrets are write-only — the page is told only whether one is stored, so a saved password can
  * never be read back out of it.
  */
@@ -78,6 +81,16 @@ export default function MessagingSettingsPage() {
   // A section somebody saved over since this page read it: the stored values are read again, and
   // the form refills from them with the version a save of them is held to.
   const onStale = () => void refetch();
+
+  // Every stored section opens with which of its two sources is in force. Beside the form rather
+  // than in it, so a section added to the page cannot be written without choosing one.
+  const section = (name: keyof AdminSettings['savedHere'], Form: ComponentType<SectionProps>) =>
+    settings ? (
+      <Flex vertical gap={16}>
+        <SectionSource saved={settings.savedHere?.[name]} />
+        <Form settings={settings} onSaved={onSaved} onStale={onStale} />
+      </Flex>
+    ) : null;
 
   // While capabilities load, render nothing rather than flashing a refusal at people
   // who do hold the right; the server enforces regardless.
@@ -119,7 +132,12 @@ export default function MessagingSettingsPage() {
                   <MailOutlined /> {t('admin.messaging.mailTab')}
                 </span>
               ),
-              children: <MailForm settings={settings} onSaved={onSaved} onStale={onStale} defaultTestRecipient={me?.email ?? ''} />,
+              children: (
+                <Flex vertical gap={16}>
+                  <SectionSource saved={settings.savedHere?.mail} />
+                  <MailForm settings={settings} onSaved={onSaved} onStale={onStale} defaultTestRecipient={me?.email ?? ''} />
+                </Flex>
+              ),
             },
             {
               key: 'sms',
@@ -128,7 +146,7 @@ export default function MessagingSettingsPage() {
                   <MobileOutlined /> {t('admin.messaging.smsTab')}
                 </span>
               ),
-              children: <SmsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('sms', SmsForm),
             },
             {
               key: 'policy',
@@ -139,8 +157,8 @@ export default function MessagingSettingsPage() {
               ),
               children: (
                 <Flex vertical gap={32}>
-                  <PolicyForm settings={settings} onSaved={onSaved} onStale={onStale} />
-                  <NewAccountsForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                  {section('security', PolicyForm)}
+                  {section('newAccounts', NewAccountsForm)}
                 </Flex>
               ),
             },
@@ -151,7 +169,7 @@ export default function MessagingSettingsPage() {
                   <EnvironmentOutlined /> {t('admin.messaging.protectionTab')}
                 </span>
               ),
-              children: <ProtectionForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('protection', ProtectionForm),
             },
             {
               key: 'import',
@@ -160,7 +178,7 @@ export default function MessagingSettingsPage() {
                   <ImportOutlined /> {t('admin.messaging.importTab')}
                 </span>
               ),
-              children: <ImportForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('import', ImportForm),
             },
             {
               key: 'sync',
@@ -169,7 +187,7 @@ export default function MessagingSettingsPage() {
                   <SyncOutlined /> {t('admin.messaging.syncTab')}
                 </span>
               ),
-              children: <SyncSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('sync', SyncSettingsForm),
             },
             {
               key: 'notifications',
@@ -180,8 +198,8 @@ export default function MessagingSettingsPage() {
               ),
               children: (
                 <Flex vertical gap={32}>
-                  <NotificationsForm settings={settings} onSaved={onSaved} onStale={onStale} />
-                  <AnnouncementsForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                  {section('notifications', NotificationsForm)}
+                  {section('announcements', AnnouncementsForm)}
                 </Flex>
               ),
             },
@@ -192,7 +210,7 @@ export default function MessagingSettingsPage() {
                   <CameraOutlined /> {t('admin.messaging.photoLibrariesTab')}
                 </span>
               ),
-              children: <PhotoLibrariesForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('photoLibraries', PhotoLibrariesForm),
             },
             {
               key: 'survey-uploads',
@@ -201,7 +219,7 @@ export default function MessagingSettingsPage() {
                   <CloudUploadOutlined /> {t('admin.messaging.surveyUploadsTab')}
                 </span>
               ),
-              children: <SurveyUploadsSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('surveyUploads', SurveyUploadsSettingsForm),
             },
             {
               key: 'repository-builds',
@@ -212,9 +230,9 @@ export default function MessagingSettingsPage() {
               ),
               children: (
                 <>
-                  <RepositoryBuildsSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                  {section('repositoryBuilds', RepositoryBuildsSettingsForm)}
                   <Divider />
-                  <RepositoryBuildLimitsForm settings={settings} onSaved={onSaved} onStale={onStale} />
+                  {section('repositoryBuildLimits', RepositoryBuildLimitsForm)}
                 </>
               ),
             },
@@ -225,7 +243,7 @@ export default function MessagingSettingsPage() {
                   <AimOutlined /> {t('mapSymbols.tab')}
                 </span>
               ),
-              children: <MapSymbolsSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('mapSymbols', MapSymbolsSettingsForm),
             },
             {
               key: 'activity-log',
@@ -234,7 +252,7 @@ export default function MessagingSettingsPage() {
                   <FieldTimeOutlined /> {t('activityLog.settings.tab')}
                 </span>
               ),
-              children: <ActivityLogSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('activityLog', ActivityLogSettingsForm),
             },
             {
               key: 'karst-analyses',
@@ -243,7 +261,7 @@ export default function MessagingSettingsPage() {
                   <DeploymentUnitOutlined /> {t('admin.messaging.karstAnalysesTab')}
                 </span>
               ),
-              children: <KarstAnalysesSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('karstAnalyses', KarstAnalysesSettingsForm),
             },
             {
               key: 'test-data',
@@ -252,7 +270,7 @@ export default function MessagingSettingsPage() {
                   <ExperimentOutlined /> {t('admin.messaging.testDataTab')}
                 </span>
               ),
-              children: <TestDataSettingsForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('testData', TestDataSettingsForm),
             },
             {
               key: 'workspace',
@@ -261,7 +279,7 @@ export default function MessagingSettingsPage() {
                   <AppstoreOutlined /> {t('workspace.admin.tab')}
                 </span>
               ),
-              children: <WorkspaceDefaultForm settings={settings} onSaved={onSaved} onStale={onStale} />,
+              children: section('interface', WorkspaceDefaultForm),
             },
             {
               // Not a section of the stored settings: it is kept on the catalogue's own rows,

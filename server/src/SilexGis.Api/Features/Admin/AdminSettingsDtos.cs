@@ -50,11 +50,17 @@ public sealed record SmsSettingsDto(
     string Method,
     string ContentType,
     string BodyTemplate,
-    IReadOnlyDictionary<string, string> Headers,
+    IReadOnlyList<string> HeaderNames,
     bool HasAuthHeader,
     string? From,
     int TimeoutSeconds);
 
+/// <summary>
+/// An SMS gateway save. <see cref="AuthHeader"/> and <see cref="Headers"/> are write-only and
+/// follow the rule of the mail password: null leaves what is stored alone, an empty value clears
+/// it. The headers are replaced as a whole, because a page that is shown only their names cannot
+/// say what the others should go on being.
+/// </summary>
 [EveryValueRequired]
 public sealed record SmsSettingsWriteRequest(
     bool Enabled,
@@ -129,6 +135,8 @@ public sealed record AdminSettingsDto(
     bool MailConfigured,
     bool SmsConfigured,
     IReadOnlyList<string> Notices,
+    IReadOnlyList<string> UnreadableSecrets,
+    AdminSettingsSavedHereDto SavedHere,
     AdminSettingsVersionsDto Versions);
 
 /// <summary>
@@ -136,6 +144,31 @@ public sealed record AdminSettingsDto(
 /// database, and on which full administrators' accounts, by name. Never which password it is.
 /// </summary>
 public sealed record SamplePasswordsDto(bool Database, IReadOnlyList<string> Administrators);
+
+/// <summary>
+/// Which sections are saved in this installation. A saved section is in force whole, and what the
+/// deployment's configuration says for it is not used; one that is not saved takes its values from
+/// that configuration, and saving it copies them here as they stand.
+/// </summary>
+public sealed record AdminSettingsSavedHereDto(
+    bool Mail,
+    bool Sms,
+    bool Security,
+    bool Protection,
+    bool Import,
+    bool Interface,
+    bool Notifications,
+    bool Announcements,
+    bool PhotoLibraries,
+    bool Sync,
+    bool SurveyUploads,
+    bool TestData,
+    bool MapSymbols,
+    bool ActivityLog,
+    bool RepositoryBuilds,
+    bool RepositoryBuildLimits,
+    bool KarstAnalyses,
+    bool NewAccounts);
 
 /// <summary>
 /// The version of each section as this read shows it. A section is saved whole, so its save names

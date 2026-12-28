@@ -567,30 +567,44 @@ It protects against none of the following, and nothing at the storage layer can:
   is a separate matter, managed through permission groups and access entries.
 - Anyone who is legitimately given a copy of a file.
 
-### Two things stored in the clear that may surprise you
+### What the data-protection keys hold, and what a restore loses
 
 - **The data-protection keys** in `/data/keys` are stored unencrypted, and so are the two
   certificates the sign-in tokens are signed and encrypted with (`token-signing.pfx`,
   `token-encryption.pfx`, written readable by their owner only), unless you configure your own.
   They protect sign-in cookies, tokens, file-download links and confirmation e-mails — all
   short-lived or renewable — so losing them logs everyone out and invalidates outstanding
-  download links. They also hold three things an administrator has to set again by hand: a
+  download links. They also hold four things an administrator has to set again by hand: the
+  outgoing-mail password and the SMS gateway's credentials saved on the settings page (next point), a
   build repository's access token (its next fetch fails until the token is entered again), an
   outgoing webhook's signing secret (its deliveries stop with "The secret can no longer be read" until a new
   secret is generated and given to the receiver) and the shown address of a public share (the
   share keeps working for whoever holds its link, but it can no longer be shown again — withdraw
-  it and make a new one to hand out a fresh link). Nothing stored in the database is lost. They
-  are deliberately excluded from backups for that reason.
+  it and make a new one to hand out a fresh link). Nothing else stored in the database is lost, and
+  they are deliberately excluded from backups: a copy that held both the database and its keys
+  would hold every one of these secrets in the open.
   Anyone who can read them can forge a download link, a session or a token, so the directory
   deserves the same care as the files themselves.
-- **Secrets saved through the admin settings pages** — the outgoing-mail password and the SMS
-  gateway's authorisation header — are stored as plain text in the database. The interface never
-  sends them back to a browser, but they are readable in the database and therefore in any
-  unencrypted database dump. Configuring them as `SILEXGIS__Mail__Password` /
-  `SILEXGIS__Sms__AuthHeader` environment variables keeps them out of the database instead — but
-  only for as long as nobody saves that section from the admin page, because a saved section is
-  stored whole and from then on takes precedence over the environment. Pick one place for these
-  and stay there.
+- **Secrets saved through the admin settings pages** — the outgoing-mail password, and the SMS
+  gateway's authorisation header, extra headers, address and request body, any of which may carry
+  its key — are encrypted in the database with those keys, so a database dump alone does not give
+  them away. An installation that saved them before they were encrypted has them encrypted at its
+  next start, with nothing to do; **a database dump or backup made before that still holds them in
+  plain text**, so change the password if such a copy may have left your hands.
+
+  **After a restore onto another machine, or an import of another installation's bundle, they have
+  to be entered again**, because the keys that open them stayed behind. The settings page says which
+  ones, nothing is sent by that channel meanwhile (messages that wait are tried again for a while,
+  and the delivery page shows why), and everything else keeps working. To move an installation
+  without that, copy the keys as well, over a channel you would trust with the passwords themselves:
+  the `silexgis-keys` volume, or the `keys/` directory of a native installation. A restore onto the
+  same machine loses nothing, as long as that volume is still there.
+
+  The alternative is to configure them as `SILEXGIS__Mail__Password` / `SILEXGIS__Sms__AuthHeader`
+  environment variables, which keeps them out of the database — but only for as long as nobody saves
+  that section from the admin page, because a saved section is stored whole and from then on takes
+  precedence over the environment. The page says above every section which of the two is in force.
+  Pick one place for these and stay there.
 
 ## Showing Word and Excel files
 
@@ -2576,6 +2590,10 @@ most likely to end up somewhere you do not control. Every backup ends by naming 
 where you keep other passwords, off this machine, and renew it whenever you change the file. If you
 wrote a compose file of your own, keep that beside it.
 
+On another machine than the one the backup was made on, the mail password and the SMS gateway's
+credentials have to be entered again afterwards if they were saved on the settings page; see
+[what the data-protection keys hold](#what-the-data-protection-keys-hold-and-what-a-restore-loses).
+
 A backup without `terrain-uploads.tar.gz` or without `cave-potential.tar.gz` — one made before it
 existed, or by an installation that never uploaded a raster or computed a cave-potential map —
 restores as before and leaves that folder of the terrain volume as it is.
@@ -2646,7 +2664,9 @@ sh scripts/import-bundle.sh https://host/<random-name>/ --yes
 The import downloads everything, checks it against `SHA256SUMS`, and only then stops the api, runs
 `restore.sh` and starts the stack again, which applies any newer migrations. **It replaces the
 receiving installation's database and uploads.** The bundle carries everything the database holds,
-password hashes and share tokens included, so serve it only where that is acceptable.
+password hashes and share tokens included, so serve it only where that is acceptable. The mail
+password and the SMS gateway's credentials travel encrypted and without their keys, so the receiving
+installation asks for them again on its settings page.
 
 ### Rehearsing a restore
 

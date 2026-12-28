@@ -12151,7 +12151,28 @@ export interface components {
             mailConfigured: boolean;
             smsConfigured: boolean;
             notices: string[];
+            unreadableSecrets: string[];
+            savedHere: components["schemas"]["AdminSettingsSavedHereDto"];
             versions: components["schemas"]["AdminSettingsVersionsDto"];
+        };
+        AdminSettingsSavedHereDto: {
+            mail: boolean;
+            sms: boolean;
+            security: boolean;
+            protection: boolean;
+            import: boolean;
+            interface: boolean;
+            notifications: boolean;
+            announcements: boolean;
+            photoLibraries: boolean;
+            sync: boolean;
+            surveyUploads: boolean;
+            testData: boolean;
+            mapSymbols: boolean;
+            activityLog: boolean;
+            repositoryBuilds: boolean;
+            repositoryBuildLimits: boolean;
+            karstAnalyses: boolean;
         };
         AdminSettingsVersionsDto: {
             mail: string;
@@ -20712,9 +20733,7 @@ export interface components {
             method: string;
             contentType: string;
             bodyTemplate: string;
-            headers: {
-                [key: string]: string;
-            };
+            headerNames: string[];
             hasAuthHeader: boolean;
             from: null | string;
             /** Format: int32 */

@@ -246,6 +246,7 @@ try
     builder.Services.AddDataProtection()
         .SetApplicationName("silexgis")
         .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+    builder.Services.AddSingleton<SilexGis.Infrastructure.Settings.ISettingsSecretProtector, SilexGis.Api.Features.Admin.SettingsSecretProtector>();
     builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.IPipelineTokenProtector, SilexGis.Api.Features.Pipelines.PipelineTokenProtector>();
     builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.Events.IWebhookSecretProtector, SilexGis.Api.Features.Pipelines.WebhookSecretProtector>();
     builder.Services.AddSingleton<SilexGis.Infrastructure.Pipelines.Sharing.IPipelineShareTokenProtector, SilexGis.Api.Features.Pipelines.PipelineShareTokenProtector>();
@@ -917,6 +918,13 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
                     SeededPermissionGroups.FullAdministratorsSlug);
             }
         }
+    }
+
+    // Secrets saved from the settings page before they were encrypted are encrypted now. Outside the
+    // block above because an installation that migrates its database by hand has them too.
+    using (var scope = app.Services.CreateScope())
+    {
+        await scope.ServiceProvider.GetRequiredService<SilexGis.Infrastructure.Settings.SettingsSecretsUpgrade>().RunAsync();
     }
 
     // An elevation model is described by the operator and read by nobody else, so a description

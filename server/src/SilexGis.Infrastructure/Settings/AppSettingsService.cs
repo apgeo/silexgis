@@ -29,12 +29,19 @@ namespace SilexGis.Infrastructure.Settings;
 /// secret left blank keeps the stored one, because the admin API never sends a secret to the
 /// browser and so can never send it back.
 /// </para>
+/// <para>
+/// Secrets are encrypted in the stored row and opened here, so everything that asks for a section
+/// is handed usable values and nothing else has to know. One that does not open — the keys are not
+/// in a backup, so a database restored elsewhere holds such values — reads as absent, and
+/// <see cref="GetStateAsync"/> names it.
+/// </para>
 /// </remarks>
 public sealed class AppSettingsService(
     SilexGisDbContext db,
     IConfiguration configuration,
     IMemoryCache cache,
     ICurrentUser currentUser,
+    SettingsSecrets secrets,
     ILogger<AppSettingsService> logger) : IAppSettingsService
 {
     /// <summary>Bounds how long a second node keeps serving settings an administrator has changed.</summary>
@@ -136,27 +143,65 @@ public sealed class AppSettingsService(
             () => PhotoLibrarySuspensionSettings.EverythingStopped,
             ct);
 
-    public void Forget(string section) => cache.Remove(CacheKey(section));
+    public void Forget(string section)
+    {
+        cache.Remove(CacheKey(section));
+        cache.Remove(StateKey(section));
+    }
 
-    public async Task SaveAsync<T>(string section, T value, CancellationToken ct = default)
+    public async ValueTask<SettingsSectionState> GetStateAsync(string section, CancellationToken ct = default)
+    {
+        if (cache.TryGetValue(StateKey(section), out SettingsSectionState? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var stored = await StoredAsync(section, ct);
+        var state = new SettingsSectionState(stored is not null, stored is null ? [] : UnreadableIn(section, stored));
+        cache.Set(StateKey(section), state, CacheLifetime);
+        return state;
+    }
+
+    private IReadOnlyList<string> UnreadableIn(string section, string stored)
+    {
+        try
+        {
+            return secrets.Open(section, stored).Unreadable;
+        }
+        catch (JsonException)
+        {
+            // Reading the section says this and falls back; there is no secret in it to name.
+            return [];
+        }
+    }
+
+    public async Task SaveAsync<T>(
+        string section, T value, CancellationToken ct = default, IReadOnlyCollection<string>? keepUnreadable = null)
         where T : class
     {
         var json = JsonSerializer.Serialize(value, SerializerOptions);
         var row = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == section, ct);
         var before = row?.Value;
+        if (keepUnreadable is { Count: > 0 })
+        {
+            json = secrets.KeepUnreadable(section, before, json, keepUnreadable);
+        }
+
+        var stored = secrets.Protect(section, json);
         if (row is null)
         {
-            db.AppSettings.Add(new AppSetting { Key = section, Value = json });
+            db.AppSettings.Add(new AppSetting { Key = section, Value = stored });
         }
         else
         {
-            row.Value = json;
+            row.Value = stored;
         }
 
         // Written in the same save as the section, so a change the history does not name cannot
         // happen. The row itself is not audited: it is one document replaced whole, credentials
-        // included, and the history wants the members that differ, without the credentials.
-        if (AppSettingChanges.Diff(section, before, json) is { } changes)
+        // included, and the history wants the members that differ, without the credentials. Compared
+        // in the clear, because encrypting one value twice gives two different texts.
+        if (AppSettingChanges.Diff(section, InTheClear(section, before), json) is { } changes)
         {
             db.AuditEntries.Add(new AuditEntry
             {
@@ -169,8 +214,39 @@ public sealed class AppSettingsService(
         }
 
         await db.SaveChangesAsync(ct);
-        cache.Remove(CacheKey(section));
+        Forget(section);
     }
+
+    /// <summary>
+    /// A stored section with what can be opened in the clear and what cannot still in its wrapping,
+    /// so that a secret nobody can read any more still counts as one that was set.
+    /// </summary>
+    private string? InTheClear(string section, string? stored)
+    {
+        if (stored is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var opened = secrets.Open(section, stored);
+            return opened.Unreadable.Count == 0
+                ? opened.Json
+                : secrets.KeepUnreadable(section, stored, opened.Json, opened.Unreadable);
+        }
+        catch (JsonException)
+        {
+            return stored;
+        }
+    }
+
+    private Task<string?> StoredAsync(string section, CancellationToken ct) =>
+        db.AppSettings
+            .AsNoTracking()
+            .Where(s => s.Key == section)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(ct);
 
     /// <param name="unreadable">
     /// What a stored row that cannot be deserialised resolves to, when that is not the configured
@@ -203,11 +279,7 @@ public sealed class AppSettingsService(
         // anyone opens the admin page.
         var fromConfiguration = configuration.GetSection(configurationSection).Get<T>() ?? new T();
 
-        var stored = await db.AppSettings
-            .AsNoTracking()
-            .Where(s => s.Key == section)
-            .Select(s => s.Value)
-            .FirstOrDefaultAsync(ct);
+        var stored = await StoredAsync(section, ct);
         if (stored is null)
         {
             return fromConfiguration;
@@ -215,7 +287,7 @@ public sealed class AppSettingsService(
 
         try
         {
-            return JsonSerializer.Deserialize<T>(stored, SerializerOptions) ?? Unreadable();
+            return JsonSerializer.Deserialize<T>(secrets.Open(section, stored).Json, SerializerOptions) ?? Unreadable();
         }
         catch (JsonException ex)
         {
@@ -234,4 +306,6 @@ public sealed class AppSettingsService(
     }
 
     private static string CacheKey(string section) => $"app-settings:{section}";
+
+    private static string StateKey(string section) => $"app-settings-state:{section}";
 }

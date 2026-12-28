@@ -33,8 +33,10 @@ namespace SilexGis.Api.Features.Admin;
 /// change a mail server never touches the compose file — neither has to know about the other.
 /// </para>
 /// <para>
-/// Secrets go one way. The password and the authorization header are accepted on write and never
-/// returned, so the page reports only whether one is stored.
+/// Secrets go one way. The password, the authorization header and the values of the gateway's extra
+/// headers are accepted on write and never returned, so the page reports only whether one is stored
+/// and what the headers are called. They are encrypted in the database; one this installation holds
+/// no key for is reported by name, never shown, and asked for again.
 /// </para>
 /// </remarks>
 public static class AdminSettingsEndpoints
@@ -227,7 +229,8 @@ public static class AdminSettingsEndpoints
                 TimeoutSeconds = request.TimeoutSeconds,
                 AcceptInvalidCertificate = request.AcceptInvalidCertificate,
             },
-            ct);
+            ct,
+            request.Password is null && !dropPassword ? ["password"] : null);
 
         return TypedResults.Ok(await AnswerSavedAsync(
             http, transaction, settings, AppSettingSections.Mail, emailDelivery, smsDelivery, testData.Value, ct,
@@ -274,7 +277,9 @@ public static class AdminSettingsEndpoints
         }
 
         var current = await settings.GetSmsAsync(ct);
-        var dropAuthHeader = request.AuthHeader is null && MessagingEndpointRules.SmsGatewayMoved(current, url);
+        var moved = MessagingEndpointRules.SmsGatewayMoved(current, url);
+        var dropAuthHeader = request.AuthHeader is null && moved;
+        var dropHeaders = request.Headers is null && moved;
         await settings.SaveAsync(
             AppSettingSections.Sms,
             new SmsSettings
@@ -284,18 +289,28 @@ public static class AdminSettingsEndpoints
                 Method = Text(request.Method).ToUpperInvariant(),
                 ContentType = Text(request.ContentType),
                 BodyTemplate = request.BodyTemplate ?? string.Empty,
-                Headers = request.Headers is null
+                Headers = dropHeaders
                     ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                    : new Dictionary<string, string>(request.Headers, StringComparer.OrdinalIgnoreCase),
+                    : request.Headers ?? current.Headers,
                 AuthHeader = dropAuthHeader ? null : KeepOrReplaceSecret(current.AuthHeader, request.AuthHeader),
                 From = Blank(request.From),
                 TimeoutSeconds = request.TimeoutSeconds,
             },
-            ct);
+            ct,
+            moved ? null
+                : [
+                    .. request.AuthHeader is null ? ["authHeader"] : Array.Empty<string>(),
+                    .. request.Headers is null ? ["headers"] : Array.Empty<string>(),
+                ]);
 
         return TypedResults.Ok(await AnswerSavedAsync(
             http, transaction, settings, AppSettingSections.Sms, emailDelivery, smsDelivery, testData.Value, ct,
-            dropAuthHeader && current.AuthHeader is not null ? [MessagingEndpointRules.SmsAuthHeaderClearedCode] : []));
+            [
+                .. dropAuthHeader && current.AuthHeader is not null
+                    ? [MessagingEndpointRules.SmsAuthHeaderClearedCode] : Array.Empty<string>(),
+                .. dropHeaders && current.Headers.Count > 0
+                    ? [MessagingEndpointRules.SmsHeadersClearedCode] : Array.Empty<string>(),
+            ]));
     }
 
     private static async Task<Results<Ok<AdminSettingsDto>, UnauthorizedHttpResult, ProblemHttpResult>> SaveSecurityAsync(
@@ -1239,6 +1254,8 @@ public static class AdminSettingsEndpoints
         var karstAnalyses = await Read<KarstAnalysisSettingsDto>(AppSettingSections.KarstAnalyses);
         var newAccounts = await Read<NewAccountSettingsDto>(AppSettingSections.NewAccounts);
 
+        async Task<bool> SavedHere(string section) => (await settings.GetStateAsync(section, ct)).SavedHere;
+
         return new AdminSettingsDto(
             mail.Shown,
             sms.Shown,
@@ -1261,6 +1278,26 @@ public static class AdminSettingsEndpoints
             await emailDelivery.IsConfiguredAsync(ct),
             await smsDelivery.IsConfiguredAsync(ct),
             notices ?? [],
+            await UnreadableSecretsAsync(settings, ct),
+            new AdminSettingsSavedHereDto(
+                await SavedHere(AppSettingSections.Mail),
+                await SavedHere(AppSettingSections.Sms),
+                await SavedHere(AppSettingSections.Security),
+                await SavedHere(AppSettingSections.Protection),
+                await SavedHere(AppSettingSections.Import),
+                await SavedHere(AppSettingSections.Interface),
+                await SavedHere(AppSettingSections.Notifications),
+                await SavedHere(AppSettingSections.Announcements),
+                await SavedHere(AppSettingSections.PhotoLibrarySuspension),
+                await SavedHere(AppSettingSections.Sync),
+                await SavedHere(AppSettingSections.SurveyUploads),
+                await SavedHere(AppSettingSections.TestData),
+                await SavedHere(AppSettingSections.MapSymbols),
+                await SavedHere(AppSettingSections.ActivityLog),
+                await SavedHere(AppSettingSections.RepositoryBuilds),
+                await SavedHere(AppSettingSections.RepositoryBuildLimits),
+                await SavedHere(AppSettingSections.KarstAnalyses),
+                await SavedHere(AppSettingSections.NewAccounts)),
             new AdminSettingsVersionsDto(
                 mail.Version,
                 sms.Version,
@@ -1280,6 +1317,20 @@ public static class AdminSettingsEndpoints
                 repositoryBuildLimits.Version,
                 karstAnalyses.Version,
                 newAccounts.Version));
+    }
+
+    /// <summary>The stored secrets this installation cannot open, each as its section and member.</summary>
+    private static async Task<List<string>> UnreadableSecretsAsync(IAppSettingsService settings, CancellationToken ct)
+    {
+        var unreadable = new List<string>();
+        foreach (var section in AppSettingSections.SecretMembers.Keys.Order(StringComparer.Ordinal))
+        {
+            unreadable.AddRange((await settings.GetStateAsync(section, ct))
+                .UnreadableSecrets.Order(StringComparer.Ordinal)
+                .Select(member => $"{section}.{member}"));
+        }
+
+        return unreadable;
     }
 
     // The values as stored, not as held in range: the page shows what was saved or configured, and
@@ -1308,7 +1359,7 @@ public static class AdminSettingsEndpoints
             sms.Method,
             sms.ContentType,
             sms.BodyTemplate,
-            sms.Headers,
+            [.. sms.Headers.Keys.Order(StringComparer.OrdinalIgnoreCase)],
             !string.IsNullOrEmpty(sms.AuthHeader),
             sms.From,
             sms.TimeoutSeconds);

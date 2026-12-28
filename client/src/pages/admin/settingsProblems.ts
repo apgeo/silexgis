@@ -56,6 +56,8 @@ export function settingsNotice(code: string, t: TFunction): string {
       return t('admin.settingsProblems.mailPasswordCleared');
     case 'settings.sms_auth_header_cleared':
       return t('admin.settingsProblems.smsAuthHeaderCleared');
+    case 'settings.sms_headers_cleared':
+      return t('admin.settingsProblems.smsHeadersCleared');
     default:
       return t('admin.settingsProblems.noticeUnworded');
   }

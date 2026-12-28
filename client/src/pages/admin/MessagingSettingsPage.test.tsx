@@ -135,6 +135,20 @@ describe('MessagingSettingsPage', () => {
     expect(screen.queryByTestId('messaging-settings-load-failed')).toBeNull();
   });
 
+  it('says above each section whether what is saved here or the deployment is in force', async () => {
+    get.mockResolvedValue(answer({ ...stored(), savedHere: { mail: true, security: false } }));
+    put.mockResolvedValue(answer({ ...stored({}, 'v2'), savedHere: { mail: true, security: true } }));
+    show();
+
+    expect(await screen.findByTestId('settings-section-source')).toHaveTextContent(t('admin.messaging.sourceSaved'));
+    await openPolicy();
+    const policy = () => screen.getAllByTestId('settings-section-source')[1];
+    expect(policy()).toHaveTextContent(t('admin.messaging.sourceDeploymentHint'));
+
+    fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(policy()).toHaveTextContent(t('admin.messaging.sourceSavedHint')));
+  });
+
   it('names a failed read instead of an empty page, and reads again on Retry', async () => {
     get.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(answer(stored()));
     show();
