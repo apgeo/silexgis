@@ -4,7 +4,7 @@ import { Flex, Popconfirm, Tag, Typography } from 'antd';
 import Button from '../../components/Button.tsx';
 import { useTranslation } from 'react-i18next';
 import { useBatchHistory, type ImportBatchUndoItem } from '../../api/hooks.ts';
-import { formatValue, humanize, isGeometrySummary, toWriteField } from '../../components/history/historyModel.ts';
+import { formatValue, hiddenWording, humanize, isGeometrySummary, toWriteField } from '../../components/history/historyModel.ts';
 import { batchChanges } from './batchChanges.ts';
 
 /** The words for a changed field: its translated label, or a readable form of its name. */
@@ -73,7 +73,7 @@ export function UploadRowChanges({
               <Typography.Text type="secondary">{label(field.prop)}: </Typography.Text>
               {field.redacted ? (
                 <Typography.Text type="secondary">
-                  <LockOutlined /> {t('history.hidden')}
+                  <LockOutlined /> {t(hiddenWording(field.prop))}
                 </Typography.Text>
               ) : (
                 <>

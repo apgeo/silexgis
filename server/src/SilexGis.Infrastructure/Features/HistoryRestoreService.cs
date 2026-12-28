@@ -257,10 +257,11 @@ public sealed class HistoryRestoreService(
         AccessContext ctx, Feature feature, string entityType, JsonObject changes, CancellationToken ct)
     {
         var hidden = await protection.RedactedLinkTargetIdsAsync(ctx, [feature.Id], ct);
+        var unreadable = await protection.UnreadableNamedIdsAsync(ctx, [.. HistoryProtection.NamedFeatureIds(changes)], ct);
         var exact = !hidden.Contains(feature.Id);
         var (shown, redacted) = HistoryProtection.Redact(
             entityType, changes.DeepClone().AsObject(), governingHidden: !exact, hidden.Contains,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: _ => false);
+            unreadable.Contains, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: _ => false);
         return (exact, shown, redacted.ToHashSet(StringComparer.Ordinal));
     }
 

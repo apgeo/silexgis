@@ -7,6 +7,7 @@ import {
   entityLabelKey,
   formatValue,
   groupByChangeSet,
+  hiddenWording,
   isGeometrySummary,
   restorableProps,
   restoreRequest,
@@ -15,6 +16,27 @@ import {
   toWriteField,
   toWriteValue,
 } from './historyModel.ts';
+
+describe('the wording of a withheld field', () => {
+  it.each([
+    ['Feature:Cave', 'Geom'],
+    ['Feature:Cave', 'ClosestAddress'],
+    ['SurveyModel', 'Name'],
+  ])('gives the protected location as the reason for %s %s', (entityType, prop) => {
+    expect(hiddenWording(prop, entityType)).toBe('history.hidden');
+  });
+
+  it.each([
+    ['Geofile', 'CaveFeatureId'],
+    ['Feature:CaveEntrance', 'CaveFeatureId'],
+    ['ExpeditionTrip', 'TripLogId'],
+    ['Attachment', 'FileId'],
+    ['Attachment', 'Caption'],
+    ['TripInvitation', 'Note'],
+  ])('says only that %s %s is not shown, since no location is the reason', (entityType, prop) => {
+    expect(hiddenWording(prop, entityType)).toBe('history.hiddenFromYou');
+  });
+});
 
 describe('the entry for roster times taken from the tracking log', () => {
   it('is read as the act it records', () => {

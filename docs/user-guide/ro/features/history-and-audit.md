@@ -70,6 +70,13 @@ protejată)"**, în loc să fie expusă.
 Contează mai mult decât pare: un istoric de modificări este exact ușa laterală prin care scapă o
 coordonată reținută, și este închisă.
 
+### Lucruri pe care nu le poți deschide
+
+O modificare poate numi altceva decât înregistrarea pe care o privești: peștera de care ținea
+înainte o planșă, peștera în care dă o intrare, un raport atașat unei ture. Dacă nu poți deschide
+acea peșteră sau acel document, istoricul spune în locul lui **„Nu ți se arată"**; restul
+modificării rămâne lizibil.
+
 ### Invitațiile în istoric
 
 Istoricul unei ture sau al unui eveniment îți spune despre invitații ce îți spune lista lor și

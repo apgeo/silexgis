@@ -70,14 +70,6 @@ public static class HistoryEndpoints
     private static readonly string[] FeatureTypeNames =
         [.. Enum.GetValues<FeatureKind>().Select(FeatureAudit.TypeName)];
 
-    /// <summary>
-    /// Properties whose value is a reference to another feature. A record carrying exact
-    /// coordinates discloses a protected target by proximity, so these ids are redacted
-    /// independently of the row's own protection.
-    /// </summary>
-    private static readonly string[] ReferenceProperties =
-        [nameof(FeatureLink.FromId), nameof(FeatureLink.ToId)];
-
     public static RouteGroupBuilder MapHistoryEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/history", ListAsync)
@@ -160,7 +152,10 @@ public static class HistoryEndpoints
         // coordinate fields are governed by the feature the row belongs to, and the feature
         // references inside its diff by their targets — both are hidden under exactly the same
         // rule (the caller may not see that feature's exact location), so one set answers both.
+        // Beside it, the references are asked whether their feature may be read at all: a cave
+        // nobody protected has no position to withhold and may still be kept from this caller.
         var involved = new HashSet<Guid>();
+        var named = new HashSet<Guid>();
         foreach (var (row, _, changes) in parsed)
         {
             if (GoverningFeatureId(row) is { } governing)
@@ -168,17 +163,31 @@ public static class HistoryEndpoints
                 involved.Add(governing);
             }
 
-            CollectReferencedFeatureIds(changes, involved);
+            named.UnionWith(HistoryProtection.NamedFeatureIds(changes));
         }
 
+        involved.UnionWith(named);
         var hidden = await protection.RedactedLinkTargetIdsAsync(ctx, involved, ct);
+        var unreadable = await protection.UnreadableNamedIdsAsync(ctx, named, ct);
 
         // Whether an attachment row may name what it points at is the association rule's
         // answer, not this page's. It needs one fact the audit row does not carry — whether
         // the document behind the attachment has coordinates of its own — so that is looked
         // up for the attachment rows on this page, and the installation's setting is read
-        // once beside it.
+        // once beside it. A document the caller may not read is not named either, as the list
+        // of attachments leaves it out: a report of a trip into a cave kept from them hangs on a
+        // trip they may read.
+        var attached = parsed.Where(x => x.Row.EntityType == nameof(Attachment)).ToList();
+        var filesByAttachment = await FilesOfAttachmentsAsync(db, attached, ct);
         var carriesOwnPosition = await GeotaggedFileIdsAsync(db, parsed.Select(x => x.Row), ct);
+        var hung = attached
+            .Where(x => GoverningFeatureId(x.Row) is not null)
+            .SelectMany(x => filesByAttachment[x.Row.EntityId!]
+                .Select(file => new FileAccessRules.FeatureLink(file, GoverningFeatureId(x.Row)!.Value)))
+            .Distinct()
+            .ToList();
+        var withheldFiles = await WithheldFileIdsAsync(
+            db, ctx, hung, [.. filesByAttachment.SelectMany(x => x.Value)], ct);
         var revealAssociations = (await settings.GetProtectionAsync(ct)).RevealProtectedAssociations;
 
         // A timeline is always one entity's, so whether this caller may change that entity is
@@ -213,15 +222,17 @@ public static class HistoryEndpoints
             var governing = GoverningFeatureId(r.Row);
             var governingHidden = governing is { } id && hidden.Contains(id);
             var associationHidden = r.Row.EntityType == nameof(Attachment)
-                && AssociationProtection.IsWithheld(
-                    new FeatureAssociation(governing, carriesOwnPosition.Contains(r.Row.EntityId!)),
-                    exactViewOfTarget: !governingHidden,
-                    revealAssociations);
+                && (AssociationProtection.IsWithheld(
+                        new FeatureAssociation(governing, carriesOwnPosition.Contains(r.Row.EntityId!)),
+                        exactViewOfTarget: !governingHidden,
+                        revealAssociations)
+                    || (filesByAttachment.TryGetValue(r.Row.EntityId!, out var files) && files.Any(withheldFiles.Contains)));
             var isInvitation = r.Row.EntityType == nameof(TripInvitation);
             var onTheList = isInvitation ? InvitationOf(r.Row, r.Changes, invitations) : null;
             var (changes, redacted) = HistoryProtection.Redact(
-                r.Row.EntityType!, r.Changes, governingHidden, hidden.Contains, associationHidden,
-                mayWriteSubject, peopleHidden, id => !readableMembers.Contains(id), onTheList);
+                r.Row.EntityType!, r.Changes, governingHidden, hidden.Contains,
+                unreadable.Contains, associationHidden, mayWriteSubject, peopleHidden,
+                id => !readableMembers.Contains(id), onTheList);
 
             // People answer for themselves, so whoever wrote a change of an invitation is usually
             // the person it is about: where the invitation is withheld, so is the writer.
@@ -453,17 +464,81 @@ public static class HistoryEndpoints
         : row.RootEntityType == FeatureAudit.RootName ? ParseGuid(row.RootEntityId)
         : null;
 
-    private static void CollectReferencedFeatureIds(JsonObject? changes, HashSet<Guid> ids)
+    /// <summary>
+    /// The files each attachment row on this page is about, by the row's key: those its diff names,
+    /// and the one the attachment holds now, since most rows — an edited caption — name none.
+    /// </summary>
+    private static async Task<Dictionary<string, HashSet<Guid>>> FilesOfAttachmentsAsync(
+        SilexGisDbContext db,
+        IReadOnlyCollection<(AuditEntry Row, string? UserName, JsonObject? Changes)> rows,
+        CancellationToken ct)
     {
-        if (changes is null)
+        var files = new Dictionary<string, HashSet<Guid>>();
+        foreach (var (row, _, changes) in rows)
         {
-            return;
+            if (!files.TryGetValue(row.EntityId!, out var ids))
+            {
+                files[row.EntityId!] = ids = [];
+            }
+
+            CollectReferencedIds(changes, nameof(Attachment.FileId), ids);
         }
 
-        foreach (var property in ReferenceProperties)
+        var attachmentIds = files.Keys.Select(ParseGuid).OfType<Guid>().ToList();
+        if (attachmentIds.Count > 0)
         {
-            CollectReferencedIds(changes, property, ids);
+            foreach (var standing in await db.Attachments.AsNoTracking()
+                         .Where(a => attachmentIds.Contains(a.Id))
+                         .Select(a => new { a.Id, a.FileId })
+                         .ToListAsync(ct))
+            {
+                files[standing.Id.ToString()].Add(standing.FileId);
+            }
         }
+
+        return files;
+    }
+
+    /// <summary>
+    /// Of the files these attachment rows are about, the ones the list of the entity's attachments
+    /// would leave out for this caller, asked as that list asks: by the document's own rules, with
+    /// the reach the attachment gives, and that reach missing where a feature's attachment does not
+    /// carry its file to them.
+    /// </summary>
+    /// <remarks>
+    /// The reach is taken as given for a file since taken off, too: the row says what hung here
+    /// while it hung, and only a rule about the document withholds that. A file that is gone is not
+    /// in the answer — there is nothing left of it to decide by.
+    /// </remarks>
+    private static async Task<HashSet<Guid>> WithheldFileIdsAsync(
+        SilexGisDbContext db,
+        AccessContext ctx,
+        IReadOnlyCollection<FileAccessRules.FeatureLink> hung,
+        HashSet<Guid> fileIds,
+        CancellationToken ct)
+    {
+        if (fileIds.Count == 0 || ctx.IsFullAdmin)
+        {
+            return [];
+        }
+
+        var held = await (from file in db.StoredFiles.AsNoTracking()
+                          where fileIds.Contains(file.Id)
+                          join version in db.DocumentVersions.AsNoTracking() on file.DocumentVersionId equals version.Id
+                          join document in db.Documents.AsNoTracking().IgnoreQueryFilters() on version.DocumentId equals document.Id
+                          select new { FileId = file.Id, Document = document })
+            .ToListAsync(ct);
+        var cabinetReach = await DocumentAccessRules.CabinetReachAsync(
+            db, ctx, AccessAction.Read, [.. held.Select(x => x.Document.Id).Distinct()], ct);
+        var unreaching = (await FileAccessRules.UnreachingFeatureLinksAsync(db, ctx, hung, ct))
+            .Select(l => l.FileId)
+            .ToHashSet();
+        return
+        [
+            .. held.Where(x => !DocumentAccessRules.AllowedByOwnRulesOrAttachment(
+                    ctx, x.Document, AccessAction.Read, cabinetReach, reachedByAttachment: !unreaching.Contains(x.FileId)))
+                .Select(x => x.FileId),
+        ];
     }
 
     /// <summary>Both sides of one id-bearing property in a diff, where they parse as ids.</summary>

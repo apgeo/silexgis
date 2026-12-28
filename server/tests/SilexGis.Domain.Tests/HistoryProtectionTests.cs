@@ -10,6 +10,8 @@ public class HistoryProtectionTests
 {
     private static readonly Func<Guid, bool> NoLinkHidden = _ => false;
 
+    private static readonly Func<Guid, bool> NoFeatureUnreadable = _ => false;
+
     private static readonly Func<Guid, bool> NoMemberHidden = _ => false;
 
     private static JsonObject Changes(params (string Prop, string? Old, string? New)[] props)
@@ -35,7 +37,7 @@ public class HistoryProtectionTests
             ("Geom", "POINT (25 45)", "POINT (26 46)"),
             ("UpdatedAt", "t1", "t2"));
 
-        var result = HistoryProtection.Redact("Feature:Cave", changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("Feature:Cave", changes, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.ContainsKey("Name").ShouldBeTrue();
         result.Changes.ContainsKey("ClosestAddress").ShouldBeFalse();
@@ -52,7 +54,7 @@ public class HistoryProtectionTests
     {
         var changes = Changes(("ClosestAddress", "Str. X", "Str. Y"));
 
-        var result = HistoryProtection.Redact("Feature:Cave", changes, governingHidden: false, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("Feature:Cave", changes, governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.ContainsKey("ClosestAddress").ShouldBeTrue();
         result.Redacted.ShouldBeEmpty();
@@ -67,7 +69,7 @@ public class HistoryProtectionTests
             ("Altitude", "100", "200"),
             ("PositionQuality", "Gps", "Estimated"));
 
-        var result = HistoryProtection.Redact("Feature:CaveEntrance", changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("Feature:CaveEntrance", changes, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.ContainsKey("Name").ShouldBeTrue();
         result.Redacted.ShouldBe(["Geom", "Altitude", "PositionQuality"], ignoreOrder: true);
@@ -81,7 +83,7 @@ public class HistoryProtectionTests
             ("Geom", null, "MULTILINESTRING ((25 45, 26 46))"),
             ("Name", null, "Survey A"));
 
-        var result = HistoryProtection.Redact("Feature:Centerline", changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("Feature:Centerline", changes, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes.ShouldBeNull();
         result.Redacted.ShouldContain("Geom");
@@ -101,7 +103,7 @@ public class HistoryProtectionTests
             ("TotalLengthM", null, "4605.77"),
             ("Status", "Pending", "Read"));
 
-        var result = HistoryProtection.Redact(nameof(SurveyCompilation), changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact(nameof(SurveyCompilation), changes, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes.ShouldBeNull();
         result.Redacted.ShouldContain("Outcome");
@@ -119,7 +121,7 @@ public class HistoryProtectionTests
         // from a caller who may not place the cave; the timeline withholds them the same way.
         var changes = Changes(("SurveyTitle", null, "Inventata"), ("Title", null, "Inventata"), ("Status", "Receiving", "Queued"));
 
-        var result = HistoryProtection.Redact(entityType, changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact(entityType, changes, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes.ShouldBeNull();
         result.Redacted.ShouldContain("Status");
@@ -130,7 +132,7 @@ public class HistoryProtectionTests
     {
         var changes = Changes(("LogTail", "invented log line", null), ("Status", "Failed", "Queued"));
 
-        var result = HistoryProtection.Redact(nameof(SurveyUpload), changes, governingHidden: false, NoLinkHidden, associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact(nameof(SurveyUpload), changes, governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.ContainsKey("LogTail").ShouldBeFalse();
         result.Changes.ContainsKey("Status").ShouldBeTrue();
@@ -141,7 +143,7 @@ public class HistoryProtectionTests
     {
         var changes = Changes(("LoopCount", null, "26"), ("TotalLengthM", null, "4605.77"));
 
-        var result = HistoryProtection.Redact(nameof(SurveyCompilation), changes, governingHidden: false, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact(nameof(SurveyCompilation), changes, governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.ContainsKey("LoopCount").ShouldBeTrue();
         result.Changes.ContainsKey("TotalLengthM").ShouldBeTrue();
@@ -153,7 +155,7 @@ public class HistoryProtectionTests
     {
         var changes = Changes(("Geom", "POINT (25 45)", "POINT (26 46)"), ("Name", "a", "b"));
 
-        var result = HistoryProtection.Redact("Feature:Generic", changes, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("Feature:Generic", changes, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.ContainsKey("Name").ShouldBeTrue();
         result.Redacted.ShouldBe(["Geom"]);
@@ -169,7 +171,7 @@ public class HistoryProtectionTests
             ("ToId", null, hidden.ToString()),
             ("Note", null, "spring connection"));
 
-        var result = HistoryProtection.Redact("FeatureLink", changes, governingHidden: false, id => id == hidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("FeatureLink", changes, governingHidden: false, id => id == hidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.ContainsKey("ToId").ShouldBeFalse();
         result.Changes.ContainsKey("FromId").ShouldBeTrue(); // that endpoint is not hidden
@@ -182,7 +184,7 @@ public class HistoryProtectionTests
     {
         var changes = Changes(("FromId", null, Guid.NewGuid().ToString()), ("ToId", null, Guid.NewGuid().ToString()));
 
-        var result = HistoryProtection.Redact("FeatureLink", changes, governingHidden: false, _ => false, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("FeatureLink", changes, governingHidden: false, _ => false, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes!.Count.ShouldBe(2);
         result.Redacted.ShouldBeEmpty();
@@ -210,7 +212,7 @@ public class HistoryProtectionTests
         // Withheld: the event stays — something was attached — while which document it was
         // does not.
         var hidden = HistoryProtection.Redact(
-            "Attachment", Row(), governingHidden: true, NoLinkHidden, associationHidden: true, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+            "Attachment", Row(), governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: true, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
         hidden.Redacted.Order().ShouldBe(["Caption", "FileId"]);
         hidden.Changes!.ContainsKey("FileId").ShouldBeFalse();
         hidden.Changes.ContainsKey("SortOrder").ShouldBeTrue();
@@ -218,7 +220,7 @@ public class HistoryProtectionTests
         // Disclosed, with the location still protected: the pairing is a name, and naming it
         // is a decision the association rule takes, not this one.
         var shown = HistoryProtection.Redact(
-            "Attachment", Row(), governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+            "Attachment", Row(), governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
         shown.Redacted.ShouldBeEmpty();
         shown.Changes!.Count.ShouldBe(3);
     }
@@ -242,7 +244,7 @@ public class HistoryProtectionTests
         // timeline can consult neither the reveal setting nor the link's siblings, so it is
         // strictly more restrictive than the live answer, the only direction it may differ in.
         var hidden = HistoryProtection.Redact(
-            "ResLinkMember", Changes(props), governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+            "ResLinkMember", Changes(props), governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
         hidden.Redacted.Order().ShouldBe(["AddedBy", "Note", "ResLinkId"]);
         hidden.Changes!.ContainsKey("ResLinkId").ShouldBeFalse();
         hidden.Changes.ContainsKey("SortOrder").ShouldBeTrue();
@@ -250,7 +252,7 @@ public class HistoryProtectionTests
 
         // And a caller who may place the feature exactly reads the whole row.
         var shown = HistoryProtection.Redact(
-            "ResLinkMember", Changes(props), governingHidden: false, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+            "ResLinkMember", Changes(props), governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
         shown.Redacted.ShouldBeEmpty();
         shown.Changes!.ContainsKey("ResLinkId").ShouldBeTrue();
         shown.Changes.ContainsKey("Note").ShouldBeTrue();
@@ -278,7 +280,7 @@ public class HistoryProtectionTests
 
         var hidden = HistoryProtection.Redact(
             "ResLinkMember", Changes(props), governingHidden: true, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: false,
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false,
             memberHidden: NoMemberHidden);
         hidden.Redacted.ShouldContain("Anchor");
         hidden.Changes!.ToJsonString().ShouldNotContain(moment);
@@ -287,7 +289,7 @@ public class HistoryProtectionTests
 
         var shown = HistoryProtection.Redact(
             "ResLinkMember", Changes(props), governingHidden: false, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: false,
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false,
             memberHidden: NoMemberHidden);
         shown.Redacted.ShouldBeEmpty();
         shown.Changes!.ToJsonString().ShouldContain(moment);
@@ -310,7 +312,7 @@ public class HistoryProtectionTests
         // from the same caller and a diff would be the way around that.
         var reader = HistoryProtection.Redact(
             nameof(TripLog), Changes(props), governingHidden: false, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
         reader.Redacted.ShouldBe(["Safety"]);
         reader.Changes!.ContainsKey("Safety").ShouldBeFalse();
         reader.Changes.ContainsKey("HadIncident").ShouldBeTrue();
@@ -321,7 +323,7 @@ public class HistoryProtectionTests
         // rule is a rule about the audience and not about the field always being dropped.
         var writer = HistoryProtection.Redact(
             nameof(TripLog), Changes(props), governingHidden: false, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: true, peopleHidden: false, memberHidden: NoMemberHidden);
         writer.Redacted.ShouldBeEmpty();
         writer.Changes!.ToJsonString().ShouldContain(incident);
     }
@@ -349,7 +351,7 @@ public class HistoryProtectionTests
         // was does not, and the camp it joined is the timeline's own subject.
         var hidden = HistoryProtection.Redact(
             nameof(ExpeditionTrip), Joining(closed), governingHidden: false, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: id => id == closed);
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: id => id == closed);
         hidden.Redacted.ShouldBe([nameof(ExpeditionTrip.TripLogId)]);
         hidden.Changes!.ContainsKey(nameof(ExpeditionTrip.TripLogId)).ShouldBeFalse();
         hidden.Changes.ToJsonString().ShouldNotContain(closed.ToString());
@@ -360,7 +362,7 @@ public class HistoryProtectionTests
         // the predicate rather than by the property name.
         var shown = HistoryProtection.Redact(
             nameof(ExpeditionTrip), Joining(open), governingHidden: false, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: id => id == closed);
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: id => id == closed);
         shown.Redacted.ShouldBeEmpty();
         shown.Changes!.ToJsonString().ShouldContain(open.ToString());
 
@@ -369,7 +371,7 @@ public class HistoryProtectionTests
         var left = HistoryProtection.Redact(
             nameof(ExpeditionTrip),
             Changes(("ExpeditionId", campId, null), ("TripLogId", closed.ToString(), null)),
-            governingHidden: false, NoLinkHidden, associationHidden: false, mayWriteSubject: false,
+            governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false,
             peopleHidden: false, memberHidden: id => id == closed);
         left.Redacted.ShouldBe([nameof(ExpeditionTrip.TripLogId)]);
         left.Changes?.ToJsonString().ShouldNotContain(closed.ToString());
@@ -400,7 +402,7 @@ public class HistoryProtectionTests
         // route deliberately does not give. The event that a stay was recorded remains.
         var hidden = HistoryProtection.Redact(
             nameof(ExpeditionRosterEntry), Stay(), governingHidden: false, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: true, memberHidden: NoMemberHidden);
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: true, memberHidden: NoMemberHidden);
         hidden.Changes.ShouldBeNull();
         hidden.Redacted.ShouldBe(
             ["ExpeditionId", nameof(ExpeditionRosterEntry.CaverId), "FromDate", "ToDate"],
@@ -411,7 +413,7 @@ public class HistoryProtectionTests
         var noteOnly = HistoryProtection.Redact(
             nameof(ExpeditionRosterEntry),
             Changes(("Note", "half days only", "drove the van")),
-            governingHidden: false, NoLinkHidden, associationHidden: false, mayWriteSubject: false,
+            governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false,
             peopleHidden: true, memberHidden: NoMemberHidden);
         noteOnly.Changes.ShouldBeNull();
         noteOnly.Redacted.ShouldBe(["Note"]);
@@ -420,7 +422,7 @@ public class HistoryProtectionTests
         // is driven by the right rather than by the entity type.
         var shown = HistoryProtection.Redact(
             nameof(ExpeditionRosterEntry), Stay(), governingHidden: false, NoLinkHidden,
-            associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+            NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
         shown.Redacted.ShouldBeEmpty();
         shown.Changes!.ToJsonString().ShouldContain(caver.ToString());
         shown.Changes.ContainsKey("FromDate").ShouldBeTrue();
@@ -430,7 +432,7 @@ public class HistoryProtectionTests
         var removed = HistoryProtection.Redact(
             nameof(ExpeditionRosterEntry),
             Changes(("ExpeditionId", campId, null), ("CaverId", caver.ToString(), null)),
-            governingHidden: false, NoLinkHidden, associationHidden: false, mayWriteSubject: false,
+            governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false,
             peopleHidden: true, memberHidden: NoMemberHidden);
         removed.Changes.ShouldBeNull();
         removed.Redacted.ShouldContain(nameof(ExpeditionRosterEntry.CaverId));
@@ -490,13 +492,74 @@ public class HistoryProtectionTests
 
     private static RedactionResult Invitation(JsonObject changes, bool mayWriteSubject, TripInvitation? onTheList) =>
         HistoryProtection.Redact(
-            nameof(TripInvitation), changes, governingHidden: false, NoLinkHidden, associationHidden: false,
+            nameof(TripInvitation), changes, governingHidden: false, NoLinkHidden, NoFeatureUnreadable, associationHidden: false,
             mayWriteSubject, peopleHidden: false, memberHidden: NoMemberHidden, onTheList);
+
+    [Theory]
+    [InlineData(nameof(Geofile))]
+    [InlineData(nameof(GeoreferencedMap))]
+    [InlineData("Feature:CaveEntrance")]
+    [InlineData("Feature:Centerline")]
+    [InlineData("AKindAddedLater")]
+    public void A_feature_a_row_names_is_told_only_to_whom_may_read_it(string entityType)
+    {
+        var kept = Guid.NewGuid();
+        var open = Guid.NewGuid();
+        var changes = Changes(("Name", "a", "b"), (nameof(CaveEntrance.CaveFeatureId), kept.ToString(), open.ToString()));
+
+        // On either side of the change, and then both sides go: which of them was kept is not said.
+        var result = Named(entityType, changes, unreadable: id => id == kept, unplaced: _ => false);
+        result.Changes!.ContainsKey("Name").ShouldBeTrue();
+        result.Changes.ToJsonString().ShouldNotContain(open.ToString());
+        result.Redacted.ShouldBe([nameof(CaveEntrance.CaveFeatureId)]);
+
+        var told = Changes((nameof(CaveEntrance.CaveFeatureId), null, open.ToString()));
+        var shown = Named(entityType, told, unreadable: id => id == kept, unplaced: _ => false);
+        shown.Changes!.ToJsonString().ShouldContain(open.ToString());
+        shown.Redacted.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(nameof(Geofile), true)]
+    [InlineData(nameof(GeoreferencedMap), true)]
+    [InlineData(nameof(FeatureLink), true)]
+    [InlineData("Feature:CaveEntrance", false)]
+    public void What_is_drawn_on_the_ground_names_only_a_feature_the_caller_may_place(string entityType, bool withheld)
+    {
+        var cave = Guid.NewGuid();
+        var property = entityType == nameof(FeatureLink) ? nameof(FeatureLink.ToId) : nameof(CaveEntrance.CaveFeatureId);
+
+        var result = Named(
+            entityType, Changes(("Name", "a", "b"), (property, cave.ToString(), null)), unreadable: _ => false, unplaced: id => id == cave);
+
+        result.Changes!.ContainsKey(property).ShouldBe(!withheld);
+        result.Redacted.Contains(property).ShouldBe(withheld);
+    }
+
+    [Fact]
+    public void The_features_a_change_names_are_read_off_both_of_its_sides()
+    {
+        var (before, after, linked) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+
+        HistoryProtection.NamedFeatureIds(Changes(
+                (nameof(Geofile.CaveFeatureId), before.ToString(), after.ToString()),
+                (nameof(FeatureLink.FromId), null, linked.ToString()),
+                ("OwnerUserId", null, Guid.NewGuid().ToString()),
+                ("Name", "a", "b")))
+            .ShouldBe([before, after, linked], ignoreOrder: true);
+        HistoryProtection.NamedFeatureIds(null).ShouldBeEmpty();
+    }
+
+    private static RedactionResult Named(
+        string entityType, JsonObject changes, Func<Guid, bool> unreadable, Func<Guid, bool> unplaced) =>
+        HistoryProtection.Redact(
+            entityType, changes, governingHidden: false, unplaced, unreadable, associationHidden: false,
+            mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
     [Fact]
     public void Null_changes_pass_through()
     {
-        var result = HistoryProtection.Redact("Feature:Cave", null, governingHidden: true, NoLinkHidden, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
+        var result = HistoryProtection.Redact("Feature:Cave", null, governingHidden: true, NoLinkHidden, NoFeatureUnreadable, associationHidden: false, mayWriteSubject: false, peopleHidden: false, memberHidden: NoMemberHidden);
 
         result.Changes.ShouldBeNull();
         result.Redacted.ShouldBeEmpty();

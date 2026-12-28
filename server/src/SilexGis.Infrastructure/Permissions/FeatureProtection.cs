@@ -117,6 +117,31 @@ public sealed class FeatureProtection(
     }
 
     /// <summary>
+    /// Of the features a record names, the ones the caller may not be told of because they may not
+    /// read them — for a record that outlives what it names, as a history row does. A feature in the
+    /// bin is asked about like any other: being deleted neither hides it from who could read it nor
+    /// shows it to who could not. One that is gone for good is told to a full administrator alone,
+    /// since nothing is left to say who could read it.
+    /// </summary>
+    public async Task<HashSet<Guid>> UnreadableNamedIdsAsync(
+        AccessContext ctx, IReadOnlyCollection<Guid> featureIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var ids = featureIds.Distinct().ToList();
+        if (ids.Count == 0 || ctx.IsFullAdmin)
+        {
+            return [];
+        }
+
+        var readable = await db.Features.AsNoTracking().IgnoreQueryFilters()
+            .VisibleTo(ctx, db.Features, db.FeatureSetMembers)
+            .Where(f => ids.Contains(f.Id))
+            .Select(f => f.Id)
+            .ToListAsync(ct);
+        return [.. ids.Except(readable)];
+    }
+
+    /// <summary>
     /// Of the given features, the ones with no protection root anywhere above them — self
     /// included — resolved from the rows' own <c>location_protected</c> and their ancestor
     /// arrays, deliberately WITHOUT consulting the derived <c>is_protected_effective</c>
