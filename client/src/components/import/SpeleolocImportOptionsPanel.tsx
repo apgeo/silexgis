@@ -27,6 +27,7 @@ import {
   MAX_STATION_CANDIDATES,
   MIN_STATION_CANDIDATES,
 } from './speleolocSelection.ts';
+import { clubOptions } from '../cavingGroups/clubOptions.ts';
 
 const TRIP_SCOPES: readonly SelectorScope[] = [
   { id: 'trips', labelKey: 'filters.scopes.trips', world: 'tripLog', where: null },
@@ -250,10 +251,7 @@ export default function SpeleolocImportOptionsPanel({
                           value={options.cavingGroupId ?? undefined}
                           onChange={(value?: string) => set('cavingGroupId', value ?? null)}
                           data-testid="speleoloc-import-caving-group"
-                          options={(cavingGroups.data ?? []).map((group) => ({
-                            value: group.id,
-                            label: group.name,
-                          }))}
+                          options={clubOptions(cavingGroups.data, t)}
                         />
                       </Form.Item>
                     </Col>

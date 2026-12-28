@@ -4516,6 +4516,8 @@
     "nameTaken": "Există deja un set de obiecte cu această denumire."
   },
   "cavingGroupPicker": {
+    "own": "Cluburile tale",
+    "others": "Alte cluburi — refuzate dacă nu ai primit drepturi acolo",
     "create": "Creează «{{name}}»",
     "created": "{{name}} a fost adăugat la grupurile de speologie.",
     "noMatch": "Niciun grup de speologie cu acest nume.",

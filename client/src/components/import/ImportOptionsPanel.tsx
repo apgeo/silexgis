@@ -10,6 +10,7 @@ import {
   type ImportOptions,
 } from '../../api/hooks.ts';
 import RadiusSlider from './RadiusSlider.tsx';
+import { clubOptions } from '../cavingGroups/clubOptions.ts';
 
 interface Props {
   options: ImportOptions;
@@ -142,7 +143,7 @@ export default function ImportOptionsPanel({ options, onChange, geofileId, isDel
                         value={options.cavingGroupId ?? undefined}
                         onChange={(value?: string) => set('cavingGroupId', value ?? null)}
                         loading={cavingGroups.isLoading}
-                        options={(cavingGroups.data ?? []).map((g) => ({ value: g.id, label: g.name }))}
+                        options={clubOptions(cavingGroups.data, t)}
                       />
                     </Form.Item>
                   </Col>

@@ -4516,6 +4516,8 @@
     "nameTaken": "A feature set with this name already exists."
   },
   "cavingGroupPicker": {
+    "own": "Your clubs",
+    "others": "Other clubs — refused unless you were given rights there",
     "create": "Create «{{name}}»",
     "created": "{{name}} was added to the caving groups.",
     "noMatch": "No caving group by that name.",

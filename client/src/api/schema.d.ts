@@ -13694,6 +13694,7 @@ export interface components {
             /** Format: int32 */
             memberCount: number;
             canAnnounce: boolean;
+            isMember: boolean;
         };
         CavingGroupMemberDto: {
             /** Format: uuid */

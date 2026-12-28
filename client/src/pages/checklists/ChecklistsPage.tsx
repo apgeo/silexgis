@@ -40,6 +40,7 @@ import PermissionsModal from '../../components/permissions/PermissionsModal.tsx'
 import { tripTypeLabel } from '../../components/trips/tripTypes.ts';
 import { checklistProblem, checklistUse, type ChecklistAct } from './checklistProblems.ts';
 import { isConcurrencyConflict } from '../../api/client.ts';
+import { clubOptions } from '../../components/cavingGroups/clubOptions.ts';
 
 /** The audience a list is given, in the order they widen. */
 const visibilities = ['private', 'cavingGroup', 'authenticated', 'public'] as const;
@@ -343,10 +344,7 @@ export default function ChecklistsPage() {
           <Form.Item name="cavingGroupId" label={t('checklists.fieldCavingGroup')}>
             <Select
               allowClear
-              options={(cavingGroups ?? []).map((group) => ({
-                value: group.id,
-                label: group.name,
-              }))}
+              options={clubOptions(cavingGroups, t)}
             />
           </Form.Item>
 
