@@ -18,9 +18,10 @@
 // Run with the rest: `node --test "deploy/**/*.test.mjs"`.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const deployDir = dirname(fileURLToPath(import.meta.url));
@@ -36,11 +37,20 @@ const required = {
   SILEXGIS__SurveyCompiler__ServiceSecret: 'invented-secret-of-this-machine',
 };
 
+/**
+ * An empty file of variables, so that compose does not read a machine's own `deploy/.env`. A file
+ * of ours and not `/dev/null`, which compose on Windows looks for on the drive and does not find.
+ */
+const scratch = mkdtempSync(join(tmpdir(), 'silexgis-worker-compose-'));
+const noVariables = join(scratch, 'empty.env');
+writeFileSync(noVariables, '');
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
 /** `docker compose config` of files of this folder and one given as text, with these variables and no others of ours. */
 function config(files, variables, text) {
   const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(SILEXGIS|COMPOSE)_/.test(name)));
   return spawnSync('docker', [
-    'compose', ...files.flatMap((f) => ['-f', join(deployDir, f)]), ...(text ? ['-f', '-'] : []), '--env-file', '/dev/null', 'config', '--format', 'json',
+    'compose', ...files.flatMap((f) => ['-f', join(deployDir, f)]), ...(text ? ['-f', '-'] : []), '--env-file', noVariables, 'config', '--format', 'json',
   ], {
     encoding: 'utf8',
     input: text,
