@@ -17303,6 +17303,8 @@ export interface components {
             /** Format: int32 */
             dailyPaidMessageCap: number;
         };
+            /** Format: int32 */
+            paidAlarmMessagesToday: number;
         NotificationPreferencesDto: {
             configuredChannels: components["schemas"]["NotificationChannelKind"][];
             categories: components["schemas"]["NotificationCategoryDto"][];

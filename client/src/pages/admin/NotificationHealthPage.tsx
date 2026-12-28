@@ -230,7 +230,7 @@ export default function NotificationHealthPage() {
             to it cannot say whether the next announcement will go out. It sits here rather than on
             a page of its own: this is already where an operator comes to ask what is leaving the
             installation, and what it costs is the same question. Zero until the installation has
-            agreed to pay for messages, because nothing charged is created before then.
+            agreed to pay for announcements, because no charged copy of one is created before then.
 
             The unit is the segment a carrier splits a text message into and bills for, not the
             message: one accented letter re-encodes a whole message into segments of 70 rather
@@ -249,6 +249,17 @@ export default function NotificationHealthPage() {
               : unknown
           }
         />
+        {/* Beside the figure above and never added to it: nothing limits what an alarm costs and
+            it takes nothing from the announcements' limit, so one sum would read as headroom
+            lost. The sentence is on the page rather than in a tooltip because it is the only
+            place an operator who never switched paid announcements on learns of this cost. */}
+        <Flex vertical style={{ maxWidth: 320 }}>
+          <Statistic
+            title={t('notificationHealth.paidAlarmsToday')}
+            value={known ? (health.data?.paidAlarmMessagesToday ?? 0) : unknown}
+          />
+          <Typography.Text type="secondary">{t('notificationHealth.paidAlarmsHint')}</Typography.Text>
+        </Flex>
       </Flex>
 
       <Descriptions
