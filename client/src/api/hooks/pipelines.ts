@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError, api } from '../client.ts';
 import type { components } from '../schema';
 import { queryKeys } from './queryKeys.ts';
-import { retryUnlessRefused, unwrap, unwrapVoid, useCaveIsGoing } from './shared.ts';
+import { refreshAfterWrite, retryUnlessRefused, unwrap, unwrapVoid, useCaveIsGoing } from './shared.ts';
 
 export type PipelineStatus = components['schemas']['PipelineStatusDto'];
 export type PipelineProject = components['schemas']['PipelineProjectDto'];
@@ -139,7 +139,9 @@ export function useBuildPipelineProject(caveId: string) {
     mutationFn: (id: string) =>
       unwrap(api.POST('/api/v1/pipeline-projects/{id}/builds', { params: { path: { id } } })),
     onSuccess: (_, id) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineRuns(id) });
+      // The build may be asked for while the list it belongs in is still being read for the first
+      // time, and a list that came back without it is not asked for again by itself.
+      void refreshAfterWrite(queryClient, queryKeys.pipelineRuns(id));
       void queryClient.invalidateQueries({ queryKey: queryKeys.pipelineProjects(caveId) });
       // A build becomes a version of the cave's survey; the surveys card lists it once it exists.
       void queryClient.invalidateQueries({ queryKey: queryKeys.caveSurveys(caveId) });
