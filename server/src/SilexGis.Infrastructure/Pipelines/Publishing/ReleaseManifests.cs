@@ -31,7 +31,7 @@ public static class ReleaseManifests
     {
         ArgumentNullException.ThrowIfNull(release);
 
-        // Version 7 ids: their order is the order the rows were recorded in, which is the manifest's.
+        // The ids were given in the manifest's order when the release was recorded.
         var outputs = await db.PipelineReleaseOutputs.AsNoTracking()
             .Where(o => o.PipelineReleaseId == release.Id && o.Part == 0)
             .OrderBy(o => o.Id)
