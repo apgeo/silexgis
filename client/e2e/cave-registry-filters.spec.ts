@@ -51,6 +51,19 @@ async function expectTheNarrowedRows(page: Page) {
   await expect(page.getByRole('cell', { name: ELSEWHERE, exact: true })).toHaveCount(0);
 }
 
+/**
+ * The list with nothing narrowing it: no control filled, no filter in the address, and more rows than
+ * the narrowed list had. No cave is looked for by name: the list opens on the twenty changed last,
+ * so the caves other specs have just made can put any demonstration cave on a later page.
+ */
+async function expectTheWholeList(page: Page, narrowedRows: number) {
+  await expect(page.getByTestId('cave-registry-active-filter')).toHaveCount(0);
+  await expect(page.getByTestId('cave-registry-region')).toHaveValue('');
+  await expect(page.getByPlaceholder('Search name or toponym…')).toHaveValue('');
+  expect(new URL(page.url()).searchParams.get('filter')).toBeNull();
+  await expect.poll(() => page.locator('.ant-table-row').count(), { timeout: 30_000 }).toBeGreaterThan(narrowedRows);
+}
+
 test('the cave registry keeps its filter in the address, exports it and saves it', async ({ page }) => {
   test.slow();
   const stamp = Date.now();
@@ -93,10 +106,12 @@ test('the cave registry keeps its filter in the address, exports it and saves it
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByTestId('cave-registry-active-filter')).toContainText(filterName);
   await expect(page).toHaveURL(/[?&]saved=/);
+  await expectTheNarrowedRows(page);
+  const narrowedRows = await page.locator('.ant-table-row').count();
 
   // ---- apply it on a fresh visit ----
   await gotoRoute(page, '/caves');
-  await expect(page.getByRole('cell', { name: SHORT, exact: true })).toBeVisible({ timeout: 30_000 });
+  await expectTheWholeList(page, narrowedRows);
   // Chosen by a press on the option rather than read back off the control: applying is an action,
   // so the control holds no value afterwards, and what was applied is read from the page instead.
   await page.getByTestId('cave-registry-apply-saved').click();
@@ -110,8 +125,7 @@ test('the cave registry keeps its filter in the address, exports it and saves it
 
   // ---- back goes to the list before it was applied ----
   await page.goBack();
-  await expect(page.getByRole('cell', { name: SHORT, exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('cave-registry-active-filter')).toHaveCount(0);
+  await expectTheWholeList(page, narrowedRows);
 
   // ---- and it is managed from its own screen, where this run removes it ----
   await page.getByTestId('cave-registry-manage-filters').click();
