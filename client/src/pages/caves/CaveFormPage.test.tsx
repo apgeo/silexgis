@@ -256,6 +256,25 @@ describe('what a cave save sends', () => {
     expect(await screen.findByTestId('cave-sheet')).toBeInTheDocument();
   });
 
+  it('sends back what is stored in the sections nobody opened', async () => {
+    const stored = {
+      rockAge: 'Jurassic',
+      depth: 42,
+      isShowCave: true,
+      showCaveLength: 120,
+      discoverer: 'An invented caver',
+      allEntrancesRecorded: false,
+    };
+    caveOnScreen = aCave(stored);
+    const view = render(page());
+    await waitFor(() => expect(nameInput(view.container)).toHaveValue('Peștera de Test'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateCave).toHaveBeenCalledTimes(1));
+    const { body } = updateCave.mock.calls[0][0] as { body: CaveWrite };
+    expect(body).toMatchObject(stored);
+  });
+
   it.each([
     ['nobody has said', null, 'Yes', true],
     ['it was yes', true, 'Not stated', null],
@@ -264,6 +283,7 @@ describe('what a cave save sends', () => {
     caveOnScreen = aCave({ allEntrancesRecorded: stored });
     const view = render(page());
     await waitFor(() => expect(nameInput(view.container)).toHaveValue('Peștera de Test'));
+    fireEvent.click(screen.getByRole('button', { name: /Discovery/ }));
     const answers = within(screen.getByTestId('cave-all-entrances'));
     const shown = { null: 'Not stated', true: 'Yes', false: 'No' }[String(stored) as 'null' | 'true' | 'false'];
     expect(answers.getByRole('radio', { name: shown })).toBeChecked();
