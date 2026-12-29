@@ -72,7 +72,7 @@ public sealed class TelemetryOptions
 /// <b>What is sent.</b> Traces: one span per HTTP request the application serves (health probes
 /// left out — a container runtime asks every few seconds and the answer is always the same), one
 /// per HTTP call it makes, and one per database command, with the statement's text and never its
-/// parameter values. Metrics: the framework's own request, connection, rate-limiter and
+/// parameter values; and one trace per repository build, with a span per step. Metrics: the framework's own request, connection, rate-limiter and
 /// authentication meters, the HTTP client's, the database driver's, the runtime's (memory, GC,
 /// thread pool), and every meter this application defines under its own <c>SilexGis.</c> prefix.
 /// Logs: the same events the console gets, after the same scrubbing.
@@ -162,6 +162,9 @@ public static class Telemetry
                     aspnet.Filter = context => !context.Request.Path.StartsWithSegments("/health"))
                 .AddHttpClientInstrumentation()
                 .AddNpgsql()
+                // The application's own sources, by the prefix its meters have too: the trace of a
+                // repository build and its steps.
+                .AddSource("SilexGis.*")
                 // Before the exporter, so the batch it is handed is already scrubbed: processors
                 // run in the order they were added.
                 .AddProcessor(new CredentialScrubbingActivityProcessor())

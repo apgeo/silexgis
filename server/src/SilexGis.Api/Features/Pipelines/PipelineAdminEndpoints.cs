@@ -450,7 +450,8 @@ public static class PipelineAdminEndpoints
         run.StartedAt,
         run.FinishedAt,
         run.ErrorCode,
-        caveDeleted);
+        caveDeleted,
+        PipelineTelemetry.TraceIdOf(run.TraceParent));
 
     /// <summary>
     /// Queues the urgent clean-up a step short of free space queues: builds beyond the count kept and

@@ -114,6 +114,11 @@ public static class PipelineWorkerEndpoints
         WorkerMessage<WorkerClaim> message, HttpContext http, WorkerTasks tasks, CancellationToken ct)
     {
         var answer = await tasks.ClaimAsync(WorkerGate.WorkerOf(http), message.Value.Announcement(), message.Value.WaitSeconds, ct);
+        if (answer.Value?.TraceParent is { } trace)
+        {
+            http.Response.Headers[WorkerProtocol.TraceHeader] = trace;
+        }
+
         return answer.Refused is { } code ? WorkerProblems.Of(code, answer.Detail)
             : answer.Value is { } task ? TypedResults.Ok(new WorkerClaimAnswer(WorkerProtocol.Version, task))
             : TypedResults.NoContent();

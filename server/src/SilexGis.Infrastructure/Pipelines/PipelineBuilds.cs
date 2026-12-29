@@ -84,6 +84,7 @@ public static class PipelineBuilds
             RetryOfRunId = retryOf,
             RetryFromStep = retryFrom,
             TrialScale = trialScale,
+            TraceParent = PipelineTelemetry.Asked(trigger, trialScale is not null),
         };
         var fetch = new PipelineStepRun
         {

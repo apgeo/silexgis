@@ -22,6 +22,10 @@ using SilexGis.Infrastructure.Surveys;
 namespace SilexGis.Infrastructure.Pipelines.Engine;
 
 /// <summary>An attempt the step job opened: what the rest of the job needs of its step and run, read under the run's lock.</summary>
+/// <remarks>
+/// <c>TraceParent</c> is the build's trace, when it has one; <c>Waited</c> is how long the step stood in
+/// the queue, told for its first attempt only: a later one waits for the pause before a retry.
+/// </remarks>
 public sealed record OpenedAttempt(
     Guid AttemptId,
     int Attempt,
@@ -40,7 +44,9 @@ public sealed record OpenedAttempt(
     DateTimeOffset? CommitTime,
     RunPlanStep? PlanStep,
     IReadOnlyList<StepRequestInput> Inputs,
-    DateTimeOffset RunCreatedAt);
+    DateTimeOffset RunCreatedAt,
+    string? TraceParent = null,
+    TimeSpan? Waited = null);
 
 /// <summary>How an attempt is closed: the verdict and what the launcher and the step said.</summary>
 /// <param name="Verdict">The attempt's ending.</param>
@@ -100,8 +106,15 @@ public sealed partial class PipelineEngine(
     IOptions<PipelineOptions> options,
     IOptions<PipelineWorkerOptions> workers,
     TimeProvider clock,
+    PipelineTelemetry telemetry,
     ILogger<PipelineEngine> logger)
 {
+    /// <summary>
+    /// What the transaction under way will have made true, told to the telemetry once it has
+    /// committed: a build whose end was rolled back has not ended, and is not counted as if it had.
+    /// </summary>
+    private readonly List<Action> toTell = [];
+
     /// <summary>The id of the step every run starts with, before it has a plan.</summary>
     public const string FetchStepId = PipelinePlanner.FetchStepId;
 
@@ -307,6 +320,7 @@ public sealed partial class PipelineEngine(
 
         await AdvanceAsync(runId, ct);
         await transaction.CommitAsync(ct);
+        Tell();
         return true;
     }
 
@@ -357,6 +371,7 @@ public sealed partial class PipelineEngine(
             await db.SaveChangesAsync(ct);
             await AdvanceAsync(runId, ct);
             await transaction.CommitAsync(ct);
+            Tell();
             return null;
         }
 
@@ -409,7 +424,9 @@ public sealed partial class PipelineEngine(
             run.CommitTime,
             planStep,
             inputs,
-            run.CreatedAt);
+            run.CreatedAt,
+            run.TraceParent,
+            attempt.Attempt == 1 && step.EnqueuedAt is { } enqueued && now >= enqueued ? now - enqueued : null);
     }
 
     /// <summary>
@@ -524,6 +541,7 @@ public sealed partial class PipelineEngine(
         await db.SaveChangesAsync(ct);
         await AdvanceAsync(run.Id, finalAttempt: job.Attempts >= JobRetry.MaxAttempts, ct);
         await transaction.CommitAsync(ct);
+        Tell();
         return true;
     }
 
@@ -580,6 +598,7 @@ public sealed partial class PipelineEngine(
         }
 
         await transaction.CommitAsync(ct);
+        Tell();
         return true;
     }
 
@@ -670,6 +689,10 @@ public sealed partial class PipelineEngine(
         }
 
         await FailLostAsync(runId.Value, stepRunId, ct);
+
+        // The transaction is the caller's, and its commit is not seen from here. It has nothing left
+        // to do but end the job; were it to fail, one lost build would be counted twice.
+        Tell();
     }
 
     /// <summary>
@@ -716,6 +739,7 @@ public sealed partial class PipelineEngine(
 
         var failed = await FailLostAsync(orphan.RunId, orphan.StepRunId, ct);
         await transaction.CommitAsync(ct);
+        Tell();
         return failed;
     }
 
@@ -753,6 +777,7 @@ public sealed partial class PipelineEngine(
         step.ErrorCode = PipelineFailureSentences.StepLost;
         step.ErrorMessage = PipelineFailureSentences.For(PipelineFailureSentences.StepLost);
         step.FinishedAt = now;
+        toTell.Add(() => telemetry.StepLost(step.StepType));
         await db.SaveChangesAsync(ct);
         await AdvanceAsync(runId, ct);
         return true;
@@ -962,6 +987,14 @@ public sealed partial class PipelineEngine(
         await QueueFailureNoticeAsync(run, PlanningStepName, ct);
         await TellEndAsync(run, ct);
         await db.SaveChangesAsync(ct);
+        toTell.Add(() => telemetry.RunEnded(run));
+    }
+
+    /// <summary>Tells the telemetry what the transaction that has just committed made true.</summary>
+    private void Tell()
+    {
+        toTell.ForEach(tell => tell());
+        toTell.Clear();
     }
 
     /// <summary>
@@ -1128,6 +1161,7 @@ public sealed partial class PipelineEngine(
             step.ToolVersion = source.Step.ToolVersion;
             step.ToolEnvironment = source.Step.ToolEnvironment;
             step.ResultData = WithoutEngineData(source.Step.ResultData);
+            toTell.Add(() => telemetry.StepReused(run.TraceParent, step.StepType, now));
             foreach (var artefact in source.Artefacts)
             {
                 db.PipelineArtefacts.Add(new PipelineArtefact
@@ -1403,6 +1437,7 @@ public sealed partial class PipelineEngine(
         ReleaseFollowUps.Queue(db, run);
         await TellEndAsync(run, ct);
         await db.SaveChangesAsync(ct);
+        toTell.Add(() => telemetry.RunEnded(run));
     }
 
     private void MoveStep(PipelineStepRun step, PipelineStatus to)

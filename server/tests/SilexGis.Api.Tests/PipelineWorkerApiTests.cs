@@ -194,6 +194,23 @@ public sealed class PipelineWorkerApiTests(PostgresFixture postgres) : IAsyncLif
         }
     }
 
+    [Theory]
+    [InlineData("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")]
+    [InlineData(null)]
+    public async Task A_claim_is_answered_with_the_builds_trace_beside_the_message_and_only_when_it_has_one(string? trace)
+    {
+        var (_, runId) = await BuiltAsync();
+        await world.DbAsync(db => db.PipelineRuns.Where(r => r.Id == runId).ExecuteUpdateAsync(x => x.SetProperty(r => r.TraceParent, trace)));
+        using var client = new WorkerRoutes(world, (await world.IssueAsync()).Token);
+        await world.OfferAsync(runId);
+
+        using var response = await client.AskAsync();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (response.Headers.TryGetValues(WorkerProtocol.TraceHeader, out var said) ? string.Join(",", said) : null).ShouldBe(trace);
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain("trace", Case.Insensitive, "an older worker reads the message as before");
+    }
+
     [Fact]
     public async Task Every_refusal_of_a_tasks_routes_has_its_code_and_changes_nothing()
     {

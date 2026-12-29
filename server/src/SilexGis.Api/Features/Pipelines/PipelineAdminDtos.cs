@@ -153,6 +153,10 @@ public sealed record PipelineAdminBuildsDto(
 /// Its cave is deleted: the build stays with its repository until the cave is restored or removed for
 /// good, and cannot be opened from the cave meanwhile.
 /// </param>
+/// <param name="TraceId">
+/// Its trace at the operator's collector, by which the activity log finds the request that asked for it;
+/// null when no collector was named as it was asked for.
+/// </param>
 public sealed record PipelineAdminBuildDto(
     Guid RunId,
     Guid ProjectId,
@@ -166,7 +170,8 @@ public sealed record PipelineAdminBuildDto(
     DateTimeOffset? StartedAt,
     DateTimeOffset? FinishedAt,
     string? ErrorCode,
-    bool CaveDeleted);
+    bool CaveDeleted,
+    string? TraceId);
 
 /// <summary>A repository and the space its builds take.</summary>
 /// <param name="StoreBytes">What its stored builds' files take, each stored file counted once.</param>

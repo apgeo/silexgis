@@ -6607,6 +6607,7 @@
     },
     "importSection": "Vector import",
     "pipelines": {
+      "trace": "Trace",
       "title": "Builds and queue",
       "intro": "How the queue's lanes, the repository builds, the survey compiler and the build store stand now. Looked at again every five seconds while this page is open.",
       "off": "This installation does not build repositories. The queue and the compiler are shown as they are.",

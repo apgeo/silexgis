@@ -274,7 +274,10 @@ public sealed class WorkerTasks(
             task.AttemptId, null, StepProgressCodes.Words(StepProgressCodes.WorkerFetching), clock.GetUtcNow(), StepProgressCodes.WorkerFetching));
         return (caller, WorkerRefusal.None, new WorkerTaskOffer(
             task.Id, lease, options.Value.LeaseSeconds, options.Value.HeartbeatSeconds, task.Capability, task.StepType,
-            request, InputsOf(task)));
+            request, InputsOf(task))
+        {
+            TraceParent = await db.PipelineRuns.AsNoTracking().Where(r => r.Id == task.RunId).Select(r => r.TraceParent).FirstOrDefaultAsync(ct),
+        });
     }
 
     private async Task<IReadOnlyList<PipelineWorkerTask>> OfferedAsync(PipelineWorker worker, int most, CancellationToken ct)

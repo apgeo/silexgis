@@ -104,6 +104,9 @@ public sealed class PipelineProjectStoreStateConfiguration : IEntityTypeConfigur
 
 public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<PipelineRun>
 {
+    /// <summary>A W3C trace context is always this long: version, trace, span and flags.</summary>
+    public const int TraceParentLength = 55;
+
     public const int RefLength = 300;
     public const int SchemaLength = 100;
     public const int MessageLength = 1000;
@@ -128,6 +131,7 @@ public sealed class PipelineRunConfiguration : IEntityTypeConfiguration<Pipeline
         builder.Property(x => x.Problems).HasColumnType("jsonb");
         builder.Property(x => x.RetryFromStep).HasMaxLength(PipelineStepRunConfiguration.StepIdLength);
         builder.Property(x => x.KeptNote).HasMaxLength(KeptNoteLength);
+        builder.Property(x => x.TraceParent).HasMaxLength(TraceParentLength);
 
         builder.HasOne<PipelineProject>().WithMany().HasForeignKey(x => x.PipelineProjectId).OnDelete(DeleteBehavior.Cascade);
 

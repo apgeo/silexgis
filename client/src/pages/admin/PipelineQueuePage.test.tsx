@@ -145,6 +145,7 @@ beforeEach(async () => {
         finishedAt: null,
         errorCode: null,
         caveDeleted: false,
+        traceId: null,
       },
     ],
     recent: [],
@@ -233,6 +234,22 @@ describe('the builds and queue page', () => {
     expect(within(store).getByText('No limit')).toBeTruthy();
     expect(within(store).getByText(i18n.t('admin.pipelines.storeFullNotice'))).toBeTruthy();
     expect(screen.queryByTestId('pipeline-queue-off')).toBeNull();
+  });
+
+  it('shows the trace a build has where a collector is told of builds, and no column where none is', () => {
+    const { unmount } = show();
+    expect(within(screen.getByTestId('pipeline-queue-builds')).queryByText('Trace')).toBeNull();
+    unmount();
+
+    state.builds = {
+      ...state.builds!,
+      active: state.builds!.active.map((b) => ({ ...b, traceId: '4bf92f3577b34da6a3ce929d0e0e4736' })),
+    };
+    show();
+    const builds = within(screen.getByTestId('pipeline-queue-builds'));
+    // The heading stands twice where the table scrolls: one of them only measures.
+    expect(builds.getAllByText('Trace').length).toBeGreaterThan(0);
+    expect(builds.getByText('4bf92f35')).toBeTruthy();
   });
 
   it('lists the build workers under the runners, and no table while there is none', () => {

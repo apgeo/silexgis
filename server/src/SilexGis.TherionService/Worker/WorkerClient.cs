@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -118,7 +119,7 @@ public sealed class WorkerClient : IDisposable
             settings.MessageTimeout + TimeSpan.FromSeconds(claim.WaitSeconds), aboutTask: false, ct);
         return response.StatusCode == HttpStatusCode.NoContent
             ? null
-            : (await ReadAsync<WorkerClaimAnswer>(response, WorkerSchemas.ClaimAnswer, ct)).Task;
+            : (await ReadAsync<WorkerClaimAnswer>(response, WorkerSchemas.ClaimAnswer, ct)).Task with { TraceParent = TraceOf(response) };
     }
 
     /// <summary>How many steps wait that this worker could claim. Tried <paramref name="tries"/> times when nobody answers.</summary>
@@ -268,8 +269,22 @@ public sealed class WorkerClient : IDisposable
     {
         var request = Message(method, $"/tasks/{task.Id:D}{path}", null);
         request.Headers.TryAddWithoutValidation(WorkerProtocol.LeaseHeader, task.Lease);
+        if (task.TraceParent is { } trace)
+        {
+            // Set here rather than left to the runtime, which would send a trace of this program's own.
+            request.Headers.TryAddWithoutValidation(WorkerProtocol.TraceParentHeader, trace);
+        }
+
         return request;
     }
+
+    /// <summary>The trace the answer names, when it is one; anything else is as good as none.</summary>
+    private static string? TraceOf(HttpResponseMessage response) =>
+        response.Headers.TryGetValues(WorkerProtocol.TraceHeader, out var said)
+        && said.FirstOrDefault() is { } trace
+        && ActivityContext.TryParse(trace, null, out _)
+            ? trace
+            : null;
 
     private static StringContent JsonContent(string json) => new(json, Encoding.UTF8, "application/json");
 

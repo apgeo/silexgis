@@ -512,6 +512,22 @@ function BuildsPanel({ isFullAdmin }: { isFullAdmin: boolean }) {
       render: (_: unknown, b: PipelineAdminBuild) =>
         b.errorCode ? <Typography.Text type="danger">{pipelineErrorText(b.errorCode, null, t)}</Typography.Text> : '—',
     },
+    // Only where a collector is told of builds; without one no build has a trace.
+    ...([...(builds.data?.active ?? []), ...(builds.data?.recent ?? [])].some((b) => b.traceId)
+      ? [
+          {
+            title: t('admin.pipelines.trace'),
+            render: (_: unknown, b: PipelineAdminBuild) =>
+              b.traceId ? (
+                <Typography.Text code copyable={{ text: b.traceId }}>
+                  {b.traceId.slice(0, 8)}
+                </Typography.Text>
+              ) : (
+                '—'
+              ),
+          },
+        ]
+      : []),
   ];
 
   return (

@@ -82,7 +82,13 @@ public sealed class TherionCompileStepRunner(
 
     private readonly ConcurrentDictionary<Guid, (CancellationTokenSource Cancel, StepFolderPaths Folders)> running = new();
 
-    public string Name => compiler is ServiceSurveyCompiler ? "therion-service" : "therion-local";
+    /// <summary>What an attempt keeps as its worker when a compile service compiled it.</summary>
+    public const string ServiceName = "therion-service";
+
+    /// <summary>What it keeps when this application compiled it itself.</summary>
+    public const string LocalName = "therion-local";
+
+    public string Name => compiler is ServiceSurveyCompiler ? ServiceName : LocalName;
 
     /// <summary>
     /// How long a stopped compile can take to end here: on this machine, the sandbox's whole stop

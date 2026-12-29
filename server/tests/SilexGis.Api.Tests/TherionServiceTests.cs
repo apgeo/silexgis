@@ -116,6 +116,25 @@ public sealed class TherionServiceTests
     }
 
     [Fact]
+    public async Task A_caller_whose_work_is_traced_finds_its_trace_in_the_services_log_and_another_finds_no_line()
+    {
+        await using var service = await TherionServiceHarness.StartAsync(new FakeSurveyCompiler());
+        using (await PostAsync(service, TherionServiceHarness.Tar(Project)))
+        {
+        }
+
+        service.Told().Where(l => l.StartsWith("Trace ", StringComparison.Ordinal)).ShouldBeEmpty();
+
+        const string Trace = "0af7651916cd43dd8448eb211c80319c";
+        using var client = service.Client();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("traceparent", $"00-{Trace}-b7ad6b7169203331-01").ShouldBeTrue();
+        using var response = await client.PostAsync(SurveyCompilerServiceProtocol.CompilePath, new ByteArrayContent([]));
+
+        var line = service.Told().Where(l => l.StartsWith("Trace ", StringComparison.Ordinal)).ShouldHaveSingleItem();
+        line.ShouldStartWith($"Trace {Trace}: answered {(int)response.StatusCode} after ");
+    }
+
+    [Fact]
     public async Task It_says_the_fingerprint_of_its_compilers_environment_and_how_many_lines_of_a_therion_ini_it_left_out()
     {
         var summary = StepResourceSummary.Empty(StepResourceSummary.SourceRunner) with

@@ -18393,6 +18393,7 @@ export interface components {
             finishedAt: null | string;
             errorCode: null | string;
             caveDeleted: boolean;
+            traceId: null | string;
         };
         PipelineAdminBuildsDto: {
             active: components["schemas"]["PipelineAdminBuildDto"][];

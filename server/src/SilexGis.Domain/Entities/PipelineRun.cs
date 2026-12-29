@@ -109,6 +109,13 @@ public class PipelineRun : ITimestamped
     /// <summary>Why planning failed, as a JSON array of problems; null otherwise.</summary>
     public string? Problems { get; set; }
 
+    /// <summary>
+    /// The trace the build belongs to, as the W3C trace context its spans are made under; null when no
+    /// collector was being told anything as the build was asked for. It holds two identifiers and
+    /// nothing of the build.
+    /// </summary>
+    public string? TraceParent { get; set; }
+
     /// <summary>The run this one runs again; null for a run that is not a retry, or once that run was deleted.</summary>
     public Guid? RetryOfRunId { get; set; }
 

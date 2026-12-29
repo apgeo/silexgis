@@ -6607,6 +6607,7 @@
     },
     "importSection": "Import vectorial",
     "pipelines": {
+      "trace": "Urmă (trace)",
       "title": "Construiri și coadă",
       "intro": "Cum stau acum culoarele cozii, construirile depozitelor, compilatorul de topografii și depozitul construirilor. Pagina se reîmprospătează la fiecare cinci secunde cât timp e deschisă.",
       "off": "Această instalare nu construiește depozite. Coada și compilatorul sunt arătate așa cum sunt.",

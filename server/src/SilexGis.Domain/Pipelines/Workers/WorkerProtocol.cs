@@ -26,6 +26,15 @@ public static class WorkerProtocol
     /// <summary>The header that carries the secret of the lease a task is held under.</summary>
     public const string LeaseHeader = "X-SilexGIS-Lease";
 
+    /// <summary>
+    /// The header a claim's answer carries the build's trace in, as a W3C trace context; absent when
+    /// the build has none. The worker sends the same text back as <see cref="TraceParentHeader"/>.
+    /// </summary>
+    public const string TraceHeader = "traceresponse";
+
+    /// <summary>The standard header a request names the trace it belongs to in.</summary>
+    public const string TraceParentHeader = "traceparent";
+
     /// <summary>The header that carries an uploaded file's SHA-256, lower-case hex.</summary>
     public const string ContentHashHeader = "X-Content-SHA256";
 
@@ -289,7 +298,16 @@ public sealed record WorkerTaskOffer(
     string Capability,
     string StepType,
     JsonElement Request,
-    IReadOnlyList<WorkerTaskInput> Inputs);
+    IReadOnlyList<WorkerTaskInput> Inputs)
+{
+    /// <summary>
+    /// The build's trace, when it has one, for the holder to send back with every call about the
+    /// task. Beside the message rather than in it — it travels as <see cref="WorkerProtocol.TraceHeader"/> —
+    /// so a worker that knows nothing of it is not disturbed.
+    /// </summary>
+    [JsonIgnore]
+    public string? TraceParent { get; init; }
+}
 
 /// <summary>One file a task's holder downloads.</summary>
 /// <param name="Port">The input port.</param>

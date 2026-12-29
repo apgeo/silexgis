@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
@@ -224,6 +225,30 @@ public static partial class TherionServiceHost
             }
 
             await next(http);
+        });
+
+        // A caller whose own work is traced names its trace, and this service sends nothing to any
+        // collector: a line with the trace's id and the time is what ties its log to the caller's trace.
+        app.Use(async (http, next) =>
+        {
+            if (!HttpMethods.IsPost(http.Request.Method)
+                || !ActivityContext.TryParse(http.Request.Headers.TraceParent, null, out var trace))
+            {
+                await next(http);
+                return;
+            }
+
+            var began = Stopwatch.GetTimestamp();
+            try
+            {
+                await next(http);
+            }
+            finally
+            {
+                startLogger.LogInformation(
+                    "Trace {Trace}: answered {Status} after {Seconds:0.0} seconds",
+                    trace.TraceId, http.Response.StatusCode, Stopwatch.GetElapsedTime(began).TotalSeconds);
+            }
         });
 
         app.MapGet("/" + SurveyCompilerServiceProtocol.HealthPath, () => Results.Ok()).WithMetadata(OpenRoute.Instance);

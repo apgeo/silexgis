@@ -19,6 +19,9 @@ using OpenTelemetry.Trace;
 using Shouldly;
 using SilexGis.Api.Diagnostics;
 using SilexGis.Api.Tests.Support;
+using SilexGis.Domain.Entities;
+using SilexGis.Infrastructure.Pipelines;
+using ActivityContext = System.Diagnostics.ActivityContext;
 
 namespace SilexGis.Api.Tests;
 
@@ -32,6 +35,7 @@ namespace SilexGis.Api.Tests;
 /// inspected spans in memory would pass even if the scrubbing ran after the exporter had been
 /// handed the batch; this one sees what a real collector would keep.
 /// </remarks>
+[Collection(TelemetryCollection.Name)]
 public sealed class TelemetryTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     // Shaped like a share token and unknown to the database: the routes answer 404, but the
@@ -61,6 +65,7 @@ public sealed class TelemetryTests(PostgresFixture postgres) : IClassFixture<Pos
                 ["Telemetry:ServiceName"] = "silexgis-telemetry-tests",
             },
             ownHost: true);
+        string? buildTrace = null;
         try
         {
             var client = factory.CreateClient();
@@ -90,6 +95,11 @@ public sealed class TelemetryTests(PostgresFixture postgres) : IClassFixture<Pos
             catch (HttpRequestException)
             {
             }
+
+            // The application's own source reaches the collector too: what a build that is asked for
+            // starts its trace with.
+            var asked = PipelineTelemetry.Asked(PipelineTrigger.Manual, trial: false);
+            buildTrace = PipelineTelemetry.TraceIdOf(asked);
 
             // A log event that carries an address in one of the properties the request log uses,
             // so the log export is seen to go through the same scrubbing the console does.
@@ -126,6 +136,8 @@ public sealed class TelemetryTests(PostgresFixture postgres) : IClassFixture<Pos
             "the traced request's trace id should be in the export, or the search below proves nothing");
         collector.Contains("traces", Convert.FromHexString(HealthTraceId)).ShouldBeFalse(
             "nothing under a health probe — its database check included — is exported");
+        traces.ShouldContain(PipelineTelemetry.QueuedSpan);
+        collector.Contains("traces", Convert.FromHexString(buildTrace!)).ShouldBeTrue("a repository build's trace is exported");
         traces.ShouldContain("http://127.0.0.1:1", customMessage: "an outgoing call keeps its origin");
         collector.Text("logs").ShouldContain(handle);
         // The log sink describes the process itself; without the instance identifier the SDK gives

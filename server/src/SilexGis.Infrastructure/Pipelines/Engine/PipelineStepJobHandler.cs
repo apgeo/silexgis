@@ -62,6 +62,7 @@ public sealed class PipelineStepJobHandler(
     IOptions<SurveyCompilerOptions> compilerOptions,
     StepFenceConnection fenceConnection,
     StepSeat seat,
+    PipelineTelemetry telemetry,
     ILogger<PipelineStepJobHandler> logger,
     PipelineStepObserver? observer = null) : IProcessingJobHandler
 {
@@ -137,6 +138,7 @@ public sealed class PipelineStepJobHandler(
             return;
         }
 
+        using var span = telemetry.StepStarted(opened);
         var settings = options.Value;
         await using var log = new StepLogWriter(scopes, opened.StepRunId, job.Id, opened.Attempt, settings.MaxStepLogBytes, logger);
         await using var progress = new StepProgressWriter(scopes, opened.StepRunId, job.Id, opened.Attempt, logger);
@@ -221,7 +223,10 @@ public sealed class PipelineStepJobHandler(
 
             await using (var scope = scopes.CreateAsyncScope())
             {
-                await scope.ServiceProvider.GetRequiredService<PipelineEngine>().CloseAsync(job, opened, closing, log, ct);
+                if (await scope.ServiceProvider.GetRequiredService<PipelineEngine>().CloseAsync(job, opened, closing, log, ct))
+                {
+                    telemetry.StepEnded(span, opened, closing);
+                }
             }
 
             leftOpen = false;
@@ -231,6 +236,7 @@ public sealed class PipelineStepJobHandler(
             if (leftOpen)
             {
                 // The step is not over, whether or not its attempt is; what it wrote is kept.
+                telemetry.StepNotOver(span, opened, hostStopping);
                 await KeepLogAsync(log);
             }
 

@@ -158,6 +158,41 @@ public sealed class WorkerClientTests : IDisposable
         await Should.ThrowAsync<WorkerUnreachableException>(() => client.ClaimAsync(Claim(waitSeconds: 0), CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", true)]
+    [InlineData("invented", false)]
+    [InlineData(null, false)]
+    public async Task The_trace_a_claim_was_answered_with_goes_back_with_every_call_about_the_task(string? said, bool sentBack)
+    {
+        using var server = new Traced(new WorkerServerStandIn(), said);
+        using var client = Client(server);
+
+        await client.HelloAsync(Announcement(), CancellationToken.None);
+        var task = (await client.ClaimAsync(Claim(waitSeconds: 0), CancellationToken.None)).ShouldNotBeNull();
+        await client.DownloadAsync(task, task.Inputs[0], Path.Combine(scratch, "input"), CancellationToken.None);
+
+        task.TraceParent.ShouldBe(sentBack ? said : null, "what is no trace is as good as none");
+        server.Sent.ShouldBe([null, null, sentBack ? said : null]);
+    }
+
+    /// <summary>The stand-in server, answering a claim with a trace and noting the one each request names.</summary>
+    private sealed class Traced(HttpMessageHandler server, string? trace) : DelegatingHandler(server)
+    {
+        public List<string?> Sent { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Sent.Add(request.Headers.TryGetValues("traceparent", out var named) ? string.Join(",", named) : null);
+            var response = await base.SendAsync(request, cancellationToken);
+            if (trace is not null && request.RequestUri!.AbsolutePath.EndsWith("/claim", StringComparison.Ordinal))
+            {
+                response.Headers.TryAddWithoutValidation("traceresponse", trace);
+            }
+
+            return response;
+        }
+    }
+
     [Fact]
     public async Task A_download_that_breaks_off_is_asked_for_again_whole()
     {

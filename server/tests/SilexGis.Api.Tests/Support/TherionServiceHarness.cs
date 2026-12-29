@@ -33,6 +33,9 @@ internal sealed class TherionServiceHarness : IAsyncDisposable, IHttpClientFacto
     /// <summary>Every warning or worse the service logged so far, as text.</summary>
     public IReadOnlyList<string> Warnings() => warningLog.Lines();
 
+    /// <summary>What the service logged that is no warning.</summary>
+    public IReadOnlyList<string> Told() => warningLog.Told();
+
     /// <summary>
     /// Stands in for the ending of every other process, which in a test process would end the test
     /// host's own neighbours, and for the service's stopping itself when that fails, which would end
@@ -69,6 +72,15 @@ internal sealed class TherionServiceHarness : IAsyncDisposable, IHttpClientFacto
     private sealed class WarningLog : ILoggerProvider, ILogger
     {
         private readonly List<string> lines = [];
+        private readonly List<string> told = [];
+
+        public IReadOnlyList<string> Told()
+        {
+            lock (lines)
+            {
+                return [.. told];
+            }
+        }
 
         public IReadOnlyList<string> Lines()
         {
@@ -83,7 +95,7 @@ internal sealed class TherionServiceHarness : IAsyncDisposable, IHttpClientFacto
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
@@ -91,7 +103,7 @@ internal sealed class TherionServiceHarness : IAsyncDisposable, IHttpClientFacto
             {
                 lock (lines)
                 {
-                    lines.Add(formatter(state, exception));
+                    (logLevel >= LogLevel.Warning ? lines : told).Add(formatter(state, exception));
                 }
             }
         }

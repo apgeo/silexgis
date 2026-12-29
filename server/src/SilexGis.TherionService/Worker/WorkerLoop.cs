@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -262,7 +263,15 @@ public sealed class WorkerLoop(
 
     private async Task<Ending> RunTaskAsync(WorkerTaskOffer offer, long askedAt, CancellationToken stopping)
     {
-        logger.LogInformation("Task {Task}: {StepType}", offer.Id, offer.StepType);
+        if (offer.TraceParent is { } trace)
+        {
+            logger.LogInformation("Task {Task}: {StepType}, trace {Trace}", offer.Id, offer.StepType, ActivityContext.Parse(trace, null).TraceId);
+        }
+        else
+        {
+            logger.LogInformation("Task {Task}: {StepType}", offer.Id, offer.StepType);
+        }
+
         Ending ending;
         WorkerEndException? end;
         StepFolderPaths? folders = null;
