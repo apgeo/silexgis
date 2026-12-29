@@ -46,6 +46,7 @@ function station(id: string, name: string, extra: Row = {}): Row {
     caveDistanceM: 120,
     bound: null,
     boundGone: false,
+    move: null,
     updatedAt: '2026-01-01T00:00:00Z',
     ...extra,
   };
@@ -251,6 +252,45 @@ describe("the survey's stations on a repository's card", () => {
     show(true, 'entrance');
     await screen.findByRole('table');
     expect(screen.queryByText(said)).toBeNull();
+  });
+
+  it("offers a bound entrance the survey's position, saying how far apart they are, and opens the dialog that shows both", async () => {
+    answer([station('s1', 'ent.1', { state: 'bound', bound: { id: 'e1', name: 'Invented entrance' }, distanceM: 111, move: 'available' })]);
+    show();
+
+    const row = (await screen.findByText('ent.1')).closest('tr')!;
+    expect(row.textContent).toContain("111 m from the survey's position");
+    fireEvent.click(within(row).getByRole('button', { name: "Move to the survey's position…" }));
+
+    expect(await screen.findByText("Move “Invented entrance” to the survey's position")).toBeTruthy();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no_right', 'You may not move this entrance.'],
+    ['not_georeferenced', 'It cannot be moved from here: the survey has no coordinate system.'],
+    ['station_gone', 'It cannot be moved from here: the station is not in the published survey.'],
+  ])('says why a bound entrance is not offered the move: %s', async (move, said) => {
+    answer([station('s1', 'ent.1', { state: 'bound', bound: { id: 'e1', name: 'Invented entrance' }, move })]);
+    show();
+
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Move to the survey's position…" })).toBeNull();
+    cleanup();
+
+    // Somebody who may change nothing here is told no reason either.
+    show(false);
+    await screen.findByText('ent.1');
+    expect(screen.queryByText(said)).toBeNull();
+  });
+
+  it("offers no move to an entrance already at the survey's position", async () => {
+    answer([station('s1', 'ent.1', { state: 'bound', bound: { id: 'e1', name: 'Invented entrance' }, distanceM: 0, move: 'available' })]);
+    show();
+
+    await screen.findByText('ent.1');
+    expect(screen.queryByRole('button', { name: "Move to the survey's position…" })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unbind' })).toBeTruthy();
   });
 
   it('speaks Romanian, to the person as tu', async () => {

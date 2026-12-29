@@ -41,4 +41,7 @@ public enum ChangeSource : short
 
     /// <summary>Invented test data written by the administrators' test-data generator.</summary>
     Generated = 9,
+
+    /// <summary>A position a person took from the survey of a linked repository.</summary>
+    Survey = 10,
 }

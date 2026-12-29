@@ -3610,7 +3610,8 @@
       "reviewDecision": "Decizie de revizuire",
       "job": "Sarcină în fundal",
       "tripConversion": "Tură convertită dintr-o înregistrare",
-      "generated": "Date de test generate"
+      "generated": "Date de test generate",
+      "survey": "Poziție luată din topografie"
     },
     "skipReason": {
       "not_restorable": "istoricul nu poate restaura această valoare",
@@ -10281,6 +10282,30 @@
       "noTrips": "Nicio tură din acea zi nu are această peșteră.",
       "tripLine": "{{date}} · {{count}} persoane în comun"
     },
+    "move": {
+      "button": "Mută la poziția din topografie…",
+      "title": "Mută „{{name}}” la poziția din topografie",
+      "from": "Acum",
+      "to": "În topografie (stația {{station}})",
+      "distance": "Distanța dintre ele",
+      "system": "Sistemul de coordonate al topografiei",
+      "systemUnknown": "există, dar fără un număr EPSG",
+      "altitude": "altitudine {{value}} m",
+      "noAltitude": "fără altitudine",
+      "main": "Este intrarea principală a peșterii, așa că se mută odată cu ea și punctul peșterii.",
+      "help": "Se salvează ca o modificare a ta la intrare, iar istoricul ei spune că poziția vine din topografie. Topografiile următoare nu mută nimic singure.",
+      "far": "Cele două poziții sunt departe una de alta. De obicei înseamnă o greșeală la fixarea topografiei.",
+      "farTitle": "O muți atât de departe?",
+      "farConfirm": "Intrarea s-ar muta cu {{distance}}. Verifică întâi sistemul de coordonate și punctele fixe ale topografiei.",
+      "farOk": "Mut-o oricum",
+      "ok": "Mută intrarea",
+      "done": "Intrarea a fost mutată.",
+      "why": {
+        "no_right": "Nu ai dreptul să muți această intrare.",
+        "not_georeferenced": "Nu poate fi mutată de aici: topografia nu are un sistem de coordonate.",
+        "station_gone": "Nu poate fi mutată de aici: stația nu este în topografia publicată."
+      }
+    },
     "newTrip": {
       "button": "Creează o tură…",
       "notAllowed": "Nu ai dreptul să înregistrezi ture aici.",
@@ -10300,6 +10325,7 @@
       "notBound": "Tura a fost salvată, dar {{count}} sesiuni nu au putut fi legate de ea. Folosește „Găsește tura…” la ele."
     },
     "stations": {
+      "boundDistance": "la {{distance}} de poziția din topografie",
       "lead": "Continuare",
       "drawnNear": "Desenată pe o hartă, lângă stația {{station}}: locul este aproximativ",
       "drawnNowhere": "Desenată pe o hartă; nu se știe nicio stație a topografiei lângă ea, deci nu poate fi adăugată",

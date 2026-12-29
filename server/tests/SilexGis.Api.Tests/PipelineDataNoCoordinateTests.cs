@@ -15,7 +15,8 @@ namespace SilexGis.Api.Tests;
 /// <summary>
 /// The survey data routes answer names, counts and whole metres, never a place: for a placed survey,
 /// no number of any answer of any data route is a coordinate of a station, an entrance or the cave,
-/// and no type those routes answer has a member that could carry one.
+/// and no type those routes answer has a member that could carry one. The one answer that shows places
+/// is the move of an entrance, which has its own rules and its own tests.
 /// </summary>
 /// <remarks>Every account, cave, repository and place is invented.</remarks>
 public sealed class PipelineDataNoCoordinateTests(PostgresFixture postgres) : IAsyncLifetime, IClassFixture<PostgresFixture>

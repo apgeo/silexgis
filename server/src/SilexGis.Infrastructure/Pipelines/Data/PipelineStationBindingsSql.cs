@@ -70,6 +70,13 @@ public static class PipelineStationBindingsSql
             $"SELECT 1 FROM pipeline_station_bindings WHERE id = {bindingId} FOR UPDATE", ct);
     }
 
+    /// <summary>Takes a cave's or an entrance's row for the rest of the transaction, as an edit of it does.</summary>
+    public static Task LockFeatureAsync(SilexGisDbContext db, Guid featureId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM features WHERE id = {featureId} FOR UPDATE", ct);
+    }
+
     /// <summary>
     /// Takes a target's data state for the rest of the transaction, so two readings of one target
     /// write its drawn leads one after the other.

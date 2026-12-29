@@ -28,6 +28,10 @@ public sealed record FeatureRefDto(Guid Id, string? Name);
 /// <param name="CaveDistanceM">The distance to the cave's own point, in whole metres.</param>
 /// <param name="Bound">The entrance or point it is bound to, when the caller may read it.</param>
 /// <param name="BoundGone">It was bound to something that was deleted since.</param>
+/// <param name="Move">
+/// For a station bound to an entrance: <c>available</c> when the caller can move the entrance to it, or why
+/// not — <c>no_right</c>, <c>not_georeferenced</c> or <c>station_gone</c>.
+/// </param>
 /// <param name="UpdatedAt">When the row last changed.</param>
 public sealed record StationEvidenceDto(
     Guid Id,
@@ -46,7 +50,38 @@ public sealed record StationEvidenceDto(
     int? CaveDistanceM,
     FeatureRefDto? Bound,
     bool BoundGone,
+    string? Move,
     DateTimeOffset UpdatedAt);
+
+/// <summary>A place in degrees, with its altitude in metres when known.</summary>
+public sealed record EntrancePlaceDto(double Longitude, double Latitude, decimal? AltitudeM);
+
+/// <summary>
+/// What moving an entrance to the survey's place would change. The one answer about a repository's
+/// survey data that carries a position, given only to somebody who may edit and exactly place the
+/// entrance — and the cave, for its main one.
+/// </summary>
+/// <param name="Entrance">The entrance.</param>
+/// <param name="IsMain">It is the cave's main one: the cave's own point moves with it.</param>
+/// <param name="From">Where the register has it.</param>
+/// <param name="To">Where the survey has it.</param>
+/// <param name="DistanceM">Between the two, in metres on the ground.</param>
+/// <param name="Epsg">The survey's coordinate system; null when the compile gave no number for it.</param>
+/// <param name="Far">Further than a survey is ordinarily off: the move has to be confirmed a second time.</param>
+/// <param name="Seen">Carried back by the move, which is refused when either place changed since.</param>
+public sealed record EntranceMoveDto(
+    FeatureRefDto Entrance, bool IsMain, EntrancePlaceDto From, EntrancePlaceDto To, double DistanceM, int? Epsg, bool Far, string Seen);
+
+/// <summary>Moves the entrance a station is bound to to the station's place.</summary>
+/// <param name="Seen">What the preview answered.</param>
+/// <param name="ConfirmFar">The person was told the two places are far apart, and moves it anyway.</param>
+public sealed record PipelineDataStationMoveRequest(string Seen, bool? ConfirmFar);
+
+public sealed class PipelineDataStationMoveRequestValidator : AbstractValidator<PipelineDataStationMoveRequest>
+{
+    public PipelineDataStationMoveRequestValidator() =>
+        RuleFor(x => x.Seen).NotEmpty().MaximumLength(64).WithMessage("Say which move was shown.");
+}
 
 /// <summary>A page of the stations of one kind, filtered by target and state.</summary>
 public sealed record PipelineDataStationsQuery(

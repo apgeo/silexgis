@@ -188,6 +188,7 @@ const DYNAMIC_KEY_FAMILIES: readonly string[] = [
   'photoImport.sources.',
   'pipelineData.codes.',
   'pipelineData.filter.',
+  'pipelineData.move.why.',
   'pipelineData.people.rung.',
   'pipelineWorkers.capability.',
   'pipelineWorkers.opened.what.',

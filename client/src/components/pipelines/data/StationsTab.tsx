@@ -15,14 +15,16 @@ import {
   type TargetData,
 } from '../../../api/hooks/pipelineData.ts';
 import { pipelineDataCodeText, pipelineDataRequestErrorText } from '../pipelineDataProblems.ts';
+import EntranceMoveDialog from './EntranceMoveDialog.tsx';
 import { EVIDENCE_FILTERS } from './pipelineDataValues.ts';
 
 /**
  * The entrance or the continuation stations of a repository's survey — and, beside the latter, the
  * continuations drawn on its maps — for a person to bind each to an entrance or a lead of the cave,
  * or to add it as a new one at the survey's place. A drawn one has its nearest station's place, and
- * is said to be approximate. Nothing is moved from here: an entrance keeps the place the register
- * gives it, and no position is shown — only distances.
+ * is said to be approximate. Binding moves nothing: an entrance keeps the place the register gives
+ * it until somebody moves it to the survey's, which is asked in a dialog of its own, the one place
+ * here that shows a position.
  */
 export default function StationsTab({ projectId, kind, canBind }: { projectId: string; kind: StationKind; canBind: boolean }) {
   const { t } = useTranslation();
@@ -30,6 +32,7 @@ export default function StationsTab({ projectId, kind, canBind }: { projectId: s
   const [filter, setFilter] = useState<EvidenceFilter | 'all'>('open');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState<SurveyStation | null>(null);
+  const [moving, setMoving] = useState<SurveyStation | null>(null);
   const { data: state } = usePipelineData(projectId);
   const { data, isLoading } = usePipelineDataStations(projectId, kind, filter === 'all' ? undefined : filter, page);
   const act = useActOnPipelineDataStation(projectId);
@@ -125,7 +128,17 @@ export default function StationsTab({ projectId, kind, canBind }: { projectId: s
               row.state !== 'bound' ? null : row.boundGone ? (
                 <Typography.Text type="secondary">{t('pipelineData.stations.boundGone')}</Typography.Text>
               ) : row.bound ? (
-                <span>{row.bound.name ?? t('pipelineData.stations.unnamedFeature')}</span>
+                <Space orientation="vertical" size={0}>
+                  <span>{row.bound.name ?? t('pipelineData.stations.unnamedFeature')}</span>
+                  {row.distanceM != null && (
+                    <Typography.Text type="secondary">
+                      {t('pipelineData.stations.boundDistance', { distance: distanceText(row.distanceM, t) })}
+                    </Typography.Text>
+                  )}
+                  {canBind && row.move != null && row.move !== 'available' && (
+                    <Typography.Text type="secondary">{t(`pipelineData.move.why.${row.move}`)}</Typography.Text>
+                  )}
+                </Space>
               ) : (
                 <Typography.Text type="secondary">{t('pipelineData.stations.boundHidden')}</Typography.Text>
               ),
@@ -151,9 +164,16 @@ export default function StationsTab({ projectId, kind, canBind }: { projectId: s
                   </Button>
                 </Space>
               ) : row.state === 'bound' ? (
-                <Button size="small" onClick={() => void run(row, { action: 'unbind' })}>
-                  {t('pipelineData.stations.unbind')}
-                </Button>
+                <Space wrap>
+                  {row.move === 'available' && row.distanceM !== 0 && (
+                    <Button size="small" onClick={() => setMoving(row)}>
+                      {t('pipelineData.move.button')}
+                    </Button>
+                  )}
+                  <Button size="small" onClick={() => void run(row, { action: 'unbind' })}>
+                    {t('pipelineData.stations.unbind')}
+                  </Button>
+                </Space>
               ) : row.state !== 'open' ? (
                 <Button size="small" onClick={() => void run(row, { action: 'reopen' })}>
                   {t('pipelineData.reopen')}
@@ -163,6 +183,7 @@ export default function StationsTab({ projectId, kind, canBind }: { projectId: s
         ]}
       />
       <Typography.Paragraph type="secondary">{t('pipelineData.stations.nothingDeleted')}</Typography.Paragraph>
+      {moving && <EntranceMoveDialog projectId={projectId} station={moving} onClose={() => setMoving(null)} />}
       {creating && (
         <CreateDialog
           kind={kind}

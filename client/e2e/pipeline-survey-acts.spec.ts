@@ -9,8 +9,8 @@ import { test } from './consoleGuard.ts';
 import { gotoRoute, login } from './helpers.ts';
 
 /**
- * What a person makes of a repository's survey data beyond binding it: a trip from its sessions, and
- * a lead from a way on drawn on one of its maps.
+ * What a person makes of a repository's survey data beyond binding it: a trip from its sessions,
+ * a lead from a way on drawn on one of its maps, and an entrance moved to the survey's position.
  *
  * The cave, the people and what the acts make are the whole server's. The installation the suite
  * runs against has no Therion compiler, so no build of it writes the survey data itself: the
@@ -246,6 +246,7 @@ function stationRow(id: string, extra: Record<string, unknown>) {
     caveDistanceM: 40,
     bound: null,
     boundGone: false,
+    move: null,
     updatedAt: '2026-01-01T00:00:00Z',
     ...extra,
   };
@@ -296,5 +297,61 @@ test('a way on drawn on a map is added as a lead at its nearest station', async 
       body: { action: 'create', name: 'Invented low crawl', confirmFar: false, featureId: null },
     },
   ]);
+  await expect(row.getByRole('button', { name: 'Unbind' })).toBeVisible();
+});
+
+/**
+ * A bound entrance some distance from where the survey has it: the dialog shows both places, one far
+ * apart is asked about twice, and only then is the move sent, naming the places that were shown.
+ */
+test("an entrance is moved to the survey's position", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const id = '00000000-0000-4000-8000-0000000000c1';
+  const bound = stationRow(id, {
+    kind: 'entrance',
+    stationName: 'ent.1',
+    state: 'bound',
+    bound: { id: '00000000-0000-4000-8000-0000000000c2', name: 'Invented entrance' },
+    distanceM: 5560,
+    move: 'available',
+  });
+  let moved = false;
+  const { panel, acts } = await openData(page, testInfo, () =>
+    Promise.resolve((rest: string, _query: URLSearchParams, method: string) => {
+      if (rest === '/sessions' || rest === '/people') return listOf([]);
+      if (method === 'PUT') moved = true;
+      const row = moved ? { ...bound, distanceM: 0 } : bound;
+      if (method === 'PUT') return row;
+      if (rest === '/stations') return listOf([row]);
+      return rest === `/stations/${id}/move`
+        ? {
+            from: { longitude: 25.4321, latitude: 45.4321, altitudeM: null },
+            to: { longitude: 25.4321, latitude: 45.4821, altitudeM: 1000 },
+            distanceM: 5560,
+            epsg: 32635,
+            isMain: true,
+            far: true,
+            seen: 'as-shown',
+          }
+        : undefined;
+    }),
+  );
+
+  await panel.getByRole('tab', { name: 'Entrances' }).click();
+  const row = panel.getByRole('row').filter({ hasText: 'ent.1' });
+  await expect(row).toContainText("5.6 km from the survey's position", { timeout: 15_000 });
+  await row.getByRole('button', { name: "Move to the survey's position…" }).click();
+  const places = page.getByTestId('pipeline-data-move');
+  await expect(places).toContainText('EPSG:32635');
+  await expect(places).toContainText('1000.0 m altitude');
+  await expect(places).toContainText('far apart');
+  await page.getByRole('button', { name: 'Move the entrance' }).click();
+  await expect(page.getByText('The entrance would move 5.6 km.')).toBeVisible();
+  expect(acts).toHaveLength(0);
+  await page.getByRole('button', { name: 'Move it anyway' }).click();
+
+  await expect(places).toBeHidden();
+  expect(acts).toEqual([{ method: 'PUT', path: `/stations/${id}/move`, body: { seen: 'as-shown', confirmFar: true } }]);
+  await expect(row.getByRole('button', { name: "Move to the survey's position…" })).toBeHidden();
   await expect(row.getByRole('button', { name: 'Unbind' })).toBeVisible();
 });

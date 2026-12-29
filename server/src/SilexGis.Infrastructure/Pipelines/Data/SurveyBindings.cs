@@ -26,12 +26,15 @@ public enum SurveyAct
 
     /// <summary>Clears a binding; what it was bound to stays.</summary>
     Unbind,
+
+    /// <summary>Moves the entrance a station is bound to to the station's place.</summary>
+    Move,
 }
 
 /// <summary>Why an act was refused: the status, the stable code, and what the caller lacks or what stands in the way.</summary>
 /// <param name="Status">The HTTP status the route answers.</param>
 /// <param name="Code">The stable code.</param>
-/// <param name="Needs">For a missing right: which — <c>roster</c>, <c>trip</c>, <c>cave</c> or <c>feature</c>.</param>
+/// <param name="Needs">For a missing right: which — <c>roster</c>, <c>trip</c>, <c>cave</c>, <c>entrance</c> or <c>feature</c>.</param>
 /// <param name="Existing">For a name somebody of the roster already has: that person, when the caller may read people.</param>
 public sealed record SurveyActRefusal(int Status, string Code, string? Needs = null, Guid? Existing = null);
 

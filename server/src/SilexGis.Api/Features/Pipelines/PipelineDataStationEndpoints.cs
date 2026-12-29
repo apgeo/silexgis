@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using SilexGis.Api.Common;
+using SilexGis.Domain;
 using SilexGis.Domain.Access;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Features;
@@ -23,12 +24,13 @@ namespace SilexGis.Api.Features.Pipelines;
 /// <remarks>
 /// <para>
 /// In order: the link's floor and See to read, Edit to act; then each act asks what the features'
-/// own routes ask. No answer carries a coordinate — a station's place reaches a new entrance or
-/// point only inside the database.
+/// own routes ask. No answer but one carries a coordinate — a station's place reaches a new entrance
+/// or point only inside the database.
 /// </para>
 /// <para>
-/// There is no act that moves anything: a station bound to an entrance placed elsewhere leaves the
-/// entrance where the register has it.
+/// Binding moves nothing: a station bound to an entrance placed elsewhere leaves the entrance where
+/// the register has it. Moving it there is an act of its own, whose preview is the one answer with
+/// two positions, for somebody who may edit and exactly place that entrance.
 /// </para>
 /// </remarks>
 internal static class PipelineDataStationEndpoints
@@ -52,6 +54,20 @@ internal static class PipelineDataStationEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .WithSummary("Binds a station to an entrance or a continuation point, makes one at the station first, ignores it, unbinds it or opens it again. Nothing is moved.");
+        data.MapGet("/stations/{bindingId:guid}/move", MovePreviewAsync)
+            .WithName("previewPipelineDataStationMove")
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Where the entrance a station is bound to is and where the survey has it, for somebody who may edit and exactly place the entrance (and the cave, for its main one). Changes nothing.");
+        data.MapPut("/stations/{bindingId:guid}/move", MoveAsync)
+            .WithName("movePipelineDataStationEntrance")
+            .WithValidation<PipelineDataStationMoveRequest>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .WithSummary("Moves the entrance a station is bound to to the station's place, as an edit of the entrance by the caller. Refused when either place changed since the preview, and when they are far apart until that is confirmed.");
         data.MapPost("/stations/source", SourceAsync)
             .WithName("takePipelineDataStationsFrom")
             .WithValidation<PipelineDataStationSourceRequest>()
@@ -110,7 +126,7 @@ internal static class PipelineDataStationEndpoints
             .OrderBy(b => b.State).ThenBy(b => b.TargetId).ThenBy(b => b.StationName).ThenBy(b => b.Id)
             .Skip(Paging.Offset(page, pageSize)).Take(pageSize)
             .ToListAsync(ct);
-        var answered = await ToDtosAsync(db, protection, ctx, project, items, ct);
+        var answered = await ToDtosAsync(db, access, protection, ctx, project, items, ct);
         return TypedResults.Ok(new PagedResult<StationEvidenceDto>(answered, page, pageSize, total));
     }
 
@@ -152,7 +168,78 @@ internal static class PipelineDataStationEndpoints
         }
 
         var row = await db.PipelineStationBindings.AsNoTracking().SingleAsync(b => b.Id == bindingId, ct);
-        return TypedResults.Ok((await ToDtosAsync(db, protection, ctx, project, [row], ct))[0]);
+        return TypedResults.Ok((await ToDtosAsync(db, access, protection, ctx, project, [row], ct))[0]);
+    }
+
+    private static async Task<Results<Ok<EntranceMoveDto>, UnauthorizedHttpResult, ProblemHttpResult>> MovePreviewAsync(
+        Guid id,
+        Guid bindingId,
+        SilexGisDbContext db,
+        IAccessService access,
+        FeatureProtection protection,
+        IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        var user = await userAccessor.GetAsync(ct);
+        if (ctx is null || user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Edit, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        var (move, refused) = await EntranceMoves.PreviewAsync(db, access, protection, ctx, found.Value!, bindingId, ct);
+        return move is null
+            ? await PipelineDataBindingEndpoints.RefusalAsync(db, user, refused!, ct)
+            : TypedResults.Ok(new EntranceMoveDto(
+                new FeatureRefDto(move.EntranceId, move.EntranceName), move.IsMain, Place(move.From), Place(move.To),
+                Math.Round(move.DistanceM, 1), move.Epsg, move.Far, move.Seen));
+
+        static EntrancePlaceDto Place(EntrancePlace place) => new(place.Longitude, place.Latitude, place.AltitudeM);
+    }
+
+    private static async Task<Results<Ok<StationEvidenceDto>, UnauthorizedHttpResult, ProblemHttpResult>> MoveAsync(
+        Guid id,
+        Guid bindingId,
+        PipelineDataStationMoveRequest request,
+        SilexGisDbContext db,
+        FeatureWriteService writer,
+        IAccessService access,
+        FeatureProtection protection,
+        IChangeContext changes,
+        IAccessContextAccessor accessAccessor,
+        IUserContextAccessor userAccessor,
+        CancellationToken ct)
+    {
+        var ctx = await accessAccessor.GetAsync(ct);
+        var user = await userAccessor.GetAsync(ct);
+        if (ctx is null || user is null)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var found = await PipelineAccess.ProjectAsync(db, access, protection, ctx, id, PipelineRight.Edit, ct);
+        if (found.Problem is { } problem)
+        {
+            return problem;
+        }
+
+        var project = found.Value!;
+        var refused = await EntranceMoves.MoveAsync(
+            db, writer, access, protection, changes, ctx, project, bindingId, request.Seen, request.ConfirmFar ?? false, ct);
+        if (refused is not null)
+        {
+            return await PipelineDataBindingEndpoints.RefusalAsync(db, user, refused, ct);
+        }
+
+        var row = await db.PipelineStationBindings.AsNoTracking().SingleAsync(b => b.Id == bindingId, ct);
+        return TypedResults.Ok((await ToDtosAsync(db, access, protection, ctx, project, [row], ct))[0]);
     }
 
     private static async Task<Results<Ok<PipelineDataStationSourceDto>, UnauthorizedHttpResult, ProblemHttpResult>> SourceAsync(
@@ -241,10 +328,10 @@ internal static class PipelineDataStationEndpoints
 
     /// <summary>The rows as the list answers them; a feature named only when the caller may read it.</summary>
     private static async Task<List<StationEvidenceDto>> ToDtosAsync(
-        SilexGisDbContext db, FeatureProtection protection, AccessContext ctx, PipelineProject project,
+        SilexGisDbContext db, IAccessService access, FeatureProtection protection, AccessContext ctx, PipelineProject project,
         IReadOnlyList<PipelineStationBinding> rows, CancellationToken ct)
     {
-        var answered = await StationBindings.RowsAsync(db, protection, ctx, project, rows, ct);
+        var answered = await StationBindings.RowsAsync(db, access, protection, ctx, project, rows, ct);
         Guid[] named = [.. answered.SelectMany(r => new[] { r.NearestId, r.Binding.FeatureId }).OfType<Guid>().Distinct()];
         var names = named.Length == 0
             ? new Dictionary<Guid, string?>()
@@ -272,6 +359,14 @@ internal static class PipelineDataStationEndpoints
                 r.CaveDistanceM,
                 r.Binding.FeatureId is { } bound && names.TryGetValue(bound, out var boundName) ? new FeatureRefDto(bound, boundName) : null,
                 r.Binding.State == PipelineEvidenceState.Bound && r.Binding.FeatureId is null,
+                r.Move switch
+                {
+                    EntranceMoveOffer.Available => "available",
+                    EntranceMoveOffer.NotGeoreferenced => "not_georeferenced",
+                    EntranceMoveOffer.StationGone => "station_gone",
+                    EntranceMoveOffer.NoRight => "no_right",
+                    _ => null,
+                },
                 r.Binding.UpdatedAt)),
         ];
     }

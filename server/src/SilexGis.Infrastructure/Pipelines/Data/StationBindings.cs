@@ -39,8 +39,10 @@ public sealed record StationEvidenceState(Guid? ModelId, string? FromOutput, boo
 /// <param name="NearestId">The nearest thing of its kind the caller may place, for an open row; the bound thing for a bound one.</param>
 /// <param name="DistanceM">The distance to <paramref name="NearestId"/>, whole metres.</param>
 /// <param name="CaveDistanceM">The distance to the cave's own point, whole metres.</param>
+/// <param name="Move">For a station bound to an entrance: whether the caller can move the entrance to it, or why not.</param>
 public sealed record StationRow(
-    PipelineStationBinding Binding, string? SurveyPath, bool Present, StationVerdict? Verdict, Guid? NearestId, int? DistanceM, int? CaveDistanceM);
+    PipelineStationBinding Binding, string? SurveyPath, bool Present, StationVerdict? Verdict, Guid? NearestId, int? DistanceM, int? CaveDistanceM,
+    EntranceMoveOffer? Move);
 
 /// <summary>
 /// The entrance and lead stations of a linked repository's survey, and the leads drawn on its maps:
@@ -56,7 +58,8 @@ public sealed record StationRow(
 /// </para>
 /// <para>
 /// <b>Nothing here moves what the register holds.</b> A station bound to an entrance placed
-/// elsewhere keeps the entrance where the register has it; a lead's state is the feature's, set
+/// elsewhere keeps the entrance where the register has it, until a person moves it
+/// (<see cref="EntranceMoves"/>); a lead's state is the feature's, set
 /// once when it is made and never written by a later reading.
 /// </para>
 /// </remarks>
@@ -247,6 +250,7 @@ public static class StationBindings
     /// </summary>
     public static async Task<IReadOnlyList<StationRow>> RowsAsync(
         SilexGisDbContext db,
+        IAccessService access,
         FeatureProtection protection,
         AccessContext ctx,
         PipelineProject project,
@@ -269,17 +273,29 @@ public static class StationBindings
             var found = evidence.ModelId is { } modelId && cave is { } caveId
                 ? await NearAsync(db, protection, ctx, modelId, caveId, continuationType, georeferenced, [.. target], ct)
                 : new Dictionary<Guid, Near>();
+            Guid[] bound = [.. target
+                .Where(b => b.Kind == PipelineStationKind.Entrance && b.State == PipelineEvidenceState.Bound && b.FeatureId is not null)
+                .Select(b => b.FeatureId!.Value).Distinct()];
+            var movable = cave is { } ofCave
+                ? await EntranceMoves.MovableAsync(db, access, protection, ctx, ofCave, bound, ct)
+                : new HashSet<Guid>();
             foreach (var row in target)
             {
                 var near = found.GetValueOrDefault(row.Id);
+                var present = row.Present && !evidence.ModelGone;
                 answer.Add(new StationRow(
                     row,
                     near?.SurveyPath,
-                    row.Present && !evidence.ModelGone,
+                    present,
                     row.State == PipelineEvidenceState.Open ? near?.Verdict : null,
                     row.State == PipelineEvidenceState.Open ? near?.NearestId : near?.BoundPlaced == true ? row.FeatureId : null,
                     row.State == PipelineEvidenceState.Open ? near?.NearestM : near?.BoundM,
-                    near?.CaveM));
+                    near?.CaveM,
+                    row.FeatureId is not { } entrance || !bound.Contains(entrance) ? null
+                        : !movable.Contains(entrance) ? EntranceMoveOffer.NoRight
+                        : !georeferenced ? EntranceMoveOffer.NotGeoreferenced
+                        : !present || near?.BoundM is null ? EntranceMoveOffer.StationGone
+                        : EntranceMoveOffer.Available));
             }
         }
 
