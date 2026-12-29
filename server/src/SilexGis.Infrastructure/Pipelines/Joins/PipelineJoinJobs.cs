@@ -33,33 +33,58 @@ internal static class PipelineJoinJobs
         return found is null ? null : new OwnJoin(found.Join, found.Project, found.Upload);
     }
 
+    /// <summary>How many readings of one join may end with the application, one after the other, before it is not read any more.</summary>
+    private const int MaxInterruptions = 2;
+
     /// <summary>
     /// Runs a reading of the join's files with a mark on its row that one is under way, which is taken
-    /// off whatever becomes of it — unless the process ends with it. A join found to carry the mark
-    /// before a reading was being read when the process ended; it may be the reason, and is not read again.
+    /// off whatever becomes of it — unless the process ends with it.
     /// </summary>
-    /// <exception cref="JoinRefusal">The join carries the mark, or what the reading was refused with.</exception>
+    /// <remarks>
+    /// A job that finds the mark was given back by a process that ended during the reading. An update of
+    /// the server does that, and so does a survey nobody foresaw, so the job is not carried on by itself:
+    /// whoever made the join may ask again, once. When that reading ends the same way, no other follows.
+    /// </remarks>
+    /// <exception cref="JoinRefusal">The join is not to be read now, or what the reading was refused with.</exception>
     public static async Task<T> ReadAsync<T>(
         SilexGisDbContext db, PipelineJoin join, JoinWork reader, TimeProvider clock, Func<CancellationToken, T> work, TimeSpan limit, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(reader);
+        var row = db.PipelineJoins.Where(j => j.Id == join.Id);
         if (join.ReadingSince is not null)
         {
-            throw new JoinRefusal(JoinCodes.Interrupted);
+            var interruptions = join.Interruptions + 1;
+            await row.ExecuteUpdateAsync(
+                u => u.SetProperty(j => j.ReadingSince, (DateTimeOffset?)null).SetProperty(j => j.Interruptions, interruptions), ct);
+            throw new JoinRefusal(interruptions >= MaxInterruptions ? JoinCodes.InterruptedTwice : JoinCodes.Interrupted);
         }
 
+        if (join.Interruptions >= MaxInterruptions)
+        {
+            throw new JoinRefusal(JoinCodes.InterruptedTwice);
+        }
+
+        var ended = false;
         try
         {
-            return await reader.RunAsync(work, () => MarkAsync(clock.GetUtcNow(), ct), limit, ct);
+            var read = await reader.RunAsync(
+                work, () => row.ExecuteUpdateAsync(u => u.SetProperty(j => j.ReadingSince, clock.GetUtcNow()), ct), limit, ct);
+            ended = true;
+            return read;
+        }
+        catch (JoinRefusal refusal) when (refusal.Code is not (JoinCodes.TimedOut or JoinCodes.Busy))
+        {
+            ended = true;
+            throw;
         }
         finally
         {
-            // Also when the application is told to stop: that is an end the process itself saw.
-            await MarkAsync(null, CancellationToken.None);
+            // Also when the application is told to stop: that is an end the process itself saw. Only a
+            // reading that came to its end says that the files can be read.
+            await row.ExecuteUpdateAsync(
+                u => u.SetProperty(j => j.ReadingSince, (DateTimeOffset?)null).SetProperty(j => j.Interruptions, j => ended ? 0 : j.Interruptions),
+                CancellationToken.None);
         }
-
-        Task MarkAsync(DateTimeOffset? since, CancellationToken stop) =>
-            db.PipelineJoins.Where(j => j.Id == join.Id).ExecuteUpdateAsync(u => u.SetProperty(j => j.ReadingSince, since), stop);
     }
 
     /// <summary>The join behind its row's lock, in the caller's transaction; null when it was removed or changed since it was read.</summary>

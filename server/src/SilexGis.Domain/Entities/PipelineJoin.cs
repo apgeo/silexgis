@@ -115,6 +115,9 @@ public class PipelineJoin : ITimestamped
     /// </summary>
     public DateTimeOffset? ReadingSince { get; set; }
 
+    /// <summary>How many readings in a row ended with the application; the next one that ends by itself sets it back.</summary>
+    public int Interruptions { get; set; }
+
     public DateTimeOffset ExpiresAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }

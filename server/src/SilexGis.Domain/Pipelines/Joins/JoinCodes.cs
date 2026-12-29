@@ -42,8 +42,12 @@ public static class JoinCodes
     /// <summary>Another survey is still being read, one that was given up for its time included.</summary>
     public const string Busy = "join.reader_busy";
 
-    /// <summary>The application ended while it read this join's files, and does not read them again.</summary>
+    /// <summary>The application ended while it read this join's files; they are read again when somebody asks for it.</summary>
     public const string Interrupted = "join.interrupted";
+
+    /// <summary>The application ended twice in a row while it read this join's files, which are not read again.</summary>
+    public const string InterruptedTwice = "join.interrupted_twice";
+
     public const string Unexpected = "join.unexpected";
 
     // Findings of a check that stop it.
@@ -87,7 +91,7 @@ public static class JoinCodes
     public static IReadOnlyList<string> Failures { get; } =
     [
         NoTherionSource, SeveralSources, SourceMissing, NoLongerAllowed, TooLarge, TooDeep, TooManyReads, TooManyStations,
-        LineTooLong, NoStations, NameTooLong, EntryMissing, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Busy, Interrupted, Unexpected,
+        LineTooLong, NoStations, NameTooLong, EntryMissing, DefinitionUnreadable, Circle, OutsideReference, TimedOut, Busy, Interrupted, InterruptedTwice, Unexpected,
     ];
 
     /// <summary>Every finding a check can make, with how much it stands in the way.</summary>

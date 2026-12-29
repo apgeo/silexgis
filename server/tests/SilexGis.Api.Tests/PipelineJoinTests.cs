@@ -255,38 +255,51 @@ public sealed class PipelineJoinTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_join_whose_reading_ended_the_application_is_not_read_again()
+    public async Task A_reading_that_ended_with_the_application_is_begun_again_only_when_asked_for_and_only_once()
     {
-        async Task<string?> SinceAsync(Guid id) =>
-            (await joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == id).Select(j => j.ReadingSince).SingleAsync()))?.ToString("O");
-        Task LostAsync(Guid id) =>
-            joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == id).ExecuteUpdateAsync(s => s.SetProperty(j => j.ReadingSince, DateTimeOffset.UtcNow)));
+        Task<PipelineJoin> RowAsync(Guid id) => joins.Rights.DbAsync(db => db.PipelineJoins.AsNoTracking().SingleAsync(j => j.Id == id));
 
-        // One that was read leaves no mark, nor does one that was refused.
-        var id = await joins.PreparedAsync();
-        (await SinceAsync(id)).ShouldBeNull();
-        var refused = await joins.PreparedAsync(uploadId: await joins.UploadAsync(joins.CaveId, string.Concat(Enumerable.Repeat("survey a\n", 10_000))));
-        (await SinceAsync(refused)).ShouldBeNull();
+        // As the row is left when the process goes in the middle of the reading its job is queued for.
+        async Task<string?> LostAsync(Guid id)
+        {
+            await joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == id).ExecuteUpdateAsync(s => s.SetProperty(j => j.ReadingSince, DateTimeOffset.UtcNow)));
+            await joins.RunJobsAsync();
+            var row = await RowAsync(id);
+            (row.State, row.ReadingSince).ShouldBe((PipelineJoinState.Failed, null));
+            return row.ErrorCode;
+        }
 
-        // As the row is left when the process goes in the middle of the check.
-        (await joins.PutAsync(id, 1, JoinSurveys.Request())).StatusCode.ShouldBe(HttpStatusCode.OK);
-        await LostAsync(id);
-        await joins.RunJobsAsync();
-        var read = await joins.GetAsync(id);
-        read.GetProperty("state").GetString().ShouldBe("failed");
-        read.GetProperty("errorCode").GetString().ShouldBe(JoinCodes.Interrupted);
+        async Task RefreshAsync(Guid id)
+        {
+            await joins.AMinuteLaterAsync(id);
+            (await joins.Owner.PostAsJsonAsync($"{JoinWorld.Route}/{id}/refresh", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
 
-        // And of the first reading; asking for it once more changes nothing of it.
-        var started = await joins.PostAsync(uploadId: await joins.UploadAsync(joins.CaveId, JoinSurveys.New + "# other\n"));
-        var other = (await started.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        await LostAsync(other);
+        // A reading that ends leaves no mark, nor does one that is refused.
+        var refused = await RowAsync(await joins.PreparedAsync(uploadId: await joins.UploadAsync(joins.CaveId, string.Concat(Enumerable.Repeat("survey a\n", 10_000)))));
+        (refused.ErrorCode, refused.ReadingSince, refused.Interruptions).ShouldBe((JoinCodes.TooDeep, null, 0));
+
+        // Lost once, it is not carried on by itself; asked for again it is read, and the count begins anew.
+        var started = await joins.PostAsync();
+        var id = (await started.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        (await LostAsync(id)).ShouldBe(JoinCodes.Interrupted);
+        (await joins.Rights.DbAsync(db => db.PipelineJoinStations.AnyAsync(s => s.JoinId == id))).ShouldBeFalse();
+        await RefreshAsync(id);
         await joins.RunJobsAsync();
-        (await joins.GetAsync(other)).GetProperty("errorCode").GetString().ShouldBe(JoinCodes.Interrupted);
-        await joins.AMinuteLaterAsync(other);
-        (await joins.Owner.PostAsJsonAsync($"{JoinWorld.Route}/{other}/refresh", new { })).StatusCode.ShouldBe(HttpStatusCode.OK);
-        await joins.RunJobsAsync();
-        (await joins.GetAsync(other)).GetProperty("errorCode").GetString().ShouldBe(JoinCodes.Interrupted);
-        (await joins.Rights.DbAsync(db => db.PipelineJoinStations.AnyAsync(s => s.JoinId == other))).ShouldBeFalse();
+        var row = await RowAsync(id);
+        (row.State, row.ReadingSince, row.Interruptions).ShouldBe((PipelineJoinState.Ready, null, 0));
+
+        // The check is a reading like any other. Lost twice in a row, no asking helps.
+        (await joins.PutAsync(id, row.Revision, JoinSurveys.Request())).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await LostAsync(id)).ShouldBe(JoinCodes.Interrupted);
+        await RefreshAsync(id);
+        (await LostAsync(id)).ShouldBe(JoinCodes.InterruptedTwice);
+        for (var i = 0; i < 2; i++)
+        {
+            await RefreshAsync(id);
+            await joins.RunJobsAsync();
+            (await RowAsync(id)).ErrorCode.ShouldBe(JoinCodes.InterruptedTwice);
+        }
     }
 
     [Fact]
