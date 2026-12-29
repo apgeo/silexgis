@@ -963,6 +963,7 @@ export const areas = {
   // WhiteboxTools, and the analysis service that runs it in a container of its own.
   'server/src/SilexGis.Infrastructure/Activity/': 'audit',
   'server/src/SilexGis.Infrastructure/Analysis/': 'analysis',
+  'server/src/SilexGis.Infrastructure/Analysis/AnalysisResultSql.cs': ['ClosestApproachTests'],
   'server/src/SilexGis.Infrastructure/Analysis/CavePotentialEvidenceBuilder.cs': 'cavePotential',
   'server/src/SilexGis.Infrastructure/Analysis/CavePotentialRasterWriter.cs': 'cavePotential',
   'server/src/SilexGis.Infrastructure/Analysis/CavePotentialResultAccess.cs': 'cavePotential',

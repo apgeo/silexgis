@@ -115,6 +115,7 @@ public class ChangeHistoryCoverageTests
         ["StorageAlertState"] = Machinery + ": whether a storage warning was sent",
         ["StorageReportSnapshot"] = Machinery + ": a measurement of the store",
         ["SurveyCompilationLoop"] = Derived + ": read out of a survey",
+        ["AnalysisResult"] = Derived + ": the kept answer of a slow analysis",
         ["KarstAnalysis"] = Derived + ": an analysis of a survey's passage network",
         ["SurveyLrud"] = Derived + ": read out of a survey file",
         ["SurveyShot"] = Derived + ": read out of a survey file",
