@@ -114,7 +114,7 @@ namespace SilexGis.Infrastructure.Migrations
                 name: "ix_pipeline_runs_join_id",
                 table: "pipeline_runs",
                 column: "join_id",
-                filter: "join_trial");
+                filter: "join_id IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "ix_pipeline_join_stations_join_side_id",

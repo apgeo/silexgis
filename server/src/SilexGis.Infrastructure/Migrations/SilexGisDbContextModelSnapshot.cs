@@ -7214,7 +7214,7 @@ namespace SilexGis.Infrastructure.Migrations
 
                     b.HasIndex(new[] { "JoinId" }, "ix_pipeline_runs_join_id")
                         .HasDatabaseName("ix_pipeline_runs_join_id")
-                        .HasFilter("join_trial");
+                        .HasFilter("join_id IS NOT NULL");
 
                     b.HasIndex(new[] { "PipelineProjectId" }, "ix_pipeline_runs_kept")
                         .HasDatabaseName("ix_pipeline_runs_kept")

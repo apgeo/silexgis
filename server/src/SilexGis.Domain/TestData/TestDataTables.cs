@@ -137,6 +137,8 @@ public static class TestDataTables
         ["pipeline_project_targets"] = D("binding a linked repository's target to a cave"),
         ["pipeline_events"] = D("a build or a publication of a linked repository"),
         ["pipeline_shares"] = D("sharing a linked repository's published files"), ["pipeline_share_items"] = D("sharing a linked repository's published files"),
+        ["pipeline_joins"] = D("joining a survey to a linked repository's project"),
+        ["pipeline_join_stations"] = D("joining a survey to a linked repository's project"),
         ["pipeline_data_states"] = D("reading a linked repository's published survey data"),
         ["pipeline_survey_people"] = D("reading a linked repository's published survey data"),
         ["pipeline_survey_sessions"] = D("reading a linked repository's published survey data"),
