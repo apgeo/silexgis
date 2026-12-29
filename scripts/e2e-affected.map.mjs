@@ -245,6 +245,8 @@ export const specs = {
     'admin-pipeline-webhooks.spec.ts',
     // The build workers: one issued, its token shown once, changed and withdrawn.
     'pipeline-workers.spec.ts',
+    // The code editor, allowing a repository's commands, and a release moved to a stage.
+    'pipeline-file.spec.ts',
     'cave-repository-trial.spec.ts', 'cave-repository-publish.spec.ts', 'cave-repository-releases.spec.ts',
     'cave-repository-slots.spec.ts', 'cave-watch.spec.ts', 'pipeline-data.spec.ts', 'pipeline-share.spec.ts',
   ],
