@@ -478,6 +478,7 @@ public static class SurveyModelEndpoints
             .WithSummary("Deletes the survey model (Write on the cave); the stored file is kept. Refused while a trip's live tracking is armed on it.");
         api.MapSurveyModelPlacementEndpoints();
         api.MapSurveyModelCentrelineEndpoints();
+        api.MapSurveyModelSurveyLineEndpoints();
 
         return api;
     }

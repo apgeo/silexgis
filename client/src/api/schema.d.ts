@@ -512,6 +512,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/survey-models/{id}/survey-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The stations and legs of one of the cave's line plots (the current one, or the one named by `line`) in the frame a point cloud's tiles are written in, for drawing the survey inside the scan. Withheld without the exact-location permission; refused while the scan is not tiled or not placed, while the cave has no line plot that has been read, and when the line plot's heights are only relative — unless the scan was placed on that line plot's own stations. */
+        get: operations["surveyModelSurveyLineSurveyLine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/survey-models/{id}/tiles/{path}": {
         parameters: {
             query?: never;
@@ -21200,6 +21217,24 @@ export interface components {
             version: null | string;
             outputs: string[];
         };
+        SurveyLineLegDto: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
+            surface: boolean;
+            duplicate: boolean;
+        };
+        SurveyLineStationDto: {
+            name: string;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** Format: double */
+            z: number;
+            entrance: boolean;
+        };
         SurveyLogDeclinationDto: {
             date: string;
             /** Format: double */
@@ -21432,6 +21467,19 @@ export interface components {
         };
         /** @enum {unknown} */
         SurveyModelStatus: "ready" | "pending" | "processing" | "failed";
+        SurveyModelSurveyLineDto: {
+            /** Format: uuid */
+            scanModelId: string;
+            /** Format: uuid */
+            lineModelId: string;
+            lineName: string;
+            fittedOnThisSurvey: boolean;
+            /** Format: int32 */
+            fittedPairs: null | number;
+            stations: components["schemas"]["SurveyLineStationDto"][];
+            legs: components["schemas"]["SurveyLineLegDto"][];
+            truncated: boolean;
+        };
         SurveyModelUpdateRequest: {
             name: string;
             description: null | string;
@@ -26481,6 +26529,57 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    surveyModelSurveyLineSurveyLine: {
+        parameters: {
+            query?: {
+                line?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SurveyModelSurveyLineDto"];
                 };
             };
             /** @description Unauthorized */

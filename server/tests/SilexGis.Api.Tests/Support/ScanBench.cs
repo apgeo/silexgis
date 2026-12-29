@@ -9,6 +9,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using NetTopologySuite.Geometries;
 using Shouldly;
 using SilexGis.Domain;
 using SilexGis.Domain.Activity;
@@ -165,6 +166,126 @@ internal sealed class ScanBench : IAsyncDisposable
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
+    /// <summary>Makes a cave only its owner sees until it is granted to somebody.</summary>
+    public async Task<Guid> CreatePrivateCaveAsync(bool locationProtected = false)
+    {
+        var response = await Owner.PostAsJsonAsync("/api/v1/caves", new
+        {
+            name = $"Bench Cave {Guid.NewGuid():N}"[..28],
+            caveTypeId,
+            visibility = "private",
+            locationProtected,
+            explorationStatus = "Unknown",
+            isShowCave = false,
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    /// <summary>Lets one account do these things with a feature, and nobody else anything; null takes everything back.</summary>
+    public async Task GrantAsync(Guid featureId, Guid userId, string? actions)
+    {
+        var grant = await Owner.PutAsJsonAsync($"/api/v1/objects/feature/{featureId}/access", new
+        {
+            entries = actions is null
+                ? Array.Empty<object>()
+                : [new { subjectKind = "user", subjectId = userId, effect = "allow", actions, scopeKind = "object" }],
+        });
+        grant.StatusCode.ShouldBe(HttpStatusCode.OK, await grant.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Sends a cloud to a cave and runs it: a scan with tiles, placed nowhere yet.</summary>
+    /// <param name="caveId">The cave.</param>
+    /// <param name="by">Who sends it; the owner when left out.</param>
+    public async Task<(Guid UploadId, Guid ScanId)> TiledScanAsync(Guid caveId, HttpClient? by = null)
+    {
+        var uploadId = await SendAsync(by ?? Owner, "pointcloud", caveId, [("scan.laz", SyntheticLas.Las(points: 3, compressed: true))], display: null);
+        await RunAsync(uploadId);
+        return (uploadId, await ScanOfAsync(uploadId));
+    }
+
+    public Task<Guid> ScanOfAsync(Guid uploadId) =>
+        ReadAsync(db => db.SurveyModels.Where(m => m.SurveyUploadId == uploadId).Select(m => m.Id).SingleAsync());
+
+    /// <summary>Places a scan by hand. A tilt, which no hand gives one, is written on the row.</summary>
+    public async Task PlaceAsync(Guid scanId, ScanPlacement at)
+    {
+        var placed = await Owner.PutAsJsonAsync($"/api/v1/survey-models/{scanId}/scan-placement", new
+        {
+            longitude = at.Longitude,
+            latitude = at.Latitude,
+            heightM = at.HeightM,
+            headingDeg = at.HeadingDeg,
+        });
+        placed.StatusCode.ShouldBe(HttpStatusCode.OK, await placed.Content.ReadAsStringAsync());
+        await ReadAsync(db => db.SurveyModels.Where(m => m.Id == scanId).ExecuteUpdateAsync(s => s
+            .SetProperty(m => m.PlacementPitchDeg, at.PitchDeg)
+            .SetProperty(m => m.PlacementRollDeg, at.RollDeg)));
+    }
+
+    /// <summary>
+    /// A line plot of a cave, written straight into the tables: stations standing where a scan placed
+    /// like this has these points of its cloud, and legs between them.
+    /// </summary>
+    public Task<Guid> LinePlotAsync(
+        Guid caveId,
+        ScanPlacement placement,
+        IReadOnlyList<(string Name, double X, double Y, double Z, SurveyStationFlags Flags)> stations,
+        IReadOnlyList<(string From, string To, SurveyShotFlags Flags)> legs,
+        string name = "the survey",
+        bool current = true,
+        bool relative = false,
+        SurveyModelStatus status = SurveyModelStatus.Ready) => ReadAsync(async db =>
+    {
+        // The worker's shift of the cloud onto its tiles, as the tiling step above says it.
+        const double shift = 0.5;
+        var linePlot = new SurveyModel
+        {
+            CaveFeatureId = caveId,
+            Name = name,
+            // Any stored file will do: nothing here opens it.
+            FileId = await db.StoredFiles.Select(f => f.Id).FirstAsync(),
+            Format = SurveyModelFormat.Survex3d,
+            Status = status,
+            IsCurrent = current,
+            AltitudesRelative = relative,
+        };
+        db.SurveyModels.Add(linePlot);
+        await db.SaveChangesAsync();
+
+        // One save each: the rows are answered in the order the file held them, which is their number.
+        var at = new Dictionary<string, Coordinate>(StringComparer.Ordinal);
+        foreach (var (station, x, y, z, flags) in stations)
+        {
+            var (longitude, latitude, height) = placement.PositionOf(x - shift, y - shift, z - shift);
+            at[station] = new CoordinateZ(longitude, latitude, height);
+            db.SurveyStations.Add(new SurveyStation
+            {
+                SurveyModelId = linePlot.Id,
+                Name = station,
+                Position = new Point(at[station]) { SRID = 4326 },
+                Flags = flags,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var (from, to, flags) in legs)
+        {
+            db.SurveyShots.Add(new SurveyShot
+            {
+                SurveyModelId = linePlot.Id,
+                FromStationName = from,
+                ToStationName = to,
+                Geom = new LineString([at[from], at[to]]) { SRID = 4326 },
+                LengthM = 1,
+                Flags = flags,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        return linePlot.Id;
+    });
+
     /// <summary>Sends a cloud of three points to a new cave, and queues its run.</summary>
     public async Task<Guid> SendCloudAsync(object? display = null) =>
         await SendAsync("pointcloud", await CreateCaveAsync(), [("scan.laz", SyntheticLas.Las(points: 3, compressed: true))], display);
@@ -174,10 +295,14 @@ internal sealed class ScanBench : IAsyncDisposable
     public async Task<Guid> SendRecordingAsync(params string[] elsewhere) =>
         await SendAsync("mandeye", await CreateCaveAsync(), Recording(), display: null, elsewhere);
 
-    public async Task<Guid> SendAsync(
-        string source, Guid caveId, IReadOnlyList<(string Name, byte[] Bytes)> files, object? display, params string[] elsewhere)
+    public Task<Guid> SendAsync(
+        string source, Guid caveId, IReadOnlyList<(string Name, byte[] Bytes)> files, object? display, params string[] elsewhere) =>
+        SendAsync(Owner, source, caveId, files, display, elsewhere);
+
+    private static async Task<Guid> SendAsync(
+        HttpClient by, string source, Guid caveId, IReadOnlyList<(string Name, byte[] Bytes)> files, object? display, params string[] elsewhere)
     {
-        var response = await Owner.PostAsJsonAsync("/api/v1/survey-uploads", new
+        var response = await by.PostAsJsonAsync("/api/v1/survey-uploads", new
         {
             source,
             cave = new { id = caveId },
@@ -193,11 +318,11 @@ internal sealed class ScanBench : IAsyncDisposable
         {
             var content = new ByteArrayContent(bytes);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            var put = await Owner.PutAsync($"/api/v1/survey-uploads/{id}/files/{Uri.EscapeDataString(name)}", content);
+            var put = await by.PutAsync($"/api/v1/survey-uploads/{id}/files/{Uri.EscapeDataString(name)}", content);
             put.StatusCode.ShouldBe(HttpStatusCode.OK, await put.Content.ReadAsStringAsync());
         }
 
-        var complete = await Owner.PostAsync($"/api/v1/survey-uploads/{id}/complete", null);
+        var complete = await by.PostAsync($"/api/v1/survey-uploads/{id}/complete", null);
         complete.StatusCode.ShouldBe(HttpStatusCode.Accepted, await complete.Content.ReadAsStringAsync());
         return id;
     }
