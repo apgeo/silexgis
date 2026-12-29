@@ -335,7 +335,7 @@ versiune nouă a unei topografii a peșterii, întocmai ca și cum cineva ar fi 
 - **Racordează o topografie…**, pe rândul unui depozit, aduce în proiectul Therion al depozitului o topografie
   trimisă de cineva: spui ce stație au în comun, serverul o încearcă, iar tu descarci fișierele modificate —
   vezi [Racordarea unei topografii la proiectul unui depozit](joining-a-survey.md).
-- **Compilările în timp**, pe rândul unui depozit, desenează cum au mers construirile lui în 7, 30 sau 90 de zile
+- **Construirile în timp**, pe rândul unui depozit, desenează cum au mers construirile lui în 7, 30 sau 90 de zile
   ori într-un an: cum s-au încheiat, cât au așteptat și cât au rulat și ce au consumat. Numără doar construirile
   pe care le poți vedea și care se mai păstrează.
 - Ce mai poate face o ediție publicată, dincolo de topografiile peșterii — să i se citească datele

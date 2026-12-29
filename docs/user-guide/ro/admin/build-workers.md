@@ -210,7 +210,7 @@ construire. **Arată ca tabel** dă aceleași cifre ca text. O construire se num
 
 Graficele numără doar construirile care se mai păstrează: când cele vechi sunt șterse, cifrele lor pleacă odată cu ele, iar
 pagina spune până când se vede în urmă. Aceleași grafice pentru un singur depozit sunt pe rândul lui din cardul **Depozite**
-al peșterii, la **Compilările în timp**, pentru cine îi poate vedea construirile.
+al peșterii, la **Construirile în timp**, pentru cine îi poate vedea construirile.
 
 ## Ce spune o construire
 
