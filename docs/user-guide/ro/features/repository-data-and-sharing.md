@@ -38,6 +38,8 @@ fișiere ale ediției publicate:
 - **Modelul 3D publicat**: stațiile pe care topografia le marchează ca **intrare** și ca **continuare**, după
   numele lor. O stație marcată astfel care nu are nume propriu nu poate fi urmărită de la o topografie la alta
   și este lăsată deoparte; panoul spune câte au fost.
+- **Lista continuărilor**, când ținta produce ieșirea *Lista continuărilor (HTML)*: continuările **desenate pe
+  hărțile topografiei** cu un text, fără să fie marcate pe o stație. Niciun desen nu este citit.
 
 Nu se citește nimic până nu se cere. În setările depozitului, la un rezultat, alege
 **Publicat ca → Datele topografiei: nume, sesiuni, stații** pe rezultatul lui `sql`. În fișierul depozitului,
@@ -167,9 +169,11 @@ unei ture sau peșterii ce nu ar putea face pe pagina lor:
 | **Leagă** un nume sau **Alege…** o persoană din registru | dreptul de a citi registrul de persoane, și acea persoană |
 | **Adaugă în registru…** | dreptul de a ține registrul de persoane |
 | **Găsește tura…**, **Leagă** o sesiune | să poți citi tura și s-o poți modifica |
+| **Creează o tură…** dintr-o sesiune | dreptul de a înregistra ture |
 | **Leagă de aceasta** — o intrare sau o continuare existentă | să vezi acea intrare sau continuare cu poziția ei exactă |
 | **Adaugă ca intrare nouă…** | ce cere adăugarea unei intrări la peșteră: dreptul de a modifica peștera și poziția ei exactă |
 | **Adaugă drept continuare…** | la fel ca pentru o intrare, și dreptul de a crea obiecte |
+| **Mută la poziția din topografie…** | dreptul de a modifica acea intrare și poziția ei exactă; la intrarea principală, și dreptul de a modifica peștera |
 | **Nu e în registru**, **Ignoră**, **Dezleagă**, **Redeschide** | nimic în plus |
 
 Un act refuzat pentru un drept spune care lipsește; un buton pe care nu îl poți folosi este arătat dezactivat,
@@ -211,9 +215,15 @@ Se propune și câte o zi înainte și după, iar turele sunt ordonate după câ
 au fost în ele (*3 persoane în comun*). Unei sesiuni fără dată i se propun turele care au peștera, cele mai noi
 întâi. Nu există o căutare liberă de ture.
 
+Când tura nu a fost înregistrată, **Creează o tură…** deschide formularul obișnuit de tură nouă, completat cu data
+sesiunii, această peșteră, persoanele deja legate din echipă și un titlu. **Nu se înregistrează nimic până nu salvezi
+formularul**; apoi sesiunea este legată de tură. Dacă topografia mai are sesiuni deschise din aceeași zi, bifează-le pe
+cele care țin de tură: fac o singură tură. Numele de care nu este legat nimeni sunt listate deasupra formularului și
+nu sunt adăugate. Dacă o tură din acea zi are deja peștera, dialogul o spune întâi.
+
 **Leagă** marchează tura ca tură în care s-a făcut topografia acestei peșteri — peștera este trecută la tură cu
 acel rol, așa cum o citesc pagina turei, turele peșterii și statisticile. **Nimic altceva din tură nu se
-schimbă**: nici datele, nici oamenii, nici lungimea topografiată; nu se creează nicio tură. **Dezleagă**
+schimbă**: nici datele, nici oamenii, nici lungimea topografiată; **Leagă** nu creează nicio tură. **Dezleagă**
 redeschide sesiunea și lasă tura așa cum este — tura spune în continuare că a topografiat peștera, iar asta se
 corectează pe tură, dacă este greșit.
 
@@ -229,10 +239,21 @@ se află lângă ea:
 | *Nimic din peșteră nu este în apropiere* | Nimic la aceste distanțe |
 | *la 3,4 km de peșteră — verifică sistemul de coordonate al ridicării* | La peste 2 km de punctul peșterii și de fiecare intrare: semnul obișnuit al unei topografii fixate în altă zonă sau cu estul și nordul inversate |
 
-Nu se arată nicio coordonată, doar distanțe, și doar până la lucruri pe care le poți vedea cu poziția lor.
+Lista nu arată nicio coordonată, doar distanțe, și doar până la lucruri pe care le poți vedea cu poziția lor.
+
+Fila **Continuări** listează și continuările **desenate pe hărțile topografiei**: punctele `continuation` cu text din
+Therion, citite din ieșirea *Lista continuărilor (HTML)*, când ținta o produce. Fiecare își arată textul, cât a fost
+explorată și cea mai apropiată stație. Desenul nu spune exact unde este punctul, așa că o continuare adăugată de aici
+este pusă la acea stație, iar dialogul o spune; una fără nicio stație lângă ea nu poate fi adăugată. Dacă textul din
+desen se schimbă, apare ca o continuare nouă, iar cea veche arată *Nu mai este pe hărțile topografiei*.
 
 - **Leagă de aceasta** leagă stația de acea intrare sau continuare. Păstrează poziția pe care o are fișa
-  peșterii: **de aici nu se mută nimic**.
+  peșterii: **legarea nu mută nimic**.
+- **Mută la poziția din topografie…**, la o intrare legată, arată unde este acum intrarea, unde o are topografia, cât
+  de departe sunt una de alta și sistemul de coordonate al topografiei. **Mută intrarea** este o modificare a ta la
+  acea intrare: istoricul ei spune că poziția vine din topografie și o poți pune la loc de acolo. Peste 2 km ești
+  întrebat încă o dată. La intrarea principală se mută și punctul peșterii. **Topografiile următoare nu o mută
+  niciodată singure.**
 - **Adaugă ca intrare nouă…** adaugă o intrare la peșteră, la poziția din topografie. **Adaugă drept
   continuare…** adaugă un punct de continuare sub peșteră, privat, cu proprietarul și clubul peșterii, ca la o
   intrare. Fiecare deschide o confirmare care spune ce se va scrie, în numele cui, cine îl va vedea — *O vor vedea
@@ -252,7 +273,8 @@ Ce *este* apoi o intrare sau o continuare — starea, gradul, nota ei — se mod
 ### Dispărute din topografie
 
 Un rând pe care ultima citire nu îl mai găsește nu este șters dacă cineva l-a legat sau l-a ignorat: arată
-**Nu mai e în topografie**, sau pentru o stație **Nu mai este marcată în ridicare**, iar ce este legat de el
+**Nu mai e în topografie**, pentru o stație **Nu mai este marcată în ridicare**, pentru o continuare desenată **Nu mai
+este pe hărțile topografiei**, iar ce este legat de el
 rămâne cum este. Un rând deschis care a dispărut este pur și simplu scos.
 
 O sesiune nu are nume în Therion, așa că SilexGIS o recunoaște după ridicare, dată și — pentru două sesiuni ale
@@ -453,8 +475,9 @@ indexeze; un link pus la vedere poate fi totuși găsit și urmat.
 
 ## Ce nu face nimic din toate acestea
 
-- Nu mută niciodată o poziție pe care o are fișa peșterii, nu șterge niciodată o persoană, o tură, o intrare sau
-  o continuare și nu creează niciodată o tură.
+- Nu mută niciodată singur o poziție: o intrare se mută la locul din topografie doar când o cere o persoană. Nu șterge
+  niciodată o persoană, o tură, o intrare sau o continuare și înregistrează o tură doar când o persoană salvează
+  formularul.
 - Nu citește niciodată datele unei topografii, nu anunță o adresă externă și nu deschide o partajare pentru că a
   cerut-o un commit: hotărăște o persoană, de fiecare dată.
 - Nu trimite niciodată unei adrese externe o poziție, numele unei peșteri sau o persoană și nu spune niciodată

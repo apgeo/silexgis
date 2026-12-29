@@ -38,6 +38,8 @@ two files of the published release:
 - **The published 3D model**: the stations the survey marks as an **entrance** and as a **continuation**
   (a lead), by their names. A station so marked that has no name of its own cannot be followed from one
   survey to the next and is left out; the panel says how many were.
+- **The list of continuations**, when the target makes the output *List of continuations (HTML)*: the ways on
+  that are **drawn on the survey's maps** with a text, and not marked on a station. No drawing is read.
 
 Nothing is read until it is asked for. In the repository's settings, under an output, choose
 **Published as → Survey data: names, sessions, stations** on its `sql` output. In the repository's own file,
@@ -165,9 +167,11 @@ to the roster, a trip or the cave what they could not do on that page:
 | **Bind** a name, or **Choose…** a roster person | the right to read the roster, and that person |
 | **Add to the roster…** | the right to keep the roster |
 | **Find the trip…**, **Bind** a session | to read the trip and change it |
+| **Create a trip…** from a session | the right to record trips |
 | **Bind to it** — an existing entrance or lead | to see that entrance or lead with its exact position |
 | **Add as a new entrance…** | what adding an entrance to the cave needs: the right to change the cave, and its exact position |
 | **Add as a lead…** | the same as an entrance, and the right to create features |
+| **Move to the survey's position…** | the right to change that entrance, and its exact position; for the cave's main entrance, the right to change the cave too |
 | **Not in the roster**, **Ignore**, **Unbind**, **Open again** | nothing more |
 
 An act refused for a right says which one is missing; a button you may not use is shown disabled with the
@@ -208,9 +212,15 @@ A day either side is offered too, and the trips are ordered by how many of the s
 them (*3 people in common*). A session with no date is offered the trips that list the cave, newest first.
 There is no free search of trips.
 
+When the trip was never recorded, **Create a trip…** opens the ordinary new-trip form with the session's date, this
+cave, the people already bound from its team, and a title. **Nothing is recorded until you save the form**; the
+session is then bound to the trip. When the survey has other open sessions of the same day, tick the ones the trip
+is about: they make one trip. Names nobody is bound to are listed above the form and are not added. If a trip of that
+day already lists the cave, the dialog says so first.
+
 **Bind** marks the trip as having surveyed this cave — the cave is listed on the trip under that role, as
 every trip page, the cave's trips and the statistics read it. **Nothing else of the trip changes**: not its
-dates, its people, its surveyed length; no trip is created. **Unbind** reopens the session and leaves the trip
+dates, its people, its surveyed length; **Bind** creates no trip. **Unbind** reopens the session and leaves the trip
 as it is — the trip still says it surveyed the cave, and that is corrected on the trip if it is wrong.
 
 #### Entrances and leads
@@ -225,10 +235,21 @@ is near it:
 | *Nothing of the cave is near* | Nothing within those distances |
 | *3.4 km from the cave — check the survey's coordinate system* | More than 2 km from the cave's own point and from every entrance: the ordinary sign of a survey fixed in the wrong zone, or with its easting and northing swapped |
 
-No coordinate is shown, only distances, and only of things you may see with their position.
+The list shows no coordinate, only distances, and only of things you may see with their position.
 
-- **Bind to it** binds the station to that entrance or lead. It keeps the position the cave's record holds:
-  **nothing here moves anything**.
+The **Leads** tab also lists the ways on **drawn on the survey's maps**: Therion's `continuation` points with a text,
+read from the output *List of continuations (HTML)* when the target makes it. Each shows its text, how far it was
+explored, and the nearest station. The drawing does not say exactly where the point is, so a lead added from it is
+placed at that station, and the dialog says so; one with no station near it cannot be added. If the text in the
+drawing is changed, it appears as a new lead and the old one shows *No longer on the survey's maps*.
+
+- **Bind to it** binds the station to that entrance or lead. It keeps the position the cave's record holds: **binding
+  moves nothing**.
+- **Move to the survey's position…**, on a bound entrance, shows where the entrance is now, where the survey has it,
+  how far apart they are, and the survey's coordinate system. **Move the entrance** is your edit of that entrance: its
+  history says the position came from the survey, and it can be put back from there. More than 2 km asks a second time.
+  When it is the cave's main entrance, the cave's own point moves with it. **Later surveys never move it by
+  themselves.**
 - **Add as a new entrance…** adds an entrance to the cave at the survey's position. **Add as a lead…** adds a
   continuation point under the cave, private, with the cave's owner and club, as an entrance is. Each opens a
   confirm that says what will be written, in whose name, who will see it — *People who can see the cave's
@@ -248,7 +269,8 @@ What an entrance or a lead *is* afterwards — its state, its grade, its note �
 ### Gone from the survey
 
 A row the latest reading no longer finds is not deleted when somebody bound or ignored it: it shows **No longer
-in the survey**, or for a station **No longer marked in the survey**, and what it is bound to stays as it is.
+in the survey**, for a station **No longer marked in the survey**, for a drawn lead **No longer on the survey's
+maps**, and what it is bound to stays as it is.
 An open row that is gone is simply removed.
 
 A session has no name in Therion, so SilexGIS knows one by its survey, its date and — for two sessions of one
@@ -444,8 +466,8 @@ them; a link posted publicly can still be found and followed.
 
 ## What none of this does
 
-- It never moves a position the cave's record holds, never deletes a person, a trip, an entrance or a lead,
-  and never creates a trip.
+- It never moves a position by itself: an entrance moves to the survey's place only when a person asks for it. It never
+  deletes a person, a trip, an entrance or a lead, and records a trip only when a person saves the form.
 - It never reads a survey's data, tells an outside address, or opens a share because a commit asked: a person
   decides each.
 - It never sends a position, a cave's name or a person to an outside address, and never tells anything about a
