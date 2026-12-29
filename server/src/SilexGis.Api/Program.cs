@@ -827,6 +827,7 @@ builder.Services.AddScoped<GroupAnnouncementThrottle>();
     api.MapCavePotentialModelEndpoints();
     api.MapCavePotentialResultEndpoints();
     api.MapTerrainFlowEndpoints();
+    api.MapTerrainCatchmentEndpoints();
     api.MapAdminSettingsEndpoints();
     api.MapAdminTemplateEndpoints();
     api.MapTerrainBuildEndpoints();
