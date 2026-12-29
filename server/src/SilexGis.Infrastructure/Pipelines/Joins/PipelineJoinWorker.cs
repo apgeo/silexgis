@@ -25,10 +25,9 @@ public sealed class PipelineJoinWorker(
     ILogger<PipelineJoinWorker> logger)
     : ProcessingJobWorkerBase(JobLane.Join, scopeFactory, configuration, logger)
 {
-    // With builds off nothing is joined. With joining alone switched off the worker still runs: the
-    // joins made before end when their time is over, and take their trial builds with them.
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        pipelines.Value.Enabled ? base.ExecuteAsync(stoppingToken) : Task.CompletedTask;
+    // With builds off nothing is read or checked. Whatever is switched off, the joins made before end
+    // when their time is over, and take the copies of their survey and their trial builds with them.
+    protected override bool MayTakeWork => pipelines.Value.Enabled;
 
     protected override async Task AfterSweepAsync(IServiceScopeFactory scopes, CancellationToken ct)
     {

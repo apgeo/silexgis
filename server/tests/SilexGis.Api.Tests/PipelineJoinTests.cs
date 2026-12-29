@@ -4,11 +4,15 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Shouldly;
 using SilexGis.Api.Tests.Support;
 using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines.Joins;
+using SilexGis.Infrastructure.Pipelines;
 using SilexGis.Infrastructure.Pipelines.Joins;
 
 namespace SilexGis.Api.Tests;
@@ -307,6 +311,35 @@ public sealed class PipelineJoinTests(PostgresFixture postgres) : IAsyncLifetime
             (await db.PipelineRuns.AnyAsync(r => r.Id == trial)).ShouldBeFalse();
         });
         Directory.Exists(FolderOf(id)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task With_builds_switched_off_nothing_is_read_and_what_is_over_still_goes()
+    {
+        var over = await joins.PreparedAsync();
+        await joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == over).ExecuteUpdateAsync(s => s.SetProperty(j => j.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        var waiting = (await (await joins.PostAsync(uploadId: await joins.UploadAsync(joins.CaveId, JoinSurveys.New + "# other\n")))
+            .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var services = joins.Rights.Factory.Services;
+        using var worker = new PipelineJoinWorker(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Jobs:PollSeconds"] = "1", ["Jobs:SweepSeconds"] = "1" }).Build(),
+            Options.Create(new PipelineOptions { Enabled = false }),
+            services.GetRequiredService<IOptions<PipelineJoinOptions>>(),
+            NullLogger<PipelineJoinWorker>.Instance);
+
+        await worker.StartAsync(CancellationToken.None);
+        for (var i = 0; i < 300 && Directory.Exists(FolderOf(over)); i++)
+        {
+            await Task.Delay(100);
+        }
+
+        // Two polls more, in which it would have taken the job that waits.
+        await Task.Delay(2500);
+        await worker.StopAsync(CancellationToken.None);
+        Directory.Exists(FolderOf(over)).ShouldBeFalse();
+        (await joins.Rights.DbAsync(db => db.PipelineJoins.Where(j => j.Id == over || j.Id == waiting).Select(j => j.Id).ToListAsync())).ShouldBe([waiting]);
+        (await joins.GetAsync(waiting)).GetProperty("state").GetString().ShouldBe("preparing");
     }
 
     [Fact]
