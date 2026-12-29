@@ -97,7 +97,7 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
     /// <summary>
     /// The files it writes for an export into a shapefile, by name: Therion makes a folder of the
-    /// export's name and one shapefile in it for each kind of thing drawn.
+    /// export's name (ending in ".shp", or in "-shp" for the catalogue's own) and one shapefile in it for each kind of thing drawn.
     /// </summary>
     public IReadOnlyDictionary<string, byte[]> Shapefiles { get; init; } =
         new[] { "outline2d.shp", "outline2d.shx", "outline2d.dbf", "outline2d.prj" }.ToDictionary(n => n, n => Encoding.UTF8.GetBytes("invented " + n));
@@ -148,7 +148,7 @@ internal sealed partial class FakeSurveyCompiler(bool logSaysFailed = false, par
 
             var path = Path.Combine([request.ProjectDirectory, .. relative.Split('/')]);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (relative.EndsWith(".shp", StringComparison.OrdinalIgnoreCase))
+            if (relative.EndsWith(".shp", StringComparison.OrdinalIgnoreCase) || relative.EndsWith("-shp", StringComparison.Ordinal))
             {
                 Directory.CreateDirectory(path);
                 foreach (var (name, bytes) in Shapefiles)

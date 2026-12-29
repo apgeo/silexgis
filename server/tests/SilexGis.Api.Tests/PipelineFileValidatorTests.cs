@@ -450,9 +450,9 @@ public sealed class PipelineFileValidatorTests
         SingleProblem(OwnExports.Replace("    ownExports: true\n", "", StringComparison.Ordinal), PipelineFile.OwnExportsRequired, 13, 24);
 
     [Fact]
-    public void A_shapefile_is_not_a_vector_layer() =>
+    public void A_table_of_the_survey_is_not_a_vector_layer() =>
         SingleProblem(
-            OwnExports.Replace("from-thconfig: cave/outline.kml", "export: { type: model, format: esri }", StringComparison.Ordinal),
+            OwnExports.Replace("from-thconfig: cave/outline.kml", "export: { type: database, format: csv }", StringComparison.Ordinal),
             PipelineFile.PublishMismatch,
             15,
             24);

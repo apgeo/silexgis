@@ -161,9 +161,9 @@ public sealed class PipelineOwnExportsTests : IDisposable
     [Fact]
     public async Task A_shapefile_the_projects_own_exports_write_is_taken_as_one_archive_that_is_the_same_each_time()
     {
-        var project = Project("export map -proj plan -o ../gis/plan.shp\n");
-        var (first, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "gis/plan.shp")], project: project);
-        var (second, _) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "gis/plan.shp")], project: project);
+        var project = Project("export map -proj plan -o gis/plan.shp\n");
+        var (first, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: project);
+        var (second, _) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: project);
 
         var output = first.Result.ShouldNotBeNull().Outputs.Where(o => o.OutputId == "plan").ShouldHaveSingleItem();
         output.Path.ShouldBe("files/plan/plan.shp.zip");
@@ -181,7 +181,7 @@ public sealed class PipelineOwnExportsTests : IDisposable
         var (outcome, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: false, take: [], exports: ["lox", "shp"]);
 
         var output = outcome.Result.ShouldNotBeNull().Outputs.Where(o => o.OutputId == "shp").ShouldHaveSingleItem();
-        output.Path.ShouldEndWith(".shp.zip");
+        output.Path.ShouldEndWith("-shp.zip");
         Entries(folders, output.Path).Count.ShouldBe(4);
     }
 
@@ -189,16 +189,16 @@ public sealed class PipelineOwnExportsTests : IDisposable
     [Fact]
     public async Task Shapefiles_committed_in_the_exports_folder_are_not_taken_for_this_builds_and_other_files_are_left_out()
     {
-        var project = Project("export map -proj plan -o ../gis/plan.shp\n");
-        (string, string)[] committed = [("gis/plan.shp/old.shp", "old"), ("gis/plan.shp/old.dbf", "old"), ("gis/plan.shp/readme.md", "a note")];
+        var project = Project("export map -proj plan -o gis/plan.shp\n");
+        (string, string)[] committed = [("cave/gis/plan.shp/old.shp", "old"), ("cave/gis/plan.shp/old.dbf", "old"), ("cave/gis/plan.shp/readme.md", "a note")];
 
-        var (outcome, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "gis/plan.shp")], extra: committed, project: project);
+        var (outcome, folders) = await RunAsync(new FakeSurveyCompiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], extra: committed, project: project);
         Entries(folders, outcome.Result!.Outputs.Single(o => o.OutputId == "plan").Path)
             .ShouldBe(["outline2d.dbf", "outline2d.prj", "outline2d.shp", "outline2d.shx"]);
 
         // Nothing written: what was committed is no output either.
         var (missing, _) = await RunAsync(
-            new FakeSurveyCompiler { Shapefiles = new Dictionary<string, byte[]>() }, ownExports: true, take: [("plan", "gis/plan.shp")], extra: committed, project: project);
+            new FakeSurveyCompiler { Shapefiles = new Dictionary<string, byte[]>() }, ownExports: true, take: [("plan", "cave/gis/plan.shp")], extra: committed, project: project);
         missing.Result!.Outputs.ShouldNotContain(o => o.OutputId == "plan");
     }
 
@@ -212,7 +212,7 @@ public sealed class PipelineOwnExportsTests : IDisposable
             : new Dictionary<string, byte[]> { [name] = [1] };
 
         var (outcome, _) = await RunAsync(
-            new FakeSurveyCompiler { Shapefiles = files }, ownExports: true, take: [("plan", "gis/plan.shp")], project: Project("export map -proj plan -o ../gis/plan.shp\n"));
+            new FakeSurveyCompiler { Shapefiles = files }, ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: Project("export map -proj plan -o gis/plan.shp\n"));
 
         outcome.Result!.ErrorCode.ShouldBe(code);
     }
@@ -223,8 +223,8 @@ public sealed class PipelineOwnExportsTests : IDisposable
     {
         var archives = new ShapefileArchive(Options.Create(new UploadedGeodataOptions()));
         var (outcome, folders) = await RunAsync(
-            CompileTwice.Compiler(), ownExports: true, take: [("plan", "gis/plan.shp")],
-            project: InventedCave("encoding utf-8\nsource spike.th\ncs UTM35N\nselect m-plan@spike\nexport map -proj plan -o ../gis/plan.shp\n"));
+            CompileTwice.Compiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")],
+            project: InventedCave("encoding utf-8\nsource spike.th\ncs UTM35N\nselect m-plan@spike\nexport map -proj plan -o gis/plan.shp\n"));
 
         var result = outcome.Result.ShouldNotBeNull();
         result.Status.ShouldBe(StepContract.StatusOk, result.ErrorCode);
@@ -232,9 +232,9 @@ public sealed class PipelineOwnExportsTests : IDisposable
         Entries(folders, output.Path).ShouldContain(e => e.EndsWith(".prj", StringComparison.Ordinal));
         archives.Check(Path.Combine(folders.Output, output.Path)).ShouldBeNull();
 
-        var unplaced = InventedCave("encoding utf-8\nsource spike.th\nselect m-plan@spike\nexport map -proj plan -o ../gis/plan.shp\n")
+        var unplaced = InventedCave("encoding utf-8\nsource spike.th\nselect m-plan@spike\nexport map -proj plan -o gis/plan.shp\n")
             .Select(f => (f.Name, f.Text.Replace("    cs UTM35N\n", "", StringComparison.Ordinal).Replace("    fix 0 400000.0 5000000.0 1000.0\n", "", StringComparison.Ordinal))).ToList();
-        var (local, localFolders) = await RunAsync(CompileTwice.Compiler(), ownExports: true, take: [("plan", "gis/plan.shp")], project: unplaced);
+        var (local, localFolders) = await RunAsync(CompileTwice.Compiler(), ownExports: true, take: [("plan", "cave/gis/plan.shp")], project: unplaced);
         var localOutput = local.Result.ShouldNotBeNull().Outputs.Where(o => o.OutputId == "plan").ShouldHaveSingleItem();
         archives.Check(Path.Combine(localFolders.Output, localOutput.Path)).ShouldBe(SilexGis.Domain.Geo.ShapefileProblem.NoCoordinateSystem);
     }
