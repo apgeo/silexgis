@@ -533,6 +533,43 @@ public sealed class TerrainSearchTests : IAsyncLifetime, IDisposable
             .GetProperty("changed").GetInt32().ShouldBe(1);
     }
 
+    [Fact]
+    public async Task Undoing_a_whole_search_takes_back_a_candidate_accepted_while_the_undo_was_waiting()
+    {
+        var id = await SearchAsync(reviewer, Depressions(await AreaAsync()));
+        var ids = (await CandidatesAsync(reviewer, id)).Select(Id).ToArray();
+        await PostAsync(reviewer, $"{Url}/{id}/accept", Accept(ids[0]));
+        var batch = (await BatchesAsync()).ShouldHaveSingleItem();
+        var late = await SinkholeAsync(Middle.Column, Middle.Row, locationProtected: false, visibility: "private");
+
+        Task<HttpResponseMessage> undo;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            // What accepting does, stopped between taking the import's row and being done with it.
+            var db = scope.ServiceProvider.GetRequiredService<SilexGisDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await ImportBatchLockSql.LockAsync(db, [batch.Id], default);
+            undo = reviewer.PostAsJsonAsync($"{Url}/{id}/undo", new { });
+            await LockWaits.WaitAsync(factory, undo);
+            db.ImportBatchItems.Add(new ImportBatchItem
+            {
+                ImportBatchId = batch.Id,
+                FeatureId = late,
+                Action = SilexGis.Domain.Import.ImportDecisionAction.Create,
+            });
+            var candidate = await db.TerrainCandidates.SingleAsync(c => c.Id == ids[1]);
+            candidate.State = TerrainCandidateState.Accepted;
+            candidate.FeatureId = late;
+            candidate.ImportBatchId = batch.Id;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        (await FlowGround.OkAsync(undo)).GetProperty("changed").GetInt32().ShouldBe(2);
+        (await owner.GetAsync($"/api/v1/features/{late}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await CandidatesAsync(reviewer, id)).ShouldAllBe(c => c.GetProperty("state").GetString() == "new");
+    }
+
     // ---------- how many, and what is left of one whose area is gone ----------
 
     [Fact]

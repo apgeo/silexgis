@@ -185,10 +185,7 @@ public sealed class TerrainCandidateDecisions(
             var whole = await db.ImportBatches
                 .FirstOrDefaultAsync(b => b.Id == search.ImportBatchId && b.RevertedAt == null, ct)
                 ?? throw NothingToUndo();
-            var standing = await db.TerrainCandidates
-                .CountAsync(c => c.ImportBatchId == whole.Id && c.State == TerrainCandidateState.Accepted, ct);
-            await imports.RevertAsync(whole, userId, ct);
-            return standing;
+            return await imports.RevertAsync(whole, userId, ct);
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
