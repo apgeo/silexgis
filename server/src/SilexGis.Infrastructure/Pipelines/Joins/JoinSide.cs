@@ -41,11 +41,12 @@ public sealed class JoinSide
     public static JoinSide Read(JoinTree tree, string entry, string root, JoinLimits limits, CancellationToken ct)
     {
         var scan = JoinScan.Read(tree, entry, root, limits, ct);
-        var outline = JoinOutline.Of(scan);
+        var outline = JoinOutline.Of(scan, new JoinOpenings(scan.Openings, ct));
 
-        // Only the files the first one brings in: the reader would take every other survey file it is
-        // given for one more survey at the top level.
-        var files = ProjectFiles.FromMemory(root, outline.Scopes.Keys.ToDictionary(p => p, p => tree.Read(p)!, StringComparer.Ordinal));
+        // Only the files the reader opens from the first one on: it would take every other survey file
+        // it is given for one more survey at the top level.
+        var opened = JoinRehearsal.Of(scan, outline.Scopes.Keys.ToHashSet(StringComparer.Ordinal), new JoinOpenings(scan.Openings, ct));
+        var files = ProjectFiles.FromMemory(root, opened.ToDictionary(p => p, p => tree.Read(p)!, StringComparer.Ordinal));
         ct.ThrowIfCancellationRequested();
         var snapshot = SurveySnapshotReader.Read(files, entry);
         if (snapshot.Problems.FirstOrDefault(p => p.Kind == SnapshotProblemKind.ReadFailed) is { } failed)

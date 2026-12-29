@@ -77,6 +77,166 @@ public sealed class PipelineJoinScanTests : IDisposable
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(1));
     }
 
+    [Theory]
+    [InlineData("\"\"\"f{0}.th\"\"\"")]
+    [InlineData("\"\"\"f{0}.th\"")]
+    [InlineData("\"\"\"f{0}.th")]
+    [InlineData("\"\"\"\"\"f{0}.th\"\"\"\"\"")]
+    [InlineData("\"\"\"f{0}\"\"\" trailing")]
+    public void A_file_named_in_quotes_inside_quotes_is_refused_before_anybody_follows_it(string named)
+    {
+        // Every file is read once in plain sight and names the next one twice more, for whoever takes
+        // the quotes off a second time.
+        static string Input(string named, int file) => "input " + named.Replace("{0}", file.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) + "\n";
+        var files = new Dictionary<string, string>
+        {
+            ["thconfig"] = string.Concat(Enumerable.Range(1, 40).Select(i => $"source f{i}.th\n")),
+        };
+        for (var i = 1; i <= 40; i++)
+        {
+            files[$"f{i}.th"] = Input(named, i + 1) + Input(named, i + 1);
+        }
+
+        var watch = Stopwatch.StartNew();
+
+        RefusedWith(files, entry: "thconfig").ShouldBe(JoinCodes.OutsideReference);
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(1));
+
+        // Thousands of them, each inside as many blocks as one file may open.
+        files["thconfig"] = string.Concat(Enumerable.Range(1, 3_000).Select(i => $"source f{i}.th\n"));
+        for (var i = 1; i <= 3_000; i++)
+        {
+            files[$"f{i}.th"] = string.Concat(Enumerable.Repeat("group\n", 60)) + Input(named, i + 1) + string.Concat(Enumerable.Repeat("endgroup\n", 60));
+        }
+
+        RefusedWith(files, entry: "thconfig").ShouldBe(JoinCodes.OutsideReference);
+    }
+
+    [Fact]
+    public void What_is_opened_is_what_was_counted_however_the_names_are_quoted()
+    {
+        string[] quoting =
+        [
+            "input {0}", "input \"{0}\"", "input \"{0}", "input {0}\"", "input \"\"{0}\"\"", "input \"\"\"{0}\"\"\"", "input  \"{0}\"  # aside",
+            "input \"{0}\" more", "input {0} more", "input \" {0}\"", "input \"{0} \"", "input ./{0}", "input \"./{0}\"", "input \\\n  {0}", "INPUT {0}",
+            "load {0}", "load \"{0}\"", "source {0}", "centreline\ninput {0}\nendcentreline", "scrap s\ninput {0}\nendscrap",
+            "group\ninput \"{0}\"\nendgroup", "survey t\ninput {0}\nendsurvey", "survey\ninput {0}\nendsurvey", "# input {0}", "input {0}\\",
+        ];
+        string[] naming = ["source {0}", "source \"{0}\"", "source \"\"\"{0}\"\"\"", "source {0} \"{0}\"", "input {0}", "load \"{0}\"", "source\ninput {0}\nendsource"];
+        var random = new Random(11);
+        var (read, refused, twice) = (0, 0, 0);
+        for (var round = 0; round < 1_500; round++)
+        {
+            // Each file names some of those after it, one of them a drawing and one not there.
+            string Line(string[] forms, int file) => forms[random.Next(forms.Length)].Replace(
+                "{0}", random.Next(12) switch { 0 => "d.th2", 1 => "gone.th", 2 => "sub.thconfig", _ => $"f{file + random.Next(1, 4)}" + (random.Next(3) == 0 ? "" : ".th") }, StringComparison.Ordinal);
+            var files = new Dictionary<string, string>
+            {
+                ["thconfig"] = string.Concat(Enumerable.Range(0, 3).Select(i => Line(naming, 0) + "\n")),
+                ["sub.thconfig"] = "source f8.th\n",
+                ["d.th2"] = "scrap s\nendscrap\n",
+            };
+            for (var i = 1; i <= 8; i++)
+            {
+                files[$"f{i}.th"] = string.Concat(Enumerable.Range(0, random.Next(3)).Select(_ => Line(quoting, i) + "\n"));
+            }
+
+            JoinScan scan;
+            try
+            {
+                scan = Read(files, "thconfig");
+            }
+            catch (JoinRefusal refusal)
+            {
+                refusal.Code.ShouldBe(JoinCodes.OutsideReference);
+                refused++;
+                continue;
+            }
+
+            // Whoever goes through the files opens none the scan did not read, and none more often.
+            var everything = string.Join("\n---\n", files.Select(f => f.Key + ":\n" + f.Value));
+            var outlined = new JoinOpenings(scan.Openings, CancellationToken.None);
+            var outline = JoinOutline.Of(scan, outlined);
+            outline.Scopes.Keys.ShouldBeSubsetOf(scan.Sources.Keys, everything);
+            outline.Drawings.Select(d => d.Drawing).ShouldBeSubsetOf(scan.Drawings, everything);
+            var gone = new JoinOpenings(scan.Openings, CancellationToken.None);
+            var opened = JoinRehearsal.Of(scan, scan.Sources.Keys.ToHashSet(StringComparer.Ordinal), gone);
+            opened.ShouldBeSubsetOf(scan.Sources.Keys, everything);
+            read++;
+
+            // And where every line is one they follow, exactly those, exactly as often.
+            if (files.Values.All(f => !f.Contains("scrap s\ninput", StringComparison.Ordinal) && !f.Contains("centreline", StringComparison.Ordinal)
+                && !f.Contains("survey\n", StringComparison.Ordinal) && !f.Contains("source\n", StringComparison.Ordinal))
+                && files.Where(f => f.Key.EndsWith(".th", StringComparison.Ordinal)).All(f => !f.Value.Contains("sub.", StringComparison.Ordinal) && !f.Value.Contains("source", StringComparison.Ordinal)))
+            {
+                outline.Scopes.Keys.ShouldBe(scan.Sources.Keys, ignoreOrder: true, everything);
+                outline.Drawings.Select(d => d.Drawing).Distinct().ShouldBe(scan.Drawings, ignoreOrder: true, everything);
+                opened.ShouldBe(scan.Sources.Keys, ignoreOrder: true, everything);
+                outlined.Opened.ShouldBe(scan.Openings, everything);
+                twice++;
+            }
+        }
+
+        // Every way a round can go was gone.
+        (read > 200 && refused > 200 && twice > 50).ShouldBeTrue($"{read} read, {refused} refused, {twice} exact");
+    }
+
+    [Fact]
+    public void A_reader_that_opened_more_than_was_counted_would_be_stopped_at_the_first_file_too_many()
+    {
+        var scan = Read(JoinSurveys.Project(), "thconfig");
+        var files = scan.Sources.Keys.ToHashSet(StringComparer.Ordinal);
+
+        Should.Throw<JoinRefusal>(() => JoinOutline.Of(scan, new JoinOpenings(scan.Openings - 1, CancellationToken.None))).Code.ShouldBe(JoinCodes.TooManyReads);
+        Should.Throw<JoinRefusal>(() => JoinRehearsal.Of(scan, files, new JoinOpenings(files.Count - 1, CancellationToken.None))).Code.ShouldBe(JoinCodes.TooManyReads);
+
+        // And one that was given up, at the next file.
+        Should.Throw<OperationCanceledException>(() => JoinOutline.Of(scan, new JoinOpenings(scan.Openings, new CancellationToken(canceled: true))));
+        Should.Throw<OperationCanceledException>(() => JoinRehearsal.Of(scan, files, new JoinOpenings(scan.Openings, new CancellationToken(canceled: true))));
+    }
+
+    [Fact]
+    public void Files_that_opened_each_other_without_end_would_be_stopped_before_the_stack_is_used_up()
+    {
+        string? code = null;
+        var openings = new JoinOpenings(long.MaxValue, CancellationToken.None);
+
+        // Whenever a file may be opened, the deepest one there may be can still be parsed.
+        var deepest = string.Concat(Enumerable.Repeat("survey a\n", JoinLimits.Default.OpenBlocks)) + string.Concat(Enumerable.Repeat("endsurvey\n", JoinLimits.Default.OpenBlocks));
+        void Deeper(int level)
+        {
+            openings.Open("a.th");
+            JoinScan.Parse("/a.th", deepest);
+            Deeper(level + 1);
+            GC.KeepAlive(level);
+        }
+
+        var thread = new Thread(() => code = Should.Throw<JoinRefusal>(() => Deeper(0)).Code, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+
+        code.ShouldBe(JoinCodes.TooDeep);
+    }
+
+    [Fact]
+    public void Lines_that_name_files_that_are_not_there_are_counted_with_the_files()
+    {
+        var limits = new JoinLimits { Reads = 100 };
+
+        Read(One(string.Concat(Enumerable.Range(0, 99).Select(i => $"input gone{i}.th\n"))), limits: limits).Openings.ShouldBe(100);
+        RefusedWith(One(string.Concat(Enumerable.Range(0, 100).Select(i => $"input gone{i}.th\n"))), limits).ShouldBe(JoinCodes.TooManyReads);
+
+        // As often as the file that holds them is read.
+        RefusedWith(
+            new Dictionary<string, string>
+            {
+                ["main.th"] = "input a.th\ninput a.th\ninput a.th\n",
+                ["a.th"] = string.Concat(Enumerable.Range(0, 40).Select(i => $"input gone{i}.th\n")),
+            },
+            limits).ShouldBe(JoinCodes.TooManyReads);
+    }
+
     [Fact]
     public void Files_that_read_each_other_in_a_circle_are_refused() =>
         RefusedWith(new Dictionary<string, string> { ["main.th"] = "input a.th\n", ["a.th"] = "input main.th\n" }).ShouldBe(JoinCodes.Circle);

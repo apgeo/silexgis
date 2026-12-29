@@ -112,7 +112,7 @@ internal static class JoinCopy
 
         foreach (var input in commands.OfType<InputCommand>())
         {
-            var name = TherionStrings.Unquote(input.Path);
+            var name = JoinReads.NameOf(input, survey.Path);
             var drawing = JoinScan.IsDrawing(name) ? name : name + ".th2";
             if (options.MissingSketches.Contains(drawing) || (!options.Sketches && survey.Reads.Contains(drawing, StringComparer.Ordinal)))
             {
