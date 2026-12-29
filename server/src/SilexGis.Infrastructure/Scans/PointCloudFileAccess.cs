@@ -15,8 +15,9 @@ namespace SilexGis.Infrastructure.Scans;
 /// thinned copy made from it, which keeps the coordinates and the header's records; so is every
 /// file of a raw recording that heard GNSS, and the cloud exported from it. Such a file is handed
 /// out only to a caller who may see the cave's exact location, and so, always, are the scanner's
-/// trajectory, the HDMapping session that holds it, the centreline drawn from it, and the plan and
-/// profile pictures, which are the passage's measured shape. The tiles are not covered: they are
+/// trajectory, the HDMapping session that holds it, the centreline drawn from it, the plan and
+/// profile pictures, which are the passage's measured shape, and the outline a survey is compared
+/// with. The tiles are not covered: they are
 /// written in the cloud's own frame, and the shift that would place them is withheld on its own.
 /// </summary>
 /// <remarks>
@@ -50,11 +51,12 @@ public static class PointCloudFileAccess
         // The scanner's path, the HDMapping session that holds it, and the centreline drawn from
         // it are where the scanner went: a position whatever frame they are written in. The plan and
         // profile pictures carry no coordinate, but a drawing to scale is the passage's shape, and the
-        // cave's other measured shapes are withheld without the exact location too.
+        // cave's other measured shapes are withheld without the exact location too. The outline is
+        // both: the passage's shape, at the coordinates the cloud has.
         var shape = artefacts.FirstOrDefault(a =>
             a.FileId == subject.File.Id
             && a.Kind is ScanArtifactKind.Trajectory or ScanArtifactKind.HdmSession or ScanArtifactKind.Centreline
-                or ScanArtifactKind.PlanImage or ScanArtifactKind.ProfileImage);
+                or ScanArtifactKind.PlanImage or ScanArtifactKind.ProfileImage or ScanArtifactKind.CloudOutline);
         var clouds = artefacts
             .Where(a => a.Kind is ScanArtifactKind.PointCloudLaz or ScanArtifactKind.PointCloudLazDisplay or ScanArtifactKind.RawRecording)
             .ToList();

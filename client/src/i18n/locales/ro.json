@@ -8809,7 +8809,8 @@
         "estimate": "Estimarea a ce păstrează rărirea",
         "downsample": "Rărire",
         "tile": "Împărțire în dale",
-        "surface": "Suprafața pereților"
+        "surface": "Suprafața pereților",
+        "outline": "Pregătirea pentru comparație"
       }
     },
     "stages": {

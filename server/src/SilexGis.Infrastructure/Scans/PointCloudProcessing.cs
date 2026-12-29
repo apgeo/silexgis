@@ -871,8 +871,9 @@ public sealed class PointCloudProcessing(
         PointCloudCheckStep.StepId or ScanCentrelineStep.StepId or PointCloudRasterStep.StepId => SurveyUploadStage.Check,
         Py3dtilesTileStep.StepId => SurveyUploadStage.Tile,
         // A surface is made of a scan that is already tiled, and ends in a wall mesh being
-        // stored: it is reported under the last stage a scan's run has.
-        MeshSurfaceStep.StepId => SurveyUploadStage.Store,
+        // stored, and an outline is made of one too: both are reported under the last stage a scan's
+        // run has.
+        MeshSurfaceStep.StepId or PointCloudOutlineStep.StepId => SurveyUploadStage.Store,
         _ => SurveyUploadStage.Downsample,
     };
 
@@ -1226,6 +1227,19 @@ public sealed class PointCloudProcessing(
                         SurveyPipelineFailures.StoreFailed, $"The point-cloud worker's product {output.File} does not match the digest it reported.");
                 }
 
+                // Looked through before it is kept: what is stored is read later by a comparison,
+                // where a bad value would come out as a wrong figure.
+                if (kind == ScanArtifactKind.CloudOutline)
+                {
+                    read.Position = 0;
+                    var asked = (Number(step.Parameters, "cellCm") ?? 0) / 100;
+                    if (await ScanOutline.ProblemOfAsync(read, size, asked, ct) is { } problem)
+                    {
+                        throw new SurveyPipelineException(
+                            SurveyPipelineFailures.StoreFailed, $"The point-cloud worker's outline was not taken: {problem}.");
+                    }
+                }
+
                 // Stored from the same open file that was measured and digested, so nothing put at
                 // the name in between is what gets kept.
                 read.Position = 0;
@@ -1419,6 +1433,7 @@ public sealed class PointCloudProcessing(
         ScanArtifactKind.Centreline => "geojson",
         ScanArtifactKind.PlanImage or ScanArtifactKind.ProfileImage => "png",
         ScanArtifactKind.MeshStl => "stl",
+        ScanArtifactKind.CloudOutline => "sxo",
         _ => "bin",
     };
 
@@ -1687,6 +1702,7 @@ public sealed class PointCloudProcessing(
         ScanArtifactKind.PlanImage => "planImage",
         ScanArtifactKind.ProfileImage => "profileImage",
         ScanArtifactKind.MeshStl => "meshStl",
+        ScanArtifactKind.CloudOutline => "cloudOutline",
         _ => kind.ToString(),
     };
 
@@ -1702,6 +1718,7 @@ public sealed class PointCloudProcessing(
         "planImage" => ScanArtifactKind.PlanImage,
         "profileImage" => ScanArtifactKind.ProfileImage,
         "meshStl" => ScanArtifactKind.MeshStl,
+        "cloudOutline" => ScanArtifactKind.CloudOutline,
         _ => null,
     };
 
@@ -1719,6 +1736,7 @@ public sealed class PointCloudProcessing(
             ScanArtifactKind.PlanImage => stem + ".plan" + extension,
             ScanArtifactKind.ProfileImage => stem + ".profile" + extension,
             ScanArtifactKind.MeshStl => stem + ".surface" + extension,
+            ScanArtifactKind.CloudOutline => stem + ".outline" + extension,
             ScanArtifactKind.Report when stepId == PointCloudCheckStep.StepId => stem + ".check" + extension,
             ScanArtifactKind.Report => stem + ".estimate" + extension,
             _ => stem + extension,

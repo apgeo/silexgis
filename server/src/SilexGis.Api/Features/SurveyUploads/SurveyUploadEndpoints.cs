@@ -449,6 +449,13 @@ public static partial class SurveyUploadEndpoints
                 upload.Options = ScanRecipes.ToOptionsJson(current);
             }
 
+            // The same for an outline: whoever wants another comparison asks for one.
+            if (current is not null && current.Steps.Any(s => s.StepId == PointCloudOutlineStep.StepId))
+            {
+                current = PointCloudRecipes.WithoutOutline(current);
+                upload.Options = ScanRecipes.ToOptionsJson(current);
+            }
+
             // A step asked to be done again was asked of the last run. It stays on the recipe while
             // that run may be stopped and taken up again, and ends when somebody asks for another.
             if (current?.RerunFrom is not null)

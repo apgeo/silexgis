@@ -13,6 +13,7 @@ export const SCAN_STEP_LABEL_KEYS: Record<string, string> = {
   'pointcloud.downsample': 'surveyUploads.steps.names.downsample',
   'py3dtiles.tile': 'surveyUploads.steps.names.tile',
   'mesh.surface': 'surveyUploads.steps.names.surface',
+  'pointcloud.outline': 'surveyUploads.steps.names.outline',
 };
 
 /** How a try at a step went, in words and in the colour of its tag. */

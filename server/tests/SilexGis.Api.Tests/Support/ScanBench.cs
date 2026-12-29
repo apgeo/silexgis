@@ -108,7 +108,8 @@ internal sealed class ScanBench : IAsyncDisposable
         CannedScanWorker.Announce(
             handoffRoot,
             HdmappingOdometryStep.StepId, HdmappingExportStep.StepId, PointCloudCheckStep.StepId, PointCloudRasterStep.StepId,
-            PointCloudEstimateStep.StepId, PointCloudDownsampleStep.StepId, Py3dtilesTileStep.StepId, MeshSurfaceStep.StepId);
+            PointCloudEstimateStep.StepId, PointCloudDownsampleStep.StepId, Py3dtilesTileStep.StepId, MeshSurfaceStep.StepId,
+            PointCloudOutlineStep.StepId);
         Directory.CreateDirectory(Path.Combine(handoffRoot, "defaults"));
         await File.WriteAllTextAsync(Path.Combine(handoffRoot, "defaults", "hdmapping.odometry.json"), JsonSerializer.Serialize(new
         {
@@ -609,12 +610,47 @@ internal sealed class ScanBench : IAsyncDisposable
                     directory, "ok", [CannedScanWorker.Output(directory, "meshStl", "surface.stl", Surface)],
                     new { triangles = 1, vertices = 3 }, tool: "open3d", toolVersion: "0.19.0");
                 break;
+            case PointCloudOutlineStep.StepId:
+                // One cell of rock, at the cloud's own zero.
+                AnswerOutline(directory, Outline([(0, 0, 0)], 0.1));
+                break;
             default:
                 CannedScanWorker.Finish(directory, "refused", [], reason: "not a step this worker runs");
                 break;
         }
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>Has the worker answer the outline step with these bytes.</summary>
+    public static void AnswerOutline(string directory, byte[] outline) =>
+        CannedScanWorker.Finish(
+            directory, "ok", [CannedScanWorker.Output(directory, "cloudOutline", "outline.sxo", outline)],
+            new { pointsIn = 30, cells = (outline.Length - ScanOutline.HeaderBytes) / ScanOutline.CellBytes, cellCmAsked = 10.0, cellCm = 10.0 },
+            tool: "numpy");
+
+    /// <summary>An outline's file, as the outline step writes one, about the cloud's own zero.</summary>
+    /// <param name="rock">The cells' points, in the cloud's own metres.</param>
+    /// <param name="cellM">The size of a cell.</param>
+    public static byte[] Outline(IReadOnlyList<(double X, double Y, double Z)> rock, double cellM)
+    {
+        using var file = new MemoryStream();
+        using var writer = new BinaryWriter(file);
+        writer.Write("SXOUTL01"u8);
+        writer.Write(0.0);
+        writer.Write(0.0);
+        writer.Write(0.0);
+        writer.Write(cellM);
+        writer.Write((uint)rock.Count);
+        foreach (var (x, y, z) in rock)
+        {
+            writer.Write((int)Math.Round(x * 1000));
+            writer.Write((int)Math.Round(y * 1000));
+            writer.Write((int)Math.Round(z * 1000));
+        }
+
+        writer.Flush();
+        return file.ToArray();
     }
 
     /// <summary>The invented two-chunk recording: 2 and 3 points, and two short IMU logs.</summary>

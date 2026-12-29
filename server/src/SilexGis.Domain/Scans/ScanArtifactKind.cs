@@ -39,4 +39,7 @@ public enum ScanArtifactKind : short
 
     /// <summary>The scanner's path simplified into a line through the passages, in the scan's own frame.</summary>
     Centreline = 10,
+
+    /// <summary>The rock the cloud covers, reduced to one mean point a cell and kept in the cloud's own frame: what a survey is compared with.</summary>
+    CloudOutline = 11,
 }

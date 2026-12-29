@@ -142,6 +142,21 @@ describe('what the loop puts on the tiler command line', () => {
     assert.match(worker, /job\.produced\("meshStl", out\)/);
   });
 
+  it('makes the outline a survey is compared with in the tiler, in the cloud\'s own coordinates', () => {
+    assert.match(worker, /^STEPS = \([^)]*"pointcloud\.outline"[^)]*\)$/m);
+    assert.match(worker, /"pointcloud\.outline": step_outline,/);
+    assert.match(worker, /"id": OUTLINE_STEP, "tool": "numpy"/);
+    // The application reads this file byte by byte: the eight letters, the base and the cell as
+    // doubles, the number of cells, all little-endian, and never the tiles' shift.
+    assert.match(worker, /^OUTLINE_MAGIC = b"SXOUTL01"$/m);
+    assert.match(worker, /struct\.pack\("<4dI", \*base, cell_m, len\(points\)\)/);
+    assert.match(worker, /np\.rint\(points \* 1000\.0\)\.astype\("<i4"\)/);
+    assert.match(worker, /^OUTLINE_MAX_CELLS = 4_000_000$/m);
+    assert.match(worker, /job\.produced\("cloudOutline", out\)/);
+    // How near the cells stand to rock that is known is measured by the image's self-test.
+    assert.match(worker, /19 of 20 cells' points stand within 5 cm of the wall/);
+  });
+
   it('gives the tiler a place for its compiled-function cache on the read-only filesystem', () => {
     assert.match(image, /NUMBA_CACHE_DIR=\/tmp\/numba-cache/);
     assert.match(overlay, /- \/tmp:size=256m/);
@@ -264,6 +279,22 @@ describe('the loop, run against a hand-off directory with the system Python', ()
       }
       assert.equal(result(root, 'nocloud').status, 'refused');
       assert.match(result(root, 'nocloud').reason, /no input of kind pointCloudLaz/);
+    });
+  });
+
+  it('refuses an outline of cells it was not made for before it loads any tool', { skip: available ? false : 'python3 is not available' }, () => {
+    withRoot((root) => {
+      for (const [name, cellCm] of Object.entries({ fine: 2, coarse: 80, word: 'ten', truth: true })) {
+        mkdirSync(join(root, 'jobs', name));
+        writeFileSync(join(root, 'jobs', name, 'cloud.laz'), '');
+        writeFileSync(join(root, 'jobs', name, 'request.json'),
+          JSON.stringify({ step: 'pointcloud.outline', parameters: { cellCm }, inputs: { pointCloudLaz: 'cloud.laz' } }));
+      }
+      sweep(root);
+      for (const name of ['fine', 'coarse', 'word', 'truth']) {
+        assert.equal(result(root, name).status, 'refused', name);
+        assert.match(result(root, name).reason, /cellCm must be a number between 5 and 50/);
+      }
     });
   });
 

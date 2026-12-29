@@ -8809,7 +8809,8 @@
         "estimate": "Estimate of what thinning keeps",
         "downsample": "Thinning",
         "tile": "Tiling",
-        "surface": "Surface of the walls"
+        "surface": "Surface of the walls",
+        "outline": "Preparing for a comparison"
       }
     },
     "stages": {
