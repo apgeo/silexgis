@@ -13,9 +13,11 @@ namespace SilexGis.Infrastructure.Files;
 /// <remarks>
 /// Every member takes as given that nothing of the program still runs. While something does, an
 /// entry can be swapped between a check and the use that follows it, and no check made by path can
-/// stand. That is why the work is done by path rather than by directory handle: a compile's callers
-/// reach these only once its settling has confirmed that nothing of it runs, and refuse to — they
-/// neither read nor delete — when it could not (<c>SurveyCompileUnsettledException</c>).
+/// stand. A compile's callers reach these only once its settling has confirmed that nothing of it
+/// runs, and refuse to — they neither read nor delete — when it could not
+/// (<c>SurveyCompileUnsettledException</c>). Should that ever be wrong, the one member that destroys,
+/// <see cref="DeleteTree"/>, still cannot be led out of the folder it is given: on Linux it works by
+/// directory handles. Elsewhere it goes by paths and does not stand against a program that still runs.
 /// </remarks>
 public static class UntrustedFiles
 {
@@ -140,14 +142,22 @@ public static class UntrustedFiles
     /// under it so, or nest folders past the longest path the system accepts. Each folder is given
     /// its owner's read, write and search permission before it is read, and one found deep is first
     /// moved up to the top folder under a name of its own. What still cannot be removed — a folder
-    /// another account owns — is left, and the answer says so.
+    /// another account owns — is left, and the answer says so. On Linux no entry is reached by its
+    /// path (<see cref="HandleTree"/>), so that nothing outside is touched even while a program
+    /// swaps folders for links under it.
     /// </remarks>
     public static bool DeleteTree(string path)
     {
-        var top = Path.GetFullPath(path);
+        var top = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (!EntryExists(top))
         {
             return true;
+        }
+
+        if (HandleTree.Supported)
+        {
+            HandleTree.Delete(top);
+            return !EntryExists(top);
         }
 
         var pending = new Stack<(string Path, bool Emptied)>();
@@ -272,7 +282,8 @@ public static class UntrustedFiles
         File.Delete(path);
     }
 
-    private static void OpenUp(string directory)
+    /// <summary>Gives a folder its owner's rights back where they are missing; the caller knows that it is one, and no link.</summary>
+    internal static void OpenUp(string directory)
     {
         if (OperatingSystem.IsWindows())
         {

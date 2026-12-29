@@ -2,13 +2,13 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using SilexGis.Domain.Entities;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Files;
 using SilexGis.Infrastructure.Persistence;
 using SilexGis.Infrastructure.Pipelines.Engine;
 using SilexGis.Infrastructure.Pipelines.Steps;
 using SilexGis.Infrastructure.Pipelines.Store;
-using SilexGis.Infrastructure.Surveys;
 
 namespace SilexGis.Infrastructure.Pipelines.Shell;
 
@@ -28,11 +28,8 @@ public sealed class RunShellStep(
     IOptions<PipelineOptions> options,
     TimeProvider clock) : IApiStep
 {
-    /// <summary>The most the commands may be given, and the most they may have written at any moment, in bytes.</summary>
-    public const long MaxBytes = 512L * 1024 * 1024;
-
-    /// <summary>How long a runner that is starting anew is waited for before the queue is asked to try later.</summary>
-    public static readonly TimeSpan RunnerWait = TimeSpan.FromSeconds(60);
+    /// <summary>The most the commands may be given, and the most they may leave, in bytes.</summary>
+    public const long MaxBytes = ShellRunner.MaxBytes;
 
     public string Type => PipelineSteps.RunShell;
 
@@ -46,17 +43,35 @@ public sealed class RunShellStep(
         int? seconds = parameters.TryGetProperty("seconds", out var most) ? most.GetInt32() : null;
 
         var run = await db.PipelineRuns.AsNoTracking().SingleAsync(r => r.Id == context.Request.RunId, ct);
-        if (await gate.RefusalAsync(run, [name], ct) is { } refusal)
+        await RefuseAsync(run, name, ct);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, context.CancelRequested);
+        try
+        {
+            using var runner = await ShellRunner.OpenAsync(options.Value.ShellImage(name)!, clock, stop.Token);
+            // Again with the turn in hand: other builds' commands can have taken hours before this.
+            await RefuseAsync(run, name, stop.Token);
+            return await RunAsync(runner, context, target, file, name, script, seconds, stop);
+        }
+        catch (StepTransientException e)
+        {
+            // Beside the server's own log, where whoever looks at the build finds what is wrong with it.
+            context.Log.Write(StepLogStreams.Engine, e.Message + "\n");
+            throw;
+        }
+    }
+
+    private async Task RefuseAsync(PipelineRun run, string image, CancellationToken ct)
+    {
+        if (await gate.RefusalAsync(run, [image], ct) is { } refusal)
         {
             throw new ApiStepRefusal(refusal, PipelineFailureSentences.For(refusal));
         }
+    }
 
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, context.CancelRequested);
-        var runner = new ShellRunner(options.Value.ShellImage(name)!, clock);
-        var started = await WaitAsync(runner, stop.Token);
-        var job = runner.MakeJob()
-            ?? throw new StepTransientException(PipelineFailureSentences.ShellUnavailable, "The command runner's folder is not as it makes it.");
-        var settled = true;
+    private async Task<StepResult> RunAsync(
+        ShellRunner runner, ApiStepContext context, string target, string file, string name, string script, int? seconds, CancellationTokenSource stop)
+    {
+        var job = runner.MakeJob();
         try
         {
             foreach (var given in await ExtraStepFile.GatherAsync(db, context, target, MaxBytes, stop.Token))
@@ -70,27 +85,25 @@ public sealed class RunShellStep(
 
             context.Log.Write(StepLogStreams.Engine, $"Running commands in {name}:\n{script.TrimEnd('\n')}\n");
 
-            // Whatever the commands write counts, in their output or beside it, for as long as they run.
-            using var enough = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-            using var ended = new CancellationTokenSource();
-            settled = false;
-            var watch = RunSizeWatch.WatchAsync(Path.Combine(job, "run"), MaxBytes, enough, ended.Token);
-            var outcome = await runner.RunAsync(
-                job, started, script, seconds, text => context.Log.Write(StepLogStreams.Tool, text), enough.Token);
-            await ended.CancelAsync();
-            var tooMuch = await watch;
-            if (outcome is not { Settled: true })
+            var outcome = await runner.RunAsync(job, script, seconds, text => context.Log.Write(StepLogStreams.Tool, text), stop.Token);
+            stop.Token.ThrowIfCancellationRequested();
+            if (outcome is null)
             {
-                throw outcome is null
-                    ? new StepTransientException(PipelineFailureSentences.ShellUnavailable, "The command runner went away while it ran a step's commands.")
-                    : new ApiStepRefusal(PipelineFailureSentences.ShellFailed, "The commands left something running; what they wrote was not used.");
+                throw new StepTransientException(
+                    PipelineFailureSentences.ShellUnavailable,
+                    "The command runner went away while it ran the commands and has not come back; what they wrote was not used, and is left where it is until the runner has started again.");
             }
 
-            settled = true;
-            stop.Token.ThrowIfCancellationRequested();
-            if (tooMuch)
+            if (outcome.TooMuch)
             {
-                throw new ApiStepRefusal(PipelineFailureSentences.OutputTooLarge, "The commands were stopped: they wrote more than a step may, or the disk is nearly full.");
+                throw new ApiStepRefusal(PipelineFailureSentences.OutputTooLarge, "The commands were stopped: they wrote more, or more or deeper nested folders, than a step may, or the disk is nearly full.");
+            }
+
+            if (!outcome.Reported)
+            {
+                throw new StepTransientException(
+                    PipelineFailureSentences.ShellUnavailable,
+                    "The command runner ended before the commands did; what they wrote was not used.");
             }
 
             if (outcome.KilledBy is not null || outcome.ExitCode != 0)
@@ -119,33 +132,8 @@ public sealed class RunShellStep(
         }
         finally
         {
-            // While something of the commands may still run, what they can write is left alone: the
-            // runner starts anew then, and a later job removes the folder.
-            if (settled)
-            {
-                UntrustedFiles.DeleteTree(job);
-            }
-        }
-    }
-
-    private async Task<string> WaitAsync(ShellRunner runner, CancellationToken ct)
-    {
-        var since = clock.GetTimestamp();
-        while (true)
-        {
-            if (await runner.StartedAsync(ct) is { } started)
-            {
-                return started;
-            }
-
-            if (clock.GetElapsedTime(since) > RunnerWait)
-            {
-                throw new StepTransientException(
-                    PipelineFailureSentences.ShellUnavailable,
-                    "The command runner is not there, was built from another image than the one configured, or its kernel cannot confine a command.");
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            // While something of the commands may still run, what they can write is left alone.
+            runner.End(job);
         }
     }
 

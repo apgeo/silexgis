@@ -59,7 +59,7 @@ COPY --from=pmtiles /out/pmtiles /usr/local/bin/pmtiles
 # service runs as an account with this one's uid, so the volume is seeded with the same owner
 # whichever of the two containers starts first. The shell-work directory is shared the same way with
 # the runner of a repository's own commands.
-RUN mkdir -p /data/files /data/keys /data/terrain/builds /data/terrain/spool /data/terrain/published /data/basemap /data/scans/jobs /data/scans-hdmapping/jobs /data/karstnet/jobs /data/compile-work /data/shell-work && chown -R app:app /data
+RUN mkdir -p /data/files /data/keys /data/terrain/builds /data/terrain/spool /data/terrain/published /data/basemap /data/scans/jobs /data/scans-hdmapping/jobs /data/karstnet/jobs /data/compile-work /data/shell-work && chown -R app:app /data && chmod 770 /data/shell-work
 USER app
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "SilexGis.Api.dll"]

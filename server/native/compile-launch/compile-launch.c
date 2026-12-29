@@ -7,7 +7,8 @@
 //   silexgis-compile-launch run --report FILE --stop-file FILE --confine landlock|none
 //       --rw DIR [--ro PATH]... [--rw-file FILE]... --as BYTES --cpu SECONDS --fsize BYTES
 //       --timeout SECONDS --kill-after SECONDS --chdir DIR
-//       [--nofile COUNT] [--max-tasks COUNT] [--oom-from-container yes|no] -- PROGRAM [ARG]...
+//       [--nofile COUNT] [--max-tasks COUNT] [--oom-from-container yes|no] [--keep-apart yes|no]
+//       -- PROGRAM [ARG]...
 //
 // Why a program of its own: the confinement, the limits and "no new privileges" have to be laid on
 // the compile's process between fork and exec, in a process with one thread; the .NET runtime runs
@@ -81,7 +82,7 @@ struct ruleset_attr {
 struct options {
     const char *report, *stop_file, *rw, *chdir_to;
     const char *ro[MAX_RO], *rw_files[MAX_RW_FILES];
-    int ro_count, rw_file_count, landlock, oom_from_container;
+    int ro_count, rw_file_count, landlock, oom_from_container, keep_apart;
     unsigned long long as_bytes, cpu_seconds, fsize_bytes, timeout_seconds, kill_after_seconds, nofile, max_tasks;
     char **program; // PROGRAM and its arguments, ended by NULL (argv's own end)
 };
@@ -105,6 +106,13 @@ static int parse_number(const char *text, unsigned long long *out) {
     unsigned long long value = strtoull(text, &end, 10);
     if (errno != 0 || end == NULL || *end != '\0') return -1;
     *out = value;
+    return 0;
+}
+
+static int parse_yes_no(const char *name, const char *text, int *out) {
+    if (strcmp(text, "yes") == 0) *out = 1;
+    else if (strcmp(text, "no") == 0) *out = 0;
+    else return complain("%s is yes or no", name), -1;
     return 0;
 }
 
@@ -140,9 +148,9 @@ static int parse_options(int argc, char **argv, struct options *o) {
             else return complain("--confine is landlock or none"), -1;
             have_confine = 1;
         } else if (strcmp(name, "--oom-from-container") == 0) {
-            if (strcmp(value, "yes") == 0) o->oom_from_container = 1;
-            else if (strcmp(value, "no") == 0) o->oom_from_container = 0;
-            else return complain("--oom-from-container is yes or no"), -1;
+            if (parse_yes_no(name, value, &o->oom_from_container) != 0) return -1;
+        } else if (strcmp(name, "--keep-apart") == 0) {
+            if (parse_yes_no(name, value, &o->keep_apart) != 0) return -1;
         } else if (strcmp(name, "--as") == 0) have_as = parse_number(value, &o->as_bytes) == 0;
         else if (strcmp(name, "--cpu") == 0) have_cpu = parse_number(value, &o->cpu_seconds) == 0;
         else if (strcmp(name, "--fsize") == 0) have_fsize = parse_number(value, &o->fsize_bytes) == 0;
@@ -155,6 +163,7 @@ static int parse_options(int argc, char **argv, struct options *o) {
     if (o->report == NULL || o->stop_file == NULL || o->rw == NULL || o->chdir_to == NULL || o->program == NULL
         || !have_confine || !have_as || !have_cpu || !have_fsize || !have_timeout || !have_kill || !numbers_ok)
         return complain("an option is missing or not a whole number"), -1;
+    if (o->keep_apart && !o->landlock) return complain("--keep-apart needs --confine landlock"), -1;
     // Bounds that keep the deadline arithmetic below in range: a day at most.
     if (o->timeout_seconds == 0 || o->timeout_seconds > 86400 || o->kill_after_seconds > 600 || o->cpu_seconds == 0
         || o->cpu_seconds > 86400 * 2)
@@ -245,46 +254,225 @@ static int confine(const struct options *o, int abi) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A seccomp filter that refuses changing a file's mode or owner by path. Landlock cannot restrict
-// chmod or chown, and the compile's account owns the directories of the work volume — the work
-// root, every run's directory and its parents — so without this a compile could make them
-// unreadable to the service, for good. Changing the mode of a file it has open (fchmod, fchown) is
-// still allowed: it can open nothing outside its own project.
+// A seccomp filter for what Landlock leaves open.
+//
+// Always: changing a file's mode or owner by path. The compile's account owns the directories of the
+// work volume — the work root, every run's directory and its parents — so without this a compile
+// could make them unreadable to the service, for good. An access list set by path changes the mode
+// just the same, so the calls that set extended attributes and inode flags by path go with it, and
+// so does io_uring, whose requests do the same things and which no filter sees. Changing the mode of
+// a file it has open (fchmod, fchown) is still allowed: it can open nothing outside its own project.
+//
+// With --keep-apart, for programs that are a stranger's own: also every call by which one process
+// touches another of the same account, or learns what another does. Landlock keeps signals,
+// ptrace and what is checked like ptrace inside the confinement; it does not keep prlimit, which can
+// take a neighbour's last descriptor or its processor time, nor the scheduler's calls. What has a
+// harmless use on oneself is refused only for others; the rest answers as if the kernel did not have
+// it, which programs are prepared for (tail falls back from inotify to looking, Python from pidfd
+// to waiting).
 
 #if defined(__x86_64__)
 #define FILTER_ARCH AUDIT_ARCH_X86_64
 #elif defined(__aarch64__)
 #define FILTER_ARCH AUDIT_ARCH_AARCH64
 #else
-#error "the mode filter is written for x86_64 and aarch64"
+#error "the filter is written for x86_64 and aarch64"
 #endif
+#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "the filter reads the lower half of an argument first"
+#endif
+// The same numbers on every architecture, for headers older than the calls.
 #ifndef SYS_fchmodat2
-#define SYS_fchmodat2 452 // the same number on every architecture since Linux 6.6
+#define SYS_fchmodat2 452 // Linux 6.6
+#endif
+#ifndef SYS_setxattrat
+#define SYS_setxattrat 463 // Linux 6.13
+#endif
+#ifndef SYS_removexattrat
+#define SYS_removexattrat 466 // Linux 6.13
+#endif
+#ifndef SYS_file_setattr
+#define SYS_file_setattr 469 // Linux 6.17
 #endif
 
-#define REFUSE(nr) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (nr), 0, 1), BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
+enum { FILTER_MAX = 256 };
 
-static int refuse_mode_changes(void) {
-    struct sock_filter filter[] = {
-        // Another architecture's calls (a 32-bit program) have other numbers: refused outright.
-        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, FILTER_ARCH, 1, 0),
-        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
-        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+struct filter {
+    struct sock_filter code[FILTER_MAX];
+    unsigned short length;
+    int overflow;
+};
+
+static void emit(struct filter *f, struct sock_filter instruction) {
+    if (f->length == FILTER_MAX) f->overflow = 1;
+    else f->code[f->length++] = instruction;
+}
+
+#define EMIT(f, ...) emit(f, (struct sock_filter)__VA_ARGS__)
+#define LOAD(f, offset) EMIT(f, BPF_STMT(BPF_LD | BPF_W | BPF_ABS, (offset)))
+#define LOAD_NUMBER(f) LOAD(f, offsetof(struct seccomp_data, nr))
+#define LOAD_ARGUMENT(f, n) LOAD(f, offsetof(struct seccomp_data, args) + (n) * sizeof(uint64_t))
+#define ANSWER(f, error) EMIT(f, BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (error)))
+
+// Each rule below begins and ends with the call's number loaded. A process id, a command and the
+// low flags are 32-bit values, and the kernel itself looks at no more than the lower half.
+
+static void refuse(struct filter *f, long number, int error) {
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)number, 0, 1));
+    ANSWER(f, error);
+}
+
+// Refused unless argument `who` is 0, the caller itself.
+static void refuse_others(struct filter *f, long number, int who) {
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)number, 0, 4));
+    LOAD_ARGUMENT(f, who);
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0));
+    ANSWER(f, EPERM);
+    LOAD_NUMBER(f);
+}
+
+// The same for a call whose first argument says of what its second is the number: 0 is the caller
+// itself, or its group, unless the first argument is `everybody`, all processes of the account.
+static void refuse_others_of(struct filter *f, long number, uint32_t everybody) {
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)number, 0, 6));
+    LOAD_ARGUMENT(f, 0);
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, everybody, 2, 0));
+    LOAD_ARGUMENT(f, 1);
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0));
+    ANSWER(f, EPERM);
+    LOAD_NUMBER(f);
+}
+
+// Refused unless argument `which` is one of `values`, or below `below`.
+static void refuse_but(struct filter *f, long number, int which, uint32_t below, const uint32_t *values, int count, int error) {
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)number, 0, (uint8_t)(count + 4)));
+    LOAD_ARGUMENT(f, which);
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, below, 0, (uint8_t)(count + 1)));
+    for (int i = 0; i < count; i++) EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, values[i], (uint8_t)(count - i), 0));
+    ANSWER(f, error);
+    LOAD_NUMBER(f);
+}
+
+// Refused when argument `which` has any of `bits`.
+static void refuse_bits(struct filter *f, long number, int which, uint32_t bits) {
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)number, 0, 4));
+    LOAD_ARGUMENT(f, which);
+    EMIT(f, BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, bits, 0, 1));
+    ANSWER(f, EPERM);
+    LOAD_NUMBER(f);
+}
+
+// `mode` is what a change of mode is answered with; attributes are answered as on a file system
+// that has none, which whatever copies them passes over.
+static void refuse_changes_by_path(struct filter *f, int mode) {
 #if defined(__x86_64__)
-        // The x32 calls of the same architecture carry this bit and would bypass the numbers below.
-        BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
-        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
-        REFUSE(SYS_chmod),
-        REFUSE(SYS_chown),
-        REFUSE(SYS_lchown),
+    refuse(f, SYS_chmod, mode);
+    refuse(f, SYS_chown, EPERM);
+    refuse(f, SYS_lchown, EPERM);
 #endif
-        REFUSE(SYS_fchmodat),
-        REFUSE(SYS_fchmodat2),
-        REFUSE(SYS_fchownat),
-        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
-    };
-    struct sock_fprog program = { .len = (unsigned short)(sizeof filter / sizeof *filter), .filter = filter };
+    refuse(f, SYS_fchmodat, mode);
+    refuse(f, SYS_fchmodat2, mode);
+    refuse(f, SYS_fchownat, EPERM);
+    refuse(f, SYS_setxattr, EOPNOTSUPP);
+    refuse(f, SYS_lsetxattr, EOPNOTSUPP);
+    refuse(f, SYS_setxattrat, EOPNOTSUPP);
+    refuse(f, SYS_removexattr, EOPNOTSUPP);
+    refuse(f, SYS_lremovexattr, EOPNOTSUPP);
+    refuse(f, SYS_removexattrat, EOPNOTSUPP);
+    refuse(f, SYS_file_setattr, EOPNOTSUPP);
+    refuse(f, SYS_io_uring_setup, ENOSYS);
+    refuse(f, SYS_io_uring_enter, ENOSYS);
+    refuse(f, SYS_io_uring_register, ENOSYS);
+}
+
+static void refuse_neighbours(struct filter *f) {
+    // Another process's limits, and its share and turn of the processors and the disk.
+    refuse_others(f, SYS_prlimit64, 0);
+    refuse_others(f, SYS_sched_setparam, 0);
+    refuse_others(f, SYS_sched_setscheduler, 0);
+    refuse_others(f, SYS_sched_setaffinity, 0);
+    refuse_others(f, SYS_sched_setattr, 0);
+    refuse_others_of(f, SYS_setpriority, 2 /* PRIO_USER */);
+    refuse_others_of(f, SYS_ioprio_set, 3 /* IOPRIO_WHO_USER */);
+    // Another process's memory, descriptors and pages: Landlock holds these too, at every version.
+    refuse(f, SYS_ptrace, ENOSYS);
+    refuse(f, SYS_process_vm_readv, ENOSYS);
+    refuse(f, SYS_process_vm_writev, ENOSYS);
+    refuse(f, SYS_process_madvise, ENOSYS);
+    refuse(f, SYS_process_mrelease, ENOSYS);
+    refuse(f, SYS_kcmp, ENOSYS);
+    refuse(f, SYS_move_pages, ENOSYS);
+    refuse(f, SYS_migrate_pages, ENOSYS);
+    // A handle on another process: to signal it, to take its files, to be told of its end.
+    refuse(f, SYS_pidfd_open, ENOSYS);
+    refuse(f, SYS_pidfd_getfd, ENOSYS);
+    refuse(f, SYS_pidfd_send_signal, ENOSYS);
+    // Being told what happens in a folder one may not read: the names of a neighbour's files. A
+    // folder that may be read tells it by a descriptor (F_NOTIFY).
+#if defined(__x86_64__)
+    refuse(f, SYS_inotify_init, ENOSYS);
+#endif
+    refuse(f, SYS_inotify_init1, ENOSYS);
+    refuse(f, SYS_inotify_add_watch, ENOSYS);
+    refuse(f, SYS_fanotify_init, ENOSYS);
+    refuse(f, SYS_fanotify_mark, ENOSYS);
+    // Linux's own commands of fcntl begin at 1024. Among them are that notice, and the lease and the
+    // delegation of a file, which make whoever opens it wait for its holder. The few that programs
+    // use are let through, and any the kernel learns later is not: F_DUPFD_CLOEXEC, the size of a
+    // pipe, seals.
+    static const uint32_t used[] = { 1030, 1031, 1032, 1033, 1034 };
+    refuse_but(f, SYS_fcntl, 1, 1024, used, sizeof used / sizeof *used, EINVAL);
+    // Sockets of the machine they run on, and no other family: Landlock knows only TCP, and each of
+    // the others (vsock, alg, packet, netlink and dozens more) is a way into the kernel.
+    static const uint32_t local[] = { 1 /* AF_UNIX */ };
+    refuse_but(f, SYS_socket, 0, 0, local, 1, EAFNOSUPPORT);
+    refuse_but(f, SYS_socketpair, 0, 0, local, 1, EAFNOSUPPORT);
+    // Modes and attributes of a file they have open, as those by path: whoever takes over what they
+    // wrote reads it by its mode, and an access list would take that away whatever the mode says.
+    refuse(f, SYS_fchmod, 0);
+    refuse(f, SYS_fchown, EPERM);
+    refuse(f, SYS_fsetxattr, EOPNOTSUPP);
+    refuse(f, SYS_fremovexattr, EOPNOTSUPP);
+    // Files by number instead of by path.
+    refuse(f, SYS_name_to_handle_at, ENOSYS);
+    refuse(f, SYS_open_by_handle_at, ENOSYS);
+    // Keys belong to the account, not to the container: the application's is the same one.
+    refuse(f, SYS_add_key, ENOSYS);
+    refuse(f, SYS_request_key, ENOSYS);
+    refuse(f, SYS_keyctl, ENOSYS);
+    // Namespaces of one's own, with every privilege inside them, and ways into the kernel that
+    // nothing here needs. The flags of clone3 are in memory, where no filter sees them; without it
+    // the C library uses clone.
+    refuse(f, SYS_unshare, EPERM);
+    refuse(f, SYS_setns, EPERM);
+    refuse_bits(f, SYS_clone, 0, 0x7E020000 /* CLONE_NEWNS, CGROUP, UTS, IPC, USER, PID, NET */);
+    refuse(f, SYS_clone3, ENOSYS);
+    refuse(f, SYS_userfaultfd, ENOSYS);
+    refuse(f, SYS_perf_event_open, ENOSYS);
+    refuse(f, SYS_bpf, ENOSYS);
+    refuse(f, SYS_syslog, EPERM);
+}
+
+static int lay_filter(int keep_apart) {
+    static struct filter f;
+    // Another architecture's calls (a 32-bit program) have other numbers: refused outright.
+    LOAD(&f, offsetof(struct seccomp_data, arch));
+    EMIT(&f, BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, FILTER_ARCH, 1, 0));
+    EMIT(&f, BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS));
+    LOAD_NUMBER(&f);
+#if defined(__x86_64__)
+    // The x32 calls of the same architecture carry this bit and would bypass the numbers below.
+    EMIT(&f, BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1));
+    EMIT(&f, BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS));
+#endif
+    // A stranger's program is told that a change of mode was made, and none is: cp -a, tar and
+    // Python's shutil give up when it is refused, and nothing here depends on the mode of what they
+    // copy, since no file of theirs is run and only its bytes are taken.
+    refuse_changes_by_path(&f, keep_apart ? 0 : EPERM);
+    if (keep_apart) refuse_neighbours(&f);
+    EMIT(&f, BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+    if (f.overflow) return complain("the filter did not fit"), -1;
+    struct sock_fprog program = { .len = f.length, .filter = f.code };
     if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) != 0) return complain("seccomp: %s", strerror(errno)), -1;
     return 0;
 }
@@ -355,8 +543,8 @@ __attribute__((noreturn)) static void start_child(const struct options *o, int f
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) complain("no_new_privs: %s", strerror(errno)), fail_child(failed_fd);
     if (o->landlock) {
         // ABI 0 — no Landlock here — is a failure like any other: nothing starts unconfined that
-        // was to be confined. The mode filter belongs to the same confinement.
-        if (confine(o, landlock_abi()) != 0 || refuse_mode_changes() != 0) fail_child(failed_fd);
+        // was to be confined. The filter belongs to the same confinement.
+        if (confine(o, landlock_abi()) != 0 || lay_filter(o->keep_apart) != 0) fail_child(failed_fd);
     } else {
         struct stat rw;
         if (stat(o->rw, &rw) != 0 || !S_ISDIR(rw.st_mode)) complain("--rw %s is not a directory", o->rw), fail_child(failed_fd);
@@ -599,8 +787,11 @@ static void end_leftovers(pid_t self, struct outcome *out, struct process_table 
 
 // Waits for the child's end, its deadline, a stop signal, the stop file, this program's own parent
 // going away, or the compile passing its task ceiling. On a deadline or a stop the whole group gets
-// SIGTERM, and SIGKILL after --kill-after; past the task ceiling every process of the compile is
-// stopped and killed at once. Returns with the child a zombie.
+// SIGTERM, and SIGKILL after --kill-after; past the task ceiling, or when the tasks cannot be
+// counted, every process of the compile is stopped and killed at once. Finding those processes needs
+// a descriptor and memory; killing the group needs neither, so that is done whatever became of the
+// rest, and again at the next look when it failed: only a kill that was sent counts as one. Returns
+// with the child a zombie.
 static void supervise(const struct options *o, pid_t child, pid_t self, pid_t parent, long long started_ms, struct outcome *out,
                       struct process_table *now, struct process_table *before) {
     sigset_t waited;
@@ -623,8 +814,9 @@ static void supervise(const struct options *o, pid_t child, pid_t self, pid_t pa
                 long tasks = compile_tasks(self, now);
                 if (tasks < 0 || (unsigned long long)tasks > o->max_tasks) {
                     out->reason = REASON_PROCESSES;
-                    stop_and_kill(self, now, before, now_at + LEFTOVER_MS);
-                    out->launcher_killed = 1;
+                    kill_at = now_at;
+                    (void)stop_and_kill(self, now, before, now_at + LEFTOVER_MS);
+                    out->launcher_killed = kill(-child, SIGKILL) == 0;
                 }
             }
             if (out->reason == REASON_TIMEOUT || out->reason == REASON_CANCELLED) {
@@ -632,8 +824,7 @@ static void supervise(const struct options *o, pid_t child, pid_t self, pid_t pa
                 kill_at = now_at + (long long)o->kill_after_seconds * 1000;
             }
         } else if (!out->launcher_killed && now_at >= kill_at) {
-            kill(-child, SIGKILL);
-            out->launcher_killed = 1;
+            out->launcher_killed = kill(-child, SIGKILL) == 0;
         }
         struct timespec slice = { 0, SLICE_MS * 1000000L };
         siginfo_t info;

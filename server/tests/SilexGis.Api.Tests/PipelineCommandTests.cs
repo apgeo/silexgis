@@ -181,6 +181,28 @@ public sealed class PipelineCommandTests(PostgresFixture postgres) : IAsyncLifet
         (await AskAsync(world["owner"].Id)).ShouldBeNull();
         (await AskAsync(Guid.NewGuid())).ShouldBe(PipelineFailureSentences.ShellStarter);
         (await AskAsync(null)).ShouldBe(PipelineFailureSentences.ShellStarter);
+
+        // An account that was locked meanwhile starts nothing any more, whatever its rows still say.
+        Task LockAsync(DateTimeOffset? until) => world.DbAsync(db => db.Users.Where(u => u.Id == member.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LockoutEnd, until), Ct));
+        await LockAsync(DateTimeOffset.UtcNow.AddDays(1));
+        (await AskAsync(member.Id)).ShouldBe(PipelineFailureSentences.ShellStarter);
+        await LockAsync(DateTimeOffset.UtcNow.AddDays(-1));
+        (await AskAsync(member.Id)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Commands_the_runner_ended_for_writing_too_much_fail_the_build_with_that()
+    {
+        // Ended with the runner's life, so the launcher has reported nothing.
+        runner.TooMuch = true;
+        runner.Report = null;
+        runner.Start();
+
+        var run = await BuiltAsync(await LinkAsync());
+
+        (run.Status, run.ErrorCode).ShouldBe((PipelineStatus.Failed, PipelineFailureSentences.OutputTooLarge));
+        Directory.GetFileSystemEntries(runner.Jobs).ShouldBeEmpty();
     }
 
     [Fact]

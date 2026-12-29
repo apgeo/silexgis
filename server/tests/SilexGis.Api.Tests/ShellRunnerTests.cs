@@ -12,15 +12,13 @@ namespace SilexGis.Api.Tests;
 /// <summary>The folder a command runner and the application share, and what commands may leave in theirs.</summary>
 public sealed class ShellRunnerTests : IAsyncDisposable
 {
+    private static readonly ShellWaits Waits = new(
+        Away: TimeSpan.FromSeconds(3), Stop: TimeSpan.FromSeconds(3), Quiet: TimeSpan.FromSeconds(1), Tick: TimeSpan.FromMilliseconds(20));
+
     private readonly string root = Path.Combine(TestScratch.Root, $"silexgis-test-shell-{Guid.NewGuid():N}");
     private readonly FakeShellRunner fake;
-    private readonly ShellRunner runner;
 
-    public ShellRunnerTests()
-    {
-        fake = new FakeShellRunner(root);
-        runner = new ShellRunner(new ShellImageOptions { Name = "tools", Image = FakeShellRunner.Image, WorkDir = fake.WorkDir }, TimeProvider.System);
-    }
+    public ShellRunnerTests() => fake = new FakeShellRunner(root);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -40,58 +38,296 @@ public sealed class ShellRunnerTests : IAsyncDisposable
         UntrustedFiles.DeleteTree(root);
     }
 
-    [Fact]
-    public async Task A_runner_is_used_only_while_it_lives_is_of_the_configured_image_and_can_confine()
+    private Task<ShellRunner> OpenAsync(ShellWaits? waits = null, CancellationToken? ct = null) => ShellRunner.OpenAsync(
+        new ShellImageOptions { Name = "tools", Image = FakeShellRunner.Image, WorkDir = fake.WorkDir }, TimeProvider.System, ct ?? Ct, waits ?? Waits);
+
+    private async Task<string> RefusedAsync()
     {
-        (await runner.StartedAsync(Ct)).ShouldBeNull();
-        fake.Ready(start: "7");
-        (await runner.StartedAsync(Ct)).ShouldBe("7");
-        fake.Ready(image: $"docker.io/invented/tools@sha256:{new string('b', 64)}");
-        (await runner.StartedAsync(Ct)).ShouldBeNull();
-        fake.Ready(landlock: 2);
-        (await runner.StartedAsync(Ct)).ShouldBeNull();
-        fake.Ready();
-        File.SetLastWriteTimeUtc(Path.Combine(fake.WorkDir, "ready.json"), DateTime.UtcNow.AddMinutes(-2));
-        (await runner.StartedAsync(Ct)).ShouldBeNull();
-        File.WriteAllText(Path.Combine(fake.WorkDir, "ready.json"), "[]");
-        (await runner.StartedAsync(Ct)).ShouldBeNull();
+        var refused = await Should.ThrowAsync<StepTransientException>(() => OpenAsync());
+        refused.Code.ShouldBe(PipelineFailureSentences.ShellUnavailable);
+        return refused.Message;
+    }
+
+    /// <summary>A job's folder as an earlier step left it, with the words given.</summary>
+    private string Earlier(params string[] words)
+    {
+        var job = Directory.CreateDirectory(Path.Combine(fake.Jobs, Guid.NewGuid().ToString("N"))).FullName;
+        Directory.CreateDirectory(Path.Combine(job, "run", "out"));
+        foreach (var word in words)
+        {
+            File.WriteAllText(Path.Combine(job, word), string.Empty);
+        }
+
+        return job;
     }
 
     [Fact]
-    public void No_job_is_made_through_a_link_and_an_abandoned_one_is_removed()
+    public async Task A_runner_is_used_only_while_it_lives_is_of_the_configured_image_and_can_confine()
     {
-        var jobs = Path.Combine(fake.WorkDir, "jobs");
-        var old = Directory.CreateDirectory(Path.Combine(jobs, "0123")).FullName;
-        File.WriteAllText(Path.Combine(old, "script"), "x");
-        Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+        fake.Ready();
+        // What a runner that has gone leaves behind, dated as if it were alive for years to come.
+        File.WriteAllText(Path.Combine(fake.WorkDir, "beat"), "7");
+        File.SetLastWriteTimeUtc(Path.Combine(fake.WorkDir, "beat"), DateTime.UtcNow.AddYears(50));
+        File.SetLastWriteTimeUtc(Path.Combine(fake.WorkDir, "ready.json"), DateTime.UtcNow.AddYears(50));
+        (await RefusedAsync()).ShouldContain("shows no life");
 
-        var job = runner.MakeJob().ShouldNotBeNull();
+        fake.Start(ready: false);
+        // And one that lives, dated as if it had long gone.
+        File.SetLastWriteTimeUtc(Path.Combine(fake.WorkDir, "ready.json"), DateTime.UnixEpoch);
+        (await OpenAsync()).Dispose();
+        fake.Ready(image: $"docker.io/invented/tools@sha256:{new string('b', 64)}");
+        (await RefusedAsync()).ShouldContain("another image");
+        fake.Ready(landlock: 5);
+        (await RefusedAsync()).ShouldContain("Linux 6.12");
+        fake.Ready(schema: "silexgis/shell-runner@1");
+        (await RefusedAsync()).ShouldContain("another version");
+        File.WriteAllText(Path.Combine(fake.WorkDir, "ready.json"), "[]");
+        await RefusedAsync();
+        File.WriteAllText(Path.Combine(fake.WorkDir, "ready.json"), "{");
+        await RefusedAsync();
+        await fake.GoAwayAsync();
+        UntrustedFiles.DeleteTree(fake.WorkDir);
+        (await RefusedAsync()).ShouldContain("not there");
+        Directory.CreateDirectory(fake.Jobs);
+    }
 
-        Directory.Exists(old).ShouldBeFalse();
+    [Fact]
+    public async Task What_earlier_jobs_left_goes_when_nothing_of_it_can_run_whatever_its_date()
+    {
+        fake.Start(serves: false);
+        var over = Earlier("taken", "over");
+        var never = Earlier("script");
+        var waiting = Earlier("go");
+        var withdrawn = Earlier("back");
+        File.WriteAllText(Path.Combine(fake.Jobs, "a-file"), string.Empty);
+        var half = Directory.CreateDirectory(Path.Combine(fake.WorkDir, "gone", "half")).FullName;
+
+        using var runner = await OpenAsync();
+        var job = runner.MakeJob();
+
+        Directory.GetFileSystemEntries(fake.Jobs).ShouldBe([job]);
+        new[] { over, never, waiting, withdrawn, half }.ShouldAllBe(folder => !Directory.Exists(folder));
         Directory.Exists(Path.Combine(job, "run", "out")).ShouldBeTrue();
+        runner.End(job);
+        Directory.GetFileSystemEntries(fake.Jobs).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_folder_whose_commands_may_still_run_is_never_removed_however_old_it_says_it_is()
+    {
+        fake.Start(serves: false);
+        var running = Earlier("taken");
+        File.WriteAllText(Path.Combine(running, "run", "out", "a"), "a");
+        // A command can date every file of its account.
+        Directory.SetLastWriteTimeUtc(running, DateTime.UnixEpoch);
+        File.SetLastWriteTimeUtc(Path.Combine(running, "taken"), DateTime.UnixEpoch);
+
+        // Nothing new is started beside it, and it is asked to stop: nobody waits for it any more.
+        (await RefusedAsync()).ShouldContain("may still be running");
+
+        File.Exists(Path.Combine(running, "run", "out", "a")).ShouldBeTrue();
+        File.Exists(Path.Combine(running, "stop")).ShouldBeTrue();
+
+        // The runner's next life says that it is over.
+        await fake.GoAwayAsync();
+        fake.Start(serves: false);
+        (await OpenAsync()).Dispose();
+        Directory.Exists(running).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task No_job_is_made_through_a_link()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Making a link needs a privilege there.");
+        fake.Start(serves: false);
+        UntrustedFiles.DeleteTree(fake.Jobs);
+        File.WriteAllText(Path.Combine(Out, "kept"), "x");
+        Directory.CreateSymbolicLink(fake.Jobs, Out);
+
+        (await RefusedAsync()).ShouldContain("not as it makes it");
+
+        Directory.GetFileSystemEntries(Out).Length.ShouldBe(1);
+        File.Delete(fake.Jobs);
+        Directory.CreateDirectory(fake.Jobs);
+    }
+
+    [Fact]
+    public async Task One_step_at_a_time_has_the_runner_and_a_job_lies_beside_no_other()
+    {
+        fake.Start();
+        fake.Does = _ =>
+        {
+            Thread.Sleep(50);
+            return string.Empty;
+        };
+
+        async Task<ShellOutcome?> StepAsync()
+        {
+            using var runner = await OpenAsync();
+            var job = runner.MakeJob();
+            var outcome = await runner.RunAsync(job, "true", 5, _ => { }, Ct);
+            runner.End(job);
+            return outcome;
+        }
+
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(StepAsync, Ct)));
+
+        outcomes.ShouldAllBe(o => o == new ShellOutcome(0, null, true));
+        fake.Beside.ShouldBe([0, 0, 0, 0]);
+    }
+
+    [Fact]
+    public async Task Waiting_for_the_turn_can_be_given_up()
+    {
+        fake.Start();
+        using var held = await OpenAsync();
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        await Should.ThrowAsync<OperationCanceledException>(() => OpenAsync(ct: stop.Token));
+    }
+
+    /// <summary>The runner has another account and the same group: what it writes in is the group's, and what the commands may write is told to it.</summary>
+    [Fact]
+    public async Task A_job_is_open_to_the_runners_group_and_says_how_much_may_be_written()
+    {
+        fake.Start();
+        using var runner = await OpenAsync();
+        var job = runner.MakeJob();
         if (!OperatingSystem.IsWindows())
         {
-            UntrustedFiles.DeleteTree(jobs);
-            Directory.CreateSymbolicLink(jobs, Out);
-            runner.MakeJob().ShouldBeNull();
-            Directory.GetFileSystemEntries(Out).ShouldBeEmpty();
+            foreach (var folder in (string[])[job, Path.Combine(job, "run"), Path.Combine(job, "run", "out"), Path.Combine(job, "run", "tmp")])
+            {
+                File.GetUnixFileMode(folder).ShouldBe((UnixFileMode)Convert.ToInt32("770", 8), folder);
+            }
+        }
+
+        (await runner.RunAsync(job, "true", 5, _ => { }, Ct)).ShouldBe(new ShellOutcome(0, null));
+
+        File.ReadAllText(Path.Combine(job, "bytes")).ShouldBe("536870912");
+        File.ReadAllText(Path.Combine(job, "entries")).ShouldBe("50000");
+    }
+
+    [Fact]
+    public async Task What_the_runner_ended_for_writing_too_much_says_so_without_a_report()
+    {
+        fake.TooMuch = true;
+        fake.Report = null;
+        fake.Start();
+        using var runner = await OpenAsync();
+
+        (await runner.RunAsync(runner.MakeJob(), "true", 5, _ => { }, Ct)).ShouldBe(new ShellOutcome(1, null, Reported: false, TooMuch: true));
+    }
+
+    /// <summary>A log no one may read keeps nobody waiting, and one grown with nothing in it is not read to its end.</summary>
+    [Fact]
+    public async Task A_log_that_cannot_be_read_or_has_no_end_does_not_hold_the_step()
+    {
+        const long Grown = 256L * 1024 * 1024;
+        var log = string.Empty;
+        // While the commands run, so that the runner's own writing of the log is over.
+        fake.Endless = true;
+        fake.Start();
+        using var runner = await OpenAsync();
+        foreach (var grown in (bool[])[false, true])
+        {
+            if (!grown && OperatingSystem.IsWindows())
+            {
+                continue;
+            }
+
+            var job = runner.MakeJob();
+            log = Path.Combine(job, "log");
+            using var stop = new CancellationTokenSource();
+            long printed = 0;
+            var running = runner.RunAsync(job, "true", 5, text => printed += text.Length, stop.Token);
+            while (!File.Exists(log))
+            {
+                await Task.Delay(10, Ct);
+            }
+
+            await Task.Delay(100, Ct);
+            if (grown)
+            {
+                await using var stream = new FileStream(log, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                stream.SetLength(Grown);
+            }
+            else if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(log, UnixFileMode.None);
+            }
+
+            await stop.CancelAsync();
+            (await running).ShouldNotBeNull();
+            printed.ShouldBeLessThanOrEqualTo(grown ? 17L * 1024 * 1024 : 0);
+            runner.End(job);
+            Directory.Exists(job).ShouldBeFalse();
         }
     }
 
     [Fact]
     public async Task Commands_nobody_has_begun_are_taken_back_at_once()
     {
-        // The runner lives and is busy with another job.
-        fake.Ready();
-        var job = runner.MakeJob()!;
+        fake.Start(serves: false);
+        using var runner = await OpenAsync();
+        var job = runner.MakeJob();
         using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
-        var clock = Stopwatch.StartNew();
 
-        var outcome = await runner.RunAsync(job, "1", "true", 5, _ => { }, stop.Token);
+        var outcome = await runner.RunAsync(job, "true", 5, _ => { }, stop.Token);
 
-        outcome.ShouldBe(new ShellOutcome(0, StepResourceSummary.KilledByCancel, Settled: true));
+        outcome.ShouldBe(new ShellOutcome(0, StepResourceSummary.KilledByCancel));
         File.Exists(Path.Combine(job, "go")).ShouldBeFalse();
-        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
+        runner.End(job);
+        Directory.Exists(job).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Commands_that_are_stopped_are_answered_for_only_once_they_are_over()
+    {
+        fake.Endless = true;
+        fake.Report = FakeShellRunner.Ended(143, StepResourceSummary.KilledByCancel);
+        fake.Start();
+        using var runner = await OpenAsync();
+        var job = runner.MakeJob();
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+
+        var outcome = await runner.RunAsync(job, "sleep 60", 5, _ => { }, stop.Token);
+
+        outcome.ShouldBe(new ShellOutcome(143, StepResourceSummary.KilledByCancel));
+        File.Exists(Path.Combine(job, "over")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_report_alone_ends_nothing()
+    {
+        // The launcher wrote that all is well, and the runner did not come back: a report is no
+        // proof that nothing runs.
+        fake.ComesBack = false;
+        fake.Start();
+        using var runner = await OpenAsync();
+        var job = runner.MakeJob();
+
+        var outcome = await runner.RunAsync(job, "true", 5, _ => { }, Ct);
+        runner.End(job);
+
+        outcome.ShouldBeNull();
+        File.Exists(Path.Combine(job, "report")).ShouldBeTrue();
+        runner.Dispose();
+
+        fake.ComesBack = true;
+        await fake.GoAwayAsync();
+        fake.Start();
+        (await OpenAsync()).Dispose();
+        Directory.Exists(job).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_life_that_ended_before_the_commands_did_leaves_no_report_and_says_so()
+    {
+        fake.Report = null;
+        fake.Start();
+        using var runner = await OpenAsync();
+
+        (await runner.RunAsync(runner.MakeJob(), "true", 5, _ => { }, Ct)).ShouldBe(new ShellOutcome(1, null, Reported: false));
     }
 
     [Fact]

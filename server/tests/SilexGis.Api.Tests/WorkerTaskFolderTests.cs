@@ -54,6 +54,19 @@ public sealed class WorkerTaskFolderTests : IDisposable
     }
 
     [Fact]
+    public async Task The_date_of_a_mark_set_back_by_what_still_runs_makes_no_task_old()
+    {
+        using var folder = Open();
+        var task = folder.Make(Guid.NewGuid());
+        folder.KeepUnsettled(task);
+        File.SetLastWriteTimeUtc(task.Root + WorkerTaskFolder.UnsettledSuffix, DateTime.UnixEpoch);
+
+        await folder.SweepAsync(CancellationToken.None);
+
+        Directory.Exists(task.Root).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Its_own_unsettled_task_is_cleared_once_it_is_old()
     {
         using var folder = Open();

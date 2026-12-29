@@ -21,7 +21,7 @@ namespace SilexGis.Infrastructure.Pipelines.Shell;
 /// compiled, and again right before the commands run, because hours can lie between the two and
 /// each of the three can be taken back.
 /// </remarks>
-public sealed class ShellGate(SilexGisDbContext db, IAccessService access, IOptions<PipelineOptions> options)
+public sealed class ShellGate(SilexGisDbContext db, IAccessService access, IOptions<PipelineOptions> options, TimeProvider clock)
 {
     /// <summary>The stable code of why <paramref name="run"/> may not run commands in <paramref name="images"/>; null when it may.</summary>
     public async Task<string?> RefusalAsync(PipelineRun run, IEnumerable<string> images, CancellationToken ct)
@@ -39,7 +39,8 @@ public sealed class ShellGate(SilexGisDbContext db, IAccessService access, IOpti
             return PipelineFailureSentences.ShellNotAllowed;
         }
 
-        if (run.RequestedBy is not { } starter || !await db.Users.AsNoTracking().AnyAsync(u => u.Id == starter, ct))
+        // A locked account starts nothing any more, and keeps the rights its rows give it.
+        if (run.RequestedBy is not { } starter || !await AccountStanding.IsOpenAsync(db, starter, clock.GetUtcNow(), ct))
         {
             return PipelineFailureSentences.ShellStarter;
         }

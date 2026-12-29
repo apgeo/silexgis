@@ -29,14 +29,29 @@
 # two share a folder on a volume, into which the application writes a job and out of which it reads
 # the answer. It is given no setting and no secret of the application, a read-only filesystem, no
 # capabilities, and limits on memory, processors and processes; it never sees Docker's socket. Inside
-# it each step's commands are confined with Landlock: they read the image's own folders and copies
-# of the build's outputs, and write one folder of their own, so they cannot see another step's job.
-# A kernel without Landlock runs none. One step runs at a time; everything it started is ended with
-# it, and when something could not be, the container starts anew. What the commands leave is taken
-# only when it is ordinary files with plain names, and is kept as one ZIP on the build.
+# it each step's commands are confined with Landlock and a filter of system calls: they read the
+# image's own folders and copies of the build's outputs, write one folder of their own, and can
+# neither signal, limit nor watch another process. Linux 6.12 or later is needed for that (`uname -r`);
+# on an older kernel no command runs, and the build says why.
+#
+# One step runs at a time, and THE CONTAINER ENDS AFTER EACH: the kernel then ends everything the
+# commands started, whatever they did to hide it, and Docker starts the container anew. So `docker
+# compose ps` shows it as just started after a build; that is how it works and no fault. Only after
+# the new start does the application read what the commands left, or remove their folder. What they
+# left is taken only when it is ordinary files with plain names, and is kept as one ZIP on the build.
+#
+# The runner has an account of its own (1655) in the application's group (1654). The kernel counts some
+# things per account for the whole server (what epoll watches, the pages of pipes, waiting signals):
+# commands that use them up take them from that account only, and it has them back when they end.
+# Give the runner no `user:` that something else on this server uses; it refuses the application's. Change
+# it only while no build runs, or remove the volume with it: what a job kept to the former account would stay.
+#
+# What does not hold them: the commands share the server's kernel, so a hole in the kernel is a hole
+# here. Keep the kernel up to date, and offer commands only to repositories whose writers you trust.
 #
 # For a second image, copy the service, the volume and the three settings under another name and
-# number (…ShellImages__1__…), each runner with a volume of its own.
+# number (…ShellImages__1__…), each runner with a volume of its own, and with `user: "1656:1654"` so that
+# the two do not share an account either.
 #
 # Stop it again with:
 #   docker compose -f docker-compose.yml -f docker-compose.shell.yml stop shell
@@ -63,9 +78,12 @@ services:
       dockerfile: ../deploy/shell/Dockerfile
       args:
         SILEXGIS_SHELL_IMAGE: ${SILEXGIS_SHELL_IMAGE:?set SILEXGIS_SHELL_IMAGE in .env to the image commands run in, by its digest (name@sha256:…)}
+    # The runner ends after every job; this starts it for the next. Without it the first job is the last.
     restart: unless-stopped
-    # Reaps what a command left behind and the runner ended.
-    init: true
+    # The runner has to be the container's first process, because its end is what ends all the others:
+    # said here so that a Docker set to add an init to every container does not. It refuses to run
+    # behind one. For the same reason the container has its own process namespace: never `pid: host`.
+    init: false
     network_mode: none
     environment:
       SILEXGIS_SHELL_TIMEOUT_SECONDS: ${SILEXGIS_SHELL_TIMEOUT_SECONDS:-600}

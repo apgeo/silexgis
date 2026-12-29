@@ -680,6 +680,7 @@ export const groups = {
   compiler: [
     'CompileConfinementTests', 'CompileEpochTests', 'CompileLauncherTests', 'CompileTurnsTests', 'LayoutTexInputTests',
     'LocalSurveyCompilerProgressTests', 'LocalSurveyCompilerSettlingTests', 'RunSizeWatchTests', 'TherionIniTests', 'TherionCompileTwiceTests',
+    'UntrustedFilesDeleteTests',
     'SandboxedTherionRunnerTests', 'SurveyUploadTherionTests', 'TherionCompileStepRunnerTests',
     'TherionServiceTests', 'TherionServicePathModeTests', 'TherionServiceSecretTests', 'ServiceSurveyCompilerTests',
     'ServiceSurveyCompilerPathModeTests', 'PipelineSharedSweepTests', 'OptionsDocumentationTests',
@@ -891,7 +892,8 @@ export const areas = {
   'server/src/SilexGis.Infrastructure/Files/': 'files',
   // Reading what an untrusted compile left without following links or blocking on a FIFO: a
   // build's step folders and the survey compilers' logs.
-  'server/src/SilexGis.Infrastructure/Files/UntrustedFiles.cs': [...groups.pipelines, ...groups.surveys],
+  'server/src/SilexGis.Infrastructure/Files/UntrustedFiles.cs': [...groups.pipelines, ...groups.surveys, ...groups.compiler],
+  'server/src/SilexGis.Infrastructure/Files/HandleTree.cs': [...groups.pipelines, ...groups.surveys, ...groups.compiler],
   'server/src/SilexGis.Infrastructure/Filters/': 'filters',
   'server/src/SilexGis.Infrastructure/Basemap/': 'basemap',
   'server/src/SilexGis.Infrastructure/Geodata/': 'geofiles',

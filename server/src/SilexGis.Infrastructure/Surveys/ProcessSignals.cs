@@ -49,19 +49,24 @@ public static class ProcessSignals
     /// <summary>
     /// The processes this one can see but itself and process 1 that are not zombies, read from
     /// <c>/proc</c>: what is left running in a container. A zombie runs nothing and holds no file.
+    /// One that is there and whose state cannot be read counts as running: a process of this account
+    /// can take this one's descriptors away, and what cannot be looked at has not ended for that.
     /// </summary>
-    public static IReadOnlyList<int> OthersAlive()
+    public static IReadOnlyList<int> OthersAlive() => OthersAlive("/proc");
+
+    internal static IReadOnlyList<int> OthersAlive(string proc)
     {
         var self = Environment.ProcessId;
         var alive = new List<int>();
-        foreach (var entry in Directory.EnumerateDirectories("/proc"))
+        foreach (var entry in Directory.EnumerateDirectories(proc))
         {
             if (!int.TryParse(Path.GetFileName(entry), NumberStyles.None, CultureInfo.InvariantCulture, out var pid) || pid == 1 || pid == self)
             {
                 continue;
             }
 
-            if (StateOf(pid) is { } state && state != 'Z' && state != 'X')
+            // Whether it is there needs no descriptor.
+            if (StatField(proc, pid, 0) is { Length: 1 } state ? state is not ("Z" or "X") : Directory.Exists(entry))
             {
                 alive.Add(pid);
             }
@@ -81,11 +86,13 @@ public static class ProcessSignals
 
     // "pid (name) state ppid pgrp session …": the name may hold spaces and brackets, so the fields
     // are counted from the last closing bracket; field 0 here is the state.
-    private static string? StatField(int pid, int index)
+    private static string? StatField(int pid, int index) => StatField("/proc", pid, index);
+
+    private static string? StatField(string proc, int pid, int index)
     {
         try
         {
-            var stat = File.ReadAllText(Path.Combine("/proc", pid.ToString(CultureInfo.InvariantCulture), "stat"));
+            var stat = File.ReadAllText(Path.Combine(proc, pid.ToString(CultureInfo.InvariantCulture), "stat"));
             var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
             return fields.Length > index ? fields[index] : null;
         }

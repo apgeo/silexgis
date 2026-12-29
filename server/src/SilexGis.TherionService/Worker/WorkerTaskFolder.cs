@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using System.Text.RegularExpressions;
 using SilexGis.Domain.Pipelines;
 using SilexGis.Infrastructure.Files;
@@ -203,7 +204,7 @@ public sealed partial class WorkerTaskFolder : IDisposable
         {
             var marker = task + UnsettledSuffix;
             var unsettled = UntrustedFiles.EntryExists(marker);
-            if (unsettled && clock.GetUtcNow().UtcDateTime - File.GetLastWriteTimeUtc(marker) < staleAfter)
+            if (unsettled && clock.GetUtcNow() - await MarkedAsync(root, marker, ct) < staleAfter)
             {
                 empty = false;
                 continue;
@@ -228,6 +229,17 @@ public sealed partial class WorkerTaskFolder : IDisposable
 
         return empty;
     }
+
+    /// <summary>
+    /// When a task was marked, by what this program wrote into the marker: what still runs of it may
+    /// set the marker's own date, as that of any file of this account, and not what is in it. The
+    /// date is used only for a marker with nothing readable in it.
+    /// </summary>
+    private static async Task<DateTimeOffset> MarkedAsync(string root, string marker, CancellationToken ct) =>
+        DateTimeOffset.TryParseExact(
+            await UntrustedFiles.ReadHeadAsync(root, marker, 64, ct), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at)
+            ? at
+            : new DateTimeOffset(File.GetLastWriteTimeUtc(marker), TimeSpan.Zero);
 
     /// <summary>The attempt a task's folder was made for, from the request this program wrote into it.</summary>
     private static async Task<Guid?> AttemptOfAsync(string task, CancellationToken ct)
