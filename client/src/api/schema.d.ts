@@ -519,7 +519,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The stations and legs of one of the cave's line plots (the current one, or the one named by `line`) in the frame a point cloud's tiles are written in, for drawing the survey inside the scan. Withheld without the exact-location permission; refused while the scan is not tiled or not placed, while the cave has no line plot that has been read, and when the line plot's heights are only relative — unless the scan was placed on that line plot's own stations. */
+        /** The stations and legs of one of the cave's line plots (the current one, or the one named by `line`) in the frame a point cloud's tiles are written in, for drawing the survey inside the scan. Withheld without the exact-location permission; refused while the scan is not tiled or not placed, while the cave has no line plot that has been read, and when the heights of the line plot, or of the one the scan was placed on, are only relative — unless the scan was placed on that very line plot as it is now. */
         get: operations["surveyModelSurveyLineSurveyLine"];
         put?: never;
         post?: never;
@@ -539,7 +539,7 @@ export interface paths {
         /** The comparisons of a point cloud with the cave's line plots, the last asked for first, with their figures. Withheld without the exact-location permission. */
         get: operations["surveyModelComparisonList"];
         put?: never;
-        /** Asks how far apart a placed point cloud and one of the cave's line plots (the current one by default) are; a comparison made before is made again (Write on the cave, with its exact location). The first time the scan is prepared by the worker, which can take minutes. Refused while the two have no frame in common, and while the scan's processing is queued or running for something else. */
+        /** Asks how far apart a placed point cloud and one of the cave's line plots (the current one by default) are; a comparison made before is made again (Write on the cave, with its exact location). The first time the scan is prepared by the worker, which can take minutes. Refused while the two have no frame in common, while the scan's processing is queued or running for something else, and while a step of it is being done on another computer. Asked for again while it is under way, it is the same comparison. */
         post: operations["surveyModelComparisonAsk"];
         delete?: never;
         options?: never;
@@ -21410,7 +21410,7 @@ export interface components {
             /** Format: int32 */
             legs: number;
             /** Format: int32 */
-            legsThrough: number;
+            legsThrough: null | number;
             through: components["schemas"]["SurveyModelComparisonLegDto"][];
             fitted: components["schemas"]["SurveyModelComparisonFittedDto"][];
             /** Format: double */
@@ -21474,6 +21474,7 @@ export interface components {
             /** Format: double */
             warnM: number;
             tiltFitted: boolean;
+            linePlotHeightsRelative: null | boolean;
         };
         SurveyModelControlPointsRequest: {
             pairs: components["schemas"]["SurveyModelControlPointRequest"][];

@@ -99,6 +99,11 @@ export default function ScanComparisonPanel({
       {figures && (
         <>
           <FiguresInWords figures={figures} />
+          {comparison.placedByFile && row.age !== 'scanMoved' && (
+            <Typography.Text type="secondary" data-testid="scan-comparison-placed-by-file">
+              {t('scene3d.pointCloud.comparison.placedByFile')}
+            </Typography.Text>
+          )}
           {comparison.colored && <Legend complete={comparison.complete} />}
           <WorstStations stations={comparison.worst} onVisit={onVisit} />
           <LegsThrough figures={figures} onVisit={onVisit} />
@@ -113,6 +118,9 @@ function FiguresInWords({ figures }: { figures: Figures }) {
   const { t, i18n } = useTranslation();
   const metres = (value: number | null) => formatFigure(value, i18n.language, 2, 2);
   const whole = (value: number) => formatFigure(value, i18n.language, 0);
+  const cell = whole(figures.cellM * 100);
+  // Of the stations with rock near only: how many those are is said before any distance is.
+  const worst = { worst: metres(figures.worstM), station: figures.worstStation };
   return (
     <Flex vertical gap={8} data-testid="scan-comparison-figures">
       {figures.heightShiftM !== null && (
@@ -128,31 +136,44 @@ function FiguresInWords({ figures }: { figures: Figures }) {
           data-testid="scan-comparison-height"
         />
       )}
-      {figures.covered > 0 && (
-        <Typography.Text>
-          {t('scene3d.pointCloud.comparison.near', {
-            half: metres(figures.halfM),
-            nineOfTen: metres(figures.nineOfTenM),
-            worst: metres(figures.worstM),
-            station: figures.worstStation,
-          })}
-        </Typography.Text>
-      )}
-      <Typography.Text>
-        {t('scene3d.pointCloud.comparison.legsThrough', { through: whole(figures.legsThrough), legs: whole(figures.legs) })}
-      </Typography.Text>
       {figures.stations > 0 && (
         <Typography.Text>
           {t('scene3d.pointCloud.comparison.covered', {
             covered: whole(figures.covered),
             stations: whole(figures.stations),
+            reach: whole(figures.reachM),
           })}
-          {figures.covered < figures.stations &&
-            ` ${t('scene3d.pointCloud.comparison.othersFurther', { reach: whole(figures.reachM) })}`}
+          {figures.covered < figures.stations && ` ${t('scene3d.pointCloud.comparison.othersFurther')}`}
         </Typography.Text>
       )}
+      {figures.covered > 0 && (
+        <Typography.Text>
+          {figures.halfM === null || figures.nineOfTenM === null
+            ? t('scene3d.pointCloud.comparison.tooFew', worst)
+            : t('scene3d.pointCloud.comparison.near', {
+                half: metres(figures.halfM),
+                nineOfTen: metres(figures.nineOfTenM),
+                ...worst,
+              })}
+        </Typography.Text>
+      )}
+      {figures.covered === 0 && figures.fitted.some(({ distanceM }) => distanceM !== null) && (
+        <Typography.Text>{t('scene3d.pointCloud.comparison.onlyFitted')}</Typography.Text>
+      )}
+      {figures.legsThrough === null ? (
+        <Typography.Text>{t('scene3d.pointCloud.comparison.legsTooCoarse', { cell })}</Typography.Text>
+      ) : (
+        figures.legs > 0 && (
+          <Typography.Text>
+            {t('scene3d.pointCloud.comparison.legsThrough', {
+              through: whole(figures.legsThrough),
+              legs: whole(figures.legs),
+            })}
+          </Typography.Text>
+        )
+      )}
       <Typography.Text type="secondary">
-        {t('scene3d.pointCloud.comparison.caveat', { cell: whole(figures.cellM * 100) })}
+        {t('scene3d.pointCloud.comparison.caveat', { cell })}
       </Typography.Text>
     </Flex>
   );
@@ -247,7 +268,7 @@ function LegsThrough({ figures, onVisit }: { figures: Figures; onVisit(station: 
           </Button>
         ))}
       </Flex>
-      {figures.legsThrough > listed.length && (
+      {figures.legsThrough !== null && figures.legsThrough > listed.length && (
         <Typography.Text type="secondary">
           {t('scene3d.pointCloud.comparison.moreLegs', { count: listed.length })}
         </Typography.Text>

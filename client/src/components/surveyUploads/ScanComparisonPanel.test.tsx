@@ -35,8 +35,8 @@ type ScanSurvey = Parameters<typeof useScanComparison>[0];
 const figures: NonNullable<SurveyModelComparison['figures']> = {
   cellM: 0.1,
   reachM: 5,
-  stations: 5,
-  covered: 4,
+  stations: 9,
+  covered: 5,
   halfM: 0.07,
   nineOfTenM: 0.24,
   worstM: 2.1,
@@ -86,6 +86,7 @@ beforeEach(() => {
     { name: 'mid', distanceM: 0.3 },
     { name: 'near', distanceM: 0.12 },
     { name: 'close', distanceM: 0.04 },
+    { name: 'beside', distanceM: 0.03 },
   ];
   compare = { isPending: false, error: null, mutate: vi.fn() };
   listAsked.mockClear();
@@ -188,9 +189,12 @@ describe('the comparison in the viewer', () => {
   it('says the figures with what they are of, and what they cannot show', () => {
     render(<Viewer />);
     const words = screen.getByTestId('scan-comparison-figures');
-    expect(words).toHaveTextContent('Half of the stations are within 0.07 m of scanned rock and nine of ten within 0.24 m; the worst is 2.10 m, at far.');
-    expect(words).toHaveTextContent('Legs that pass through scanned rock: 1 of 6.');
-    expect(words).toHaveTextContent('Stations where the scan has rock at all: 4 of 5. The others are further than 5 m');
+    // How many stations it is about comes before any distance.
+    expect(words).toHaveTextContent(
+      /^Stations with scanned rock within 5 m: 5 of 9\. The others are in no other figure: nothing is known of them\.Of those, half are within 0\.07 m of scanned rock and nine of ten within 0\.24 m; the worst is 2\.10 m, at far\./,
+    );
+    expect(words).toHaveTextContent('Legs that pass through scanned rock: 1 of 6 that have some beside them.');
+    expect(words).toHaveTextContent('at a shallow angle may go unnoticed');
     expect(words).toHaveTextContent('the true gap can be larger');
     expect(words).toHaveTextContent('a detail of 10 cm');
     expect(screen.getByTestId('scan-comparison-legend')).toHaveTextContent('over 1 m');
@@ -202,11 +206,60 @@ describe('the comparison in the viewer', () => {
   });
 
   it('speaks of the stations with no rock near only when there are some', () => {
-    comparisons = [row({ figures: { ...figures, covered: 5 } })];
+    comparisons = [row({ figures: { ...figures, stations: 5 } })];
     render(<Viewer />);
     const words = screen.getByTestId('scan-comparison-figures');
-    expect(words).toHaveTextContent('Stations where the scan has rock at all: 5 of 5.');
+    expect(words).toHaveTextContent('Stations with scanned rock within 5 m: 5 of 5.');
     expect(words).not.toHaveTextContent('The others');
+  });
+
+  it('gives no share of a handful of stations, and says that they are too few', () => {
+    const one = { ...figures, stations: 200, covered: 1, halfM: null, nineOfTenM: null, worstM: 0.04, worstStation: 'near' };
+    comparisons = [row({ figures: one })];
+    render(<Viewer />);
+    const words = screen.getByTestId('scan-comparison-figures');
+    expect(words).toHaveTextContent('within 5 m: 1 of 200.');
+    expect(words).toHaveTextContent('too few to say how the survey as a whole fits; the worst is 0.04 m, at near.');
+    expect(words).not.toHaveTextContent('nine of ten');
+  });
+
+  it('says so when only stations the scan was placed on were found', () => {
+    const none = { ...figures, covered: 0, halfM: null, nineOfTenM: null, worstM: null, worstStation: null };
+    const fitted = [{ name: 'near', distanceM: 0.12, residualM: 0.03 }];
+    for (const stations of [0, 6]) {
+      comparisons = [row({ figures: { ...none, stations, fitted } })];
+      render(<Viewer />);
+      expect(screen.getByTestId('scan-comparison-figures')).toHaveTextContent('this does not say how well the two agree');
+      cleanup();
+    }
+    comparisons = [row({ figures: { ...none, fitted: [{ ...fitted[0], distanceM: null }] } })];
+    render(<Viewer />);
+    expect(screen.getByTestId('scan-comparison-figures')).not.toHaveTextContent('Only stations');
+  });
+
+  it('says nothing of legs none of which has scanned rock beside it, and why they were not looked at', () => {
+    comparisons = [row({ figures: { ...figures, legs: 0, legsThrough: 0, through: [] } })];
+    render(<Viewer />);
+    expect(screen.getByTestId('scan-comparison-figures')).not.toHaveTextContent('Legs that pass');
+    cleanup();
+    comparisons = [row({ figures: { ...figures, cellM: 0.4, legs: 0, legsThrough: null, through: [] } })];
+    render(<Viewer />);
+    expect(screen.getByTestId('scan-comparison-figures')).toHaveTextContent('was not looked at');
+    expect(screen.getByTestId('scan-comparison-figures')).toHaveTextContent('a detail of 40 cm, too coarse to tell');
+  });
+
+  it('says that a scan stands where its own file puts it, while the figures are of that place', () => {
+    const scan = { id: 'scan', placementSource: 'fileCrs' } as SurveyModelInfo;
+    render(<Viewer />);
+    expect(screen.queryByTestId('scan-comparison-placed-by-file')).toBeNull();
+    cleanup();
+    survey = { ...survey, choice: { ...survey.choice!, scan } };
+    render(<Viewer />);
+    expect(screen.getByTestId('scan-comparison-placed-by-file')).toHaveTextContent('the coordinates in its own file');
+    cleanup();
+    comparisons = [row({ age: 'scanMoved' })];
+    render(<Viewer />);
+    expect(screen.queryByTestId('scan-comparison-placed-by-file')).toBeNull();
   });
 
   it('leads to the stations and to the legs that go through rock', () => {
@@ -246,8 +299,8 @@ describe('the comparison in the viewer', () => {
     ];
     stations = [];
     render(<Viewer />);
-    expect(screen.getByTestId('scan-comparison-height')).toHaveTextContent('about 41 m lower than the scan');
-    expect(screen.getByTestId('scan-comparison-figures')).not.toHaveTextContent('Half of the stations');
+    expect(screen.getByTestId('scan-comparison-height')).toHaveTextContent('Most stations lie about 41 m lower than the scan');
+    expect(screen.getByTestId('scan-comparison-figures')).not.toHaveTextContent('half are within');
     cleanup();
     comparisons = [row({ figures: { ...figures, heightShiftM: -41 } })];
     render(<Viewer />);

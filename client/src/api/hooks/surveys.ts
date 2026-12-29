@@ -893,8 +893,8 @@ export function useSurveyModelCentreline(surveyModelId: string | undefined, enab
 /** A cave's survey in the frame one of its scans is drawn in, for drawing the one inside the other. */
 export type SurveyModelSurveyLine = components['schemas']['SurveyModelSurveyLineDto'];
 
-/** How a scan is placed and when each survey was last read, as one word to ask by. */
-function asPlacedAndRead(scan: SurveyModelInfo | undefined, lines: readonly SurveyModelInfo[]): string {
+/** How a scan is placed, as one word to ask by. */
+function asPlaced(scan: SurveyModelInfo | undefined): string {
   return JSON.stringify([
     scan?.anchorLongitude,
     scan?.anchorLatitude,
@@ -902,23 +902,38 @@ function asPlacedAndRead(scan: SurveyModelInfo | undefined, lines: readonly Surv
     scan?.placementHeadingDeg,
     scan?.placementPitchDeg,
     scan?.placementRollDeg,
-    ...lines.map((line) => line.updatedAt),
   ]);
+}
+
+/** When a scan and the surveys were last changed: a scan's metres count from another zero once its tiles are made anew. */
+function asRead(scan: SurveyModelInfo | undefined, lines: readonly SurveyModelInfo[]): string {
+  return JSON.stringify([scan?.updatedAt, ...lines.map((line) => line.updatedAt)]);
 }
 
 /**
  * The stations and legs of a line plot in a scan's own metres. Where they fall depends on how the
- * scan is placed and on what was read from the survey, and either may change while the viewer is
- * open — a scan is placed from inside it — so the key holds both.
+ * scan is placed, on its tiles and on what was read from the survey, and each may change while the
+ * viewer is open — a scan is placed from inside it — so the key holds them all. The answer before
+ * stays until the next is here where only a record was touched, so that the survey does not go away
+ * and come back; never one of another placement, which would be drawn in the wrong place.
  */
 export function useSurveyModelSurveyLine(
   scan: SurveyModelInfo | undefined,
   line: SurveyModelInfo | undefined,
   enabled: boolean,
 ) {
-  const as = asPlacedAndRead(scan, line === undefined ? [] : [line]);
+  const placed = asPlaced(scan);
   return useQuery({
-    queryKey: queryKeys.surveyModelSurveyLine(scan?.id ?? '', line?.id ?? '', as),
+    queryKey: queryKeys.surveyModelSurveyLine(
+      scan?.id ?? '',
+      line?.id ?? '',
+      placed,
+      asRead(scan, line === undefined ? [] : [line]),
+    ),
+    placeholderData: (before, query) => {
+      const [, beforeScan, , beforeLine, beforePlaced] = query?.queryKey ?? [];
+      return beforeScan === scan?.id && beforeLine === line?.id && beforePlaced === placed ? before : undefined;
+    },
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/survey-models/{id}/survey-line', {
@@ -953,7 +968,7 @@ export function useSurveyModelComparisons(
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: queryKeys.surveyModelComparisonList(scan?.id ?? '', asPlacedAndRead(scan, lines)),
+    queryKey: queryKeys.surveyModelComparisonList(scan?.id ?? '', asPlaced(scan) + asRead(scan, lines)),
     queryFn: () => unwrap(api.GET('/api/v1/survey-models/{id}/comparisons', { params: { path: { id: scan!.id } } })),
     enabled: enabled && scan !== undefined,
     placeholderData: keepPreviousData,

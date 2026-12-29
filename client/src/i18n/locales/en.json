@@ -4783,7 +4783,7 @@
         "station": "Station {{station}}",
         "noLinePlot": "This cave has no survey that has been read yet, so none can be drawn in the scan.",
         "notPlaced": "Place the scan first, then its survey can be drawn in it.",
-        "heightsRelative": "This survey's heights are counted from its own zero, so nothing says how high it lies in the scan. Give the survey its altitude, or place the scan on this survey's stations.",
+        "heightsRelative": "The heights of this survey, or of the survey the scan was placed on, are counted from a zero of their own, so nothing says how high this one lies in the scan. Give the surveys their altitude and place the scan again, or place it on this survey's stations.",
         "truncated": "The survey is too large to draw whole: part of it is missing here.",
         "failed": "The survey could not be read."
       },
@@ -4798,15 +4798,19 @@
           "lineChanged": "Made with an earlier version of the survey."
         },
         "failedKept": "The last attempt failed. These are the figures from before.",
-        "near": "Half of the stations are within {{half}} m of scanned rock and nine of ten within {{nineOfTen}} m; the worst is {{worst}} m, at {{station}}.",
-        "legsThrough": "Legs that pass through scanned rock: {{through}} of {{legs}}.",
-        "covered": "Stations where the scan has rock at all: {{covered}} of {{stations}}.",
-        "othersFurther": "The others are further than {{reach}} m from any scanned point and are in no other figure.",
+        "near": "Of those, half are within {{half}} m of scanned rock and nine of ten within {{nineOfTen}} m; the worst is {{worst}} m, at {{station}}.",
+        "tooFew": "Those are too few to say how the survey as a whole fits; the worst is {{worst}} m, at {{station}}.",
+        "onlyFitted": "Only stations the scan was placed on have scanned rock near them, and they are near by construction: this does not say how well the two agree.",
+        "legsThrough": "Legs that pass through scanned rock: {{through}} of {{legs}} that have some beside them. A wall crossed at a shallow angle may go unnoticed.",
+        "legsTooCoarse": "Whether legs pass through scanned rock was not looked at: this scan is so large that it is compared at a detail of {{cell}} cm, too coarse to tell.",
+        "covered": "Stations with scanned rock within {{reach}} m: {{covered}} of {{stations}}.",
+        "othersFurther": "The others are in no other figure: nothing is known of them.",
         "height": {
-          "lower": "All stations lie about {{metres}} m lower than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement.",
-          "higher": "All stations lie about {{metres}} m higher than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement."
+          "lower": "Most stations lie about {{metres}} m lower than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement.",
+          "higher": "Most stations lie about {{metres}} m higher than the scan. The two may use different kinds of height; it may also be another level of the cave, or a wrong placement."
         },
         "caveat": "The distances are to the nearest scanned rock, whichever rock that is, so the true gap can be larger, and a shift along a straight passage hardly shows. They are approximate: the scan is compared at a detail of {{cell}} cm.",
+        "placedByFile": "The scan was placed by the coordinates in its own file. A gap that is much the same everywhere may come from those and not from the survey.",
         "worst": "Furthest from scanned rock",
         "through": "Legs through scanned rock",
         "leg": "{{from}} – {{to}}",
@@ -4832,8 +4836,10 @@
           "notTiled": "The scan has not been prepared for viewing yet, so it cannot be compared.",
           "noSurvey": "The survey has no legs underground that could be compared.",
           "farApart": "They do not lie in the same place. Check the coordinate system of the survey and the scan's placement.",
+          "heightsApart": "On the map they lie in the same place, but more than 50 m apart in height. Check the altitude of the survey and of the scan, and whether both use the same kind of height.",
+          "awaitingExternal": "The scan waits for a step done on another computer. Compare once that has ended.",
           "outlineMissing": "The scan could not be prepared for comparing: its processing ended without what is needed, or its original is no longer here.",
-          "outlineInvalid": "What the scan's processing prepared for comparing cannot be used. Ask an administrator to look at the processing worker.",
+          "outlineInvalid": "What was prepared of the scan for comparing was damaged and has been thrown away. Compare again to have it prepared anew; if this comes back, ask an administrator to look at the processing worker.",
           "tooLarge": "The survey has too many stations to be compared at once.",
           "workerUnavailable": "The scan has to be prepared for comparing first, and no processing worker that can do it is running on this server.",
           "failed": "The comparison could not be made. Try again."

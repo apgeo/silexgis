@@ -2,11 +2,12 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
+import { ApiError } from '../../api/client.ts';
 import type { SurveyModelInfo, SurveyModelSurveyLine } from '../../api/hooks.ts';
 
 let models: SurveyModelInfo[] | undefined;
 let mayWrite = true;
-let read: { data?: SurveyModelSurveyLine; isError: boolean };
+let read: { data?: SurveyModelSurveyLine; isError: boolean; error?: unknown };
 const lineAsked = vi.fn((_scan: string | undefined, _line: string | undefined, _enabled: boolean) => read);
 vi.mock('../../api/hooks.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/hooks.ts')>()),
@@ -88,6 +89,17 @@ describe('which survey can be drawn in a scan', () => {
     expect(scanSurveyChoice([relative, fittedOn('old')], 'scan', undefined)!.obstacle).toBe('heightsRelative');
     expect(scanSurveyChoice([relative, fittedOn('new')], 'scan', undefined)!.obstacle).toBeUndefined();
   });
+
+  it('is none but its own in a scan placed on a survey that counts its heights from a zero of its own', () => {
+    const scan = model('scan', {
+      ...placed,
+      placementControlPoints: { linePlotId: 'new', linePlotHeightsRelative: true } as SurveyModelInfo['placementControlPoints'],
+    });
+    // Whatever the survey says of its heights now: the scan was given them then.
+    const list = [model('old'), model('new', { isCurrent: true }), scan];
+    expect(scanSurveyChoice(list, 'scan', 'old')!.obstacle).toBe('heightsRelative');
+    expect(scanSurveyChoice(list, 'scan', 'new')!.obstacle).toBeUndefined();
+  });
 });
 
 function Bar() {
@@ -148,6 +160,14 @@ describe('the survey in the scan viewer’s bar', () => {
     read = { isError: true };
     render(<Bar />);
     expect(screen.getByTestId('scan-survey-failed')).toBeInTheDocument();
+  });
+
+  it('says what the server alone knows: that the scan was placed on the survey as it was before', () => {
+    read = { isError: true, error: new ApiError(409, 'survey_model.line_heights_relative') };
+    render(<Bar />);
+    expect(screen.getByTestId('scan-survey-obstacle')).toHaveTextContent('counted from a zero of their own');
+    expect(screen.queryByTestId('scan-survey-failed')).toBeNull();
+    expect(screen.queryByTestId('scan-survey-show')).toBeNull();
   });
 
   it('is empty where nothing may be said of a survey', () => {

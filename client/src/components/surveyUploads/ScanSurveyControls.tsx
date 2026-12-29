@@ -55,7 +55,7 @@ export default function ScanSurveyControls({ survey, caveId }: { survey: ScanSur
         </Typography.Text>
       )}
       {obstacle === 'notPlaced' && survey.canPlace && <ScanPlacementControl model={scan} caveId={caveId} canEdit />}
-      {read.isError && (
+      {obstacle === undefined && read.isError && (
         <Typography.Text type="danger" data-testid="scan-survey-failed">
           {t('scene3d.pointCloud.survey.failed')}
         </Typography.Text>

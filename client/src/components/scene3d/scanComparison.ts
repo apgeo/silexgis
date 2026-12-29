@@ -102,6 +102,8 @@ export function useScanComparison(survey: ScanSurvey) {
   return {
     /** Whether the two can be compared as they are: there is a survey, and it is drawn. */
     possible: drawnLine !== undefined && obstacle === undefined,
+    /** The scan stands where the coordinates in its own file put it, and those may be off by themselves. */
+    placedByFile: scan?.placementSource === 'fileCrs',
     known: comparisons !== undefined,
     comparison,
     worst,

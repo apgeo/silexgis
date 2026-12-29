@@ -15,10 +15,12 @@ export const SCAN_COMPARISON_PROBLEM_KEYS: Record<string, string> = {
   'scan_comparison.no_survey': 'scene3d.pointCloud.comparison.problem.noSurvey',
   'scan_comparison.heights_relative': 'scene3d.pointCloud.survey.heightsRelative',
   'scan_comparison.far_apart': 'scene3d.pointCloud.comparison.problem.farApart',
+  'scan_comparison.heights_apart': 'scene3d.pointCloud.comparison.problem.heightsApart',
   'scan_comparison.outline_missing': 'scene3d.pointCloud.comparison.problem.outlineMissing',
   'scan_comparison.outline_invalid': 'scene3d.pointCloud.comparison.problem.outlineInvalid',
   'scan_comparison.too_large': 'scene3d.pointCloud.comparison.problem.tooLarge',
   'scan_comparison.worker_unavailable': 'scene3d.pointCloud.comparison.problem.workerUnavailable',
+  'scan_comparison.awaiting_external': 'scene3d.pointCloud.comparison.problem.awaitingExternal',
   'scan_comparison.not_found': 'scene3d.pointCloud.comparison.problem.failed',
   'scan_comparison.failed': 'scene3d.pointCloud.comparison.problem.failed',
 };

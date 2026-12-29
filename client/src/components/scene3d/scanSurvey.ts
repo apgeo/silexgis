@@ -7,6 +7,7 @@ import {
   type SurveyModelInfo,
   type SurveyModelSurveyLine,
 } from '../../api/hooks.ts';
+import { ApiError } from '../../api/client.ts';
 import type { Scene3DScanSurvey } from '../../scene3d/scene3dEngine.ts';
 
 /** Why a cave's survey is not drawn in the scan that is open, where there is a reason to give. */
@@ -25,7 +26,7 @@ export interface ScanSurveyChoice {
 
 /**
  * What can be drawn in a scan, worked out from the cave's list of models: the server refuses a
- * survey it cannot set down in the scan, and what it would say is all on the list already, so
+ * survey it cannot set down in the scan, and most of what it would say is on the list already, so
  * nothing is asked for that is known to be refused.
  *
  * Undefined while the list is not here, and when the scan is not on it. The list is empty for
@@ -45,13 +46,15 @@ export function scanSurveyChoice(
     .filter((model) => model.status === 'ready' && (model.format === 'lox' || model.format === 'survex3d'))
     .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
   const line = lines.find((model) => model.id === chosen) ?? lines[0];
+  const placedOn = scan.placementControlPoints;
   const obstacle =
     line === undefined
       ? 'noLinePlot'
       : scan.anchorLongitude === null || scan.anchorLatitude === null
         ? 'notPlaced'
-        : // A scan placed on stations of this very survey counts its heights from the same zero.
-          line.altitudesRelative && scan.placementControlPoints?.linePlotId !== line.id
+        : // A scan placed on stations of a survey counts its heights from the same zero as that survey,
+          // so it has a height for this one alone when that zero is the survey's own.
+          (line.altitudesRelative || placedOn?.linePlotHeightsRelative === true) && placedOn?.linePlotId !== line.id
           ? 'heightsRelative'
           : undefined;
   return { scan, lines, line, obstacle };
@@ -83,9 +86,13 @@ export function useScanSurvey(caveId: string | undefined, scanId: string) {
   const [shown, setShown] = useState(true);
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [goTo, setGoTo] = useState<{ station: string } | undefined>(undefined);
-  const choice = scanSurveyChoice(models, scanId, chosen);
-  const { scan, line, obstacle } = choice ?? {};
-  const read = useSurveyModelSurveyLine(scan, line, obstacle === undefined);
+  const listed = scanSurveyChoice(models, scanId, chosen);
+  const { scan, line } = listed ?? {};
+  const read = useSurveyModelSurveyLine(scan, line, listed?.obstacle === undefined);
+  // Whether the survey a scan was placed on is still as it was then is not on the list: the server says it.
+  const heightsUnknown = read.error instanceof ApiError && read.error.code === 'survey_model.line_heights_relative';
+  const choice: ScanSurveyChoice | undefined =
+    listed && listed.obstacle === undefined && heightsUnknown ? { ...listed, obstacle: 'heightsRelative' } : listed;
   return {
     choice,
     read,

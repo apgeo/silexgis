@@ -100,8 +100,9 @@ function comparisonOf(scanId: string, lineId: string, done: boolean) {
           reachM: 5,
           stations: 3,
           covered: 3,
-          halfM: 0.3,
-          nineOfTenM: 1.4,
+          // Of three stations no share is given.
+          halfM: null,
+          nineOfTenM: null,
           worstM: 1.4,
           worstStation: 'e2e.3',
           legs: 2,
